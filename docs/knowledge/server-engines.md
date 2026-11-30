@@ -155,7 +155,9 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   most one mail per rule every 5 minutes, for a rule's own mail delivery only).
 - The login address gets nothing unless the person asks: `POST /v1/me/email-alarms` routes to it in one tap. Channels
   (mail, webhook, Web Push, one Telegram bot per install) are off until configured; a Telegram reply under a message
-  about an alert or a task becomes a diary entry.
+  about an alert or a task becomes a diary entry - text only. Anything else a linked chat sends (a message of its own,
+  a reply to the bot's own answers, a picture) gets a hint saying so rather than silence; the link message once
+  promised "reply to anything" and the replies vanished. An unlinked chat gets no answer.
 - Alarm lines are stored composed, in English, in `message.params`: a wording change never reaches old lines.
 
 ## Device settings and plans

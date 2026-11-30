@@ -17,6 +17,9 @@ import { PlanAnnouncerService } from '@modules/v1/notification/plan-announcer.se
 import { RecipientsService } from '@modules/v1/notification/recipients.service';
 import { TaskAnnouncerService } from '@modules/v1/notification/task-announcer.service';
 import { TelegramBotService } from '@modules/v1/notification/telegram-bot.service';
+import { TelegramUpdatesService } from '@modules/v1/notification/telegram-updates.service';
+import { AccessService } from '@common/v1/access.service';
+import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { LINK_VALID_MS, mintTelegramLink, readTelegramLink } from '@modules/v1/notification/telegram-link';
 import { WeeklyRecapService } from '@modules/v1/notification/weekly-recap.service';
 import { periodAround, periodBefore } from '@modules/v1/camera/film-periods';
@@ -696,5 +699,84 @@ describe('the Telegram link', () => {
     expect(readTelegramLink(SECRET, changed)).toBeNull();
     expect(readTelegramLink('another-secret', token)).toBeNull();
     expect(readTelegramLink(SECRET, 'nonsense')).toBeNull();
+  });
+});
+
+/**
+ * What a linked chat sends the bot. Only a reply under an alarm or a task has a
+ * diary to go into; everything else is answered with what the bot does take,
+ * because a bot that says nothing looks broken - which is how the link message
+ * once promised more than the bot did.
+ */
+describe('a message from a Telegram chat', () => {
+  const CHAT = '4711';
+  let replies: { chatId: string; text: string }[];
+  let allowed: boolean;
+  let updates: TelegramUpdatesService;
+
+  const message = (text: string, replyTo?: number, chatId = CHAT) => ({
+    message: { message_id: 99, chat: { id: chatId }, text, ...(replyTo === undefined ? {} : { reply_to_message: { message_id: replyTo } }) },
+  });
+
+  beforeEach(async () => {
+    replies = [];
+    allowed = true;
+    const bot = { sendMessage: async (chatId: string, text: string) => void replies.push({ chatId, text }) } as unknown as TelegramBotService;
+    const access = { access: async () => allowed } as unknown as AccessService;
+    log = new NotificationLogService(db.notificationLog);
+    updates = new TelegramUpdatesService(db.users, db.alerts, db.reminders, bot, log, new EntryWriterService(db.entries), access);
+
+    await account(OWNER, { notifications: { channels: { telegram: { chatId: CHAT, linkedAt: new Date() } } } });
+    await db.alerts.create({ id: 'alert-1', spaceId: SPACE, kind: 'threshold', severity: 'warning', startedAt: new Date() });
+    await db.notificationLog.create({
+      id: 'told-1',
+      userId: OWNER,
+      channel: 'telegram',
+      category: 'alerts',
+      subject: { type: 'alert', id: 'alert-1' },
+      externalMessageId: '17',
+      expiresAt: new Date(Date.now() + 86_400_000),
+    });
+  });
+
+  it('files a reply under an alarm in the diary of the tent the alarm was in', async () => {
+    await updates.receive(message('fan was unplugged, fixed', 17));
+
+    const written = await db.entries.find({}).lean();
+    expect(written).toHaveLength(1);
+    expect(written[0]).toMatchObject({ authorId: OWNER, spaceId: SPACE, alertId: 'alert-1', text: 'fan was unplugged, fixed' });
+    expect(replies.map(one => one.text)).toEqual(['Written to the diary.']);
+  });
+
+  it('says what it takes when a message answers nothing it sent about a tent', async () => {
+    await updates.receive(message('hello'));
+    await updates.receive(message('a reply to the link message', 1));
+
+    expect(await db.entries.countDocuments()).toBe(0);
+    expect(replies).toHaveLength(2);
+    for (const reply of replies) expect(reply.text).toMatch(/only file a reply to an alarm or a reminder/);
+  });
+
+  it('says that pictures belong in the app rather than dropping one without a word', async () => {
+    await updates.receive(message('', 17));
+
+    expect(await db.entries.countDocuments()).toBe(0);
+    expect(replies.map(one => one.text)).toEqual(['Only text goes into the diary from here. Add pictures in the app.']);
+  });
+
+  it('says so when the account may no longer write there', async () => {
+    allowed = false;
+    await updates.receive(message('too late', 17));
+
+    expect(await db.entries.countDocuments()).toBe(0);
+    expect(replies.map(one => one.text)).toEqual(['You can no longer write in that diary.']);
+  });
+
+  it('answers no chat that no account linked, however it phrases its message', async () => {
+    await updates.receive(message('hello', undefined, '666'));
+    await updates.receive(message('guessing an id', 17, '666'));
+
+    expect(await db.entries.countDocuments()).toBe(0);
+    expect(replies).toEqual([]);
   });
 });

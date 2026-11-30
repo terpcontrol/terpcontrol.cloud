@@ -29,6 +29,12 @@ import { TelegramBotService } from './telegram-bot.service';
  * and the account has to be allowed to log there, decided by the same function
  * every request goes through, because a membership can be taken away while a
  * message somebody was sent is still sitting in their chat.
+ *
+ * Only a reply under an alarm or a task has somewhere to go. Anything else a
+ * linked chat sends - a message of its own, a reply to the bot's own answers,
+ * a picture - is answered with what the bot does take, because silence there
+ * reads as a bot that is broken. A chat no account linked is not answered at
+ * all: it is nobody this install knows.
  */
 
 interface TelegramChat {
@@ -47,6 +53,12 @@ export interface TelegramUpdate {
 }
 
 const START = '/start';
+
+const LINKED =
+  'This chat is now linked. Alarms and reminders you route to Telegram arrive here - reply to one and your reply goes into the diary of the tent or grow it is about.';
+const ONLY_REPLIES = 'I can only file a reply to an alarm or a reminder. Reply to one of those, or write in the diary in the app.';
+const ONLY_TEXT = 'Only text goes into the diary from here. Add pictures in the app.';
+const NO_ACCESS = 'You can no longer write in that diary.';
 
 @Injectable()
 export class TelegramUpdatesService {
@@ -72,7 +84,17 @@ export class TelegramUpdatesService {
 
     const text = (message.text ?? '').trim();
     if (text.startsWith(START)) return this.link(chatId, text.slice(START.length).trim());
-    if (message.reply_to_message?.message_id !== undefined) return this.note(chatId, String(message.reply_to_message.message_id), text);
+
+    const answering = message.reply_to_message?.message_id;
+    const answer = answering === undefined ? 'not-a-reply' : await this.note(chatId, String(answering), text);
+    if (answer === 'written' || answer === 'stranger') return;
+    if (!(await this.isLinked(chatId))) return;
+
+    await this.bot.sendMessage(chatId, HINTS[answer]);
+  }
+
+  private async isLinked(chatId: string): Promise<boolean> {
+    return (await this.users.exists({ 'notifications.channels.telegram.chatId': chatId })) !== null;
   }
 
   /** The link somebody opened: the token names the account, and this chat becomes its channel. */
@@ -89,24 +111,29 @@ export class TelegramUpdatesService {
       return;
     }
 
-    await this.bot.sendMessage(chatId, 'This chat is now linked. Reply to anything sent here and it goes into the diary.');
+    await this.bot.sendMessage(chatId, LINKED);
   }
 
-  /** A reply, which becomes a line in the diary of whatever it answers. */
-  private async note(chatId: string, answering: string, text: string): Promise<void> {
-    if (!text) return;
+  /**
+   * A reply, which becomes a line in the diary of whatever it answers - or the
+   * reason it does not. A message id the log does not know is answered like any
+   * other unplaceable message, provided the chat is linked at all: the bot's
+   * own answers are not in the log, and they are what people reply to first.
+   */
+  private async note(chatId: string, answering: string, text: string): Promise<Answer> {
+    if (!text) return 'no-text';
 
     const told = await this.log.byMessageId('telegram', answering);
-    if (!told) return;
+    if (!told) return 'not-a-reply';
 
     const user = await this.users.findOne({ id: told.userId }).lean<StoredUser>();
-    if (user?.notifications.channels.telegram?.chatId !== chatId) return;
+    if (user?.notifications.channels.telegram?.chatId !== chatId) return 'stranger';
 
     const about = await this.subjectOf(told.subject);
-    if (!about) return;
+    if (!about) return 'not-a-reply';
 
     const ctx: AccessContext = { userId: user.id, isAdmin: user.isAdmin, isDemo: false, shareToken: null };
-    if (!(await this.access.access(ctx, about.where, 'log'))) return;
+    if (!(await this.access.access(ctx, about.where, 'log'))) return 'no-access';
 
     await this.entries.write({
       source: 'human',
@@ -120,6 +147,7 @@ export class TelegramUpdatesService {
     });
 
     await this.bot.sendMessage(chatId, 'Written to the diary.');
+    return 'written';
   }
 
   /**
@@ -155,6 +183,15 @@ export class TelegramUpdatesService {
     return null;
   }
 }
+
+/** What became of a message: filed, from a chat that is not the account's, or which hint it gets. */
+type Answer = 'written' | 'stranger' | 'not-a-reply' | 'no-text' | 'no-access';
+
+const HINTS: Record<Exclude<Answer, 'written' | 'stranger'>, string> = {
+  'not-a-reply': ONLY_REPLIES,
+  'no-text': ONLY_TEXT,
+  'no-access': NO_ACCESS,
+};
 
 interface NoteTarget {
   /** What `access()` is asked about, which is the place rather than the message. */
