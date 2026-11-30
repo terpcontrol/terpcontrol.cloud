@@ -11896,7 +11896,7 @@
       },
       "lightOff": {
         "type": "boolean",
-        "description": "Whether the camera has taken newer pictures since, in the dark; this one is then the last taken in the light."
+        "description": "Whether this picture was taken with the light off."
       }
     },
     "required": [
