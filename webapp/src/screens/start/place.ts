@@ -621,15 +621,11 @@ const statusWords = (t: Translate, status: Status, now: DateTime, zone: string |
 /* ------------------------------------------------------------ the picture */
 
 /**
- * The picture a place is shown by: the newest one taken in the light. A tent
- * lit by night is dark in every hour somebody looks by day, so where the
- * newest picture is dark the newest lit one stands in, and says so.
+ * The picture a place is shown by: today's newest, lamp on or off. Standing in
+ * the last one taken in the light left a place dark for weeks - a fridge drying
+ * - on a picture from before (Chris, 2026-11-30).
  */
-export const shownStill = (camera: OverviewCamera): { mediaId: string; capturedAt: string; dark: boolean } | null => {
-  if (camera.litStill) return { ...camera.litStill, dark: true };
-  const newest = camera.stills.at(-1);
-  return newest ? { ...newest, dark: false } : null;
-};
+export const shownStill = (camera: OverviewCamera): { mediaId: string; capturedAt: string } | null => camera.stills.at(-1) ?? null;
 
 /** The newest photo somebody wrote into the diary, which a grow without a camera is shown by. */
 export const ownPhotoOf = (entries: Entry[], growId: string): Entry | null =>

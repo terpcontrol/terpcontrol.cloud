@@ -522,6 +522,21 @@ describe('the day´s pictures', () => {
       capturedAt: '2026-06-10T11:20:00.000Z',
     });
   });
+
+  /**
+   * A place dark for weeks - a fridge drying - was shown by its last picture in
+   * the light. The strip ends on the newest picture, lamp on or off, and the
+   * screens show that one (Chris, 2026-11-30).
+   */
+  it('ends the strip on the newest picture, taken in the dark or not', async () => {
+    await db.media.create([
+      { ...still('still-11-lit', CAMERA, '2026-06-10T11:20:00.000Z'), lit: true },
+      { ...still('still-11-dark', CAMERA, '2026-06-10T11:50:00.000Z'), lit: false },
+    ]);
+
+    const cam = (await readAs(session(OWNER))).cameras.find(camera => camera.cameraId === CAMERA);
+    expect(cam?.stills.at(-1)).toEqual({ mediaId: 'still-11-dark', capturedAt: '2026-06-10T11:50:00.000Z' });
+  });
 });
 
 describe('what was last written', () => {

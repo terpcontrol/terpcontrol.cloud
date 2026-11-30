@@ -44,8 +44,6 @@ export function Picture({
   const now = useNow();
   const zone = useZone();
   const called = useCameraCalled();
-  // While nothing is heard the card shows the last picture there is, not the newest taken in the light: one picture
-  // carries one time.
   const still = offline ? null : shownStill(camera);
   // Before the first picture of the day the strip is empty, and the camera's newest frame is yesterday's.
   const newest = still === null && camera.lastStillAt ? [camera.cameraId] : [];
@@ -56,13 +54,7 @@ export function Picture({
   const takenAt = still?.capturedAt ?? latestAt.get(camera.cameraId) ?? camera.lastStillAt;
   // The picture carries the instant it was taken in its corner, so the caption says only what makes it not the newest -
   // a plain time beside the camera's name would say the stamp's twice.
-  const when = takenAt
-    ? offline
-      ? t('camera.picture.last', { time: sinceLabel(takenAt, now, zone) })
-      : still?.dark
-        ? t('camera.picture.lightOff', { time: sinceLabel(takenAt, now, zone) })
-        : null
-    : t('start.camera.none');
+  const when = takenAt ? (offline ? t('camera.picture.last', { time: sinceLabel(takenAt, now, zone) }) : null) : t('start.camera.none');
   // A landscape picture fills the card; a turned camera's portrait one is shown whole between bands, its stamp on it.
   const [ratio, measured] = useStillRatio(src);
   const portrait = ratio !== null && ratio < 1;

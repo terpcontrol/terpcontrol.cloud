@@ -1234,8 +1234,9 @@ export const cardSetpoint = named(
 );
 
 /**
- * The picture a space is shown by: its newest one taken with the light on, so a
- * tent whose lamp is off by day is not shown dark in the hours somebody looks.
+ * The picture a space is shown by: its camera's newest, lamp on or off - a
+ * place dark for weeks, a fridge drying, was otherwise shown by a picture from
+ * before (Chris, 2026-11-30).
  */
 export const latestStill = named(
   'LatestStill',
@@ -1243,7 +1244,7 @@ export const latestStill = named(
     mediaId: id(),
     cameraId: id(),
     capturedAt: instant(),
-    lightOff: z.boolean().describe('Whether the camera has taken newer pictures since, in the dark; this one is then the last taken in the light.'),
+    lightOff: z.boolean().describe('Whether this picture was taken with the light off.'),
   }),
 );
 

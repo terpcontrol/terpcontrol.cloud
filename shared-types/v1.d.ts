@@ -3849,7 +3849,7 @@ export interface LatestStill {
   cameraId: string;
   capturedAt: string;
   /**
-   * Whether the camera has taken newer pictures since, in the dark; this one is then the last taken in the light.
+   * Whether this picture was taken with the light off.
    */
   lightOff: boolean;
 }

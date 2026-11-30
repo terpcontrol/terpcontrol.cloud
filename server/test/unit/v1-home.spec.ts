@@ -307,6 +307,29 @@ describe('the cards', () => {
     expect(nowhere.openAlerts).toEqual([]);
   });
 
+  /** A fridge drying keeps its lamp off for weeks; its card showed the picture from before (Chris, 2026-11-30). */
+  it('shows a place by its newest picture, taken in the dark or not', async () => {
+    await db.cameras.create({ id: 'camera-tent', ownerId: OWNER, kind: 'rtsp', spaceId: TENT, name: 'Cam', state: { lastStillAt: NOW } });
+    const still = (id: string, minutesAgo: number, lit: boolean) => ({
+      id,
+      kind: 'still',
+      mime: 'image/jpeg',
+      bytes: 1,
+      cameraId: 'camera-tent',
+      capturedAt: new Date(NOW.getTime() - minutesAgo * 60_000),
+      lit,
+    });
+    await db.media.create([still('still-lit', 60 * 24 * 20, true), still('still-dark', 1, false)]);
+
+    const tent = (await home.read(session(OWNER), NOW)).spaces.find(card => card.spaceId === TENT)!;
+    expect(tent.latestStill).toEqual({
+      mediaId: 'still-dark',
+      cameraId: 'camera-tent',
+      capturedAt: new Date(NOW.getTime() - 60_000).toISOString(),
+      lightOff: true,
+    });
+  });
+
   it('is empty for somebody with nothing, rather than a refusal', async () => {
     await expect(home.read(session('user-nobody'), NOW)).resolves.toEqual({ spaces: [], followedGrows: [], people: [], layers: { diary: false } });
   });
