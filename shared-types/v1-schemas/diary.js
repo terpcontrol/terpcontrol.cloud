@@ -931,14 +931,15 @@ exports.cardSetpoint = (0, common_js_1.named)('CardSetpoint', zod_1.z.object({
         .describe('Set while the device changes from one half to the other (`SetpointsTransition`); a reading is then judged by this instead of `value` ± `band`.'),
 }));
 /**
- * The picture a space is shown by: its newest one taken with the light on, so a
- * tent whose lamp is off by day is not shown dark in the hours somebody looks.
+ * The picture a space is shown by: its camera's newest, lamp on or off - a
+ * place dark for weeks, a fridge drying, was otherwise shown by a picture from
+ * before (Chris, 2026-11-30).
  */
 exports.latestStill = (0, common_js_1.named)('LatestStill', zod_1.z.object({
     mediaId: (0, common_js_1.id)(),
     cameraId: (0, common_js_1.id)(),
     capturedAt: (0, common_js_1.instant)(),
-    lightOff: zod_1.z.boolean().describe('Whether the camera has taken newer pictures since, in the dark; this one is then the last taken in the light.'),
+    lightOff: zod_1.z.boolean().describe('Whether this picture was taken with the light off.'),
 }));
 /**
  * A day of one metric, the size of a stamp: what a card draws beside its figures

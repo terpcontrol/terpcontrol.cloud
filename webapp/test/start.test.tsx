@@ -916,13 +916,29 @@ describe('Start of one place with a camera and a grow', () => {
     expect(document.body.textContent?.match(/5\smin\sago/g)).toHaveLength(1);
   });
 
-  it('says the lamp is off and whose picture it shows, where the newest lit one stands in for a dark tent', async () => {
-    onePlace(overviewOf({ grows: [growOf()], cameras: [{ ...camera(), litStill: { mediaId: 'lit-1', capturedAt: ago(200) } }] }), true);
+  /** A fridge drying keeps its lamp off for weeks: its place showed a picture from before it (Chris, 2026-11-30). */
+  it('shows a place by its newest picture, lamp on or off, without a caption', async () => {
+    onePlace(
+      overviewOf({
+        grows: [growOf()],
+        cameras: [
+          {
+            ...camera(),
+            stills: [
+              { mediaId: 'lit-1', capturedAt: ago(200) },
+              { mediaId: 'dark-1', capturedAt: ago(1) },
+            ],
+            litStill: { mediaId: 'lit-1', capturedAt: ago(200) },
+          },
+        ],
+      }),
+      true,
+    );
     draw();
 
-    const picture = (await screen.findByRole('img', { name: 'Fridge 1: the newest picture' })).closest('a')!;
-    await waitFor(() => expect(picture).toHaveTextContent(`Terp Cam · Light off · picture from ${hhmm(ago(200))}`));
-    expect(screen.getByRole('img', { name: 'Fridge 1: the newest picture' })).toHaveAttribute('src', '/media/lit-1');
+    const picture = await screen.findByRole('img', { name: 'Fridge 1: the newest picture' });
+    expect(picture).toHaveAttribute('src', '/media/dark-1');
+    expect(picture.closest('a')).not.toHaveTextContent(/Light off/);
   });
 });
 

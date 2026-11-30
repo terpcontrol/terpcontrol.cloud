@@ -193,28 +193,24 @@ function Watch({
     setAsked(landed === lastDay ? null : landed);
   };
 
-  // Today's picture is the one Start shows: the newest taken in the light,
-  // said to be that while the lamp is off. A picture just asked for is shown
-  // whatever the light, because it is what the press was for; where the day
-  // has none yet, the camera's newest stands in.
+  // Today's picture is the one Start shows: the newest, lamp on or off. A
+  // picture just asked for is shown when it is newer; where the day has none
+  // yet, the camera's newest stands in.
   const seen = useSpaceOverview(camera.spaceId ?? '', camera.spaceId !== null).data?.cameras.find(one => one.cameraId === camera.id);
-  const lit = seen ? shownStill(seen) : null;
-  const newest = useLatestStills(lit ? [] : [camera.id]).get(camera.id) ?? null;
+  const today = seen ? shownStill(seen) : null;
+  const newest = useLatestStills(today ? [] : [camera.id]).get(camera.id) ?? null;
   const test = useTestCapture(camera.id);
   const shot = test.data?.state === 'done' ? test.data.still : null;
   const live =
-    shot && (!lit || Date.parse(shot.capturedAt) >= Date.parse(lit.capturedAt))
-      ? { ...shot, dark: false }
-      : (lit ?? (newest && camera.state.lastStillAt ? { mediaId: newest, capturedAt: camera.state.lastStillAt, dark: false } : null));
+    shot && (!today || Date.parse(shot.capturedAt) >= Date.parse(today.capturedAt))
+      ? shot
+      : (today ?? (newest && camera.state.lastStillAt ? { mediaId: newest, capturedAt: camera.state.lastStillAt } : null));
   const picture = day ?? live;
   const shownDay = day?.dayNumber ?? lastDay;
   const old = day === null && freshness === 'offline';
   // The picture carries the instant it was taken in its corner, so the caption says only what makes it not the newest:
-  // "Licht aus · Bild von 18:17", "letztes Bild von …" - a plain "Bild von 18:17" would say the stamp's time twice.
-  const moment =
-    !picture || !(old || (live?.dark && !day))
-      ? null
-      : t(old ? 'camera.picture.last' : 'camera.picture.lightOff', { time: sinceLabel(picture.capturedAt, now, zone) });
+  // "letztes Bild von …" - a plain "Bild von 18:17" would say the stamp's time twice.
+  const moment = picture && old ? t('camera.picture.last', { time: sinceLabel(picture.capturedAt, now, zone) }) : null;
   const src = picture ? (mediaUrl(picture.mediaId, THUMBNAIL_WIDTH.frame) ?? undefined) : undefined;
   const [ratio, onStill] = useStillRatio(src);
 

@@ -2472,7 +2472,6 @@
       "since": "no picture since {{time}}"
     },
     "picture": {
-      "lightOff": "Light off · picture from {{time}}",
       "last": "last picture from {{time}}"
     },
     "noPicture": "This camera has not delivered a picture yet.",

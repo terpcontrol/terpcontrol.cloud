@@ -565,12 +565,17 @@ describe('the camera page, by who is reading', () => {
   /**
    * A press that worked used to change nothing at all on this page. Its answer
    * carries the still it stored: the toast names it by its hour, and the
-   * frame shows it - also while the lamp is off and an older, lit picture
-   * would otherwise stand there.
+   * frame shows it in place of today's older ones.
    */
   it('shows the picture a press took and says when, rather than going quiet', () => {
-    const lit = serverNow().minus({ hours: 3 }).toISO()!;
-    state.seen = { cameraId: 'camera-1', name: 'Terp Cam 1', lastStillAt: lit, stills: [], litStill: { mediaId: 'still-lit', capturedAt: lit } };
+    const earlier = serverNow().minus({ hours: 3 }).toISO()!;
+    state.seen = {
+      cameraId: 'camera-1',
+      name: 'Terp Cam 1',
+      lastStillAt: earlier,
+      stills: [{ mediaId: 'still-earlier', capturedAt: earlier }],
+      litStill: null,
+    };
     state.capture = captured({ state: 'done', still: { mediaId: 'still-new', capturedAt: serverNow().toISO()! } });
     drawPage();
     fireEvent.click(screen.getByRole('button', { name: 'Take a picture now' }));
@@ -778,19 +783,24 @@ describe('the picture', () => {
     expect(pill()).toHaveTextContent(/^online · \d+ s ago$/);
   });
 
-  it('shows the newest lit picture while the lamp is off, and says so', () => {
-    const lit = serverNow().minus({ hours: 2 }).toISO()!;
+  /** A fridge drying keeps its lamp off for weeks: the page showed a picture from before it (Chris, 2026-11-30). */
+  it('shows today´s newest picture whatever the lamp does, without a caption', () => {
+    const now = serverNow().toISO()!;
     state.seen = {
       cameraId: 'camera-1',
       name: 'Terp Cam 1',
-      lastStillAt: serverNow().toISO()!,
-      stills: [],
-      litStill: { mediaId: 'still-lit', capturedAt: lit },
+      lastStillAt: now,
+      stills: [
+        { mediaId: 'still-lit', capturedAt: serverNow().minus({ hours: 2 }).toISO()! },
+        { mediaId: 'still-dark', capturedAt: now },
+      ],
+      // What the server answers beside it, and the page does not stand in any more.
+      litStill: { mediaId: 'still-lit', capturedAt: serverNow().minus({ hours: 2 }).toISO()! },
     };
     drawPage(delivering());
 
-    expect(screen.getByRole('img')).toHaveAttribute('src', '/media/still-lit');
-    expect(screen.getByText(/^Light off · picture from /)).toBeInTheDocument();
+    expect(screen.getByRole('img')).toHaveAttribute('src', '/media/still-dark');
+    expect(screen.queryByText(/^Light off/)).toBeNull();
   });
 
   it('lays the instant the picture was taken on it, to the second, in the account´s zone', () => {
