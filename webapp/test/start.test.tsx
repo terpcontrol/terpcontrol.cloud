@@ -2052,16 +2052,23 @@ describe('Start with several places', () => {
 
     // As master's Home card: the readings as big figures with their names - CO₂ where the place measures it -, the one
     // that asks says what is wrong in the sentence of its own Start, the one that is fine says only that; the lamp in
-    // a line, the grow under it, and that something is due there, which "Today" lists further down a phone's page.
+    // a line, the grow under it beside the camera's newest picture, and that something is due there, which "Today" lists
+    // further down a phone's page.
     await waitFor(() =>
       expect(cards[0]).toHaveTextContent(
-        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂Humidity 12 % too highLight 65 % · on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedAutumn cuttings · Day 9 · Veg1 task due$/,
+        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂Humidity 12 % too highLight 65 % · on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
       ),
     );
     // The figure off its target is drawn so.
     expect(within(cards[0]).getByText('72').closest('[data-tone]')).toHaveAttribute('data-tone', 'off');
-    // No picture on a card: it pushed the name out of line with the others', and the place's own Start has the camera.
-    expect(within(cards[0]).queryByRole('img')).not.toBeInTheDocument();
+    // The picture is small at the card's foot, never in its head, where it pushed the name out of line with the others';
+    // the words beside it say it, so the link's name stays the place's.
+    const picture = cards[0].querySelector('img');
+    expect(picture?.getAttribute('src')).toContain('still-2');
+    expect(picture).toHaveAttribute('alt', '');
+    expect(picture?.closest('span')).toHaveTextContent(/Picture from/);
+    // A place without a camera has no picture and says nothing of one.
+    expect(cards[1].querySelector('img')).toBeNull();
     expect(cards[1]).toHaveTextContent(
       /^Fridge 1on target25.1 °CTemperature61 %Humidity1.03 kPaVPD880 ppmCO₂Light 65 % · on until \d\d:\d\d · Compressor running · Heater off · CO₂ valve closed/,
     );

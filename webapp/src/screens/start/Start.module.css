@@ -1011,18 +1011,64 @@ a.status {
   color: var(--muted);
 }
 
-/* What grows there, under a hairline: the grow's name in ink, the rest muted. Straight under the name - a place
-   that measures nothing - a hairline would rule off nothing. */
-.placeGrow {
+/* What grows there and the camera's newest picture, under a hairline: the picture small on the left, the grow and
+   when the picture was taken beside it. Straight under the name - a place that measures nothing - a hairline would
+   rule off nothing. */
+.placeFoot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   padding-top: var(--space-2);
   border-top: var(--rule-solid);
+}
+
+.placeHead + .placeFoot {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.placeFootText {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.placeStill {
+  flex: none;
+  width: 96px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  background: var(--card-2);
+  /* A bright picture keeps an edge against the card. */
+  outline: var(--rule-solid);
+  outline-offset: calc(-1 * var(--rule-width));
+  object-fit: cover;
+}
+
+/* On the narrowest phones the grow's words keep a line's worth of room beside it. */
+@media (max-width: 359px) {
+  .placeStill {
+    width: 80px;
+  }
+}
+
+/* The last picture of a place nobody has heard from, stepped back as its figures are. */
+.placeStill[data-age='offline'] {
+  opacity: 0.55;
+}
+
+.placeGrow,
+.placeTaken {
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
-.placeHead + .placeGrow {
-  padding-top: 0;
-  border-top: 0;
+/* A grow standing in no place has its line straight under its name. */
+.placeName + .placeGrow {
+  padding-top: var(--space-2);
+  border-top: var(--rule-solid);
 }
 
 .placeGrowName {

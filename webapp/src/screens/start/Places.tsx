@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Device, HomeAnswer, HomeSpaceCard, Metric, Space } from '@fg2/shared-types/v1';
 import { useDevices, useHourMeans } from '@/api/devices';
+import { mediaUrl, THUMBNAIL_WIDTH, useSession } from '@/api/session';
 import { useGrows } from '@/api/grows';
 import { useDiaryLayer } from '@/api/layers';
-import { useSession } from '@/api/session';
 import { useSpaces } from '@/api/spaces';
 import { placePath, type PlaceCard as Place } from '@/app/places';
 import { ageAttribute, livenessWords, sinceLabel } from '@/ui/age';
@@ -265,6 +265,11 @@ function PlaceCard({
           ]
       : [];
 
+  // The newest picture, lamp on or off, small at the card's foot: in the head it pushed the name out of line with the
+  // cards that have none.
+  const stillSrc = card.latestStill ? mediaUrl(card.latestStill.mediaId, THUMBNAIL_WIDTH.still) : null;
+  const still = card.latestStill && stillSrc ? { src: stillSrc, at: card.latestStill.capturedAt } : null;
+
   return (
     <Link to={placePath(card.spaceId)} className={styles.place} data-asks={asks ? tone : undefined}>
       <span className={styles.placeHead}>
@@ -300,7 +305,16 @@ function PlaceCard({
         </span>
       )}
       {lamps.length > 0 ? <Facts className={styles.placeLine} facts={lamps} /> : null}
-      {grow.length > 0 ? <Facts className={styles.placeGrow} facts={grow} /> : null}
+      {grow.length > 0 || still ? (
+        <span className={styles.placeFoot}>
+          {/* The words beside it say there is a picture and when it was taken; the link's name stays the place's. */}
+          {still ? <img className={styles.placeStill} src={still.src} alt="" loading="lazy" {...ageAttribute(offline ? 'offline' : 'live')} /> : null}
+          <span className={styles.placeFootText}>
+            {grow.length > 0 ? <Facts className={styles.placeGrow} facts={grow} /> : null}
+            {still ? <span className={styles.placeTaken}>{t('start.picture.takenAt', { time: sinceLabel(still.at, now, zone) })}</span> : null}
+          </span>
+        </span>
+      ) : null}
       {due > 0 ? <span className={styles.placeDue}>{t('start.card.due', { count: due })}</span> : null}
     </Link>
   );
