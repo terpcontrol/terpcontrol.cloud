@@ -941,6 +941,13 @@
         "title": "E-mail",
         "line": "how you sign in · this server offers no way to change it"
       },
+      "handle": {
+        "title": "Username",
+        "line": "the only name others see",
+        "change": "Change username",
+        "new": "New username",
+        "linksEnd": "Your public profile moves to {{new}}. Links to {{old}} – shared, bookmarked or in a search engine – will lead nowhere afterwards; there is no redirect."
+      },
       "password": {
         "title": "Password",
         "line": "the current one is asked for first",
@@ -3777,6 +3784,7 @@
       "current_password_wrong": "That is not your current password.",
       "email_taken": "There is already an account for this address.",
       "handle_taken": "Another account already goes by this username. Choose another.",
+      "handle_required": "A username cannot be empty.",
       "name_taken": "Another place or room already carries that name. Choose another.",
       "not_a_stream_address": "A stream address starts with rtsp:// or rtsps:// and names the camera, such as rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.",

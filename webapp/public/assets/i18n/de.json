@@ -953,6 +953,13 @@
         "title": "E-Mail",
         "line": "damit meldest du dich an · auf diesem Server lässt sie sich nicht ändern"
       },
+      "handle": {
+        "title": "Benutzername",
+        "line": "nur diesen Namen sehen andere",
+        "change": "Benutzernamen ändern",
+        "new": "Neuer Benutzername",
+        "linksEnd": "Dein öffentliches Profil zieht nach {{new}} um. Links auf {{old}} – geteilt, als Lesezeichen oder in einer Suchmaschine – führen danach ins Leere; weitergeleitet wird nicht."
+      },
       "password": {
         "title": "Passwort",
         "line": "das aktuelle wird zuerst abgefragt",
@@ -3787,6 +3794,7 @@
       "current_password_wrong": "Das aktuelle Passwort stimmt nicht.",
       "email_taken": "Für diese Adresse gibt es schon ein Konto.",
       "handle_taken": "Diesen Benutzernamen hat schon ein anderes Konto. Wähle einen anderen.",
+      "handle_required": "Ein Benutzername darf nicht leer sein.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
       "not_a_stream_address": "Eine Stream-Adresse beginnt mit rtsp:// oder rtsps:// und nennt die Kamera, etwa rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Jedes Bild in diesem Zeitraum wurde bei ausgeschaltetem Licht aufgenommen. Einen Film daraus stellst du unter „Eigenen Zeitraffer zusammenstellen“ mit „Bilder aus der Dunkelphase“ zusammen.",

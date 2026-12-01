@@ -492,6 +492,10 @@ export class AccountsService implements OnModuleInit {
   }
 
   private async claimHandle(handle: string, ownedBy: string | null): Promise<void> {
+    if (!handle.trim()) {
+      const detail = 'A username cannot be empty.';
+      throw unprocessable('handle_required', detail, [{ field: 'handle', code: 'required', detail }]);
+    }
     const taken = await this.users.findOne({ handle }, { id: 1 }).lean();
     if (taken && taken.id !== ownedBy) throw conflict('handle_taken', 'That handle is taken.');
   }
