@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps
 updated: 2026-12-01
-source: the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -49,6 +49,10 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   ESP-IDF with its submodules from GitHub, and on 2026-12-01 every submodule clone failed (`could not read Username
   for 'https://github.com'`). The image already there still builds: a copy of `build-fw.sh` without its image-build
   block compiles and uploads as usual.
+- **A build belongs to the install it was built for:** the server address is compiled into it, so installing it
+  moves a device to that install. Never copy a build between installs or point a device's `firmware.targetId` at
+  another install's build - production did that on 2026-12-01 with a staging build and the fridge went straight back to
+  staging ([move a device's history](../runbooks/move-a-device-history.md)).
 - Compile on the container's own filesystem: on a case-insensitive macOS volume `#include <WiFi.h>` resolves to
   `src/wifi.h` and nothing that uses WiFi compiles. Building any other way also needs `src/mqtt_ca.gen.h` (written by
   `dev-build.sh`, gitignored) and must never commit `wifi.cpp` with the URL filled in.

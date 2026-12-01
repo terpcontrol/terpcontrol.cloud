@@ -1,7 +1,7 @@
 ---
 summary: Operating the data - MongoDB version upgrades, the boot migration in practice (rejects, re-runs, duration), shapes old data has in real databases, backups and restores, disk space; read it before an upgrade, a restore or a repair by hand
-updated: 2026-11-27
-source: a full disk caused by the nightly backup, 2026-11-27; compacting the production and staging databases, 2026-11-26; the eighth whole-app walk's lists built - step 035 (the redesign session's fix round of 2026-11-15); step 033 changed to hold a second climate's past and repair its first version, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); step 034 (the redesign session's fix round of 2026-11-15, after the sixth whole-app walk); step 033 (Chris, 2026-11-14, after the fifth walk's fix round; built by the redesign session); step 032 (the redesign session of 2026-11-14, after the fourth whole-app walk); step 031 (Chris, 2026-11-13; built by the redesign session's final fix round); Chris (decisions in sessions and PR reviews, 2026-09-17..10-06); steps 026-028: the redesign session of 2026-11-12; agent sessions on the migration and on upgrades, 2026-09-17..10-06; PRs #29, #69, #126, #134, #135, #141; codebase cleanup (2026-10-08); checked against the code on 2026-10-08
+updated: 2026-12-01
+source: the production migration stopped at 011-entries by lines of deleted devices (Chris, 2026-12-01); a full disk caused by the nightly backup, 2026-11-27; compacting the production and staging databases, 2026-11-26; the eighth whole-app walk's lists built - step 035 (the redesign session's fix round of 2026-11-15); step 033 changed to hold a second climate's past and repair its first version, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); step 034 (the redesign session's fix round of 2026-11-15, after the sixth whole-app walk); step 033 (Chris, 2026-11-14, after the fifth walk's fix round; built by the redesign session); step 032 (the redesign session of 2026-11-14, after the fourth whole-app walk); step 031 (Chris, 2026-11-13; built by the redesign session's final fix round); Chris (decisions in sessions and PR reviews, 2026-09-17..10-06); steps 026-028: the redesign session of 2026-11-12; agent sessions on the migration and on upgrades, 2026-09-17..10-06; PRs #29, #69, #126, #134, #135, #141; codebase cleanup (2026-10-08); checked against the code on 2026-10-08
 paths:
   - server/src/migrations/**
   - backup.sh
@@ -46,6 +46,12 @@ Pi) are in the [MongoDB upgrade runbook](../runbooks/mongodb-upgrade.md).
 - **`008-cameras` refuses a device with an RTSP stream and no owner,** because the URL carries the last owner's
   credentials. After reading the report, pass it with `MIGRATION_ALLOW_REJECTS=true`; a Terp Cam is re-created at the
   first hardware report after a claim. Counting such devices instead (PR #135) was closed by Chris on 2026-10-06.
+- **`011-entries` refuses the lines of a deleted device** ("the entry names a device that is not in the database"):
+  the old app deleted a device's row and kept its `devicelogs`. The production run of 2026-12-01 stopped there on 20
+  boot and firmware lines of 5 deleted devices; Chris had the rows deleted by hand from `legacy_devicelogs` (by
+  `_id` and `device_id`) rather than the step changed, and the next boot migrated. To list every reject of every
+  step at once before deciding, run a dry run with the deployed image (`npm run migrate -- --dry-run` in `server/`):
+  it writes nothing and does not stop at a reject.
 - **InfluxDB is rewritten once:** `020-retired-dryers` deletes every dryer's points, raw and daily, so the store has to
   be reachable when a database with dryers is migrated.
 - **Some steps run live code:** `011-entries` the device-message parser (`common/v1/device-messages.ts`), `017` the

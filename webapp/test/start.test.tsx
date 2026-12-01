@@ -8,7 +8,7 @@ import { Route, Routes } from 'react-router';
 import type { SpaceOverview, SpaceTimeline } from '@fg2/shared-types/v1';
 import { session } from '@/api/session';
 import { DayCurve } from '@/screens/start/DayCurve';
-import { readingFacts, readingsOf } from '@/screens/start/readings';
+import { readingsOf } from '@/screens/start/readings';
 import { Start, StartOfPlace } from '@/screens/start/Start';
 import { drawAt, reading } from './harness';
 import {
@@ -1011,12 +1011,17 @@ describe('Start of a place that only regulates', () => {
     expect(await tileOf('Light · Fridge module')).toHaveTextContent(/On65 %06:00–18:00 · 12 h.*off at 18:00/);
     expect(await tileOf('Light · Lamp module')).toHaveTextContent(/On65 %06:00–21:00 · 15 h.*off at \d\d:00/);
     expect(screen.queryByRole('link', { name: 'Light' })).not.toBeInTheDocument();
-    // A place's card among several says them as facts of one line.
+    // A place's card among several gives each its own figure, and its line when each switches.
     const t = i18next.t.bind(i18next);
     const level = { percent: 65, measuredAt: ago(0.2), state: 'live' as const };
     const lit = [fridge(), lamp].map(device => ({ device, level, live: null, held: null }));
     const readings = readingsOf(t, { values: [], setpoints: [], device: fridge(), lit, hold: null, now: DateTime.now(), zone: null });
-    expect(readingFacts(t, readings)).toEqual(['Light · Fridge module 65 %', 'Light · Lamp module 65 %']);
+    expect(readings.map(one => [one.label, one.number, one.unit, one.deviceId])).toEqual([
+      ['Light · Fridge module', '65', '%', 'device-1'],
+      ['Light · Lamp module', '65', '%', 'lamp-1'],
+    ]);
+    expect(readings[0].said).toMatch(/^Light · Fridge module (on|off) until \d\d:\d\d$/);
+    expect(readings[1].said).toMatch(/^Light · Lamp module (on|off) until \d\d:\d\d$/);
   });
 
   /**
@@ -1045,11 +1050,10 @@ describe('Start of a place that only regulates', () => {
       ['Light · Fridge module', 'Off', 'germination'],
       ['Light · Lamp module', '65 %', 'despite germination · its brightness was set since'],
     ]);
-    expect(readingFacts(t, readings)).toEqual(['Light · Fridge module off', 'Light · Lamp module 65 % despite germination']);
-    // The line under Start's figures says the dark once, and of a lamp that burns how bright it is and why.
+    // The line under a card's figures says the dark once, and of a lamp that burns why: its figure says how bright.
     expect(readings.map(one => one.said)).toEqual([
       'Light · Fridge module off · germination',
-      'Light · Lamp module 65 % · despite germination · its brightness was set since',
+      'Light · Lamp module despite germination · its brightness was set since',
     ]);
     // Not yet handed the dark, it says that instead.
     const coming = readingsOf(t, {
@@ -1098,7 +1102,10 @@ describe('Start of a place that only regulates', () => {
       ['Light · Fridge module', 'drying'],
       ['Light · Lamp module', 'despite drying · its brightness was set since'],
     ]);
-    expect(readingFacts(t, readings)).toEqual(['Light · Fridge module off', 'Light · Lamp module 65 % despite drying']);
+    expect(readings.map(one => one.said)).toEqual([
+      'Light · Fridge module off · drying',
+      'Light · Lamp module despite drying · its brightness was set since',
+    ]);
   });
 
   /** Each lamp is controlled on its own (ADR 0001, question 4), so each is a tile, after the readings it lights. */
@@ -2056,7 +2063,7 @@ describe('Start with several places', () => {
     // further down a phone's page.
     await waitFor(() =>
       expect(cards[0]).toHaveTextContent(
-        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂Humidity 12 % too highLight 65 % · on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
+        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂65 %LightHumidity 12 % too highLight on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
       ),
     );
     // The figure off its target is drawn so.
@@ -2070,7 +2077,7 @@ describe('Start with several places', () => {
     // A place without a camera has no picture and says nothing of one.
     expect(cards[1].querySelector('img')).toBeNull();
     expect(cards[1]).toHaveTextContent(
-      /^Fridge 1on target25.1 °CTemperature61 %Humidity1.03 kPaVPD880 ppmCO₂Light 65 % · on until \d\d:\d\d · Compressor running · Heater off · CO₂ valve closed/,
+      /^Fridge 1on target25.1 °CTemperature61 %Humidity1.03 kPaVPD880 ppmCO₂65 %LightLight on until \d\d:\d\d · Compressor running · Heater off · CO₂ valve closed/,
     );
     expect(cards[1]).not.toHaveTextContent('due');
     // A place in no room that follows a room´s cards is set off from them by saying so.
@@ -2160,6 +2167,82 @@ describe('Start with several places', () => {
     expect(card().querySelector('[data-tone="off"], [data-tone="good"]:not(span)')).toBeNull();
     // A mean of old values and a state nobody reports would mislead: neither is drawn.
     expect(card()).not.toHaveTextContent(/1 h avg|Compressor|Heater|valve/);
+    // Its last CO₂ stands with the other figures, as old as they are; the lamp still reporting says its level as it is.
+    await waitFor(() => expect(card()).toHaveTextContent(/880 ppmCO₂65 %Lightsince \d\d:\d\dLight on until \d\d:\d\d/));
+    expect(within(card()).getByText('CO₂').closest('[data-age]')).toHaveAttribute('data-age', 'offline');
+    expect(within(card()).getByText('Light').closest('[data-age]')).toHaveAttribute('data-age', 'live');
+  });
+
+  /** A lamp's level is a figure of its own beside the climate's, as on the old card (Chris, 2026-12-01). */
+  it('says a lamp that is off as a figure "Off", not as 0 %', async () => {
+    server.live = { ...server.live, outputs: { ...server.live.outputs, light: { value: 0, measuredAt: ago(0.2), state: 'live' } } };
+    draw();
+
+    const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-1')!;
+    await waitFor(() => expect(card()).toHaveTextContent('880 ppmCO₂OffLight'));
+    expect(card()).not.toHaveTextContent('0 %');
+  });
+
+  it('draws a lamp gone silent as old as its last level, and says nothing of when it switches', async () => {
+    server.live = { ...server.live, outputs: { ...server.live.outputs, light: { value: 65, measuredAt: ago(30), state: 'offline' } } };
+    draw();
+
+    const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-1')!;
+    await waitFor(() => expect(card()).toHaveTextContent('880 ppmCO₂65 %Light'));
+    expect(within(card()).getByText('Light').closest('[data-age]')).toHaveAttribute('data-age', 'offline');
+    expect(within(card()).getByText('Temperature').closest('[data-age]')).toHaveAttribute('data-age', 'live');
+    expect(card()).not.toHaveTextContent(/Light (on|off) until/);
+  });
+
+  it('gives each lamp of a place a figure of its own, named', async () => {
+    server.devices = [
+      fridge(),
+      fridge({ id: 'lamp-1', type: 'light', name: null, configuration: { day: 6 * 3600, night: 21 * 3600, limit: 100 } as never, control: null }),
+      fridge({ id: 'device-2', type: 'controller', spaceId: 'space-2' }),
+    ];
+    server.home = homeOf([cardOf({ deviceIds: ['device-1', 'lamp-1'] }), tent()], true);
+    draw();
+
+    const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-1')!;
+    await waitFor(() => expect(card()).toHaveTextContent('880 ppmCO₂65 %Light · Fridge module65 %Light · Lamp module'));
+    expect(card()).toHaveTextContent(/Light · Fridge module on until \d\d:\d\d · Light · Lamp module on until \d\d:\d\d/);
+  });
+
+  it('draws no light figure, nor room for one, where no lamp reports', async () => {
+    const { light: _light, ...outputs } = server.live.outputs;
+    server.live = { ...server.live, outputs };
+    draw();
+
+    const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-1')!;
+    await waitFor(() => expect(card()).toHaveTextContent(/^Fridge 1on target25.1 °CTemperature61 %Humidity1.03 kPaVPD880 ppmCO₂Compressor running/));
+    expect(card()).not.toHaveTextContent('Light');
+  });
+
+  /** A socket's figures stay under its own name (Chris): the card's are its climate device's, as on the place's Start. */
+  it('says no CO₂ on a card whose climate device measures none, though a socket beside it does', async () => {
+    server.devices = [
+      fridge(),
+      fridge({ id: 'device-2', type: 'controller', spaceId: 'space-2' }),
+      fridge({ id: 'plug-2', type: 'plug', spaceId: 'space-2' }),
+    ];
+    const climate = values().filter(value => value.metric !== 'co2');
+    server.home = homeOf(
+      [
+        cardOf(),
+        {
+          ...tent(),
+          deviceIds: ['device-2', 'plug-2'],
+          values: [...climate, { metric: 'co2', value: 1043, measuredAt: ago(0.2), state: 'live' }],
+          climates: [{ deviceId: 'device-2', values: climate, setpoints }],
+        } as never,
+      ],
+      true,
+    );
+    draw();
+
+    const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-2')!;
+    await waitFor(() => expect(card()).toHaveTextContent('1.03 kPaVPD'));
+    expect(card()).not.toHaveTextContent(/ppm|1043/);
   });
 
   /** Master's card (Chris, 2026-11-26): each figure's last hour under its name, without the unit the figure has. */
@@ -2172,7 +2255,7 @@ describe('Start with several places', () => {
     expect(card()).toHaveTextContent('61 %Humidity1 h avg 60average of the last hour 60 %');
     expect(card()).toHaveTextContent('1.03 kPaVPD1 h avg 1.01');
     expect(card()).toHaveTextContent('880 ppmCO₂1 h avg 905');
-    await waitFor(() => expect(card()).toHaveTextContent(/Light 65 % · on until \d\d:\d\d · Compressor running · Heater off · CO₂ valve closed/));
+    await waitFor(() => expect(card()).toHaveTextContent(/65 %LightLight on until \d\d:\d\d · Compressor running · Heater off · CO₂ valve closed/));
     expect(server.calls).toContain('GET /devices/device-1/series');
   });
 

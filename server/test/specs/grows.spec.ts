@@ -1,6 +1,6 @@
 import { anonymous, createAccount, Session, unique } from '../support/api';
 import { claimCodeOf, registerDevice } from '../support/device';
-import { shareLinkOnGrow } from '../support/fixtures';
+import { rowsIn, shareLinkOnGrow } from '../support/fixtures';
 import { A_PICTURE } from '../support/pictures';
 
 /**
@@ -684,5 +684,30 @@ describe('ending a grow', () => {
     await owner.client.delete(`/v1/grows/${grow.id}`).expect(204);
 
     await owner.client.get(`/v1/grows/${grow.id}`).expect(404);
+  });
+
+  it('leaves nothing of an ended grow in sight once it is deleted', async () => {
+    const grow = await startAGrow({ startedAt: new Date(Date.now() - 10 * 86_400_000).toISOString() });
+    const picture = (
+      await owner.client.post('/v1/media').field('kind', 'photo').field('growId', grow.id).attach('file', A_PICTURE, 'note.png').expect(201)
+    ).body;
+    await owner.client
+      .post('/v1/entries')
+      .send({ growId: grow.id, kind: 'photo', mediaIds: [picture.id], values: { kind: 'photo' } })
+      .expect(201);
+    await owner.client.post(`/v1/grows/${grow.id}/harvests`).send({ wetWeightG: 100 }).expect(201);
+    const follower = await createAccount();
+    await owner.client.patch(`/v1/grows/${grow.id}`).send({ visibility: 'public' }).expect(200);
+    await follower.client.put(`/v1/follows/${grow.id}`).expect(200);
+
+    await owner.client.delete(`/v1/grows/${grow.id}`).expect(204);
+
+    const timeline = (await owner.client.get(`/v1/spaces/${tent}/timeline?range=7d`).expect(200)).body;
+    expect(timeline.events.filter((event: { growId: string | null }) => event.growId === grow.id)).toEqual([]);
+    // The lists drop what they cannot read, so the rows themselves are asked for.
+    expect(await rowsIn('entries', { growId: grow.id })).toEqual([]);
+    expect(await rowsIn('media', { id: picture.id })).toEqual([]);
+    expect(await rowsIn('follows', { growId: grow.id })).toEqual([]);
+    await owner.client.delete(`/v1/grows/${grow.id}`).expect(404);
   });
 });

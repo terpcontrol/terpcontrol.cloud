@@ -35,9 +35,13 @@ import { refuseEndedId } from '@common/v1/rooms';
 import { PageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { ChartViewDocument } from '@database/schemas/v1/chart-views.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { FollowDocument } from '@database/schemas/v1/follows.schema';
 import { GrowDocument, PhaseDocument, PlacementDocument } from '@database/schemas/v1/grows.schema';
+import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
+import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
@@ -47,6 +51,7 @@ import { targetsOf } from '../phase/phase-targets';
 import { PhaseWriterService } from '../phase/phase-writer.service';
 import { CLIMATE_PRESETS, ClimatePresets } from './climate-presets.port';
 import { zoneOfOwner, zonesOfOwners } from '@common/v1/owner-zone';
+import { removeGrowRemains } from './grow-remains';
 import { NOTHING_HIDDEN, Redaction, serialiseGrow, serialisePhase, serialisePlacement, serialisePlant } from './grow-serialiser';
 import { round, shareOut } from './harvest-shares';
 import { grantRedaction, ownerRedactions } from './redactions';
@@ -85,6 +90,10 @@ export class GrowsService {
     // writer below.
     @InjectModel(MODEL_V1.entry) private readonly entryRows: Model<EntryDocument>,
     @InjectModel(MODEL_V1.reminder) private readonly reminders: Model<ReminderDocument>,
+    @InjectModel(MODEL_V1.media) private readonly media: Model<MediaDocument>,
+    @InjectModel(MODEL_V1.follow) private readonly follows: Model<FollowDocument>,
+    @InjectModel(MODEL_V1.chartView) private readonly chartViews: Model<ChartViewDocument>,
+    @InjectModel(MODEL_V1.plan) private readonly plans: Model<StoredPlan>,
     private readonly access: AccessService,
     private readonly phases: PhaseWriterService,
     private readonly entries: EntryWriterService,
@@ -402,21 +411,32 @@ export class GrowsService {
 
   /**
    * A grow really is deleted - it is not a place history keeps naming, the way a
-   * space and a camera are. Its plants go with it; the diary it wrote and the
-   * pictures it holds are removed by the sweep that deletes what nothing can
-   * reach any more.
+   * space and a camera are - and nothing of it may stay in sight: not its plants,
+   * its diary and the photos in it, its links, reminders and followers, nor a
+   * saved chart of it. What the place and its devices recorded while it stood
+   * there stays with the place (`removeGrowRemains` draws that line).
    *
-   * So do the links onto it. They would resolve to nothing in any case, but a
-   * link is decided by what it points at, and one pointing at a grow that is
-   * gone is a row its owner can see in their list and never take out of it.
+   * The grow's own row goes first, in the one write that decides whether it was
+   * deleted. The rest follows it; a delete that stops in between is finished by
+   * the daily sweep.
    */
   public async remove(id: string): Promise<void> {
     const removed = await this.grows.findOneAndDelete({ id }).lean<GrowDocument>();
     if (!removed) throw notFound('grow_not_found', 'There is no grow with that id.');
 
-    await this.plants.deleteMany({ growId: id });
-    await this.shareLinks.deleteMany({ 'subject.type': 'grow', 'subject.id': id });
-    await this.reminders.deleteMany({ 'subject.type': 'grow', 'subject.id': id });
+    await removeGrowRemains(
+      {
+        entries: this.entryRows,
+        media: this.media,
+        follows: this.follows,
+        chartViews: this.chartViews,
+        plans: this.plans,
+        plants: this.plants,
+        shareLinks: this.shareLinks,
+        reminders: this.reminders,
+      },
+      [id],
+    );
   }
 
   /**
