@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MemoryRouter } from 'react-router';
@@ -266,10 +266,118 @@ describe('a sheet', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('marks the page as held still behind it, and says under its title what its answer is for', () => {
+  /**
+   * The page behind an open sheet does not scroll (`data-held` in global.css),
+   * and scrolls again the moment the last sheet is gone - in Safari it stayed
+   * still after a sheet was closed (#210).
+   */
+  describe('and the page behind it', () => {
+    const held = () => document.documentElement.hasAttribute('data-held');
+    const reachable = () => expect(document.querySelector('[inert], [aria-hidden]')).toBeNull();
+
+    const closers: [string, (parts: ReturnType<typeof ask>) => void | Promise<void>][] = [
+      ['its cross', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+      ['Escape', () => act(() => void fireEvent.keyDown(document, { key: 'Escape' }))],
+      [
+        'a tap beside it',
+        ({ backdrop }) => {
+          fireEvent.pointerDown(backdrop);
+          fireEvent.click(backdrop);
+        },
+      ],
+      [
+        'its handle',
+        ({ handle }) => {
+          fireEvent.pointerDown(handle, { clientY: 100 });
+          fireEvent.pointerMove(handle, { clientY: 260 });
+          fireEvent.pointerUp(handle, { clientY: 260 });
+        },
+      ],
+      [
+        'the browser´s Back',
+        async () => {
+          await act(async () => {
+            window.history.back();
+            await new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+          });
+        },
+      ],
+    ];
+
+    it.each(closers)('is held still while it is open, and let go as it is closed by %s', async (_, close) => {
+      const parts = ask();
+      expect(held()).toBe(true);
+
+      await close(parts);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(held()).toBe(false);
+      reachable();
+    });
+
+    it('stays held until the last of the sheets over it is closed', () => {
+      function Page() {
+        const [outer, setOuter] = useState(true);
+        const [inner, setInner] = useState(false);
+        return outer ? (
+          <Sheet title="Scheme" onClose={() => setOuter(false)}>
+            <button type="button" onClick={() => setInner(true)}>
+              Pick
+            </button>
+            {inner ? (
+              <Sheet title="Pick one" onClose={() => setInner(false)}>
+                <p>Choices</p>
+              </Sheet>
+            ) : null}
+          </Sheet>
+        ) : null;
+      }
+      render(<Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Pick' }));
+      expect(screen.getByRole('dialog', { name: 'Pick one' })).toBeInTheDocument();
+
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Pick one' })).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog', { name: 'Pick one' })).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Scheme' })).toBeInTheDocument();
+      expect(held()).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(held()).toBe(false);
+      reachable();
+    });
+
+    it('is let go after a sheet that took the place of another is closed', () => {
+      function Page() {
+        const [open, setOpen] = useState<'first' | 'second' | null>('first');
+        return open === 'first' ? (
+          <Sheet title="First" onClose={() => setOpen(null)}>
+            <button type="button" onClick={() => setOpen('second')}>
+              Next
+            </button>
+          </Sheet>
+        ) : open === 'second' ? (
+          <Sheet title="Second" onClose={() => setOpen(null)}>
+            <p>Last</p>
+          </Sheet>
+        ) : null;
+      }
+      render(<Page />);
+      fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+      expect(screen.getByRole('dialog', { name: 'Second' })).toBeInTheDocument();
+      expect(held()).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(held()).toBe(false);
+      reachable();
+    });
+  });
+
+  it('marks its backdrop, and says under its title what its answer is for', () => {
     const { sheet, backdrop } = ask();
 
-    // global.css stops the page scrolling while an element so marked is on it.
+    // The toasts look for the sheet on top by its backdrop.
     expect(backdrop).toHaveAttribute('data-scrim');
     expect(sheet).toHaveAccessibleName('Question');
     expect(sheet).toHaveTextContent('for the whole tent');

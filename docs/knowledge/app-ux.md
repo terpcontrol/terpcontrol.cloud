@@ -310,7 +310,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   do that. **A page opened anew starts at its top** (`PageHead`), and one come back to is put where it was left
   by calling `useKeptScroll(ready)` (`ui/kept.ts`) once what it draws is there: the diary, the camera page, a
   device's own page, Steuerung.
-- **A sheet** (`ui/Sheet.tsx`) covers the bar, and the page behind it neither scrolls nor takes the focus. It closes
+- **A sheet** (`ui/Sheet.tsx`) covers the bar, and the page behind it neither scrolls nor takes the focus - until
+  the last sheet is closed, however it is closed, when it scrolls again where it was (#210). It closes
   on Escape, its cross (a finger wide), a tap beside it, and on a phone by pulling its handle down; the focus then
   goes back to what opened it. **The browser's Back closes the sheet on top and leaves the page** (`ui/sheet-back.ts`;
   the redesign session of 2026-11-12): on a phone Back is how anything opened is put away, and from Start it took the
