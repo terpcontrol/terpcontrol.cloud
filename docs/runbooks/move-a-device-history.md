@@ -56,4 +56,6 @@ soon after the copy.
 left), 205 entries, 24 alerts and 17 target changes, with staging's settings and stopped plan taken over. Staging
 and production keep their pictures in one bucket under prefixes of their own, with credentials of their own.
 Production's rows of the device from before 2026-10-11, and what its old app wrote while the device was away
-(stream errors of the RTSP camera, plan steps), were left as they were.
+(stream errors of the RTSP camera, plan steps), were left as they were. The staging build first sent the device back to
+staging; with the target set back to production's own build it registered again and kept that build, staging's
+settings and the stopped plan.
