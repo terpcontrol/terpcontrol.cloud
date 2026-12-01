@@ -1841,8 +1841,12 @@ page the same day ("after the walk" below) - none of those is Chris's.
   person says it (after the fourth walk): by the chip's own words ("7 Tage früher"), a stretch no chip names
   by its whole days ("3 Tage früher"), and anything else - a stretch of a grow, 72 hours and a minute -
   "Zeitraum davor" and "Zeitraum danach", never "4321 Min früher". An axis names a day one way on every line
-  and both ends, on a phone's every other day too: by the clock up to a day and a half, "Di 10." up to eight
-  days, its date past that. Beside the rail (from 1200 px) the head is one row, the page is 200 px wider than
+  and both ends, on a phone's every other day too: by the clock up to a day and a half - its midnight line as
+  "Mo 30." and its first end with its day, "So 29. 14:33", the last by the clock or "jetzt" -, "Di 10." up to
+  eight days, its date past that. A user's report of 2026-12-01 (#224): an axis of clocks and a bare "Mo"
+  left a look back guessing which day it was, where the old charts had named it. For the same reason the
+  cursor's card names an instant not of today by weekday and day, "So 29. 03:10", where its window would have
+  left a clock or a weekday (`cursorStamp` handed `now`); heads, silences and the diary keep their stamps. Beside the rail (from 1200 px) the head is one row, the page is 200 px wider than
   a page of text, and the cursor's card and the diary take a third of it; where a diary row is too narrow for
   its words and the mark "von allein", the mark takes the next line (after the fifth walk).
 - **The cursor keeps its instant through a zoom**, and its place on the screen. Resting at the end of a window

@@ -67,22 +67,30 @@ export const windowLabel = (t: Translate, window: Span, live: boolean, now: Date
  * window's width, as the weekday while that names one day and else the date: "seit 18:35" under a day's window read
  * as that day's evening, two days after it. A day's window ends at the next midnight, which is the next day's and
  * not the window's: "bis 06:55" under Thursday was Friday's morning.
+ *
+ * Handed `now`, an instant not of today names its day where the window's width would leave it a clock or a weekday:
+ * "So 29. 03:10" - the cursor's card read "03:10" of a day the reader had to count back to.
  */
-export const cursorStamp = (time: number, window: Span, stepSeconds: number, zone: string | null): string => {
+export const cursorStamp = (time: number, window: Span, stepSeconds: number, zone: string | null, now: DateTime | null = null): string => {
   const span = window.to - window.from;
-  const outside = time < window.from || (time >= window.to && !zonedAt(time, zone).hasSame(zonedAt(window.to - 1, zone), 'day'));
+  const at = zonedAt(time, zone);
+  const outside = time < window.from || (time >= window.to && !at.hasSame(zonedAt(window.to - 1, zone), 'day'));
   const clock = stepSeconds > 0 && stepSeconds < 60 ? `${CLOCK}:ss` : CLOCK;
   const away = Math.abs(window.to - time);
   const weekday = outside ? away < WEEKDAY_NAMES_ONE : span <= BY_WEEKDAY;
+  const notToday = now !== null && !at.hasSame(zonedAt(now.toMillis(), zone), 'day');
+  const clocked = span <= DAY_MS + HOUR_MS && !outside;
   const format =
-    span <= DAY_MS + HOUR_MS && !outside
-      ? clock
-      : weekday
-        ? `ccc ${clock}`
-        : Math.max(span, away) <= 400 * DAY_MS
-          ? DATED_CLOCK
-          : DATED_CLOCK_WITH_YEAR;
-  return zonedAt(time, zone).toFormat(format).replace(/ /g, '\u00a0');
+    clocked || weekday
+      ? notToday
+        ? `ccc ${DAY_IN_YEAR.split(' ')[0]} ${clock}`
+        : clocked
+          ? clock
+          : `ccc ${clock}`
+      : Math.max(span, away) <= 400 * DAY_MS
+        ? DATED_CLOCK
+        : DATED_CLOCK_WITH_YEAR;
+  return at.toFormat(format).replace(/ /g, '\u00a0');
 };
 
 /** How far back a weekday names one day: six days, the seventh is today's again. */
@@ -92,7 +100,7 @@ const WEEKDAY_NAMES_ONE = 6 * DAY_MS;
  * "Mittel 03:09–03:12": a point that is the mean of a window says so, and over which stretch; one of a single sample
  * says the stretch alone. The last stretch is what the read's end left of its step, and never runs past the window;
  * a point that stands for what was heard of its window (`over`) - beside a silence - names that, and one that stands
- * on a single sample its instant.
+ * on a single sample its instant. Handed `now`, its first end names a day not today's as the cursor's stamp does.
  */
 export const meanStamp = (
   t: Translate,
@@ -102,8 +110,9 @@ export const meanStamp = (
   zone: string | null,
   mean = true,
   over: Span | null = null,
+  now: DateTime | null = null,
 ): string => {
-  if (over && over.to - over.from < 1000) return cursorStamp(over.from, window, 1, zone);
+  if (over && over.to - over.from < 1000) return cursorStamp(over.from, window, 1, zone, now);
   const step = stepSeconds * 1000;
   const to = over ? over.to : Math.min(window.to, middle + stepSeconds * 500);
   const from = over ? over.from : to === window.to && to % step !== 0 ? to - (to % step) : middle - step / 2;
@@ -111,18 +120,23 @@ export const meanStamp = (
   // Seconds on both ends or on neither: where the stretch is whole minutes, its ends are.
   const fine = stepSeconds % 60 === 0 && to % 60_000 === 0 && from % 60_000 === 0 ? 60 : 1;
   const stretch = [
-    cursorStamp(from, window, fine, zone),
+    cursorStamp(from, window, fine, zone, now),
     sameDay ? zonedAt(to, zone).toFormat(fine === 1 ? `${CLOCK}:ss` : CLOCK) : cursorStamp(to, window, fine, zone),
   ];
   return mean ? t('timeline.meanOver', { from: stretch[0], to: stretch[1] }) : stretch.join('–');
 };
 
-/** Both ends of the window as the axis writes them; one that ends now says so. */
+/**
+ * Both ends of the window as the axis writes them; one that ends now says so. Up to a day and a half by the clock, the
+ * first with its day ("So 29. 14:33"): a midnight line may not be in the window or may give way to an end, and an axis
+ * of clocks alone left the reader guessing which day it was.
+ */
 export const axisEnds = (t: Translate, window: Span, live: boolean, zone: string | null): [string, string] => {
   const span = window.to - window.from;
-  // By the clock up to a day and a half, past that as the lines between them name a day.
-  const end = (time: number) => (span <= BY_CLOCK ? zonedAt(time, zone).toFormat(CLOCK) : dayLabel(zonedAt(time, zone), span, DAY_IN_YEAR));
-  return [end(window.from), live ? t('timeline.now') : end(window.to)];
+  const day = (time: number) => dayLabel(zonedAt(time, zone), span, DAY_IN_YEAR);
+  const clock = (time: number) => zonedAt(time, zone).toFormat(CLOCK);
+  const [first, last] = span <= BY_CLOCK ? [(time: number) => `${day(time)} ${clock(time)}`, clock] : [day, day];
+  return [first(window.from), live ? t('timeline.now') : last(window.to)];
 };
 
 /** "alle 3 Min", "alle 4,5 Std", "alle 2,3 Tage": how far apart the points drawn are, in the unit that fits. */

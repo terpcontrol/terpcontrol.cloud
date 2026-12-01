@@ -17,8 +17,11 @@ describe('the gridlines of a chart over time', () => {
     Settings.defaultLocale = before;
   });
 
-  it('cuts a rolling day at the hours a clock turns over, and names midnight by its weekday', () => {
-    expect(labels('2026-10-01T14:51', '2026-10-02T14:51', 4)).toEqual(['18:00', 'Fr', '06:00', '12:00']);
+  /** "Mo" alone at midnight left the reader to count back which Monday it was (#224). */
+  it('cuts a rolling day at the hours a clock turns over, and names midnight by its weekday and day', () => {
+    expect(labels('2026-10-01T14:51', '2026-10-02T14:51', 4)).toEqual(['18:00', 'Fr 2.', '06:00', '12:00']);
+    // A day of 25 hours, as the clocks go back, has its midnight named alike.
+    expect(labels('2026-10-24T14:00', '2026-10-25T14:00', 4)).toContain('So 25.');
   });
 
   it('names a midnight of three days as a week names a day: by weekday and day, on every line alike', () => {

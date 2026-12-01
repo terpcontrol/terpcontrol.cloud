@@ -100,7 +100,7 @@ const labelOf = (time: DateTime, step: Step, span: number, dayInYear: string): s
     if (time.second !== 0) return time.toFormat(`${CLOCK}:ss`);
     if (time.hour !== 0 || time.minute !== 0) return time.toFormat(CLOCK);
     // Midnight is the day turning over, which is what the line is there to show.
-    return span <= BY_CLOCK ? time.toFormat('ccc') : dayLabel(time, span, dayInYear);
+    return dayLabel(time, span, dayInYear);
   }
   if (step.unit === 'day') return dayLabel(time, span, dayInYear);
   if (step.unit === 'month') return time.month === 1 ? time.toFormat('yyyy') : time.toFormat('LLL');
@@ -108,10 +108,13 @@ const labelOf = (time: DateTime, step: Step, span: number, dayInYear: string): s
   return time.toFormat('yyyy');
 };
 
-/** Up to this width a window is read by the clock, and a midnight in it by its weekday alone; past it by its days. */
+/** Up to this width a window is read by the clock, with a midnight in it named as its day; past it by its days. */
 export const BY_CLOCK = 36 * HOUR_MS;
 
-/** A day on an axis, on every line and both ends alike: up to eight days "So 27." in the reader's own way, past that its date. */
+/**
+ * A day on an axis, on every line and both ends alike: up to eight days "So 27." in the reader's own way, past that its
+ * date. A weekday alone ("Mo") left the reader to count back which Monday it was.
+ */
 export const dayLabel = (time: DateTime, span: number, dayInYear: string): string =>
   span <= 8 * DAY_MS ? `${time.toFormat('ccc')} ${time.toFormat(dayInYear.split(' ')[0])}` : time.toFormat(dayInYear);
 
