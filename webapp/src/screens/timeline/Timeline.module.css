@@ -600,13 +600,14 @@
   font-family: var(--font-figure);
   font-size: var(--text-2xs);
   color: var(--muted);
+  /* "29. Nov 14:33" at an end stays one label. */
+  white-space: nowrap;
 }
 
 .axis [data-tick] {
   position: absolute;
   top: 0;
   transform: translateX(-50%);
-  white-space: nowrap;
 }
 
 /* ----------------------------------------------------------------- diary */
