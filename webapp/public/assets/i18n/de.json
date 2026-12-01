@@ -3082,7 +3082,7 @@
       "co2": "CO₂-Ziel",
       "vpd": "VPD {{value}}",
       "co2Night": "kein CO₂",
-      "planMark": "setzt der laufende Plan",
+      "planMark": "vom laufenden Plan gesetzt",
       "zeroLimit": "Lichtgrenze 0 %: Die Lampe bleibt dunkel, der Tag gilt aber weiter – mit den Tageswerten und mit CO₂.",
       "zeroLimitLamp": "Lichtgrenze 0 %: Das Lampenmodul bleibt dunkel, bis die Grenze wieder steigt.",
       "keptNight": "Nachtwerte – gelten wieder, sobald es eine Nacht gibt",
@@ -3093,7 +3093,7 @@
     "stepLess": "{{name}}: weniger",
     "stepMore": "{{name}}: mehr",
     "planTable": {
-      "legend": "setzt der laufende Plan „{{name}}“ – jede Stunde neu.",
+      "legend": "Vom laufenden Plan „{{name}}“ gesetzt – jede Stunde neu.",
       "pauses": "Das pausiert den Plan „{{name}}“, weil er einen der geänderten Werte setzt."
     },
     "plan": {
