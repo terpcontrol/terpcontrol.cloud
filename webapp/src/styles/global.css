@@ -14,10 +14,10 @@ body,
   height: 100%;
 }
 
-/* While a sheet is open (`data-scrim`, ui/Sheet.tsx) the page behind it stays
-   where it is, rather than scrolling under a wheel or a thumb meant for the
-   sheet. */
-html:has([data-scrim]) {
+/* While a sheet is open (`data-held`, ui/held-page.ts) the page behind it
+   stays where it is, rather than scrolling under a wheel or a thumb meant for
+   the sheet. */
+html[data-held] {
   overflow: hidden;
 }
 

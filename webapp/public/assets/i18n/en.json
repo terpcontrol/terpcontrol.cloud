@@ -1149,7 +1149,7 @@
         "reopen": "Reopen the grow"
       },
       "delete": {
-        "ask": "Delete {{name}}? The grow goes with its plants and the line of its phase. This cannot be undone.",
+        "ask": "Delete {{name}}? The grow goes with its plants, phases, entries with their photos, harvests, links and public page. Whoever follows it loses it. The place keeps its readings and camera pictures. This cannot be undone.",
         "yes": "Delete"
       },
       "reopen": {
@@ -5090,12 +5090,7 @@
       "barAlt": "Light on from {{on}} to {{off}}"
     },
     "card": {
-      "light": "{{lamp}} {{level}}",
       "good": "on target",
-      "lightDespite": {
-        "germination": "{{lamp}} {{level}} despite germination",
-        "drying": "{{lamp}} {{level}} despite drying"
-      },
       "lightOff": "{{lamp}} off",
       "due_one": "{{count}} task due",
       "due_other": "{{count}} tasks due",

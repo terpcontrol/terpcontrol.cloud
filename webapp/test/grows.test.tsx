@@ -283,6 +283,14 @@ describe('the address of a grow opened by its id', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
+  /** A co-grower with the page still open when its owner deleted the grow comes back to this, not to an error. */
+  it('says a grow that was deleted cannot be opened, with the way to every grow', async () => {
+    drawRoute('/grows/spring');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('This grow cannot be opened.');
+    expect(screen.getByRole('link', { name: 'All grows' })).toHaveAttribute('href', '/grows');
+  });
+
   it('leads a tab the grow has not got to its diary', async () => {
     const router = drawRoute('/grows/spring/weeks');
 

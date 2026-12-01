@@ -554,9 +554,12 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   (`app/shell/TopBar.module.css`, `TabBar.module.css`). Do not bring the blur back, and judge anything translucent
   on a build (`npm run build && npm run preview`), not on the dev server. The photo caption (`ui/ui.module.css`)
   still writes the pair and is equally unblurred when built.
-- While a sheet is open the page behind it does not scroll: `html:has([data-scrim])` in `src/styles/global.css`,
-  the attribute being the sheet's backdrop (`ui/Sheet.tsx`). The place sheet is portalled to `<body>`, because the
-  header it is opened from is a layer of its own under the tab bar.
+- While a sheet is open the page behind it does not scroll: every open `Sheet` counts itself in `ui/held-page.ts`,
+  which sets `data-held` on `<html>` from the first sheet until the last one closes, and `html[data-held]` in
+  `src/styles/global.css` answers with `overflow: hidden`. It used to be `html:has([data-scrim])`, the rule finding
+  the backdrop itself; in Safari the page then stayed still after a sheet was closed (#210), so the lock is counted,
+  not looked for. `data-scrim` still marks the backdrop, for the toasts. The place sheet is portalled to `<body>`,
+  because the header it is opened from is a layer of its own under the tab bar.
 - Running `npm run generate` in `shared-types` while a Vite dev server runs can leave its dependency pre-bundle
   broken ("does not provide an export named …"): delete the server's dependency cache and start it again.
 - `src/theme/inter-tabular-digits.woff2`, the digits-only face behind `--font-figure`, is cut by

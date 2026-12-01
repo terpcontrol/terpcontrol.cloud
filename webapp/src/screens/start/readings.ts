@@ -34,7 +34,7 @@ export interface Reading {
   label: string;
   /** The figure with its unit, "25,1 °C", as a sentence or a line states it. */
   figure: string;
-  /** The figure alone and its unit, which a big figure sets smaller beside it; the unit is null for a lamp. */
+  /** The figure alone and its unit, which a big figure sets smaller beside it; the unit is null for a lamp that is off. */
   number: string;
   unit: string | null;
   /** The verdict, said to a screen reader with the figure; for the lamp when it switches next. */
@@ -55,8 +55,12 @@ export interface Reading {
   despite?: DarkSpell | null;
   /** For the lamp: the device whose light it is, which tells two lamps of a place apart. */
   deviceId?: string;
-  /** For the lamp: what a card's line says of it, "Licht aus bis 07:00", "Licht 80 % · an bis 20:00". */
-  said?: string;
+  /**
+   * For the lamp: what a card's line says of it beside its figure, which states the level - "Licht an bis 20:00",
+   * "Licht aus · Keimung"; null where there is nothing more to say, and for a lamp no longer heard, whose figure says
+   * its age.
+   */
+  said?: string | null;
   /** For the lamp keeping to its schedule: when it switches next, as its tile says it - "aus um 19:00". */
   switches?: string | null;
 }
@@ -142,7 +146,8 @@ export const readingsOf = (t: Translate, { values, setpoints, device, lit, hold,
     const byHand = held && age === 'live' ? heldWords(t, held, now, zone) : null;
     const despite = dark && on && age === 'live' ? litInTheDark(t, dark, lamp.device, held, now, zone) : null;
     const label = lampName(t, lamp.device, lamps);
-    const shown = on ? `${decimalFigure(Math.round(level.percent), 0)} %` : t('start.light.off');
+    const percent = decimalFigure(Math.round(level.percent), 0);
+    const shown = on ? `${percent} %` : t('start.light.off');
     // When a lamp that keeps to its schedule switches next.
     const next = byHand || despite || age !== 'live' || dark ? null : lightNote(t, lamp, on, now, zone);
     const window = next?.note ?? null;
@@ -159,8 +164,8 @@ export const readingsOf = (t: Translate, { values, setpoints, device, lit, hold,
       key: 'light',
       label,
       figure: shown,
-      number: shown,
-      unit: null,
+      number: on ? percent : shown,
+      unit: on ? '%' : null,
       note,
       tone: 'quiet',
       age,
@@ -171,37 +176,14 @@ export const readingsOf = (t: Translate, { values, setpoints, device, lit, hold,
       deviceId: lamp.device.id,
       switches: next?.at ?? null,
     };
-    // "Licht aus bis 07:00" and "Licht aus · Keimung" read as one phrase; a level and what goes with it as two.
-    reading.said = byHand
-      ? `${label} ${byHand}`
-      : despite
-        ? `${t('start.card.light', { lamp: label, level: shown })} · ${despite}`
-        : !on && dark && age === 'live'
-          ? `${label} ${t(`start.light.dark.${dark}`)}`
-          : !on && window
-            ? `${label} ${window}`
-            : [readingFacts(t, [reading])[0], note].filter(Boolean).join(' · ');
+    // The figure says the level; the line what goes with it, as one phrase: "Licht an bis 20:00", "Licht aus · Keimung".
+    const more = byHand ?? despite ?? (!on && dark && age === 'live' ? t(`start.light.dark.${dark}`) : window);
+    reading.said = more ? `${label} ${more}` : null;
     readings.push(reading);
   }
 
   return readings;
 };
-
-/** The readings as facts of a line, "24,3 °C", "66 %", "Licht 80 %": what the line under the figures starts a lamp with. */
-export const readingFacts = (t: Translate, readings: Reading[]): string[] =>
-  readings
-    .filter(reading => reading.key !== 'vpd')
-    .map(reading =>
-      reading.key !== 'light'
-        ? reading.figure
-        : reading.held
-          ? `${reading.label} ${reading.held}`
-          : reading.lit
-            ? reading.despite
-              ? t(`start.card.lightDespite.${reading.despite}`, { lamp: reading.label, level: reading.figure })
-              : t('start.card.light', { lamp: reading.label, level: reading.figure })
-            : t('start.card.lightOff', { lamp: reading.label }),
-    );
 
 /** Where a reading's curve is drawn: its panel of Verlauf. */
 export const curvePath = (spaceId: string, reading: Pick<Reading, 'key' | 'focus'>): string =>

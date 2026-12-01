@@ -184,7 +184,8 @@ line's pictures and plants, the failed state and the toast's tab order (`ui`, +2
   them; regulation off is a line of the day; "von allein" once per run; an alarm over says so; a folded card says
   how much of it was an alarm (§2, the day cards).
 - A grow's bar is days of a scheme or the stages as segments; a harvested plant is counted as harvested; plants
-  are added and removed after the start, and a grow whose diary holds only its phases can be deleted; a scheme
+  are added and removed after the start, and a grow whose diary holds only its phases can be deleted (superseded
+  by #211: every grow can be deleted by its owner); a scheme
   chosen is saved; every write answers; one secondary button; litres are "L"; every figure in the account's number
   format; a value a form cannot read is refused with a word (§2, §12, [app-wording.md](knowledge/app-wording.md)).
 - "Jetzt ein Bild" is held on a device that is not live; one caption form; the film's overlay in the owner's

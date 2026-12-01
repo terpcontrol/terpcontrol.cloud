@@ -72,7 +72,22 @@ const remainingMedia = async (): Promise<string[]> => (await db.media.find().lea
 
 beforeAll(async () => {
   store = new ImageStore(db.connection);
-  cleanup = new CleanupService(db.devices, db.spaces, db.grows, db.cameras, db.users, db.entries, db.media, store);
+  cleanup = new CleanupService(
+    db.devices,
+    db.spaces,
+    db.grows,
+    db.cameras,
+    db.users,
+    db.entries,
+    db.media,
+    db.plants,
+    db.follows,
+    db.chartViews,
+    db.plans,
+    db.shareLinks,
+    db.reminders,
+    store,
+  );
 });
 
 beforeEach(() => db.reset());
@@ -173,13 +188,43 @@ describe('pictures nothing points at', () => {
     await db.media.create([
       aPicture('of-a-grow', OLD, { kind: 'photo', growId: 'a-grow' }),
       aPicture('of-a-space', OLD, { kind: 'photo', spaceId: 'a-space' }),
-      aPicture('of-a-grow-that-went', OLD, { kind: 'photo', growId: 'gone-grow' }),
+      aPicture('of-a-space-that-went', OLD, { kind: 'photo', spaceId: 'gone-space' }),
     ]);
 
     const result = await cleanup.run(NOW);
 
     expect(result.deletedMedia).toBe(1);
     expect(await remainingMedia()).toEqual(['of-a-grow', 'of-a-space']);
+  });
+});
+
+describe('a grow whose delete was cut short', () => {
+  it('finishes it at once: the lines and pictures of the grow go, the place keeps its readings', async () => {
+    await db.spaces.create({ id: 'a-space', ownerId: 'owner', kind: 'tent', name: 'The tent' });
+    await db.grows.create(aGrow('a-grow'));
+    await db.plants.create([
+      { id: 'left-plant', growId: 'gone-grow', label: 'Amnesia 1', strain: 'Amnesia' },
+      { id: 'kept-plant', growId: 'a-grow', label: 'Gelato 1', strain: 'Gelato' },
+    ]);
+    await db.follows.create({ id: 'a-follow', userId: 'follower', growId: 'gone-grow' });
+    await db.entries.create([
+      anEntry('a-note', RECENT, { growId: 'gone-grow', spaceId: 'a-space', source: 'human', kind: 'note', values: { kind: 'note' } }),
+      anEntry('a-reading', RECENT, { growId: 'gone-grow', spaceId: 'a-space', deviceId: 'a-device', plantIds: ['left-plant'] }),
+      anEntry('of-a-grow-still-there', RECENT, { growId: 'a-grow', source: 'human', kind: 'note', values: { kind: 'note' } }),
+    ]);
+    await db.media.create([
+      aPicture('a-photo', RECENT, { kind: 'photo', growId: 'gone-grow' }),
+      aPicture('a-photo-of-a-grow-still-there', RECENT, { kind: 'photo', growId: 'a-grow' }),
+    ]);
+
+    const result = await cleanup.run(NOW);
+
+    expect(result.finishedGrows).toBe(1);
+    expect(await remainingEntries()).toEqual(['a-reading', 'of-a-grow-still-there']);
+    expect(await db.entries.findOne({ id: 'a-reading' }).lean()).toMatchObject({ growId: null, plantIds: [], spaceId: 'a-space' });
+    expect(await remainingMedia()).toEqual(['a-photo-of-a-grow-still-there']);
+    expect((await db.plants.find().lean()).map(plant => plant.id)).toEqual(['kept-plant']);
+    expect(await db.follows.countDocuments()).toBe(0);
   });
 });
 
