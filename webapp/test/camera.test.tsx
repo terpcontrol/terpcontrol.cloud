@@ -821,6 +821,27 @@ describe('the picture', () => {
     expect(screen.getByText('· Day 35', { exact: false })).toBeInTheDocument();
   });
 
+  /** The frame is a third of a phone: the picture opens over the page as large as the window lets it be (Chris, 2026-11-30). */
+  it('opens the picture large on a tap, named by its grow, day and moment, and closes it again', () => {
+    state.grows = [running];
+    state.lastStill = 'still-newest';
+    drawPage(delivering());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the picture large' }));
+    const viewer = screen.getByRole('dialog');
+    expect(viewer).toHaveAccessibleName(/^Spring run · Day 35 · \d+ \w+ \d\d:\d\d$/);
+    expect(within(viewer).getByRole('img')).toHaveAttribute('src', '/media/still-newest');
+
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('offers nothing to open where there is no picture', () => {
+    drawPage({ state: { ...camera.state, lastStillAt: null } });
+
+    expect(screen.queryByRole('button', { name: 'Show the picture large' })).not.toBeInTheDocument();
+  });
+
   /** A camera that has stopped keeps its last picture, dated by its day and dimmed, and the pill says since when. */
   it('steps the last picture of a camera that has stopped back, with its day, and says since when nothing came', () => {
     state.lastStill = 'still-old';

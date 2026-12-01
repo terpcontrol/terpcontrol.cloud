@@ -2344,6 +2344,7 @@
       "noDevice": "das Gerät, über das diese Kamera antwortet, war nicht erreichbar"
     },
     "frameAlt": "{{name}} um {{time}}",
+    "enlarge": "Bild groß zeigen",
     "timelapses": "Zeitraffer",
     "window": {
       "day": "Heute",
