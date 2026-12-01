@@ -1218,9 +1218,12 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     sheet of a grow whose plants have all come down - one reopened after its last harvest - says so and offers "Grow
     beenden" with its day, as it does for a grow with no plants recorded (`EndByHand`, `HarvestSheet.tsx`), and the
     question that reopens such a grow promises no harvests but says it is ended again under "Ernten"; without it a
-    reopened grow could never be ended again (the sixth whole-app walk). A grow whose diary holds nothing
-    but its phase lines is offered to its owner to delete under ⋯; its phases are taken back first, so no line of
-    a gone grow stays behind (the server's `DELETE /v1/grows/{id}` leaves entries).
+    reopened grow could never be ended again (the sixth whole-app walk). Every grow - running or ended, whatever
+    its diary holds - is offered to its owner to delete under ⋯ ("Grow löschen", #211; it was only a grow whose
+    diary held nothing but its phase lines before). The question says what goes - plants, phases, entries with
+    their photos, harvests, links, the public page, its followers - and what the place keeps: its readings and
+    camera pictures. One `DELETE /v1/grows/{id}` takes it all; a grow already gone answers 404, which the sheet
+    takes as deleted. No undo.
   - *A scheme chosen is a scheme saved*: "Auf dieses Schema wechseln" writes at once and answers with a toast and
     its undo; the "nicht gespeichert" bar is for cells typed by hand.
   - *Every write answers*: the start moved ("Start: 10. Aug 2026", with its undo), a phase from the menu, a move
