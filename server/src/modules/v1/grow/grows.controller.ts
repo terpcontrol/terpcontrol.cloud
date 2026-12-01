@@ -162,8 +162,8 @@ export class GrowsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(AuthGuard, AccessGuard)
   @Requires('own', 'grow')
-  @ApiOperation({ summary: 'Delete a grow and its plants' })
-  @ApiNoContentResponse({ description: 'The grow is gone, plants included.' })
+  @ApiOperation({ summary: 'Delete a grow with its plants, diary, photos, links and followers' })
+  @ApiNoContentResponse({ description: 'The grow is gone with everything of it; the place keeps its own lines.' })
   public remove(@Param('id') id: string): Promise<void> {
     return this.grows.remove(id);
   }
