@@ -322,7 +322,7 @@ describe('an AIR fan', () => {
       within(screen.getByRole('table', { name: 'Targets' }))
         .getAllByRole('columnheader')
         .map(head => head.textContent?.replace(/in effect now|by the schedule/, '')),
-    ).toEqual(['', 'Bright', 'Dark']);
+    ).toEqual(['', 'Day', 'Night']);
     // A fan has no lamp and no CO2 of its own.
     expect(screen.queryByRole('button', { name: 'Change times' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /CO₂/ })).not.toBeInTheDocument();
