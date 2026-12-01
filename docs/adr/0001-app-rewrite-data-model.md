@@ -186,7 +186,11 @@ These hold for every collection, every schema in `shared-types` and every route.
 - **Routes** are resource-oriented under `/v1`: `GET` list and read, `POST` create (201 with the resource),
   `PATCH` partial update (200 with the resource), `PUT` for a singleton that is replaced whole, `DELETE` (204).
   `DELETE` ends a resource's life for clients. Where history still refers to it (a space, a camera) the
-  document stays as a tombstone with `archivedAt` or `removedAt` and is no longer listed. Giving a device up
+  document stays as a tombstone with `archivedAt` or `removedAt` and is no longer listed. A grow is really
+  deleted (*amended 2026-12-01, #211*): with it go its plants, its share links, reminders, follows and saved
+  chart views naming it, its uploaded photos and the lines written for it (by hand, by a preset, and its phase,
+  move and harvest lines); a device's or a plan's line that named it stays with the place, no longer naming it.
+  The grow row goes first; the daily cleanup finishes a delete that was cut short. Giving a device up
   and revoking a link are not deletions and have their own nouns (`/claim`, `/revocation`).
   Work that does not finish in the request answers 202 with a resource that can be polled. Something that
   happens to a resource is a noun below it (`/plan/transitions`, `/tasks/{id}/completions`), not a verb in a path.

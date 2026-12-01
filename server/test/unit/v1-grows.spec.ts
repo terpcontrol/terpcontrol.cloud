@@ -1130,6 +1130,81 @@ describe('plants', () => {
   });
 
   /**
+   * A deleted grow left its diary behind, and the lines that also named its place went on standing on that place's
+   * Start. What a device or a plan wrote there is the place's record and stays, just no longer the grow's.
+   */
+  it('takes its diary, photos, followers and saved charts along, and leaves the place its own lines', async () => {
+    const grow = await started();
+    const other = await started({ name: 'Autumn run' });
+    const [plant] = await plantsOfGrow(grow.id);
+    const at = TEN_DAYS_LATER;
+    const line = (id: string, growId: string, kind: string, source: string, rest: Record<string, unknown> = {}) => ({
+      id,
+      growId,
+      spaceId: TENT,
+      kind,
+      source,
+      occurredAt: at,
+      values: { kind },
+      ...rest,
+    });
+    await db.entries.create([
+      line('note', grow.id, 'note', 'human', { mediaIds: ['photo', 'still'] }),
+      line('preset-phase', grow.id, 'phase', 'preset'),
+      line('plan-phase', grow.id, 'phase', 'plan'),
+      line('harvest', grow.id, 'harvest', 'human'),
+      line('reading', grow.id, 'measurement', 'device', { deviceId: DEVICE, plantIds: [plant.id] }),
+      line('plan-step', grow.id, 'plan', 'plan', { deviceId: DEVICE }),
+      line('alarm', null as unknown as string, 'alarm', 'alarm'),
+      line('other-note', other.id, 'note', 'human'),
+    ]);
+    const picture = (id: string, kind: string, rest: Record<string, unknown>) => ({
+      id,
+      kind,
+      mime: 'image/jpeg',
+      bytes: 1,
+      capturedAt: at,
+      ...rest,
+    });
+    await db.media.create([
+      picture('photo', 'photo', { growId: grow.id, uploadedBy: OWNER }),
+      picture('still', 'still', { cameraId: 'camera-1', spaceId: TENT }),
+      picture('other-photo', 'photo', { growId: other.id, uploadedBy: OWNER }),
+    ]);
+    await db.follows.create([
+      { id: 'follow', userId: STRANGER, growId: grow.id },
+      { id: 'other-follow', userId: STRANGER, growId: other.id },
+    ]);
+    const chart = (id: string, growId: string | null) => ({
+      id,
+      ownerId: MEMBER,
+      name: id,
+      definition: { growId, deviceIds: [DEVICE], span: { kind: 'grow' }, intervalSeconds: 3600 },
+    });
+    await db.chartViews.create([chart('of-the-grow', grow.id), chart('of-the-tent', null)]);
+    await db.plans.create({ id: 'plan', deviceId: DEVICE, name: 'Plan', growId: grow.id });
+
+    await grows.remove(grow.id);
+
+    expect(await db.entries.countDocuments({ growId: grow.id })).toBe(0);
+    const entries = await db.entries
+      .find({ id: { $in: ['note', 'preset-phase', 'plan-phase', 'harvest', 'reading', 'plan-step', 'alarm', 'other-note'] } })
+      .sort({ id: 1 })
+      .lean();
+    expect(entries.map(entry => [entry.id, entry.growId, entry.plantIds])).toEqual([
+      ['alarm', null, []],
+      ['other-note', other.id, []],
+      ['plan-step', null, []],
+      ['reading', null, []],
+    ]);
+    expect((await db.media.find().lean()).map(media => media.id).sort()).toEqual(['other-photo', 'still']);
+    expect((await db.follows.find().lean()).map(follow => follow.id)).toEqual(['other-follow']);
+    expect((await db.chartViews.find().lean()).map(view => view.id)).toEqual(['of-the-tent']);
+    expect(await db.plans.findOne({ id: 'plan' }).lean()).toMatchObject({ growId: null });
+    expect(await plantsOfGrow(other.id)).not.toEqual([]);
+  });
+
+  /**
    * A phase and a placement each state a set of plants, so a plant that is gone
    * has to leave both: an id in one of them that names no plant is a plant the
    * grow still says it has, which the summary would put somewhere and the count

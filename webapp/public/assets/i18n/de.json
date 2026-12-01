@@ -1152,7 +1152,7 @@
         "reopen": "Grow wieder öffnen"
       },
       "delete": {
-        "ask": "{{name}} löschen? Der Grow wird mit seinen Pflanzen und Phasen gelöscht. Das lässt sich nicht zurücknehmen.",
+        "ask": "{{name}} löschen? Mit dem Grow verschwinden seine Pflanzen, Phasen, Einträge mit ihren Fotos, Ernten, Links und die öffentliche Seite. Wer ihm folgt, sieht ihn nicht mehr. Messwerte und Kamerabilder des Ortes bleiben. Das lässt sich nicht zurücknehmen.",
         "yes": "Löschen"
       },
       "reopen": {

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import type { GrowListItem, Plant, Space } from '@fg2/shared-types/v1';
-import { useGrowDiary, useRemoveGrow, useUpdateGrow } from '@/api/grows';
-import { useWithdrawPhase } from '@/api/lifecycle';
+import { useRemoveGrow, useUpdateGrow } from '@/api/grows';
+import { noLongerThere } from '@/api/problem';
 import { ALL_GROWS } from '@/app/places';
 import { useLog } from '@/log/log-context';
 import { Asking } from '@/ui/Asking';
@@ -37,9 +37,8 @@ const TIP_NUMBERS = [1, 2, 3, 4];
  * them - and sharing a diary is its owner's alone. A grow that has ended takes
  * nothing that happens after its end, so it is offered neither a split nor a
  * harvest; phase and move stay, because their sheets are where its record is
- * repaired; and it can be opened again (Chris, 2026-11-14). A grow started by
- * mistake - nothing in its diary but the line of its phase - is offered to its
- * owner to delete.
+ * repaired; and it can be opened again (Chris, 2026-11-14). Its owner may
+ * delete it, running or ended, whatever its diary holds.
  */
 export function GrowMenu({
   grow,
@@ -62,7 +61,6 @@ export function GrowMenu({
   const close = () => setOpen(null);
   const running = grow.endedAt === null;
   const tips = running ? (grow.summary.stage === 'curing' ? 'drying' : grow.summary.stage) : null;
-  const deletable = useStartedByMistake(grow.id, mayOwn);
   const item = (sheet: GrowSheet, label: string, both = false) => (
     <button type="button" className={both ? styles.phoneOnly : undefined} onClick={() => setOpen(sheet)}>
       {label}
@@ -91,7 +89,7 @@ export function GrowMenu({
         {mayManage ? item('rename', t('grow.lifecycle.actions.rename')) : null}
         {mayManage && !running ? item('reopen', t('grow.lifecycle.actions.reopen')) : null}
         {tips ? item('tips', t('assistant.tipsTitle')) : null}
-        {deletable ? item('delete', t('grow.lifecycle.actions.delete')) : null}
+        {mayOwn ? item('delete', t('grow.lifecycle.actions.delete')) : null}
       </Menu>
 
       {open === 'phase' ? <PhaseSheet grow={grow} onClose={close} /> : null}
@@ -116,39 +114,21 @@ export function GrowMenu({
 }
 
 /**
- * Whether the grow holds nothing but the line its phase announced itself with: a grow started by mistake, from an
- * empty form, which is what may be deleted. The lines of its place - an alarm, the plan's step - are no line of its own:
- * they are every grow's standing there, and stay with the place. Asked of its owner only, from the diary's own read -
- * every page of it there is, so a diary with weeks still to load is not judged.
- */
-const useStartedByMistake = (growId: string, mayOwn: boolean): boolean => {
-  const diary = useGrowDiary(mayOwn ? growId : null);
-  const pages = diary.data?.pages ?? [];
-  if (!mayOwn || pages.length === 0 || diary.hasNextPage) return false;
-
-  const lines = [...pages.flatMap(page => page.items.flatMap(week => week.days.flatMap(day => day.entries))), ...(pages.at(-1)?.earlier ?? [])];
-  return lines.every(line => line.kind === 'phase' || line.source !== 'human');
-};
-
-/**
- * Deleting a grow, asked first. Its phases are taken back before it goes, each with the diary line that announced
- * it - the server deletes a grow with its plants and share links and leaves its lines, and a line of a grow that is
- * gone would stand on its place's Start. No call brings a grow back, so the answer has no way back.
+ * Deleting a grow, asked first. The server takes along everything of it - plants, diary with its photos, harvests,
+ * links, followers - and leaves the place what its devices recorded. No call brings a grow back, so the answer has
+ * no way back. A grow that is already gone, because an earlier try got through after all, is what was asked for.
  */
 function DeleteSheet({ grow, onClose }: { grow: GrowListItem; onClose: () => void }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { tell } = useLog();
-  const withdraw = useWithdrawPhase(grow.id);
   const remove = useRemoveGrow();
-  const busy = withdraw.isPending || remove.isPending;
 
   const yes = async () => {
     try {
-      for (const phase of [...grow.phases].reverse()) await withdraw.mutateAsync(phase.id);
       await remove.mutateAsync(grow.id);
-    } catch {
-      return; // Said under the question.
+    } catch (error) {
+      if (!noLongerThere(error)) return; // Said under the question.
     }
     void navigate(ALL_GROWS, { replace: true });
     tell({ label: t('grow.told.deleted', { name: grow.name }), undo: null });
@@ -161,11 +141,11 @@ function DeleteSheet({ grow, onClose }: { grow: GrowListItem; onClose: () => voi
           note={t('grow.lifecycle.delete.ask', { name: grow.name })}
           yes={t('grow.lifecycle.delete.yes')}
           danger
-          busy={busy}
+          busy={remove.isPending}
           onYes={() => void yes()}
           onCancel={onClose}
         >
-          <Refused error={withdraw.error ?? remove.error} />
+          <Refused error={remove.error} />
         </Asking>
       </div>
     </Sheet>
