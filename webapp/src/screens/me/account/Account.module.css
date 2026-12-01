@@ -84,3 +84,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* What a new username costs, said before the save: in the amber of something to weigh, not the red of a refusal. */
+.caution {
+  padding: var(--space-3);
+  border: var(--rule-width) solid var(--warning-edge);
+  border-radius: var(--radius);
+  background: var(--warning-wash);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}

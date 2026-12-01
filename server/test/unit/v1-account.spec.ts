@@ -506,6 +506,13 @@ describe('changing an account', () => {
     expect((await refusal(() => accounts.updateOwn(mine.id, { handle: 'yours' }))).problem.code).toBe('handle_taken');
   });
 
+  it('changes the handle to a free one and refuses an empty one', async () => {
+    const user = await signUp('before');
+
+    expect((await accounts.updateOwn(user.id, { handle: 'after' })).handle).toBe('after');
+    expect((await refusal(() => accounts.updateOwn(user.id, { handle: '  ' }))).problem.code).toBe('handle_required');
+  });
+
   it('hashes a password an administrator sets, and signs in with it', async () => {
     const user = await signUp('reset-by-admin');
 
