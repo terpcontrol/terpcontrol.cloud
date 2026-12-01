@@ -13,6 +13,8 @@ import { Help } from '@/ui/Help';
 import { LoadFailed, Refused, Waiting } from '@/ui/PageState';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
+import { appUrl } from '@/ui/clipboard';
+import { typedHandle } from '@/ui/handle';
 import { useLog } from '@/log/log-context';
 import { browserZone, calendarDay, useZone, zoneNames } from '@/ui/zone';
 import { AccountPage, ExportRow, Menu, Row } from '../parts';
@@ -26,6 +28,12 @@ import styles from './Account.module.css';
  * Ich › Konto: how this person signs in, the zone their clock times are read
  * in, where they are signed in, and the two ways of taking the account away -
  * as a file, and for good.
+ *
+ * The username is changed in place. It is the only name others see, and the
+ * one address it is part of is the public profile's: that page moves with it
+ * and nothing is sent on from the old one, so the form says so before the save
+ * - but only while the profile is public, because a private one has no address
+ * anybody could have kept.
  *
  * The address is shown and not changed: it is the login identity, and this
  * server has no route that moves it. The password is changed with the current
@@ -47,6 +55,7 @@ export function Account() {
       {(account, held) => (
         <>
           <Row title={t('me.account.email.title')} line={<Facts facts={[account.email, ...factsOf(t('me.account.email.line'))]} />} />
+          <HandleRow handle={account.handle} publicProfile={account.publicProfile} held={held} />
           <PasswordRow held={held} />
           <ZoneRow kept={account.preferences.timezone} held={held} />
 
@@ -114,6 +123,70 @@ function ZoneRow({ kept, held }: { kept: string; held: boolean }) {
       </Row>
       <Refused error={error} />
     </>
+  );
+}
+
+/**
+ * The username, changed in place. A save that landed is said in a toast with
+ * the way back, which can still be refused if somebody took the old name in
+ * the meantime.
+ */
+function HandleRow({ handle, publicProfile, held }: { handle: string; publicProfile: boolean; held: boolean }) {
+  const { t } = useTranslation();
+  const { save, error, pending } = useSaveAccount();
+  const [typed, setTyped] = useState<string | null>(null);
+  const wanted = typed === null ? '' : typedHandle(typed);
+  const moves = wanted !== '' && wanted !== handle;
+  const title = t('me.account.handle.title');
+  const said = (name: string) => t('me.saved.setting', { what: title, value: `@${name}` });
+
+  return (
+    <Row
+      title={title}
+      line={<Facts facts={[`@${handle}`, ...factsOf(t('me.account.handle.line'))]} />}
+      below={
+        typed === null ? null : (
+          <form
+            className={ui.stack3}
+            onSubmit={event => {
+              event.preventDefault();
+              if (!moves || pending) return;
+              save({ handle: wanted }, said(wanted), { to: () => ({ handle }), undone: said(handle) }, () => setTyped(null));
+            }}
+          >
+            <label className={parts.field}>
+              <span className="label">{t('me.account.handle.new')}</span>
+              <input
+                className={ui.input}
+                autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={typed}
+                onChange={event => setTyped(event.target.value)}
+              />
+            </label>
+            {publicProfile && moves ? (
+              <p className={styles.caution}>{t('me.account.handle.linksEnd', { old: appUrl(`/@${handle}`), new: appUrl(`/@${wanted}`) })}</p>
+            ) : null}
+            <div className={ui.wrap}>
+              <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!moves || pending}>
+                {pending ? t('me.account.password.saving') : t('me.account.password.save')}
+              </button>
+              <button type="button" className={ui.button} onClick={() => setTyped(null)}>
+                {t('me.account.password.cancel')}
+              </button>
+            </div>
+            <Refused error={error} />
+          </form>
+        )
+      }
+    >
+      {typed === null ? (
+        <button type="button" className={ui.chip} disabled={held} aria-label={t('me.account.handle.change')} onClick={() => setTyped(handle)}>
+          {t('me.account.password.change')}
+        </button>
+      ) : null}
+    </Row>
   );
 }
 

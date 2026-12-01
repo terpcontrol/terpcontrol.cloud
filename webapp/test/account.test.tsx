@@ -244,6 +244,40 @@ describe('how this person signs in', () => {
   });
 });
 
+describe('the username', () => {
+  const rename = async (to: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Change username' }));
+    fireEvent.change(screen.getByLabelText('New username'), { target: { value: to } });
+  };
+
+  it('sends the new name alone, without the at-sign, says so, and puts the old one back when that is taken back', async () => {
+    await drawLoaded();
+    await rename('@grower');
+
+    expect(screen.queryByText(/there is no redirect/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(told.map(one => one.label)).toEqual(['Username: @grower']));
+    expect(server.patched).toEqual([{ handle: 'grower' }]);
+    expect(screen.queryByLabelText('New username')).not.toBeInTheDocument();
+
+    await told[0].undo!();
+    expect(server.patched[1]).toEqual({ handle: 'you' });
+  });
+
+  it('warns that links to the public profile end, and only while there is a public profile and the name moves', async () => {
+    server.me = meWith({ publicProfile: true });
+    await drawLoaded();
+    await rename('you');
+
+    expect(screen.queryByText(/there is no redirect/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText('New username'), { target: { value: 'grower' } });
+    expect(screen.getByText(/there is no redirect/)).toHaveTextContent(`${window.location.origin}/@you`);
+  });
+});
+
 /**
  * The zone is the one setting the server acts on - quiet hours are read in it -
  * so this device's zone is offered as a hint and written only when chosen.
