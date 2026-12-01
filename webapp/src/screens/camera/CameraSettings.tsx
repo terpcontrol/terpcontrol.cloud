@@ -332,6 +332,18 @@ export function CameraSettings({
             )}
           </Row>
 
+          {/* When the camera came to this account and first delivered: both dates stay put once set. */}
+          <Row label={t(camera.kind === 'terpcam_controller' ? 'camera.pairedOn' : 'camera.addedOn')}>
+            <Said
+              facts={[
+                calendarDay(camera.createdAt, zoneOf(me.data)),
+                camera.state.firstStillAt
+                  ? t('camera.firstStill', { date: calendarDay(camera.state.firstStillAt, zoneOf(me.data)) })
+                  : t('camera.noStillYet'),
+              ]}
+            />
+          </Row>
+
           <Row label={t('camera.premium')} help={enforced ? 'premiumCamera' : undefined}>
             <span className={styles.settingStack}>
               <Said facts={[entitlementLine(t, camera, enforced, zoneOf(me.data))]} />

@@ -197,7 +197,7 @@ const camera = (over: Partial<Camera> & { id: string }): Camera => ({
   entitlement: { validUntil: null, grant: null, tier: 'premium', renewalVisible: false },
   isDemo: false,
   removedAt: null,
-  state: { lastStillAt: NOW.minus({ seconds: 40 }).toISO()!, lastError: null, firmwareVersion: '1.2.0' },
+  state: { firstStillAt: '2026-01-01T12:00:00.000Z', lastStillAt: NOW.minus({ seconds: 40 }).toISO()!, lastError: null, firmwareVersion: '1.2.0' },
   ...over,
 });
 

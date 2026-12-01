@@ -257,7 +257,7 @@ const camera: Camera = {
   entitlement: { validUntil: NOW.plus({ years: 1 }).toISO()!, grant: 'included', tier: 'premium', renewalVisible: false },
   isDemo: false,
   removedAt: null,
-  state: { lastStillAt: NOW.toISO()!, lastError: null, firmwareVersion: null },
+  state: { firstStillAt: '2026-01-01T12:00:00.000Z', lastStillAt: NOW.toISO()!, lastError: null, firmwareVersion: null },
 };
 
 const grow = {
@@ -1267,6 +1267,21 @@ describe('what the camera is set to', () => {
     drawSettings({ did: 'AAC2851962SPLP', ip: '192.168.144.145', model: 'terp_cam' });
 
     expect(screen.getByText(reading('AAC2851962SPLP · 192.168.144.145'))).toBeInTheDocument();
+  });
+
+  it('says when a camera came to the account and when it first delivered', () => {
+    drawSettings({ createdAt: '2026-11-03T13:00:00.000Z', state: { ...camera.state, firstStillAt: '2026-11-05T13:00:00.000Z' } });
+
+    expect(screen.getByText('Paired on')).toBeInTheDocument();
+    expect(screen.getByText(/3.*Nov.*2026/)).toBeInTheDocument();
+    expect(screen.getByText(/^first picture on 5.*Nov.*2026/)).toBeInTheDocument();
+  });
+
+  it('says a stream camera was added, and that nothing came yet', () => {
+    drawSettings({ kind: 'rtsp', did: null, model: null, url: 'rtsp://cam.example.org/live', state: { ...camera.state, firstStillAt: null } });
+
+    expect(screen.getByText('Added on')).toBeInTheDocument();
+    expect(screen.getByText('no picture yet')).toBeInTheDocument();
   });
 
   it('draws no address at all where the server kept it from this reader', () => {

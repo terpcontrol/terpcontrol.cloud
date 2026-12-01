@@ -607,6 +607,9 @@ export const cameraEntitlementUpdate = named(
 export const cameraState = named(
   'CameraState',
   z.object({
+    firstStillAt: instant()
+      .nullable()
+      .describe('The first still this camera row ever stored, set once and never moved: when a camera began to deliver on this account. Null before its first picture.'),
     lastStillAt: instant().nullable(),
     lastError: z.string().nullable(),
     firmwareVersion: z.string().nullable(),

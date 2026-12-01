@@ -3274,6 +3274,10 @@ export interface CameraEntitlementUpdate {
 }
 
 export interface CameraState {
+  /**
+   * The first still this camera row ever stored, set once and never moved: when a camera began to deliver on this account. Null before its first picture.
+   */
+  firstStillAt: string | null;
   lastStillAt: string | null;
   lastError: string | null;
   firmwareVersion: string | null;

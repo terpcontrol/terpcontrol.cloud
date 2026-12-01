@@ -446,6 +446,9 @@ exports.cameraEntitlement = (0, common_js_1.named)('CameraEntitlement', zod_1.z.
  */
 exports.cameraEntitlementUpdate = (0, common_js_1.named)('CameraEntitlementUpdate', exports.cameraEntitlement.pick({ validUntil: true, grant: true }));
 exports.cameraState = (0, common_js_1.named)('CameraState', zod_1.z.object({
+    firstStillAt: (0, common_js_1.instant)()
+        .nullable()
+        .describe('The first still this camera row ever stored, set once and never moved: when a camera began to deliver on this account. Null before its first picture.'),
     lastStillAt: (0, common_js_1.instant)().nullable(),
     lastError: zod_1.z.string().nullable(),
     firmwareVersion: zod_1.z.string().nullable(),

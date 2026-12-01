@@ -48,6 +48,7 @@ import { oneClimateAPlace } from '@/migrations/steps/033-one-climate-a-place-wit
 import { fansWithoutALamp } from '@/migrations/steps/034-fans-without-a-lamp';
 import { lampsDarkWhereItIsDark } from '@/migrations/steps/035-lamps-dark-where-it-is-dark';
 import { co2FanWindows } from '@/migrations/steps/036-co2-fan-windows';
+import { firstStill } from '@/migrations/steps/037-first-still';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
 
@@ -3107,5 +3108,38 @@ describe('two generations of the old data at once', () => {
     await expect(new MigrationRunner(connection).run({ dryRun: false, allowRejects: true })).rejects.toThrow(TwoGenerationsOfOldData);
     expect(await collection('devicelogs').countDocuments()).toBe(1);
     expect(await collection('legacy_devicelogs').countDocuments()).toBe(fixture.counts.devicelogs);
+  });
+});
+
+describe('the date a camera first delivered', () => {
+  const at = (days: number) => new Date(AT + days * DAY);
+  const camera = (id: string, state: Record<string, unknown>) => ({ id, createdAt: at(0), state });
+  const still = (id: string, cameraId: string, days: number) => ({ id, cameraId, kind: 'still', capturedAt: at(days) });
+  const firstOf = async (id: string) => (await one<Record<string, any>>('cameras', { id }))?.state?.firstStillAt ?? null;
+
+  it('dates a camera by its oldest still, else by its row, keeps a date it has and writes nothing the second time', async () => {
+    await collection('cameras').insertMany([
+      camera('with-stills', { lastStillAt: at(9) }),
+      camera('thinned-away', { lastStillAt: at(9) }),
+      camera('never-delivered', { lastStillAt: null }),
+      camera('already-dated', { firstStillAt: at(1), lastStillAt: at(9) }),
+    ]);
+    await collection('media').insertMany([still('s2', 'with-stills', 2), still('s5', 'with-stills', 5), still('s0', 'already-dated', 0)]);
+
+    const rehearsal = new MigrationContext(db(), true, new Date(AT));
+    await firstStill.run(rehearsal);
+    expect(await firstOf('with-stills')).toBeNull();
+
+    const context = new MigrationContext(db(), false, new Date(AT));
+    await firstStill.run(context);
+    expect(await firstOf('with-stills')).toEqual(at(2));
+    expect(await firstOf('thinned-away')).toEqual(at(0));
+    expect(await firstOf('never-delivered')).toBeNull();
+    expect(await firstOf('already-dated')).toEqual(at(1));
+    expect(context.stats).toEqual({ 'cameras.datedByStill': 1, 'cameras.datedByRow': 1, 'cameras.neverDelivered': 1, rejected: 0 });
+
+    const again = new MigrationContext(db(), false, new Date(AT + DAY));
+    await firstStill.run(again);
+    expect(again.stats).toEqual({ 'cameras.neverDelivered': 1, rejected: 0 });
   });
 });

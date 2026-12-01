@@ -544,7 +544,7 @@ describe('one still of a shared camera', () => {
     const open = await linkOnto({ type: 'space', id: tentOfIts }, { includeCameras: true });
 
     const stale = await anonymous().get(`/v1/cameras/${lens}`).set('X-Share-Token', closed.token).expect(200);
-    expect(stale.body.state).toEqual({ lastStillAt: null, lastError: null, firmwareVersion: null });
+    expect(stale.body.state).toEqual({ firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null });
 
     // A window that still reaches the present is a tent now, and says so; and so
     // does the owner's own read of their own hardware.
