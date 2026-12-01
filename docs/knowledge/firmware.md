@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps
 updated: 2026-12-01
-source: the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -273,8 +273,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   is known to the list and older (`firmware-builds.ts`).
 - **Checking the card on a stack without real firmware** (the redesign session of 2026-11-12): a fresh stack has
   no build, so the card says "Version nicht bekannt" and the pick "Keine Builds für diese Geräteklasse". Register
-  a build on the administrator's screen `/admin/firmware` ("Build anlegen", then "Datei hochladen" - any file does
-  for a simulated device, which reports the id it is told) and point a channel at it with "Übernehmen". A class is
+  a build with `POST /v1/admin/firmwares` (`{ classId, name: <type>, version: <build name> }`, as an admin) or a
+  `./build-fw.sh` against the stack - `/admin/firmware` has no form for it -, give it a file there ("Datei hochladen" -
+  any file does for a simulated device, which reports the id it is told) and point a channel at it with "Übernehmen". A class is
   all devices of one type on the stack: pointing `stable` at a build tells every device of that type that follows
   `stable`, so use a type whose devices are yours to update. A simulated device reports the new id a few seconds
   after being told; the card shows it at the next read of the device list (the 30 s beat).

@@ -70,8 +70,9 @@ const BUILD: Firmware = {
   id: 'build-1',
   createdAt: NOW.minus({ months: 1 }).toISO()!,
   classId: 'class-controller',
-  name: 'Spring build',
-  version: '0b1d8a2e-6a1f-4a0a-9f5a-2a0d9c1b7e31',
+  // As the build container registers one: named after its class, called by the release's name.
+  name: 'controller',
+  version: 'Spring build',
   wasStable: true,
 };
 
@@ -231,6 +232,7 @@ const server = {
   cameras: [[]] as Camera[][],
   // What the device said lately.
   lines: [] as unknown[],
+  builds: [BUILD] as Firmware[],
 };
 
 const BROKEN = { status: 500, code: 'internal', title: 'Something went wrong', detail: '', errors: [] };
@@ -251,7 +253,7 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (path.startsWith('/admin/devices')) return json({ items: server.devices, nextCursor: null });
   if (path.startsWith('/admin/users')) return json({ items: server.people, nextCursor: null });
   if (path.startsWith('/admin/device-classes')) return json({ items: [CLASS], nextCursor: null });
-  if (path.startsWith('/admin/firmwares')) return json({ items: [BUILD], nextCursor: null });
+  if (path.startsWith('/admin/firmwares')) return json({ items: server.builds, nextCursor: null });
   if (path.startsWith('/cameras')) {
     const cursor = new URL(String(input), 'http://stub.invalid').searchParams.get('cursor');
     const at = cursor ? Number(cursor.replace('page-', '')) : 0;
@@ -301,6 +303,7 @@ beforeEach(() => {
   server.devices = DEVICES;
   server.cameras = [[]];
   server.lines = [];
+  server.builds = [BUILD];
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -429,9 +432,8 @@ describe('the head of an admin screen', () => {
 
     fireEvent.click(strip().getByRole('link', { name: 'Firmware' }));
     expect(await screen.findByRole('button', { name: 'About Device classes' })).toHaveAccessibleDescription(/^A channel points at a build/);
-    expect(screen.getByRole('button', { name: 'About Register a build' })).toHaveAccessibleDescription(
-      /^A build is registered before it has any bytes/,
-    );
+    // Builds are registered by the build container only; the screen has no form for it.
+    expect(screen.queryByText('Register a build')).not.toBeInTheDocument();
 
     fireEvent.click(strip().getByRole('link', { name: 'Fleet' }));
     expect(await screen.findByRole('button', { name: 'About Firmware rollout' })).toHaveAccessibleDescription(/^A class hands its build out/);
@@ -959,22 +961,168 @@ describe('the staged rollout, on the screen that has the builds in front of it',
     expect(screen.getByText('A channel still points at this build. Point it elsewhere first.')).toBeInTheDocument();
   });
 
-  /** A build's name is a label over its version: put right in the sheet every name is, and taken away by an empty one. */
-  it('relabels a build, and takes its name away where the field is left empty', async () => {
+  /** The old page renamed a build's version - what the release is called - on every build of the release at once. */
+  it('renames the build by its version, and every build of the same release with it unless told not to', async () => {
+    const fridge: Firmware = { ...BUILD, id: 'build-2', classId: 'class-fridge', name: 'fridge' };
+    const other: Firmware = { ...BUILD, id: 'build-3', version: 'Summer build', createdAt: NOW.minus({ days: 1 }).toISO()!, wasStable: false };
+    server.builds = [BUILD, fridge, other];
     wrapped(
       <AdminOnly>
         <FirmwareScreen />
       </AdminOnly>,
     );
-    await screen.findByText('Spring build');
+    await screen.findByText('Summer build');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    const row = screen.getAllByText('Spring build')[0].closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: 'Rename' }));
     const sheet = screen.getByRole('dialog', { name: 'Rename the build' });
-    expect(sheet).toHaveTextContent(BUILD.version);
-    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Name' }), { target: { value: '  ' } });
+    expect(within(sheet).getByLabelText('Also the other build named Spring build')).toBeChecked();
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Build name' }), { target: { value: 'v1.4 ' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/firmwares/build-1', body: { name: null } }]));
+    await waitFor(() =>
+      expect(server.wrote).toEqual([
+        { method: 'PATCH', path: '/admin/firmwares/build-1', body: { version: 'v1.4' } },
+        { method: 'PATCH', path: '/admin/firmwares/build-2', body: { version: 'v1.4' } },
+      ]),
+    );
+  });
+
+  it('renames only the one build where the box is cleared', async () => {
+    server.builds = [BUILD, { ...BUILD, id: 'build-2', classId: 'class-fridge', name: 'fridge' }];
+    wrapped(
+      <AdminOnly>
+        <FirmwareScreen />
+      </AdminOnly>,
+    );
+    await screen.findAllByText('Spring build');
+
+    fireEvent.click(within(screen.getByRole('table', { name: 'Builds of Controller' })).getByRole('button', { name: 'Rename' }));
+    const sheet = screen.getByRole('dialog', { name: 'Rename the build' });
+    fireEvent.click(within(sheet).getByLabelText('Also the other build named Spring build'));
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Build name' }), { target: { value: 'v1.4' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/firmwares/build-1', body: { version: 'v1.4' } }]));
+  });
+
+  it('lists a class´s builds oldest first, and sorts them by a heading pressed', async () => {
+    const newer: Firmware = { ...BUILD, id: 'build-2', version: 'Alpha one', createdAt: NOW.minus({ days: 1 }).toISO()!, wasStable: false };
+    server.builds = [newer, BUILD];
+    const unknown = { ...FLEET.classes[0].firmwares[0], firmwareId: null, version: 'unknown', name: null, total: 1 };
+    server.fleet = { ...FLEET, classes: [{ ...FLEET.classes[0], firmwares: [...FLEET.classes[0].firmwares, unknown] }] };
+    wrapped(
+      <AdminOnly>
+        <FirmwareScreen />
+      </AdminOnly>,
+    );
+    await screen.findByText('Alpha one');
+
+    const order = () =>
+      within(screen.getByRole('table', { name: 'Builds of Controller' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map(row => row.querySelector('td')!.textContent);
+    // The devices on a build nobody registered stay last, as on the old page.
+    expect(order()).toEqual([expect.stringMatching(/^Spring build/), expect.stringMatching(/^Alpha one/), 'Firmware not registered here']);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Registered/ }));
+    expect(order()).toEqual([expect.stringMatching(/^Alpha one/), expect.stringMatching(/^Spring build/), 'Firmware not registered here']);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Build/ }));
+    expect(order()[0]).toMatch(/^Alpha one/);
+    fireEvent.click(screen.getByRole('button', { name: /^Build/ }));
+    expect(order()[0]).toMatch(/^Spring build/);
+  });
+
+  it('narrows the builds to what a grower can pick by default: stable once, newer than that, or pointed at', async () => {
+    const dead: Firmware = { ...BUILD, id: 'build-0', version: 'Dead end', createdAt: NOW.minus({ months: 2 }).toISO()!, wasStable: false };
+    const fresh: Firmware = { ...BUILD, id: 'build-2', version: 'Fresh', createdAt: NOW.minus({ days: 1 }).toISO()!, wasStable: false };
+    server.builds = [fresh, BUILD, dead];
+    wrapped(
+      <AdminOnly>
+        <FirmwareScreen />
+      </AdminOnly>,
+    );
+    await screen.findByText('Fresh');
+
+    // On until it is switched off.
+    expect(screen.getByLabelText('Only what growers can pick')).toBeChecked();
+    expect(screen.queryByText('Dead end')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Spring build').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByLabelText('Only what growers can pick'));
+    expect(screen.getByText('Dead end')).toBeInTheDocument();
+  });
+
+  it('points a channel at a row´s build in one step, asked first, as the old beta, alpha and rollout buttons did', async () => {
+    wrapped(
+      <AdminOnly>
+        <FirmwareScreen />
+      </AdminOnly>,
+    );
+    await screen.findByText('Device classes');
+
+    const row = within(screen.getByRole('table', { name: 'Builds of Controller' })).getAllByRole('row')[1];
+    expect(within(row).getByRole('button', { name: 'Stable' })).toBeDisabled();
+    fireEvent.click(within(row).getByRole('button', { name: 'Alpha' }));
+    expect(server.wrote).toHaveLength(0);
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply the change' }));
+
+    await waitFor(() =>
+      expect(server.wrote).toEqual([
+        {
+          method: 'PATCH',
+          path: '/admin/device-classes/class-controller',
+          body: { firmwareIds: { stable: 'build-1', beta: null, alpha: 'build-1' } },
+        },
+      ]),
+    );
+  });
+
+  it('keeps a build devices still run, and shows how long an update to it took', async () => {
+    const spare: Firmware = { ...BUILD, id: 'build-2', version: 'Spare', createdAt: NOW.minus({ days: 1 }).toISO()!, wasStable: false };
+    server.builds = [BUILD, spare];
+    server.fleet = {
+      ...FLEET,
+      classes: [
+        {
+          ...FLEET.classes[0],
+          firmwares: [
+            FLEET.classes[0].firmwares[0],
+            { ...FLEET.classes[0].firmwares[0], firmwareId: 'build-2', version: 'Spare', total: 1, averageUpdateMs: 42_000, maxUpdateMs: 61_400 },
+          ],
+        },
+      ],
+    };
+    wrapped(
+      <AdminOnly>
+        <FirmwareScreen />
+      </AdminOnly>,
+    );
+    const row = (await screen.findByText('Spare')).closest('tr')!;
+
+    expect(within(row).getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(within(row).getByText('Devices still run or install this build.')).toBeInTheDocument();
+    expect(within(row).getByText('avg 42 s · max 61 s')).toBeInTheDocument();
+  });
+
+  it('renames and describes a class, said before it is applied', async () => {
+    wrapped(
+      <AdminOnly>
+        <FirmwareScreen />
+      </AdminOnly>,
+    );
+    await screen.findByText('Device classes');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Description' }), { target: { value: 'FG Controller 2.1' } });
+    expect(screen.getAllByText('The description becomes: FG Controller 2.1').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply the change' }));
+
+    await waitFor(() =>
+      expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/device-classes/class-controller', body: { description: 'FG Controller 2.1' } }]),
+    );
   });
 });
 

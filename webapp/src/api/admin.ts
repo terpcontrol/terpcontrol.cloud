@@ -10,7 +10,6 @@ import type {
   DeviceClassUpdate,
   DevicePage,
   Firmware,
-  FirmwareCreate,
   FirmwarePage,
   FirmwareUpdate,
   Fleet,
@@ -160,17 +159,25 @@ export const useUpdateDeviceClass = () =>
     client => void invalidate(client, deviceClassesKey, fleetKey),
   );
 
-const firmwaresChanged = (client: QueryClient): void => void invalidate(client, ['admin', 'firmwares']);
+// The fleet answer names each build by its version too, so a rename or a delete is taken again there as well.
+const firmwaresChanged = (client: QueryClient): void => void invalidate(client, ['admin', 'firmwares'], fleetKey);
 
-/** Registering a build: the row a binary is then uploaded against, and that a channel can be pointed at. */
-export const useCreateFirmware = () => useWriteSettled((body: FirmwareCreate) => api.post<Firmware>('/admin/firmwares', body), firmwaresChanged);
-
-/** Relabelling one. A build's version is the uuid its container stamped it with; the name is how a person tells it apart. */
+/** Changing one build. Its `name` is the class it was built for; `version` is what a person calls the release. */
 export const useUpdateFirmware = () =>
   useWriteSettled(
     ({ firmwareId, body }: { firmwareId: string; body: FirmwareUpdate }) => api.patch<Firmware>(`/admin/firmwares/${firmwareId}`, body),
     firmwaresChanged,
   );
+
+/**
+ * Renaming a release: the version of every build listed, one write each, as the
+ * old fleet page renamed every build that carried the old label. One after the
+ * other, so a refusal stops it with the builds before it renamed and says so.
+ */
+export const useRenameBuilds = () =>
+  useWriteSettled(async ({ firmwareIds, version }: { firmwareIds: string[]; version: string }) => {
+    for (const firmwareId of firmwareIds) await api.patch<Firmware>(`/admin/firmwares/${firmwareId}`, { version });
+  }, firmwaresChanged);
 
 /** Deleting a build and its files. The server refuses while a channel still points at it, and the screen says so first. */
 export const useDeleteFirmware = () => useWriteSettled((firmwareId: string) => api.delete(`/admin/firmwares/${firmwareId}`), firmwaresChanged);
