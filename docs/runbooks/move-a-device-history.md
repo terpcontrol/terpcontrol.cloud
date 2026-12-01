@@ -48,3 +48,12 @@ Copy each object with the source's credentials into the target's prefix with the
 script in a container of the server image has `@aws-sdk/client-s3`), compare the size by HEAD, and skip the row of
 an object that is missing. The orphan sweep deletes objects under a prefix that no row names, so insert the rows
 soon after the copy.
+
+## Done once
+
+2026-12-01, Chris's development fridge, staging → production, everything from its switch to staging on 2026-10-11
+21:24 UTC: about 8.1 million readings, about 14,800 stills and films (one staging timelapse had no object and was
+left), 205 entries, 24 alerts and 17 target changes, with staging's settings and stopped plan taken over. Staging
+and production keep their pictures in one bucket under prefixes of their own, with credentials of their own.
+Production's rows of the device from before 2026-10-11, and what its old app wrote while the device was away
+(stream errors of the RTSP camera, plan steps), were left as they were.
