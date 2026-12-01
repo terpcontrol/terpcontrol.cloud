@@ -2334,6 +2334,7 @@
       "noDevice": "the device this camera answers through was not reachable"
     },
     "frameAlt": "{{name}} at {{time}}",
+    "enlarge": "Show the picture large",
     "timelapses": "Timelapses",
     "window": {
       "day": "Today",

@@ -532,3 +532,40 @@
   height: 44px;
   padding: 0;
 }
+
+/* The frame is a button to the picture large: laid over the whole of it, the grow's name and the stamp included,
+   with a mark in the corner nothing else takes. */
+.enlarge {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  cursor: zoom-in;
+}
+
+.enlarge:focus-visible {
+  outline-offset: -2px;
+}
+
+.enlargeMark {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--overlay);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: var(--radius-pill);
+  color: var(--on-overlay);
+  opacity: 0.85;
+}
+
+.enlarge:hover .enlargeMark,
+.enlarge:focus-visible .enlargeMark {
+  opacity: 1;
+}

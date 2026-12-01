@@ -1,3 +1,4 @@
+import { Maximize2 } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +29,7 @@ import { useKeptScroll } from '@/ui/kept';
 import { deviceName } from '@/ui/naming';
 import { OfflineBox } from '@/ui/OfflineHelp';
 import { PageHead } from '@/ui/PageHead';
+import { PictureViewer } from '@/ui/PictureViewer';
 import { LoadFailed, NoLongerHere, RefreshFailed, Waiting } from '@/ui/PageState';
 import { refusalText } from '@/ui/refusal';
 import { Row, Rows } from '@/ui/Rows';
@@ -213,6 +215,9 @@ function Watch({
   const moment = picture && old ? t('camera.picture.last', { time: sinceLabel(picture.capturedAt, now, zone) }) : null;
   const src = picture ? (mediaUrl(picture.mediaId, THUMBNAIL_WIDTH.frame) ?? undefined) : undefined;
   const [ratio, onStill] = useStillRatio(src);
+  const frameAlt = picture ? t('camera.frameAlt', { name: camera.name, time: zoned(picture.capturedAt, zone).toFormat(DATED_CLOCK) }) : '';
+  // What the frame shows, opened over the page as large as the window lets it be: the whole still, not the frame's width of it.
+  const [enlarged, setEnlarged] = useState(false);
 
   const films = filmsOfEachSpan(itemsOf(useTimelapses(camera.id).data));
   const ask = useRequestTimelapse(camera.id);
@@ -271,11 +276,7 @@ function Watch({
       <div className={`${ui.stack3} ${styles.look}`}>
         <div className={`${ui.mat} ${ui.stillFrame} ${styles.frame}`} data-age={old ? 'offline' : undefined}>
           {picture ? (
-            <img
-              src={src}
-              onLoad={onStill}
-              alt={t('camera.frameAlt', { name: camera.name, time: zoned(picture.capturedAt, zone).toFormat(DATED_CLOCK) })}
-            />
+            <img src={src} onLoad={onStill} alt={frameAlt} />
           ) : (
             <p className={ui.matNote}>{t(camera.state.lastStillAt ? 'home.waiting' : 'camera.noPicture')}</p>
           )}
@@ -294,6 +295,14 @@ function Watch({
                 </span>
               ) : null}
             </span>
+          ) : null}
+          {/* The whole frame is the way to the picture large, laid over what is written on it; the corner says so. */}
+          {picture ? (
+            <button type="button" className={styles.enlarge} onClick={() => setEnlarged(true)} aria-label={t('camera.enlarge')}>
+              <span className={styles.enlargeMark} aria-hidden>
+                <Maximize2 size={16} strokeWidth={1.75} />
+              </span>
+            </button>
           ) : null}
         </div>
 
@@ -379,6 +388,19 @@ function Watch({
         </Rows>
       </div>
 
+      {enlarged && picture ? (
+        <PictureViewer
+          pictures={[mediaUrl(picture.mediaId) ?? '']}
+          captions={[
+            [
+              grow && shownDay !== null ? `${grow.name} · ${t('home.card.dayN', { day: shownDay })}` : called(camera.name),
+              zoned(picture.capturedAt, zone).toFormat(DATED_CLOCK),
+            ].join(' · '),
+          ]}
+          from={0}
+          onClose={() => setEnlarged(false)}
+        />
+      ) : null}
       {open === 'composer' ? (
         <Composer camera={camera} grow={filmed} growFilms={growFilms} pending={ask.isPending} onRender={make} onClose={() => setOpen(null)} />
       ) : null}
