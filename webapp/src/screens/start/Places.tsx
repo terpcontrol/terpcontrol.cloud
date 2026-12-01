@@ -18,12 +18,12 @@ import { clock, useZone } from '@/ui/zone';
 import type { Translate } from '@/i18n/i18n';
 import { NotifyNotice } from '@/screens/notifications/NotifyNotice';
 import { AddPlace } from './AddPlace';
-import { judgedAt, livenessOf } from './attention';
+import { judgedAt } from './attention';
 import { useCardStatus } from './card-status';
 import { Figures, type Figure } from './Figures';
 import { placeOutputs, outputWords } from './outputs';
 import { toneOf, type Status } from './place';
-import { readingsOf, type Reading } from './readings';
+import { readingsOf } from './readings';
 import { useLamp } from './reads';
 import { startOrder } from './rooms';
 import { useHumidifiers } from '@/screens/control/germination/germination-choices';
@@ -186,8 +186,8 @@ const pillOf = (t: Translate, status: Status): string | null => {
  * One place among several, as master's Home card drew it: its name and
  * whether it wants looking at, the readings as big figures with their names -
  * temperature, humidity, and VPD and CO₂ where the place measures them -, the
- * status sentence of its own Start where it asks for somebody, the lamps in one
- * line, and what grows there. A card that asks for somebody has an edge in the
+ * status sentence of its own Start where it asks for somebody, each lamp's level
+ * as a figure after them and what goes with it in one line, and what grows there. A card that asks for somebody has an edge in the
  * colour of what it asks; the pill says the device's state in its own colour,
  * so "offline" is the grey it is on the place's page, and the edge and the
  * sentence take the worst alert open there. It says what the place's Start
@@ -218,22 +218,20 @@ function PlaceCard({
   const offline = status.kind === 'offline';
   // A mean of old values and a state nobody reports would mislead: a silent place, and one still waiting, show neither.
   const heard = !offline && status.kind !== 'waiting';
-  const readings = readingsOf(t, { values, setpoints, device, lit: offline ? [] : lit, hold: null, now, zone });
-  const meansWanted = heard && readings.length > 0;
+  const readings = readingsOf(t, { values, setpoints, device, lit, hold: null, now, zone });
+  const meansWanted = heard && readings.some(reading => reading.key !== 'light');
   const means = useHourMeans(device?.id ?? null, meansWanted).data;
-  const figures: Figure[] = readings
-    .filter((reading): reading is Reading & { key: Metric } => reading.key !== 'light')
-    .map(reading => {
-      const mean = heard ? means?.[reading.key] : undefined;
-      return { ...reading, mean: mean == null ? null : { number: figure(mean, reading.key), said: figureWithUnit(mean, reading.key) } };
-    });
-  // The lamps, then what the hardware does about the climate: "Licht 100 % · an bis 19:00 · Heizung aus · CO₂-Ventil zu".
+  const meanOf = (key: Metric): Figure['mean'] => {
+    const mean = heard ? means?.[key] : undefined;
+    return mean == null ? null : { number: figure(mean, key), said: figureWithUnit(mean, key) };
+  };
+  // A lamp has no mean of its own: its last hour is the schedule's, which the line says.
+  const figures: Figure[] = readings.map(reading => ({ ...reading, mean: reading.key === 'light' ? null : meanOf(reading.key) }));
+  // What goes with each lamp's figure, then what the hardware does about the climate: "Licht an bis 19:00 · Heizung
+  // aus · CO₂-Ventil zu".
   const humidifiers = useHumidifiers(device);
   const outputs = heard ? placeOutputs(device, live, humidifiers) : [];
-  const lamps = [
-    ...readings.flatMap(reading => (reading.key === 'light' ? factsOf(reading.said ?? reading.figure) : [])),
-    ...outputs.map(state => outputWords(t, state)),
-  ];
+  const lamps = [...readings.flatMap(reading => (reading.said ? factsOf(reading.said) : [])), ...outputs.map(state => outputWords(t, state))];
   const pill = pillOf(t, status);
   // The pill says "offline", "veraltet" or "Wartung"; the line beside it says since or until when, or how old the
   // values are, and not the word a second time.
@@ -281,7 +279,8 @@ function PlaceCard({
         ) : null}
       </span>
       {figures.length > 0 ? (
-        <span className={styles.placeFigures} {...ageAttribute(livenessOf(card, judged) === 'offline' ? 'offline' : 'live')}>
+        // Each figure steps back by its own age: a lamp still reporting stays bright beside a climate device gone silent.
+        <span className={styles.placeFigures}>
           <Figures figures={figures} meansComing={meansWanted && means === undefined} />
         </span>
       ) : null}

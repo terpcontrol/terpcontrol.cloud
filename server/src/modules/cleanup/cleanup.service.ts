@@ -4,13 +4,20 @@ import { FilterQuery, Model } from 'mongoose';
 import { logger } from '@utils/logger';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { ChartViewDocument } from '@database/schemas/v1/chart-views.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { FollowDocument } from '@database/schemas/v1/follows.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
+import { StoredPlan } from '@database/schemas/v1/plans.schema';
+import { PlantDocument } from '@database/schemas/v1/plants.schema';
+import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
+import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { picturesTheWayBackHolds } from '@/migrations/way-back';
+import { removeGrowRemains } from '@modules/v1/grow/grow-remains';
 import { BackgroundWork } from '../../common/background-work';
 import { ImageStore } from '../../database/image-store';
 
@@ -73,6 +80,12 @@ export class CleanupService implements OnModuleInit, OnApplicationShutdown {
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
     @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
     @InjectModel(MODEL_V1.media) private readonly media: Model<MediaDocument>,
+    @InjectModel(MODEL_V1.plant) private readonly plants: Model<PlantDocument>,
+    @InjectModel(MODEL_V1.follow) private readonly follows: Model<FollowDocument>,
+    @InjectModel(MODEL_V1.chartView) private readonly chartViews: Model<ChartViewDocument>,
+    @InjectModel(MODEL_V1.plan) private readonly plans: Model<StoredPlan>,
+    @InjectModel(MODEL_V1.shareLink) private readonly shareLinks: Model<ShareLinkDocument>,
+    @InjectModel(MODEL_V1.reminder) private readonly reminders: Model<ReminderDocument>,
     private readonly store: ImageStore,
   ) {}
 
@@ -85,11 +98,16 @@ export class CleanupService implements OnModuleInit, OnApplicationShutdown {
     this.work.stop();
   }
 
-  public async run(
-    now = Date.now(),
-  ): Promise<{ deletedEntries: number; deletedMedia: number; deletedOrphanedFiles: number; deletedCamDiagnostics: number }> {
+  public async run(now = Date.now()): Promise<{
+    finishedGrows: number;
+    deletedEntries: number;
+    deletedMedia: number;
+    deletedOrphanedFiles: number;
+    deletedCamDiagnostics: number;
+  }> {
     const cutoff = new Date(now - ORPHAN_GRACE_MS);
 
+    const finishedGrows = await this.finishDeletedGrows();
     // Entries go first: a picture only its entry listed becomes unreferenced by
     // that deletion and is collected by the same run.
     const deletedCamDiagnostics = await this.deleteSucceededCamCaptureEntries();
@@ -99,14 +117,43 @@ export class CleanupService implements OnModuleInit, OnApplicationShutdown {
     // deletes above have just removed the documents of everything unreachable.
     const deletedOrphanedFiles = await this.deleteOrphanedMediaData(cutoff);
 
-    if (deletedEntries > 0 || deletedMedia > 0 || deletedOrphanedFiles > 0 || deletedCamDiagnostics > 0) {
+    if (finishedGrows > 0 || deletedEntries > 0 || deletedMedia > 0 || deletedOrphanedFiles > 0 || deletedCamDiagnostics > 0) {
       logger.info(
-        `Cleanup removed ${deletedEntries} unreachable entries, ${deletedCamDiagnostics} camera capture diagnostics, ` +
+        `Cleanup finished deleting ${finishedGrows} grow(s), removed ${deletedEntries} unreachable entries, ${deletedCamDiagnostics} camera capture diagnostics, ` +
           `${deletedMedia} unreachable media and the stored data of ${deletedOrphanedFiles} picture(s) that no longer exist`,
       );
     }
 
-    return { deletedEntries, deletedMedia, deletedOrphanedFiles, deletedCamDiagnostics };
+    return { finishedGrows, deletedEntries, deletedMedia, deletedOrphanedFiles, deletedCamDiagnostics };
+  }
+
+  /**
+   * Deleting a grow removes its row first and what it leaves behind after, so a delete cut short leaves remains
+   * of a grow that is gone. They are found by the pictures, lines and plants still naming it and finished at once:
+   * the owner already decided, and nothing waits on a grow that no longer exists.
+   */
+  private async finishDeletedGrows(): Promise<number> {
+    const leftBehind = named(
+      ...(await this.entries.distinct('growId', { growId: { $ne: null } })),
+      ...(await this.media.distinct('growId', { growId: { $ne: null } })),
+      ...(await this.plants.distinct('growId')),
+    );
+    const standing = await this.stillThere(this.grows, leftBehind);
+    const gone = leftBehind.filter(id => !standing.has(id));
+
+    const models = {
+      entries: this.entries,
+      media: this.media,
+      follows: this.follows,
+      chartViews: this.chartViews,
+      plans: this.plans,
+      plants: this.plants,
+      shareLinks: this.shareLinks,
+      reminders: this.reminders,
+    };
+    for (const batch of batches(gone)) await removeGrowRemains(models, batch);
+
+    return gone.length;
   }
 
   /**

@@ -119,7 +119,7 @@ describe('the grow´s menu', () => {
     drawAt(<GrowMenu grow={grow} plants={plants} spaces={[]} mayManage mayOwn />);
     open();
 
-    expect(offered()).toEqual(['Phase', 'Share', 'Measurements', 'Move', 'Split', 'Harvest', 'Name and type', 'Tips for this phase']);
+    expect(offered()).toEqual(['Phase', 'Share', 'Measurements', 'Move', 'Split', 'Harvest', 'Name and type', 'Tips for this phase', 'Delete grow']);
     expect(screen.getByRole('link', { name: 'Measurements' })).toHaveAttribute('href', `/grows/${grow.id}/measurements`);
   });
 
@@ -160,18 +160,11 @@ describe('the grow´s menu', () => {
 });
 
 /**
- * A grow started by mistake - "Grow starten" on an empty form makes one at once - is deleted from its menu by its
- * owner while nothing but the line of its phase stands in its diary. Its phases go first, each with its line, so no
- * line of a grow that is gone stays on its place's Start.
+ * A grow is deleted from its menu by its owner, running or ended, whatever its diary holds. One call: the server
+ * takes everything of the grow along.
  */
 describe('deleting a grow', () => {
-  const diaryOf = (kinds: string[]) => ({
-    items: [{ days: [{ entries: kinds.map((kind, index) => ({ id: `e${index}`, kind, source: kind === 'alarm' ? 'alarm' : 'human' })) }] }],
-    nextCursor: null,
-    people: [],
-    earlier: [],
-  });
-  const wire = (kinds: string[]) => {
+  const wire = (answer: () => Response = () => new Response(null, { status: 204 })) => {
     const asked: { method: string; path: string }[] = [];
     vi.stubGlobal(
       'fetch',
@@ -179,72 +172,87 @@ describe('deleting a grow', () => {
         const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/v1/, '');
         const method = init?.method ?? 'GET';
         asked.push({ method, path });
-        if (method === 'DELETE') return new Response(null, { status: 204 });
-        if (path === '/grows/grow-1/diary') return json(diaryOf(kinds));
+        if (method === 'DELETE') return answer();
         return json({ items: [], nextCursor: null });
       }),
     );
     return asked;
   };
-  const drawMenu = (mayOwn = true) =>
+  const drawMenu = (shown: GrowListItem = grow, mayOwn = true) =>
     drawAt(
       <LogProvider>
         <Routes>
-          <Route path="/grows/:growId" element={<GrowMenu grow={grow} plants={plants} spaces={[]} mayManage mayOwn={mayOwn} />} />
+          <Route path="/grows/:growId" element={<GrowMenu grow={shown} plants={plants} spaces={[]} mayManage mayOwn={mayOwn} />} />
           <Route path="/grows" element={<h1>All grows</h1>} />
         </Routes>
       </LogProvider>,
       { at: '/grows/grow-1' },
     );
   const menu = () => fireEvent.click(screen.getByRole('button', { name: `More about ${grow.name}` }));
+  const deleteIt = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Delete grow' }));
+    const sheet = screen.getByRole('dialog', { name: 'Delete grow' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Delete' }));
+    return sheet;
+  };
+  const problem = (status: number, code: string) => json({ status, code, title: 'No', detail: '', errors: [] }, status);
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('is offered to the owner of a grow whose diary holds only its phases, asks, and goes to every grow after', async () => {
-    const asked = wire(['phase', 'phase']);
+  it('is offered to the owner of a running grow, says what goes, and goes to every grow after one call', async () => {
+    const asked = wire();
     drawMenu();
     menu();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete grow' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete grow' }));
     const sheet = screen.getByRole('dialog', { name: 'Delete grow' });
-    expect(sheet).toHaveTextContent('Delete Spring run? The grow goes with its plants and the line of its phase. This cannot be undone.');
+    expect(sheet).toHaveTextContent(
+      'Delete Spring run? The grow goes with its plants, phases, entries with their photos, harvests, links and public page. ' +
+        'Whoever follows it loses it. The place keeps its readings and camera pictures. This cannot be undone.',
+    );
     expect(asked.filter(one => one.method === 'DELETE')).toEqual([]);
     fireEvent.click(within(sheet).getByRole('button', { name: 'Delete' }));
 
     expect(await screen.findByRole('heading', { name: 'All grows' })).toBeInTheDocument();
-    expect(asked.filter(one => one.method === 'DELETE').map(one => one.path)).toEqual([
-      '/grows/grow-1/phases/p2',
-      '/grows/grow-1/phases/p1',
-      '/grows/grow-1',
-    ]);
+    expect(asked.filter(one => one.method === 'DELETE').map(one => one.path)).toEqual(['/grows/grow-1']);
     expect(await screen.findByText('Spring run deleted')).toBeInTheDocument();
   });
 
-  /** A place's alarm is every grow's standing there: a second grow started by mistake in a tent with an alert open is still one. */
-  it('is offered where the only other lines are the place´s own', async () => {
-    wire(['phase', 'alarm', 'alarm']);
-    drawMenu();
+  it('is offered for an ended grow as well', () => {
+    wire();
+    drawMenu({ ...grow, endedAt: at(2) });
     menu();
 
-    expect(await screen.findByRole('button', { name: 'Delete grow' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete grow' })).toBeInTheDocument();
   });
 
-  it('is not offered where somebody wrote in the diary', async () => {
-    const asked = wire(['phase', 'water']);
+  it('stays on the question with the reason when the server refuses, and nothing is said gone', async () => {
+    wire(() => problem(500, 'internal'));
     drawMenu();
-    await waitFor(() => expect(asked).toContainEqual({ method: 'GET', path: '/grows/grow-1/diary' }));
-    // The answer is read before the menu is asked.
-    await new Promise(resolve => setTimeout(resolve, 20));
     menu();
-    expect(screen.queryByRole('button', { name: 'Delete grow' })).not.toBeInTheDocument();
+    const sheet = deleteIt();
+
+    expect(await within(sheet).findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'All grows' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Spring run deleted')).not.toBeInTheDocument();
   });
 
-  it('is not offered to a reader who manages the grow without owning it', async () => {
-    const asked = wire(['phase']);
-    drawMenu(false);
+  /** An earlier try that got through after all left nothing to delete - which is what was asked for. */
+  it('takes a grow that is already gone as deleted', async () => {
+    wire(() => problem(404, 'grow_not_found'));
+    drawMenu();
+    menu();
+    deleteIt();
+
+    expect(await screen.findByRole('heading', { name: 'All grows' })).toBeInTheDocument();
+    expect(await screen.findByText('Spring run deleted')).toBeInTheDocument();
+  });
+
+  it('is not offered to a reader who manages the grow without owning it', () => {
+    wire();
+    drawMenu(grow, false);
     menu();
     expect(screen.queryByRole('button', { name: 'Delete grow' })).not.toBeInTheDocument();
-    expect(asked.some(one => one.path === '/grows/grow-1/diary')).toBe(false);
   });
 });
 
