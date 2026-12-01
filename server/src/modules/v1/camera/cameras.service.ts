@@ -206,7 +206,7 @@ export class CamerasService {
       entitlement: isTerpCam ? { validUntil: yearFrom(createdAt), grant: 'included' } : { validUntil: null, grant: null },
       isDemo: device?.isDemo ?? false,
       removedAt: null,
-      state: { lastStillAt: null, lastError: null, firmwareVersion: null },
+      state: { firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null },
     };
   }
 
@@ -246,6 +246,7 @@ export class CamerasService {
   /** What the poller reports back after every try, and what the health loop reads. */
   public async noteCapture(id: string, at: Date | null, error: string | null): Promise<void> {
     await this.cameras.updateOne({ id }, { $set: { ...(at ? { 'state.lastStillAt': at } : {}), 'state.lastError': error } });
+    if (at) await this.cameras.updateOne({ id, 'state.firstStillAt': null }, { $set: { 'state.firstStillAt': at } });
   }
 
   /**
@@ -299,11 +300,12 @@ export class CamerasService {
       removedAt: camera.removedAt?.toISOString() ?? null,
       state: stillOpen(seen, now)
         ? {
+            firstStillAt: camera.state.firstStillAt?.toISOString() ?? null,
             lastStillAt: camera.state.lastStillAt?.toISOString() ?? null,
             lastError: camera.state.lastError,
             firmwareVersion: camera.state.firmwareVersion,
           }
-        : { lastStillAt: null, lastError: null, firmwareVersion: null },
+        : { firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null },
     };
 
     if (to === 'demo') return demoCamera(served);

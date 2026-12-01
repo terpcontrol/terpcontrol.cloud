@@ -1180,6 +1180,7 @@ export declare const cameraEntitlementUpdate: z.ZodObject<{
     }>>;
 }, z.core.$strip>;
 export declare const cameraState: z.ZodObject<{
+    firstStillAt: z.ZodNullable<z.ZodISODateTime>;
     lastStillAt: z.ZodNullable<z.ZodISODateTime>;
     lastError: z.ZodNullable<z.ZodString>;
     firmwareVersion: z.ZodNullable<z.ZodString>;
@@ -1253,6 +1254,7 @@ export declare const camera: z.ZodObject<{
     isDemo: z.ZodBoolean;
     removedAt: z.ZodNullable<z.ZodISODateTime>;
     state: z.ZodObject<{
+        firstStillAt: z.ZodNullable<z.ZodISODateTime>;
         lastStillAt: z.ZodNullable<z.ZodISODateTime>;
         lastError: z.ZodNullable<z.ZodString>;
         firmwareVersion: z.ZodNullable<z.ZodString>;
@@ -1317,6 +1319,7 @@ export declare const cameraPage: z.ZodObject<{
         isDemo: z.ZodBoolean;
         removedAt: z.ZodNullable<z.ZodISODateTime>;
         state: z.ZodObject<{
+            firstStillAt: z.ZodNullable<z.ZodISODateTime>;
             lastStillAt: z.ZodNullable<z.ZodISODateTime>;
             lastError: z.ZodNullable<z.ZodString>;
             firmwareVersion: z.ZodNullable<z.ZodString>;

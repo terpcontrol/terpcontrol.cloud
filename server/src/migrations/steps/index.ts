@@ -35,6 +35,7 @@ import { oneClimateAPlace } from './033-one-climate-a-place-with-its-past';
 import { fansWithoutALamp } from './034-fans-without-a-lamp';
 import { lampsDarkWhereItIsDark } from './035-lamps-dark-where-it-is-dark';
 import { co2FanWindows } from './036-co2-fan-windows';
+import { firstStill } from './037-first-still';
 
 /**
  * In order, and the order matters in eleven places:
@@ -106,4 +107,5 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   fansWithoutALamp,
   lampsDarkWhereItIsDark,
   co2FanWindows,
+  firstStill,
 ];

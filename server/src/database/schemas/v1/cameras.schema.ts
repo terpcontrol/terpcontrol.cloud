@@ -18,7 +18,7 @@ export const DEFAULT_STILL_INTERVAL_SECONDS = 30;
 /** `tier` and `renewalVisible` are read from `validUntil` and the install's configuration on every serialisation, so neither is stored. */
 type CameraEntitlementDocument = Omit<CameraEntitlement, 'validUntil' | 'tier' | 'renewalVisible'> & { validUntil: Date | null };
 
-type CameraStateDocument = Omit<CameraState, 'lastStillAt'> & { lastStillAt: Date | null };
+type CameraStateDocument = Omit<CameraState, 'firstStillAt' | 'lastStillAt'> & { firstStillAt: Date | null; lastStillAt: Date | null };
 
 export type CameraDocument = Omit<Camera, 'createdAt' | 'removedAt' | 'entitlement' | 'state' | 'ownerId'> & {
   /** Always somebody's: only the answer to a reader outside the space leaves it out. */
@@ -53,6 +53,9 @@ export const orientationSchema = new Schema<CameraOrientation>(
 /** Maintained by the poller and the protocol module; never written by a client. */
 const stateSchema = new Schema<CameraStateDocument>(
   {
+    // Set by the first stored still and never again, so it dates when a camera
+    // began to deliver on its owner's account.
+    firstStillAt: { type: Date, default: null },
     lastStillAt: { type: Date, default: null },
     lastError: { type: String, default: null },
     firmwareVersion: { type: String, default: null },
@@ -97,7 +100,7 @@ export const camerasSchema = new Schema<CameraDocument>(
     entitlement: { type: entitlementSchema, required: true, default: () => ({ validUntil: null, grant: null }) },
     isDemo: { type: Boolean, required: true, default: false },
     removedAt: { type: Date, default: null },
-    state: { type: stateSchema, required: true, default: () => ({ lastStillAt: null, lastError: null, firmwareVersion: null }) },
+    state: { type: stateSchema, required: true, default: () => ({ firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null }) },
   },
   { collection: 'cameras', versionKey: false },
 );

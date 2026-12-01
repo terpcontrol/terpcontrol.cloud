@@ -101,7 +101,7 @@ const aHousehold = async (): Promise<Household> => {
     entitlement: { validUntil: null, grant: null },
     isDemo: false,
     removedAt: null,
-    state: { lastStillAt: null, lastError: null, firmwareVersion: null },
+    state: { firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null },
   });
   const stillId = await storeCameraStill(cameraId, A_PICTURE, new Date());
 
