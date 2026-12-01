@@ -973,10 +973,23 @@ a.status {
   border-left: 0;
 }
 
-/* Four that do not fit one row stand two by two rather than leaving the fourth alone on a second. */
+/* Figures that do not fit one row share the rows evenly rather than leaving the last alone on one of its own: four
+   two by two, five - a lamp after the climate's - three and two, six - two lamps - three by three. */
 @media (max-width: 359px) {
   .placeFigures .figures:has(> :nth-child(4)) > .figure {
     flex-basis: 40%;
+  }
+}
+
+@media (max-width: 429px) {
+  .placeFigures .figures:has(> :nth-child(5)) > .figure {
+    flex-basis: 28%;
+  }
+}
+
+@media (max-width: 899px) {
+  .placeFigures .figures:has(> :nth-child(6)) > .figure {
+    flex-basis: 28%;
   }
 }
 

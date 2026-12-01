@@ -5082,12 +5082,7 @@
       "barAlt": "Light on from {{on}} to {{off}}"
     },
     "card": {
-      "light": "{{lamp}} {{level}}",
       "good": "on target",
-      "lightDespite": {
-        "germination": "{{lamp}} {{level}} despite germination",
-        "drying": "{{lamp}} {{level}} despite drying"
-      },
       "lightOff": "{{lamp}} off",
       "due_one": "{{count}} task due",
       "due_other": "{{count}} tasks due",
