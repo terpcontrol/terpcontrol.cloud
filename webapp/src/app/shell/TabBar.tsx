@@ -39,7 +39,9 @@ export function TabBar() {
             className={[styles.tab, isOn(tab) ? styles.active : ''].filter(Boolean).join(' ')}
             aria-current={isOn(tab) ? 'page' : undefined}
           >
-            <tab.Icon size={22} strokeWidth={2} aria-hidden />
+            <span className={styles.mark} aria-hidden>
+              <tab.Icon size={22} strokeWidth={2} />
+            </span>
             {t(tab.labelKey)}
           </Link>
         ),

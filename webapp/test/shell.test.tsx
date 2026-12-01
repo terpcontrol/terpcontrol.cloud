@@ -68,6 +68,23 @@ describe('the navigation', () => {
     expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual(['/', '/grow', '/timeline', '/control']);
   });
 
+  it.each([
+    ['/spaces/s1', 'Home'],
+    ['/control', 'Control'],
+    ['/alerts', null],
+  ])('marks the item %s belongs to, and gives every item the same pill so the bar does not shift', async (at, marked) => {
+    drawAt(
+      <LogProvider>
+        <TabBar />
+      </LogProvider>,
+      { at },
+    );
+
+    const links = await screen.findAllByRole('link');
+    expect(links.filter(link => link.getAttribute('aria-current') === 'page').map(link => link.textContent)).toEqual(marked ? [marked] : []);
+    for (const link of links) expect(link.querySelectorAll(':scope > [aria-hidden="true"] > svg')).toHaveLength(1);
+  });
+
   it('draws no bar on the phone for an account that has nothing yet, and keeps the rail with Start, Alerts and Me', async () => {
     wire.devices = 0;
     const { container } = draw(
