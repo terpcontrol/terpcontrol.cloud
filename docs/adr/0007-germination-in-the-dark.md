@@ -1,7 +1,7 @@
 ---
 summary: The owner's decisions on germination (Keimung) - two stages, germination in the dark and the seedling stage with light, 24 °C and 75 % for the seeds, and the grower's two humidity choices - with their reasons and what they mean for work modes, alarms and stored plans - read before touching the germination stage, the breed work mode, a humidifier socket's behaviour in the dark or the "too humid" alarm
-updated: 2026-11-15
-source: the ninth whole-app walk's lists built - the lamps follow a germination or drying begun at the device's menu (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - the place's germination for every sensor and lamp, a darkened lamp said, step 035 (the redesign session's fix round of 2026-11-15); a lamp module dark while its place dries too (Chris, 2026-11-15); every lamp of a germinating place kept dark, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); Chris (owner's decisions of 2026-10-03 and 10-04), rewrite commits merged with PR #104; checked against shared-types/, server/ and firmware/ on 2026-10-08
+updated: 2026-12-01
+source: Ives on germination cooling with the dehumidifier and exhaust sockets (2026-12-01); the ninth whole-app walk's lists built - the lamps follow a germination or drying begun at the device's menu (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - the place's germination for every sensor and lamp, a darkened lamp said, step 035 (the redesign session's fix round of 2026-11-15); a lamp module dark while its place dries too (Chris, 2026-11-15); every lamp of a germinating place kept dark, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); Chris (owner's decisions of 2026-10-03 and 10-04), rewrite commits merged with PR #104; checked against shared-types/, server/ and firmware/ on 2026-10-08
 paths:
   - shared-types/src/v1/climate-presets.ts
   - shared-types/src/v1/configuration-fields.ts
@@ -43,10 +43,11 @@ Licht". Built with it, and part of the decision since:
   brings it back to its standard mode, with the night from before germination (`beforeGermination`).
 - A germination phase recorded **without** its climate darkens nothing: it is the record of seeds sprouting,
   wherever they are, and it leaves a lit place's alarms as they are.
-- A tent controller offers germination too, not only a fridge. In the dark it keeps its dehumidifier output off and
-  runs the exhaust by the over-temperature rule, because a dehumidifier socket used for cooling warms the tent and
-  dries the medium; that needs the controller firmware built with it. A fridge's dehumidifier socket rests in
-  `breed`.
+- A tent controller offers germination too, not only a fridge. *Amended 2026-12-01 (Ives):* in the dark a fridge
+  and a tent controller both cool with the dehumidifier output, as in `temp`, on above the germination temperature
+  by 0.8 °C, around the clock; the dehumidifier and exhaust sockets follow it, an exhaust being the dehumidifier
+  under another name. Before, the controller kept that output off and ran the exhaust by an over-temperature rule,
+  and a fridge's dehumidifier socket rested.
 
 **G2 - the grower chooses what germination does about the humidity** (Chris, 2026-10-03): whether the stage's
 "Zu feucht" alarm warns, and whether a humidifier socket goes on holding the humidity. Both are kept on the device
@@ -68,7 +69,7 @@ were built with the decision:
 
 **G3 - germination brings its own humidity, 75 %** (Chris, 2026-10-04; `GERMINATION_HUMIDITY`), written as the
 night humidity, the one the dark mode goes by, and held by a humidifier while the grower lets it. Seeds sprout well
-between about 70 and 90 %; a humidifier switching on five points under 75 % never lets the box fall below 70 % and
+between about 70 and 90 %; a humidifier switching on the band's five points under 75 % never lets the box fall below 70 % and
 stays well clear of the 90 % alarm, and the seedling climate after it holds 65 to 70 %, so the step into the light
 is a small one. Before, the night humidity left from flowering - 50 % - told a humidifier to keep the seeds dry.
 The night's humidity from before comes back when germination ends.

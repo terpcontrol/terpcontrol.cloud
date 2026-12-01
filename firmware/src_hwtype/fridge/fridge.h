@@ -187,6 +187,7 @@ namespace fg {
 
       float out_heater = 0;
       float out_dehumidifier = 0;
+      float out_humidifier = 0;
       float out_light = 0;
       uint32_t out_co2 = 0;
     } state;
@@ -220,6 +221,7 @@ namespace fg {
     void controlDehumidifier();
     void controlDehumidifierExperimental();
     void controlCooling();
+    void controlHumidifier();
     void controlHeater();
     void pulseHeater(float seconds);
 

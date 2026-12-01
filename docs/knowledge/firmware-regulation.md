@@ -1,7 +1,7 @@
 ---
 summary: Changing how a fridge or tent controller regulates, or explaining it in the app - day and night by UTC, the work modes, ramps, CO2 dosing, heat dimming of the lamp, the dehumidifier and cooling rules, and the quirks left as they are
-updated: 2026-10-08
-source: agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28)
+updated: 2026-12-01
+source: Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28)
 paths:
   - firmware/src_hwtype/fridge/**
   - firmware/src_hwtype/controller/**
@@ -41,7 +41,7 @@ rest of at least 240 s.
 | --- | --- |
 | `small`, `full` | Standard: lamp, CO2 by day, dehumidifying, heating. On a fridge `full` (energy saving) differs only in the back-wall fan while the compressor rests: off instead of 50 %; both run it at 100 % while the compressor runs. A controller reads `full` as `small` |
 | `temp` | Greenhouse: lamp, CO2, heating; the compressor (controller: the dehumidifier output) only cools - on above target + 0.8 °C, off below target + 0.3 °C; humidity is not regulated. The app does not offer it on controllers, where those sockets would become the tent's cooling |
-| `breed` | Germination: night temperature around the clock, dark, no CO2. A fridge heats, and cools with its compressor while a dehumidifier socket rests; a controller heats, and cools with the exhaust by the standard rule, its dehumidifier output off |
+| `breed` | Germination: night temperature around the clock, dark, no CO2. Heats, cools with the dehumidifier output (a fridge's compressor, a tent's dehumidifier and exhaust sockets) as `temp` does, and humidifies |
 | `dry` | Drying: night temperature and humidity around the clock, dark, no CO2; dehumidifies and heats |
 | `off`, unknown, `exp` | Nothing is regulated; outputs off (a fridge also stops its fans). A number such as `2` reads as unknown |
 
@@ -77,8 +77,17 @@ rest of at least 240 s.
 - `minimalDehumidifierOffTime` is the least rest between runs, cooling included; it keeps the compressor from
   short-cycling. The firmware defaults to 240 s and clamps nothing; the cloud holds a fridge at 240 s or more
   (`MIN_COMPRESSOR_REST_SECONDS`).
-- Cooling (`temp`, a fridge's `breed`): on above target + 0.8 °C, off below target + 0.3 °C, with the same rest; the
+- Cooling (`temp`, `breed`): on above target + 0.8 °C, off below target + 0.3 °C, with the same rest; the
   back-wall fan runs at 100 %.
+- An exhaust socket follows the dehumidifier output in every mode: one output under two names, a fridge's socket
+  called a dehumidifier and a tent's an exhaust (Ives, 2026-12-01).
+
+## Humidifier
+
+- `controlHumidifier`, switched like a plug's humidifier and only in `temp` and `breed`: on below the humidity target
+  minus `targetHumidityDiff`, off at the target, holding between - no averaging, rest, run limit or temperature
+  condition, and no lower limit to the band, so a band of 0 switches at the target itself. Off in every other mode,
+  in maintenance and on a sensor failure. It drives no pin of its own, only humidifier sockets (Ives, 2026-12-01).
 
 ## Quirks
 

@@ -67,7 +67,6 @@ struct SmartSocketOutputStates {
   bool secondary_light_on = false;
   bool co2_on = false;
   bool humidifier_on = false;
-  bool exhaust_on = false;
   // Circulation and fan sockets move air whenever the module is controlling at
   // all, so both follow this instead of an output of their own.
   bool running = false;
