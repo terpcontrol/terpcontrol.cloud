@@ -332,15 +332,13 @@ describe('a plant of a grow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The demo account cannot change anything.');
   });
 
-  it('offers a session that may only look nothing to change', async () => {
+  it('shows the demo every form of a plant, whose saves are refused before they are sent', async () => {
     who.demo = true;
     await drawLoaded();
 
-    expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Move this plant' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Harvest this plant' })).not.toBeInTheDocument();
-    // Nor is a line of the diary its to correct.
-    expect(screen.queryByRole('button', { name: 'Correct this line' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Move this plant' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Harvest this plant' })).toBeInTheDocument();
   });
 
   it('opens the grow´s own sheets on this plant rather than sending the grower back to pick it again', async () => {

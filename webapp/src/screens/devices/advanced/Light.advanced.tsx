@@ -32,7 +32,7 @@ function Overheat({ device, mayManage }: DeviceContext) {
   );
 }
 
-const isLight = ({ device }: DeviceContext) => device.type === 'light' && Boolean(device.configuration) && !device.isDemo;
+const isLight = ({ device }: DeviceContext) => device.type === 'light' && Boolean(device.configuration);
 
 export const items = [
   advancedItem({ scope: 'device', id: 'light-ramp', order: 20, shows: isLight, Item: LightRamps }),

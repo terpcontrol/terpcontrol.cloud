@@ -1815,7 +1815,7 @@ describe('the states of Start', () => {
     expect(screen.queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
   });
 
-  it('shows the demo what there is to see, says that nothing can be changed, and offers an account', async () => {
+  it('shows the demo what there is to see, says that nothing is saved, and offers an account', async () => {
     who.demo = true;
     onePlace(
       overviewOf({
@@ -1828,17 +1828,17 @@ describe('the states of Start', () => {
     server.tasks = [due('task-1', 'water', 'Water', { type: 'grow', id: 'grow-1' })];
     draw();
 
-    expect(await screen.findByText('Demo · you are looking on, nothing can be changed')).toBeInTheDocument();
+    expect(await screen.findByText('Demo · try anything, nothing is saved')).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: 'Fridge 1: the newest picture' })).toBeInTheDocument();
     // A line says what was done, not who did it.
     expect(screen.getByRole('heading', { name: 'Latest' }).closest('section')).toHaveTextContent('Watered: Watered');
     // The demo has no account and so no zone of one: the hours are the reader's own.
     expect(screen.getByRole('heading', { name: 'Targets' }).closest('section')).toHaveTextContent(/Light\d\d:00–\d\d:00/);
-    // Nothing that writes: nothing to tick - no list is asked for -, no menu, no place to add, and nobody to ask for a change.
+    // The place's forms are there to look at - the menu leads to them -, but nothing to tick, for no list is asked
+    // for, no place to add, which is an account's, and nobody to ask for a change.
     expect(screen.queryByRole('heading', { name: 'Today' })).not.toBeInTheDocument();
     expect(server.calls).not.toContain('GET /tasks');
-    expect(screen.queryByRole('link', { name: /^Edit place/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^More about/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^More about/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ Add a place' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Whoever manages/)).not.toBeInTheDocument();
     // The demo has no account to read.

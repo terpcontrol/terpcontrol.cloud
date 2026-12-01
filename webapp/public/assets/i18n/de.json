@@ -3764,6 +3764,7 @@
       "plant_not_found": "Diese Pflanze gibt es nicht mehr.",
       "entry_not_found": "Diesen Eintrag gibt es nicht mehr.",
       "task_not_found": "Diese Aufgabe gibt es nicht mehr.",
+      "demo_is_read_only": "Die Demo speichert nichts. Melde dich mit deinem eigenen Konto an, um Änderungen zu behalten.",
       "insufficient_access": "Du darfst das lesen, aber nicht ändern.",
       "claim_code_unknown": "Kein Gerät zeigt gerade diesen Code. Lies ihn noch einmal vom Display ab.",
       "device_already_yours": "Dieses Gerät hast du schon hinzugefügt. Du findest es unter Steuerung.",
@@ -5183,7 +5184,7 @@
       "textOff": "Die Regelung war aus, als es sich zuletzt gemeldet hat. Was unten steht, ist der letzte Stand."
     },
     "demo": {
-      "says": "Demo · du siehst zu, ändern geht nicht",
+      "says": "Demo · probier alles aus, gespeichert wird nichts",
       "signUp": "Konto anlegen"
     },
     "guest": {

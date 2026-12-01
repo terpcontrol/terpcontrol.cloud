@@ -8,10 +8,15 @@ import { api } from '@/api/client';
  */
 
 const refresh = vi.fn(async () => ({ userToken: 'fresh' }));
+const who = { demo: false };
 
 vi.mock('@/api/session', async importOriginal => ({
   ...(await importOriginal<object>()),
-  session: { validToken: async () => 'token', refresh: () => refresh(), snapshot: () => ({ tokens: { refreshToken: 'refresh' } }) },
+  session: {
+    validToken: async () => 'token',
+    refresh: () => refresh(),
+    snapshot: () => ({ tokens: { refreshToken: 'refresh' }, user: { isDemo: who.demo } }),
+  },
 }));
 
 const fetchStub = vi.fn(async (_input: RequestInfo | URL) => new Response('{}', { status: 200 }));
@@ -23,6 +28,7 @@ afterEach(() => {
   fetchStub.mockReset();
   fetchStub.mockImplementation(async () => new Response('{}', { status: 200 }));
   refresh.mockClear();
+  who.demo = false;
 });
 
 const asked = (): string => String(fetchStub.mock.calls.at(-1)![0]);
@@ -64,5 +70,30 @@ describe('a call the server answers with 401', () => {
     await expect(api.put('/me/password', {})).rejects.toMatchObject({ problem: { code: 'current_password_wrong' } });
     expect(refresh).not.toHaveBeenCalled();
     expect(fetchStub).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * The demo is shown every form and saves none of them: a write is refused
+ * here, before it is sent, with the refusal the server would give. It still
+ * reads, and it may still end itself.
+ */
+describe('a write of the demo', () => {
+  beforeEach(() => {
+    who.demo = true;
+  });
+
+  it('is refused without being sent', async () => {
+    await expect(api.patch('/devices/device-1', { name: 'x' })).rejects.toMatchObject({ status: 403, problem: { code: 'demo_is_read_only' } });
+    await expect(api.post('/entries', {})).rejects.toMatchObject({ problem: { code: 'demo_is_read_only' } });
+    await expect(api.delete('/grows/grow-1')).rejects.toMatchObject({ problem: { code: 'demo_is_read_only' } });
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+
+  it('leaves its reads and its own session alone', async () => {
+    await api.get('/spaces');
+    await api.delete('/sessions/session-1');
+
+    expect(fetchStub).toHaveBeenCalledTimes(2);
   });
 });

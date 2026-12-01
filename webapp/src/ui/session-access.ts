@@ -1,13 +1,18 @@
 import type { AccessNeed, Placement, Space } from '@fg2/shared-types/v1';
 import { useSession } from '@/api/session';
-import { useSpaces } from '@/api/spaces';
+import { DEMO_SHOWN, useSpaces } from '@/api/spaces';
 
 /**
  * What a session may do, and where.
  *
  * Two questions live here and they are not the same one. The demo is a tour of
- * somebody else's grow and may write nothing anywhere, which is a fact about
- * the session. Everything else is a fact about a *place*: the same account owns
+ * somebody else's grow: in its places it is shown every form somebody who
+ * manages them sees, so a visitor learns what there is to set, and saving is
+ * what it may not do - the API client refuses its writes before they are sent
+ * (`api/client.ts`), as the server would. What is the owner's alone - claiming,
+ * releasing, publishing, who else is here - and the account's own screens stay
+ * closed to it, because they are about an account the demo does not have.
+ * Everything else is a fact about a *place*: the same account owns
  * one tent, manages a second for a club and may only write entries in a third,
  * and a screen that draws the same controls in all three is drawing a button
  * the server is about to refuse.
@@ -43,7 +48,7 @@ const useMayInSpace = (spaceId: string | null): AccessNeed | undefined => {
   const { user } = useSession();
   const spaces = useSpaces(spaceId !== null);
   if (spaceId === null) return undefined;
-  if (user?.isDemo === true) return 'view';
+  if (user?.isDemo === true) return DEMO_SHOWN;
 
   return spaces.data?.items.find(space => space.id === spaceId)?.youMay;
 };
@@ -67,7 +72,7 @@ export const mayWithOf =
   (user: ReturnType<typeof useSession>['user'], spaces: readonly Space[] | undefined) =>
   (thing: Standing): AccessNeed | undefined => {
     if (user === null) return undefined;
-    if (user.isDemo) return 'view';
+    if (user.isDemo) return DEMO_SHOWN;
     if (thing.ownerId !== null && thing.ownerId === user.id) return 'own';
 
     return thing.spaceId === null ? undefined : spaces?.find(space => space.id === thing.spaceId)?.youMay;
@@ -99,17 +104,34 @@ export const growStanding = (grow: { ownerId: string | null; placements: Placeme
 /**
  * Whether this session reaches a given need in a given place.
  *
- * Called without a place it answers only the session's half - the demo may
- * not - which is what the screens that stand above any one space need: the
- * account's own settings, a chart view, the mute on the inbox.
+ * Called without a place it answers only the session's half - the demo has
+ * no account - which is what the screens that stand above any one space need:
+ * the account's own settings, a chart view, the mute on the inbox. In a place
+ * the demo is answered what it is shown there (`DEMO_SHOWN`).
  */
 export const useMayIn = (spaceId: string | null, needed: AccessNeed): boolean => {
   const { user } = useSession();
   const may = useMayInSpace(spaceId);
 
-  if (user === null || user.isDemo) return false;
+  if (user === null) return false;
+  if (spaceId === null) return !user.isDemo;
 
-  return spaceId === null ? true : enough(may, needed);
+  return enough(may, needed);
+};
+
+/**
+ * Whether a form that is not about any one place - a line, a new grow, a
+ * reminder - is offered. The places it could write to decide that for an
+ * account; the demo is shown it as it is shown every form of its places, and
+ * its save is refused like every other (`DEMO_SHOWN`). The account's own
+ * screens - settings, links, notifications, adding hardware - ask `useMayIn`
+ * without a place, which the demo is not answered yes to.
+ */
+export const useOffersForm = (needed: AccessNeed): boolean => {
+  const { user } = useSession();
+  const may = useMayIn(null, needed);
+
+  return user?.isDemo === true ? enough(DEMO_SHOWN, needed) : may;
 };
 
 /**

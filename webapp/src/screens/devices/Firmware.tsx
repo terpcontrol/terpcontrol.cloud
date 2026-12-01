@@ -36,7 +36,7 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
   const channelId = useId();
   const channel = (update.isPending ? update.variables?.firmware?.channel : null) ?? device.firmware.channel;
   const auto = channel !== 'manual';
-  const maySet = mayManage && !device.isDemo;
+  const maySet = mayManage;
 
   const runs = firmware.running ? (
     t('devices.panel.firmwareFrom', { day: firmware.madeOn(firmware.running) })

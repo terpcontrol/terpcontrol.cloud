@@ -83,7 +83,29 @@ const authorized = async (path: string, options: RequestOptions): Promise<Respon
   return response;
 };
 
+/**
+ * The demo is a tour that shows every form a grower has, so a visitor sees what
+ * there is to set; only saving is not for it. The server refuses any write of a
+ * demo session (`DemoReadOnlyGuard`), and the client says so itself rather than
+ * asking: a refusal that never leaves the browser answers at once and in the
+ * same place every other refusal is said. Ending the session stays possible.
+ */
+const DEMO_WRITE_ALLOWED = '/sessions';
+
+const demoRefusal = (): ApiError =>
+  new ApiError({
+    status: 403,
+    code: 'demo_is_read_only',
+    title: 'Forbidden',
+    detail: 'The demo saves nothing. Sign in with your own account to keep a change.',
+    errors: [],
+  });
+
+const refusedInTheDemo = (path: string, options: RequestOptions): boolean =>
+  (options.method ?? 'GET') !== 'GET' && session.snapshot().user?.isDemo === true && !path.startsWith(DEMO_WRITE_ALLOWED);
+
 async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  if (refusedInTheDemo(path, options)) throw demoRefusal();
   const response = await authorized(path, options);
   if (response.status === 204) return undefined as T;
   // An accepted request - a recovery mail on its way - may answer nothing at all.

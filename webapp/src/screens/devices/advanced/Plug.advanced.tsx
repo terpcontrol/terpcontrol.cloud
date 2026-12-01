@@ -188,7 +188,7 @@ function Protections({ device, mayManage }: DeviceContext) {
   );
 }
 
-const isPlug = ({ device }: DeviceContext) => device.type === 'plug' && Boolean(device.configuration) && !device.isDemo;
+const isPlug = ({ device }: DeviceContext) => device.type === 'plug' && Boolean(device.configuration);
 
 export const items = [
   advancedItem({

@@ -1353,12 +1353,11 @@ describe('a day of the diary', () => {
     expect(screen.getAllByRole('listitem').map(line => line.textContent?.endsWith('automatic'))).toEqual([false, false, true]);
   });
 
-  it('offers no way into a line on the demo, which reads the whole account and writes nothing to it', () => {
+  it('offers the demo the way into a line, whose form it may look at and not save', () => {
     session.user = ON_THE_DEMO;
     drawDay(day(1, { entries: [entry({ kind: 'training', text: 'Defoliated', values: { kind: 'training' } })] }));
 
-    expect(screen.getByText('Defoliated')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Defoliated/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Defoliated/ })).toBeInTheDocument();
   });
 
   it('never folds the grower´s own lines behind a device´s: six of their own, then the fold', () => {
@@ -1904,13 +1903,12 @@ describe('the pictures of a grow', () => {
     await waitFor(() => expect(wire.writes).toEqual([{ method: 'PATCH', path: '/grows/grow-1', body: { coverMediaId: 'photo-1' } }]));
   });
 
-  it('offers a session that may only look neither', async () => {
+  it('offers the demo the cover, whose save is refused before it is sent', async () => {
     session.user = ON_THE_DEMO;
     drawPictures();
     fireEvent.click(await screen.findByRole('button', { name: /Camera picture of day 34/ }));
 
     const viewer = screen.getByRole('dialog');
-    expect(within(viewer).queryByRole('button', { name: /entry|cover/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '+ Take a photo' })).not.toBeInTheDocument();
+    expect(within(viewer).getByRole('button', { name: 'Use as cover' })).toBeInTheDocument();
   });
 });

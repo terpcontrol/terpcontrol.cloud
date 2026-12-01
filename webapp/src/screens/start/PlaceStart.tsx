@@ -208,7 +208,8 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const offerDevice = byHand && mayManage && me.data !== undefined && me.data.preferences.deviceOfferDeclined !== true;
   const sentence = <StatusSentence status={status} overview={overview} camera={camera} mayManage={mayManage} device={device} parks={parks} />;
   // Somebody let in who may not manage the place has nothing behind the menu; who else is here is a tap on whose place it is.
-  const menu = !demo && !visiting && mayManage;
+  // The demo is shown it: its forms are there to be looked at, and only their save is refused.
+  const menu = !visiting && mayManage;
 
   // Looking at a place here is what makes it the one Grow, Verlauf and Steuerung open on.
   usePageOfPlace(spaceId);
