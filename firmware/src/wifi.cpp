@@ -3105,6 +3105,9 @@ void wifiInitTerpCamCloudReporting(fg::Fridgecloud* cloud) {
     // Whether the cloud reads the camera off its own stream, through this
     // device's tunnel, at webcam_ip - or over the P2P relay.
     cloud->log(std::string("hardware-info:webcam_rtsp=") + (fg::terpCamStreams() ? "on" : "off"), 0);
+    // That this build carries a stream camera over a relay (stream_relay) rather
+    // than only through the MQTT tunnel; every type reports it, camera or not.
+    cloud->log("hardware-info:stream_relay=on", 0);
   }
 }
 
@@ -3317,6 +3320,17 @@ bool wifiHandleTerpCamCommand(const JsonDocument& command) {
     const std::string token = command["token"] | "";
     const std::string key = command["key"] | "";
     fg::terpCamStartRelay(url, token, key);
+    return true;
+  }
+  if(command["action"] == std::string("stream_relay")) {
+    // Carry a TCP connection to a stream camera on this network to the cloud,
+    // over the same kind of connection as cam_relay (fg::startStreamRelay).
+    const std::string url = command["url"] | "";
+    const std::string token = command["token"] | "";
+    const std::string key = command["key"] | "";
+    const std::string host = command["host"] | "";
+    const int port = command["port"] | 0;
+    if(port > 0 && port <= 65535) fg::startStreamRelay(url, token, key, host, (uint16_t)port);
     return true;
   }
   return false;

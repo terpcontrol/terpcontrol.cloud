@@ -164,6 +164,17 @@ export class DevicePublisherService {
     return this.mqtt.publish(deviceTopic(deviceId, 'command'), JSON.stringify({ action: 'cam_relay', ...relay }));
   }
 
+  /**
+   * Ask a device to carry a TCP connection to `host:port` on its network over a
+   * relay (`stream_relay`, device-protocol 8.6): how a stream camera behind it is
+   * read where the device says it can (`hardware-info:stream_relay=on`). The
+   * camera pipeline checks that before it asks; a device that cannot drops the
+   * command, which reads as a relay that never opened.
+   */
+  public requestStreamRelay(deviceId: string, relay: { url: string; token: string; key: string; host: string; port: number }): boolean {
+    return this.mqtt.publish(deviceTopic(deviceId, 'command'), JSON.stringify({ action: 'stream_relay', ...relay }));
+  }
+
   private async deviceOf(deviceId: string): Promise<StoredDevice> {
     const device = await this.devices.findOne({ id: deviceId }).lean<StoredDevice>();
     if (!device) throw notFound('device_not_found', 'There is no device with that id.');

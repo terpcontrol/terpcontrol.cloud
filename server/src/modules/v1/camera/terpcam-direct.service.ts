@@ -200,9 +200,10 @@ type Session = {
  * password, which the table cipher does not protect. An empty frame tells the
  * controller the cloud is done.
  */
-class RelaySocket extends EventEmitter implements P2PSocket {
+export class RelaySocket extends EventEmitter implements P2PSocket {
   private held: Buffer;
-  private readonly hungUp: Promise<void>;
+  /** Resolves once the controller has hung up, whoever asked it to. */
+  public readonly hungUp: Promise<void>;
   private closing?: Promise<void>;
   constructor(
     private readonly conn: net.Socket,
@@ -390,7 +391,10 @@ export class TerpCamDirectService implements OnApplicationBootstrap, OnApplicati
   /** The API's HTTP server, which hands relay dial-ins to onUpgrade. */
   private relayServer: net.Server | null = null;
   /** Relay connections awaited by token, resolved when a controller dials in. */
-  private pendingRelays = new Map<string, { key: Buffer; resolve: (s: RelaySocket) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }>();
+  private pendingRelays = new Map<
+    string,
+    { key: Buffer; stream: boolean; resolve: (s: RelaySocket) => void; reject: (e: Error) => void; timer: NodeJS.Timeout }
+  >();
   /** Relays open right now, closed on shutdown. */
   private relays = new Set<RelaySocket>();
   /**
@@ -450,8 +454,8 @@ export class TerpCamDirectService implements OnApplicationBootstrap, OnApplicati
       buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
       if (buf.length < 2) return;
       const len = buf.readUInt16BE(0);
-      if (len < 21 || len > 128 || buf.length < 2 + len) {
-        if (len < 21 || len > 128) conn.destroy();
+      if (len < 2 || len > 128 || buf.length < 2 + len) {
+        if (len < 2 || len > 128) conn.destroy();
         return;
       }
       clearTimeout(drop);
@@ -461,7 +465,9 @@ export class TerpCamDirectService implements OnApplicationBootstrap, OnApplicati
       const nul = header.indexOf(0);
       const token = nul >= 0 ? header.subarray(0, nul).toString('latin1') : '';
       const pending = token ? this.pendingRelays.get(token) : undefined;
-      if (!pending || header.length - nul - 1 !== 20) {
+      // A Terp Cam relay names the camera's 20-byte P2P id; a stream relay names
+      // nothing, the cloud having said where to connect.
+      if (!pending || header.length - nul - 1 !== (pending.stream ? 0 : 20)) {
         conn.destroy();
         return;
       }
@@ -476,8 +482,13 @@ export class TerpCamDirectService implements OnApplicationBootstrap, OnApplicati
     if (head.length) onHeader(head);
   }
 
-  /** Ask the controller to open a relay, and wait for it to dial back in, for as long as `waitMs` says. */
-  private relayConnect(deviceId: string, waitMs = RELAY_DIAL_MS): Promise<RelaySocket> {
+  /**
+   * Ask the controller to open a relay, and wait for it to dial back in, for as
+   * long as `waitMs` says. With a `target` it is a stream relay: the device
+   * connects to that address on its network over TCP and carries the bytes,
+   * one frame per chunk, instead of the Terp Cam's P2P datagrams.
+   */
+  private relayConnect(deviceId: string, waitMs = RELAY_DIAL_MS, target?: { host: string; port: number }): Promise<RelaySocket> {
     const token = randomBytes(16).toString('hex');
     const key = randomBytes(32);
     return new Promise<RelaySocket>((resolve, reject) => {
@@ -489,14 +500,33 @@ export class TerpCamDirectService implements OnApplicationBootstrap, OnApplicati
         reject(new Error('the controller did not open the relay in time'));
       }, waitMs);
       timer.unref?.();
-      this.pendingRelays.set(token, { key, resolve, reject, timer });
-      const asked = this.relay.requestRelay(deviceId, { url: this.relayUrl, token, key: key.toString('hex') });
+      this.pendingRelays.set(token, { key, stream: !!target, resolve, reject, timer });
+      const request = { url: this.relayUrl, token, key: key.toString('hex') };
+      const asked = target ? this.relay.requestStreamRelay(deviceId, { ...request, ...target }) : this.relay.requestRelay(deviceId, request);
       if (!asked) {
         clearTimeout(timer);
         this.pendingRelays.delete(token);
         reject(new Error('could not ask the controller for a relay'));
       }
     });
+  }
+
+  /** Whether a stream can be carried over a relay at all: there is a relay URL to send devices to. */
+  public relaysStreams(): boolean {
+    return this.relayUrl !== '';
+  }
+
+  /**
+   * A TCP connection to `host:port` on the device's network, carried by a relay
+   * the device dials in for (`stream_relay`, device-protocol 9.4). Every message
+   * is a chunk of the byte stream; `close()` ends it and waits for the device
+   * to hang up, and `hungUp` resolves when it has, whoever ended it.
+   */
+  public async openStreamRelay(deviceId: string, host: string, port: number, waitMs = RELAY_DIAL_MS): Promise<RelaySocket> {
+    const socket = await this.relayConnect(deviceId, Math.min(RELAY_DIAL_MS, waitMs), { host, port });
+    this.relays.add(socket);
+    void socket.hungUp.then(() => this.relays.delete(socket));
+    return socket;
   }
 
   /** Gives every open relay back, so the cameras' slots are free and the process can end. */

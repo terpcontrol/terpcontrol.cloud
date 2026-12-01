@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps
-updated: 2026-11-14
-source: Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+updated: 2026-12-01
+source: the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -45,6 +45,10 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - `build-fw.sh` copies `firmware/` into the Docker volume `fg2_firmware` and replaces the placeholder
   `#API_URL_EXTERNAL#` (`DEFAULT_API_URL` in `wifi.cpp`, what the change-server menu offers) only in that copy. Then
   `firmware/dev-build.sh` runs `pio` and fails when `firmware.bin` exceeds the 2 MiB OTA slot or lacks the firmware id.
+- `build-fw.sh` rebuilds `plantalytix-buildcontainer` on every run. With Docker's layer cache gone, that clones
+  ESP-IDF with its submodules from GitHub, and on 2026-12-01 every submodule clone failed (`could not read Username
+  for 'https://github.com'`). The image already there still builds: a copy of `build-fw.sh` without its image-build
+  block compiles and uploads as usual.
 - Compile on the container's own filesystem: on a case-insensitive macOS volume `#include <WiFi.h>` resolves to
   `src/wifi.h` and nothing that uses WiFi compiles. Building any other way also needs `src/mqtt_ca.gen.h` (written by
   `dev-build.sh`, gitignored) and must never commit `wifi.cpp` with the URL filled in.

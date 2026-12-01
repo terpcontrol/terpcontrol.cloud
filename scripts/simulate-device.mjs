@@ -1154,6 +1154,8 @@ class SimulatedDevice {
     // A smart socket that keeps to its protections says so, as its firmware does.
     if (this.type === 'plug') this.hardwareInfo('protections', 'on');
     if (this.memory.webcamDid) this.hardwareInfo('webcam_did', this.memory.webcamDid);
+    // Every type carries a stream camera over a relay (#streamRelay), as the firmware does.
+    this.hardwareInfo('stream_relay', 'on');
     // Only the controller and the fridge drive smart sockets, and only they announce what they take.
     if (!SOCKET_HOST_TYPES.includes(this.type)) return;
     this.publishCapabilities();
@@ -1292,6 +1294,97 @@ class SimulatedDevice {
         }
         if (held.length < 2 + length) return;
         camera.receive(held.subarray(2, 2 + length));
+        held = held.subarray(2 + length);
+      }
+    });
+  }
+
+  /**
+   * Answer a stream_relay the way firmware/src/terpcam.cpp streamRelay() does:
+   * the same upgrade, cipher and framing as #relay, a header of the token and a
+   * NUL, and then a TCP connection to `host:port` - here on this machine, so an
+   * RTSP server on localhost is read through the simulated device exactly as a
+   * camera on a grower's network is. An empty frame from the cloud ends it, and
+   * the camera closing its end hangs up.
+   */
+  #streamRelay({ url, token, key, host: cameraHost, port: cameraPort }) {
+    const keyBytes = Buffer.from(String(key ?? ''), 'hex');
+    let target;
+    try {
+      target = new URL(String(url));
+    } catch {
+      return;
+    }
+    const secure = target.protocol === 'https:';
+    // One relay at a time, of either kind, and only to an address - as the firmware.
+    if (this.relaying || !token || keyBytes.length !== 32 || !net.isIPv4(String(cameraHost)) || !(Number(cameraPort) > 0)) return;
+    if (!secure && target.protocol !== 'http:') return;
+    this.relaying = true;
+
+    const up = createCipheriv('aes-128-ctr', keyBytes.subarray(0, 16), Buffer.alloc(16));
+    const down = createDecipheriv('aes-128-ctr', keyBytes.subarray(16), Buffer.alloc(16));
+    const host = target.hostname;
+    const port = Number(target.port || (secure ? 443 : 80));
+    const conn = secure ? tls.connect({ host, port, rejectUnauthorized: false }) : net.createConnection({ host, port });
+    conn.setNoDelay(true);
+    let camera = null;
+
+    const cap = setTimeout(() => conn.destroy(), 2 * 60000);
+    conn.on('error', error => console.error(`stream_relay: ${error.message}`));
+    conn.on('close', () => {
+      camera?.destroy();
+      clearTimeout(cap);
+      this.relaying = false;
+    });
+    conn.once(secure ? 'secureConnect' : 'connect', () =>
+      conn.write(`GET ${target.pathname} HTTP/1.1\r\nHost: ${target.host}\r\nUpgrade: terpcam-relay\r\nConnection: Upgrade\r\n\r\n`),
+    );
+    const switched = () => {
+      const header = Buffer.concat([Buffer.from(String(token), 'latin1'), Buffer.from([0])]);
+      const length = Buffer.alloc(2);
+      length.writeUInt16BE(header.length);
+      conn.write(Buffer.concat([length, header]));
+      camera = net.connect(Number(cameraPort), String(cameraHost));
+      camera.on('data', data => {
+        for (let at = 0; at < data.length; at += 1460) {
+          const part = data.subarray(at, at + 1460);
+          const out = Buffer.alloc(2 + part.length);
+          out.writeUInt16BE(part.length, 0);
+          part.copy(out, 2);
+          conn.write(up.update(out));
+        }
+      });
+      camera.on('error', error => console.error(`stream_relay: ${cameraHost}:${cameraPort}: ${error.message}`));
+      camera.on('close', () => conn.end());
+    };
+
+    let response = Buffer.alloc(0);
+    let held = Buffer.alloc(0);
+    conn.on('data', data => {
+      let chunk = data;
+      if (response) {
+        response = Buffer.concat([response, chunk]);
+        const end = response.indexOf('\r\n\r\n');
+        if (end < 0) return;
+        if (!/^HTTP\/1\.\d 101/.test(response.toString('latin1'))) {
+          console.error(`stream_relay: ${url} answered ${response.toString('latin1').split('\r\n')[0]}`);
+          conn.destroy();
+          return;
+        }
+        chunk = response.subarray(end + 4);
+        response = null;
+        switched();
+      }
+      held = Buffer.concat([held, down.update(chunk)]);
+      while (held.length >= 2) {
+        const length = held.readUInt16BE(0);
+        if (length === 0) {
+          camera?.destroy();
+          conn.end();
+          return;
+        }
+        if (held.length < 2 + length) return;
+        camera?.write(held.subarray(2, 2 + length));
         held = held.subarray(2 + length);
       }
     });
@@ -1625,6 +1718,9 @@ class SimulatedDevice {
         break;
       case 'cam_relay':
         this.#relay(command);
+        break;
+      case 'stream_relay':
+        this.#streamRelay(command);
         break;
       case 'maintenance':
         this.maintenanceUntil = Date.now() + Number(command.durationMinutes ?? 0) * 60000;
