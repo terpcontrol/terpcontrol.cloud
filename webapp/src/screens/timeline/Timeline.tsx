@@ -795,13 +795,15 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     : under;
   // The reading is said as what it is, with its own time; so is whatever else a live window rests on. A point of a
   // wider step is the mean of its window, and says over which - without the word where it holds one sample.
+  // A day not today is named on the card ("29. Nov 03:10"), where the heads and the silences keep their short stamps.
+  const dated = (time: number) => cursorStamp(time, window, 60, zone, now);
   const stamp = onReading
-    ? t(fresh ? 'timeline.nowAt' : 'timeline.lastValue', { time: timed(lastHeard ?? cursor) })
+    ? t(fresh ? 'timeline.nowAt' : 'timeline.lastValue', { time: dated(lastHeard ?? cursor) })
     : resting && live
-      ? t('timeline.lastValue', { time: timed(cursor) })
+      ? t('timeline.lastValue', { time: dated(cursor) })
       : stood !== null && data.stepSeconds > SAMPLE_SECONDS
-        ? meanStamp(t, stood, window, data.stepSeconds, zone, !singleAt(strips, stood, stepMs), overOf(curves, stood))
-        : cursorStamp(stood ?? cursor, window, data.stepSeconds, zone);
+        ? meanStamp(t, stood, window, data.stepSeconds, zone, !singleAt(strips, stood, stepMs), overOf(curves, stood), now)
+        : cursorStamp(stood ?? cursor, window, data.stepSeconds, zone, now);
   // The room beside every plot is as wide as the longest figure of any scale: the plots share one time axis.
   const gutter =
     Math.max(4, ...curves.flatMap(curve => [curve.corner(curve.line.scale.low).length, curve.corner(curve.line.scale.high).length])) * 6.5 + 12;
