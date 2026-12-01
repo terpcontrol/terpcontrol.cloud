@@ -494,11 +494,18 @@
   background: var(--tint);
 }
 
-/* The channel a build is on: said by the chip, which is not pressed again. */
-.pointed:disabled {
+/* A row's channel chips, one under another. */
+.channelChips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* The channel a build is on: the pressed chip, in the app's colours for one, and not dimmed for being disabled -
+   it is a state, not a control that is off. */
+.table tbody td .pointed:disabled {
   opacity: 1;
-  border-color: var(--green-fill);
-  color: var(--green-ink);
 }
 
 /* A build's id under its name, one line as the old page's ID column was. */

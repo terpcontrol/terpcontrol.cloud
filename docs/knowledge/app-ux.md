@@ -152,8 +152,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     description, pace and channels, then a table of its builds - by registration oldest first, as it was, the
     headings Build, Registered and Devices sorting it - with online, total, installing, gave up, the average and
     longest update in seconds, the devices on firmware nobody registered as the last row, one step to put a build on
-    Stable, Beta or Alpha (asked first), and the row tinted by the channel on it. "Only what growers can pick"
-    narrows the tables to what the manual channel offers. A build is called and renamed by its version, with every
+    Stable, Beta or Alpha (asked first), and the row tinted by the channel on it. "Only what growers can pick",
+    on by default (Chris, 2026-12-01), narrows the tables to what the manual channel offers. A build is called and renamed by its version, with every
     build of that version (`ci-and-release.md`, "Version"); it can be deleted only while no channel points at it and
     no device runs, installs or failed to install it (`screens/admin/Firmware.tsx`, `firmware-rows.ts`). The screen
     registers no build, as the old page did not (Chris, 2026-12-01, removing the form): builds come from

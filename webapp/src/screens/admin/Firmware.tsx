@@ -42,7 +42,7 @@ type Channel = Exclude<FirmwareChannel, 'manual'>;
  * long an update took - and the row for devices on a build nobody registered.
  * A row points a channel at its build in one step, renames the release, takes
  * a file, and is deleted once nothing points at it and no device runs it. The
- * switch at the top narrows the tables to what a grower can pick.
+ * switch at the top, on by default, narrows the tables to what a grower can pick.
  *
  * A build's `version` is the name a person reads - what the release was called
  * when the build container registered it, the same on every class's build of
@@ -52,7 +52,8 @@ export function FirmwareScreen() {
   const { t } = useTranslation();
   const now = useNow();
   const [sorting, setSorting] = useState<Sorting>(OLD_ORDER);
-  const [onlyGrowers, setOnlyGrowers] = useState(false);
+  // On by default (Chris, 2026-12-01): a build older than the last stable one that never shipped is rarely wanted.
+  const [onlyGrowers, setOnlyGrowers] = useState(true);
 
   const fleet = useFleet();
   const classes = useDeviceClasses();
@@ -269,7 +270,8 @@ function BuildLine({
           : '—'}
       </td>
       <td>
-        <span className={`${ui.wrap} ${styles.actions}`}>
+        {/* Stacked rather than side by side: in one line the third chip went under the pinned actions at 1400 px. */}
+        <span className={styles.channelChips}>
           {RELEASE_CHANNELS.map(channel => (
             <button
               key={channel}

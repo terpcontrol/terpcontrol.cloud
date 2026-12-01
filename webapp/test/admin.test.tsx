@@ -964,7 +964,7 @@ describe('the staged rollout, on the screen that has the builds in front of it',
   /** The old page renamed a build's version - what the release is called - on every build of the release at once. */
   it('renames the build by its version, and every build of the same release with it unless told not to', async () => {
     const fridge: Firmware = { ...BUILD, id: 'build-2', classId: 'class-fridge', name: 'fridge' };
-    const other: Firmware = { ...BUILD, id: 'build-3', version: 'Summer build', wasStable: false };
+    const other: Firmware = { ...BUILD, id: 'build-3', version: 'Summer build', createdAt: NOW.minus({ days: 1 }).toISO()!, wasStable: false };
     server.builds = [BUILD, fridge, other];
     wrapped(
       <AdminOnly>
@@ -1035,7 +1035,7 @@ describe('the staged rollout, on the screen that has the builds in front of it',
     expect(order()[0]).toMatch(/^Spring build/);
   });
 
-  it('narrows the builds to what a grower can pick: stable once, newer than that, or pointed at', async () => {
+  it('narrows the builds to what a grower can pick by default: stable once, newer than that, or pointed at', async () => {
     const dead: Firmware = { ...BUILD, id: 'build-0', version: 'Dead end', createdAt: NOW.minus({ months: 2 }).toISO()!, wasStable: false };
     const fresh: Firmware = { ...BUILD, id: 'build-2', version: 'Fresh', createdAt: NOW.minus({ days: 1 }).toISO()!, wasStable: false };
     server.builds = [fresh, BUILD, dead];
@@ -1044,12 +1044,15 @@ describe('the staged rollout, on the screen that has the builds in front of it',
         <FirmwareScreen />
       </AdminOnly>,
     );
-    await screen.findByText('Dead end');
+    await screen.findByText('Fresh');
 
-    fireEvent.click(screen.getByLabelText('Only what growers can pick'));
+    // On until it is switched off.
+    expect(screen.getByLabelText('Only what growers can pick')).toBeChecked();
     expect(screen.queryByText('Dead end')).not.toBeInTheDocument();
     expect(screen.getAllByText('Spring build').length).toBeGreaterThan(0);
-    expect(screen.getByText('Fresh')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Only what growers can pick'));
+    expect(screen.getByText('Dead end')).toBeInTheDocument();
   });
 
   it('points a channel at a row´s build in one step, asked first, as the old beta, alpha and rollout buttons did', async () => {
@@ -1078,7 +1081,7 @@ describe('the staged rollout, on the screen that has the builds in front of it',
   });
 
   it('keeps a build devices still run, and shows how long an update to it took', async () => {
-    const spare: Firmware = { ...BUILD, id: 'build-2', version: 'Spare', wasStable: false };
+    const spare: Firmware = { ...BUILD, id: 'build-2', version: 'Spare', createdAt: NOW.minus({ days: 1 }).toISO()!, wasStable: false };
     server.builds = [BUILD, spare];
     server.fleet = {
       ...FLEET,
