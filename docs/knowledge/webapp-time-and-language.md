@@ -1,7 +1,7 @@
 ---
 summary: The mechanics behind every time, date, figure and translated word in the web app - the server's clock, the account's time zone, the shared date formats, the age helpers, i18next setup, device-message keys, the figure writers, help topics - and the source-reading tests that enforce them
-updated: 2026-11-26
-source: which language a browser shows, after the walk of Ich (the redesign session of 2026-11-13, not Chris); React rewrite sessions 2026-09..10 (clock, zone and figure passes 2026-09-23..10-04); Chris (help texts, 2026-09-24); codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; the light limit's own pause reason gone with its slider (the redesign session of 2026-11-12); one loader for a catalogue (the same session, 2026-11-12)
+updated: 2026-12-01
+source: browser translation turned off after a grower saw "Hölle" for the fan's "Hell" (2026-12-01); which language a browser shows, after the walk of Ich (the redesign session of 2026-11-13, not Chris); React rewrite sessions 2026-09..10 (clock, zone and figure passes 2026-09-23..10-04); Chris (help texts, 2026-09-24); codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; the light limit's own pause reason gone with its slider (the redesign session of 2026-11-12); one loader for a catalogue (the same session, 2026-11-12)
 paths:
   - webapp/src/**
   - webapp/public/assets/i18n/**
@@ -98,6 +98,13 @@ its line.
   which nobody chose follows the account's language whenever `/me` is read, without making it its own choice. An
   account no browser has been signed in to yet (`timezoneChosen` not true) is told this browser's language
   instead, as it takes its zone: a new account's `locale` is the server's default, not anybody's choice.
+- **No browser translates the app** (`translate="no"` on `<html>` and `<meta name="google" content="notranslate">`
+  in `index.html`, held by `test/no-translation.test.ts`). `index.html` says `lang="en"` until i18next sets the
+  real language, and a German grower's Chrome, set to translate English, ran its English-to-German translator
+  over the German catalogue: the fan's column "Hell" became "Hölle", "Nach beidem" "Nach beidenm" (reported
+  2026-12-01). Translation also rewrites text nodes React owns. A language the app lacks belongs in the
+  catalogues, not in the browser. An English word that is also German ("Hell", "Bad", "Rat", "Gift") is the kind
+  a translator mangles; the fan's columns now read Tag and Nacht, like the VPD line under them.
 - Counts use i18next plurals, `key_one` / `key_other`, called with `count`. German du-forms are the context `you`
   (`t(key, { context: 'you' })` finds `key_you`; English has none and falls back to the plain key). Apart from those
   `_you` keys both catalogues hold the same keys, and no test checks that beyond help topics and device messages: a
