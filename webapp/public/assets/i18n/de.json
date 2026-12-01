@@ -3620,16 +3620,11 @@
       "confirmTitle": "Ausrollung für {{name}} ändern?",
       "confirmBody": "Das erreicht binnen Minuten echte Geräte bei echten Leuten:",
       "confirmYes": "Änderung übernehmen",
-      "register": "Build anlegen",
-      "buildName": "Name",
-      "version": "Version (UUID)",
-      "registerIt": "Anlegen",
-      "unnamed": "ohne Namen",
+      "buildName": "Build-Name",
       "wasStable": "war stabil",
       "upload": "Datei hochladen",
       "rename": "Umbenennen",
       "delete": "Löschen",
-      "inUse": "Ein Kanal zeigt noch auf diesen Build. Stell ihn zuerst auf einen anderen um.",
       "uploadTitle": "Datei hochladen",
       "uploadBody": "Ein Gerät holt die Datei unter dem Namen, für den es gebaut wurde – der Name ist also Teil der Adresse. Lädst du denselben Namen noch einmal hoch, ersetzt er die alte Datei.",
       "file": "Datei",
@@ -3647,7 +3642,8 @@
         "registered": "Angelegt",
         "channels": "Kanäle",
         "running": "Geräte",
-        "actions": "Aktionen"
+        "actions": "Aktionen",
+        "updateTime": "Update-Dauer"
       },
       "gaveUp_one": "{{count}} aufgegeben",
       "gaveUp_other": "{{count}} aufgegeben",
@@ -3655,7 +3651,24 @@
         "fridge": "Kühlschranksteuerung",
         "fan": "Lüftersteuerung",
         "light": "Lichtsteuerung"
-      }
+      },
+      "onlyGrowers": "Nur, was Grower wählen können",
+      "onlyGrowersWhat": "Jeder Build, der einmal stabil war, alles, was danach angelegt wurde, und worauf ein Kanal zeigt – was ein Gerät mit ausgeschalteten Updates anbietet.",
+      "buildsOf": "Builds für {{name}}",
+      "updateTime": "Ø {{average}} · max. {{max}}",
+      "unregistered": "Hier nicht angelegte Firmware",
+      "held": {
+        "pointed": "Ein Kanal zeigt noch auf diesen Build. Stell ihn zuerst auf einen anderen um.",
+        "used": "Geräte laufen noch mit diesem Build oder installieren ihn."
+      },
+      "pausedStill": "Die Ausrollung dieser Klasse ist pausiert: Erst wenn sie wieder läuft, wird ein Gerät aufgefordert.",
+      "homeless": "Builds ohne Geräteklasse",
+      "renameAll_one": "Auch den anderen Build namens {{version}}",
+      "renameAll_other": "Auch die {{count}} anderen Builds namens {{version}}",
+      "className": "Name",
+      "classDescription": "Beschreibung",
+      "willRename": "Die Klasse heißt dann {{to}} statt {{from}}. Ein Gerät meldet sich mit seinem Typ an – eines, das {{from}} meldet, findet diese Klasse dann nicht mehr.",
+      "willDescribe": "Die Beschreibung lautet dann: {{description}}"
     },
     "users": {
       "title": "Benutzer",
@@ -4336,10 +4349,6 @@
     "firmwareClasses": {
       "title": "Geräteklassen",
       "text": "Ein Kanal zeigt auf einen Build, und jedes Gerät der Klasse, das diesem Kanal folgt, wird zur Installation aufgefordert. Erst „Übernehmen“ ändert etwas, und was die Änderung erreichen würde, steht unter den Bedienelementen."
-    },
-    "firmwareRegister": {
-      "title": "Build anlegen",
-      "text": "Ein Build wird zuerst leer angelegt; seine Dateien lädst du danach hoch. Die Version ist die UUID, die der Build-Container vergeben hat, und wird nie mit einer anderen verglichen."
     },
     "demoObjects": {
       "title": "Was die Demo zeigt",

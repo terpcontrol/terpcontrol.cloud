@@ -1,7 +1,7 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-11-14
-source: Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
+updated: 2026-12-01
+source: what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
   - docker-compose.yaml
@@ -158,6 +158,10 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   manual run), at most 63 characters of `[A-Za-z0-9._-]`. `fgcli.py create-fw` registers the build under that
   version, and the id the server gives it is compiled in (`FW_VERSION_ID`, `firmware/pioenv.py`). Devices report
   that id - in `hardware-info` and in the fetch message on connect - so the version string only names the record.
+  One release is one build per class, all under the same version; the build's `name` is only the class type
+  (`fridge`). So the version is what a person calls the build: `/admin/firmware` shows, sorts and renames it, and a
+  rename takes every build of that version along unless its box is cleared - a plain `./build-fw.sh` registers them all
+  as `0.0.0`.
 - **What `build-fw.sh` does with a build** (`firmware/dev-build.sh`):
 
   | Set | Result |

@@ -10,6 +10,7 @@ import { typeName } from '@/ui/naming';
 import { Label } from './parts';
 import { Refused } from '@/ui/PageState';
 import ui from '@/ui/ui.module.css';
+import { CLOCK, useZone, zoned } from '@/ui/zone';
 import { channelStands, classSize, staged } from './rollout';
 import styles from './Admin.module.css';
 
@@ -31,6 +32,8 @@ import styles from './Admin.module.css';
  */
 
 interface Draft {
+  name: string;
+  description: string;
   stable: string | null;
   beta: string | null;
   alpha: string | null;
@@ -41,6 +44,8 @@ interface Draft {
 }
 
 const draftOf = (deviceClass: DeviceClass): Draft => ({
+  name: deviceClass.name,
+  description: deviceClass.description ?? '',
   stable: deviceClass.firmwareIds.stable,
   beta: deviceClass.firmwareIds.beta,
   alpha: deviceClass.firmwareIds.alpha,
@@ -61,6 +66,8 @@ const changesOf = (deviceClass: DeviceClass, draft: Draft): DeviceClassUpdate =>
   }
   if (deviceClass.concurrentUpdates !== draft.concurrentUpdates) update.concurrentUpdates = draft.concurrentUpdates;
   if (deviceClass.maxFailures !== draft.maxFailures) update.maxFailures = draft.maxFailures;
+  if (deviceClass.name !== draft.name.trim()) update.name = draft.name.trim();
+  if ((deviceClass.description ?? '') !== draft.description.trim()) update.description = draft.description.trim() || null;
 
   return update;
 };
@@ -83,6 +90,7 @@ export function ClassRollout({
   // Pointed at by id, because a label names the first control inside it and the (i) would come first.
   const failuresId = useId();
   const [asking, setAsking] = useState(false);
+  const zone = useZone();
   const update = useUpdateDeviceClass();
 
   const ours = firmwares.filter(build => build.classId === deviceClass.id);
@@ -91,11 +99,19 @@ export function ClassRollout({
   const changes = changesOf(deviceClass, draft);
   const dirty = Object.keys(changes).length > 0;
 
+  // A build is called by its version, the release's name; its `name` is only the class's type.
   const nameOf = (firmwareId: string | null): string =>
-    firmwareId ? (ours.find(build => build.id === firmwareId)?.name ?? firmwareId) : t('admin.firmware.noBuild');
+    firmwareId ? (ours.find(build => build.id === firmwareId)?.version ?? firmwareId) : t('admin.firmware.noBuild');
+  const nameless = draft.name.trim() === '';
 
   // What applying the draft would do, one sentence per thing that changed.
   const consequences: string[] = [];
+  if (deviceClass.name !== draft.name.trim() && !nameless) {
+    consequences.push(t('admin.firmware.willRename', { from: deviceClass.name, to: draft.name.trim() }));
+  }
+  if ((deviceClass.description ?? '') !== draft.description.trim()) {
+    consequences.push(t('admin.firmware.willDescribe', { description: draft.description.trim() || '—' }));
+  }
   for (const channel of RELEASE_CHANNELS) {
     const stand = stands.find(one => one.channel === channel)!;
     if (deviceClass.firmwareIds[channel] === draft[channel]) continue;
@@ -147,6 +163,23 @@ export function ClassRollout({
         </span>
       </div>
 
+      {/* The class's name is the type a device registers with, so renaming it is said for what it does before Apply. */}
+      <div className={styles.fields}>
+        <label className={styles.field}>
+          <span className="label">{t('admin.firmware.className')}</span>
+          <input className={ui.input} value={draft.name} autoComplete="off" onChange={event => setDraft({ ...draft, name: event.target.value })} />
+        </label>
+        <label className={styles.field}>
+          <span className="label">{t('admin.firmware.classDescription')}</span>
+          <input
+            className={ui.input}
+            value={draft.description}
+            autoComplete="off"
+            onChange={event => setDraft({ ...draft, description: event.target.value })}
+          />
+        </label>
+      </div>
+
       {RELEASE_CHANNELS.map(channel => {
         const stand = stands.find(one => one.channel === channel)!;
 
@@ -161,11 +194,11 @@ export function ClassRollout({
               onChange={event => setDraft({ ...draft, [channel]: event.target.value || null })}
             >
               <option value="">{t('admin.firmware.noBuild')}</option>
-              {/* Newest first, as the server listed them. A build's version is a
-                  uuid, so nothing here is ordered or ranked by it. */}
+              {/* Newest first, as the server listed them, each by its version and the instant it was registered:
+                  a version such as "0.0.0" is carried by more than one build. */}
               {ours.map(build => (
                 <option key={build.id} value={build.id}>
-                  {build.name ? `${build.name} · ${build.version}` : build.version}
+                  {`${build.version} · ${zoned(build.createdAt, zone).toFormat(`yyyy-LL-dd ${CLOCK}`)}`}
                 </option>
               ))}
             </select>
@@ -231,7 +264,12 @@ export function ClassRollout({
         >
           {draft.paused ? t('admin.rollout.pausedChip') : t('admin.rollout.runningChip')}
         </button>
-        <button type="button" className={`${ui.button} ${ui.primary}`} disabled={!dirty || update.isPending} onClick={() => setAsking(true)}>
+        <button
+          type="button"
+          className={`${ui.button} ${ui.primary}`}
+          disabled={!dirty || nameless || update.isPending}
+          onClick={() => setAsking(true)}
+        >
           {t('admin.firmware.apply')}
         </button>
         <button type="button" className={ui.button} disabled={!dirty || update.isPending} onClick={() => setDraft(draftOf(deviceClass))}>

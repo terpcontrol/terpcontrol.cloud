@@ -3610,16 +3610,11 @@
       "confirmTitle": "Change the rollout for {{name}}?",
       "confirmBody": "This reaches hardware in somebody’s place, within minutes:",
       "confirmYes": "Apply the change",
-      "register": "Register a build",
-      "buildName": "Name",
-      "version": "Version (uuid)",
-      "registerIt": "Register",
-      "unnamed": "no name",
+      "buildName": "Build name",
       "wasStable": "was stable",
       "upload": "Upload a file",
       "rename": "Rename",
       "delete": "Delete",
-      "inUse": "A channel still points at this build. Point it elsewhere first.",
       "uploadTitle": "Upload a file",
       "uploadBody": "A device asks for a file by the name it was built to ask for, so the name is part of the address. Uploading the same name again replaces what is there.",
       "file": "File",
@@ -3635,9 +3630,10 @@
         "build": "Build",
         "class": "Class",
         "registered": "Registered",
-        "channels": "Pointed at by",
+        "channels": "Channels",
         "running": "Devices",
-        "actions": "Actions"
+        "actions": "Actions",
+        "updateTime": "Update time"
       },
       "gaveUp_one": "{{count}} gave up",
       "gaveUp_other": "{{count}} gave up",
@@ -3645,7 +3641,24 @@
         "fridge": "Fridge controller",
         "fan": "Fan controller",
         "light": "Light controller"
-      }
+      },
+      "onlyGrowers": "Only what growers can pick",
+      "onlyGrowersWhat": "Every build that was ever stable, everything registered after the newest of those, and what a channel points at – what a device with its updates off offers.",
+      "buildsOf": "Builds of {{name}}",
+      "updateTime": "avg {{average}} · max {{max}}",
+      "unregistered": "Firmware not registered here",
+      "held": {
+        "pointed": "A channel still points at this build. Point it elsewhere first.",
+        "used": "Devices still run or install this build."
+      },
+      "pausedStill": "The rollout of this class is paused: no device is told until it runs again.",
+      "homeless": "Builds of no device class",
+      "renameAll_one": "Also the other build named {{version}}",
+      "renameAll_other": "Also the {{count}} other builds named {{version}}",
+      "className": "Name",
+      "classDescription": "Description",
+      "willRename": "The class is called {{to}} instead of {{from}}. A device registers with its type, so one that reports {{from}} no longer finds this class.",
+      "willDescribe": "The description becomes: {{description}}"
     },
     "users": {
       "title": "Users",
@@ -4326,10 +4339,6 @@
     "firmwareClasses": {
       "title": "Device classes",
       "text": "A channel points at a build, and every device of the class that follows that channel is told to install it. Nothing here is written until Apply, and what the change would reach is shown under the controls."
-    },
-    "firmwareRegister": {
-      "title": "Register a build",
-      "text": "A build is registered before it has any bytes; its files are uploaded against it afterwards. The version is the uuid the build container stamped it with, and is never compared with another."
     },
     "demoObjects": {
       "title": "What the demo shows",

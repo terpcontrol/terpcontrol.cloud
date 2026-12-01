@@ -80,7 +80,6 @@ export const HELP_TOPICS = [
   'rolloutFailures',
   'rolloutStages',
   'firmwareClasses',
-  'firmwareRegister',
   'adminAddresses',
   'demoObjects',
   'publicPage',

@@ -463,3 +463,52 @@
   display: block;
   font-size: var(--text-xs);
 }
+
+/* A build table's heading that sorts by its column: the heading's own words, pressed. */
+.sortHead {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* The row of the build a channel points at, tinted by the channel as the old fleet page did: stable, beta, alpha.
+   The pinned last cell carries its own background, so it is named too. */
+.buildRow[data-channel='stable'] {
+  --tint: color-mix(in srgb, var(--green-fill) 10%, var(--card));
+}
+
+.buildRow[data-channel='beta'] {
+  --tint: color-mix(in srgb, var(--warning) 12%, var(--card));
+}
+
+.buildRow[data-channel='alpha'] {
+  --tint: color-mix(in srgb, var(--alarm) 10%, var(--card));
+}
+
+.table tbody tr.buildRow[data-channel] td,
+.table tbody tr.buildRow[data-channel] td:last-child:not([colspan]) {
+  background: var(--tint);
+}
+
+/* A row's channel chips, one under another. */
+.channelChips {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+/* The channel a build is on: the pressed chip, in the app's colours for one, and not dimmed for being disabled -
+   it is a state, not a control that is off. */
+.table tbody td .pointed:disabled {
+  opacity: 1;
+}
+
+/* A build's id under its name, one line as the old page's ID column was. */
+.buildId {
+  white-space: nowrap;
+}

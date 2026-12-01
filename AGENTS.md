@@ -32,6 +32,17 @@
   downloaded, so the build cannot run at all on a machine that has never built it before.
 - Publishing is manual — never try to upload the `.iq` to the Connect IQ store.
 
+## Screenshots in pull requests
+A pull request that changes what a person sees in the webapp shows it with screenshots before and after in its
+body; one that changes nothing visible says so in a line.
+- Shoot "before" on `master` before changing code and "after" on the final head, at the widths and in the modes
+  (light, dark) the change touches, with test data only - never a real account. Playwright drives the installed
+  Chromium through `executablePath`.
+- The images go on the orphan branch `pr-screenshots` under `pr-<n>/`, never on the pull request's branch; nothing
+  builds or deploys that branch. Link them in the body as `https://github.com/terpcontrol/terpcontrol.cloud/raw/<commit>/<path>`
+  of the commit that added them, a before/after table per view. Factory sessions have `pr-shots <n> <png>...` for
+  this: files named `<view>.before.png` and `<view>.after.png` come back as that table.
+
 ## Software factory agents
 Issues in this repository can be picked up by the software factory, whose agents write a specification, a plan and a
 pull request. The rules on top of the ones above:
