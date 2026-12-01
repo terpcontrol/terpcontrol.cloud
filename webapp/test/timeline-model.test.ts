@@ -1018,18 +1018,17 @@ describe('how the page says when', () => {
   /** "14:33 · Mo · 06:00 · 14:33" under a day's window left the reader to count back which Monday it was (#224). */
   it('names both ends of an axis as the lines between them name a day', () => {
     const from = Date.parse('2026-11-10T06:57:00Z');
-    // By the clock up to a day and a half, the first end with its day; by weekday and day up to eight days, by the
-    // date past that.
-    expect(axisEnds(t, { from, to: from + 24 * HOUR }, false, 'UTC')).toEqual(['Tue 10 06:57', '06:57']);
-    expect(axisEnds(t, { from, to: from + 24 * HOUR }, true, 'UTC')).toEqual(['Tue 10 06:57', 'now']);
-    expect(axisEnds(t, { from, to: from + HOUR }, false, 'UTC')).toEqual(['Tue 10 06:57', '07:57']);
+    // By the clock up to a day and a half, the first end with its date; by the date past that.
+    expect(axisEnds(t, { from, to: from + 24 * HOUR }, false, 'UTC')).toEqual(['10 Nov 06:57', '06:57']);
+    expect(axisEnds(t, { from, to: from + 24 * HOUR }, true, 'UTC')).toEqual(['10 Nov 06:57', 'now']);
+    expect(axisEnds(t, { from, to: from + HOUR }, false, 'UTC')).toEqual(['10 Nov 06:57', '07:57']);
     // The account's zone decides the day: 23:30 in UTC is already Wednesday in Berlin.
     expect(axisEnds(t, { from: Date.parse('2026-11-10T23:30:00Z'), to: Date.parse('2026-11-11T00:30:00Z') }, false, 'Europe/Berlin')).toEqual([
-      'Wed 11 00:30',
+      '11 Nov 00:30',
       '01:30',
     ]);
-    expect(axisEnds(t, { from, to: from + 72 * HOUR }, false, 'UTC')).toEqual(['Tue 10', 'Fri 13']);
-    expect(axisEnds(t, { from, to: from + 72 * HOUR }, true, 'UTC')).toEqual(['Tue 10', 'now']);
+    expect(axisEnds(t, { from, to: from + 72 * HOUR }, false, 'UTC')).toEqual(['10 Nov', '13 Nov']);
+    expect(axisEnds(t, { from, to: from + 72 * HOUR }, true, 'UTC')).toEqual(['10 Nov', 'now']);
     expect(axisEnds(t, { from, to: from + 30 * 24 * HOUR }, false, 'UTC')).toEqual(['10 Nov', '10 Dec']);
   });
 
@@ -1062,7 +1061,7 @@ describe('how the page says when', () => {
   });
 
   /** The cursor's card said "03:10" of a point two days back, whose day only the row above the charts named (#224). */
-  it('gives the cursor an instant of another day than today with its weekday and day', () => {
+  it('gives the cursor an instant of another day than today with its date', () => {
     const now = DateTime.fromISO('2026-11-15T11:38:00Z');
     const window = { from: Date.parse('2026-11-14T11:38:00Z'), to: now.toMillis() };
     const stamp = (instant: string, over = window, at: DateTime | null = now) =>
@@ -1070,21 +1069,21 @@ describe('how the page says when', () => {
     // Today's instant keeps its clock.
     expect(stamp('2026-11-15T08:46:00Z')).toBe('08:46');
     // Yesterday's is named, where the card without `now` - a silence's ends, a head - keeps the clock.
-    expect(stamp('2026-11-14T23:10:00Z')).toBe('Sat 14 23:10');
+    expect(stamp('2026-11-14T23:10:00Z')).toBe('14 Nov 23:10');
     expect(stamp('2026-11-14T23:10:00Z', window, null)).toBe('23:10');
-    // A week's window names its day too, a month's window dates it as before.
+    // A week's window dates it too, as a month's window did before.
     const week = { from: Date.parse('2026-11-08T11:38:00Z'), to: now.toMillis() };
-    expect(stamp('2026-11-13T17:35:00Z', week)).toBe('Fri 13 17:35');
+    expect(stamp('2026-11-13T17:35:00Z', week)).toBe('13 Nov 17:35');
     expect(stamp('2026-11-15T09:00:00Z', week)).toBe('Sun 09:00');
     const month = { from: Date.parse('2026-10-16T11:38:00Z'), to: now.toMillis() };
     expect(stamp('2026-11-07T17:35:00Z', month)).toBe('7 Nov 17:35');
     // A window stepped back to a whole day of last week.
     const thursday = { from: Date.parse('2026-11-12T00:00:00Z'), to: Date.parse('2026-11-13T00:00:00Z') };
-    expect(stamp('2026-11-12T03:10:00Z', thursday)).toBe('Thu 12 03:10');
+    expect(stamp('2026-11-12T03:10:00Z', thursday)).toBe('12 Nov 03:10');
     // The day is the account's: 23:30 in UTC on the 14th is the 15th - today - in Berlin.
     expect(cursorStamp(Date.parse('2026-11-14T23:30:00Z'), window, 60, 'Europe/Berlin', now)).toBe('00:30');
     // Its first end names the day of a mean's stretch; the second, on the same day, keeps its clock.
-    expect(meanStamp(t, Date.parse('2026-11-12T03:10:30Z'), thursday, 180, 'UTC', true, null, now)).toBe('mean Thu\u00a012\u00a003:09–03:12');
+    expect(meanStamp(t, Date.parse('2026-11-12T03:10:30Z'), thursday, 180, 'UTC', true, null, now)).toBe('mean 12\u00a0Nov\u00a003:09–03:12');
   });
 
   it('says of a mean that it is one, and over which stretch', () => {

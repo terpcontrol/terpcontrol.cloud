@@ -18,20 +18,21 @@ describe('the gridlines of a chart over time', () => {
   });
 
   /** "Mo" alone at midnight left the reader to count back which Monday it was (#224). */
-  it('cuts a rolling day at the hours a clock turns over, and names midnight by its weekday and day', () => {
-    expect(labels('2026-10-01T14:51', '2026-10-02T14:51', 4)).toEqual(['18:00', 'Fr 2.', '06:00', '12:00']);
+  it('cuts a rolling day at the hours a clock turns over, and names midnight by its date', () => {
+    expect(labels('2026-10-01T14:51', '2026-10-02T14:51', 4)).toEqual(['18:00', '2. Okt', '06:00', '12:00']);
     // A day of 25 hours, as the clocks go back, has its midnight named alike.
-    expect(labels('2026-10-24T14:00', '2026-10-25T14:00', 4)).toContain('So 25.');
+    expect(labels('2026-10-24T14:00', '2026-10-25T14:00', 4)).toContain('25. Okt');
   });
 
-  it('names a midnight of three days as a week names a day: by weekday and day, on every line alike', () => {
-    expect(labels('2026-09-29T06:57', '2026-10-02T06:57', 8)).toEqual(['12:00', 'Mi 30.', '12:00', 'Do 1.', '12:00', 'Fr 2.']);
+  /** "Mi 30." gave a day of the month without its month, unlike every other date in the app (#224). */
+  it('names a midnight of three days as a week names a day: by its date, on every line alike', () => {
+    expect(labels('2026-09-29T06:57', '2026-10-02T06:57', 8)).toEqual(['12:00', '30. Sep', '12:00', '1. Okt', '12:00', '2. Okt']);
   });
 
   it('counts a week by its days on a wide plot and by every other date on a narrow one', () => {
-    expect(labels('2026-09-25T14:52', '2026-10-02T14:52', 8)).toEqual(['Sa 26.', 'So 27.', 'Mo 28.', 'Di 29.', 'Mi 30.', 'Do 1.', 'Fr 2.']);
+    expect(labels('2026-09-25T14:52', '2026-10-02T14:52', 8)).toEqual(['26. Sep', '27. Sep', '28. Sep', '29. Sep', '30. Sep', '1. Okt', '2. Okt']);
     // Every other day on a phone, named as the wide plot and both ends of the axis name a day.
-    expect(labels('2026-09-25T14:52', '2026-10-02T14:52', 4)).toEqual(['Sa 26.', 'Mo 28.', 'Mi 30.', 'Fr 2.']);
+    expect(labels('2026-09-25T14:52', '2026-10-02T14:52', 4)).toEqual(['26. Sep', '28. Sep', '30. Sep', '2. Okt']);
   });
 
   it('falls on the account´s midnight, whatever zone the browser is in', () => {
@@ -61,7 +62,7 @@ describe('the gridlines of a chart over time', () => {
   it('names a week`s days and dates a month on a phone, on a row of their own', () => {
     const phone = ticksFor(248, TICK_ROOM_PX);
 
-    expect(labels('2026-09-25T16:04', '2026-10-02T16:04', phone)).toEqual(['Sa 26.', 'Mo 28.', 'Mi 30.', 'Fr 2.']);
+    expect(labels('2026-09-25T16:04', '2026-10-02T16:04', phone)).toEqual(['26. Sep', '28. Sep', '30. Sep', '2. Okt']);
     expect(labels('2026-09-02T16:04', '2026-10-02T16:04', phone)).toEqual(['7. Sep', '14. Sep', '21. Sep', '28. Sep']);
   });
 

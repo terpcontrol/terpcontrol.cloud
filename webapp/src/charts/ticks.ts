@@ -94,15 +94,15 @@ const firstOn = (from: number, step: Step, zone: string | null): DateTime => {
 const plusOne = (step: Step): DurationLikeObject => ({ [`${step.unit}s`]: step.count });
 
 /** What a line says, given the step and the width of the window it is drawn across. */
-const labelOf = (time: DateTime, step: Step, span: number, dayInYear: string): string => {
+const labelOf = (time: DateTime, step: Step, dayInYear: string): string => {
   if (step.unit === 'second' || step.unit === 'minute' || step.unit === 'hour') {
     // Between two full minutes the minute alone would be written twice.
     if (time.second !== 0) return time.toFormat(`${CLOCK}:ss`);
     if (time.hour !== 0 || time.minute !== 0) return time.toFormat(CLOCK);
     // Midnight is the day turning over, which is what the line is there to show.
-    return dayLabel(time, span, dayInYear);
+    return dayLabel(time, dayInYear);
   }
-  if (step.unit === 'day') return dayLabel(time, span, dayInYear);
+  if (step.unit === 'day') return dayLabel(time, dayInYear);
   if (step.unit === 'month') return time.month === 1 ? time.toFormat('yyyy') : time.toFormat('LLL');
 
   return time.toFormat('yyyy');
@@ -112,11 +112,11 @@ const labelOf = (time: DateTime, step: Step, span: number, dayInYear: string): s
 export const BY_CLOCK = 36 * HOUR_MS;
 
 /**
- * A day on an axis, on every line and both ends alike: up to eight days "So 27." in the reader's own way, past that its
- * date. A weekday alone ("Mo") left the reader to count back which Monday it was.
+ * A day on an axis, on every line and both ends alike: its date, "30. Nov" in the reader's own way. A weekday alone
+ * ("Mo") left the reader to count back which Monday it was, and a day of the month without its month ("Mo 30.") read
+ * unlike every other date in the app.
  */
-export const dayLabel = (time: DateTime, span: number, dayInYear: string): string =>
-  span <= 8 * DAY_MS ? `${time.toFormat('ccc')} ${time.toFormat(dayInYear.split(' ')[0])}` : time.toFormat(dayInYear);
+export const dayLabel = (time: DateTime, dayInYear: string): string => time.toFormat(dayInYear);
 
 /**
  * The lines of a window between two instants, at most `most` of them.
@@ -135,7 +135,7 @@ export const timeTicks = (from: number, to: number, zone: string | null, most: n
   for (let time = firstOn(from, step, zone); time.toMillis() < to && ticks.length <= most + 1; time = time.plus(plusOne(step))) {
     const at = time.toMillis();
     if (at <= from + margin || at >= to - margin) continue;
-    ticks.push({ at, label: labelOf(time, step, span, dayInYear) });
+    ticks.push({ at, label: labelOf(time, step, dayInYear) });
   }
 
   return ticks;

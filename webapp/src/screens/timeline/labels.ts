@@ -69,7 +69,7 @@ export const windowLabel = (t: Translate, window: Span, live: boolean, now: Date
  * not the window's: "bis 06:55" under Thursday was Friday's morning.
  *
  * Handed `now`, an instant not of today names its day where the window's width would leave it a clock or a weekday:
- * "So 29. 03:10" - the cursor's card read "03:10" of a day the reader had to count back to.
+ * "29. Nov 03:10" - the cursor's card read "03:10" of a day the reader had to count back to.
  */
 export const cursorStamp = (time: number, window: Span, stepSeconds: number, zone: string | null, now: DateTime | null = null): string => {
   const span = window.to - window.from;
@@ -83,7 +83,7 @@ export const cursorStamp = (time: number, window: Span, stepSeconds: number, zon
   const format =
     clocked || weekday
       ? notToday
-        ? `ccc ${DAY_IN_YEAR.split(' ')[0]} ${clock}`
+        ? `${DAY_IN_YEAR} ${clock}`
         : clocked
           ? clock
           : `ccc ${clock}`
@@ -128,12 +128,12 @@ export const meanStamp = (
 
 /**
  * Both ends of the window as the axis writes them; one that ends now says so. Up to a day and a half by the clock, the
- * first with its day ("So 29. 14:33"): a midnight line may not be in the window or may give way to an end, and an axis
+ * first with its date ("29. Nov 14:33"): a midnight line may not be in the window or may give way to an end, and an axis
  * of clocks alone left the reader guessing which day it was.
  */
 export const axisEnds = (t: Translate, window: Span, live: boolean, zone: string | null): [string, string] => {
   const span = window.to - window.from;
-  const day = (time: number) => dayLabel(zonedAt(time, zone), span, DAY_IN_YEAR);
+  const day = (time: number) => dayLabel(zonedAt(time, zone), DAY_IN_YEAR);
   const clock = (time: number) => zonedAt(time, zone).toFormat(CLOCK);
   const [first, last] = span <= BY_CLOCK ? [(time: number) => `${day(time)} ${clock(time)}`, clock] : [day, day];
   return [first(window.from), live ? t('timeline.now') : last(window.to)];

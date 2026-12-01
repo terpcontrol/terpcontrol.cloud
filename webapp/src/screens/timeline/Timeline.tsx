@@ -795,7 +795,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     : under;
   // The reading is said as what it is, with its own time; so is whatever else a live window rests on. A point of a
   // wider step is the mean of its window, and says over which - without the word where it holds one sample.
-  // A day not today is named on the card ("So 29. 03:10"), where the heads and the silences keep their short stamps.
+  // A day not today is named on the card ("29. Nov 03:10"), where the heads and the silences keep their short stamps.
   const dated = (time: number) => cursorStamp(time, window, 60, zone, now);
   const stamp = onReading
     ? t(fresh ? 'timeline.nowAt' : 'timeline.lastValue', { time: dated(lastHeard ?? cursor) })
