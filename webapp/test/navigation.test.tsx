@@ -480,7 +480,8 @@ describe('the bar', () => {
     const router = open('/alerts');
 
     await waitFor(() => expect(server.sent.some(one => one.path === '/spaces')).toBe(true));
-    for (const address of ['/alerts', '/me/about', '/cameras/cam-1']) {
+    // A camera the server answers: an unknown one gets a list back, and its page fails on it when that answer comes in time.
+    for (const address of ['/alerts', '/me/about', '/cameras/cam-2']) {
       await act(() => router.navigate(address));
       expect(marked()).toEqual([]);
     }
