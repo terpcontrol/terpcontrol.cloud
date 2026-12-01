@@ -546,15 +546,17 @@ function Kept({ shape, baseline, hasCo2 }: { shape: Shape; baseline: TargetsDraf
   ) : null;
 }
 
-/** What a column is called: the half of the day, or what the device holds round the clock instead. */
+/**
+ * What a column is called: the half of the day, or what the device holds round the clock instead. An AIR fan
+ * finds its half by its light sensor rather than the clock, but its halves are still Tag and Nacht, as the VPD line
+ * under the table says - "Hell" once stood there, and a browser translating the page as English made it "Hölle".
+ */
 const halfName = (t: Translate, regime: Regime, half: Half): string =>
-  regime === 'cycle'
+  regime === 'cycle' || regime === 'sensor'
     ? t(`control.half.${half}`)
-    : regime === 'sensor'
-      ? t(half === 'day' ? 'targets.table.brightTitle' : 'targets.table.darkTitle')
-      : regime === 'always' || regime === 'never'
-        ? t('targets.table.roundTheClock')
-        : t(`targets.table.${regime as 'drying' | 'germination'}Title`);
+    : regime === 'always' || regime === 'never'
+      ? t('targets.table.roundTheClock')
+      : t(`targets.table.${regime as 'drying' | 'germination'}Title`);
 
 const vpdText = (device: Device, draft: TargetsDraft, half: Half): string =>
   figure(
