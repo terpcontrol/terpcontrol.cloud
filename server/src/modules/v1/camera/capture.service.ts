@@ -9,6 +9,7 @@ import { TunnelService } from '@modules/tunnel/tunnel.service';
 import { CameraWithSecret } from './cameras.service';
 import { runFfmpeg, streamSlot } from './ffmpeg';
 import { orientationArgs, orientationOf } from './orientation';
+import { StreamRelayService, type StreamRelayProxy } from './stream-relay.service';
 import { saidOfStream } from './stream-url';
 import { TerpCamDirectService } from './terpcam-direct.service';
 
@@ -20,9 +21,13 @@ import { TerpCamDirectService } from './terpcam-direct.service';
  * A Terp Cam is read off its video stream by this server, over a relay the
  * device it is paired at opens to the cloud - or, where its device switched the
  * camera's own RTSP stream on at pairing and says so (`webcam_rtsp=on`), off that
- * stream, through the device's tunnel, like any other camera on the tent's
- * network. Every other camera is an address ffmpeg opens, through the tunnel of a
- * device in the tent where the stream only exists on the tent's own network.
+ * stream, through the device, like any other camera on the tent's network.
+ * Every other camera is an address ffmpeg opens, through a device in the tent
+ * where the stream only exists on the tent's own network.
+ *
+ * Through a device means over a relay it dials in for where it says it can
+ * (`stream_relay=on`, `StreamRelayService`), and through its MQTT tunnel where
+ * it does not - firmware from before the stream relay.
  *
  * Either way a read has `CAPTURE_BUDGET_SECONDS` from the moment it is asked
  * for, its wait for a turn at ffmpeg included, and every step inside it is
@@ -129,6 +134,7 @@ export class CaptureService {
   constructor(
     private readonly tunnel: TunnelService,
     private readonly terpCamDirect: TerpCamDirectService,
+    private readonly streamRelay: StreamRelayService,
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
   ) {}
 
@@ -154,10 +160,19 @@ export class CaptureService {
 
   /** Whether the device reads its Terp Cam off the camera's own stream rather than over the relay. */
   private async streamsItself(deviceId: string): Promise<boolean> {
+    return (await this.hardwareOf(deviceId)).webcam_rtsp === 'on';
+  }
+
+  /** Whether the device carries a stream over a relay of its own rather than its MQTT tunnel. */
+  private async relaysStreams(deviceId: string): Promise<boolean> {
+    return this.streamRelay.enabled() && (await this.hardwareOf(deviceId)).stream_relay === 'on';
+  }
+
+  private async hardwareOf(deviceId: string): Promise<Record<string, string>> {
     const device = await this.devices
-      .findOne({ id: deviceId }, { 'state.hardware.webcam_rtsp': 1 })
+      .findOne({ id: deviceId }, { 'state.hardware.webcam_rtsp': 1, 'state.hardware.stream_relay': 1 })
       .lean<{ state?: { hardware?: Record<string, string> } }>();
-    return device?.state?.hardware?.webcam_rtsp === 'on';
+    return device?.state?.hardware ?? {};
   }
 
   private async readFromStream(camera: CameraWithSecret, deadline: number): Promise<Buffer> {
@@ -169,10 +184,32 @@ export class CaptureService {
       throw new Error(`timed out waiting for a turn at ffmpeg: no picture within the ${CAPTURE_BUDGET_SECONDS / 60} minutes a read has`);
     }
 
-    // A camera that is only visible from the tent is read through the MQTT
-    // tunnel of a device standing there, which answers on a local port.
-    const streamUrl = camera.tunnel && camera.deviceId ? await this.tunnel.createTunnelProxyServer(new URL(camera.url), camera.deviceId) : camera.url;
+    // A camera that is only visible from the tent is read through a device
+    // standing there, which answers on a local port: over a relay where the
+    // device can open one, else through its MQTT tunnel.
+    let relay: StreamRelayProxy | undefined;
+    let streamUrl = camera.url;
+    if (camera.tunnel && camera.deviceId) {
+      if (await this.relaysStreams(camera.deviceId)) {
+        relay = await this.streamRelay.openProxy(new URL(camera.url), camera.deviceId, left());
+        streamUrl = relay.url;
+      } else {
+        streamUrl = await this.tunnel.createTunnelProxyServer(new URL(camera.url), camera.deviceId);
+      }
+    }
+    try {
+      return await this.readThrough(streamUrl, { ...camera, url: camera.url }, left, relay);
+    } finally {
+      relay?.close();
+    }
+  }
 
+  private async readThrough(
+    streamUrl: string,
+    camera: CameraWithSecret & { url: string },
+    left: () => number,
+    relay: StreamRelayProxy | undefined,
+  ): Promise<Buffer> {
     let attempt = await this.runFfmpegStill(streamUrl, camera, FFMPEG_FAST_PROBE_ARGS, Math.min(FFMPEG_TIMEOUT_MS, left()));
     if (attempt.failure && FFMPEG_MISSING_CODEC_PARAMS_PATTERN.test(attempt.stderr) && left() >= MIN_RUN_MS) {
       attempt = await this.runFfmpegStill(streamUrl, camera, FFMPEG_FULL_PROBE_ARGS, Math.min(FFMPEG_TIMEOUT_MS, left()));
@@ -185,8 +222,12 @@ export class CaptureService {
       // all, and this text reaches a log and a diary entry; and in the address
       // the person gave, not the tunnel's port here. A run that was ended for
       // taking too long says so: what it wrote until then is not why.
+      // A relay that never opened is why, not the dropped connection ffmpeg saw.
       const reason =
-        attempt.failure instanceof CorruptFrameError || attempt.timedOut ? attempt.failure.message : attempt.stderr.trim() || attempt.failure.message;
+        relay?.failure()?.message ??
+        (attempt.failure instanceof CorruptFrameError || attempt.timedOut
+          ? attempt.failure.message
+          : attempt.stderr.trim() || attempt.failure.message);
       attempt.failure.message = withoutCredentials(saidOfStream(reason, streamUrl, camera.url));
       throw attempt.failure;
     }

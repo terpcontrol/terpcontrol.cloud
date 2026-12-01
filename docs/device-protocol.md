@@ -1,7 +1,7 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-11-27
-source: `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
+updated: 2026-12-01
+source: a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
   - firmware/src_hwtype/**
@@ -9,6 +9,7 @@ paths:
   - server/src/modules/mqtt-auth/**
   - server/src/modules/tunnel/**
   - server/src/modules/v1/camera/terpcam-direct.service.ts
+  - server/src/modules/v1/camera/stream-relay.service.ts
   - shared-types/src/v1/socket-report.ts
   - shared-types/src/v1/day-night.ts
   - scripts/simulate-device.mjs
@@ -580,6 +581,7 @@ over it would serialise into truncated JSON and the server would drop the whole 
 | `webcam_uid` | the camera's 20-byte P2P id, formatted, or `none` | at boot, on pairing, when learnt, on disconnect | `wifi.cpp:2881`, `:1376`, `terpcam.cpp:192`, `wifi.cpp:1399` |
 | `webcam_pwd` | the password the device set on the camera | at boot when one is stored, after each securing attempt, on pairing a streaming camera | `wifi.cpp:2893-2896`, `terpcam.cpp:672`, `provisionTerpCam` |
 | `webcam_rtsp` | `on` when the camera is read off its own RTSP stream on the LAN ([9.3](#93-the-cameras-own-stream)), else `off` | at boot, on pairing, on disconnect | `wifiInitTerpCamCloudReporting`, `provisionTerpCam`, `forgetTerpCam` |
+| `stream_relay` | `on`: this build carries a stream camera over a relay ([9.4](#94-the-stream-relay)) | at boot, every type | `wifiInitTerpCamCloudReporting` |
 
 The `socket_*` keys come from the controller and the fridge only — no other type calls
 `wifiInitAuxCloudReporting`. The `webcam_*` keys come from every type that pairs a Terp Cam: the controller and
@@ -610,7 +612,8 @@ Server-side handling beyond storage (`hardware-report.service.ts`):
 | `webcam_pwd` | the camera's `secret`, which the cloud logs in with over the relay; an empty value means "the default". Kept on the device row as well, because pairing reports it before the id that makes the camera row |
 | `webcam_uid`, `webcam_ip` | the camera's `uid` and `ip`; the relay finds the camera itself, a camera read off its own stream is read at `ip` |
 | `webcam_url` | none: dropped unread |
-| `webcam_rtsp` | none beyond storage; `on` in `devices.state.hardware` makes every read of the device's Terp Cam an RTSP read through its tunnel ([9.3](#93-the-cameras-own-stream)) |
+| `webcam_rtsp` | none beyond storage; `on` in `devices.state.hardware` makes every read of the device's Terp Cam an RTSP read through the device ([9.3](#93-the-cameras-own-stream)) |
+| `stream_relay` | none beyond storage; `on` makes every stream read through the device go over a relay rather than its tunnel ([9.4](#94-the-stream-relay)) |
 
 `webcam_did`, `webcam_ip`, `webcam_rtsp`, `webcam_uid` and `webcam_pwd` start the device's Terp Cam over, after
 the report is written (`CameraReportsService`): they end the hold the cloud keeps on a camera that turned it away -
@@ -927,6 +930,7 @@ own handler (`:233-239`).
 | `socket_test` | `role`, optional `slot` | controller, fridge |
 | `socket_override` | `slot` **or** `output`, `state: on \| off \| auto`, `seconds` | controller, fridge announcing `socket_override` |
 | `cam_relay` | `url`, `token`, `key` | controller, fridge, fan, light, plug |
+| `stream_relay` | `url`, `token`, `key`, `host`, `port` | every type announcing `stream_relay=on` |
 
 `socket_set`'s `timer` and `socket_override` are the two additions since the builds in the field. They are sent
 only to a device that announced `socket_timer` and `socket_override` in `caps`, and a role outside `socket_roles`
@@ -1099,6 +1103,20 @@ together. The cloud no longer sends `cam_capture`, the command the oldest builds
 `image`; what they still log about a capture (`message-cam-capture:…`, `message-aux-command-failed:cam_capture`)
 is read as before.
 
+### 8.6 `stream_relay`
+
+```json
+{ "action": "stream_relay", "url": "https://api.example.com/terpcam/relay", "token": "<32 hex>", "key": "<64 hex>",
+  "host": "192.0.2.20", "port": 554 }
+```
+
+Handled by `wifiHandleTerpCamCommand` beside `cam_relay`, so every type takes it. It starts the relay task in its
+stream mode (`startStreamRelay`, `terpcam.cpp`) and returns at once. A relay of either kind already running, an
+empty token, a URL that is not `http://` or `https://`, a key that is not 32 bytes of hex, a `host` that is not an
+IPv4 address or a port outside 1-65535 make it do nothing, without a reply. The camera pipeline sends it only to a
+device that reports `hardware-info:stream_relay=on` ([12](#12-extending-it-safely)); every other device keeps the
+tunnel. See [9.4](#94-the-stream-relay).
+
 ---
 
 ## 9 The still cycle
@@ -1246,7 +1264,44 @@ Budget, ffmpeg lanes, poller and storage are the RTSP camera's; one tunnel conne
    the P2P way gets the P2P reset first and the AP way when that finds nothing. One `message-cam-reset:ok` or
    `:no-response` per disconnect.
 
-A device in this mode refuses `cam_relay`.
+A device in this mode refuses `cam_relay`. Where it reports `stream_relay=on`, the stream goes over the stream
+relay ([9.4](#94-the-stream-relay)) rather than the tunnel.
+
+### 9.4 The stream relay
+
+A stream camera read through a device (`camera.tunnel`, and a Terp Cam serving its own stream) goes over a relay
+the device dials in for, where the device reports `stream_relay=on` and the server has a relay URL
+(`TERPCAM_RELAY_URL`); otherwise through the tunnel ([9.2](#92-the-tunnel)). The tunnel was too narrow for a video
+stream: ffmpeg pulls the whole stream through it until a keyframe arrives, at 127 bytes a message and a few messages
+per loop pass, none while somebody is at the display, as QoS-0 publishes in which one lost message stalls the
+connection until it times out - so a camera read that way delivered a still only now and then. The Terp Cam had
+left the tunnel for the relay for the same reason ([9.1](#91-the-relay)).
+
+1. For each connection ffmpeg opens to the local proxy (`StreamRelayService`,
+   `server/src/modules/v1/camera/stream-relay.service.ts`) the cloud publishes `stream_relay`
+   ([8.6](#86-stream_relay)) with a fresh `token` and `key`, the relay URL and the camera's `host` and `port` (by
+   scheme where the address names none: `rtsp` 554), and waits as for the Terp Cam's relay (`RELAY_DIAL_MS`).
+2. The device dials in exactly as for `cam_relay` (the same path, upgrade token and TLS rule), and sends the header:
+   the token in the clear and a NUL, nothing more. The server tells the two kinds apart by the token it is waiting
+   for. Only then does the device connect to `host:port` (3 s); a camera that does not answer ends the relay at once,
+   and the hang-up tells the cloud.
+3. Every later frame, both ways, is a 2-byte big-endian length and a chunk of the TCP stream, under AES-128-CTR as in
+   [9.1](#91-the-relay): up to 1460 bytes from the camera, up to 1024 from the cloud, which the device holds whole in
+   a 2 KB buffer.
+4. An empty frame from the cloud - ffmpeg has closed its connection - ends it: the device closes the camera's
+   connection and hangs up, and the server waits for that (`RELAY_CLOSE_MS`). The camera closing its end makes the
+   device hang up too, which closes ffmpeg's connection. The device's own caps are those of the Terp Cam's relay:
+   2 minutes, or 30 seconds without traffic.
+
+One relay per device at a time, of either kind, on both sides: the device ignores a second request while one runs,
+and the server opens a device's stream relays one after another (`StreamRelayService`), as the tunnel ran one
+connection per device. A Terp Cam relay and a stream relay of the same device are not ordered against each other:
+a device with a P2P Terp Cam and a stream camera beside it turns down whichever comes second, which is an ordinary
+failed attempt. A transport that needs two connections at once (RTSP over HTTP) cannot be read through a device,
+over the relay as over the tunnel.
+
+The `stream_relay` key is never cleared by older firmware: a device taken back to a build from before it keeps
+`on` in its record, and its stream reads wait out the dial-in until a build that reports it again.
 
 ---
 
@@ -1318,7 +1373,8 @@ A build compiled without `FIRMWARE_VERSION` defines `NO_FIRMWARE_UPDATE` and ign
 | Relay dial-in / header / close (cloud side) | 45 s / 20 s / 10 s | `terpcam-direct.service.ts` |
 | Login / transfer per attempt (cloud side) | 15 s / 60 s | `terpcam-direct.service.ts` |
 | One read of a camera, every attempt included (cloud side) | 3 min | `shared-types/src/v1/capture.ts` |
-| Relay length / silence (device side) | 2 min / 30 s | `terpcam.cpp:932-933` |
+| Relay length / silence (device side) | 2 min / 30 s, both kinds | `terpcam.cpp` (`relay`, `streamRelay`) |
+| Stream relay frame | ≤ 1460 bytes up, ≤ 1024 down; one stream relay per device at a time | `terpcam.cpp`, `stream-relay.service.ts` |
 | Hold on a camera that refused the cloud | 30 min, or until the device reports it again | `terpcam-direct.service.ts` |
 | Still poll interval | the camera's own `stillIntervalSeconds`, backoff to 120 min, reset by a camera report | `camera-poller.service.ts` |
 | Upgrade instruction | first after 30 s, doubling to at most 24 h | `firmware-rollout.service.ts` |
@@ -1387,7 +1443,8 @@ pass spends at most 2 s on sockets, and the pre-OTA flush at most 20 s (`wifi.cp
 | `caps` | what it accepts beyond the frozen commands: `socket_override`, `socket_timer`, `light_override`; and `light_hold`, that it reports the hold on its own light output as `light_hold` |
 | `socket_pulse` | the failsafe seconds each role's socket is programmed with at pairing |
 | `webcam_did`, `webcam_uid`, `webcam_pwd`, `webcam_ip`, `webcam_url` | that a camera is paired, and how to reach it |
-| `webcam_rtsp` | that the camera is read off its own stream through the tunnel; absent or `off` keeps the relay |
+| `webcam_rtsp` | that the camera is read off its own stream through the device; absent or `off` keeps the relay |
+| `stream_relay` | that a stream camera behind the device can be read over a relay (`stream_relay`); absent keeps the tunnel |
 
 Note the difference between a key with the value `none` and a key that is absent. `sockets=none` and
 `webcam_did=none` mean "this build reports, and there is nothing"; the key missing altogether means "firmware too
@@ -1469,6 +1526,8 @@ reader of either should not conclude from it.
   The simulator still answers a `test` sent on the broker for every type, mapping the fridge's seven names to its
   own keys and dividing the three fan percentages by 100, where only the fridge acts on one and the fan reads
   nothing out of it.
+- **The stream relay.** The simulator answers `stream_relay` as the firmware does and reports `stream_relay=on` for
+  every type; the camera at the far end is whatever listens at `host:port` on the machine it runs on.
 - **The camera.** The simulator answers `cam_relay` the way the firmware does - the same upgrade, header and
   cipher - but the camera at the far end is emulated in the script, so the cloud's P2P client is exercised and
   the camera's own quirks are not. It reports `webcam_did` and `webcam_uid` and no password, so the cloud logs in

@@ -782,7 +782,59 @@ namespace fg {
       std::string token;
       std::string uid;       // the paired camera's P2P id, empty until learned
       uint8_t     key[32];   // controller->cloud, then cloud->controller
+      bool        stream;    // a stream relay: a TCP connection to target:target_port
+      IPAddress   target;
+      uint16_t    target_port;
     };
+
+    // A frame goes out whole or the relay ends: after a short write the other end
+    // would read payload bytes as a length, and nothing on the stream can
+    // resynchronise it.
+    bool writeAllTo(Client& out, const uint8_t* p, size_t n) {
+      const uint32_t until = millis() + 5000;
+      while(n > 0) {
+        const size_t w = out.write(p, n);
+        if(w > 0) { p += w; n -= w; continue; }
+        if(!out.connected() || (int32_t)(until - millis()) <= 0) return false;
+        delay(2);
+        esp_task_wdt_reset();
+      }
+      return true;
+    }
+
+    // Connect to the relay URL and switch the connection over (`101`). The
+    // response head is read a byte at a time, so nothing that follows it is
+    // taken from the relay.
+    bool openCloudRelay(WiFiClient& plain, WiFiClientSecure& secure, bool tls, const std::string& host, uint16_t port,
+                        const std::string& path) {
+      WiFiClient& tcp = tls ? secure : plain;
+      if(tls) {
+        // The relay enciphers everything itself under a key that came over the
+        // verified MQTT link, so TLS here only has to get through to the API.
+        secure.setInsecure();
+        secure.setTimeout(5);
+        secure.setHandshakeTimeout(10);
+      } else {
+        plain.setTimeout(5);
+      }
+      if(!tcp.connect(host.c_str(), port)) return false;
+      if(!tls) plain.setNoDelay(true);
+
+      std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + host;
+      if(port != (tls ? 443 : 80)) request += ":" + std::to_string(port);
+      request += "\r\nUpgrade: terpcam-relay\r\nConnection: Upgrade\r\n\r\n";
+      if(!writeAllTo(tcp, (const uint8_t*)request.data(), request.size())) return false;
+      std::string head;
+      const uint32_t until = millis() + 10000;
+      while(head.size() < 1024 && (head.size() < 4 || head.compare(head.size() - 4, 4, "\r\n\r\n") != 0)) {
+        const int c = tcp.available() > 0 ? tcp.read() : -1;
+        if(c >= 0) { head += (char)c; continue; }
+        if(g_relay_stop || !tcp.connected() || (int32_t)(until - millis()) <= 0) return false;
+        delay(2);
+        esp_task_wdt_reset();
+      }
+      return head.compare(0, 5, "HTTP/") == 0 && head.size() >= 12 && head.compare(8, 4, " 101") == 0;
+    }
 
     // A raw-socket bridge between the camera's P2P UDP on the LAN and an enciphered
     // connection to the cloud: an HTTP upgrade on the API, so it goes wherever the
@@ -867,51 +919,8 @@ namespace fg {
       rememberCamIp(peer_ip);
 
       if(g_relay_stop) return finish(false);
-      if(args.tls) {
-        // The relay enciphers everything itself under a key that came over the
-        // verified MQTT link, so TLS here only has to get through to the API.
-        secure.setInsecure();
-        secure.setTimeout(5);
-        secure.setHandshakeTimeout(10);
-      } else {
-        plain.setTimeout(5);
-      }
-      if(!tcp.connect(args.host.c_str(), args.port)) return finish(false);
-      if(!args.tls) plain.setNoDelay(true);
-
-      // A frame goes out whole or the relay ends: after a short write the cloud
-      // would read payload bytes as a length, and nothing on the stream can
-      // resynchronise it.
-      auto writeAll = [&](const uint8_t* p, size_t n) {
-        const uint32_t until = millis() + 5000;
-        while(n > 0) {
-          const size_t w = tcp.write(p, n);
-          if(w > 0) { p += w; n -= w; continue; }
-          if(!tcp.connected() || (int32_t)(until - millis()) <= 0) return false;
-          delay(2);
-          esp_task_wdt_reset();
-        }
-        return true;
-      };
-
-      // Switch the connection over. The response head is read a byte at a time,
-      // so nothing that follows it is taken from the relay.
-      {
-        std::string request = "GET " + args.path + " HTTP/1.1\r\nHost: " + args.host;
-        if(args.port != (args.tls ? 443 : 80)) request += ":" + std::to_string(args.port);
-        request += "\r\nUpgrade: terpcam-relay\r\nConnection: Upgrade\r\n\r\n";
-        if(!writeAll((const uint8_t*)request.data(), request.size())) return finish(false);
-        std::string head;
-        const uint32_t until = millis() + 10000;
-        while(head.size() < 1024 && (head.size() < 4 || head.compare(head.size() - 4, 4, "\r\n\r\n") != 0)) {
-          const int c = tcp.available() > 0 ? tcp.read() : -1;
-          if(c >= 0) { head += (char)c; continue; }
-          if(g_relay_stop || !tcp.connected() || (int32_t)(until - millis()) <= 0) return finish(false);
-          delay(2);
-          esp_task_wdt_reset();
-        }
-        if(head.compare(0, 5, "HTTP/") != 0 || head.size() < 12 || head.compare(8, 4, " 101") != 0) return finish(false);
-      }
+      if(!openCloudRelay(plain, secure, args.tls, args.host, args.port, args.path)) return finish(false);
+      auto writeAll = [&](const uint8_t* p, size_t n) { return writeAllTo(tcp, p, n); };
 
       // malloc'd for the relay and freed on every exit path, so it costs no
       // resident RAM.
@@ -1013,10 +1022,131 @@ namespace fg {
       return finish(true);
     }
 
+    // A stream relay: the same enciphered connection to the cloud, carrying a TCP
+    // connection to an address on this network - a stream camera's RTSP port -
+    // instead of the Terp Cam's datagrams. It is how the cloud reads a stream
+    // camera behind this device where the MQTT tunnel could not: that carries
+    // 127 bytes a message, a few messages per loop pass and none while somebody
+    // is at the display, as QoS-0 publishes that block the loop, and ffmpeg has
+    // to pull the whole stream through it until a keyframe comes. Here a task of
+    // its own moves the bytes as fast as the two connections take them.
+    //
+    // Framed both ways like the Terp Cam's relay: a 2-byte big-endian length and
+    // the payload, enciphered. The header is the token and a NUL, nothing more.
+    // An empty frame from the cloud ends it; so does the camera closing the
+    // connection, which the cloud learns from the hang-up.
+    bool streamRelay(const RelayArgs& args) {
+      const bool wifi_was_asleep = WiFi.getSleep();
+      // Power-save parks the radio between beacons, which throttles a stream.
+      WiFi.setSleep(false);
+
+      WiFiClient camera;
+      WiFiClient plain;
+      WiFiClientSecure secure;
+      WiFiClient& tcp = args.tls ? secure : plain;
+      uint8_t* up_buf = nullptr;
+      uint8_t* down_buf = nullptr;
+      auto finish = [&](bool ran) {
+        free(up_buf);
+        free(down_buf);
+        camera.stop();
+        tcp.stop();
+        WiFi.setSleep(wifi_was_asleep);
+        esp_task_wdt_reset();
+        return ran;
+      };
+
+      if(g_relay_stop || !openCloudRelay(plain, secure, args.tls, args.host, args.port, args.path)) return finish(false);
+
+      // One segment of the camera's stream per frame; the cloud's frames are
+      // small (RTSP requests, RTCP) and capped at 1 KB by the server.
+      constexpr size_t UP_MAX   = 1460;
+      constexpr size_t DOWN_BUF = 2048;
+      up_buf = (uint8_t*)malloc(UP_MAX + 2);
+      down_buf = (uint8_t*)malloc(DOWN_BUF);
+      if(up_buf == nullptr || down_buf == nullptr) return finish(false);
+
+      RelayCipher up(args.key);
+      RelayCipher down(args.key + 16);
+
+      size_t hn = 2;
+      for(char c : args.token) {
+        if(hn < 2 + 64) up_buf[hn++] = (uint8_t)c;
+      }
+      up_buf[hn++] = 0;
+      up_buf[0] = (uint8_t)(((hn - 2) >> 8) & 0xff);
+      up_buf[1] = (uint8_t)((hn - 2) & 0xff);
+      if(!writeAllTo(tcp, up_buf, hn)) return finish(false);
+
+      // A camera that does not answer ends the relay at once: the hang-up tells
+      // the cloud sooner than any timeout would.
+      if(g_relay_stop || !camera.connect(args.target, args.target_port, 3000)) return finish(false);
+      camera.setNoDelay(true);
+
+      constexpr uint32_t RELAY_MAX_MS  = 2UL * 60UL * 1000UL;
+      constexpr uint32_t RELAY_IDLE_MS = 30000;
+      size_t held = 0;
+      bool done = false;
+      const uint32_t started = millis();
+      uint32_t last_traffic = millis();
+      uint32_t last_wdt = millis();
+
+      while(!done && !g_relay_stop && tcp.connected() && (millis() - started) < RELAY_MAX_MS &&
+            (millis() - last_traffic) < RELAY_IDLE_MS) {
+        bool io = false;
+
+        // Camera -> cloud, a few segments per pass so the other way is not starved.
+        for(int i = 0; i < 8 && !done; i++) {
+          const int avail = camera.available();
+          if(avail <= 0) break;
+          const int n = camera.read(up_buf + 2, std::min((size_t)avail, UP_MAX));
+          if(n <= 0) break;
+          up_buf[0] = (uint8_t)((n >> 8) & 0xff);
+          up_buf[1] = (uint8_t)(n & 0xff);
+          up.apply(up_buf, (size_t)n + 2);
+          done = !writeAllTo(tcp, up_buf, (size_t)n + 2);
+          io = true;
+          last_traffic = millis();
+        }
+        // The camera has closed and everything it sent is on its way.
+        if(!done && camera.available() <= 0 && !camera.connected()) done = true;
+
+        // Cloud -> camera. Append to the partial frame, then forward every whole one.
+        const int avail = tcp.available();
+        if(!done && avail > 0 && held < DOWN_BUF) {
+          const int n = tcp.read(down_buf + held, std::min(DOWN_BUF - held, (size_t)avail));
+          if(n > 0) {
+            down.apply(down_buf + held, (size_t)n);
+            held += (size_t)n;
+            io = true;
+            last_traffic = millis();
+          }
+        }
+        size_t off = 0;
+        while(!done && held - off >= 2) {
+          const size_t plen = ((size_t)down_buf[off] << 8) | down_buf[off + 1];
+          if(plen == 0) { done = true; break; }   // the cloud is done
+          if(plen > DOWN_BUF - 2) { done = true; break; }   // can never fit: the stream is lost
+          if(held - off - 2 < plen) break;
+          done = !writeAllTo(camera, down_buf + off + 2, plen);
+          off += 2 + plen;
+        }
+        if(off > 0) {
+          memmove(down_buf, down_buf + off, held - off);
+          held -= off;
+        }
+
+        if(!io) delay(2);
+        if(millis() - last_wdt > 200) { last_wdt = millis(); esp_task_wdt_reset(); }
+      }
+      return finish(true);
+    }
+
     void relayTaskEntry(void* param) {
       RelayArgs* args = (RelayArgs*)param;
       esp_task_wdt_add(nullptr);            // this task feeds the watchdog itself
-      relay(*args);
+      if(args->stream) streamRelay(*args);
+      else relay(*args);
       esp_task_wdt_delete(nullptr);
       delete args;
       g_relay_task = nullptr;
@@ -1060,7 +1190,7 @@ namespace fg {
     if(settingIsEmpty(uid)) uid.clear();
     if(!camIsPaired() || token.empty() || terpCamStreams()) return false;
 
-    RelayArgs* args = new RelayArgs{ false, {}, 0, {}, token, uid, {} };
+    RelayArgs* args = new RelayArgs{ false, {}, 0, {}, token, uid, {}, false, IPAddress(), 0 };
     if(!parseRelayUrl(url, *args) || !parseHex(key, args->key, sizeof(args->key))) {   // never bridge in the clear
       delete args;
       return false;
@@ -1073,6 +1203,33 @@ namespace fg {
     // stack too and needs about another 4 KB.
     const uint32_t stack = args->tls ? 12288 : 8192;
     if(xTaskCreate(relayTaskEntry, "terpcamrelay", stack, args, 1, &g_relay_task) != pdPASS) {
+      delete args;
+      g_relay_active = false;
+      g_relay_task = nullptr;
+      return false;
+    }
+    return true;
+  }
+
+  bool startStreamRelay(const std::string& url, const std::string& token, const std::string& key,
+                        const std::string& host, uint16_t port) {
+    if(g_relay_active || g_relay_task != nullptr) return false;   // one relay at a time, of either kind
+    if(token.empty() || port == 0) return false;
+
+    RelayArgs* args = new RelayArgs{ false, {}, 0, {}, token, {}, {}, true, IPAddress(), port };
+    // Only an address on this network: the device carries nothing to a name it
+    // would have to resolve, and the cloud reaches the internet without it.
+    if(!args->target.fromString(host.c_str()) || !parseRelayUrl(url, *args) ||
+       !parseHex(key, args->key, sizeof(args->key))) {   // never bridge in the clear
+      delete args;
+      return false;
+    }
+    g_relay_stop = false;
+    g_relay_active = true;
+    // Two WiFiClients and a TLS handshake on the stack, as the Terp Cam's relay;
+    // the buffers are on the heap and freed on every exit.
+    const uint32_t stack = args->tls ? 12288 : 8192;
+    if(xTaskCreate(relayTaskEntry, "streamrelay", stack, args, 1, &g_relay_task) != pdPASS) {
       delete args;
       g_relay_active = false;
       g_relay_task = nullptr;

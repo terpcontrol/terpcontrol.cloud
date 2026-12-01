@@ -15,6 +15,7 @@ import { MediaPresentationService } from './media-presentation.service';
 import { MediaService } from './media.service';
 import { StillDaylightService } from './still-daylight.service';
 import { StillDeletionService } from './still-deletion.service';
+import { StreamRelayService } from './stream-relay.service';
 import { TerpCamDirectService } from './terpcam-direct.service';
 import { TerpCamService } from './terpcam.service';
 import { TestCapturesService } from './test-captures.service';
@@ -52,6 +53,7 @@ import { TimelapseService } from './timelapse.service';
     MediaPresentationService,
     StillDaylightService,
     StillDeletionService,
+    StreamRelayService,
     TerpCamService,
     TerpCamDirectService,
     TestCapturesService,
