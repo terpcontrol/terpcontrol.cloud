@@ -5092,12 +5092,7 @@
       "barAlt": "Licht an von {{on}} bis {{off}} Uhr"
     },
     "card": {
-      "light": "{{lamp}} {{level}}",
       "good": "im Ziel",
-      "lightDespite": {
-        "germination": "{{lamp}} {{level}} trotz Keimung",
-        "drying": "{{lamp}} {{level}} trotz Trocknung"
-      },
       "lightOff": "{{lamp}} aus",
       "due_one": "{{count}} Aufgabe fällig",
       "due_other": "{{count}} Aufgaben fällig",
