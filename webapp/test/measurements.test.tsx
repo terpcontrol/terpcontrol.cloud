@@ -287,14 +287,12 @@ describe('what a grow measures', () => {
     });
   });
 
-  it('offers a session that may only look nothing to change', async () => {
+  it('shows the demo the same form, whose saves are refused before they are sent', async () => {
     who.demo = true;
     await drawScreen();
 
-    expect(screen.queryByRole('group', { name: 'Templates' })).not.toBeInTheDocument();
-    // The switch still says what is drawn; it simply cannot be moved.
-    expect(screen.getByRole('switch', { name: 'Height as a curve' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: 'Height as a curve' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('group', { name: 'Templates' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Height as a curve' })).toBeEnabled();
   });
 });
 

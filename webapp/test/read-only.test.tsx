@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { waitFor } from '@testing-library/react';
 import { DateTime } from 'luxon';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { HomeSpaceCard } from '@fg2/shared-types/v1';
@@ -16,14 +16,12 @@ vi.mock('@/api/session', async importOriginal => {
 });
 
 /**
- * Somebody who may only look.
+ * The demo, which may look at everything and save nothing.
  *
- * The demo is a whole account to walk around in and not a sandbox: every line
- * it tried to write would be refused by the server. So what it is shown is the
- * account without the writing - no Log button and no Steuerung in the bar; what
- * Start leaves out for it is in the Start suite. A button that is drawn and
- * then refused is worse than no button, and there is nothing here to explain
- * afterwards.
+ * It is a whole account to walk around in, and it is shown every form of the
+ * places it reads - what a grower can set is what a visitor came to see (Chris,
+ * 2026-11-30). Only the save is refused, before it is sent (`api/client.ts`).
+ * What Start shows it is in the Start suite.
  */
 
 const NOW = DateTime.fromISO('2026-06-10T12:00:00.000Z');
@@ -68,7 +66,7 @@ beforeAll(() => translate());
 describe('a session that may only look', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('is offered neither the Log button nor Steuerung, and keeps Start, Grow and Verlauf', async () => {
+  it('is offered the Log button and Steuerung beside Start, Grow and Verlauf', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
@@ -81,8 +79,9 @@ describe('a session that may only look', () => {
     );
     const { container } = draw(<TabBar />);
 
-    // The demo is shown the diary and the climate, and may neither write a line nor steer a device.
-    await waitFor(() => expect([...container.querySelectorAll('nav > *')].map(tab => tab.textContent)).toEqual(['Home', 'Grow', 'Timeline']));
-    expect(screen.queryByRole('button', { name: 'Log' })).not.toBeInTheDocument();
+    // The demo is shown the diary, the climate and the forms of both; what it saves is refused.
+    await waitFor(() =>
+      expect([...container.querySelectorAll('nav > *')].map(tab => tab.textContent)).toEqual(['Home', 'Grow', 'Log', 'Timeline', 'Control']),
+    );
   });
 });

@@ -1,7 +1,7 @@
 import { ChartLine, House, Plus, SlidersHorizontal, Sprout, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
-import { useMayLogIn } from '@/ui/session-access';
+import { useOffersForm } from '@/ui/session-access';
 import { useShape, type Shape } from './shape';
 
 interface Tab {
@@ -39,7 +39,7 @@ export const tabsOf = (shape: Pick<Shape, 'diary' | 'steering' | 'managed'>, may
   ...(shape.steering && shape.managed ? [CONTROL] : []),
 ];
 
-export const useTabs = (): Tab[] => tabsOf(useShape(), useMayLogIn());
+export const useTabs = (): Tab[] => tabsOf(useShape(), useOffersForm('log'));
 
 /**
  * The items of the bar that show the chosen place, as words in a sentence ("Grow, Verlauf und Steuerung"): what the
