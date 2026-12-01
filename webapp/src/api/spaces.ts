@@ -1,8 +1,9 @@
 import { LIVE_BEAT_MS, useRead } from './read';
-import type { Device, PresetPrompt, Space, SpaceCreate, SpaceLive, SpaceOverview, SpacePage, SpaceUpdate } from '@fg2/shared-types/v1';
+import type { AccessNeed, Device, PresetPrompt, Space, SpaceCreate, SpaceLive, SpaceOverview, SpacePage, SpaceUpdate } from '@fg2/shared-types/v1';
 import { api } from './client';
 import { serverNow } from './clock';
 import { readEvery } from './pages';
+import { useSession } from './session';
 import { invalidate, useWrite, useWriteSettled } from './write';
 
 /**
@@ -19,8 +20,28 @@ const OVERVIEW_REFRESH_MS = 60_000;
  * nothing rather than fetching the whole list to answer a question it has not
  * got a place for.
  */
+/**
+ * What the demo is shown in a place: every form of somebody who manages it,
+ * none of the owner's (Chris, 2026-11-30). The server answers it `view`
+ * everywhere and refuses every write it sends; the client refuses them before
+ * they are sent (`client.ts`). So the places it reads are drawn as managed, and
+ * every screen that asks `youMay` - directly or through `ui/session-access.ts` -
+ * shows the demo the same forms.
+ */
+export const DEMO_SHOWN: AccessNeed = 'manage';
+
+const asShown = <P extends { items: Space[] }>(page: P): P => ({ ...page, items: page.items.map(space => ({ ...space, youMay: DEMO_SHOWN })) });
+
+/** Whether the places read are drawn as the demo is shown them; the cache keeps the server's answer. */
+const useShownAs = <P extends { items: Space[] }>(): ((page: P) => P) | undefined => (useSession().user?.isDemo === true ? asShown : undefined);
+
 export const useSpaces = (enabled = true) =>
-  useRead({ queryKey: ['spaces'], queryFn: ({ signal }) => api.get<SpacePage>('/spaces', undefined, signal), enabled });
+  useRead({
+    queryKey: ['spaces'],
+    queryFn: ({ signal }) => api.get<SpacePage>('/spaces', undefined, signal),
+    enabled,
+    select: useShownAs<SpacePage>(),
+  });
 
 /**
  * The account's own places that have ended. An administrator may read any
@@ -46,6 +67,7 @@ export const useEverySpace = () =>
   useRead({
     queryKey: ['spaces', 'every'],
     queryFn: ({ signal }) => readEvery<Space>('/spaces', signal),
+    select: useShownAs<{ items: Space[]; complete: boolean }>(),
   });
 
 export const useSpaceOverview = (spaceId: string, enabled = true) =>

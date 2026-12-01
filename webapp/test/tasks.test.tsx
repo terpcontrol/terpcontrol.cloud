@@ -858,7 +858,7 @@ describe('a reminder', () => {
 describe('the demo', () => {
   // The demo reads somebody else’s account, and the server answers it no task
   // list at all - so the page says that rather than that nothing is due.
-  it('is told it has no task list, and is offered nothing to tap', async () => {
+  it('is told it has no task list, and nothing to tick', async () => {
     who.demo = true;
     state.waiting = [];
     state.done = [];
@@ -867,8 +867,6 @@ describe('the demo', () => {
     expect(screen.getByText('The demo has no task list; open a place to see what is due there.')).toBeInTheDocument();
     expect(screen.queryByText('Nothing is due.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Done:/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^\+ Reminder/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     // Nor is it told what a list it does not have holds.
     expect(screen.queryByRole('button', { name: 'About Tasks' })).not.toBeInTheDocument();
   });

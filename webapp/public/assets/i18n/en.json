@@ -3755,6 +3755,7 @@
       "plant_not_found": "That plant is not there any more.",
       "entry_not_found": "That line is not there any more.",
       "task_not_found": "That task is not there any more.",
+      "demo_is_read_only": "The demo saves nothing. Sign in with your own account to keep a change.",
       "insufficient_access": "You may read this but not change it.",
       "claim_code_unknown": "No device is showing that code. Read it off the display again.",
       "device_already_yours": "You have already added this device. You find it under Control.",
@@ -5174,7 +5175,7 @@
       "textOff": "Control was off when it last reported. What you see below is the last there is."
     },
     "demo": {
-      "says": "Demo · you are looking on, nothing can be changed",
+      "says": "Demo · try anything, nothing is saved",
       "signUp": "Create an account"
     },
     "guest": {

@@ -243,7 +243,7 @@ function DeviceScreen({ device, among, page }: { device: Device; among: Device[]
 
       <Rows>
         {mayManage ? <Row title={settings} line={place?.name ?? null} onOpen={() => setNaming(true)} /> : null}
-        {hosts && mayManage && !device.isDemo ? (
+        {hosts && mayManage ? (
           <PairSocketRow
             deviceId={device.id}
             deviceName={name}

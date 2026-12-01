@@ -183,8 +183,8 @@ function OwnTimeline({ spaceId, title, place: placeName, ended = false }: Timeli
   const spaces = useSpaces();
   const correcting = useCorrecting();
   const { openDetails } = useLog();
-  const mayLog = useMayLogIn(spaceId) && user?.isDemo !== true && !visiting;
-  const mayManage = useMayManage(spaceId) && user?.isDemo !== true && !visiting;
+  const mayLog = useMayLogIn(spaceId) && !visiting;
+  const mayManage = useMayManage(spaceId) && !visiting;
   const data = page.data;
   // A grow the address names is not asked about until it is known to be there: a deleted one answers 404.
   const growId = (named.growId !== null && (namedGrow.pending || namedGrow.gone) ? null : page.view.growId) ?? data?.growId ?? null;
@@ -277,7 +277,11 @@ function OwnTimeline({ spaceId, title, place: placeName, ended = false }: Timeli
     ended: ended
       ? t(data && data.panels.length + data.outputs.length > 0 ? 'timeline.ended' : 'timeline.endedBare', { name: placeName ?? data?.name ?? '' })
       : null,
-    sharing: mayManage && !ended && (spaceRow || grow.data) ? { grows: grow.data ? [grow.data] : [], spaces: spaceRow ? [spaceRow] : [] } : null,
+    // A link is the account's own to give, and the demo has none: it is shown the forms of a place, not its account's.
+    sharing:
+      mayManage && user?.isDemo !== true && !ended && (spaceRow || grow.data)
+        ? { grows: grow.data ? [grow.data] : [], spaces: spaceRow ? [spaceRow] : [] }
+        : null,
     correct: entry => (ended ? undefined : correcting(entry, { label: data?.name ?? '', spaceId })),
     // A note is about the place at that moment, so none is offered for a moment before the place existed.
     note: time =>

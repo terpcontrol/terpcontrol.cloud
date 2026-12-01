@@ -75,7 +75,7 @@ export function DeviceActions({ device, offline }: { device: Device; offline: bo
 export function UpdateButton({ device, offline, label }: { device: Device; offline: boolean; label?: string }) {
   const { t } = useTranslation();
   const mayManage = enough(useMayWith()(device), 'manage');
-  const could = mayManage && !device.isDemo && device.classId !== null && device.firmware.channel === 'manual';
+  const could = mayManage && device.classId !== null && device.firmware.channel === 'manual';
   const { offered, madeOn } = useFirmware(device, could);
   const [asking, setAsking] = useState(false);
   if (!could || !offered) return null;
