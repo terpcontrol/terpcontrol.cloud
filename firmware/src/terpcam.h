@@ -73,6 +73,20 @@ namespace fg {
    */
   bool terpCamStartRelay(const std::string& url, const std::string& token, const std::string& key);
 
+  /**
+   * Carry a TCP connection to `host:port` on this network to the cloud, over a
+   * relay like the Terp Cam's: the same HTTP upgrade on `url`, the same framing
+   * and cipher, bytes instead of datagrams (device-protocol 8.6). This is how the
+   * cloud reads a stream camera behind this device - any RTSP camera, and a
+   * Terp Cam serving its own stream. `host` must be an IPv4 address.
+   *
+   * Runs in the relay's task and returns at once. One relay of either kind at a
+   * time: false without starting anything while one runs, or when the URL, key
+   * or address is unusable.
+   */
+  bool startStreamRelay(const std::string& url, const std::string& token, const std::string& key,
+                        const std::string& host, uint16_t port);
+
   /** Report what the last relay learned about the camera. Call from the loop task. */
   void terpCamReportPending(Fridgecloud* cloud);
 

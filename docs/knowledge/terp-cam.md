@@ -1,7 +1,7 @@
 ---
 summary: Cameras in this software - Terp Cam pairing on a device, a Terp Cam read off its own RTSP stream, the cloud's P2P client behind the device relay, RTSP cameras, polling, stills, deleting stills, timelapses, camera records, limits, failure modes and env variables; read before changing camera code
-updated: 2026-11-30
-source: the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); deleting stills - Chris's decisions, the concept and the page agreed with him (2026-11-27); camera orientation and the display stamp (Chris, 2026-09-29, PR #132); the OSD switch and orientation tried on the development fridge's Terp Cam, the caption without a second time and the portrait card (Chris, 2026-11-26); the OSD switch on the setup AP confirmed on that camera (2026-11-27); a film's day from the grow's origin (the redesign session's fix round of 2026-11-16); a Terp Cam judged from its controller's return, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); one picture time for a silent place (the redesign session's fix round of 2026-11-15); a film's caption by the nearest line and measured widths, a film of too few pictures refused at the request, the rest of today filmed from the camera page, a public card drawn over its newest picture (the fourth whole-app walk's fix round, 2026-11-14); a stream test's details, the film's caption, curve and type by the frame, the dark film's refusal worded (the third whole-app walk's fix round, 2026-11-14); a claimed controller's Terp Cam made at the claim, a film of the dark refused at the request, a late device said once on the camera page, the overlay's curve under its readings (the redesign session's fix round of 2026-11-14); a stream's address tested by a route that makes no camera (Chris, 2026-11-14); a paired camera called Terp Cam (Chris, 2026-11-13); a stream address checked before anything is added, a test that adds nothing, a guest without a place of his own (the redesign session of 2026-11-13, after the whole-app walk's third report); the test button on a device that is not live (the redesign session of 2026-11-13); the camera page's reads (the redesign session of 2026-11-12); its day in the address, the film asked for and the settings' one Save, after that session's critic's walk (2026-11-12); Chris (decisions, PR reviews 2026-08..10; the reset on a camera report 2026-11-25); PRs #10-#140 and their sessions; commits since 2026-01; codebase cleanup (2026-10-08); checked against the code 2026-10-08; an HTTP snapshot read with the server image's ffmpeg (2026-10-08); the stream path measured on a development camera on the LAN and through the tunnel (2026-11-25)
+updated: 2026-12-01
+source: a stream read through a device over a relay instead of the MQTT tunnel (Chris, 2026-12-01); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); deleting stills - Chris's decisions, the concept and the page agreed with him (2026-11-27); camera orientation and the display stamp (Chris, 2026-09-29, PR #132); the OSD switch and orientation tried on the development fridge's Terp Cam, the caption without a second time and the portrait card (Chris, 2026-11-26); the OSD switch on the setup AP confirmed on that camera (2026-11-27); a film's day from the grow's origin (the redesign session's fix round of 2026-11-16); a Terp Cam judged from its controller's return, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); one picture time for a silent place (the redesign session's fix round of 2026-11-15); a film's caption by the nearest line and measured widths, a film of too few pictures refused at the request, the rest of today filmed from the camera page, a public card drawn over its newest picture (the fourth whole-app walk's fix round, 2026-11-14); a stream test's details, the film's caption, curve and type by the frame, the dark film's refusal worded (the third whole-app walk's fix round, 2026-11-14); a claimed controller's Terp Cam made at the claim, a film of the dark refused at the request, a late device said once on the camera page, the overlay's curve under its readings (the redesign session's fix round of 2026-11-14); a stream's address tested by a route that makes no camera (Chris, 2026-11-14); a paired camera called Terp Cam (Chris, 2026-11-13); a stream address checked before anything is added, a test that adds nothing, a guest without a place of his own (the redesign session of 2026-11-13, after the whole-app walk's third report); the test button on a device that is not live (the redesign session of 2026-11-13); the camera page's reads (the redesign session of 2026-11-12); its day in the address, the film asked for and the settings' one Save, after that session's critic's walk (2026-11-12); Chris (decisions, PR reviews 2026-08..10; the reset on a camera report 2026-11-25); PRs #10-#140 and their sessions; commits since 2026-01; codebase cleanup (2026-10-08); checked against the code 2026-10-08; an HTTP snapshot read with the server image's ffmpeg (2026-10-08); the stream path measured on a development camera on the LAN and through the tunnel (2026-11-25)
 paths:
   - firmware/src/terpcam.*
   - server/src/modules/v1/camera/**
@@ -51,7 +51,8 @@ way and what the code has to respect. Internal notes on the camera exist.
   before anything is sent (`isStreamAddress`, `webapp/src/screens/camera/stream.ts`) - pulled directly or, with `tunnel: true`, through the
   MQTT tunnel of any Terp Control device in the place - the tunnel is in the firmware all types share. Through the
   device is the default (Chris, 2026-10-08): the app's switch starts on, and a create that names a device and leaves
-  `tunnel` out gets it (not over UDP); a direct pull is for a camera the cloud can reach on the internet.
+  `tunnel` out gets it (not over UDP); a direct pull is for a camera the cloud can reach on the internet. "Through
+  the device" is a stream relay where the device reports `stream_relay=on`, else the MQTT tunnel (below).
 - `terpcam_standalone`: in the model only; the app does not offer it (Chris, 2026-10-08) and `POST /v1/cameras`
   refuses it: without a device nothing opens a relay, and the cloud cannot reach a camera behind the grower's router
   on its own.
@@ -97,8 +98,9 @@ way and what the code has to respect. Internal notes on the camera exist.
 - The device keeps the address current (`terpCamTickStream`: a check every 5 min, then a sweep of its /24 at three
   addresses per idle pass); the server only reads `webcam_ip`. A camera the device has not found yet fails its reads
   with "the device has not yet found its camera on its network".
-- Through the tunnel the read takes as long as the keyframe takes to cross MQTT; the keyframe is the first thing
-  ffmpeg keeps (`-skip_frame nokey`), and the P-frames before it are dropped unread by the decoder.
+- It is read like any stream camera behind its device - over the stream relay, or the tunnel on firmware without
+  it; the keyframe is the first thing ffmpeg keeps (`-skip_frame nokey`), and the P-frames before it are dropped
+  unread by the decoder, but they still cross the link.
 - Disconnecting resets the camera over its setup AP, because on the home Wi-Fi it takes no command. A power cycle
   does not get it there: a camera paired this way rejoined the home Wi-Fi after one (development fridge and camera,
   2026-11-25). Its reset button does. The device does not ask for it and wait: asking whether the button was pressed
@@ -169,11 +171,25 @@ way and what the code has to respect. Internal notes on the camera exist.
 - `getaddrinfo(): Name does not resolve` in ffmpeg's output is noise, never why a still failed: the RTSP demuxer
   parses the addresses in a camera's answers (`destination=`, `source=`, the SDP's `c=`), cheap cameras leave them
   empty, and ffmpeg carries on (2026-08-28).
+- **Through a device: the stream relay, not the MQTT tunnel** (Chris, 2026-12-01). ffmpeg has to pull the whole
+  stream until a keyframe comes, P-frames included, and the tunnel carries 127 bytes a message, a few messages per
+  loop pass, nothing while somebody is at the display, as QoS-0 publishes where one lost message stalls the
+  connection until it times out: stills arrived only now and then. Baseline through the tunnel (development
+  controller, a 2304x1296 H.264 test stream at 2 Mbit/s, 8 test presses 30 s apart, 2026-12-01): 7 of 8, each taking
+  28-85 s. The same stream over the stream relay, on the controller and the fridge with this firmware: 8 of 8 on
+  each, 2-6 s each. The stream relay (`stream-relay.service.ts`, device-protocol 9.4) is the
+  Terp Cam relay's connection carrying TCP: a local proxy for ffmpeg, one relay per connection, one per device at a
+  time; a failure to open it is what the read reports, not the connection ffmpeg saw drop. Devices on firmware
+  without `stream_relay=on`, and a server without a relay URL, keep the tunnel.
+- `Failed reading RTSP data: End of file` through a device is a camera the device cannot reach (switched off, or
+  gone from its address), not the link failing: after exactly 30 s over the tunnel, whose connection idles out;
+  after about 3 s over the stream relay, whose device gives up connecting and hangs up. The development fridge's
+  Terp Cam read 0 of 8 that way on 2026-12-01 while it answered nothing on the LAN.
 - The login lives inside `url` (what ffmpeg opens) and is never served, not even to the owner. It can be sent apart
   (`username`, `password`) and is written into the URL by the server (an `@` survives); a URL sent without a login
-  keeps the stored one. Transport is ffmpeg's (`tcp`, `udp`, `http`, `https`); UDP is refused through a tunnel, which
-  carries TCP and one connection per device at a time ([9.2](../device-protocol.md#92-the-tunnel)), so tunnelled
-  cameras of one device queue.
+  keeps the stored one. Transport is ffmpeg's (`tcp`, `udp`, `http`, `https`); UDP is refused through a device, whose
+  relay and tunnel carry TCP and one connection per device at a time ([9.2](../device-protocol.md#92-the-tunnel),
+  [9.4](../device-protocol.md#94-the-stream-relay)), so cameras read through one device queue.
 
 ## Polling (`camera-poller.service.ts`)
 - `stillIntervalSeconds` (default 30 s) counts from the end of the previous read; a settings change resets the
