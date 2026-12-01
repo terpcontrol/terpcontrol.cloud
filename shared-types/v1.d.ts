@@ -1215,11 +1215,11 @@ export interface Firmware {
   createdAt: string;
   classId: string;
   /**
-   * What the build was called when it was uploaded. Every build carried over from the old cloud is named after its device class, so it does not tell two builds of one class apart.
+   * The type of the device class the build is for, as the build container registers it ("fridge"). It does not tell two builds of one class apart.
    */
   name: string | null;
   /**
-   * What the build container stamped the build with - a commit and the branch it came from. Builds are not ordered and cannot be compared, but this is the one field that says which build a device is on.
+   * What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.
    */
   version: string;
   /**
@@ -1241,11 +1241,11 @@ export interface DeviceFirmware {
   createdAt: string;
   classId: string;
   /**
-   * What the build was called when it was uploaded. Every build carried over from the old cloud is named after its device class, so it does not tell two builds of one class apart.
+   * The type of the device class the build is for, as the build container registers it ("fridge"). It does not tell two builds of one class apart.
    */
   name: string | null;
   /**
-   * What the build container stamped the build with - a commit and the branch it came from. Builds are not ordered and cannot be compared, but this is the one field that says which build a device is on.
+   * What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.
    */
   version: string;
   /**
@@ -1269,11 +1269,11 @@ export interface DeviceFirmwarePage {
 export interface FirmwareCreate {
   classId: string;
   /**
-   * What the build was called when it was uploaded. Every build carried over from the old cloud is named after its device class, so it does not tell two builds of one class apart.
+   * The type of the device class the build is for, as the build container registers it ("fridge"). It does not tell two builds of one class apart.
    */
   name: string | null;
   /**
-   * What the build container stamped the build with - a commit and the branch it came from. Builds are not ordered and cannot be compared, but this is the one field that says which build a device is on.
+   * What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.
    */
   version: string;
 }
@@ -1281,11 +1281,11 @@ export interface FirmwareCreate {
 export interface FirmwareUpdate {
   classId?: string;
   /**
-   * What the build was called when it was uploaded. Every build carried over from the old cloud is named after its device class, so it does not tell two builds of one class apart.
+   * The type of the device class the build is for, as the build container registers it ("fridge"). It does not tell two builds of one class apart.
    */
   name?: string | null;
   /**
-   * What the build container stamped the build with - a commit and the branch it came from. Builds are not ordered and cannot be compared, but this is the one field that says which build a device is on.
+   * What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.
    */
   version?: string;
 }

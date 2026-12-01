@@ -18,7 +18,7 @@ interface ChannelStand {
   channel: Exclude<FirmwareChannel, 'manual'>;
   /** The build this channel points at, or null while it points nowhere and hands out nothing. */
   firmwareId: string | null;
-  /** What that build is called: its registered name, or its version, which is a uuid. */
+  /** What that build is called: its version, the release's name (its `name` is only its class's type). */
   label: string | null;
   /** How many devices of the class follow this channel, and how many of those are talking. */
   devices: number;
@@ -52,7 +52,7 @@ export const channelStands = (
     return {
       channel,
       firmwareId,
-      label: build ? (build.name ?? build.version) : firmwareId,
+      label: build ? build.version : firmwareId,
       devices: on.length,
       online: on.filter(device => deviceLiveness(device.state.lastSeenAt, now) !== 'offline').length,
       running: (firmwareId && fleetClass?.firmwares.find(stats => stats.firmwareId === firmwareId)?.total) || 0,

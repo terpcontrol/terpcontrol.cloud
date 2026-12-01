@@ -42,7 +42,7 @@ export interface FleetRow {
   ownerHandle: string | null;
   /** What the hardware reports it is running: a build uuid, which cannot be compared with another. */
   firmwareId: string | null;
-  /** The name that build was registered under, where this install has a record of it. */
+  /** What that build is called - its version - where this install has a record of it. */
   firmwareName: string | null;
   lastSeenAt: string | null;
   /** How many smart sockets the device says it has paired; null for a build that reports none and for a camera. */
@@ -111,7 +111,8 @@ export const fleetRows = ({ devices, cameras, classes, firmwares, people, reader
       ownerId: device.ownerId,
       ownerHandle: handleOf(device.ownerId, people),
       firmwareId: device.state.firmwareId,
-      firmwareName: (device.state.firmwareId && builds.get(device.state.firmwareId)?.name) || null,
+      // By its version, the release's name: a build's `name` is only its class's type.
+      firmwareName: (device.state.firmwareId && builds.get(device.state.firmwareId)?.version) || null,
       lastSeenAt: device.state.lastSeenAt,
       sockets: socketsOf(device),
       cams: readerId !== null && device.ownerId === readerId ? camsOf(device.id) : null,

@@ -451,8 +451,10 @@ export const firmware = named(
     name: z
       .string()
       .nullable()
-      .describe('What the build was called when it was uploaded. Every build carried over from the old cloud is named after its device class, so it does not tell two builds of one class apart.'),
-    version: z.string().describe('What the build container stamped the build with - a commit and the branch it came from. Builds are not ordered and cannot be compared, but this is the one field that says which build a device is on.'),
+      .describe('The type of the device class the build is for, as the build container registers it ("fridge"). It does not tell two builds of one class apart.'),
+    version: z
+      .string()
+      .describe('What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.'),
     wasStable: z.boolean().describe('Once true it stays true, so a build can be rolled back to knowingly.'),
   }),
 );
