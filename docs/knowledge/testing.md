@@ -1,7 +1,7 @@
 ---
 summary: How the software is tested day to day and what bites - the server and webapp suites, checks that lie, flakes and their causes, clock-dependent tests, the simulator beyond CLAUDE.md, own test stacks, Docker trouble, browser checks, testing on an older base
 updated: 2026-12-02
-source: the warm-up flake's real cause, a cold module load in a test's budget (#235, 2026-12-02); a flaky test you did not cause gets an issue (Chris, 2026-12-01); the S3 store's spec against SeaweedFS (2026-11-27); an empty live region found before its refusal (the redesign session, 2026-11-26); a day's film refused just after the UTC midnight (CI, 2026-11-26); control.test.tsx broken by a dev server's .env.local too (the redesign session, 2026-11-26); a comparison stack that took the main stack's project name (the redesign session, 2026-11-25); a camera read by the poller in a check for no ffmpeg call (CI, 2026-11-25); a toast drawn outside act tabbed too early (the redesign session's CI fix of 2026-11-16); a window laid from today's noon (the redesign session's fix round of 2026-11-16); the unstable server unit suite found and made stable, a Verlauf test that read the hour (the redesign session's fix round after the tenth whole-app walk, 2026-11-15); a claimed controller's Terp Cam that only the built server never made (the redesign session, 2026-11-14); printing, readings rewritten in flight and the warm-up flake (the redesign session's final fix round, 2026-11-13); Chris (instructions 2026-09-16..2026-10-05, dated inline); agents' findings in sessions and PRs 2026-06..2026-10 (#48-#144); the rewrite handover's rules (2026-09); codebase cleanup (2026-10-08); checked against the code 2026-10-08; a worktree compose run that hit the main stack (2026-10-23); a Docker engine found stopped (2026-11-12); two zod releases under one type check (2026-11-12)
+source: a cursor card that names yesterday before 10:30 UTC (#238, 2026-12-02); the warm-up flake's real cause, a cold module load in a test's budget (#235, 2026-12-02); a flaky test you did not cause gets an issue (Chris, 2026-12-01); the S3 store's spec against SeaweedFS (2026-11-27); an empty live region found before its refusal (the redesign session, 2026-11-26); a day's film refused just after the UTC midnight (CI, 2026-11-26); control.test.tsx broken by a dev server's .env.local too (the redesign session, 2026-11-26); a comparison stack that took the main stack's project name (the redesign session, 2026-11-25); a camera read by the poller in a check for no ffmpeg call (CI, 2026-11-25); a toast drawn outside act tabbed too early (the redesign session's CI fix of 2026-11-16); a window laid from today's noon (the redesign session's fix round of 2026-11-16); the unstable server unit suite found and made stable, a Verlauf test that read the hour (the redesign session's fix round after the tenth whole-app walk, 2026-11-15); a claimed controller's Terp Cam that only the built server never made (the redesign session, 2026-11-14); printing, readings rewritten in flight and the warm-up flake (the redesign session's final fix round, 2026-11-13); Chris (instructions 2026-09-16..2026-10-05, dated inline); agents' findings in sessions and PRs 2026-06..2026-10 (#48-#144); the rewrite handover's rules (2026-09); codebase cleanup (2026-10-08); checked against the code 2026-10-08; a worktree compose run that hit the main stack (2026-10-23); a Docker engine found stopped (2026-11-12); two zod releases under one type check (2026-11-12)
 paths:
   - server/test/**
   - server/jest.*.config.js
@@ -154,11 +154,16 @@ hardware, the development devices and copies of production data are in
   arrival 20 hours ago is "came here at 01:25" late in the day, when that is still today (`timeline.test.tsx`, red
   after 20:00 UTC until 2026-11-15) - match both forms, or pin the clock. A window days back laid from now names an
   instant in it with or without its weekday by the hour the suite runs: lay it from today's noon (`NOON`,
-  `timeline.test.tsx`; two cases were red between 00:00 and 06:00 UTC until 2026-11-16).
+  `timeline.test.tsx`; two cases were red between 00:00 and 06:00 UTC until 2026-11-16). The cursor card names a day
+  not today too ("1 Dec 22:33"), so a cursor or a window's end some hours back reads that way before that hour of the
+  day: lay such a window before today, or match the day as optional (three `timeline.test.tsx` cases, red before
+  06:00, 08:00 and 10:30 UTC until 2026-12-02, #238).
 - Such tests were red between 00:00 and 02:20 in Berlin, for good once a fixed fixture date had aged past a limit, in
   early January, and in the quarter hour before a fixture fridge's 18:00 UTC light-off. To hunt them, run the whole
   suite with the process clock moved to every quarter hour of a day in Europe/Berlin, to weeks and months ahead and to
-  New Year's night, and the touched files under `TZ=UTC`, `TZ=America/Los_Angeles` and `TZ=Asia/Tokyo`.
+  New Year's night, and the touched files under `TZ=UTC`, `TZ=America/Los_Angeles` and `TZ=Asia/Tokyo`. Move it and
+  leave it running - for the webapp a local `Date` subclass with an offset at the end of `test/setup.ts`; a `Date`
+  frozen by `useFakeTimers` fails `add-camera` and `navigation` at every hour.
 
 ## The simulator, beyond CLAUDE.md
 - It runs from a bare checkout on Node 24 - built-ins plus schema-free `shared-types/v1-schemas/` modules that import
