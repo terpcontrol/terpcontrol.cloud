@@ -1,7 +1,7 @@
 ---
 summary: How the software is tested day to day and what bites - the server and webapp suites, checks that lie, flakes and their causes, clock-dependent tests, the simulator beyond CLAUDE.md, own test stacks, Docker trouble, browser checks, testing on an older base
-updated: 2026-11-27
-source: the S3 store's spec against SeaweedFS (2026-11-27); an empty live region found before its refusal (the redesign session, 2026-11-26); a day's film refused just after the UTC midnight (CI, 2026-11-26); control.test.tsx broken by a dev server's .env.local too (the redesign session, 2026-11-26); a comparison stack that took the main stack's project name (the redesign session, 2026-11-25); a camera read by the poller in a check for no ffmpeg call (CI, 2026-11-25); a toast drawn outside act tabbed too early (the redesign session's CI fix of 2026-11-16); a window laid from today's noon (the redesign session's fix round of 2026-11-16); the unstable server unit suite found and made stable, a Verlauf test that read the hour (the redesign session's fix round after the tenth whole-app walk, 2026-11-15); a claimed controller's Terp Cam that only the built server never made (the redesign session, 2026-11-14); printing, readings rewritten in flight and the warm-up flake (the redesign session's final fix round, 2026-11-13); Chris (instructions 2026-09-16..2026-10-05, dated inline); agents' findings in sessions and PRs 2026-06..2026-10 (#48-#144); the rewrite handover's rules (2026-09); codebase cleanup (2026-10-08); checked against the code 2026-10-08; a worktree compose run that hit the main stack (2026-10-23); a Docker engine found stopped (2026-11-12); two zod releases under one type check (2026-11-12)
+updated: 2026-12-01
+source: a flaky test you did not cause gets an issue (Chris, 2026-12-01); the S3 store's spec against SeaweedFS (2026-11-27); an empty live region found before its refusal (the redesign session, 2026-11-26); a day's film refused just after the UTC midnight (CI, 2026-11-26); control.test.tsx broken by a dev server's .env.local too (the redesign session, 2026-11-26); a comparison stack that took the main stack's project name (the redesign session, 2026-11-25); a camera read by the poller in a check for no ffmpeg call (CI, 2026-11-25); a toast drawn outside act tabbed too early (the redesign session's CI fix of 2026-11-16); a window laid from today's noon (the redesign session's fix round of 2026-11-16); the unstable server unit suite found and made stable, a Verlauf test that read the hour (the redesign session's fix round after the tenth whole-app walk, 2026-11-15); a claimed controller's Terp Cam that only the built server never made (the redesign session, 2026-11-14); printing, readings rewritten in flight and the warm-up flake (the redesign session's final fix round, 2026-11-13); Chris (instructions 2026-09-16..2026-10-05, dated inline); agents' findings in sessions and PRs 2026-06..2026-10 (#48-#144); the rewrite handover's rules (2026-09); codebase cleanup (2026-10-08); checked against the code 2026-10-08; a worktree compose run that hit the main stack (2026-10-23); a Docker engine found stopped (2026-11-12); two zod releases under one type check (2026-11-12)
 paths:
   - server/test/**
   - server/jest.*.config.js
@@ -31,6 +31,10 @@ hardware, the development devices and copies of production data are in
 - **Each check is its own command**, read before the next ([AGENTS.md](../../AGENTS.md#before-committing)).
   `npm run lint && npm run test:unit` stops at the first prettier error and hides the tests from every agent working
   in parallel; fix lint debt at once, in its own commit. CI fails a job when `npm run lint:fix` changes a file.
+- **A flaky test you did not cause gets an issue.** When a test also fails on an unchanged `master` (check out the
+  touched files from `origin/master`, or stash, and re-run it a few times), look for an open issue
+  (`gh issue list --search`) and open one if there is none, with the test, the failure, how often and on which
+  commit; then name it in your PR. Never only mention it in passing (Chris, 2026-12-01).
 - **Fixtures are valid and fixed.** Image fixtures are well-formed files (sharp 0.35 refuses a damaged PNG that 0.34
   read: `422 not_a_picture`). A tamper test makes sure its replacement differs from the original (a Telegram link
   "forged" by setting its last character to `x` was the real one about one minute in 64). Times are pinned
@@ -129,9 +133,9 @@ hardware, the development devices and copies of production data are in
 - *Camera specs time out after other specs added cameras:* unreachable test cameras held the server's ffmpeg slots
   (a Mac's ffmpeg waits 75 s per connect, and jest runs a previously failed spec first). The ffmpeg shim answers a
   stream on another machine as unreachable at once, and each spec's cameras are removed when it ends.
-- *`test/warm-up.test.ts` counts four requests where it expects two, or times out:* it waits on the clock of a
-  machine under load (seen beside the server's integration suite, 2026-11-13); alone it passes. Re-run it alone
-  before looking for a cause.
+- *`test/warm-up.test.ts` counts four requests where it expects two, or times out:* first seen beside the server's
+  integration suite (2026-11-13), since 2026-12-01 also alone on an unchanged `master` (2 of 6 runs). Open:
+  [#235](https://github.com/terpcontrol/terpcontrol.cloud/issues/235).
 - *`toasts.test.tsx` "hands the focus back to a control its undo holds disabled" finds the focus on the switch, not on
   "Undo" (CI, 2026-11-16):* its toast comes from a write's promise, outside `act`, so the button can be in the DOM
   before the effect that puts it into the keyboard's order has run, and a Tab sent right after `findByRole` changes

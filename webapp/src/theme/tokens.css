@@ -68,7 +68,7 @@
   --selected: var(--brand);
   --selected-edge: var(--brand);
   --on-selected: var(--on-brand);
-  /* The marked item of the phone's bar, which has only its colour to say so. */
+  /* The name of the phone bar's current item; its icon stands on a `--selected` pill. */
   --bar-current: var(--brand);
 
   /* Brand green. `--green` is a surface colour - a dot, a line, a filled

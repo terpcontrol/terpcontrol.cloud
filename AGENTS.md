@@ -64,3 +64,5 @@ pull request. The rules on top of the ones above:
   compile. Use `npx tsc --noEmit -p tsconfig.json --pretty false 2>&1 | grep -c "error TS"`.
 - Run the checks and read their output *before* committing, in a separate command. A command that tests and
   commits in one line commits whatever the tests said.
+- A test that also fails on an unchanged `master` gets an issue of its own if it has none yet
+  ([testing.md](docs/knowledge/testing.md#rules)) - do not just mention it.

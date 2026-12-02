@@ -41,17 +41,33 @@
   line-height: var(--line-tight);
 }
 
-/* Where you are: the brand's colour, and the weight of a name. */
+/* Every item's icon sits in the same pill, so the bar does not shift as the current item moves. */
+.mark {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 28px;
+  border: var(--rule-width) solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+/* Where you are: the icon on a filled pill in the colours of what is chosen. Colour alone is not enough - in dark mode
+   the current item's blue and the others' grey are all but the same. */
 .active {
   color: var(--bar-current);
   font-weight: var(--weight-heading);
 }
 
-/* Eintrag: the one green thing in the bar, a filled circle inside it over its own name. */
+.active .mark {
+  background: var(--selected);
+  border-color: var(--selected-edge);
+  color: var(--on-selected);
+}
+
+/* Eintrag: the one green thing in the bar, a filled circle inside it over its own name. The name is as quiet as the
+   other items', so the button does not outshine the item you are on. */
 .log {
   gap: 2px;
-  color: var(--ink);
-  font-weight: var(--weight-medium);
 }
 
 .circle {
