@@ -45,11 +45,17 @@ const fresh = async () => {
   return { warmUp, queryClient };
 };
 
+/** The first import pulls in the whole route tree, which can outlast a test's 5 s on a cold or busy machine. */
+const LOAD_TIMEOUT_MS = 60_000;
+
 /** Until every request the warm-up set going has answered. */
 const settled = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe('the warm-up before the first render', () => {
-  beforeEach(() => {
+  let warmUp: Awaited<ReturnType<typeof fresh>>['warmUp'];
+  let queryClient: Awaited<ReturnType<typeof fresh>>['queryClient'];
+
+  beforeEach(async () => {
     localStorage.setItem(
       'terp.session',
       JSON.stringify({
@@ -60,7 +66,8 @@ describe('the warm-up before the first render', () => {
         stayLoggedIn: true,
       }),
     );
-  });
+    ({ warmUp, queryClient } = await fresh());
+  }, LOAD_TIMEOUT_MS);
 
   afterEach(() => {
     localStorage.clear();
@@ -69,7 +76,6 @@ describe('the warm-up before the first render', () => {
 
   it('refreshes the stored session and then asks for the home, on a screen behind the session', async () => {
     const asked = serve(json(TOKENS));
-    const { warmUp, queryClient } = await fresh();
 
     warmUp({ pathname: '/' });
     await vi.waitFor(() => expect(queryClient.getQueryData(['home'])).toEqual(EMPTY_HOME));
@@ -79,7 +85,6 @@ describe('the warm-up before the first render', () => {
 
   it('does the same on any other screen in the shell, whose navigation reads the home too', async () => {
     const asked = serve(json(TOKENS));
-    const { warmUp, queryClient } = await fresh();
 
     warmUp({ pathname: '/timeline' });
     await vi.waitFor(() => expect(queryClient.getQueryData(['home'])).toEqual(EMPTY_HOME));
@@ -89,7 +94,6 @@ describe('the warm-up before the first render', () => {
 
   it('does not ask for the home when the session could not be refreshed, so no failed first read is cached', async () => {
     const asked = serve(json({ status: 503 }, 503));
-    const { warmUp, queryClient } = await fresh();
 
     warmUp({ pathname: '/' });
     await vi.waitFor(() => expect(asked).toHaveLength(1));
@@ -101,7 +105,6 @@ describe('the warm-up before the first render', () => {
 
   it('leaves the public pages alone, which decide for themselves whether a stored session is their business', async () => {
     const asked = serve(json(TOKENS));
-    const { warmUp } = await fresh();
 
     for (const pathname of ['/shared/some-token', '/sign-in', '/g/some-grow', '/@somebody', '/recover']) warmUp({ pathname });
     await settled();
