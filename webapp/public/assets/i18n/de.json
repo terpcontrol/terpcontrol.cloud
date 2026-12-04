@@ -4526,7 +4526,7 @@
     "label": "In der Keimung",
     "alarm": "Warnen, wenn es zu feucht wird",
     "alarmOn": "„Zu feucht“ warnt in der Keimung über {{line}} %.",
-    "alarmOff": "„Zu feucht“ ruht, bis die Keimung endet. Selbst angelegte Alarme bleiben wach.",
+    "alarmOff": "„Zu feucht“ bleibt deaktiviert, bis die Keimung endet. Selbst angelegte Alarme bleiben aktiv.",
     "humidifier": "Luftfeuchte mit dem Befeuchter halten",
     "humidifierOn": "Der Befeuchter hält {{humidity}} – feuchter macht er es nie.",
     "humidifierOnNight": "Der Befeuchter hält die Nacht-Luftfeuchte – feuchter macht er es nie.",

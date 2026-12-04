@@ -4516,7 +4516,7 @@
     "label": "During germination",
     "alarm": "Warn when it gets too humid",
     "alarmOn": "“Too humid” warns during germination above {{line}} %.",
-    "alarmOff": "“Too humid” rests until germination ends. Alarms you set up yourself stay awake.",
+    "alarmOff": "“Too humid” stays off until germination ends. Alarms you set up yourself stay active.",
     "humidifier": "Hold the humidity with the humidifier",
     "humidifierOn": "The humidifier holds {{humidity}} – it never makes it wetter than that.",
     "humidifierOnNight": "The humidifier holds the night humidity – it never makes it wetter than that.",
