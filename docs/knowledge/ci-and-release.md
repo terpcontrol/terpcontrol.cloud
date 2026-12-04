@@ -98,6 +98,9 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   be blank`.
 - **The server image ships only what runs**: production dependencies and `dist/`, so `npm audit --omit=dev` checks
   exactly what ships and nothing is compiled when a container starts (details in the Dockerfile).
+- **A finding in a transitive dependency** is fixed with `npm update <package> --package-lock-only` in the project
+  it is in, which moves only that package within the range its parent allows. `npm audit fix` rewrites much of the
+  lockfile on top: it drops dev packages and bumps unrelated ones.
 - **Install scripts** are decided in `allowScripts` (`server/package.json`, written with `npm install-scripts`): the
   npm of Node 24 (11.19) warns about every install script the field does not cover, and npm 12 runs none of them.
   Allowed: `bcrypt` (finds its prebuilt binary), `mongodb-memory-server` (fetches the integration suite's `mongod`;
