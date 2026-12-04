@@ -5331,7 +5331,7 @@
     "backToControl": "Zurück zur Steuerung",
     "backTo": "Zurück: {{name}}",
     "offlineKeeps": "Was du hier einstellst, übernimmt das Gerät, sobald es sich wieder meldet.",
-    "waitsForDevice": "Wartung, Neustart und Update gehen erst, wenn das Gerät wieder online ist.",
+    "waitsForDevice": "Wartung, Neustart und Update sind wieder verfügbar, sobald das Gerät online ist.",
     "curves": "Kurven dieses Geräts",
     "asOf": "Stand {{time}}",
     "firmware": {
@@ -5370,7 +5370,7 @@
       "waits": "geht erst, wenn das Gerät wieder online ist",
       "waitsFirst": "geht, sobald das Gerät online ist"
     },
-    "waitsForRestart": "Neustart und Update gehen erst, wenn das Gerät wieder online ist.",
+    "waitsForRestart": "Neustart und Update sind wieder verfügbar, sobald das Gerät online ist.",
     "steering": "Unter Steuerung",
     "waitsForDeviceFirst": "Wartung, Neustart und Update gehen, sobald das Gerät online ist.",
     "waitsForRestartFirst": "Neustart und Update gehen, sobald das Gerät online ist."
