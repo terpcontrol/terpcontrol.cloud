@@ -32,13 +32,13 @@ const DRY_FROM = 55;
  * switches on - no reading lies a hundred points under a target - which is how
  * the server marks a humidifier rested while a device germinates: the firmware
  * has no switch for it, and in germination the band is read by the humidifier
- * alone, since nothing dehumidifies in the dark. Only `breed` keeps it; in every
+ * alone, since germination cools rather than dehumidifies. Only `breed` keeps it; in every
  * other mode it would keep a controller's dehumidifier from ever switching on,
  * so there it is put back (`DeviceConfigurationService` puts back the band it
  * replaced).
  *
  * The band alone does not stop a humidifier that is already running, though.
- * The firmware switches with a hysteresis (`humidifierTarget` in `fridge.cpp`
+ * The firmware switches with a hysteresis (`controlHumidifier` in `fridge.cpp`
  * and `controller.cpp`): once on, it stays on until the reading reaches the
  * target and reads no band at all. Resting is usually chosen exactly while it
  * runs - and germination often begins while it runs, the stage before having
@@ -156,9 +156,9 @@ const fridge = (configuration: DeviceConfiguration): DeviceConfiguration => {
  * light that never comes on, which is always night. A drying room at 50 % was
  * tuned for the 58 % its unused day still said. A germinating fridge dries
  * nothing - its compressor only cools - and the band is read by a humidifier
- * alone, which the firmware switches five points under the night's 75 % at the
- * least; tuned from the flowering day it stood on before, the band went to the
- * dry tuning's zero, which is not what the humidifier does.
+ * alone, which the firmware switches the band's width under the night's 75 %;
+ * tuned from the flowering day it stood on before, the band went to the dry
+ * tuning's zero, which switched the humidifier at the target itself.
  */
 const heldHalfOf = (configuration: DeviceConfiguration): 'day' | 'night' => {
   const daynight = sectionOf(configuration, 'daynight');
