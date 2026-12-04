@@ -86,7 +86,7 @@ const RULES: AlarmRule[] = [
     id: 'rule-co2',
     name: 'CO2',
     origin: 'preset',
-    watch: { kind: 'reading', metric: 'co2', upper: 1500, lower: null },
+    watch: { kind: 'reading', metric: 'co2', upper: 8000, lower: null },
     enabled: false,
   }),
   rule({
@@ -455,7 +455,7 @@ describe('the alarm rules page', () => {
     draw([device({}, { co2: 'off' })]);
 
     const co2 = await card('CO₂ too high');
-    expect(within(co2).getByText('above 1500 ppm')).toBeInTheDocument();
+    expect(within(co2).getByText('above 8000 ppm')).toBeInTheDocument();
     expect(within(co2).getByRole('switch')).toBeDisabled();
     expect(within(co2).getByText('needs a CO₂ sensor')).toBeInTheDocument();
     expect(within(await card('Too hot')).getByRole('switch')).toBeEnabled();
