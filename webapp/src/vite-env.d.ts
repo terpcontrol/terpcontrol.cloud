@@ -10,6 +10,9 @@ interface ImportMetaEnv {
   /** The install's terms of use, which signing up accepts. */
   readonly VITE_TERMS_URL?: string;
   readonly VITE_CUSTOM_SCRIPT_TAG?: string;
+  /** The install's Umami tracker script and the website id it counts the app as; both or nothing. */
+  readonly VITE_UMAMI_SCRIPT_URL?: string;
+  readonly VITE_UMAMI_WEBSITE_ID?: string;
 }
 
 interface ImportMeta {

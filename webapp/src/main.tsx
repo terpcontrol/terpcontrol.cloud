@@ -8,7 +8,11 @@ import './ui/ui.module.css';
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { session } from './api/session';
+import { UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from './api/config';
+import { startAnalytics } from './app/analytics';
 import { App } from './app/App';
+import { router } from './app/routes';
 import { catchInstallPrompt } from './app/install';
 import { followReleases } from './app/update';
 import { warmUp } from './app/warm-up';
@@ -23,6 +27,15 @@ followReleases();
 
 // The session and the home are asked for while the catalogues load, rather than once the first render asks.
 warmUp(window.location);
+
+// The install's own Umami, if its build names one; see `app/analytics.ts` for what it is told.
+startAnalytics({
+  scriptUrl: UMAMI_SCRIPT_URL,
+  websiteId: UMAMI_WEBSITE_ID,
+  routes: router.routes,
+  user: () => session.snapshot().user,
+  subscribe: session.subscribe,
+});
 
 // The catalogues are fetched before the first render: every label on the shell
 // is a key, and a frame of raw keys is worse than a frame of nothing.
