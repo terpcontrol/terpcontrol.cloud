@@ -882,8 +882,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     Grow-Plan says a paused plan as "<Schritt> pausiert · <reason>" in amber and leads to the plan page, the one
     place a plan is continued and stopped; the plan's state keeps no instant of the pause (`pause` clears
     `stepStartedAt`), so the row cannot say since when. Without a plan it says "aus", and "Zielwerte stellst du
-    von Hand" only while something there holds targets - not of a device whose control is switched off - and only
-    to whoever may set them (the eighth whole-app walk).
+    von Hand ein" only while something there holds targets - not of a device whose control is switched off - and
+    only to whoever may set them (the eighth whole-app walk).
   - *One rule for a line that sums up a device* (`rows.ts`; the redesign session of 2026-11-12, after a fan
     silent since 13:54 whose mode was changed at 16:07 read "Stand 13:54 · Lüfter: Nach Temperatur"). What the
     device reported - a lamp's level, a socket's state - is dated once it has gone quiet (`standOf`: "Stand

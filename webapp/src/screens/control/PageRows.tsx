@@ -55,7 +55,7 @@ export function PageRows({
   const moded = devices.find(hasMode) ?? null;
   const stand = first ? standOf(t, heardAt(first.state.lastSeenAt, reads.measuredAt.get(first.id) ?? null), now, zone) : null;
   const planned = devices.filter(followsPlan);
-  // "Zielwerte stellst du von Hand" is said to whoever may set them, and to nobody else.
+  // "Zielwerte stellst du von Hand ein" is said to whoever may set them, and to nobody else.
   const steers = useMayManage(spaceId);
   const row = (page: ControlPage, has: boolean, line: RowLine | null) =>
     has ? (

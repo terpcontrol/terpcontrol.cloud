@@ -5521,7 +5521,7 @@
       "planPaused": "{{step}} pausiert",
       "alarmsOnOf": "{{on}} von {{total}} Regeln an",
       "alarmOff": "„{{name}}“ aus",
-      "byHand": "Zielwerte stellst du von Hand",
+      "byHand": "Zielwerte stellst du von Hand ein",
       "fan": "Lüfter",
       "also": "auch {{others}}"
     },
