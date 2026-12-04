@@ -1,6 +1,6 @@
 ---
 summary: Cameras in this software - Terp Cam pairing on a device, a Terp Cam read off its own RTSP stream, the cloud's P2P client behind the device relay, RTSP cameras, polling, stills, deleting stills, timelapses, camera records, limits, failure modes and env variables; read before changing camera code
-updated: 2026-12-01
+updated: 2026-12-04
 source: the date a camera first delivered (Chris, 2026-12-01); a stream read through a device over a relay instead of the MQTT tunnel (Chris, 2026-12-01); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); deleting stills - Chris's decisions, the concept and the page agreed with him (2026-11-27); camera orientation and the display stamp (Chris, 2026-09-29, PR #132); the OSD switch and orientation tried on the development fridge's Terp Cam, the caption without a second time and the portrait card (Chris, 2026-11-26); the OSD switch on the setup AP confirmed on that camera (2026-11-27); a film's day from the grow's origin (the redesign session's fix round of 2026-11-16); a Terp Cam judged from its controller's return, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); one picture time for a silent place (the redesign session's fix round of 2026-11-15); a film's caption by the nearest line and measured widths, a film of too few pictures refused at the request, the rest of today filmed from the camera page, a public card drawn over its newest picture (the fourth whole-app walk's fix round, 2026-11-14); a stream test's details, the film's caption, curve and type by the frame, the dark film's refusal worded (the third whole-app walk's fix round, 2026-11-14); a claimed controller's Terp Cam made at the claim, a film of the dark refused at the request, a late device said once on the camera page, the overlay's curve under its readings (the redesign session's fix round of 2026-11-14); a stream's address tested by a route that makes no camera (Chris, 2026-11-14); a paired camera called Terp Cam (Chris, 2026-11-13); a stream address checked before anything is added, a test that adds nothing, a guest without a place of his own (the redesign session of 2026-11-13, after the whole-app walk's third report); the test button on a device that is not live (the redesign session of 2026-11-13); the camera page's reads (the redesign session of 2026-11-12); its day in the address, the film asked for and the settings' one Save, after that session's critic's walk (2026-11-12); Chris (decisions, PR reviews 2026-08..10; the reset on a camera report 2026-11-25); PRs #10-#140 and their sessions; commits since 2026-01; codebase cleanup (2026-10-08); checked against the code 2026-10-08; an HTTP snapshot read with the server image's ffmpeg (2026-10-08); the stream path measured on a development camera on the LAN and through the tunnel (2026-11-25)
 paths:
   - firmware/src/terpcam.*
@@ -218,6 +218,10 @@ way and what the code has to respect. Internal notes on the camera exist.
   read in between failed and doubled the backoff towards 120 min, and the address arriving reset nothing, so a
   freshly paired camera stayed without stills for up to two hours. Re-pairing the same camera revives its row id,
   and with it the poller's old failure count - the reset covers that too.
+- A device that reports a different `stream_relay` starts every camera read through it over
+  (`CameraReportsService.streamRelayChanged`; the same value again after a reboot does not). Before, a firmware update
+  that brought the stream relay left the camera on the two-hour backoff its tunnel failures had grown: a production
+  fridge updated on 2026-12-04 kept its RTSP camera waiting two hours for the read that would show the fix.
 - "Not found yet" (`CameraNotFoundYetError`) never grows the backoff and writes no diary entry; a read that was in
   flight when a report reset the camera does not grow it either (`round` in the poller's state).
 
@@ -431,6 +435,12 @@ again and the ones left without enough pictures, from a preview of exactly that 
 - Gone: the rendezvous and UDP-port variables (PR #114), relay host and port (PR #124), `IMAGE_LOAD_*` (rewrite).
 
 ## Limits and failure modes
+- A stream camera behind a device that delivers only now and then, failing with "timed out after 90 s without a
+  picture": look at the device's `state.hardware.stream_relay` first. Without `on` it still runs firmware from
+  before PR #230 and is read over the MQTT tunnel; the server log then says "Tunnel proxy server listening ...
+  proxying to <camera>" for each read. A production firmware release moves no channel ([ci-and-release.md](ci-and-release.md#firmware-releases)),
+  so a device on `stable` gets the stream relay only once the build is put there or the device is moved to its
+  channel (2026-12-04).
 - Firmware older than PR #124 ignores the relay `url` and gets no stills; the cloud no longer sends `cam_capture`.
   Refusal holds, test captures, tests of an address and reads in flight live in server memory; a restart clears them.
 - The relay supports cameras that answer the LAN search and send H.264 on the main stream; the H.265 cameras with
