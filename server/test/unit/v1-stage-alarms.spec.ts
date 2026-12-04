@@ -67,7 +67,7 @@ describe('the bands a stage implies', () => {
       { key: 'too_hot', watch: { kind: 'reading', metric: 'temperature', upper: 30, lower: null }, forSeconds: 600, severity: 'critical' },
       { key: 'too_humid', watch: { kind: 'reading', metric: 'humidity', upper: 60, lower: null }, forSeconds: 1200, severity: 'warning' },
       { key: 'too_cold', watch: { kind: 'reading', metric: 'temperature', upper: null, lower: 16 }, forSeconds: 900, severity: 'critical' },
-      { key: 'co2_high', watch: { kind: 'reading', metric: 'co2', upper: 1500, lower: null }, forSeconds: 600, severity: 'warning' },
+      { key: 'co2_high', watch: { kind: 'reading', metric: 'co2', upper: 8000, lower: null }, forSeconds: 600, severity: 'warning' },
     ]);
   });
 
@@ -215,7 +215,7 @@ describe('the rules the stage writes on a device', () => {
       origin: 'preset',
       presetKey: 'co2_high',
       name: 'CO₂ too high',
-      watch: { kind: 'reading', metric: 'co2', upper: 1500, lower: null },
+      watch: { kind: 'reading', metric: 'co2', upper: 8000, lower: null },
       forSeconds: 600,
       severity: 'warning',
     });

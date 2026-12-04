@@ -11,9 +11,16 @@ import type {
   TargetBand,
   VerdictRating,
 } from '@fg2/shared-types/v1';
-import { DAY_ONLY, STEERED, VALUE_AGE } from '@fg2/shared-types/v1-schemas';
+import { DAY_ONLY, STEERED, VALUE_AGE, fromTheNight } from '@fg2/shared-types/v1-schemas';
 import { SETTLE_SECONDS, cycleAt, type Cycle } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { bandAround, bandOverRecordAt, unionOf, type RecordedClimate } from '../device/held-targets';
+
+/**
+ * Two minutes a window. Fine enough to put an excursion's start within a minute
+ * or two of when it happened and to count an actuator's runs; coarse enough that
+ * a day is one query of a few hundred points per field.
+ */
+export const VERDICT_STEP_SECONDS = 120;
 
 /**
  * How the last day went, read out of one aggregation.
@@ -363,7 +370,39 @@ export const bandsOverWindows = (
   const halfAt: HalfAt = cycle
     ? scheduledHalves(series, cycle)
     : index => ({ half: (halves?.[index] ?? targets?.active !== 'night') ? 'day' : 'night', changing: false });
-  return judgeOf(series, targets, halfAt, record, hardware, halves);
+  return carriedFromTheNight(series, judgeOf(series, targets, halfAt, record, hardware, halves));
+};
+
+/**
+ * A metric steered by day only is not held to the top of its band while the
+ * night is still in the air: from where its band begins until a window first
+ * comes down to it. A closed tent breathes its CO2 up through the dark and
+ * nothing can vent it, so a morning above the band is the night's, not a fault
+ * to name. Below the band it is judged as ever, and so is a series that starts
+ * inside a day - it cannot tell where that day's band began.
+ */
+const carriedFromTheNight = (series: DeviceSeries, judgeAt: BandAt): BandAt => {
+  const carried = new Map(
+    DAY_ONLY.map(metric => {
+      const values = (series.metrics.find(row => row.metric === metric)?.points ?? []).map(point => point.value);
+      let since: number | null = null;
+      const bands = values.map((_value, index) => {
+        const band = judgeAt(metric, index);
+        if (band === null) {
+          since = index + 1;
+          return null;
+        }
+        if (since !== null && fromTheNight(values.slice(since, index + 1), band.high)) return null;
+        since = null;
+        return band;
+      });
+      return [metric, bands] as const;
+    }),
+  );
+  return (metric, index) => {
+    const bands = carried.get(metric);
+    return bands ? (bands[index] ?? null) : judgeAt(metric, index);
+  };
 };
 
 /**

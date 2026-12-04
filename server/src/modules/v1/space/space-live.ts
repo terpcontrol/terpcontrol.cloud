@@ -1,5 +1,6 @@
 import type { CardSetpoint, CardValue, Metric, SpaceLiveDevice } from '@fg2/shared-types/v1';
 import { STEERED, TARGET_BAND, metric } from '@fg2/shared-types/v1-schemas';
+import { SETTLE_SECONDS, cycleAt, cycleOf } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { steeredIn } from '@common/v1/steering';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { LiveReading } from '@modules/data/data.service';
@@ -33,8 +34,15 @@ interface DeviceReading {
  * that is running is known, that the day-only rule applies. Without it a card
  * called a tent's CO2 "in band" at three in the morning against a target the
  * Timeline panel two taps away said it did not have.
+ *
+ * `fromTheNight` marks the CO2 card whose surplus the night left (`co2MorningOf`).
  */
-export const liveOfDevice = ({ device, reading }: DeviceReading, at: Date = new Date(), settling: Settling | null = null): SpaceLiveDevice => {
+export const liveOfDevice = (
+  { device, reading }: DeviceReading,
+  at: Date = new Date(),
+  settling: Settling | null = null,
+  fromTheNight = false,
+): SpaceLiveDevice => {
   const targets = setpointsOf(device.configuration, reading.isDay, device.state?.hardware, device.type, at, settling);
   const active = targets ? targets[targets.active] : {};
   const aimed = steeredIn(targets?.active ?? 'day');
@@ -48,9 +56,35 @@ export const liveOfDevice = ({ device, reading }: DeviceReading, at: Date = new 
       .filter(name => active[name] !== undefined)
       .map(name => {
         const transition = targets && cardTransitionOf(targets, name, settling, at);
-        return { ...setpointOf(name, now[name] ?? (active[name] as number)), ...(transition ? { transition } : {}) };
+        return {
+          ...setpointOf(name, now[name] ?? (active[name] as number)),
+          ...(transition ? { transition } : {}),
+          ...(fromTheNight && name === 'co2' ? { fromTheNight } : {}),
+        };
       }),
   };
+};
+
+/**
+ * Where a card would call CO2 too high by day, the stretch to read whether it
+ * has come down to the band since the band began - the hour after the morning
+ * switch, which leaves CO2 unjudged, behind it - and the band's top. Null where
+ * there is nothing to ask: no CO2 above the band, a night, a transition still
+ * running, a device that keeps no cycle.
+ */
+export const co2MorningOf = (device: StoredDevice, live: SpaceLiveDevice, at: Date): { startsAt: Date; high: number } | null => {
+  const setpoint = live.setpoints.find(one => one.metric === 'co2');
+  const value = live.values.find(one => one.metric === 'co2')?.value ?? null;
+  if (!setpoint || setpoint.transition || setpoint.value === null || setpoint.band === null || value === null) return null;
+
+  const high = setpoint.value + setpoint.band;
+  const cycle = cycleOf(device.type, device.configuration);
+  if (value <= high || !cycle) return null;
+
+  const moment = cycleAt(cycle, at.getTime());
+  if (moment.period !== 'day' || moment.since === null) return null;
+  const startsAt = moment.since + ((cycle.glides ? cycle.sunrise * 60 : 0) + SETTLE_SECONDS) * 1000;
+  return startsAt < at.getTime() ? { startsAt: new Date(startsAt), high } : null;
 };
 
 /** A target with the band around it, so the figure beside a value and the verdict's "in band" are one judgement. */

@@ -2498,6 +2498,7 @@ export declare const cardSetpoint: z.ZodObject<{
         low: z.ZodNullable<z.ZodNumber>;
         high: z.ZodNullable<z.ZodNumber>;
     }, z.core.$strip>>>;
+    fromTheNight: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 /**
  * The picture a space is shown by: its camera's newest, lamp on or off - a
@@ -2724,6 +2725,7 @@ export declare const homeClimate: z.ZodObject<{
             low: z.ZodNullable<z.ZodNumber>;
             high: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>>;
+        fromTheNight: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const homeSpaceCard: z.ZodObject<{
@@ -2785,6 +2787,7 @@ export declare const homeSpaceCard: z.ZodObject<{
             low: z.ZodNullable<z.ZodNumber>;
             high: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>>;
+        fromTheNight: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
     climates: z.ZodArray<z.ZodObject<{
         deviceId: z.ZodString;
@@ -2833,6 +2836,7 @@ export declare const homeSpaceCard: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
     trend: z.ZodNullable<z.ZodObject<{
@@ -3171,6 +3175,7 @@ export declare const homeAnswer: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
         climates: z.ZodArray<z.ZodObject<{
             deviceId: z.ZodString;
@@ -3219,6 +3224,7 @@ export declare const homeAnswer: z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
         }, z.core.$strip>>;
         trend: z.ZodNullable<z.ZodObject<{
@@ -3779,6 +3785,7 @@ export declare const overviewTargets: z.ZodObject<{
             low: z.ZodNullable<z.ZodNumber>;
             high: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>>;
+        fromTheNight: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
     night: z.ZodArray<z.ZodObject<{
         metric: z.ZodEnum<{
@@ -3806,6 +3813,7 @@ export declare const overviewTargets: z.ZodObject<{
             low: z.ZodNullable<z.ZodNumber>;
             high: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>>;
+        fromTheNight: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 /**
@@ -3859,6 +3867,7 @@ export declare const overviewClimate: z.ZodObject<{
             low: z.ZodNullable<z.ZodNumber>;
             high: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>>;
+        fromTheNight: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
     targets: z.ZodNullable<z.ZodObject<{
         day: z.ZodArray<z.ZodObject<{
@@ -3887,6 +3896,7 @@ export declare const overviewClimate: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
         night: z.ZodArray<z.ZodObject<{
             metric: z.ZodEnum<{
@@ -3914,6 +3924,7 @@ export declare const overviewClimate: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
     verdict: z.ZodObject<{
@@ -4064,6 +4075,7 @@ export declare const spaceOverview: z.ZodObject<{
             low: z.ZodNullable<z.ZodNumber>;
             high: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>>;
+        fromTheNight: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
     targets: z.ZodNullable<z.ZodObject<{
         day: z.ZodArray<z.ZodObject<{
@@ -4092,6 +4104,7 @@ export declare const spaceOverview: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
         night: z.ZodArray<z.ZodObject<{
             metric: z.ZodEnum<{
@@ -4119,6 +4132,7 @@ export declare const spaceOverview: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
     verdict: z.ZodObject<{
@@ -4247,6 +4261,7 @@ export declare const spaceOverview: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
         targets: z.ZodNullable<z.ZodObject<{
             day: z.ZodArray<z.ZodObject<{
@@ -4275,6 +4290,7 @@ export declare const spaceOverview: z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
             night: z.ZodArray<z.ZodObject<{
                 metric: z.ZodEnum<{
@@ -4302,6 +4318,7 @@ export declare const spaceOverview: z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
         }, z.core.$strip>>;
         verdict: z.ZodObject<{
@@ -4700,6 +4717,7 @@ export declare const spaceLiveDevice: z.ZodObject<{
             low: z.ZodNullable<z.ZodNumber>;
             high: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>>;
+        fromTheNight: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 /**
@@ -4769,6 +4787,7 @@ export declare const spaceLive: z.ZodObject<{
             low: z.ZodNullable<z.ZodNumber>;
             high: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>>;
+        fromTheNight: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
     devices: z.ZodArray<z.ZodObject<{
         deviceId: z.ZodString;
@@ -4817,6 +4836,7 @@ export declare const spaceLive: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
     cameras: z.ZodArray<z.ZodObject<{
@@ -8280,6 +8300,7 @@ export declare const sharedSpace: z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
         targets: z.ZodNullable<z.ZodObject<{
             day: z.ZodArray<z.ZodObject<{
@@ -8308,6 +8329,7 @@ export declare const sharedSpace: z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
             night: z.ZodArray<z.ZodObject<{
                 metric: z.ZodEnum<{
@@ -8335,6 +8357,7 @@ export declare const sharedSpace: z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
         }, z.core.$strip>>;
         verdict: z.ZodObject<{
@@ -8463,6 +8486,7 @@ export declare const sharedSpace: z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
             targets: z.ZodNullable<z.ZodObject<{
                 day: z.ZodArray<z.ZodObject<{
@@ -8491,6 +8515,7 @@ export declare const sharedSpace: z.ZodObject<{
                         low: z.ZodNullable<z.ZodNumber>;
                         high: z.ZodNullable<z.ZodNumber>;
                     }, z.core.$strip>>>;
+                    fromTheNight: z.ZodOptional<z.ZodBoolean>;
                 }, z.core.$strip>>;
                 night: z.ZodArray<z.ZodObject<{
                     metric: z.ZodEnum<{
@@ -8518,6 +8543,7 @@ export declare const sharedSpace: z.ZodObject<{
                         low: z.ZodNullable<z.ZodNumber>;
                         high: z.ZodNullable<z.ZodNumber>;
                     }, z.core.$strip>>>;
+                    fromTheNight: z.ZodOptional<z.ZodBoolean>;
                 }, z.core.$strip>>;
             }, z.core.$strip>>;
             verdict: z.ZodObject<{
@@ -9209,6 +9235,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                 low: z.ZodNullable<z.ZodNumber>;
                 high: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>>;
+            fromTheNight: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
         targets: z.ZodNullable<z.ZodObject<{
             day: z.ZodArray<z.ZodObject<{
@@ -9237,6 +9264,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
             night: z.ZodArray<z.ZodObject<{
                 metric: z.ZodEnum<{
@@ -9264,6 +9292,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
         }, z.core.$strip>>;
         verdict: z.ZodObject<{
@@ -9392,6 +9421,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
             targets: z.ZodNullable<z.ZodObject<{
                 day: z.ZodArray<z.ZodObject<{
@@ -9420,6 +9450,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                         low: z.ZodNullable<z.ZodNumber>;
                         high: z.ZodNullable<z.ZodNumber>;
                     }, z.core.$strip>>>;
+                    fromTheNight: z.ZodOptional<z.ZodBoolean>;
                 }, z.core.$strip>>;
                 night: z.ZodArray<z.ZodObject<{
                     metric: z.ZodEnum<{
@@ -9447,6 +9478,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                         low: z.ZodNullable<z.ZodNumber>;
                         high: z.ZodNullable<z.ZodNumber>;
                     }, z.core.$strip>>>;
+                    fromTheNight: z.ZodOptional<z.ZodBoolean>;
                 }, z.core.$strip>>;
             }, z.core.$strip>>;
             verdict: z.ZodObject<{
@@ -10155,6 +10187,7 @@ export declare const sharedResolution: z.ZodObject<{
                     low: z.ZodNullable<z.ZodNumber>;
                     high: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>>;
+                fromTheNight: z.ZodOptional<z.ZodBoolean>;
             }, z.core.$strip>>;
             targets: z.ZodNullable<z.ZodObject<{
                 day: z.ZodArray<z.ZodObject<{
@@ -10183,6 +10216,7 @@ export declare const sharedResolution: z.ZodObject<{
                         low: z.ZodNullable<z.ZodNumber>;
                         high: z.ZodNullable<z.ZodNumber>;
                     }, z.core.$strip>>>;
+                    fromTheNight: z.ZodOptional<z.ZodBoolean>;
                 }, z.core.$strip>>;
                 night: z.ZodArray<z.ZodObject<{
                     metric: z.ZodEnum<{
@@ -10210,6 +10244,7 @@ export declare const sharedResolution: z.ZodObject<{
                         low: z.ZodNullable<z.ZodNumber>;
                         high: z.ZodNullable<z.ZodNumber>;
                     }, z.core.$strip>>>;
+                    fromTheNight: z.ZodOptional<z.ZodBoolean>;
                 }, z.core.$strip>>;
             }, z.core.$strip>>;
             verdict: z.ZodObject<{
@@ -10338,6 +10373,7 @@ export declare const sharedResolution: z.ZodObject<{
                         low: z.ZodNullable<z.ZodNumber>;
                         high: z.ZodNullable<z.ZodNumber>;
                     }, z.core.$strip>>>;
+                    fromTheNight: z.ZodOptional<z.ZodBoolean>;
                 }, z.core.$strip>>;
                 targets: z.ZodNullable<z.ZodObject<{
                     day: z.ZodArray<z.ZodObject<{
@@ -10366,6 +10402,7 @@ export declare const sharedResolution: z.ZodObject<{
                             low: z.ZodNullable<z.ZodNumber>;
                             high: z.ZodNullable<z.ZodNumber>;
                         }, z.core.$strip>>>;
+                        fromTheNight: z.ZodOptional<z.ZodBoolean>;
                     }, z.core.$strip>>;
                     night: z.ZodArray<z.ZodObject<{
                         metric: z.ZodEnum<{
@@ -10393,6 +10430,7 @@ export declare const sharedResolution: z.ZodObject<{
                             low: z.ZodNullable<z.ZodNumber>;
                             high: z.ZodNullable<z.ZodNumber>;
                         }, z.core.$strip>>>;
+                        fromTheNight: z.ZodOptional<z.ZodBoolean>;
                     }, z.core.$strip>>;
                 }, z.core.$strip>>;
                 verdict: z.ZodObject<{
