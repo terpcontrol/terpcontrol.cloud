@@ -503,6 +503,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   privacy statement can then say. The tracker takes its collector from the script's own address, so a path is all it
   needs. On another host the collector is cross-origin: its preflight must then allow `Content-Type`,
   `x-umami-website-id`, `x-umami-hostname` and `x-umami-cache`, or the browser sends nothing.
+- `.env.sample` describes the variables for any install and recommends nothing that only terpcontrol.cloud's own
+  setup does, such as the `/stats/` path behind its proxy (Chris, 2026-12-04); that belongs here.
 - The app's own `/privacy` page (shown where an install names no `PRIVACY_URL`) lists the statistics only when both
   variables are set (`keptKinds`, `src/screens/privacy-kept.ts`).
 
