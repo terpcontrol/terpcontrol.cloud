@@ -49,6 +49,7 @@ import { fansWithoutALamp } from '@/migrations/steps/034-fans-without-a-lamp';
 import { lampsDarkWhereItIsDark } from '@/migrations/steps/035-lamps-dark-where-it-is-dark';
 import { co2FanWindows } from '@/migrations/steps/036-co2-fan-windows';
 import { firstStill } from '@/migrations/steps/037-first-still';
+import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
 
@@ -3141,5 +3142,40 @@ describe('the date a camera first delivered', () => {
     const again = new MigrationContext(db(), false, new Date(AT + DAY));
     await firstStill.run(again);
     expect(again.stats).toEqual({ 'cameras.neverDelivered': 1, rejected: 0 });
+  });
+});
+
+describe('the stage rule for CO2 raised to 8000 ppm', () => {
+  const rule = (id: string, origin: string, presetKey: string | null, upper: number) => ({
+    id,
+    origin,
+    presetKey,
+    watch: { kind: 'reading', metric: 'co2', output: null, upper, lower: null },
+  });
+  const upperOf = async (id: string) => (await one<Record<string, any>>('alarmRules', { id }))?.watch.upper;
+
+  it('raises a stage rule still at 1500, leaves the grower´s own lines and writes nothing the second time', async () => {
+    await collection('alarmRules').insertMany([
+      rule('stage', 'preset', 'co2_high', 1500),
+      rule('stage-moved', 'preset', 'co2_high', 2000),
+      rule('own', 'human', null, 1500),
+      rule('other-band', 'preset', 'too_humid', 1500),
+    ]);
+
+    const rehearsal = new MigrationContext(db(), true, new Date(AT));
+    await co2AlarmAt8000.run(rehearsal);
+    expect(await upperOf('stage')).toBe(1500);
+    expect(rehearsal.stats).toEqual({ 'alarmRules.raised': 1, rejected: 0 });
+
+    const context = new MigrationContext(db(), false, new Date(AT));
+    await co2AlarmAt8000.run(context);
+    expect(await upperOf('stage')).toBe(8000);
+    expect(await upperOf('stage-moved')).toBe(2000);
+    expect(await upperOf('own')).toBe(1500);
+    expect(await upperOf('other-band')).toBe(1500);
+
+    const again = new MigrationContext(db(), false, new Date(AT + DAY));
+    await co2AlarmAt8000.run(again);
+    expect(again.stats).toEqual({ 'alarmRules.raised': 0, rejected: 0 });
   });
 });

@@ -36,6 +36,7 @@ import { fansWithoutALamp } from './034-fans-without-a-lamp';
 import { lampsDarkWhereItIsDark } from './035-lamps-dark-where-it-is-dark';
 import { co2FanWindows } from './036-co2-fan-windows';
 import { firstStill } from './037-first-still';
+import { co2AlarmAt8000 } from './038-co2-alarm-at-8000';
 
 /**
  * In order, and the order matters in eleven places:
@@ -108,4 +109,5 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   lampsDarkWhereItIsDark,
   co2FanWindows,
   firstStill,
+  co2AlarmAt8000,
 ];
