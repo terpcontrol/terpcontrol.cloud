@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Device, Plan, PlanNotify } from '@fg2/shared-types/v1';
-import { usePlanTemplates, useSavePlanTemplate } from '@/api/plans';
+import { useDeletePlanTemplate, usePlanTemplates, useSavePlanTemplate } from '@/api/plans';
 import { useSession } from '@/api/session';
+import { useAnswered } from '@/screens/grow/told';
+import { Asking } from '@/ui/Asking';
 import { Sheet } from '@/ui/Sheet';
 import { NothingHere, Waiting } from '@/ui/PageState';
 import { Block } from '@/ui/SheetParts';
@@ -72,6 +74,9 @@ export function KeepAsTemplateSheet({ plan, onClose }: { plan: Plan; onClose: ()
  *
  * A fridge is offered the two ready-made plans first, which is where somebody
  * who has never written a plan starts; what anybody saved follows them.
+ *
+ * The account's own templates can be thrown away here, after a question and
+ * for good. A plan started from one runs on: it holds a copy, not the template.
  */
 export function StartFromTemplateSheet({
   device,
@@ -87,6 +92,9 @@ export function StartFromTemplateSheet({
   const { t } = useTranslation();
   const { user } = useSession();
   const templates = usePlanTemplates();
+  const remove = useDeletePlanTemplate();
+  const removed = useAnswered(remove, 'plan-templates');
+  const [asking, setAsking] = useState<string | null>(null);
   const items = templates.data?.items ?? [];
   const ready = offersReadyPlans(device);
 
@@ -118,23 +126,53 @@ export function StartFromTemplateSheet({
         {ready && items.length > 0 ? <span className="label">{t('readyPlans.saved')}</span> : null}
 
         <ul className={ui.list}>
-          {items.map(template => (
-            <li key={template.id}>
-              <button
-                type="button"
-                className={`${ui.card} ${styles.template}`}
-                onClick={() => onChosen(draftFromTemplate(template.steps, template.name, template.id, notify))}
-              >
-                <span className={styles.templateName}>{template.name}</span>
-                <span className={styles.templateNote}>
-                  {[
-                    t('space.control.template.steps', { count: template.steps.length }),
-                    template.ownerId === user?.id ? t('space.control.template.yours') : t('space.control.template.published'),
-                  ].join(' · ')}
-                </span>
-              </button>
-            </li>
-          ))}
+          {items.map(template => {
+            const yours = template.ownerId === user?.id;
+            return (
+              <li key={template.id} className={ui.list}>
+                <div className={styles.templateRow}>
+                  <button
+                    type="button"
+                    className={`${ui.card} ${styles.template}`}
+                    onClick={() => onChosen(draftFromTemplate(template.steps, template.name, template.id, notify))}
+                  >
+                    <span className={styles.templateName}>{template.name}</span>
+                    <span className={styles.templateNote}>
+                      {[
+                        t('space.control.template.steps', { count: template.steps.length }),
+                        yours ? t('space.control.template.yours') : t('space.control.template.published'),
+                      ].join(' · ')}
+                    </span>
+                  </button>
+                  {/* Only the account's own: what somebody else published stays theirs to throw away. */}
+                  {yours && asking !== template.id ? (
+                    <button
+                      type="button"
+                      className={`${ui.chip} ${ui.danger}`}
+                      onClick={() => {
+                        remove.reset();
+                        setAsking(template.id);
+                      }}
+                    >
+                      {t('space.control.template.delete')}
+                    </button>
+                  ) : null}
+                </div>
+                {asking === template.id ? (
+                  <Asking
+                    note={t('space.control.template.deleteAsk', { name: template.name })}
+                    yes={t('space.control.template.deleteYes')}
+                    danger
+                    busy={remove.isPending}
+                    onYes={() => removed(template.id, t('space.control.template.told.removed', { name: template.name }), null, () => setAsking(null))}
+                    onCancel={() => setAsking(null)}
+                  >
+                    <PlanRefusal error={remove.error} />
+                  </Asking>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
 
         <PlanRefusal error={templates.error} />

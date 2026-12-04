@@ -1862,7 +1862,13 @@
         "steps_one": "{{count}} Schritt",
         "steps_other": "{{count}} Schritte",
         "yours": "deine",
-        "published": "von jemand anderem freigegeben"
+        "published": "von jemand anderem freigegeben",
+        "delete": "Löschen",
+        "deleteAsk": "Vorlage „{{name}}“ löschen? Pläne, die schon aus ihr laufen, laufen weiter. Die Vorlage ist danach endgültig weg.",
+        "deleteYes": "Ja, löschen",
+        "told": {
+          "removed": "Vorlage „{{name}}“ gelöscht"
+        }
       },
       "youMayLog": "Du darfst an diesem Ort eintragen, ihn aber nicht steuern. Plan, Zielwerte und Alarmregeln stehen hier so, wie sie eingestellt sind; ändern kann sie nur, wer den Ort steuern darf.",
       "told": {

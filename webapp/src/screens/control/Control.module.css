@@ -303,6 +303,18 @@
   font-weight: var(--weight-medium);
 }
 
+/* A saved template and, where it is the account's own, the chip that throws it away beside it. */
+.templateRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.templateRow .template {
+  flex: 1;
+  min-width: 0;
+}
+
 .templateNote {
   font-size: var(--text-xs);
   color: var(--muted);
