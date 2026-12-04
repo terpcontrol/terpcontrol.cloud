@@ -16,6 +16,13 @@ import { SETTLE_SECONDS, cycleAt, type Cycle } from '@fg2/shared-types/v1-schema
 import { bandAround, bandOverRecordAt, unionOf, type RecordedClimate } from '../device/held-targets';
 
 /**
+ * Two minutes a window. Fine enough to put an excursion's start within a minute
+ * or two of when it happened and to count an actuator's runs; coarse enough that
+ * a day is one query of a few hundred points per field.
+ */
+export const VERDICT_STEP_SECONDS = 120;
+
+/**
  * How the last day went, read out of one aggregation.
  *
  * The window is read once - every steered metric, the light and every output in

@@ -52,6 +52,8 @@ let access: AccessService;
 let overview: OverviewService;
 let readings: Record<string, LiveReading>;
 let series: DeviceSeries | null;
+let co2Since: SeriesPoint[];
+let co2Asked: { startsAt: Date; endsAt: Date; stepSeconds?: number }[];
 
 const at = (secondsAgo: number): string => new Date(NOW.getTime() - secondsAgo * 1000).toISOString();
 
@@ -70,6 +72,10 @@ const reading = (values: Record<string, [number, number]>, isDay: boolean | null
 const fakeData = {
   live: async (deviceId: string) => readings[deviceId] ?? { metrics: {}, outputs: {}, isDay: null, lightOn: null },
   series: async () => series,
+  points: async (_deviceId: string, _metric: string, window: { startsAt: Date; endsAt: Date; stepSeconds?: number }) => {
+    co2Asked.push(window);
+    return co2Since;
+  },
 } as unknown as DataService;
 
 const build = (): OverviewService => {
@@ -167,6 +173,8 @@ const world = async (): Promise<void> => {
     },
     { id: PLUG, type: 'plug', ownerId: OWNER, spaceId: TENT, configuration: null, createdAt: new Date('2026-01-02T00:00:00.000Z') },
   ]);
+  co2Since = [];
+  co2Asked = [];
   readings = {
     [CONTROLLER]: reading({ temperature: [25.1, 20], humidity: [55, 20], co2: [1010, 20] }),
     // The plug's thermometer reported later, and aims at nothing.
@@ -282,6 +290,39 @@ describe('what the tent reads right now', () => {
       { metric: 'temperature', value: 25, band: 1 },
       { metric: 'humidity', value: 50, band: 5 },
     ]);
+  });
+
+  describe('CO2 a closed tent breathed up overnight', () => {
+    // The controller keeps the firmware's schedule, light from 06:00 to 22:00 UTC: CO2 has a band from 07:00, an hour after the switch.
+    const co2At = (value: number | null): SeriesPoint => ({ measuredAt: NOW.toISOString(), value });
+
+    beforeEach(async () => {
+      await db.devices.updateOne({ id: CONTROLLER }, { $set: { 'configuration.co2': { target: 1000 }, 'configuration.workmode': 'temp' } });
+      readings[CONTROLLER] = reading({ temperature: [25.1, 20], humidity: [55, 20], co2: [1700, 20] });
+    });
+
+    it('is not too high while nothing since the band began has come down to it, read through the verdict´s windows', async () => {
+      co2Since = [co2At(1800), co2At(null), co2At(1500), co2At(1700)];
+      const page = await readAs(session(OWNER));
+
+      expect(page.setpoints.find(one => one.metric === 'co2')).toEqual({ metric: 'co2', value: 1000, band: 200, fromTheNight: true });
+      expect(co2Asked).toEqual([{ startsAt: new Date('2026-06-10T07:00:00.000Z'), endsAt: NOW, stepSeconds: 120 }]);
+    });
+
+    it('is too high again once it came down to the band and rose after', async () => {
+      co2Since = [co2At(1500), co2At(1200), co2At(1700)];
+
+      expect((await readAs(session(OWNER))).setpoints.find(one => one.metric === 'co2')).toEqual({ metric: 'co2', value: 1000, band: 200 });
+    });
+
+    it('asks nothing of the morning where the card would not call CO2 too high', async () => {
+      readings[CONTROLLER] = reading({ temperature: [25.1, 20], humidity: [55, 20], co2: [1150, 20] });
+      await readAs(session(OWNER));
+      readings[CONTROLLER] = reading({ temperature: [25.1, 20], humidity: [55, 20], co2: [600, 20] });
+      await readAs(session(OWNER));
+
+      expect(co2Asked).toEqual([]);
+    });
   });
 
   it('judges the tent only by what its work mode holds: nothing while off, the night alone while drying or germinating', async () => {

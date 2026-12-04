@@ -932,6 +932,10 @@ exports.cardSetpoint = (0, common_js_1.named)('CardSetpoint', zod_1.z.object({
         .nullable()
         .optional()
         .describe('Set while the device changes from one half to the other (`SetpointsTransition`); a reading is then judged by this instead of `value` ± `band`.'),
+    fromTheNight: zod_1.z
+        .boolean()
+        .optional()
+        .describe('CO2 only: true while the reading above the band is what the night left (`fromTheNight`), which is not judged too high.'),
 }));
 /**
  * The picture a space is shown by: its camera's newest, lamp on or off - a
