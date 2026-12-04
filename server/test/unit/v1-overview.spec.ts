@@ -963,6 +963,39 @@ describe('the 24 h verdict', () => {
     expect(verdict.metrics[0]).toMatchObject({ metric: 'co2', dayBand: { low: 900, high: 1300 }, nightBand: null, outOfBandSeconds: 0 });
   });
 
+  describe('the CO2 a closed tent breathed up overnight', () => {
+    // Three windows dark, then the light: CO2 has no band at night and 800-1200 by day.
+    const morning = [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+    const steered: Setpoints = { day: { co2: 1000 }, night: {}, active: 'day' };
+    const co2Of = (co2: number[], light = morning) => verdictOf(seriesOf({ co2 }, { light }), steered, window).metrics[0];
+
+    it('does not call the morning surplus too high, but a rise after CO2 first came down to its band', () => {
+      const row = co2Of([1700, 1700, 1800, 1700, 1500, 1300, 1100, 1000, 1000, 1400, 1400, 1400]);
+
+      expect(row).toMatchObject({ outOfBandSeconds: 3 * STEP, inBandSeconds: 3 * STEP });
+      expect(row.excursions).toEqual([{ startedAt: '2026-06-10T11:30:00.000Z', endedAt: null, above: true, extremeValue: 1400 }]);
+    });
+
+    it('still calls a morning below the band too low', () => {
+      const row = co2Of([450, 450, 450, 600, 600, 900, 1000, 1000, 1000, 1000, 1000, 1000]);
+
+      expect(row).toMatchObject({ outOfBandSeconds: 2 * STEP });
+      expect(row.excursions).toEqual([expect.objectContaining({ above: false, extremeValue: 600 })]);
+    });
+
+    it('never calls it too high on a day it does not come down to its band', () => {
+      const row = co2Of(Array(12).fill(1700));
+
+      expect(row).toMatchObject({ outOfBandSeconds: 0, inBandSeconds: 0, excursions: [] });
+    });
+
+    it('judges a series that starts inside the day as ever, since it cannot tell where that day began', () => {
+      const row = co2Of(Array(12).fill(1700), Array(12).fill(1));
+
+      expect(row).toMatchObject({ outOfBandSeconds: 12 * STEP });
+    });
+  });
+
   describe('a device that does not fill every window', () => {
     // Five minutes of silence is still a device that is there; the age at which
     // a value counts as offline is where a gap becomes an absence.
