@@ -3854,7 +3854,7 @@
     },
     "band": {
       "title": "On target",
-      "text": "Close enough to the target to count as on it: within ±1 °C, ±5 % humidity or ±200 ppm CO₂. At night CO₂ has no band, because the device only adds CO₂ by day. After every switch between day and night the climate is given an hour to follow the new figures – on a fridge, plus the minutes its lamp and targets glide – and so it is for an hour after every change of the targets, the light plan or the operating mode. Meanwhile anything between the band before and the band after counts as on target, and the tile says “changing over”."
+      "text": "Close enough to the target to count as on it: within ±1 °C, ±5 % humidity or ±200 ppm CO₂. At night CO₂ has no band, because the device only adds CO₂ by day. What the plants breathe out overnight in a closed tent often leaves CO₂ above the band in the morning, and nothing in the tent takes it out. So until CO₂ has once come down into the band that day, it does not count as too high above it, and the tile says “still from the night”. After every switch between day and night the climate is given an hour to follow the new figures – on a fridge, plus the minutes its lamp and targets glide – and so it is for an hour after every change of the targets, the light plan or the operating mode. Meanwhile anything between the band before and the band after counts as on target, and the tile says “changing over”."
     },
     "verdict": {
       "title": "In band over 24 hours",
@@ -5247,6 +5247,7 @@
       "high": "{{delta}} too high",
       "low": "{{delta}} too low",
       "settling": "changing over until {{time}}",
+      "fromTheNight": "still from the night",
       "leaf": "Leaf & light",
       "hourMean": "1 h avg",
       "day": "24 h",

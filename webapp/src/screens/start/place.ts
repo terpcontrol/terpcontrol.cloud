@@ -81,6 +81,8 @@ export type Verdict =
   | { kind: 'last'; at: string | null }
   /** Changing between day and night: on its way from one half's band to the other's, given until `until`. */
   | { kind: 'settling'; until: string }
+  /** CO2 above its band that the closed tent breathed up overnight and has not yet come down from (`fromTheNight`). */
+  | { kind: 'fromTheNight' }
   | null;
 
 /** A verdict in the words `VerdictWords` draws, for a reading said as one sentence. */
@@ -88,6 +90,7 @@ export const verdictSaid = (t: Translate, verdict: Verdict, metric: Metric, now:
   if (!verdict) return null;
   if (verdict.kind === 'in') return t('home.card.inBand');
   if (verdict.kind === 'settling') return t('start.tile.settling', { time: clock(verdict.until, zone) });
+  if (verdict.kind === 'fromTheNight') return t('start.tile.fromTheNight');
   if (verdict.kind === 'last') return [t('offline.lastValue'), verdict.at ? sinceLabel(verdict.at, now, zone) : null].filter(Boolean).join(' ');
   return t(`start.tile.${verdict.kind}`, { delta: figureWithUnit(verdict.delta, metric) });
 };
@@ -114,6 +117,9 @@ const verdictOf = (value: CardValue | null, setpoint: CardSetpoint | null, now: 
     if (transition.low === null || transition.high === null) return { kind: 'settling', until: transition.until };
     if (value.value >= transition.low && value.value <= transition.high) return { kind: 'settling', until: transition.until };
   }
+  // Nothing in the tent takes CO2 out, so a morning above the band is the
+  // night's and no fault until the reading has once come down to the band.
+  if (setpoint.fromTheNight && delta > 0) return { kind: 'fromTheNight' };
   return { kind: delta > 0 ? 'high' : 'low', delta: off };
 };
 
