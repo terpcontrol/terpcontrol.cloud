@@ -5053,6 +5053,10 @@
         "title": "Benachrichtigungen:",
         "text": "die Kanäle, die du einrichtest – E-Mail, Push, Telegram oder ein Webhook."
       },
+      "statistics": {
+        "title": "Statistik:",
+        "text": "welche Seiten der App aufgerufen werden, ob von der Demo oder einem angemeldeten Konto, und von welcher Website jemand kam – ohne Cookies und ohne dein Konto, deine IP-Adresse oder die Kennungen aus der Adresse einer Seite. Sendet dein Browser „Do Not Track“, wird nichts gezählt."
+      },
       "sharing": {
         "title": "Teilen:",
         "text": "Andere sehen nur, was du ausdrücklich teilst oder öffentlich machst."

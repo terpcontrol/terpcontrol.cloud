@@ -498,9 +498,13 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   account - the session property separates the demo's visitors from real use. `data-do-not-track` is on.
 - The two websites are separate in Umami, so a visitor's walk from the website into the app is not one session:
   the website counts the click on a demo link as an event, the app the arrival at `/demo` with its `utm_*`.
-- The collector is cross-origin from the app: its preflight must allow the headers `Content-Type`,
-  `x-umami-website-id`, `x-umami-hostname` and `x-umami-cache`, or the browser sends nothing (Umami answers the
-  POST itself; a proxy that answers the preflight on its own must list them).
+- terpcontrol.cloud sets `UMAMI_SCRIPT_URL=/stats/script.js` and its host's reverse proxy passes `/stats/script.js`
+  and `/stats/api/send` on to Umami, as the website does (Chris, 2026-12-04): the app asks no other domain, which the
+  privacy statement can then say. The tracker takes its collector from the script's own address, so a path is all it
+  needs. On another host the collector is cross-origin: its preflight must then allow `Content-Type`,
+  `x-umami-website-id`, `x-umami-hostname` and `x-umami-cache`, or the browser sends nothing.
+- The app's own `/privacy` page (shown where an install names no `PRIVACY_URL`) lists the statistics only when both
+  variables are set (`keptKinds`, `src/screens/privacy-kept.ts`).
 
 ## Feedback widget
 

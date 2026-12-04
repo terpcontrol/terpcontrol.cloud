@@ -5043,6 +5043,10 @@
         "title": "Notifications:",
         "text": "the ways you set up – e-mail, push, Telegram or a webhook."
       },
+      "statistics": {
+        "title": "Statistics:",
+        "text": "which pages of the app are opened, whether by the demo or a signed-in account, and from which website somebody came – without cookies, and without your account, your IP address or the ids in a page's address. If your browser sends “Do Not Track”, nothing is counted."
+      },
       "sharing": {
         "title": "Sharing:",
         "text": "Others see only what you share or make public on purpose."

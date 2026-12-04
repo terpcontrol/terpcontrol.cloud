@@ -8,6 +8,7 @@ import { session } from '@/api/session';
 import { JoinRoute } from '@/screens/join/JoinRoute';
 import { SignIn } from '@/screens/SignIn';
 import { PrivacyStatement } from '@/screens/PrivacyStatement';
+import { keptKinds } from '@/screens/privacy-kept';
 import { SignUp } from '@/screens/SignUp';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { drawAt, json, NOT_FOUND } from './harness';
@@ -133,6 +134,14 @@ describe('the privacy statement on an install that publishes none of its own', (
     expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument();
     expect(screen.getByText(/your e-mail address, your username and your password/)).toBeInTheDocument();
     expect(screen.getByText('Whoever runs this installation is responsible for this data.')).toBeInTheDocument();
+  });
+
+  it('names usage statistics only where the build counts with an Umami', () => {
+    draw('/privacy');
+
+    expect(screen.queryByText('Statistics:')).not.toBeInTheDocument();
+    expect(keptKinds(true)).toEqual(['account', 'devices', 'diary', 'notifications', 'statistics', 'sharing', 'deleting']);
+    expect(keptKinds(false)).not.toContain('statistics');
   });
 });
 

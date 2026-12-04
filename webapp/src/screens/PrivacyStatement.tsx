@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from '@/api/config';
+import { keptKinds } from './privacy-kept';
 import { Logo } from '@/ui/Logo';
 import ui from '@/ui/ui.module.css';
 import styles from './SignIn.module.css';
 
 /** The kinds of data the app keeps, each a line of the page. */
-const KEPT = ['account', 'devices', 'diary', 'notifications', 'sharing', 'deleting'] as const;
+const KEPT = keptKinds(UMAMI_SCRIPT_URL !== '' && UMAMI_WEBSITE_ID !== '');
 
 /**
  * What the app keeps about the people who use it, which signing up links as
