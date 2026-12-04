@@ -1,10 +1,10 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { DateTime, Settings } from 'luxon';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GERMINATION_CHOICES } from '@fg2/shared-types/v1-schemas/climate-presets.js';
-import type { Device, Plan, PlanReplace, PlanStep, PlanTransition } from '@fg2/shared-types/v1';
+import type { Device, Plan, PlanReplace, PlanStep, PlanTemplate, PlanTransition } from '@fg2/shared-types/v1';
 import { ApiError } from '@/api/problem';
 import type { Told } from '@/log/log-context';
 import { planLineOf } from '@/screens/start/plan-line';
@@ -17,6 +17,7 @@ import { READY_PLANS, readyDraft } from '@/screens/control/ready-plans';
 import { climateLanding } from '@/ui/climate-hardware';
 import { deviceWith } from './fixtures';
 import { drawAt } from './harness';
+import { THE_HOST, YOU } from './session';
 import { Toast } from './toast';
 import { catalogue, translate } from './translations';
 
@@ -35,6 +36,8 @@ const state = vi.hoisted(() => ({
   saved: [] as PlanReplace[],
   sent: [] as PlanTransition[],
   templates: { items: [] as unknown[], nextCursor: null },
+  thrownAway: [] as string[],
+  removeError: null as unknown,
   grows: [] as unknown[],
   diary: true,
   lead: null as string | null,
@@ -77,6 +80,22 @@ vi.mock('@/api/plans', async importOriginal => ({
   useRemovePlan: () => ({ mutate: () => {}, error: null, isPending: false }),
   useSavePlan: () => ({ mutate: (body: PlanReplace) => state.saved.push(body), error: null, isPending: false }),
   usePlanTemplates: () => ({ data: state.templates, isPending: false, error: null }),
+  // A template thrown away is gone from the list the next read brings; a refusal leaves it and is said.
+  useDeletePlanTemplate: () => {
+    const [error, setError] = useState<unknown>(null);
+    return {
+      mutate: (id: string, options?: { onSuccess?: () => void }) => {
+        state.thrownAway.push(id);
+        if (state.removeError) return setError(state.removeError);
+        setError(null);
+        state.templates = { ...state.templates, items: state.templates.items.filter(one => (one as PlanTemplate).id !== id) };
+        options?.onSuccess?.();
+      },
+      reset: () => setError(null),
+      error,
+      isPending: false,
+    };
+  },
 }));
 
 vi.mock('@/api/session', async importOriginal => {
@@ -149,6 +168,8 @@ beforeEach(() => {
   state.saved = [];
   state.sent = [];
   state.templates = { items: [], nextCursor: null };
+  state.thrownAway = [];
+  state.removeError = null;
   state.grows = [];
   state.diary = true;
   state.lead = null;
@@ -483,6 +504,96 @@ describe('the two ready-made plans', () => {
     expect(container.querySelectorAll('p')).toHaveLength(1);
     expect(screen.getByText('No plan yet.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'About Grow plan' })).toHaveAccessibleDescription(/Saving a plan does not start it,/);
+  });
+});
+
+describe('throwing a saved template away', () => {
+  const template = (id: string, name: string, ownerId: string): PlanTemplate => ({
+    id,
+    createdAt: NOW.toISO()!,
+    ownerId,
+    name,
+    isPublic: ownerId !== YOU,
+    steps: [step(), step()],
+  });
+
+  /** The fridge offers its ready-made plans above what was saved; a tent controller only what was saved. */
+  const openSheet = (type = 'fridge') => {
+    state.plan = null;
+    state.planError = noPlan;
+    const one = device(type);
+    drawn(<PlanPanel device={one} mayManage landing={climateLanding(one)} />);
+    fireEvent.click(screen.getByRole('button', { name: type === 'fridge' ? 'Choose a ready-made plan' : 'Start from a template' }));
+    return screen.getByRole('dialog', { name: 'Start from a template' });
+  };
+  const rowOf = (sheet: HTMLElement, name: string) =>
+    within(sheet)
+      .getByRole('button', { name: new RegExp(`^${name}`) })
+      .closest('li')!;
+
+  beforeEach(() => {
+    state.templates = {
+      items: [template('tpl-mine', 'Rooting cuttings', YOU), template('tpl-shared', 'Shared one', THE_HOST)],
+      nextCursor: null,
+    };
+  });
+
+  it('is offered for the account´s own templates only - not for one somebody else published, nor for a ready-made plan', () => {
+    const sheet = openSheet();
+
+    expect(within(rowOf(sheet, 'Rooting cuttings')).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    expect(within(rowOf(sheet, 'Shared one')).queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    expect(within(sheet).getAllByRole('button', { name: 'Delete' })).toHaveLength(1);
+  });
+
+  it('asks first, naming the template, and opens no plan; Cancel leaves it as it was', () => {
+    const sheet = openSheet();
+    fireEvent.click(within(rowOf(sheet, 'Rooting cuttings')).getByRole('button', { name: 'Delete' }));
+
+    expect(screen.queryByRole('dialog', { name: 'Write a plan' })).not.toBeInTheDocument();
+    expect(within(sheet).getByText(/^Delete the template “Rooting cuttings”\? Plans already started from it run on\./)).toBeInTheDocument();
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    expect(state.thrownAway).toEqual([]);
+    expect(within(sheet).queryByText(/^Delete the template/)).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: /^Rooting cuttings/ })).toBeInTheDocument();
+  });
+
+  it('throws it away on the yes, says so with no way back, and leaves the sheet open', () => {
+    const sheet = openSheet();
+    fireEvent.click(within(rowOf(sheet, 'Rooting cuttings')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Delete it' }));
+
+    expect(state.thrownAway).toEqual(['tpl-mine']);
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ label: 'Template “Rooting cuttings” deleted', undo: null });
+    expect(screen.getByRole('dialog', { name: 'Start from a template' })).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: /^Rooting cuttings/ })).not.toBeInTheDocument();
+  });
+
+  it('says there are none once the last is gone where no ready-made plan stands', () => {
+    state.templates = { items: [template('tpl-mine', 'Rooting cuttings', YOU)], nextCursor: null };
+    const sheet = openSheet('controller');
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Delete it' }));
+
+    expect(within(sheet).getByText(/^No templates yet\./)).toBeInTheDocument();
+  });
+
+  it('keeps the template where the server refuses, says why, and tries again on the yes', () => {
+    state.removeError = new ApiError({ status: 403, code: 'insufficient_access', title: 'Forbidden', detail: 'Not yours to delete.', errors: [] });
+    const sheet = openSheet();
+    fireEvent.click(within(rowOf(sheet, 'Rooting cuttings')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Delete it' }));
+
+    expect(within(sheet).getByRole('alert')).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: /^Rooting cuttings/ })).toBeInTheDocument();
+    expect(told).toHaveLength(0);
+
+    state.removeError = null;
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Delete it' }));
+    expect(state.thrownAway).toEqual(['tpl-mine', 'tpl-mine']);
+    expect(told[0]).toMatchObject({ label: 'Template “Rooting cuttings” deleted' });
   });
 });
 

@@ -117,3 +117,10 @@ export const useSavePlanTemplate = () =>
     (body: PlanTemplateCreate) => api.post<PlanTemplate>('/plan-templates', body),
     client => invalidate(client, ['plan-templates']),
   );
+
+/** Throwing one of the account's own templates away. A plan started from it runs on: it took a copy of the steps. */
+export const useDeletePlanTemplate = () =>
+  useWrite(
+    (id: string) => api.delete(`/plan-templates/${id}`),
+    client => invalidate(client, ['plan-templates']),
+  );

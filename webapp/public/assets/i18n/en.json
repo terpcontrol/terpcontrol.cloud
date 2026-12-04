@@ -1852,7 +1852,13 @@
         "steps_one": "{{count}} step",
         "steps_other": "{{count}} steps",
         "yours": "yours",
-        "published": "published by somebody else"
+        "published": "published by somebody else",
+        "delete": "Delete",
+        "deleteAsk": "Delete the template “{{name}}”? Plans already started from it run on. The template is gone for good.",
+        "deleteYes": "Delete it",
+        "told": {
+          "removed": "Template “{{name}}” deleted"
+        }
       },
       "youMayLog": "You can log in this place but not manage it. The plan, the targets and the alarm rules are shown here as they are set; only whoever manages the place can change them.",
       "told": {
