@@ -97,6 +97,13 @@ export class CamerasService {
     return this.cameras.findOne({ id, removedAt: null }).select('+secret').lean<CameraWithSecret>();
   }
 
+  /** The live cameras whose stream is pulled through this device (`readsThroughDevice`). */
+  public readThrough(deviceId: string): Promise<CameraDocument[]> {
+    return this.cameras
+      .find({ deviceId, removedAt: null, $or: [{ kind: 'terpcam_controller' }, { kind: 'rtsp', tunnel: true }] })
+      .lean<CameraDocument[]>();
+  }
+
   /** Every camera the pipeline reads from: live ones, whatever kind. */
   public capturable(): Promise<CameraDocument[]> {
     return this.cameras.find({ removedAt: null }).sort({ id: 1 }).lean<CameraDocument[]>();

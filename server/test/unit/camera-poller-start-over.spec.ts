@@ -179,3 +179,18 @@ describe('a report about a camera', () => {
     expect(startOver).not.toHaveBeenCalled();
   });
 });
+
+describe('a stream read through a device whose firmware has just gained the stream relay', () => {
+  const STREAM = { ...TERPCAM, id: 'camera-rtsp', kind: 'rtsp', did: null, url: 'rtsp://192.0.2.12/ch0', transport: 'tcp', tunnel: true };
+
+  it('is read at once, not after the backoff its failures over the tunnel had grown', async () => {
+    const cameras = { readThrough: async (deviceId: string) => (deviceId === DEVICE ? [STREAM] : []) };
+    const reports = new CameraReportsService(cameras as never, poller, { cameraReported: () => undefined } as never);
+    const startOver = jest.spyOn(poller, 'cameraReported');
+
+    reports.streamRelayChanged(DEVICE);
+    await settle();
+
+    expect(startOver).toHaveBeenCalledWith(STREAM.id);
+  });
+});

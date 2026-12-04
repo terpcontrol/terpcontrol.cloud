@@ -1,6 +1,6 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-12-01
+updated: 2026-12-04
 source: a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
@@ -613,13 +613,14 @@ Server-side handling beyond storage (`hardware-report.service.ts`):
 | `webcam_uid`, `webcam_ip` | the camera's `uid` and `ip`; the relay finds the camera itself, a camera read off its own stream is read at `ip` |
 | `webcam_url` | none: dropped unread |
 | `webcam_rtsp` | none beyond storage; `on` in `devices.state.hardware` makes every read of the device's Terp Cam an RTSP read through the device ([9.3](#93-the-cameras-own-stream)) |
-| `stream_relay` | none beyond storage; `on` makes every stream read through the device go over a relay rather than its tunnel ([9.4](#94-the-stream-relay)) |
+| `stream_relay` | `on` makes every stream read through the device go over a relay rather than its tunnel ([9.4](#94-the-stream-relay)); a value other than the stored one starts every camera read through the device over (below) |
 
 `webcam_did`, `webcam_ip`, `webcam_rtsp`, `webcam_uid` and `webcam_pwd` start the device's Terp Cam over, after
 the report is written (`CameraReportsService`): they end the hold the cloud keeps on a camera that turned it away -
 a different camera, or one that refused the password, is left alone for 30 minutes unless the device says something
 new about it - and the poller's backoff of that camera, so it is read in the next pass and every interval from then
-on ([9](#9-the-still-cycle)). Streams tunnelled through the same device keep theirs.
+on ([9](#9-the-still-cycle)). Streams tunnelled through the same device keep theirs - unless `stream_relay` changes,
+which starts every camera read through the device over: they are read another way now than the one that failed.
 
 The reconciliation requires `/^[A-Za-z0-9_-]{4,32}$/` of the reported id. A device that reports one is given the
 camera row it already has, or a new one whose entitlement runs twelve months from that first pairing
