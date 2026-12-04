@@ -917,13 +917,14 @@ describe('what the place reads now', () => {
   });
 
   it('rests a window that ended in the past on its last drawn point: never a blank card over a curve', async () => {
-    const [from, to] = [iso(NOW - 30 * HOUR), iso(NOW - 6 * HOUR)];
+    // Ended before today, so the card names the day at every hour the suite runs.
+    const [from, to] = [iso(NOW - 54 * HOUR), iso(NOW - 30 * HOUR)];
     draw(`/timeline?from=${from}&to=${to}`);
     await settled();
 
     const card = screen.getByRole('region', { name: 'Cursor' });
     // The last point is the mean of what the window's end left of its hour, and says so: it never runs past that end.
-    await waitFor(() => expect(card).toHaveTextContent(/Cursor · mean \d\d:\d\d(:\d\d)?–\d\d:\d\d(:\d\d)?/));
+    await waitFor(() => expect(card).toHaveTextContent(/Cursor · mean \d{1,2} [A-Z][a-z]{2} \d\d:\d\d(:\d\d)?–\d\d:\d\d(:\d\d)?/));
     expect(card).toHaveTextContent('25.2 °C · 58.0 % · 1.40 kPa');
     // What the outputs did over that point, counted from its samples.
     expect(card).toHaveTextContent('Light 65 % · Heater off · Dehumidifier off');
@@ -1104,16 +1105,19 @@ describe('the cursor', () => {
   });
 
   it('does not call a point of one sample a mean: it says the stretch the sample lies in', async () => {
-    const whole = answerTo(new URLSearchParams());
+    // A day before today, so the card names it at every hour the suite runs.
+    const [from, to, at] = [NOON - 48 * HOUR, NOON - 24 * HOUR, NOON - 34.5 * HOUR];
+    const whole = answerTo(new URLSearchParams({ from: iso(from), to: iso(to) }));
     // A device that reports once an hour, drawn at an hour a point.
     server.over = {
       outputs: whole.outputs.map(one => ({ ...one, points: one.points!.map(point => ({ ...point, heard: 1, on: Math.min(point.on, 1) })) })),
     };
-    draw(`/timeline?at=${iso(NOW - 10.5 * HOUR)}`);
+    draw(`/timeline?from=${iso(from)}&to=${iso(to)}&at=${iso(at)}`);
     await settled();
 
     const card = screen.getByRole('region', { name: 'Cursor' });
-    await waitFor(() => expect(card).toHaveTextContent(/Cursor · \d\d:\d\d(:\d\d)?–\d\d:\d\d(:\d\d)?25\.2/));
+    const day = zonedAt(at, 'UTC').toFormat('d LLL');
+    await waitFor(() => expect(card).toHaveTextContent(new RegExp(`Cursor · ${day} \\d\\d:\\d\\d(:\\d\\d)?–\\d\\d:\\d\\d(:\\d\\d)?25\\.2`)));
     expect(card).not.toHaveTextContent('mean');
   });
 
@@ -2033,7 +2037,8 @@ describe('Verlauf with nothing to draw', () => {
     draw();
     await settled();
 
-    expect(screen.getByRole('region', { name: 'Cursor' })).toHaveTextContent(/Cursor · last reading · \d\d:\d\d/);
+    // Eight hours back is yesterday until eight in the morning, and a day not today is named.
+    expect(screen.getByRole('region', { name: 'Cursor' })).toHaveTextContent(/Cursor · last reading · (\d{1,2} [A-Z][a-z]{2} )?\d\d:\d\d/);
     expect(within(panel('Temperature')).getByText('24.5 °C')).toBeInTheDocument();
   });
 
