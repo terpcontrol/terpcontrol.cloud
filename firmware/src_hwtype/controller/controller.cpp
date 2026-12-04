@@ -616,6 +616,7 @@ namespace fg {
         // socket state stays "on".
         state.out_heater = 0;
         state.out_dehumidifier = 0;
+        state.out_humidifier = 0;
         state.out_co2 = 0;
         state.out_light = 0;
 
