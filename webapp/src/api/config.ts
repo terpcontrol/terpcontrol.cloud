@@ -41,6 +41,13 @@ export const PRIVACY_URL: string = (import.meta.env.VITE_PRIVACY_URL as string |
  */
 export const TERMS_URL: string = (import.meta.env.VITE_TERMS_URL as string | undefined)?.trim() ?? '';
 
+/**
+ * The install's own Umami: the address of its tracker script and the id of the website it counts this app as.
+ * Without both nothing is loaded; what is sent when they are set is `app/analytics.ts`.
+ */
+export const UMAMI_SCRIPT_URL: string = (import.meta.env.VITE_UMAMI_SCRIPT_URL as string | undefined)?.trim() ?? '';
+export const UMAMI_WEBSITE_ID: string = (import.meta.env.VITE_UMAMI_WEBSITE_ID as string | undefined)?.trim() ?? '';
+
 /** The version the app's own package states, put into the bundle at build time. */
 export const APP_VERSION: string = __APP_VERSION__;
 
