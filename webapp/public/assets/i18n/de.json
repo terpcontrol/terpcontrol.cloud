@@ -3864,7 +3864,7 @@
     },
     "band": {
       "title": "Im Ziel",
-      "text": "Nah genug am Zielwert, um als erreicht zu gelten: bis ±1 °C, ±5 % Feuchte oder ±200 ppm CO₂. Nachts hat CO₂ kein Band, weil das Gerät CO₂ nur am Tag zugibt. Nach jedem Wechsel zwischen Tag und Nacht hat das Klima eine Stunde Zeit, den neuen Werten zu folgen – beim Kühlschrank dazu die Minuten, in denen Lampe und Zielwerte gleiten. Ebenso eine Stunde nach jeder Änderung der Zielwerte, des Lichtplans oder der Betriebsart. Solange zählt alles zwischen dem Band davor und dem danach als im Ziel, und die Kachel sagt „im Übergang“."
+      "text": "Nah genug am Zielwert, um als erreicht zu gelten: bis ±1 °C, ±5 % Feuchte oder ±200 ppm CO₂. Nachts hat CO₂ kein Band, weil das Gerät CO₂ nur am Tag zugibt. Was die Pflanzen nachts im geschlossenen Zelt an CO₂ ausatmen, liegt morgens oft über dem Band, und nichts im Zelt nimmt es heraus. Bis CO₂ das erste Mal am Tag ins Band gesunken ist, gilt es darüber deshalb nicht als zu hoch, und die Kachel sagt „noch von der Nacht“. Nach jedem Wechsel zwischen Tag und Nacht hat das Klima eine Stunde Zeit, den neuen Werten zu folgen – beim Kühlschrank dazu die Minuten, in denen Lampe und Zielwerte gleiten. Ebenso eine Stunde nach jeder Änderung der Zielwerte, des Lichtplans oder der Betriebsart. Solange zählt alles zwischen dem Band davor und dem danach als im Ziel, und die Kachel sagt „im Übergang“."
     },
     "verdict": {
       "title": "Im Zielband über 24 Stunden",
@@ -5257,6 +5257,7 @@
       "high": "{{delta}} zu hoch",
       "low": "{{delta}} zu niedrig",
       "settling": "im Übergang bis {{time}}",
+      "fromTheNight": "noch von der Nacht",
       "leaf": "Blatt & Licht",
       "hourMean": "Ø 1 Std",
       "day": "24 Std",

@@ -11884,6 +11884,10 @@
             "type": "null"
           }
         ]
+      },
+      "fromTheNight": {
+        "description": "CO2 only: true while the reading above the band is what the night left (`fromTheNight`), which is not judged too high.",
+        "type": "boolean"
       }
     },
     "required": [

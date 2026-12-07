@@ -28,11 +28,11 @@ import { standingIn } from '../grow/grow-places';
 import { Redaction, growCardOf, growUpTo, labelOf, redactionOf, summaryOf } from '../grow/grow-serialiser';
 import { ownerRedactions } from '../grow/redactions';
 import { alertsRaisedIn, openAlertReader } from '../home/open-alerts';
-import { climatesOf, liveOfDevice, mergeLive, setpointOf } from '../space/space-live';
+import { climatesOf, mergeLive, setpointOf } from '../space/space-live';
 import { SpaceLiveService } from '../space/space-live.service';
 import { SpacesService } from '../space/spaces.service';
 import { framesEvery, shownCameras } from '../timeline/frames';
-import { verdictOf } from './climate-verdict';
+import { VERDICT_STEP_SECONDS, verdictOf } from './climate-verdict';
 
 /**
  * Start of one place: what is true in one space now, what needs a
@@ -57,13 +57,6 @@ const ENTRIES_ON_THE_PAGE = 8;
 
 /** The window the verdict is drawn from, and how finely it is read. */
 const VERDICT_HOURS = 24;
-
-/**
- * Two minutes a window. Fine enough to put an excursion's start within a minute
- * or two of when it happened and to count an actuator's runs; coarse enough that
- * a day is one query of a few hundred points per field.
- */
-const VERDICT_STEP_SECONDS = 120;
 
 /**
  * At most one still per slot of the day, so the strip spans the day rather than
@@ -177,7 +170,9 @@ export class OverviewService {
 
     const openAlertOf = await openAlertReader(this.rules, alerts);
     const verdict = verdicts[0] ?? verdictOf(null, null, window, null, [], {});
-    const lives = readings.map(reading => liveOfDevice(reading, now, settling.get(reading.device.id) ?? null));
+    const lives = await Promise.all(
+      readings.map(({ device, reading }) => this.live.judgedLive(device, reading, now, settling.get(device.id) ?? null)),
+    );
 
     /**
      * What is alarming is the working half of the page, and it belongs to the

@@ -340,7 +340,7 @@ const targetLabel = (
   return { long: t(`start.tile.target.${half}`, { target }), short: t('start.tile.target.any', { target }) };
 };
 
-/** "im Ziel" in green, how far off in the warning's ink, on its way between day and night, or the last value's age. */
+/** "im Ziel" in green, how far off in the warning's ink, on its way between day and night, still the night's CO2, or the last value's age. */
 function VerdictWords({ reading, now, explain }: { reading: Reading & { key: Steered }; now: DateTime; explain: boolean }) {
   const { t } = useTranslation();
   const zone = useZone();
@@ -349,6 +349,7 @@ function VerdictWords({ reading, now, explain }: { reading: Reading & { key: Ste
   const words = verdictSaid(t, verdict, reading.key, now, zone);
   if (verdict.kind === 'in') return <span className={styles.good}>{explain ? <Term topic="band">{words}</Term> : words}</span>;
   if (verdict.kind === 'last') return <span>{words}</span>;
+  if (verdict.kind === 'fromTheNight') return <Term topic="band">{words}</Term>;
   return <span className={styles.off}>{verdict.kind === 'settling' ? <Term topic="band">{words}</Term> : words}</span>;
 }
 

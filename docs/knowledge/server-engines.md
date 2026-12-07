@@ -76,7 +76,9 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
 - A stage writes its bands on every device of the place (`StageAlarmsService.applyStage`), but only those the device
   can measure: a fan and a lamp module report temperature and humidity and no CO2 (device-protocol.md, 5.4), so they
   get no "CO₂ too high", and one written before is taken away with the next stage (the seventh whole-app walk found it
-  on a lamp module claimed into a place in flower).
+  on a lamp module claimed into a place in flower). Its "CO₂ too high" rings above `CO2_ALARM_PPM` (8000 ppm, Chris,
+  2026-12-04 in #244): a fridge's morning surplus is far above any target, and a warning every morning for it was
+  noise. `038-co2-alarm-at-8000` moved stage rules still at 1500; a grower's own lines keep their limit.
 - **A place's bands follow the climate written there, by one way** (the redesign session of 2026-11-15, after the
   ninth whole-app walk, and after the tenth, which found a Steuerung preset, "Blüte · jetzt" over a grow recorded in
   Blüte and "Keimung beenden" each writing a climate and leaving another stage's bands; ADR 0001, "One phase
@@ -382,6 +384,13 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   the colour of its space's camera stills, else the night ([data.md](data.md#influxdb), ADR 0006).
 - The 24-hour climate verdict (`overview.service.ts`) reads 2-minute means (`VERDICT_STEP_SECONDS`): an excursion
   much shorter than that is averaged away. How a switch between day and night is judged: ADR 0006.
+- **A morning CO2 surplus is the night's, not a fault** (#244): a closed fridge breathes its CO2 up overnight and
+  nothing in a tent takes it out. From where the CO2 band begins until a window first comes down to its top
+  (`fromTheNight` in `shared-types/src/v1/steering.ts`), CO2 above the band is not judged - `bandsOverWindows` gives
+  those windows no band, so the verdict and the diary's day share skip them. Below the band, and above it once it
+  was in, CO2 is judged as before. The live card only sees the newest reading, so where it would say "too high" by
+  day `SpaceLiveService.judgedLive` reads the CO2 windows since the band began once and sets the setpoint's
+  `fromTheNight`; the tile then says "still from the night" and the Start line passes over it.
 - The hold on a controller's or fridge's own light output is what the device last reported (`light_hold`, read
   against `state.lightHoldReportedAt`, served on `GET /v1/devices/{id}/sockets` as `lightHold`), never what the cloud
   last sent: a command is not proof it was taken, and the hold dies with a reboot the cloud does not see (Chris,
