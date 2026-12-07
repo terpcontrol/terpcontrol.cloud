@@ -99,14 +99,18 @@ way and what the code has to respect. Internal notes on the camera exist.
   addresses per idle pass); the server only reads `webcam_ip`. A camera the device has not found yet fails its reads
   with "the device has not yet found its camera on its network".
 - **A guest Wi-Fi or client isolation** (Chris, 2026-12-07, after reports of modules restarting while pairing a Terp
-  Cam; maintenance mode was on each time, which the code does not tie to pairing): there the device reaches the
-  router and nothing else, so it never finds the camera. The grower is told rather than left waiting: the display
-  says so while it searches ("Gast-WLAN/Client-Isolation geht nicht" under "suche Cam..." and "sichere Cam...") and,
-  where the sweep reached no other device, on the last screen instead of "Cam bereit"; the device reports
-  `lan_isolated` ([device-protocol 9.3](../device-protocol.md#93-the-cameras-own-stream)), its diary says
-  `message-terp-cam-not-found:isolated`, a read fails as `wifiIsolated` instead of `notFoundYet`, and the pairing
-  guide names it in its second step. A device alone on its Wi-Fi with an unplugged camera reads the same way, which
-  is why every wording asks rather than states. The P2P cameras are not swept, so they are not judged.
+  Cam - maintenance mode was on each time, which the code does not tie to pairing - and of a camera added that never
+  delivered): there the device reaches the router and nothing else, so it never finds the camera. How the device
+  tells: every probe of its sweep for the camera's stream makes lwIP ask for the host's MAC, and a host that answered
+  ARP - neither the router nor one the router answers for by proxy ARP - is another device. Where a whole /24 had
+  none and the camera is not found, the grower is given it **as a possible cause, never as the fact** (Chris): a
+  device alone on its Wi-Fi with its camera unplugged looks the same. **Where the camera is reached, nothing is said**
+  (Chris): the display's last pairing screen says "Cam nicht gefunden / mögliche Ursache: Gast-WLAN/Client-Isolation"
+  instead of "Cam bereit" only for a camera not found; the device reports `lan_isolated`
+  ([device-protocol 9.3](../device-protocol.md#93-the-cameras-own-stream)), its diary says
+  `message-terp-cam-not-found:isolated`, and a read of a camera not found yet fails as `wifiIsolated` instead of
+  `notFoundYet` - the camera page's "Letzter Versuch fehlgeschlagen", which a delivered still clears. The pairing
+  guide's second step says guest Wi-Fis usually do not work. The P2P cameras are not swept, so they are not judged.
 - It is read like any stream camera behind its device - over the stream relay, or the tunnel on firmware without
   it; the keyframe is the first thing ffmpeg keeps (`-skip_frame nokey`), and the P-frames before it are dropped
   unread by the decoder, but they still cross the link.

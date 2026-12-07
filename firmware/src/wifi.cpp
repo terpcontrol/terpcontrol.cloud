@@ -1509,9 +1509,11 @@ bool provisionTerpCam(const std::string& home_ssid, const std::string& home_pass
     }
     emit_status(tr(Text::FIND_CAM));
     // A camera that is not found here is still paired, and the device goes on
-    // looking from its idle loop. Said on the last screen, which waits for OK:
-    // where nothing else on the network answered either, looking longer does
-    // not help - the Wi-Fi keeps its devices apart (a guest Wi-Fi, client isolation).
+    // looking from its idle loop. Said on the last screen, which waits for OK;
+    // where nothing else on the network answered either, it names a guest Wi-Fi
+    // or client isolation as the possible cause - a hint, since a device alone
+    // on its Wi-Fi with its camera unplugged looks the same. Nothing is said of
+    // it when the camera is found.
     if(fg::terpCamFindStream(smart_socket_cloud_handle, 120000)) emit_status(tr(Text::CAM_FOUND));
     else outcome = fg::terpCamLanIsolated() ? tr(Text::CAM_WIFI_ISOLATED) : tr(Text::CAM_NOT_FOUND_YET);
   }

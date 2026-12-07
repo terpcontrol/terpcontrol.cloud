@@ -1262,7 +1262,8 @@ Budget, ffmpeg lanes, poller and storage are the RTSP camera's; one tunnel conne
    Every probe also looks up the host's MAC: a host that answered ARP, neither the router nor one the router
    answers for (proxy ARP, same MAC), is another device on the LAN. A whole /24 without one is reported as
    `lan_isolated=on` and the loss as `message-terp-cam-not-found:isolated`; anything that answers - the camera
-   included - makes it `off`. At pairing the display then says so on its last screen instead of "cam ready".
+   included - makes it `off`. A pairing that does not find the camera then names a guest Wi-Fi or client isolation
+   as the possible cause on its last screen; one that finds it says nothing of the kind.
 3. **Disconnect** (`resetTerpCamOverAp`, `wifi.cpp`): on its home Wi-Fi the camera takes no command and keeps that
    Wi-Fi across a power cycle; only its reset button puts it back on its setup AP `@IPC-<digits of its id>`. The
    device scans for that AP once; when it is not there it does not wait: the display tells the user to press the
