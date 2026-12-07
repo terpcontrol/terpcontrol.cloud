@@ -10746,6 +10746,8 @@
     "type": "string",
     "enum": [
       "deviceOffline",
+      "wifiIsolated",
+      "notFoundYet",
       "damaged",
       "aborted",
       "otherCamera",

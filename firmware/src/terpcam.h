@@ -41,6 +41,14 @@ namespace fg {
   bool terpCamFindStream(Fridgecloud* cloud, uint32_t budget_ms);
 
   /**
+   * Whether the last sweep of this device's /24 reached no other device at all,
+   * the router aside - the sign of a guest Wi-Fi or client isolation, where the
+   * camera cannot be reached however long the device looks. False until a sweep
+   * has covered the whole subnet, and as soon as anything else answers.
+   */
+  bool terpCamLanIsolated();
+
+  /**
    * Idle-loop upkeep for a streaming camera: every few minutes checks that it
    * still answers where it last did and, when it does not, sweeps the subnet a
    * few addresses per call. Returns true while a sweep is under way, so the

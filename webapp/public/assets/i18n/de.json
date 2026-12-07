@@ -369,6 +369,8 @@
   "message-terp-cam-not-found-title": "Kamera nicht gefunden",
   "message-terp-cam-found-text": "Die Kamera hat sich bei der Suche im Netzwerk gemeldet und ist wieder erreichbar.",
   "message-terp-cam-not-found-text": "Die Kamera hat sich bei der Suche im Netzwerk nicht gemeldet. Prüfe, ob sie Strom hat und im WLAN ist.",
+  "message-terp-cam-not-found:isolated-title": "Kamera nicht gefunden: WLAN trennt die Geräte",
+  "message-terp-cam-not-found:isolated-text": "Außer dem Router hat im WLAN kein Gerät geantwortet, auch die Kamera nicht. So verhält sich ein Gast-WLAN oder ein WLAN mit Client-Isolation (AP-Isolation): Die Geräte darin erreichen einander nicht. Verbinde Gerät und Kamera mit einem WLAN ohne diese Trennung oder schalte sie am Router aus.",
   "message-terp-cam-connected-title": "Kamera gekoppelt",
   "message-terp-cam-connected-text": "Eine Terp Cam wurde mit diesem Gerät gekoppelt und liefert Bilder.",
   "message-cam-reset:ok-title": "Kamera neu gestartet",
@@ -2343,6 +2345,8 @@
     "whatItSaid": "Was die Kamera gemeldet hat",
     "failure": {
       "deviceOffline": "das Gerät, über das diese Kamera läuft, war offline",
+      "notFoundYet": "das Gerät hat die Kamera in seinem WLAN noch nicht gefunden",
+      "wifiIsolated": "das Gerät findet in seinem WLAN außer dem Router kein anderes Gerät – ein Gast-WLAN oder Client-Isolation trennt es von der Kamera",
       "damaged": "es kam kein vollständiges Bild an",
       "aborted": "die Kamera hat die Aufnahme abgebrochen",
       "stoppedEarly": "der Stream endete, bevor ein Bild ankam",
@@ -2555,7 +2559,7 @@
         },
         "two": {
           "title": "{{at}}: Knopf drücken, dann Terp Cam › connect cam",
-          "text": "Keine App, kein WLAN-Passwort: Das Gerät gibt der Kamera sein WLAN. Eine Kamera pro Gerät."
+          "text": "Keine App, kein WLAN-Passwort: Das Gerät gibt der Kamera sein WLAN. Eine Kamera pro Gerät. Ein Gast-WLAN oder ein WLAN mit Client-Isolation geht nicht: Darin erreicht das Gerät die Kamera nicht, und das Display sagt es dir."
         },
         "three": {
           "title": "Sie taucht hier auf",

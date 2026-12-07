@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps
-updated: 2026-12-01
-source: no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+updated: 2026-12-07
+source: the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -138,6 +138,11 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 
 - Task watchdog 60 s (`main.cpp`): one MQTT publish can block ~10 s in `WiFiClient` retries. Feed it between
   blocking calls.
+- Feeding it inside a wait loop is only safe when the loop ends by itself: `scanWifiNetworks` fed it while waiting
+  for `n > 0`, so a scan that failed to start (`WIFI_SCAN_FAILED`), found nothing or timed out spun for good - no
+  reboot, but a frozen display and no control loop, which a grower power-cycles and reports as "restarts" (found
+  2026-12-07 while looking into modules restarting at Terp Cam pairing; the scan opens every pairing). Wait while
+  the state says "running", up to a deadline, then go on with what there is.
 - Three failed publishes force an MQTT reconnect (`notePublishFailure()`). WiFi is left alone on purpose: dropping
   healthy WiFi to free a wedged MQTT socket only caused churn on every broker hiccup. WiFi reconnects by itself and
   restarts the station after 120 s; `EspMQTTClient`'s own recovery never runs here (it is built without WiFi details).
