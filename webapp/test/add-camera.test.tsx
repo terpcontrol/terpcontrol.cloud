@@ -191,7 +191,11 @@ describe('pairing a Terp Cam at a device', () => {
     expect(screen.getByText('Plug the Terp Cam in nearby')).toBeInTheDocument();
     // The path the display's own menu takes, word for word.
     expect(screen.getByText('At the controller: press the knob, then Terp Cam › connect cam')).toBeInTheDocument();
-    expect(screen.getByText('No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device. On a guest Wi-Fi or with client isolation the device usually cannot reach the camera.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device. On a guest Wi-Fi or with client isolation the device usually cannot reach the camera.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText('It shows up here')).toBeInTheDocument();
 
     // The camera this account already had is not something that turned up.
