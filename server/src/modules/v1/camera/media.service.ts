@@ -228,6 +228,22 @@ export class MediaService {
     return matchedCount > 0;
   }
 
+  /**
+   * New bytes for a film that is already there, under the same id: the diaries,
+   * a grow's film of the whole run and every open page name it by that id. The
+   * old bytes go first - GridFS keeps one file per id - so the film is missing
+   * for the moment the upload takes. A row deleted meanwhile takes nothing.
+   */
+  public async replaceFile(id: string, path: string): Promise<boolean> {
+    await this.store.delete([id]);
+    return this.fill(id, path, {});
+  }
+
+  /** The ids of every film that holds bytes - none queued, none failed. */
+  public storedFilmIds(): Promise<string[]> {
+    return this.media.distinct('id', { kind: 'timelapse', bytes: { $gt: 0 }, 'render.status': { $nin: ['queued', 'failed'] } });
+  }
+
   public queued(limit: number): Promise<MediaDocument[]> {
     return this.media.find({ 'render.status': 'queued' }).sort({ createdAt: 1 }).limit(limit).lean<MediaDocument[]>();
   }
