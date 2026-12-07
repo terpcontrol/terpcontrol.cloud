@@ -1177,6 +1177,9 @@ describe('what a failed capture is called', () => {
     ['no relay configured, so the server cannot reach a Terp Cam', 'noAddress'],
     ['this device has not reported a camera we can reach', 'noAddress'],
     ['camera rejected the password', 'refusedLogin'],
+    // A Terp Cam on its own stream that its device is still looking for - and one on a Wi-Fi that keeps devices apart.
+    ['the device has not yet found its camera on its network', 'notFoundYet'],
+    ['the device has not yet found its camera on its network: nothing else on that network answers it', 'wifiIsolated'],
     ['the camera refused this server recently', 'refusedRecently'],
     ['UID belongs to a different camera than AAC4014031SCAQ', 'otherCamera'],
     ['camera did not accept the session (only 41x2 in 10s)', 'stoppedEarly'],

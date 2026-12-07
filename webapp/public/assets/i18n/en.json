@@ -369,6 +369,8 @@
   "message-terp-cam-found-text": "The paired camera answered a network search and is reachable again.",
   "message-terp-cam-not-found-title": "Camera not found",
   "message-terp-cam-not-found-text": "The paired camera did not answer a network search. Check that it has power and is on your WiFi.",
+  "message-terp-cam-not-found:isolated-title": "Camera not found – maybe a guest Wi-Fi",
+  "message-terp-cam-not-found:isolated-text": "The paired camera did not answer a network search, and apart from the router nothing else on the Wi-Fi answered either. A possible cause is a guest Wi-Fi or client isolation (AP isolation), where the devices on a Wi-Fi cannot reach each other. Check that the camera has power, too. If such a separation is on, connect the device and the camera to another Wi-Fi or switch it off on your router.",
   "message-terp-cam-connected-title": "Camera connected",
   "message-terp-cam-connected-text": "A Terp Cam was paired with this device and is delivering pictures.",
   "message-cam-reset:ok-title": "Camera restarted",
@@ -2333,6 +2335,8 @@
     "whatItSaid": "What the camera said",
     "failure": {
       "deviceOffline": "the device this camera is read through was offline",
+      "notFoundYet": "the device has not found the camera on its Wi-Fi yet",
+      "wifiIsolated": "the device has not found the camera on its Wi-Fi yet – possibly a guest Wi-Fi or client isolation keeps the devices apart",
       "damaged": "what arrived was not a whole picture",
       "aborted": "the camera stopped the capture",
       "stoppedEarly": "the stream ended before a picture arrived",
@@ -2545,7 +2549,7 @@
         },
         "two": {
           "title": "{{at}}: press the knob, then Terp Cam › connect cam",
-          "text": "No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device."
+          "text": "No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device. On a guest Wi-Fi or with client isolation the device usually cannot reach the camera."
         },
         "three": {
           "title": "It shows up here",

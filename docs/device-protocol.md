@@ -1,7 +1,7 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-12-04
-source: a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
+updated: 2026-12-07
+source: a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
   - firmware/src_hwtype/**
@@ -507,7 +507,7 @@ The messages current firmware sends:
 | `message-smart-socket-cmd-failed:<role>:<on\|off\|test>` | 1 | a socket HTTP command failed | `wifi.cpp:648,3232` |
 | `message-aux-command-failed:<what>` | 1 | a failed `socket_*`; `cam_capture` on firmware older than the relay | `wifi.cpp:3188,3210,3223` |
 | `message-terp-cam-connected` | 0 | camera pairing | `wifi.cpp:1374` |
-| `message-terp-cam-found` / `-not-found` | 0 / 1 | background camera search | `terpcam.cpp:560` |
+| `message-terp-cam-found` / `-not-found` | 0 / 1 | background camera search; `-not-found:isolated` where the last sweep reached nothing but the router (`lan_isolated=on`) | `reportStreamSearch`, `terpcam.cpp` |
 | `message-cam-reset:ok` / `:no-response` | 0 / 1 | camera factory reset | `terpcam.cpp:738` |
 | `message-cam-capture:…` | 1 | a failed capture, on firmware older than the relay only | — |
 
@@ -582,6 +582,7 @@ over it would serialise into truncated JSON and the server would drop the whole 
 | `webcam_pwd` | the password the device set on the camera | at boot when one is stored, after each securing attempt, on pairing a streaming camera | `wifi.cpp:2893-2896`, `terpcam.cpp:672`, `provisionTerpCam` |
 | `webcam_rtsp` | `on` when the camera is read off its own RTSP stream on the LAN ([9.3](#93-the-cameras-own-stream)), else `off` | at boot, on pairing, on disconnect | `wifiInitTerpCamCloudReporting`, `provisionTerpCam`, `forgetTerpCam` |
 | `stream_relay` | `on`: this build carries a stream camera over a relay ([9.4](#94-the-stream-relay)) | at boot, every type | `wifiInitTerpCamCloudReporting` |
+| `lan_isolated` | `on`: a whole sweep of the device's /24 for its streaming camera reached no device but the router - a guest Wi-Fi or client isolation; `off`: something answered. Absent until a sweep has decided it ([9.3](#93-the-cameras-own-stream)) | once per boot and on every change, every type with a streaming Terp Cam | `reportLan`, `terpcam.cpp` |
 
 The `socket_*` keys come from the controller and the fridge only — no other type calls
 `wifiInitAuxCloudReporting`. The `webcam_*` keys come from every type that pairs a Terp Cam: the controller and
@@ -614,6 +615,7 @@ Server-side handling beyond storage (`hardware-report.service.ts`):
 | `webcam_url` | none: dropped unread |
 | `webcam_rtsp` | none beyond storage; `on` in `devices.state.hardware` makes every read of the device's Terp Cam an RTSP read through the device ([9.3](#93-the-cameras-own-stream)) |
 | `stream_relay` | `on` makes every stream read through the device go over a relay rather than its tunnel ([9.4](#94-the-stream-relay)); a value other than the stored one starts every camera read through the device over (below) |
+| `lan_isolated` | none beyond storage; `on` makes a streaming Terp Cam the device has not found yet fail as `wifiIsolated` rather than `notFoundYet` (`CameraNotFoundYetError`, `capture.ts`) |
 
 `webcam_did`, `webcam_ip`, `webcam_rtsp`, `webcam_uid` and `webcam_pwd` start the device's Terp Cam over, after
 the report is written (`CameraReportsService`): they end the hold the cloud keeps on a camera that turned it away -
@@ -1257,6 +1259,11 @@ Budget, ffmpeg lanes, poller and storage are the RTSP camera's; one tunnel conne
    from the idle loop and sweeps three addresses per pass when it no longer answers. Only a stream whose MAC is the
    stored one counts; without a stored MAC, only a sweep that finds exactly one stream. A new address is reported as
    `webcam_ip`; `message-terp-cam-not-found` and `message-terp-cam-found` are logged once per loss and recovery.
+   Every probe also looks up the host's MAC: a host that answered ARP, neither the router nor one the router
+   answers for (proxy ARP, same MAC), is another device on the LAN. A whole /24 without one is reported as
+   `lan_isolated=on` and the loss as `message-terp-cam-not-found:isolated`; anything that answers - the camera
+   included - makes it `off`. A pairing that does not find the camera then names a guest Wi-Fi or client isolation
+   as the possible cause on its last screen; one that finds it says nothing of the kind.
 3. **Disconnect** (`resetTerpCamOverAp`, `wifi.cpp`): on its home Wi-Fi the camera takes no command and keeps that
    Wi-Fi across a power cycle; only its reset button puts it back on its setup AP `@IPC-<digits of its id>`. The
    device scans for that AP once; when it is not there it does not wait: the display tells the user to press the

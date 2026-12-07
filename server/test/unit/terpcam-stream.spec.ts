@@ -61,6 +61,12 @@ describe('the stream a Terp Cam serves itself', () => {
     expect(tunnel.createTunnelProxyServer).not.toHaveBeenCalled();
   });
 
+  it('says so apart when the device finds nothing else on its network either', async () => {
+    const { service } = build({ webcam_rtsp: 'on', lan_isolated: 'on' });
+
+    await expect(service.readStill({ ...TERPCAM, ip: null } as never)).rejects.toThrow('nothing else on that network answers');
+  });
+
   it('leaves a camera its device does not stream on the relay', async () => {
     for (const hardware of [{ webcam_rtsp: 'off' }, {}] as Record<string, string>[]) {
       const { service, tunnel, relay } = build(hardware);

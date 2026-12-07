@@ -227,6 +227,8 @@ export type TestCaptureState = 'running' | 'done' | 'failed';
 
 export type CaptureFailure =
   | 'deviceOffline'
+  | 'wifiIsolated'
+  | 'notFoundYet'
   | 'damaged'
   | 'aborted'
   | 'otherCamera'

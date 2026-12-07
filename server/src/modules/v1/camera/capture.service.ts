@@ -63,8 +63,18 @@ export class CorruptFrameError extends Error {}
  * found it, and then the camera is read at once.
  */
 export class CameraNotFoundYetError extends Error {
-  constructor() {
-    super('the device has not yet found its camera on its network');
+  /**
+   * `isolated`: the device's last sweep of its network reached nothing but the
+   * router (`lan_isolated=on`) - a guest Wi-Fi or client isolation, where it
+   * will not find the camera however long it looks. Said apart, because the
+   * grower has to change the Wi-Fi rather than wait.
+   */
+  constructor(isolated = false) {
+    super(
+      isolated
+        ? 'the device has not yet found its camera on its network: nothing else on that network answers it'
+        : 'the device has not yet found its camera on its network',
+    );
   }
 }
 
@@ -147,20 +157,17 @@ export class CaptureService {
   public async readStill(camera: CameraWithSecret): Promise<Buffer> {
     const deadline = Date.now() + CAPTURE_BUDGET_SECONDS * 1000;
     if (camera.kind === 'rtsp') return streamSlot(() => this.readFromStream(camera, deadline));
-    if (camera.kind === 'terpcam_controller' && camera.deviceId && (await this.streamsItself(camera.deviceId))) {
+    // Whether the device reads its Terp Cam off the camera's own stream rather than over the relay.
+    const hardware: Record<string, string> = camera.kind === 'terpcam_controller' && camera.deviceId ? await this.hardwareOf(camera.deviceId) : {};
+    if (hardware.webcam_rtsp === 'on') {
       const url = terpCamStreamUrl(camera.ip, camera.secret);
-      if (!url) throw new CameraNotFoundYetError();
+      if (!url) throw new CameraNotFoundYetError(hardware.lan_isolated === 'on');
       return streamSlot(() => this.readFromStream({ ...camera, url, transport: 'tcp', tunnel: true }, deadline));
     }
     if (!this.terpCamDirect.canReach(camera)) {
       throw new Error('this camera answers to no device that could bridge it to this server');
     }
     return this.terpCamDirect.captureStill(camera, deadline);
-  }
-
-  /** Whether the device reads its Terp Cam off the camera's own stream rather than over the relay. */
-  private async streamsItself(deviceId: string): Promise<boolean> {
-    return (await this.hardwareOf(deviceId)).webcam_rtsp === 'on';
   }
 
   /** Whether the device carries a stream over a relay of its own rather than its MQTT tunnel. */
@@ -170,7 +177,7 @@ export class CaptureService {
 
   private async hardwareOf(deviceId: string): Promise<Record<string, string>> {
     const device = await this.devices
-      .findOne({ id: deviceId }, { 'state.hardware.webcam_rtsp': 1, 'state.hardware.stream_relay': 1 })
+      .findOne({ id: deviceId }, { 'state.hardware.webcam_rtsp': 1, 'state.hardware.stream_relay': 1, 'state.hardware.lan_isolated': 1 })
       .lean<{ state?: { hardware?: Record<string, string> } }>();
     return device?.state?.hardware ?? {};
   }

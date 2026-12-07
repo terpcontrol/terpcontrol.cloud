@@ -25,7 +25,7 @@
  */
 export declare const CAPTURE_BUDGET_SECONDS: number;
 /** Every kind of failure a read is named as, `unknown` included. */
-export declare const CAPTURE_FAILURES: readonly [...("deviceOffline" | "damaged" | "aborted" | "otherCamera" | "refusedRecently" | "stoppedEarly" | "refusedLogin" | "relayNotOpened" | "noAnswer" | "noDevice" | "noAddress" | "noStream")[], "unknown"];
+export declare const CAPTURE_FAILURES: readonly [...("deviceOffline" | "wifiIsolated" | "notFoundYet" | "damaged" | "aborted" | "otherCamera" | "refusedRecently" | "stoppedEarly" | "refusedLogin" | "relayNotOpened" | "noAnswer" | "noDevice" | "noAddress" | "noStream")[], "unknown"];
 /** What kind of failure the words a failed read left behind describe. */
 export declare const captureFailureOf: (error: string) => (typeof CAPTURE_FAILURES)[number];
 /** Whether reading the camera goes through its device, so it only works while that device is online. */

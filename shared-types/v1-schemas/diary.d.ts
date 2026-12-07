@@ -1564,6 +1564,8 @@ export declare const testCaptureState: z.ZodEnum<{
 export declare const captureFailure: z.ZodEnum<{
     unknown: "unknown";
     deviceOffline: "deviceOffline";
+    wifiIsolated: "wifiIsolated";
+    notFoundYet: "notFoundYet";
     damaged: "damaged";
     aborted: "aborted";
     otherCamera: "otherCamera";
@@ -1609,6 +1611,8 @@ export declare const testCapture: z.ZodObject<{
     reason: z.ZodNullable<z.ZodEnum<{
         unknown: "unknown";
         deviceOffline: "deviceOffline";
+        wifiIsolated: "wifiIsolated";
+        notFoundYet: "notFoundYet";
         damaged: "damaged";
         aborted: "aborted";
         otherCamera: "otherCamera";
@@ -1660,6 +1664,8 @@ export declare const streamTestCapture: z.ZodObject<{
     reason: z.ZodNullable<z.ZodEnum<{
         unknown: "unknown";
         deviceOffline: "deviceOffline";
+        wifiIsolated: "wifiIsolated";
+        notFoundYet: "notFoundYet";
         damaged: "damaged";
         aborted: "aborted";
         otherCamera: "otherCamera";

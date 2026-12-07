@@ -369,6 +369,8 @@
   "message-terp-cam-not-found-title": "Kamera nicht gefunden",
   "message-terp-cam-found-text": "Die Kamera hat sich bei der Suche im Netzwerk gemeldet und ist wieder erreichbar.",
   "message-terp-cam-not-found-text": "Die Kamera hat sich bei der Suche im Netzwerk nicht gemeldet. Prüfe, ob sie Strom hat und im WLAN ist.",
+  "message-terp-cam-not-found:isolated-title": "Kamera nicht gefunden – vielleicht ein Gast-WLAN",
+  "message-terp-cam-not-found:isolated-text": "Die Kamera hat sich bei der Suche im Netzwerk nicht gemeldet, und außer dem Router hat auch sonst kein Gerät im WLAN geantwortet. Eine mögliche Ursache ist ein Gast-WLAN oder Client-Isolation (AP-Isolation), bei der die Geräte im WLAN einander nicht erreichen. Prüfe auch, ob die Kamera Strom hat. Ist eine solche Trennung an, verbinde Gerät und Kamera mit einem anderen WLAN oder schalte sie am Router aus.",
   "message-terp-cam-connected-title": "Kamera gekoppelt",
   "message-terp-cam-connected-text": "Eine Terp Cam wurde mit diesem Gerät gekoppelt und liefert Bilder.",
   "message-cam-reset:ok-title": "Kamera neu gestartet",
@@ -2343,6 +2345,8 @@
     "whatItSaid": "Was die Kamera gemeldet hat",
     "failure": {
       "deviceOffline": "das Gerät, über das diese Kamera läuft, war offline",
+      "notFoundYet": "das Gerät hat die Kamera in seinem WLAN noch nicht gefunden",
+      "wifiIsolated": "das Gerät hat die Kamera in seinem WLAN noch nicht gefunden – möglicherweise trennt ein Gast-WLAN oder Client-Isolation die Geräte",
       "damaged": "es kam kein vollständiges Bild an",
       "aborted": "die Kamera hat die Aufnahme abgebrochen",
       "stoppedEarly": "der Stream endete, bevor ein Bild ankam",
@@ -2555,7 +2559,7 @@
         },
         "two": {
           "title": "{{at}}: Knopf drücken, dann Terp Cam › connect cam",
-          "text": "Keine App, kein WLAN-Passwort: Das Gerät gibt der Kamera sein WLAN. Eine Kamera pro Gerät."
+          "text": "Keine App, kein WLAN-Passwort: Das Gerät gibt der Kamera sein WLAN. Eine Kamera pro Gerät. In einem Gast-WLAN oder mit Client-Isolation erreicht das Gerät die Kamera meist nicht."
         },
         "three": {
           "title": "Sie taucht hier auf",

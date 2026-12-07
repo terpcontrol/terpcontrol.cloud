@@ -1263,11 +1263,29 @@ namespace fg {
       uint16_t  next = 0;       // the next host to probe; 0 while no sweep runs
       uint8_t   answered = 0;   // streams seen in this sweep, whoever's
       IPAddress only;           // the last of them
+      uint8_t   gateway = 0;    // the router's host, when it is on this /24
+      std::string gateway_mac;  // and its MAC: a router doing proxy ARP answers for every host
+      uint8_t   peers = 0;      // other devices that answered on the LAN, the router aside
     };
     StreamSweep g_sweep;
     uint32_t g_stream_checked_at = 0;
     bool g_stream_checked = false;
     bool g_stream_lost = false;   // told the cloud it is not found, until it is again
+
+    // Whether the device can reach anything on its LAN. A guest Wi-Fi or an
+    // access point with client isolation lets every device talk to the router
+    // and nothing else, so the camera never answers, however long it is looked
+    // for. Unknown until a sweep has covered the whole /24 or something answered.
+    enum : int8_t { LAN_UNKNOWN = -1, LAN_OPEN = 0, LAN_ISOLATED = 1 };
+    int8_t g_lan = LAN_UNKNOWN;
+    int8_t g_lan_reported = LAN_UNKNOWN;
+
+    // Told once per boot and on every change, as `lan_isolated`.
+    void reportLan(Fridgecloud* cloud) {
+      if(cloud == nullptr || g_lan == LAN_UNKNOWN || g_lan == g_lan_reported) return;
+      g_lan_reported = g_lan;
+      cloud->log(std::string("hardware-info:lan_isolated=") + (g_lan == LAN_ISOLATED ? "on" : "off"), 0);
+    }
 
     std::string storedMac() {
       return std::string(fg::settings().getStr(TERP_CAM_MAC_NVS_KEY).c_str());
@@ -1321,6 +1339,11 @@ namespace fg {
       for(int i = 0; i < 3; i++) g_sweep.prefix[i] = local[i];
       g_sweep.self = local[3];
       g_sweep.answered = 0;
+      g_sweep.peers = 0;
+      const IPAddress gateway = WiFi.gatewayIP();
+      const bool same_net = gateway[0] == local[0] && gateway[1] == local[1] && gateway[2] == local[2];
+      g_sweep.gateway = same_net ? gateway[3] : 0;
+      g_sweep.gateway_mac = same_net ? terpCamMacOf(gateway) : std::string();
       g_sweep.next = 1;
       return true;
     }
@@ -1338,8 +1361,16 @@ namespace fg {
         if(host == g_sweep.self) continue;
         const IPAddress ip(g_sweep.prefix[0], g_sweep.prefix[1], g_sweep.prefix[2], host);
         esp_task_wdt_reset();
-        if(!terpCamStreamAnswers(ip, STREAM_SWEEP_CONNECT_MS)) continue;
+        const bool streams = terpCamStreamAnswers(ip, STREAM_SWEEP_CONNECT_MS);
+        // The probe made lwIP ask for the host's MAC; an answer means a device
+        // is there and reachable, whatever it serves. Not the router, and not a
+        // host the router answers for: through a guest Wi-Fi nothing else does.
         const std::string seen = terpCamMacOf(ip);
+        if(host != g_sweep.gateway && !seen.empty() && seen != g_sweep.gateway_mac) {
+          if(g_sweep.peers < 255) g_sweep.peers++;
+          g_lan = LAN_OPEN;
+        }
+        if(!streams) continue;
         Serial.printf("[cam] stream at %s (%s)\n", ip.toString().c_str(), seen.c_str());
         g_sweep.answered++;
         g_sweep.only = ip;
@@ -1350,6 +1381,9 @@ namespace fg {
         }
       }
       if(g_sweep.next != 0) return SWEEP_RUNNING;
+      // The whole /24 is covered: nothing but the router answered, or something did.
+      if(g_sweep.peers == 0) Serial.println("[cam] no other device answered on this network - guest Wi-Fi or client isolation?");
+      g_lan = g_sweep.peers == 0 ? LAN_ISOLATED : LAN_OPEN;
       if(mac.empty() && g_sweep.answered == 1) {
         adoptStream(g_sweep.only);
         return SWEEP_FOUND;
@@ -1358,11 +1392,16 @@ namespace fg {
     }
 
     // Says so once when it is lost and once when it is back, not on every check.
+    // A camera that answers is proof enough that the LAN is open.
     void reportStreamSearch(Fridgecloud* cloud, bool found) {
+      if(found) g_lan = LAN_OPEN;
       reportCamIp(cloud);
+      reportLan(cloud);
       if(cloud == nullptr || found != g_stream_lost) return;
       g_stream_lost = !found;
-      cloud->log(found ? "message-terp-cam-found" : "message-terp-cam-not-found", found ? 0 : 1);
+      cloud->log(found ? "message-terp-cam-found"
+                       : g_lan == LAN_ISOLATED ? "message-terp-cam-not-found:isolated" : "message-terp-cam-not-found",
+                 found ? 0 : 1);
     }
   }
 
@@ -1420,6 +1459,10 @@ namespace fg {
     g_stream_checked_at = millis();
     reportStreamSearch(cloud, found);
     return found;
+  }
+
+  bool terpCamLanIsolated() {
+    return g_lan == LAN_ISOLATED;
   }
 
   bool terpCamTickStream(Fridgecloud* cloud) {
