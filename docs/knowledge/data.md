@@ -82,9 +82,9 @@ Pitfalls, each met at least once:
   only real ids (`named()` in `cleanup.service.ts`).
 - **No update path from input:** a device's `hardware-info` key passes `^[a-zA-Z0-9_-]{1,64}$` (value at most 512
   bytes) before it becomes `state.hardware.<key>` (`hardware-report.service.ts`).
-- **`select: false`** keeps `users.passwordHash`, `passwordResets.tokenHash`, `devices.mqtt` (the broker
-  credentials), `devices.cameraSecret`, `cameras.secret` and the firmware payload (`firmwareBinaries.data`) out of
-  every read that does not ask for them. `users.activationCode` is read like any field and kept out of answers by the
+- **`select: false`** keeps `users.passwordHash`, `passwordResets.tokenHash`, `emailChanges.tokenHash`,
+  `devices.mqtt` (the broker credentials), `devices.cameraSecret`, `cameras.secret` and the firmware payload
+  (`firmwareBinaries.data`) out of every read that does not ask for them. `users.activationCode` is read like any field and kept out of answers by the
   serialiser; webhook headers: [server.md](server.md#security-decisions).
 - **MongoDB 4.4 has to keep working** (`.env.sample` offers it for CPUs without AVX): check new aggregation operators
   against it. `011-entries` asks `buildInfo` and does without `$topN` (5.2+); a spec compares both paths on a modern
@@ -244,7 +244,7 @@ Pitfalls, each met at least once:
 | Climate retention (`modules/retention/`) | 03:00 server time; first pass 10 min after boot | Days older than the window (cut at UTC midnight) become one mean per field and day in `status_daily`, then their raw points go. Window: the space's `retention.climateDays`, else the owner's, else `RETENTION_CLIMATE_DAYS` (compose default 0: nothing is swept). 500 devices a pass, rotated by `devices.climateSweptAt`, 90 days of backlog each; last pass in `GET /admin/stats` (memory only). |
 | Still thinning (daily), picture sweep (hourly) | per camera, removed ones included | See GridFS. Stills a diary line names or a grow shows as its cover are spared ([terp-cam.md](terp-cam.md), Stills). With `PREMIUM_ENFORCED` and `PREMIUM_FREE_RETENTION`, a camera without entitlement keeps stills `PREMIUM_FREE_STILL_DAYS` and films `PREMIUM_FREE_TIMELAPSE_DAYS`; off by default. |
 | Cleanup (`modules/cleanup/`) | daily; first run 5 min after boot | After 7 days' grace: entries whose grow, space and device are all gone; media whose camera, grow and space are all gone and that no entry, grow cover or film, or avatar names (every export, therefore); GridFS files without a media row. Successful `message-cam-capture` lines at any age. At once, without grace: the remains of a deleted grow - a line, picture or plant still naming a grow that is gone - the way `DELETE /v1/grows/{id}` removes them, finishing a delete that was cut short. |
-| TTL indexes | MongoDB | `sessions`, `passwordResets`, `notificationLog` at `expiresAt`. |
+| TTL indexes | MongoDB | `sessions`, `passwordResets`, `emailChanges`, `notificationLog` at `expiresAt`. |
 | Account deletion | in the request; resumed 5 s after boot and hourly | What the account owns. Device rows stay claimable; what they measured for the account goes from InfluxDB, raw samples and daily means alike (`DataService.dropEverySample`): every stay in its places, a first stay from the beginning, and what a device it holds measured since `readsFromOf` (Chris, 2026-11-27: a climate series is a record of somebody's home, and the next owner is owed none of it). Its lines in other people's records stay, authorless. |
 
 - **The bucket's own retention comes first.** The `INFLUXDB_BUCKET` bucket is created with a retention of its own
