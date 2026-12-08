@@ -5,6 +5,7 @@ import type { Device, DevicePage, Problem } from '@fg2/shared-types/v1';
 import { LinkEnded, OldDevice, OldLogin } from '@/app/OldAddresses';
 import { session } from '@/api/session';
 import { Activate } from '@/screens/Activate';
+import { ConfirmEmail } from '@/screens/ConfirmEmail';
 import { Recover } from '@/screens/Recover';
 import { SignIn } from '@/screens/SignIn';
 import { ThemeProvider } from '@/theme/ThemeProvider';
@@ -13,7 +14,7 @@ import { translate } from './translations';
 
 /**
  * The ways back into an account that the old app had and the rewrite had not:
- * a forgotten password, an activation code, and the addresses the old app's
+ * a forgotten password, an activation code, a new address's code, and the addresses the old app's
  * mails, bookmarks and shared links carry. The fetch is stubbed by route, so
  * what is asserted is what went on the wire and where the reader lands.
  */
@@ -24,6 +25,7 @@ const server = {
   wrote: [] as { method: string; path: string; body: unknown }[],
   redeem: 204,
   activate: 204,
+  confirm: 204,
   devices: [] as Device[],
   /** The codes a recovery mail went out with and nobody has used. */
   codes: ['1b2c-code'],
@@ -42,6 +44,8 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     server.asked.push(code);
     return server.codes.includes(code) ? new Response(null, { status: 204 }) : json(problem(404, 'reset_unknown'), 404);
   }
+  if (method === 'POST' && path.startsWith('/email-changes/'))
+    return server.confirm === 204 ? new Response(null, { status: 204 }) : json(problem(404, 'email_change_unknown'), 404);
   if (method === 'POST' && path.endsWith('/redemptions'))
     return server.redeem === 204 ? new Response(null, { status: 204 }) : json(problem(404, 'reset_unknown'), 404);
   if (method === 'POST' && path === '/users/activations')
@@ -72,6 +76,8 @@ const draw = (at: string | { pathname: string; state: unknown }) =>
         <Route path="/recover/:token" element={<Recover />} />
         <Route path="/activate" element={<Activate />} />
         <Route path="/activate/:code" element={<Activate />} />
+        <Route path="/confirm-email" element={<ConfirmEmail />} />
+        <Route path="/confirm-email/:code" element={<ConfirmEmail />} />
         <Route path="/login" element={<OldLogin />} />
         <Route path="/device/:deviceId/:page?" element={<OldDevice />} />
         <Route path="/link-expired" element={<LinkEnded />} />
@@ -90,6 +96,7 @@ beforeEach(() => {
   server.wrote = [];
   server.redeem = 204;
   server.activate = 204;
+  server.confirm = 204;
   server.devices = [];
   server.asked = [];
   server.codes = ['1b2c-code'];
@@ -191,6 +198,30 @@ describe('an activation code', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Activate account' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('If your account is already active, just sign in.');
+  });
+});
+
+/** The code mailed to a new login address, read on whatever device the mail is opened on - signed in or not. */
+describe('a new address’s code', () => {
+  it('arrives filled in from the mail’s link, is spent on the tap rather than on arrival, and sends the reader to sign in with the new address', async () => {
+    draw('/confirm-email/code-8');
+
+    expect(screen.getByLabelText('Confirmation code')).toHaveValue('code-8');
+    expect(server.wrote).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm address' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Your new address is confirmed. Sign in with it from now on.');
+    expect(server.wrote).toEqual([{ method: 'POST', path: '/email-changes/code-8/redemptions', body: undefined }]);
+  });
+
+  it('takes a code typed without the link, and says one it does not know in a sentence that says what to do', async () => {
+    server.confirm = 404;
+    draw('/confirm-email');
+    fillIn('Confirmation code', ' nope ');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm address' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Simply change the address under Me › Account again.');
+    expect(server.wrote).toEqual([{ method: 'POST', path: '/email-changes/nope/redemptions', body: undefined }]);
   });
 });
 

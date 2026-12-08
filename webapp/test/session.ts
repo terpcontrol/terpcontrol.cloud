@@ -59,6 +59,8 @@ export const meWith = (over: Partial<Me> = {}): Me => ({
   pushSubscribed: false,
   layers: { diary: true },
   termsToAccept: null,
+  pendingEmail: null,
+  emailKept: false,
   ...over,
 });
 
