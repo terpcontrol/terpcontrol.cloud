@@ -61,6 +61,7 @@ const build = (): void => {
     db.users,
     db.pushSubscriptions,
     db.sessions,
+    db.emailChanges,
     db.grows,
     db.entries,
     db.memberships,
@@ -606,6 +607,14 @@ describe('the run itself', () => {
   it('has already signed the account out and unpublished its diary when the marker fails', async () => {
     const leaving = await signUp('leaving');
     await db.sessions.create({ id: 'session-1', userId: leaving.id, expiresAt: new Date(Date.now() + 60_000) });
+    await db.emailChanges.create({
+      id: 'change-1',
+      userId: leaving.id,
+      email: 'leaving-new@test.invalid',
+      sessionId: 'session-1',
+      tokenHash: 'a-hash',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
     await db.grows.create({
       id: 'grow-1',
       ownerId: leaving.id,
@@ -622,6 +631,7 @@ describe('the run itself', () => {
 
     expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.visibility).toBe('private');
     expect(await db.sessions.countDocuments({ userId: leaving.id })).toBe(0);
+    expect(await db.emailChanges.countDocuments({ userId: leaving.id })).toBe(0);
     expect(await db.shareLinks.countDocuments({ createdBy: leaving.id })).toBe(0);
   });
 

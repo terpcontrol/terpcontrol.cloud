@@ -8,7 +8,9 @@ import { AdminUserCreate, AdminUserUpdate, Me, MeUpdate, NotificationCategory, N
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
+import { isDuplicateKey } from '@database/duplicate-key';
 import { MODEL_V1 } from '@database/models';
+import { StoredEmailChange } from '@database/schemas/v1/email-changes.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
@@ -65,6 +67,7 @@ export class AccountsService implements OnModuleInit {
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
     @InjectModel(MODEL_V1.pushSubscription) private readonly pushSubscriptions: Model<StoredPushSubscription>,
     @InjectModel(MODEL_V1.session) private readonly sessions: Model<StoredSession>,
+    @InjectModel(MODEL_V1.emailChange) private readonly emailChanges: Model<StoredEmailChange>,
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
     @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
     @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
@@ -206,7 +209,11 @@ export class AccountsService implements OnModuleInit {
     });
   }
 
-  /** What the account screens own. The login address is the identity and is not changed here. */
+  /**
+   * What the account screens own. The login address is the identity and is not
+   * changed here: it moves through `moveEmail`, which only the route that asks
+   * for the password again reaches.
+   */
   public async updateOwn(id: string, body: MeUpdate): Promise<StoredUser> {
     if (body.handle !== undefined) await this.claimHandle(body.handle, id);
 
@@ -266,6 +273,47 @@ export class AccountsService implements OnModuleInit {
     if (password !== undefined) changes.passwordHash = await hash(password, PASSWORD_ROUNDS);
 
     return this.apply(id, changes);
+  }
+
+  /**
+   * Whether this is the account the environment names. It is found by its
+   * address on every start, so moving that address would have the next start
+   * create a second administrator under the configured one; the address is the
+   * operator's to change, in the environment, and the account cannot move it.
+   */
+  public addressKept(user: Pick<StoredUser, 'email'>): boolean {
+    return user.email === this.auth.adminUsername;
+  }
+
+  /**
+   * The login address, moved. Alarms that went to the old login address go to
+   * the new one with it, because that address was "where I sign in" rather
+   * than an address of its own; one typed by hand stays where it was sent. The
+   * address is written first and refused by the unique index if another
+   * account took it since it was checked, so a lost race changes nothing.
+   */
+  public async moveEmail(id: string, email: string): Promise<StoredUser> {
+    const user = await this.require(id);
+    await this.claimEmail(email, id);
+
+    try {
+      await this.apply(id, { email });
+    } catch (error) {
+      if (isDuplicateKey(error)) throw conflict('email_taken', 'There is already an account with that address.');
+      throw error;
+    }
+    await this.users.updateOne({ id, 'notifications.channels.email': user.email }, { $set: { 'notifications.channels.email': email } });
+
+    return this.require(id);
+  }
+
+  /**
+   * An address change that was asked for and not confirmed, dropped: the code
+   * mailed for it confirms nothing any more. Here rather than with the rest of
+   * the change because deleting an account drops it too.
+   */
+  public async discardEmailChange(userId: string): Promise<void> {
+    await this.emailChanges.deleteMany({ userId });
   }
 
   public async setPassword(id: string, password: string): Promise<void> {
@@ -428,6 +476,8 @@ export class AccountsService implements OnModuleInit {
       telegramAvailable: telegramAvailable(this.notifications),
       pushSubscribed,
       termsToAccept: this.termsToAccept(user),
+      pendingEmail: (await this.emailChanges.findOne({ userId: user.id, expiresAt: { $gt: new Date() } }, { email: 1 }).lean())?.email ?? null,
+      emailKept: this.addressKept(user),
       layers: await layersOf(user.id, user.preferences.diary, {
         grows: this.grows,
         entries: this.entries,
@@ -486,7 +536,7 @@ export class AccountsService implements OnModuleInit {
    * make them unique; this is what makes a collision a sentence naming the field
    * rather than a driver error.
    */
-  private async claimEmail(email: string, ownedBy: string | null): Promise<void> {
+  public async claimEmail(email: string, ownedBy: string | null): Promise<void> {
     const taken = await this.users.findOne({ email }, { id: 1 }).lean();
     if (taken && taken.id !== ownedBy) throw conflict('email_taken', 'There is already an account with that address.');
   }

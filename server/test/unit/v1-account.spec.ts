@@ -3,7 +3,8 @@ import jwt from 'jsonwebtoken';
 import { DataStoredInToken } from '@common/auth/auth.interface';
 import { TokenService } from '@common/auth/token.service';
 import { AccountsService } from '@modules/v1/account/accounts.service';
-import { AccountMailService, activationMail, recoveryMail } from '@modules/v1/account/account-mail.service';
+import { AccountMailService, activationMail, emailChangedMail, emailConfirmationMail, recoveryMail } from '@modules/v1/account/account-mail.service';
+import { EmailChangeService } from '@modules/v1/account/email-change.service';
 import { PasswordResetService } from '@modules/v1/account/password-reset.service';
 import { SessionsService } from '@modules/v1/sessions/sessions.service';
 import { ProblemException } from '@common/v1/problem';
@@ -71,6 +72,7 @@ const build = (termsUrl: string | null = null): void => {
     database.users,
     database.pushSubscriptions,
     database.sessions,
+    database.emailChanges,
     database.grows,
     database.entries,
     database.memberships,
@@ -139,6 +141,7 @@ describe('signing up', () => {
       database.users,
       database.pushSubscriptions,
       database.sessions,
+      database.emailChanges,
       database.grows,
       database.entries,
       database.memberships,
@@ -270,6 +273,7 @@ describe('what is serialised', () => {
       database.users,
       database.pushSubscriptions,
       database.sessions,
+      database.emailChanges,
       database.grows,
       database.entries,
       database.memberships,
@@ -329,6 +333,7 @@ describe('what is serialised', () => {
         database.users,
         database.pushSubscriptions,
         database.sessions,
+        database.emailChanges,
         database.grows,
         database.entries,
         database.memberships,
@@ -758,6 +763,7 @@ describe('signing in', () => {
       database.users,
       database.pushSubscriptions,
       database.sessions,
+      database.emailChanges,
       database.grows,
       database.entries,
       database.memberships,
@@ -910,6 +916,156 @@ describe('recovering a password', () => {
   });
 });
 
+describe('moving the login address', () => {
+  const changesWith = (requireActivation: boolean): EmailChangeService =>
+    new EmailChangeService(database.emailChanges, accounts, resets, new AccountMailService(mail as never, app as never), {
+      ...auth,
+      requireActivation,
+    });
+
+  const codeIn = (text: string): string => text.match(/\/confirm-email\/([\w-]+)/)?.[1] as string;
+
+  describe('where the install confirms nothing', () => {
+    it('moves at once, signs in with the new address only, and tells the old one', async () => {
+      const user = await signUp('mover');
+      const here = await sessions.logIn(user.email, PASSWORD, false, null);
+      const elsewhere = await sessions.logIn(user.email, PASSWORD, false, null);
+
+      const moved = await changesWith(false).request(user.id, here.sessionId, { currentPassword: PASSWORD, email: 'moved@test.invalid' });
+
+      expect(moved.email).toBe('moved@test.invalid');
+      expect(await accounts.verify('moved@test.invalid', PASSWORD)).not.toBeNull();
+      expect(await accounts.verify(user.email, PASSWORD)).toBeNull();
+      // Every other browser is signed out; the one that asked stays.
+      expect(await database.sessions.exists({ id: here.sessionId })).not.toBeNull();
+      expect(await database.sessions.exists({ id: elsewhere.sessionId })).toBeNull();
+      expect(mailed).toHaveLength(1);
+      expect(mailed[0]).toMatchObject({ to: user.email });
+      expect(mailed[0].text).toContain('moved@test.invalid');
+      expect((await accounts.serialiseMe(moved)).pendingEmail).toBeNull();
+    });
+
+    it('retires a recovery link that was mailed to the old address', async () => {
+      const user = await signUp('retired-link');
+      await resets.request(user.email);
+
+      await changesWith(false).request(user.id, null, { currentPassword: PASSWORD, email: 'retired-link-new@test.invalid' });
+
+      expect(await database.passwordResets.countDocuments({ userId: user.id })).toBe(0);
+    });
+
+    it('takes alarms that went to the login address along, and leaves an address typed by hand', async () => {
+      const along = await signUp('alarms-along');
+      await accounts.mailAlarms(along.id);
+      const typed = await signUp('alarms-typed');
+      await database.users.updateOne({ id: typed.id }, { $set: { 'notifications.channels.email': 'elsewhere@test.invalid' } });
+
+      await changesWith(false).request(along.id, null, { currentPassword: PASSWORD, email: 'alarms-along-new@test.invalid' });
+      await changesWith(false).request(typed.id, null, { currentPassword: PASSWORD, email: 'alarms-typed-new@test.invalid' });
+
+      expect((await accounts.require(along.id)).notifications.channels.email).toBe('alarms-along-new@test.invalid');
+      expect((await accounts.require(typed.id)).notifications.channels.email).toBe('elsewhere@test.invalid');
+    });
+  });
+
+  describe('what is refused', () => {
+    it('a wrong password, an address that is already this one, and one another account has', async () => {
+      const user = await signUp('refused');
+      await signUp('taken');
+      const changes = changesWith(false);
+
+      expect((await refusal(() => changes.request(user.id, null, { currentPassword: 'wrong', email: 'x@test.invalid' }))).problem.code).toBe(
+        'current_password_wrong',
+      );
+      const same = await refusal(() => changes.request(user.id, null, { currentPassword: PASSWORD, email: 'REFUSED@test.invalid' }));
+      expect(same.problem).toMatchObject({ status: 422, code: 'email_unchanged', errors: [{ field: 'email' }] });
+      const taken = await refusal(() => changes.request(user.id, null, { currentPassword: PASSWORD, email: 'taken@test.invalid' }));
+      expect(taken.problem).toMatchObject({ status: 409, code: 'email_taken' });
+
+      expect((await accounts.require(user.id)).email).toBe(user.email);
+      expect(mailed).toEqual([]);
+    });
+
+    it('any change to the account the install names, which a restart would otherwise seed again', async () => {
+      await accounts.onModuleInit();
+      const admin = (await accounts.byEmail(auth.adminUsername)) as StoredUser;
+
+      const kept = await refusal(() =>
+        changesWith(false).request(admin.id, null, { currentPassword: auth.adminPassword, email: 'other-admin@test.invalid' }),
+      );
+
+      expect(kept.problem).toMatchObject({ status: 409, code: 'admin_address_kept' });
+      expect((await accounts.serialiseMe(admin)).emailKept).toBe(true);
+      expect((await accounts.serialiseMe(await signUp('not-kept'))).emailKept).toBe(false);
+    });
+  });
+
+  describe('where the install confirms addresses', () => {
+    it('waits for the code mailed to the new address, keeping the old one until then', async () => {
+      const user = await signUp('confirming');
+      const here = await sessions.logIn(user.email, PASSWORD, false, null);
+      const elsewhere = await sessions.logIn(user.email, PASSWORD, false, null);
+      const changes = changesWith(true);
+
+      const waiting = await changes.request(user.id, here.sessionId, { currentPassword: PASSWORD, email: 'confirmed@test.invalid' });
+
+      expect(waiting.email).toBe(user.email);
+      expect((await accounts.serialiseMe(waiting)).pendingEmail).toBe('confirmed@test.invalid');
+      expect(mailed).toHaveLength(1);
+      expect(mailed[0].to).toBe('confirmed@test.invalid');
+      const code = codeIn(mailed[0].text);
+      expect(mailed[0].text).toContain(`https://app.test.invalid/confirm-email/${code}`);
+      expect(mailed[0].text.split('\n')).toContain(code);
+      const stored = await database.emailChanges.findOne({ userId: user.id }).select('+tokenHash').lean();
+      expect(stored?.tokenHash).not.toContain(code);
+      expect(await accounts.verify(user.email, PASSWORD)).not.toBeNull();
+
+      await changes.redeem(code);
+
+      const moved = await accounts.require(user.id);
+      expect(moved.email).toBe('confirmed@test.invalid');
+      expect((await accounts.serialiseMe(moved)).pendingEmail).toBeNull();
+      // The session that asked stays, wherever the link was opened.
+      expect(await database.sessions.exists({ id: here.sessionId })).not.toBeNull();
+      expect(await database.sessions.exists({ id: elsewhere.sessionId })).toBeNull();
+      expect(mailed[1]).toMatchObject({ to: user.email });
+      expect((await refusal(() => changes.redeem(code))).problem).toMatchObject({ status: 404, code: 'email_change_unknown' });
+    });
+
+    it('counts only the newest code, and none once the change is dropped', async () => {
+      const user = await signUp('replaced');
+      const changes = changesWith(true);
+
+      await changes.request(user.id, null, { currentPassword: PASSWORD, email: 'first@test.invalid' });
+      await changes.request(user.id, null, { currentPassword: PASSWORD, email: 'second@test.invalid' });
+      const [first, second] = mailed.map(sent => codeIn(sent.text));
+
+      expect((await refusal(() => changes.redeem(first))).problem.code).toBe('email_change_unknown');
+      expect((await accounts.serialiseMe(await accounts.require(user.id))).pendingEmail).toBe('second@test.invalid');
+
+      await changes.discard(user.id);
+
+      expect((await refusal(() => changes.redeem(second))).problem.code).toBe('email_change_unknown');
+      expect((await accounts.require(user.id)).email).toBe(user.email);
+    });
+
+    it('refuses a code that has run out, and one for an address another account took meanwhile', async () => {
+      const late = await signUp('late');
+      const raced = await signUp('raced');
+      const changes = changesWith(true);
+
+      await changes.request(late.id, null, { currentPassword: PASSWORD, email: 'late-new@test.invalid' });
+      await database.emailChanges.updateOne({ userId: late.id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+      expect((await refusal(() => changes.redeem(codeIn(mailed[0].text)))).problem.code).toBe('email_change_unknown');
+
+      await changes.request(raced.id, null, { currentPassword: PASSWORD, email: 'contested@test.invalid' });
+      await accounts.signUp('contested@test.invalid', 'contested', PASSWORD);
+      expect((await refusal(() => changes.redeem(codeIn(mailed[1].text)))).problem.code).toBe('email_taken');
+      expect((await accounts.require(raced.id)).email).toBe(raced.email);
+    });
+  });
+});
+
 describe('the mails before a first sign-in', () => {
   it('lead into the app where the install names it, in both languages', () => {
     const recovery = recoveryMail('https://app.test.invalid', 'tok-1');
@@ -943,6 +1099,19 @@ describe('the mails before a first sign-in', () => {
     const failing = new AccountMailService({ send: async () => Promise.reject(new Error('no smtp')) } as never, app as never);
     await expect(failing.recovery('new@test.invalid', 'tok-3')).resolves.toBeUndefined();
   });
+
+  it('confirm a new address with link and code, and tell the old one in both languages', () => {
+    const confirmation = emailConfirmationMail('https://app.test.invalid', 'code-4');
+    const bare = emailConfirmationMail(null, 'code-5');
+    const changed = emailChangedMail('new@test.invalid');
+
+    expect(confirmation.text).toContain('https://app.test.invalid/confirm-email/code-4');
+    expect(confirmation.subject).toMatch(/Neue Adresse bestätigen.*Confirm your new address/);
+    expect(bare.text).not.toMatch(/https?:\/\//);
+    expect(bare.text.split('\n')).toContain('code-5');
+    expect(changed.text).toContain('new@test.invalid');
+    expect(changed.subject).toMatch(/Login-Adresse geändert.*Login address changed/);
+  });
 });
 
 describe('the account the install seeds', () => {
@@ -957,6 +1126,7 @@ describe('the account the install seeds', () => {
       database.users,
       database.pushSubscriptions,
       database.sessions,
+      database.emailChanges,
       database.grows,
       database.entries,
       database.memberships,

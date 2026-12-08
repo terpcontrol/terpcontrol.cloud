@@ -8,6 +8,7 @@ import { chartViewsSchema } from '@database/schemas/v1/chart-views.schema';
 import { claimCodesSchema } from '@database/schemas/v1/claim-codes.schema';
 import { deviceClassesSchema } from '@database/schemas/v1/device-classes.schema';
 import { devicesSchema } from '@database/schemas/v1/devices.schema';
+import { emailChangesSchema } from '@database/schemas/v1/email-changes.schema';
 import { entriesSchema } from '@database/schemas/v1/entries.schema';
 import { firmwareBinariesSchema } from '@database/schemas/v1/firmware-binaries.schema';
 import { firmwaresSchema } from '@database/schemas/v1/firmwares.schema';
@@ -42,6 +43,7 @@ const features = [
   { name: MODEL_V1.claimCode, schema: claimCodesSchema },
   { name: MODEL_V1.device, schema: devicesSchema },
   { name: MODEL_V1.deviceClass, schema: deviceClassesSchema },
+  { name: MODEL_V1.emailChange, schema: emailChangesSchema },
   { name: MODEL_V1.entry, schema: entriesSchema },
   { name: MODEL_V1.firmware, schema: firmwaresSchema },
   { name: MODEL_V1.firmwareBinary, schema: firmwareBinariesSchema },
