@@ -262,7 +262,11 @@ export class AccountsService implements OnModuleInit {
     return this.require(id);
   }
 
-  /** The same fields an administrator may create, each only if it changes. */
+  /**
+   * The same fields an administrator may create, each only if it changes. An
+   * administrator who sets the address or the password is taking the account
+   * back in hand, so an address change still waiting for its code goes too.
+   */
   public async updateAsAdmin(id: string, body: AdminUserUpdate): Promise<StoredUser> {
     const { password, ...rest } = body;
 
@@ -272,7 +276,10 @@ export class AccountsService implements OnModuleInit {
     const changes: Partial<StoredUser> = { ...rest };
     if (password !== undefined) changes.passwordHash = await hash(password, PASSWORD_ROUNDS);
 
-    return this.apply(id, changes);
+    const updated = await this.apply(id, changes);
+    if (rest.email !== undefined || password !== undefined) await this.discardEmailChange(id);
+
+    return updated;
   }
 
   /**
@@ -316,8 +323,14 @@ export class AccountsService implements OnModuleInit {
     await this.emailChanges.deleteMany({ userId });
   }
 
+  /**
+   * A new password secures the account against whoever knew the old one, so
+   * an address change that was asked for with it and not yet confirmed is
+   * dropped: its code would otherwise still hand the account over.
+   */
   public async setPassword(id: string, password: string): Promise<void> {
     await this.apply(id, { passwordHash: await hash(password, PASSWORD_ROUNDS) });
+    await this.discardEmailChange(id);
   }
 
   /**

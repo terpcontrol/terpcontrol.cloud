@@ -255,7 +255,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   reachable: a random UUID, stored only as its hash in `emailChanges`, is mailed to it, valid 24 h and once; only the
   newest counts, `DELETE /v1/me/email-change` drops it, and until `POST /v1/email-changes/{code}/redemptions`
   (open, 204, 404 `email_change_unknown`, nothing about whose account it was) the old address stays the login. A
-  redemption whose address was taken meanwhile is 409 `email_taken`. Without it the address moves at once. On the
+  redemption whose address was taken meanwhile is 409 `email_taken`. A new password - changed, recovered or set by an
+  administrator - and an administrator setting the address drop a waiting change: securing the account must also
+  stop a code asked for with the old password. Without it the address moves at once. On the
   move the old address is told in both languages (a failed send is only logged), every other session ends, recovery
   links are retired and the alarm address follows only where it was the old login address. The `ADMINUSER_*`
   account keeps its address (409 `admin_address_kept`, `Me.emailKept`): the next boot would create it again under

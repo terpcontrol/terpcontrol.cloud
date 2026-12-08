@@ -86,7 +86,9 @@ export class EmailChangeService {
    * and leaves the old address in place.
    */
   public async redeem(code: string): Promise<void> {
-    const change = await this.changes.findOne({ tokenHash: digest(code) }).lean<StoredEmailChange>();
+    // Taken and deleted in one step, so two redemptions of one code cannot
+    // both apply it.
+    const change = await this.changes.findOneAndDelete({ tokenHash: digest(code) }).lean<StoredEmailChange>();
     if (!change || change.expiresAt.getTime() <= Date.now()) throw unknown();
 
     await this.discard(change.userId);

@@ -1063,6 +1063,54 @@ describe('moving the login address', () => {
       expect((await refusal(() => changes.redeem(codeIn(mailed[1].text)))).problem.code).toBe('email_taken');
       expect((await accounts.require(raced.id)).email).toBe(raced.email);
     });
+
+    it('drops a waiting change once the password is new, changed or recovered, so a code sent with the old one hands nothing over', async () => {
+      const changed = await signUp('pw-changed');
+      const recovered = await signUp('pw-recovered');
+      const changes = changesWith(true);
+
+      await changes.request(changed.id, null, { currentPassword: PASSWORD, email: 'pw-changed-new@test.invalid' });
+      const changedCode = codeIn(mailed[0].text);
+      await accounts.setPassword(changed.id, NEW_PASSWORD);
+      expect((await refusal(() => changes.redeem(changedCode))).problem.code).toBe('email_change_unknown');
+      expect((await accounts.require(changed.id)).email).toBe(changed.email);
+
+      await changes.request(recovered.id, null, { currentPassword: PASSWORD, email: 'pw-recovered-new@test.invalid' });
+      const recoveredCode = codeIn(mailed[1].text);
+      await resets.request(recovered.email);
+      await resets.redeem(mailed[2].text.match(/\/recover\/([\w-]+)/)?.[1] as string, NEW_PASSWORD);
+      expect((await refusal(() => changes.redeem(recoveredCode))).problem.code).toBe('email_change_unknown');
+      await expect(accounts.serialiseMe(await accounts.require(recovered.id))).resolves.toMatchObject({ email: recovered.email, pendingEmail: null });
+    });
+
+    it('drops a waiting change when an administrator sets the address or the password, and keeps it for anything else', async () => {
+      const handled = await signUp('admin-handled');
+      const changes = changesWith(true);
+
+      await changes.request(handled.id, null, { currentPassword: PASSWORD, email: 'admin-handled-new@test.invalid' });
+      await accounts.updateAsAdmin(handled.id, { handle: 'admin-handled-2' });
+      expect(await database.emailChanges.countDocuments({ userId: handled.id })).toBe(1);
+
+      await accounts.updateAsAdmin(handled.id, { password: NEW_PASSWORD });
+      expect((await refusal(() => changes.redeem(codeIn(mailed[0].text)))).problem.code).toBe('email_change_unknown');
+
+      await changes.request(handled.id, null, { currentPassword: NEW_PASSWORD, email: 'admin-handled-new@test.invalid' });
+      await accounts.updateAsAdmin(handled.id, { email: 'admin-handled-set@test.invalid' });
+      expect((await refusal(() => changes.redeem(codeIn(mailed[1].text)))).problem.code).toBe('email_change_unknown');
+      expect((await accounts.require(handled.id)).email).toBe('admin-handled-set@test.invalid');
+    });
+
+    it('applies a code once even when it is redeemed twice at the same moment', async () => {
+      const twice = await signUp('twice');
+      const changes = changesWith(true);
+
+      await changes.request(twice.id, null, { currentPassword: PASSWORD, email: 'twice-new@test.invalid' });
+      const code = codeIn(mailed[0].text);
+      const outcomes = await Promise.allSettled([changes.redeem(code), changes.redeem(code)]);
+
+      expect(outcomes.filter(outcome => outcome.status === 'fulfilled')).toHaveLength(1);
+      expect(mailed.filter(sent => sent.to === twice.email)).toHaveLength(1);
+    });
   });
 });
 
