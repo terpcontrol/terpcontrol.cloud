@@ -314,16 +314,24 @@ way and what the code has to respect. Internal notes on the camera exist.
   2026-09-23) exists only on the hotfix branch `patch-2026-09-23`, not in this builder.
 - The open period is rebuilt only after 1 h (day), 4 h (week) or 12 h (month) of new stills past the film's end, a
   closed one once. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg
-  `-threads 1`, libx265; SD bounds the longer edge at 1280 (a portrait camera's film is 720x1280, not upscaled), HD as
+  `-threads 1`, libx264; SD bounds the longer edge at 1280 (a portrait camera's film is 720x1280, not upscaled), HD as
   captured; cameras without Premium get SD and a mark.
-- **Packed for Apple's player** (`film-container.ts`, `APPLE_PLAYABLE`): `-tag:v hvc1 -pix_fmt yuv420p -movflags
-  +faststart`. Without them no film played on an iPhone, iPad or Mac (2026-12-07): ffmpeg names an H.265 track `hev1`,
-  which Safari refuses - the same bytes retagged `hvc1` play - and a 4:4:4/4:2:2 JPEG makes libx265 write the Rext
-  profile, which no Apple device decodes. (What still played there was Verlauf's scrubbing through stills, no video.)
-  Films stored before are repacked in place under their own id once per server start, in the builder's first pass
-  (`repackOldFilms`): a film whose `moov` does not come before `mdat` in its first 256 bytes is old; H.265 4:2:0 is
-  copied and retagged, other H.265 encoded again, anything else (the old app's) only given its index first. A film
-  is missing for the moment its new bytes upload (GridFS keeps one file per id); a failure is retried next start.
+- **Encoded and packed for every browser** (`film-container.ts`, `PLAYABLE_EVERYWHERE`): `libx264 -crf 31 -pix_fmt
+  yuv420p -tag:v avc1 -movflags +faststart`. Films were H.265 (libx265 `-crf 30`) until 2026-12-08, and played in
+  no browser on Windows: Windows decodes H.265 only with a graphics chip that can and, in Edge and Firefox, the paid
+  HEVC extension from the Microsoft Store - the film loaded and stayed black. Before that (2026-12-07) no film played
+  on an iPhone, iPad or Mac either: ffmpeg names an H.265 track `hev1`, which Safari refuses (`hvc1` plays), and a
+  4:4:4/4:2:2 JPEG makes the encoder write a profile no browser decodes, hence `yuv420p`. (What still played there
+  was Verlauf's scrubbing through stills, no video.) H.264 at CRF 31 matches the H.265 film at CRF 30 by eye and SSIM
+  and is about a quarter larger (a real grow day, 758 stills at 1920x1080: 14.2 instead of 11.3 MB); it encodes about
+  twice as slow, about a minute for such a day on one thread.
+  Films stored before are encoded again in place under their own id once per server start, at the end of the
+  builder's first pass (`repackOldFilms`), after the rolling films, thinning and sweeps, which should not wait for
+  it (four real H.265 day and week films at 1080p took 14 s together on a local stack, and came out
+  ~40 % smaller). A film is done when its first 4 KB hold the index and its track is `avc1`
+  (`playsEverywhere`); H.264 in 4:2:0 (the old app's) is only copied with the index moved first, everything else is
+  encoded again. A film is missing for the moment its new bytes upload (GridFS keeps one file per id); a failure, or
+  a start that stopped midway, is picked up on the next start.
 - Rebuilding loses frames once thinning has run (a day older than 7 days: ~288 frames instead of ~720), so deleting
   films to regenerate them is not free.
 - ffmpeg stretches every frame of a film to the size of its first. A rolling film copies stills as stored, so when its

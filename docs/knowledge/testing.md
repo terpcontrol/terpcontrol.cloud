@@ -57,8 +57,8 @@ hardware, the development devices and copies of production data are in
   `./node_modules/.bin/tsc --noEmit -p tsconfig.unit.json --skipLibCheck --pretty false` (without `--skipLibCheck`
   mongodb-memory-server's own declarations report a missing `semver` type).
 - `capture-budget.spec.ts` and `timelapse-turned.spec.ts` run the real `ffmpeg` and `ffprobe`; CI installs them, a
-  machine without them fails those two only (`apt-get install -y ffmpeg` in a sandbox). libx265 crashes on frames
-  only a few dozen pixels wide, so film specs use realistic sizes (320x180).
+  machine without them fails those (and `timelapse-playable.spec.ts`) only (`apt-get install -y ffmpeg` in a sandbox).
+  libx265 crashes on frames only a few dozen pixels wide, so film specs use realistic sizes (320x180).
 - `image-store.spec.ts` runs the S3 store against an in-memory stand-in for the six commands it sends; with
   `TEST_S3_ENDPOINT` (and `TEST_S3_ACCESS_KEY_ID`/`_SECRET_ACCESS_KEY`) against a real service. The MinIO images are
   gone from Docker Hub and quay.io (2026-11-27); `docker run -d -p 127.0.0.1:<port>:8333 chrislusf/seaweedfs server
@@ -261,7 +261,7 @@ hardware, the development devices and copies of production data are in
 
 ## In the browser
 - Playwright with the installed Chromium ([CLAUDE.md](../../CLAUDE.md#in-a-sandboxed-agent-session)). Its bundled
-  Chromium plays no MP4, neither H.264 nor the H.265 the timelapses are encoded in: test playback logic with a VP9
+  Chromium plays no MP4, neither the H.264 the timelapses are encoded in nor H.265: test playback logic with a VP9
   stand-in. `npm run start:public` serves the dev server to other machines - a phone, given an API address it reaches.
 - Print with `page.pdf()` after `page.emulateMedia({ media: null })`: an emulated media is kept for the PDF, and a
   page printed under emulated `screen` shows the screen's colours, not the paper's.

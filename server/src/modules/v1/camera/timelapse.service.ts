@@ -16,7 +16,7 @@ import { isRolling, periodAround, periodBefore, RollingWindow } from './film-per
 import { CamerasService } from './cameras.service';
 import { EntitlementService } from './entitlement.service';
 import { runFfmpeg } from './ffmpeg';
-import { APPLE_PLAYABLE, HEAD_BYTES, isRepacked, repackArguments, videoTrackOf } from './film-container';
+import { HEAD_BYTES, PLAYABLE_EVERYWHERE, playsEverywhere, repackArguments, videoTrackOf } from './film-container';
 import { MediaPosition, MediaService } from './media.service';
 import { THINNING_TIERS } from './still-thinning';
 import { TimelapseContextService } from './timelapse-context.service';
@@ -126,7 +126,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   // The hourly pass and a film somebody just asked for both drain the queue,
   // and a job read by both would be rendered twice.
   private draining = false;
-  // The films stored before they were packed for Apple's player are repacked once per start; see `repackOldFilms`.
+  // The films stored before they played in every browser are repacked once per start; see `repackOldFilms`.
   private repacked = false;
   private readonly work = new BackgroundWork();
   // Counted up whenever stills of a camera are deleted, so a film encoded from
@@ -158,10 +158,6 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     // What somebody is waiting for goes first; the rolling films are nobody's
     // stopwatch.
     await this.drainTheQueue();
-    if (!this.repacked) {
-      await this.repackOldFilms();
-      this.repacked = true;
-    }
 
     const shouldThin = Date.now() - this.lastThinningRun >= THIN_INTERVAL_MS;
     const held = this.heldOnce();
@@ -185,6 +181,14 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     }
 
     if (shouldThin) this.lastThinningRun = Date.now();
+
+    // Last: encoding the stored films again takes hours on a large install the
+    // first time, and the rolling films, thinning and sweeps should not wait
+    // for it.
+    if (!this.repacked && !this.work.isStopped) {
+      await this.repackOldFilms();
+      this.repacked = true;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -693,11 +697,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         ...filterArguments(options),
         '-f',
         'mp4',
-        '-vcodec',
-        'libx265',
-        '-crf',
-        '30',
-        ...APPLE_PLAYABLE,
+        ...PLAYABLE_EVERYWHERE,
         film,
       ],
       { loglevel: 'error', timeoutMs: 15 * 60_000, maxBuffer: 50 * 1024 * 1024 },
@@ -709,16 +709,16 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * Repacks every film written before `APPLE_PLAYABLE`, which no iPhone, iPad
-   * or Mac would play, so the films already there play as the new ones do. The
-   * picture is copied rather than encoded again (see `repackArguments`), so a
-   * film costs the time it takes to read and write it.
+   * Encodes every film written before `PLAYABLE_EVERYWHERE` again - H.265,
+   * which Windows does not play without a graphics chip and a Store extension
+   * for it - so the films already there play as the new ones do. A film that is
+   * H.264 already (the old app's) is only copied (see `repackArguments`).
    *
-   * Once per start, in the builder's first pass and behind its queue, so it
-   * never runs beside a render of the same film. What is done is read off the
-   * first bytes of each film (`isRepacked`), which is all a start costs once
+   * Once per start, at the end of the builder's first pass, so it never runs
+   * beside a rebuild of the same film. What is done is read off the first
+   * bytes of each film (`playsEverywhere`), which is all a start costs once
    * every film is repacked; a film that fails is left as it was and tried again
-   * on the next start.
+   * on the next start, as is everything a start stopped in the middle left.
    */
   private async repackOldFilms(): Promise<void> {
     const ids = await this.media.storedFilmIds();
@@ -728,9 +728,9 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     for (const id of ids) {
       if (this.work.isStopped) return;
       try {
-        if (isRepacked(await this.headOf(id))) continue;
+        if (playsEverywhere(await this.headOf(id))) continue;
         if (repacked === 0 && failed === 0)
-          logger.info(`Repacking the films written before they played on Apple devices (${ids.length} films to look at)`);
+          logger.info(`Encoding the films written before they played in every browser again (${ids.length} films to look at)`);
         if (await this.repack(id)) repacked++;
       } catch (e) {
         failed++;
@@ -739,7 +739,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     }
 
     if (repacked > 0 || failed > 0)
-      logger.info(`Repacked ${repacked} films for Apple devices; ${failed} failed and are tried again on the next start`);
+      logger.info(`Repacked ${repacked} films to play in every browser; ${failed} failed and are tried again on the next start`);
   }
 
   private async headOf(id: string): Promise<Buffer> {
