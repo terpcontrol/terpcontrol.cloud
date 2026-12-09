@@ -16,7 +16,7 @@ import { isRolling, periodAround, periodBefore, RollingWindow } from './film-per
 import { CamerasService } from './cameras.service';
 import { EntitlementService } from './entitlement.service';
 import { runFfmpeg } from './ffmpeg';
-import { APPLE_PLAYABLE, HEAD_BYTES, isRepacked, repackArguments, videoTrackOf } from './film-container';
+import { FILM_FORMAT, FILM_UNREADABLE, PLAYABLE_EVERYWHERE, repackArguments, videoTrackOf } from './film-container';
 import { MediaPosition, MediaService } from './media.service';
 import { THINNING_TIERS } from './still-thinning';
 import { TimelapseContextService } from './timelapse-context.service';
@@ -126,7 +126,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   // The hourly pass and a film somebody just asked for both drain the queue,
   // and a job read by both would be rendered twice.
   private draining = false;
-  // The films stored before they were packed for Apple's player are repacked once per start; see `repackOldFilms`.
+  // The films stored before they played in every browser are repacked once per start; see `repackOldFilms`.
   private repacked = false;
   private readonly work = new BackgroundWork();
   // Counted up whenever stills of a camera are deleted, so a film encoded from
@@ -158,10 +158,6 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     // What somebody is waiting for goes first; the rolling films are nobody's
     // stopwatch.
     await this.drainTheQueue();
-    if (!this.repacked) {
-      await this.repackOldFilms();
-      this.repacked = true;
-    }
 
     const shouldThin = Date.now() - this.lastThinningRun >= THIN_INTERVAL_MS;
     const held = this.heldOnce();
@@ -185,6 +181,14 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     }
 
     if (shouldThin) this.lastThinningRun = Date.now();
+
+    // Last: encoding the stored films again takes hours on a large install the
+    // first time, and the rolling films, thinning and sweeps should not wait
+    // for it.
+    if (!this.repacked && !this.work.isStopped) {
+      await this.repackOldFilms();
+      this.repacked = true;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -247,6 +251,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
             window: rolling.window,
             quality,
             lengthSeconds: Math.round(frames.length / DEFAULT_FRAME_RATE),
+            filmFormat: FILM_FORMAT,
           },
           path,
         );
@@ -465,6 +470,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         async path => {
           filled = await this.media.fill(job.id, path, {
             lengthSeconds: Math.round(frames.length / render.framesPerSecond),
+            filmFormat: FILM_FORMAT,
             // A film of a span still going ends at its last frame, as the
             // rolling ones do: that is what lets the hourly pass carry a day
             // film asked for this morning on into the evening, and a later tap
@@ -693,11 +699,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         ...filterArguments(options),
         '-f',
         'mp4',
-        '-vcodec',
-        'libx265',
-        '-crf',
-        '30',
-        ...APPLE_PLAYABLE,
+        ...PLAYABLE_EVERYWHERE,
         film,
       ],
       { loglevel: 'error', timeoutMs: 15 * 60_000, maxBuffer: 50 * 1024 * 1024 },
@@ -709,47 +711,48 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * Repacks every film written before `APPLE_PLAYABLE`, which no iPhone, iPad
-   * or Mac would play, so the films already there play as the new ones do. The
-   * picture is copied rather than encoded again (see `repackArguments`), so a
-   * film costs the time it takes to read and write it.
+   * Encodes every film written before `PLAYABLE_EVERYWHERE` again - H.265,
+   * which Windows does not play without a graphics chip and a Store extension
+   * for it - so the films already there play as the new ones do. A film that is
+   * H.264 already (the old app's) is only copied (see `repackArguments`).
    *
-   * Once per start, in the builder's first pass and behind its queue, so it
-   * never runs beside a render of the same film. What is done is read off the
-   * first bytes of each film (`isRepacked`), which is all a start costs once
-   * every film is repacked; a film that fails is left as it was and tried again
-   * on the next start.
+   * Once per start, at the end of the builder's first pass, so it never runs
+   * beside a rebuild of the same film. Which films are left is read off their
+   * rows (`filmFormat`), so once every film is done a start costs one query
+   * and fetches nothing from the image store. A film ffprobe or ffmpeg cannot
+   * read is marked as such and left; one that failed for any other reason - the
+   * store, the disk - is tried again on the next start, as is everything a
+   * start stopped in the middle left.
    */
   private async repackOldFilms(): Promise<void> {
-    const ids = await this.media.storedFilmIds();
+    const ids = await this.media.filmsToRepack();
+    if (ids.length === 0) return;
+
+    logger.info(`Encoding the ${ids.length} films written before they played in every browser again`);
     let repacked = 0;
+    let unreadable = 0;
     let failed = 0;
 
     for (const id of ids) {
       if (this.work.isStopped) return;
       try {
-        if (isRepacked(await this.headOf(id))) continue;
-        if (repacked === 0 && failed === 0)
-          logger.info(`Repacking the films written before they played on Apple devices (${ids.length} films to look at)`);
-        if (await this.repack(id)) repacked++;
+        const outcome = await this.repack(id);
+        if (outcome === 'repacked') repacked++;
+        if (outcome === 'unreadable') unreadable++;
       } catch (e) {
         failed++;
         logger.error(`Could not repack film ${id}: ${e}`);
       }
     }
 
-    if (repacked > 0 || failed > 0)
-      logger.info(`Repacked ${repacked} films for Apple devices; ${failed} failed and are tried again on the next start`);
+    logger.info(
+      `Repacked ${repacked} films to play in every browser; ${unreadable} could not be read and are left as they are, ` +
+        `${failed} failed and are tried again on the next start`,
+    );
   }
 
-  private async headOf(id: string): Promise<Buffer> {
-    const chunks: Buffer[] = [];
-    for await (const chunk of this.media.read(id, { start: 0, end: HEAD_BYTES - 1 })) chunks.push(chunk as Buffer);
-    return Buffer.concat(chunks);
-  }
-
-  /** One film repacked in place, under its own id. Answers whether the row was still there to take it. */
-  private async repack(id: string): Promise<boolean> {
+  /** One film repacked in place, under its own id. A row deleted meanwhile takes nothing. */
+  private async repack(id: string): Promise<'repacked' | 'unreadable' | 'gone'> {
     const directory = await mkdtemp(join(tmpdir(), `repack-${id}-`));
     try {
       const original = join(directory, 'original.mp4');
@@ -757,16 +760,20 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       await this.media.copyToFile(id, original);
 
       const track = await videoTrackOf(original);
-      if (!track) throw new Error('ffprobe found no picture in it');
+      const { error, stderr } = track
+        ? await runFfmpeg(['-i', original, ...repackArguments(track), '-f', 'mp4', repacked], {
+            loglevel: 'error',
+            timeoutMs: 15 * 60_000,
+            maxBuffer: 50 * 1024 * 1024,
+          })
+        : { error: new Error('ffprobe found no picture in it'), stderr: '' };
+      if (error) {
+        logger.error(`Film ${id} cannot be repacked and is left as it is: ${error.message} ${stderr}`);
+        await this.media.setFilmFormat(id, FILM_UNREADABLE);
+        return 'unreadable';
+      }
 
-      const { error, stderr } = await runFfmpeg(['-i', original, ...repackArguments(track), '-f', 'mp4', repacked], {
-        loglevel: 'error',
-        timeoutMs: 15 * 60_000,
-        maxBuffer: 50 * 1024 * 1024,
-      });
-      if (error) throw new Error(`${error.message} ${stderr}`);
-
-      return await this.media.replaceFile(id, repacked);
+      return (await this.media.replaceFile(id, repacked, { filmFormat: FILM_FORMAT })) ? 'repacked' : 'gone';
     } finally {
       await rm(directory, { recursive: true, force: true }).catch(e => logger.error(`Could not clean up ${directory}: ${e}`));
     }

@@ -1,45 +1,41 @@
 import { execFile } from 'node:child_process';
 
 /**
- * How a film is packed so that Safari - on an iPhone, an iPad and a Mac - plays
- * it, which is the one browser that is particular about it.
+ * How a film is encoded and packed so that every browser plays it: Safari on
+ * an iPhone, an iPad and a Mac, and Chrome, Edge and Firefox on Windows.
  *
- * - **`hvc1`, not `hev1`.** ffmpeg names an H.265 track `hev1` unless told
- *   otherwise, and Apple's player refuses a track of that name outright: the
- *   film loaded, showed no picture and never started. Renaming it is enough -
- *   the same bytes under `hvc1` play (checked with AVFoundation, the player
- *   under Safari, on a film of a real camera).
+ * - **H.264, not H.265.** Windows plays H.265 only with a graphics chip that
+ *   decodes it and, in Edge and Firefox, the HEVC extension from the Microsoft
+ *   Store, which costs money and is not there on a new PC: the film loaded and
+ *   stayed black. H.264 plays in every browser. At `-crf 31` a film looks as the
+ *   H.265 one at `-crf 30` did and is about a quarter larger (a real grow day,
+ *   758 stills at 1920x1080: 14.2 MB instead of 11.3 MB, the same SSIM).
  * - **4:2:0.** A JPEG may carry its colour at full resolution (4:4:4 or 4:2:2),
- *   and libx265 then writes the range-extension profile, which no Apple device
- *   decodes. The camera stills are 4:2:0, a still from another camera need not be.
+ *   and the encoder then writes a profile (High 4:4:4) that no browser decodes.
+ *   The camera stills are 4:2:0, a still from another camera need not be.
+ * - **`avc1`**, the name Safari wants. ffmpeg writes it for H.264 anyway; for
+ *   H.265 it wrote `hev1`, which Safari refused outright - said here so that a
+ *   change of codec does not lose it again.
  * - **The index first** (`+faststart`). Not needed - ranges are served - but a
  *   film whose index sits behind tens of megabytes of picture has to be asked
  *   for twice before it can start.
  */
-export const APPLE_PLAYABLE = ['-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '-movflags', '+faststart'];
-
-/** Enough of a film's start to read its first boxes; the boxes before the index are a few dozen bytes once a film is repacked. */
-export const HEAD_BYTES = 256;
+export const PLAYABLE_EVERYWHERE = ['-vcodec', 'libx264', '-crf', '31', '-pix_fmt', 'yuv420p', '-tag:v', 'avc1', '-movflags', '+faststart'];
 
 /**
- * Whether a film is packed the way `APPLE_PLAYABLE` packs it, read off its
- * first bytes: its index (`moov`) comes before its picture (`mdat`). No film
- * this server wrote before had it there - ffmpeg puts the index last unless
- * told otherwise - and every film written since has, so it tells the two apart
- * without reading the film.
+ * The format a film row says its bytes are in (`MediaDocument.filmFormat`):
+ * `FILM_FORMAT` is what `PLAYABLE_EVERYWHERE` writes. A row without one holds
+ * a film from before - H.265 or the old app's - which the builder encodes again
+ * once (`repackOldFilms`). The row says it rather than the film's own first
+ * bytes so that a start reads nothing from the image store once every film
+ * is done: reading them was a request to GridFS or S3 per film on every start.
+ * A later change of format takes the next number, and the films stored before
+ * it are encoded again in the same way.
  */
-export const isRepacked = (head: Buffer): boolean => {
-  for (let at = 0; at + 8 <= head.length;) {
-    const size = head.readUInt32BE(at);
-    const type = head.toString('latin1', at + 4, at + 8);
-    if (type === 'moov') return true;
-    if (type === 'mdat') return false;
-    // 1 is a 64-bit size, 0 "to the end of the file": neither is a box the index could follow within the head.
-    if (size < 8) return false;
-    at += size;
-  }
-  return false;
-};
+export const FILM_FORMAT = 1;
+
+/** A film ffprobe or ffmpeg could not read when it was to be repacked: left as it is, and not fetched again on every start. */
+export const FILM_UNREADABLE = 0;
 
 interface Track {
   codec: string;
@@ -61,14 +57,13 @@ export const videoTrackOf = (path: string): Promise<Track | null> =>
   );
 
 /**
- * What ffmpeg is told to repack a film written before `APPLE_PLAYABLE`: the
- * track copied and renamed where its picture is 4:2:0, encoded again where it
- * is not - no Apple device would play it however it is named - and a film
- * that is no H.265 (the old app's) only given its index first, which is also
- * what marks it as done.
+ * What ffmpeg is told to repack a film written before `PLAYABLE_EVERYWHERE`:
+ * an H.264 track in 4:2:0 (the old app's) is copied and only given its index
+ * first, anything else - the H.265 films, H.264 in full colour - is encoded
+ * again.
  */
 export const repackArguments = (track: Track): string[] => {
-  if (track.codec !== 'hevc') return ['-c', 'copy', '-movflags', '+faststart'];
-  if (track.pixelFormat === 'yuv420p' || track.pixelFormat === 'yuvj420p') return ['-c', 'copy', '-tag:v', 'hvc1', '-movflags', '+faststart'];
-  return ['-c:v', 'libx265', '-crf', '30', ...APPLE_PLAYABLE];
+  if (track.codec === 'h264' && (track.pixelFormat === 'yuv420p' || track.pixelFormat === 'yuvj420p'))
+    return ['-c', 'copy', '-tag:v', 'avc1', '-movflags', '+faststart'];
+  return PLAYABLE_EVERYWHERE;
 };
