@@ -8,7 +8,7 @@ import { ImageStore } from '@database/image-store';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { runFfmpeg } from '@modules/v1/camera/ffmpeg';
-import { FILM_FORMAT, FILM_UNREADABLE } from '@modules/v1/camera/film-container';
+import { FILM_FORMAT, FILM_UNREADABLE, PLAYABLE_EVERYWHERE, REPACKED_FILM } from '@modules/v1/camera/film-container';
 import { MediaService } from '@modules/v1/camera/media.service';
 import { TimelapseService } from '@modules/v1/camera/timelapse.service';
 import { useV1TestDatabase } from './support/v1-database';
@@ -114,6 +114,15 @@ it('writes a film every browser plays: H.264, 4:2:0, the index first - even of s
 
   expect(track).toMatch(/^High,avc1,yuvj?420p$/);
   expect(first).toBe(true);
+});
+
+it('encodes a new film finer than an old one it repacks, whose detail is gone already', () => {
+  const crfOf = (args: string[]) => Number(args[args.indexOf('-crf') + 1]);
+  expect(crfOf(PLAYABLE_EVERYWHERE)).toBe(23);
+  expect(crfOf(REPACKED_FILM)).toBe(31);
+  expect(PLAYABLE_EVERYWHERE.filter((_, index) => index !== PLAYABLE_EVERYWHERE.indexOf('-crf') + 1)).toEqual(
+    REPACKED_FILM.filter((_, index) => index !== REPACKED_FILM.indexOf('-crf') + 1),
+  );
 });
 
 it.each([

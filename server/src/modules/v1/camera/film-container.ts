@@ -7,9 +7,12 @@ import { execFile } from 'node:child_process';
  * - **H.264, not H.265.** Windows plays H.265 only with a graphics chip that
  *   decodes it and, in Edge and Firefox, the HEVC extension from the Microsoft
  *   Store, which costs money and is not there on a new PC: the film loaded and
- *   stayed black. H.264 plays in every browser. At `-crf 31` a film looks as the
- *   H.265 one at `-crf 30` did and is about a quarter larger (a real grow day,
- *   758 stills at 1920x1080: 14.2 MB instead of 11.3 MB, the same SSIM).
+ *   stayed black. H.264 plays in every browser.
+ * - **`-crf 23` for a new film**, x264's own default. At 31 - which matched
+ *   the H.265 films at 30 - the edges of leaves smeared visibly (VMAF 75 against
+ *   the stills); at 23 a film is close to its stills (VMAF 95) and about three
+ *   times as large: a real grow day, 758 stills at 1920x1080, ~40 MB instead of
+ *   14 MB. 20 (VMAF 98) would make the film as large as its stills.
  * - **4:2:0.** A JPEG may carry its colour at full resolution (4:4:4 or 4:2:2),
  *   and the encoder then writes a profile (High 4:4:4) that no browser decodes.
  *   The camera stills are 4:2:0, a still from another camera need not be.
@@ -20,7 +23,15 @@ import { execFile } from 'node:child_process';
  *   film whose index sits behind tens of megabytes of picture has to be asked
  *   for twice before it can start.
  */
-export const PLAYABLE_EVERYWHERE = ['-vcodec', 'libx264', '-crf', '31', '-pix_fmt', 'yuv420p', '-tag:v', 'avc1', '-movflags', '+faststart'];
+export const PLAYABLE_EVERYWHERE = ['-vcodec', 'libx264', '-crf', '23', '-pix_fmt', 'yuv420p', '-tag:v', 'avc1', '-movflags', '+faststart'];
+
+/**
+ * How an H.265 film stored before is encoded again (`repackArguments`): as a
+ * new film, but at `-crf 31`. Its picture lost its detail when it was first
+ * encoded; a finer setting would make the film larger and bring none of it
+ * back, and 31 keeps what is there as well as the H.265 film at 30 did.
+ */
+export const REPACKED_FILM = ['-vcodec', 'libx264', '-crf', '31', '-pix_fmt', 'yuv420p', '-tag:v', 'avc1', '-movflags', '+faststart'];
 
 /**
  * The format a film row says its bytes are in (`MediaDocument.filmFormat`):
@@ -60,10 +71,10 @@ export const videoTrackOf = (path: string): Promise<Track | null> =>
  * What ffmpeg is told to repack a film written before `PLAYABLE_EVERYWHERE`:
  * an H.264 track in 4:2:0 (the old app's) is copied and only given its index
  * first, anything else - the H.265 films, H.264 in full colour - is encoded
- * again.
+ * again (`REPACKED_FILM`).
  */
 export const repackArguments = (track: Track): string[] => {
   if (track.codec === 'h264' && (track.pixelFormat === 'yuv420p' || track.pixelFormat === 'yuvj420p'))
     return ['-c', 'copy', '-tag:v', 'avc1', '-movflags', '+faststart'];
-  return PLAYABLE_EVERYWHERE;
+  return REPACKED_FILM;
 };
