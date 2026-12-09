@@ -205,7 +205,8 @@ These hold for every collection, every schema in `shared-types` and every route.
 ## The model
 
 Twenty-eight collections as accepted, twenty-nine since the target record (`targetChanges`, amended
-2026-10-01). "→" marks a reference. Every resource also has `id` and `createdAt`; a `state` object is maintained
+2026-10-01), thirty since a person moves their own login address (`emailChanges`, amended 2026-12-08).
+"→" marks a reference. Every resource also has `id` and `createdAt`; a `state` object is maintained
 by the server and read-only. The tables give the decided shape and the fields later decisions added; the stored
 schemas in `server/src/database/schemas/v1/` are the field-level truth.
 
@@ -216,6 +217,7 @@ schemas in `server/src/database/schemas/v1/` are the field-level truth.
 | `users` | `email` (unique), `passwordHash`, `isAdmin`, `isActive`, `activationCode`, `handle` (unique, the only name others ever see), `bio`, `avatarMediaId`, `publicProfile`, `privacy { hideWeights, hideCounts }`, `preferences { units, locale, timezone, timezoneChosen, diary, layoutSeen, notifyLaterUntil, deviceOfferDeclined }`, `retention { climateDays }`, `notifications { channels, routing, quietHours, mutedUntil }`, `deletionStartedAt` |
 | `sessions` | `userId`, `userAgent`, `lastSeenAt`, `expiresAt` (TTL). A session can be listed and revoked |
 | `passwordResets` | `userId`, `tokenHash`, `expiresAt` (TTL) |
+| `emailChanges` | `userId`, `email` (the new address), `sessionId` (the session that asked, kept signed in), `tokenHash`, `expiresAt` (TTL, 24 h). At most one per account; `GET /me` shows its address as `pendingEmail`, never the code |
 | `pushSubscriptions` | `userId`, `endpoint` (unique), `keys`, `userAgent` |
 | `notificationLog` | `userId`, `channel`, `category`, `subject { type, id }`, `externalMessageId`, `sentAt`, `expiresAt` (TTL). What was sent to whom: it keeps a due task from being announced twice and maps a Telegram reply to what it answers |
 
@@ -654,7 +656,7 @@ removed together with the Angular app.
 | Area | Routes |
 | --- | --- |
 | Sessions | `POST /sessions` (log in), `POST /sessions/demo`, `POST /sessions/automation`, `POST /sessions/refresh`, `GET /sessions`, `DELETE /sessions` (every other session), `DELETE /sessions/{id}` |
-| Account | `POST /users` (sign up), `POST /users/activations`, `POST /password-resets`, `GET /password-resets/{token}` (whether it can still set a password), `POST /password-resets/{token}/redemptions`, `GET/PATCH/DELETE /me`, `PUT /me/password`, `GET /me/export`, `POST/DELETE /me/push-subscriptions[/{id}]`, `POST /me/telegram-link`, `POST /me/email-alarms` |
+| Account | `POST /users` (sign up), `POST /users/activations`, `POST /password-resets`, `GET /password-resets/{token}` (whether it can still set a password), `POST /password-resets/{token}/redemptions`, `GET/PATCH/DELETE /me`, `PUT /me/password`, `PUT /me/email` (the current password and the new address), `DELETE /me/email-change`, `POST /email-changes/{code}/redemptions`, `GET /me/export`, `POST/DELETE /me/push-subscriptions[/{id}]`, `POST /me/telegram-link`, `POST /me/email-alarms` |
 | Home | `GET /home` (one card per space, and one per grow that stands in no place: live values with age, setpoints, the 24-hour trend, the grow with its newest entries, latest still, open alerts; followed grows; `layers`), `GET /home/grows` (every grow the account can see, in one read) |
 | Spaces | `GET/POST /spaces`, `GET/PATCH/DELETE /spaces/{id}`, `GET /spaces/{id}/overview` (with the 24 h climate verdict), `GET /spaces/{id}/live`, `GET /spaces/{id}/timeline` (one answer per range chip: panels with their bands, night, alarms, output lanes, the event rail and the camera frames), `GET /spaces/{id}/co2-report`, `DELETE /spaces/{id}/devices/{deviceId}`, `POST /spaces/{id}/preset-applications` |
 | Members | `GET/POST /spaces/{id}/members`, `PATCH/DELETE /spaces/{id}/members/{userId}`, `GET/POST /spaces/{id}/invites`, `PUT /invites/{code}/revocation`, `DELETE /invites/{code}`, `GET /invites/{code}` (public preview), `POST /invites/{code}/acceptances` |

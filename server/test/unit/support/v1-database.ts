@@ -7,6 +7,7 @@ import { ChartViewDocument, chartViewsSchema } from '@database/schemas/v1/chart-
 import { StoredClaimCode, claimCodesSchema } from '@database/schemas/v1/claim-codes.schema';
 import { StoredDeviceClass, deviceClassesSchema } from '@database/schemas/v1/device-classes.schema';
 import { StoredDevice, devicesSchema } from '@database/schemas/v1/devices.schema';
+import { StoredEmailChange, emailChangesSchema } from '@database/schemas/v1/email-changes.schema';
 import { EntryDocument, entriesSchema } from '@database/schemas/v1/entries.schema';
 import { StoredFirmware, firmwaresSchema } from '@database/schemas/v1/firmwares.schema';
 import { FollowDocument, followsSchema } from '@database/schemas/v1/follows.schema';
@@ -64,6 +65,7 @@ export interface V1TestDatabase {
   users: Model<StoredUser>;
   sessions: Model<StoredSession>;
   passwordResets: Model<StoredPasswordReset>;
+  emailChanges: Model<StoredEmailChange>;
   reset(): Promise<void>;
   stop(): Promise<void>;
 }
@@ -102,6 +104,7 @@ const startV1TestDatabase = async (): Promise<V1TestDatabase> => {
     users: connection.model<StoredUser>(MODEL_V1.user, usersSchema),
     sessions: connection.model<StoredSession>(MODEL_V1.session, sessionsSchema),
     passwordResets: connection.model<StoredPasswordReset>(MODEL_V1.passwordReset, passwordResetsSchema),
+    emailChanges: connection.model<StoredEmailChange>(MODEL_V1.emailChange, emailChangesSchema),
     reset: async () => {
       const collections = await connection.db!.collections();
       await Promise.all(collections.map(collection => collection.deleteMany({})));

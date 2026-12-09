@@ -244,6 +244,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
   private async stopBeingReachable(userId: string): Promise<void> {
     await this.sessions.revokeAllOf(userId);
     await this.resets.retire(userId);
+    await this.accounts.discardEmailChange(userId);
     await this.grows.updateMany({ ownerId: userId }, { $set: { visibility: 'private' } });
     await this.shareLinks.deleteMany({ createdBy: userId });
   }
