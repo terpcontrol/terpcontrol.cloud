@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { Entry, EntryKind, EntryPage } from '@fg2/shared-types/v1';
 import { entryKind } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
@@ -90,7 +90,7 @@ export class EntriesService {
    * standing in it as well as its own, because a tent's timeline is what
    * happened in the tent and a controller's boot message happened in the tent.
    */
-  private async about(scope: SubjectRef): Promise<FilterQuery<EntryDocument>> {
+  private async about(scope: SubjectRef): Promise<QueryFilter<EntryDocument>> {
     switch (scope.type) {
       case 'grow':
         return { growId: scope.id };
@@ -122,7 +122,7 @@ const scopeOf = (query: EntryListQuery): SubjectRef => {
   return named[0];
 };
 
-const kindsOf = (kinds: string | undefined): FilterQuery<EntryDocument> => {
+const kindsOf = (kinds: string | undefined): QueryFilter<EntryDocument> => {
   if (!kinds) return {};
 
   const named = kinds

@@ -1,4 +1,4 @@
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { MAX_PAGE_LIMIT } from '@fg2/shared-types/v1-schemas';
 import { badRequest } from './problem';
 
@@ -96,7 +96,7 @@ type InstantKey<T> = { [K in keyof T]-?: NonNullable<T[K]> extends Date ? K : ne
  */
 export const findPage = async <T extends { id: string }>(
   model: Model<T>,
-  conditions: FilterQuery<T>[],
+  conditions: QueryFilter<T>[],
   query: { limit?: number | null; cursor?: string | null },
   { field = 'createdAt' as InstantKey<T>, order = 'desc' }: { field?: InstantKey<T>; order?: 'asc' | 'desc' } = {},
 ): Promise<CursorPage<T>> => {

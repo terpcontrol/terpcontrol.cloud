@@ -1,7 +1,7 @@
 import { Inject, Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, UpdateQuery } from 'mongoose';
+import { QueryFilter, Model, UpdateQuery } from 'mongoose';
 import { BackgroundWork } from '@common/background-work';
 import { conflict } from '@common/v1/problem';
 import { deleteStoredImages } from '@database/image-store';
@@ -457,7 +457,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     }
 
     for (const [owner, ids] of byOwner) {
-      const which = { id: { $in: ids } } as FilterQuery<T>;
+      const which = { id: { $in: ids } } as QueryFilter<T>;
       if (owner === null) await model.deleteMany(which);
       else await model.updateMany(which, { $set: { createdBy: owner } } as UpdateQuery<T>);
     }
@@ -516,7 +516,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
    * is still deleted through the model, whose hook is the one definition of
    * freeing a picture's bytes - here it simply finds nothing left to free.
    */
-  private async purgeMedia(filter: FilterQuery<MediaDocument>): Promise<number> {
+  private async purgeMedia(filter: QueryFilter<MediaDocument>): Promise<number> {
     let deleted = 0;
 
     for (;;) {
@@ -535,7 +535,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     }
   }
 
-  private async deleteEntries(filter: FilterQuery<EntryDocument>): Promise<number> {
+  private async deleteEntries(filter: QueryFilter<EntryDocument>): Promise<number> {
     return (await this.entries.deleteMany(filter)).deletedCount ?? 0;
   }
 }
@@ -550,4 +550,4 @@ const keyOf = (subject: Subject): string => `${subject.type}:${subject.id}`;
  * rather than nobody's. Every reference in the model is `null` where it means
  * nothing, so this is a question the query can ask.
  */
-const aboutSomething = (fields: string[]): FilterQuery<unknown> => ({ $or: fields.map(field => ({ [field]: { $ne: null } })) });
+const aboutSomething = (fields: string[]): QueryFilter<unknown> => ({ $or: fields.map(field => ({ [field]: { $ne: null } })) });

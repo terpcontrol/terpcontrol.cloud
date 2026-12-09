@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { AccessNeed, ProblemError, Space, SpaceCreate, SpaceUpdate } from '@fg2/shared-types/v1';
 import { AccessService, subjectRef } from '@common/v1/access.service';
@@ -93,7 +93,7 @@ export class SpacesService {
    * in it - and that order does not change under a reader.
    */
   public async list(ctx: AccessContext, query: PageQuery, filter: SpaceFilter): Promise<CursorPage<Space>> {
-    const conditions: FilterQuery<SpaceDocument>[] = [
+    const conditions: QueryFilter<SpaceDocument>[] = [
       await this.visibleTo(ctx),
       { archivedAt: filter.archived ? { $ne: null } : null },
       ...(filter.roomId ? [{ roomId: filter.roomId }] : []),
@@ -114,7 +114,7 @@ export class SpacesService {
    * lists a person reads about their own places, and an operator's home screen
    * is not the whole install. Fleet work has its own screens under `/admin`.
    */
-  public async visibleTo(ctx: AccessContext): Promise<FilterQuery<SpaceDocument>> {
+  public async visibleTo(ctx: AccessContext): Promise<QueryFilter<SpaceDocument>> {
     if (ctx.isDemo || ctx.userId === null) return { isDemo: true };
 
     const rows = await this.memberships.find({ userId: ctx.userId }, { spaceId: 1 }).lean();
@@ -193,7 +193,7 @@ export class SpacesService {
       ...(body.retention === undefined ? {} : { retention: { climateDays: body.retention.climateDays } }),
     };
 
-    const changed = await this.spaces.findOneAndUpdate({ id }, { $set: changes }, { new: true }).lean<SpaceDocument>();
+    const changed = await this.spaces.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean<SpaceDocument>();
     if (!changed) throw notFound('space_not_found', 'There is no space with that id.');
     if (changed.roomId !== space.roomId) await this.endRoomIfEmpty(space.roomId);
 

@@ -1,4 +1,4 @@
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { Entry, EntryKind, EntryReading, GrowDayEvent, GrowReadingNames } from '@fg2/shared-types/v1';
 import { entryKind } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
@@ -104,13 +104,13 @@ export const diaryMovedAt = async (entries: Model<EntryDocument>, growIds: strin
  * happens in a place and belongs to every grow standing in it, so it names none (`AlertService`); a line written
  * before named the grow begun last there, and is the others' all the same.
  */
-export const linesOfGrow = (grow: Pick<GrowDocument, 'id' | 'placements'>): FilterQuery<EntryDocument> => ({
+export const linesOfGrow = (grow: Pick<GrowDocument, 'id' | 'placements'>): QueryFilter<EntryDocument> => ({
   $or: [
     { growId: grow.id },
     ...grow.placements.flatMap(stay =>
       stay.spaceId === null
         ? []
-        : [{ kind: 'alarm', spaceId: stay.spaceId, occurredAt: { $gte: stay.startedAt, ...(stay.endedAt ? { $lt: stay.endedAt } : {}) } }],
+        : [{ kind: 'alarm' as const, spaceId: stay.spaceId, occurredAt: { $gte: stay.startedAt, ...(stay.endedAt ? { $lt: stay.endedAt } : {}) } }],
     ),
   ],
 });
@@ -123,7 +123,7 @@ export const linesOfGrow = (grow: Pick<GrowDocument, 'id' | 'placements'>): Filt
  * it. A condition for the query rather than a filter over its answer, so the
  * pages, the nets and the counts are of what is served.
  */
-export const writtenFor = (grant: Pick<Grant, 'grantee'>): FilterQuery<EntryDocument> => (isOutsider(grant) ? { source: 'human' } : {});
+export const writtenFor = (grant: Pick<Grant, 'grantee'>): QueryFilter<EntryDocument> => (isOutsider(grant) ? { source: 'human' } : {});
 
 /**
  * The two lines a device writes when somebody puts it into maintenance, at the
@@ -142,7 +142,7 @@ const MAINTENANCE_LINES = ['message-maintenance-mode-activated', 'message-mainte
  * stretch (`controlOffRuns`); every other figure such a save moved stays with
  * the device.
  */
-const CONTROL_LINES: FilterQuery<EntryDocument> = {
+const CONTROL_LINES: QueryFilter<EntryDocument> = {
   kind: 'system',
   'message.key': CONFIGURATION_UPDATED,
   'message.params.0': { $regex: /^workmode: (off → .+|.+ → off)$/m },
@@ -153,8 +153,8 @@ const CONTROL_LINES: FilterQuery<EntryDocument> = {
  * steps, which stand as the lines they are, maintenance going on and off and
  * regulation switched off and on.
  */
-const MACHINE_LINES: FilterQuery<EntryDocument>[] = [{ kind: 'plan' }, { kind: 'system', 'message.key': { $in: MAINTENANCE_LINES } }, CONTROL_LINES];
-export const TOLD_OF_MACHINES: FilterQuery<EntryDocument> = { $or: MACHINE_LINES };
+const MACHINE_LINES: QueryFilter<EntryDocument>[] = [{ kind: 'plan' }, { kind: 'system', 'message.key': { $in: MAINTENANCE_LINES } }, CONTROL_LINES];
+export const TOLD_OF_MACHINES: QueryFilter<EntryDocument> = { $or: MACHINE_LINES };
 
 /**
  * When the devices of a place were in maintenance, from the lines that say it
@@ -284,7 +284,7 @@ const READ_PER_LINE = 3;
  */
 export const diaryTail = async (
   entries: Model<EntryDocument>,
-  about: FilterQuery<EntryDocument>,
+  about: QueryFilter<EntryDocument>,
   grant: Pick<Grant, 'grantee'>,
   range: AccessRange,
   limit: number,
@@ -323,7 +323,7 @@ const MAX_FIRINGS = 500;
  * the day's card of the diary counts them -, rather than by the few of its lines the newest happened to hold. A rule
  * is its device's or its camera's, by the name it is written with (`alertLine`).
  */
-const firingsOf = async (entries: Model<EntryDocument>, about: FilterQuery<EntryDocument>, lines: EntryDocument[]): Promise<EntryDocument[]> => {
+const firingsOf = async (entries: Model<EntryDocument>, about: QueryFilter<EntryDocument>, lines: EntryDocument[]): Promise<EntryDocument[]> => {
   const ruleOf = (entry: EntryDocument): string | null =>
     entry.kind === 'alarm' && entry.message
       ? [entry.deviceId ?? '', entry.cameraId ?? '', ruleNameOf(entry.message.params[0] ?? '')].join('|')

@@ -1,4 +1,4 @@
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { withSpacesInside } from '@common/v1/rooms';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
@@ -14,7 +14,7 @@ export const growsVisibleTo = async (
   userId: string,
   memberships: Model<MembershipDocument>,
   spaces: Model<SpaceDocument>,
-): Promise<FilterQuery<GrowDocument>> => {
+): Promise<QueryFilter<GrowDocument>> => {
   const rows = await memberships.find({ userId }, { spaceId: 1 }).lean();
   const held = rows.map(row => row.spaceId);
   if (held.length === 0) return { ownerId: userId };

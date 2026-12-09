@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { randomBytes } from 'node:crypto';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import type { ShareLink, ShareLinkCreate, ShareLinkUpdate } from '@fg2/shared-types/v1';
 import { AccessService, subjectRef } from '@common/v1/access.service';
@@ -84,7 +84,7 @@ export class ShareLinksService {
    * named link through `access()`, which is a deliberate act on a row somebody
    * has reported; a listing is not.
    */
-  private async visibleTo(ctx: AccessContext): Promise<FilterQuery<ShareLinkDocument>> {
+  private async visibleTo(ctx: AccessContext): Promise<QueryFilter<ShareLinkDocument>> {
     const userId = accountOf(ctx);
     const [grows, spaces] = await Promise.all([
       this.grows.find({ ownerId: userId }, { id: 1 }).lean<Pick<GrowDocument, 'id'>[]>(),
@@ -153,7 +153,7 @@ export class ShareLinksService {
     // one, so a link that ran out long ago can still have its range taken in.
     refuseADeadWindow(changes.range ?? link.range, body.expiresAt === undefined ? null : (changes.expiresAt ?? null));
 
-    const changed = await this.shareLinks.findOneAndUpdate({ id }, { $set: changes }, { new: true }).lean<ShareLinkDocument>();
+    const changed = await this.shareLinks.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean<ShareLinkDocument>();
     if (!changed) throw notFound('share_link_not_found', 'There is no share link with that id.');
 
     return serialise(changed);
@@ -168,7 +168,9 @@ export class ShareLinksService {
     const link = await this.require(ctx, id);
     if (link.revokedAt !== null) return serialise(link);
 
-    const changed = await this.shareLinks.findOneAndUpdate({ id }, { $set: { revokedAt: new Date() } }, { new: true }).lean<ShareLinkDocument>();
+    const changed = await this.shareLinks
+      .findOneAndUpdate({ id }, { $set: { revokedAt: new Date() } }, { returnDocument: 'after' })
+      .lean<ShareLinkDocument>();
     if (!changed) throw notFound('share_link_not_found', 'There is no share link with that id.');
 
     return serialise(changed);

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { CameraStill, ClimateVerdict, OverviewCamera, OverviewGrow, OverviewTargets, SpaceOverview, Setpoints } from '@fg2/shared-types/v1';
 import { STEERED, growDayAt, growOriginOf, metric as metricSchema, outputMetric } from '@fg2/shared-types/v1-schemas';
 import { cycleOf } from '@fg2/shared-types/v1-schemas/day-night.js';
@@ -288,7 +288,7 @@ export class OverviewService {
     // Over before the window opened, in either sense: the grow itself, or the
     // placement that put it here. An open start leaves nothing to be before.
     const started = range.startsAt ? { $or: [{ endedAt: null }, { endedAt: { $gt: range.startsAt } }] } : {};
-    const during: FilterQuery<GrowDocument> = {
+    const during: QueryFilter<GrowDocument> = {
       ...started,
       placements: { $elemMatch: { spaceId, startedAt: { $lte: range.endsAt }, ...started } },
     };

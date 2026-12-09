@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { Alert } from '@fg2/shared-types/v1';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
@@ -80,7 +80,7 @@ export class AlertInboxService {
    * just ended would otherwise sort pages down, behind short ones that began
    * after it. A list that holds open alerts is by when each began.
    */
-  public list(where: FilterQuery<StoredAlert>, query: PageQuery, over = false): Promise<CursorPage<StoredAlert>> {
+  public list(where: QueryFilter<StoredAlert>, query: PageQuery, over = false): Promise<CursorPage<StoredAlert>> {
     return findPage(this.alerts, [where], query, { field: over ? 'resolvedAt' : 'startedAt' });
   }
 
@@ -105,8 +105,8 @@ export class AlertInboxService {
   }
 
   /** The filter a list is held to, or null where the caller can see nothing at all. */
-  public async scope(ctx: AccessContext, filter: AlertFilter): Promise<FilterQuery<StoredAlert> | null> {
-    const where: FilterQuery<StoredAlert> = {};
+  public async scope(ctx: AccessContext, filter: AlertFilter): Promise<QueryFilter<StoredAlert> | null> {
+    const where: QueryFilter<StoredAlert> = {};
     if (filter.deviceId) where.deviceId = filter.deviceId;
     if (filter.spaceId) where.spaceId = filter.spaceId;
     if (filter.open !== undefined) where.resolvedAt = filter.open ? null : { $ne: null };

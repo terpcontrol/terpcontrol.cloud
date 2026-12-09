@@ -157,7 +157,7 @@ export class SessionsService {
     const session = await this.sessions.findOneAndUpdate(
       { id: claims.session_id, userId: claims.user_id },
       { $set: { lastSeenAt: new Date(), expiresAt: expiryOf(stayLoggedIn) } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!session) throw unauthenticated('session_gone', 'That session has been revoked or has run out.');
 

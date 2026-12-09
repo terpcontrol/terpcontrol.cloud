@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { AccountLayers, CardTrend, FollowedGrowCard, HomeAnswer, HomeSpaceCard, LatestStill, SeriesPoint } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
 import { serialiseEntry } from '@common/v1/entries';
@@ -307,7 +307,7 @@ export class HomeService {
  * grow can be reached by no membership, so ownership is the whole of the
  * widening `visibleTo` would do for it.
  */
-const ownGrows = (ctx: AccessContext): FilterQuery<GrowDocument> => (ctx.isDemo || ctx.userId === null ? { isDemo: true } : { ownerId: ctx.userId });
+const ownGrows = (ctx: AccessContext): QueryFilter<GrowDocument> => (ctx.isDemo || ctx.userId === null ? { isDemo: true } : { ownerId: ctx.userId });
 
 /** The first device in the space that has a day of history; a card draws one line, not one per device. */
 const trendOf = (deviceIds: string[], trends: Map<string, SeriesPoint[]>, window: { endsAt: Date; stepSeconds: number }): CardTrend | null => {

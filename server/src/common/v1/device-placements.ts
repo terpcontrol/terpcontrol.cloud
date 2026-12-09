@@ -1,4 +1,4 @@
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { Span } from '@common/v1/range';
 import type { DevicePlacement, StoredDevice } from '@database/schemas/v1/devices.schema';
 
@@ -131,7 +131,7 @@ export interface Stood<T extends Pick<StoredDevice, 'id'> = StoredDevice> {
 }
 
 /** The devices with a placement in one of these places that reaches into the stretch. */
-const stoodDuring = (spaceIds: readonly string[], span: Span): FilterQuery<StoredDevice> => ({
+const stoodDuring = (spaceIds: readonly string[], span: Span): QueryFilter<StoredDevice> => ({
   $or: [
     {
       placements: {
