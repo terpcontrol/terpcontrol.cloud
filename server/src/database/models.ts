@@ -18,6 +18,7 @@ export const MODEL_V1 = {
   claimCode: 'V1ClaimCode',
   device: 'V1Device',
   deviceClass: 'V1DeviceClass',
+  emailChange: 'V1EmailChange',
   entry: 'V1Entry',
   firmware: 'V1Firmware',
   firmwareBinary: 'V1FirmwareBinary',

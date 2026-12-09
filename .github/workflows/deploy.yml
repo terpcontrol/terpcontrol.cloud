@@ -11,12 +11,18 @@ name: Deploy
 # environment's own, so jobs of different environments never touch each other's
 # tree. Within an environment only one job runs at a time, across all runs:
 # pushes landing in quick succession queue up instead of deploying on top of
-# each other (see the concurrency blocks of the jobs).
+# each other (the concurrency blocks of the cloud deploys, wait-for-turn for the
+# firmware and Garmin jobs).
 #
 # A track only moves on when its own staging step succeeded, and never waits for
 # another track. The one edge across tracks is staging-firmware following
 # staging-cloud - the firmware is built against the server it uploads to, so
 # staging is brought up to date first.
+#
+# Cloud deploys may be cancelled: a waiting one is replaced by a newer one, which
+# ships the whole tree anyway. Firmware and Garmin jobs never are, and are never
+# skipped because a cloud job was cancelled - they queue in the order of the runs
+# instead (.github/actions/wait-for-turn).
 
 on:
   push:
@@ -64,17 +70,14 @@ jobs:
           fetch-depth: 0
 
       # The firmware variants to build are the ones changed since the last
-      # firmware release that went through, not just those this push changed.
-      # A release waiting for its environment is cancelled by GitHub as soon as
-      # a newer one queues up behind it, and the newer one only builds its own
-      # variants: without this, the fridge change of a push followed closely by
-      # a plug change would never be released. A release that failed or never
-      # got that far is caught up on the same way.
+      # firmware release that went through, not just those this push changed:
+      # a release that failed, or whose staging release failed, is caught up on
+      # by the next one. (Releases are never cancelled - see wait-for-turn.)
       #
       # Only push runs count: a manual run may have built a hand-picked subset.
-      # A run whose production release is still going counts too - should it
-      # fail, the run after this one catches up on it. Finding none, every
-      # variant is built.
+      # A run whose production release is going or waiting for its turn counts
+      # too - should it fail, the run after this one catches up on it. Finding
+      # none, every variant is built.
       - name: Find the last firmware release
         id: released
         if: github.event_name == 'push'
@@ -237,9 +240,15 @@ jobs:
       environment: staging-cloud
     secrets: inherit
 
+  # always(): staging-cloud only orders the two. Its result does not matter,
+  # and a staging-cloud replaced by a newer deploy must not take the firmware
+  # release along.
   staging-firmware:
     needs: [detect, staging-cloud]
-    if: ${{ !cancelled() && needs.detect.outputs.firmware_needed == 'true' }}
+    if: ${{ always() && needs.detect.outputs.firmware_needed == 'true' }}
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/deploy-firmware.yml
     with:
       environment: staging-firmware
@@ -252,8 +261,14 @@ jobs:
 
   # Uploads to the production server as it stands: waiting for the production
   # cloud deploy would mean waiting for its approval, which firmware never does.
+  # The explicit condition: the default success() also looks at staging-cloud,
+  # through staging-firmware, and would skip this when that was cancelled.
   production-firmware:
     needs: [detect, staging-firmware]
+    if: ${{ always() && needs.staging-firmware.result == 'success' }}
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/deploy-firmware.yml
     with:
       environment: production-firmware
@@ -278,11 +293,11 @@ jobs:
     if: needs.detect.outputs.garmin_needed == 'true'
     runs-on: ubuntu-latest
     environment: garmin
-    # Like the deploy workflows: one build at a time, the newest waiting one
-    # replaces the older ones, a running one is never cancelled.
-    concurrency:
-      group: deploy-garmin
-      cancel-in-progress: false
+    # Like a firmware release: one build at a time, in the order of the runs,
+    # never cancelled (wait-for-turn).
+    permissions:
+      contents: read
+      actions: read
     env:
       DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
       DEPLOY_USER: ${{ vars.DEPLOY_USER }}
@@ -291,6 +306,11 @@ jobs:
       APP_NAME: terp-control-viewer-${{ needs.detect.outputs.description }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: Wait for its turn
+        uses: ./.github/actions/wait-for-turn
+        with:
+          queue: garmin
 
       - uses: ./.github/actions/sync-to-host
         with:

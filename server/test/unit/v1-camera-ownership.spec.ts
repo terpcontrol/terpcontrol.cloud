@@ -231,7 +231,10 @@ describe('the password the cloud signs in to the camera with', () => {
 describe('what the camera pipeline is told', () => {
   it('hears of every report that may let the cloud back in to a camera it was kept from', async () => {
     const told: string[] = [];
-    hardware = new HardwareReportService(db.devices, db.cameras, { cameraReported: deviceId => told.push(deviceId) });
+    hardware = new HardwareReportService(db.devices, db.cameras, {
+      cameraReported: deviceId => told.push(deviceId),
+      streamRelayChanged: () => undefined,
+    });
     await claim(ALICE, DEVICE);
 
     // A different camera, read off its own stream, the password it was secured
@@ -253,11 +256,28 @@ describe('what the camera pipeline is told', () => {
     hardware = new HardwareReportService(db.devices, db.cameras, {
       // Asked right away, as the camera pipeline asks for the row it reads.
       cameraReported: () => void (lookup = Promise.resolve(cameraOn(DEVICE))),
+      streamRelayChanged: () => undefined,
     });
     await claim(ALICE, DEVICE);
     await reports(DEVICE, `webcam_did=${PAIRED}`);
 
     await reports(DEVICE, 'webcam_ip=10.0.0.9');
     await expect(lookup).resolves.toMatchObject({ ip: '10.0.0.9' });
+  });
+
+  it('hears that the device carries its streams another way, but not the same again after a reboot', async () => {
+    const changed: string[] = [];
+    hardware = new HardwareReportService(db.devices, db.cameras, {
+      cameraReported: () => undefined,
+      streamRelayChanged: deviceId => changed.push(deviceId),
+    });
+    await claim(ALICE, DEVICE);
+
+    // Firmware that has just gained the stream relay.
+    await reports(DEVICE, 'stream_relay=on');
+    expect(changed).toEqual([DEVICE]);
+
+    await reports(DEVICE, 'stream_relay=on');
+    expect(changed).toEqual([DEVICE]);
   });
 });

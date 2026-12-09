@@ -47,6 +47,12 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
   monochrome?: boolean | null;
   /** Absent on a row stored before cameras could be turned, which is read as null. */
   orientation?: CameraOrientation | null;
+  /**
+   * The format a film's bytes are in (`FILM_FORMAT` in `film-container.ts`);
+   * null on every row that is no film and on a film stored before, which the
+   * timelapse builder then encodes again once.
+   */
+  filmFormat?: number | null;
 };
 
 const overlaysSchema = new Schema<MediaOverlays>(
@@ -121,6 +127,7 @@ export const mediaSchema = new Schema<MediaDocument>(
     lit: { type: Boolean, default: null },
     monochrome: { type: Boolean, default: null },
     orientation: { type: orientationSchema, default: null },
+    filmFormat: { type: Number, default: null },
   },
   { collection: 'media', versionKey: false },
 );
@@ -136,6 +143,9 @@ mediaSchema.index({ cameraId: 1, kind: 1, capturedAt: -1 });
 // The pictures of a grow and of a space, for the diary's days and the public page.
 mediaSchema.index({ growId: 1, capturedAt: -1 });
 mediaSchema.index({ spaceId: 1, capturedAt: -1 });
+// The films still to be encoded again, which a start asks for (`filmsToRepack`):
+// films only, so a start does not walk the stills to find none.
+mediaSchema.index({ filmFormat: 1 }, { partialFilterExpression: { kind: 'timelapse' } });
 // The composer's queue: the hourly builder drains what is queued, oldest first.
 mediaSchema.index({ 'render.status': 1, createdAt: 1 });
 // The same for the export worker, and what answers "is there one already?" -

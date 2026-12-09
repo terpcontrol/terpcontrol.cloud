@@ -15,6 +15,11 @@ import { TerpCamDirectService } from './terpcam-direct.service';
  *
  * The protocol module tells this after it has written the report, so a pairing
  * finds the camera's row already there.
+ *
+ * A device that reports a different `stream_relay` - mostly firmware that has
+ * just gained the stream relay - starts every camera read through it over: the
+ * failures that grew their backoff were the old path's, and on the MQTT tunnel
+ * that is often two hours, so a camera the update fixed went on waiting.
  */
 @Injectable()
 export class CameraReportsService implements DeviceCameraReportSink {
@@ -27,6 +32,14 @@ export class CameraReportsService implements DeviceCameraReportSink {
   public cameraReported(deviceId: string): void {
     this.direct.cameraReported(deviceId);
     logIfItFails(`Starting the camera of ${deviceId} over`, this.startOver(deviceId));
+  }
+
+  public streamRelayChanged(deviceId: string): void {
+    logIfItFails(`Starting the streams through ${deviceId} over`, this.startStreamsOver(deviceId));
+  }
+
+  private async startStreamsOver(deviceId: string): Promise<void> {
+    for (const camera of await this.cameras.readThrough(deviceId)) this.poller.cameraReported(camera.id);
   }
 
   private async startOver(deviceId: string): Promise<void> {

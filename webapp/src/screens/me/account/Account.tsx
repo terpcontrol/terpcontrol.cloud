@@ -1,7 +1,15 @@
 import { type DateTime } from 'luxon';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PASSWORD_MIN_LENGTH, useChangePassword, useRevokeOtherSessions, useRevokeSession, useSessions } from '@/api/account';
+import {
+  PASSWORD_MIN_LENGTH,
+  useChangeEmail,
+  useChangePassword,
+  useDiscardEmailChange,
+  useRevokeOtherSessions,
+  useRevokeSession,
+  useSessions,
+} from '@/api/account';
 import { itemsOf } from '@/api/pages';
 import { refusalCode } from '@/api/problem';
 import { useSession } from '@/api/session';
@@ -35,10 +43,9 @@ import styles from './Account.module.css';
  * - but only while the profile is public, because a private one has no address
  * anybody could have kept.
  *
- * The address is shown and not changed: it is the login identity, and this
- * server has no route that moves it. The password is changed with the current
- * one in hand, so that a session somebody else is holding cannot lock the
- * owner out. The zone is the one setting the server acts on rather than
+ * The address and the password are changed with the current password in
+ * hand, so that a session somebody else is holding can neither lock the owner
+ * out nor move the address the recovery mails go to. The zone is the one setting the server acts on rather than
  * merely draws - quiet hours are read in it - so the browser's zone is
  * offered as a hint and never written by itself. The sessions are every
  * browser and script signed in as this account; this one is named as this
@@ -54,7 +61,7 @@ export function Account() {
     <AccountPage title={t('me.account.title')} demo={t('me.demo')}>
       {(account, held) => (
         <>
-          <Row title={t('me.account.email.title')} line={<Facts facts={[account.email, ...factsOf(t('me.account.email.line'))]} />} />
+          <EmailRow email={account.email} pending={account.pendingEmail} kept={account.emailKept} held={held} />
           <HandleRow handle={account.handle} publicProfile={account.publicProfile} held={held} />
           <PasswordRow held={held} />
           <ZoneRow kept={account.preferences.timezone} held={held} />
@@ -186,6 +193,135 @@ function HandleRow({ handle, publicProfile, held }: { handle: string; publicProf
           {t('me.account.password.change')}
         </button>
       ) : null}
+    </Row>
+  );
+}
+
+const UNTYPED_EMAIL = { email: '', current: '' };
+
+/** The refusals that are about the address typed, said under its field rather than under the form. */
+const ADDRESS_REFUSED = new Set(['email_taken', 'email_unchanged', 'validation_failed']);
+
+/**
+ * The login address, changed in place like the password and with it in hand.
+ * Whether the new one counts at once or waits for the code mailed to it is the
+ * server's answer, not the form's guess: a waiting one stands in the row with
+ * the way to drop it, until the code is redeemed - on whatever device the mail
+ * is read on - or the code runs out. The address the install is configured
+ * with has no form, because the server finds its admin by it on every start.
+ */
+function EmailRow({ email, pending, kept, held }: { email: string; pending: string | null; kept: boolean; held: boolean }) {
+  const { t } = useTranslation();
+  const change = useChangeEmail();
+  const discard = useDiscardEmailChange();
+  const { tell } = useLog();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState(UNTYPED_EMAIL);
+
+  const ready = typed.email.trim() !== '' && typed.current !== '' && !change.isPending;
+  const code = refusalCode(change.error);
+  const wrong = code === 'current_password_wrong';
+  const address = code !== null && ADDRESS_REFUSED.has(code);
+
+  const close = () => {
+    setOpen(false);
+    setTyped(UNTYPED_EMAIL);
+    change.reset();
+  };
+
+  const line = kept ? 'me.account.email.kept' : 'me.account.email.line';
+
+  return (
+    <Row
+      title={t('me.account.email.title')}
+      line={<Facts facts={[email, ...factsOf(t(line))]} />}
+      below={
+        open ? (
+          <form
+            className={ui.stack3}
+            onSubmit={event => {
+              event.preventDefault();
+              if (!ready) return;
+              change.mutate(
+                { email: typed.email.trim(), currentPassword: typed.current },
+                {
+                  onSuccess: me => {
+                    close();
+                    tell({
+                      label: me.pendingEmail ? t('me.account.email.sent', { email: me.pendingEmail }) : t('me.account.email.changed'),
+                      undo: null,
+                    });
+                  },
+                },
+              );
+            }}
+          >
+            <label className={parts.field}>
+              <span className="label">{t('me.account.email.new')}</span>
+              <input
+                className={ui.input}
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={address || undefined}
+                value={typed.email}
+                onChange={event => setTyped({ ...typed, email: event.target.value })}
+              />
+            </label>
+            {code === 'validation_failed' ? (
+              <p className={ui.problem} role="alert">
+                {t('me.account.email.invalid')}
+              </p>
+            ) : address ? (
+              <Refused error={change.error} />
+            ) : null}
+            <label className={parts.field}>
+              <span className="label">{t('me.account.password.current')}</span>
+              <input
+                className={ui.input}
+                type="password"
+                autoComplete="current-password"
+                aria-invalid={wrong || undefined}
+                value={typed.current}
+                onChange={event => setTyped({ ...typed, current: event.target.value })}
+              />
+            </label>
+            {wrong ? <Refused error={change.error} /> : null}
+            <p className={styles.caution}>{t('me.account.email.after')}</p>
+            <div className={ui.wrap}>
+              <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!ready}>
+                {change.isPending ? t('me.account.password.saving') : t('me.account.password.save')}
+              </button>
+              <button type="button" className={ui.button} onClick={close}>
+                {t('me.account.password.cancel')}
+              </button>
+            </div>
+            {wrong || address ? null : <Refused error={change.error} />}
+          </form>
+        ) : pending ? (
+          <div className={ui.stack3}>
+            <p className={styles.caution}>{t('me.account.email.pending', { email: pending })}</p>
+            <div className={ui.wrap}>
+              <button
+                type="button"
+                className={ui.button}
+                disabled={held || discard.isPending}
+                onClick={() => discard.mutate(undefined, { onSuccess: () => tell({ label: t('me.account.email.discarded'), undo: null }) })}
+              >
+                {t('me.account.email.discard')}
+              </button>
+            </div>
+            <Refused error={discard.error} />
+          </div>
+        ) : null
+      }
+    >
+      {open || kept ? null : (
+        <button type="button" className={ui.chip} disabled={held} aria-label={t('me.account.email.change')} onClick={() => setOpen(true)}>
+          {t('me.account.password.change')}
+        </button>
+      )}
     </Row>
   );
 }

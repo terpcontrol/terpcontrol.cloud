@@ -183,6 +183,16 @@ describe('the sentence a place says', () => {
     expect(statusOf({ ...place, values: warm(27.5), setpoints: changing }, now)).toMatchObject({ kind: 'off', metric: 'temperature', high: true });
   });
 
+  /** A closed fridge breathes its CO2 up overnight and nothing takes it out: "CO₂ 619 ppm zu hoch" every morning was no fault. */
+  it('calls a morning CO2 above its band the night´s and not too high, but still too low under it', () => {
+    const co2 = (value: number) => values().map(one => (one.metric === 'co2' ? { ...one, value } : one));
+    const night = setpoints.map(one => (one.metric === 'co2' ? { ...one, fromTheNight: true } : one));
+
+    expect(statusOf({ ...place, values: co2(1700), setpoints: night }, now)).toEqual({ kind: 'good' });
+    expect(statusOf({ ...place, values: co2(1700), setpoints }, now)).toMatchObject({ kind: 'off', metric: 'co2', high: true, delta: 800 });
+    expect(statusOf({ ...place, values: co2(500), setpoints: night }, now)).toMatchObject({ kind: 'off', metric: 'co2', high: false, delta: 400 });
+  });
+
   /** Nothing in the dark dries the box, so a humidity over what a humidifier holds is no verdict at all. */
   it('judges a humidity a humidifier holds from below alone, and says nothing of how long it has been under', () => {
     const hold = { target: 75, band: 5 };

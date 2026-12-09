@@ -1088,6 +1088,17 @@
       "layers": {
         "$ref": "#/components/schemas/AccountLayers"
       },
+      "pendingEmail": {
+        "description": "The login address this account asked to move to and that waits for the code mailed to it. Null where no change waits; until it is confirmed, the address above is still the one to sign in with.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "emailKept": {
+        "type": "boolean",
+        "description": "Whether this is the account the install is configured with, whose address is how the install finds it at every start and so is not changed from here."
+      },
       "termsToAccept": {
         "description": "The terms of use this account still has to accept before it goes on, as the address they are published at: the install's current terms where the account has not accepted that very address. Null where the install has none, where they are accepted, and for an administrator.",
         "type": [
@@ -1117,6 +1128,8 @@
       "telegramAvailable",
       "pushSubscribed",
       "layers",
+      "pendingEmail",
+      "emailKept",
       "termsToAccept"
     ]
   },
@@ -1242,6 +1255,24 @@
     "required": [
       "currentPassword",
       "newPassword"
+    ]
+  },
+  "EmailChange": {
+    "type": "object",
+    "properties": {
+      "currentPassword": {
+        "type": "string",
+        "minLength": 1
+      },
+      "email": {
+        "type": "string",
+        "format": "email",
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+      }
+    },
+    "required": [
+      "currentPassword",
+      "email"
     ]
   },
   "UserCreate": {
@@ -10746,6 +10777,8 @@
     "type": "string",
     "enum": [
       "deviceOffline",
+      "wifiIsolated",
+      "notFoundYet",
       "damaged",
       "aborted",
       "otherCamera",
@@ -11884,6 +11917,10 @@
             "type": "null"
           }
         ]
+      },
+      "fromTheNight": {
+        "description": "CO2 only: true while the reading above the band is what the night left (`fromTheNight`), which is not judged too high.",
+        "type": "boolean"
       }
     },
     "required": [

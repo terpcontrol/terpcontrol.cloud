@@ -223,7 +223,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   30 days. Every authenticated request resolves its caller against session and account (`TokenService.resolve`), so
   revoking, deleting, deactivating or demoting acts at once, and a media token dies with its session.
 - The media token counts only on `GET /v1/media/...` (it once opened the whole account).
-- `DELETE /v1/sessions` and `PUT /v1/me/password` end every other session of the account.
+- `DELETE /v1/sessions`, `PUT /v1/me/password` and a moved login address end every other session of the account.
 - `@RateLimited` (per address and route, in memory) guards only the doors without a session: sign-in, sign-up,
   activation, password reset, recovery and change, the demo and automation logins (each with its own budget, so demo visitors
   cannot throttle sign-ins), invite lookups, the public and Open Graph routes. One door with a session has a budget
@@ -248,6 +248,20 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   because the same schema carries the password signed in with, which may predate the rule. Passwords an
   administrator sets - the admin routes and `ADMINUSER_PASSWORD` - are not checked: that is the operator's call, and
   the local test stacks create their account with a short throwaway password.
+- A person moves their own login address with `PUT /v1/me/email {currentPassword, email}` (issue #254, Chris
+  2026-12-07; ten a minute): a session somebody else holds must not move the address the recovery mails go to. A
+  wrong password is 401 `current_password_wrong`, the same address (case and outer spaces aside) 422
+  `email_unchanged`, a taken one 409 `email_taken`. With `REQUIRE_ACTIVATION` the new address must prove it is
+  reachable: a random UUID, stored only as its hash in `emailChanges`, is mailed to it, valid 24 h and once; only the
+  newest counts, `DELETE /v1/me/email-change` drops it, and until `POST /v1/email-changes/{code}/redemptions`
+  (open, 204, 404 `email_change_unknown`, nothing about whose account it was) the old address stays the login. A
+  redemption whose address was taken meanwhile is 409 `email_taken`. A new password - changed, recovered or set by an
+  administrator - and an administrator setting the address drop a waiting change: securing the account must also
+  stop a code asked for with the old password. Without it the address moves at once. On the
+  move the old address is told in both languages (a failed send is only logged), every other session ends, recovery
+  links are retired and the alarm address follows only where it was the old login address. The `ADMINUSER_*`
+  account keeps its address (409 `admin_address_kept`, `Me.emailKept`): the next boot would create it again under
+  the configured one. Addresses are stored as typed; an administrator's change under Verwaltung stays as it was.
 - `DELETE /v1/me` and `DELETE /v1/admin/users/{id}` run one resumable cascade (`account-deletion.service.ts`). It
   refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
 

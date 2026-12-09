@@ -23,6 +23,15 @@ export type Steered = (typeof STEERED)[number];
  */
 export declare const DAY_ONLY: readonly Metric[];
 /**
+ * Whether a day-only reading above its band is still what the night left
+ * behind: true while no reading since the band began has come down to its top.
+ * Plants breathe CO2 into a closed tent all night, and a controller can only
+ * add CO2, never take it out - so the morning surplus is nobody's miss until
+ * the reading has once been in band, and only a rise after that is "too high".
+ * Gaps (null) say nothing either way.
+ */
+export declare const fromTheNight: (values: readonly (number | null)[], high: number) => boolean;
+/**
  * How far either side of its target a reading still counts as on target: the
  * green band a chart draws, and what "in band" means in a verdict.
  *

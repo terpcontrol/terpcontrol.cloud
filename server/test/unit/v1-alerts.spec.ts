@@ -232,7 +232,7 @@ describe('what is over', () => {
   beforeEach(async () => {
     await db.alerts.deleteMany({});
     await db.alerts.create([
-      ...PAST.map(one => ({ ...one, deviceId: DEVICE, spaceId: OLD, kind: 'threshold', severity: 'warning' })),
+      ...PAST.map(one => ({ ...one, deviceId: DEVICE, spaceId: OLD, kind: 'threshold' as const, severity: 'warning' as const })),
       { id: 'open-old', deviceId: DEVICE, spaceId: OLD, kind: 'threshold', severity: 'warning', startedAt: hour(4) },
       { id: 'open-new', deviceId: DEVICE, spaceId: OLD, kind: 'offline', severity: 'critical', startedAt: hour(8) },
     ]);

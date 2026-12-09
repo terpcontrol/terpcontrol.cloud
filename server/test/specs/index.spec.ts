@@ -51,6 +51,7 @@ describe('service endpoints', () => {
       ['/v1/users', 'post'],
       ['/v1/password-resets', 'post'],
       ['/v1/password-resets/{token}', 'get'],
+      ['/v1/email-changes/{code}/redemptions', 'post'],
       ['/device/register', 'post'],
       ['/device/claimcode', 'post'],
       ['/device/firmware/{firmware_id}/{binary}', 'get'],

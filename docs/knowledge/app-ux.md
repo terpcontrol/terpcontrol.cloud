@@ -130,9 +130,18 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     and the change is answered by a toast with the way back. No unit is offered (Chris, 2026-11-13): the views
     write °C, grams and litres, and the stored preference waits for views that convert.
   - *A refusal is said where it belongs*: a wrong current password under its field ("Das aktuelle Passwort
-    stimmt nicht."), and the session stays. Deleting the account says in its question that everybody who sees
+    stimmt nicht."), a taken, unchanged or malformed address under
+    the address field, and the session stays. Deleting the account says in its question that everybody who sees
     the account's places loses them, forgets the session without asking a server that has already ended it, and
     lands on the sign-in page under "Dein Konto ist gelöscht.".
+  - *The login address is changed like the password* (`EmailRow`, `screens/me/account/Account.tsx`; issue #254):
+    "Adresse ändern" opens the new address and the current password, and a line says what follows - the new
+    address signs in, every other browser is signed out, the old address gets a note. Whether it moved or waits is
+    read from the answer, not from the install's settings: "Adresse geändert." or "Code an … geschickt", and a
+    waiting address stands in the row ("… wartet auf Bestätigung") with "Verwerfen". The code is redeemed on
+    `/confirm-email/:code` on the tap, never on arrival (mail previewers open links), which then lands on the
+    sign-in page under "Deine neue Adresse ist bestätigt.". The address the server is set up with has no button
+    and says why.
   - *E-mail is switched on one way* (`mailOn`, `screens/notifications/write.ts`): the card's switch and the
     notice's "Per E-Mail benachrichtigen" send the same request - what can call on the account, critical alarms
     and due tasks - and are answered by the same toast, whose way back removes only what that tap set. **What
@@ -882,8 +891,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     Grow-Plan says a paused plan as "<Schritt> pausiert · <reason>" in amber and leads to the plan page, the one
     place a plan is continued and stopped; the plan's state keeps no instant of the pause (`pause` clears
     `stepStartedAt`), so the row cannot say since when. Without a plan it says "aus", and "Zielwerte stellst du
-    von Hand" only while something there holds targets - not of a device whose control is switched off - and only
-    to whoever may set them (the eighth whole-app walk).
+    von Hand ein" only while something there holds targets - not of a device whose control is switched off - and
+    only to whoever may set them (the eighth whole-app walk).
   - *One rule for a line that sums up a device* (`rows.ts`; the redesign session of 2026-11-12, after a fan
     silent since 13:54 whose mode was changed at 16:07 read "Stand 13:54 · Lüfter: Nach Temperatur"). What the
     device reported - a lamp's level, a socket's state - is dated once it has gone quiet (`standOf`: "Stand

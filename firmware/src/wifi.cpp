@@ -1399,8 +1399,11 @@ static bool resetTerpCamOverAp(const std::string& did) {
 // joined to the camera AP). Reads the camera's P2P DID, drives set_wifi.cgi, then
 // returns to the home network. Mirrors provisionSmartSocket. On success `did` holds
 // the camera's realdeviceid, which the server uses to reach it over P2P.
+// `outcome` is what the display says once it is done: ready, or - for a camera
+// read off its own stream - that the device has not found it on its network yet,
+// or that it found nothing on that network at all.
 bool provisionTerpCam(const std::string& home_ssid, const std::string& home_password,
-                      std::string& did, std::string& error_message,
+                      std::string& did, std::string& error_message, const char*& outcome,
                       const std::function<void(const char*)>& progress_callback) {
   auto emit_status = [&](const char* message) {
     Serial.println(message);
@@ -1424,6 +1427,7 @@ bool provisionTerpCam(const std::string& home_ssid, const std::string& home_pass
     return false;
   };
 
+  outcome = tr(Text::CAM_READY);
   emit_status(tr(Text::READ_CAM_ID));
   delayWithWatchdog(1500);
   std::string status_body;
@@ -1507,7 +1511,14 @@ bool provisionTerpCam(const std::string& home_ssid, const std::string& home_pass
       smart_socket_cloud_handle->log("hardware-info:webcam_rtsp=on", 0);
     }
     emit_status(tr(Text::FIND_CAM));
-    emit_status(fg::terpCamFindStream(smart_socket_cloud_handle, 120000) ? tr(Text::CAM_FOUND) : tr(Text::CAM_NOT_FOUND_YET));
+    // A camera that is not found here is still paired, and the device goes on
+    // looking from its idle loop. Said on the last screen, which waits for OK;
+    // where nothing else on the network answered either, it names a guest Wi-Fi
+    // or client isolation as the possible cause - a hint, since a device alone
+    // on its Wi-Fi with its camera unplugged looks the same. Nothing is said of
+    // it when the camera is found.
+    if(fg::terpCamFindStream(smart_socket_cloud_handle, 120000)) emit_status(tr(Text::CAM_FOUND));
+    else outcome = fg::terpCamLanIsolated() ? tr(Text::CAM_WIFI_ISOLATED) : tr(Text::CAM_NOT_FOUND_YET);
   }
   else {
     // Replace the manufacturer's published password now that the camera is on the
@@ -1622,11 +1633,12 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
       ui_handle->loop();
     };
 
-    bool provisioned = provisionTerpCam(home_ssid, home_password, did, error_message, update_status);
+    const char* outcome = nullptr;
+    bool provisioned = provisionTerpCam(home_ssid, home_password, did, error_message, outcome, update_status);
 
     ui_handle->pop();
     if(provisioned) {
-      ui_handle->push<TextDisplay>(tr(Text::CAM_READY), 1, [did]() {
+      ui_handle->push<TextDisplay>(outcome, 1, [did]() {
         Serial.print("terp cam ready: ");
         Serial.println(did.c_str());
         ui_handle->pop();
@@ -3706,16 +3718,19 @@ std::string smartSocketDisplayName(const std::string& ssid) {
 }
 
 std::vector<std::string> scanWifiNetworks() {
+  // Waits while the scan runs and no longer: a scan that failed to start
+  // (WIFI_SCAN_FAILED), found nothing or ran past the timeout used to keep this
+  // loop spinning for good - feeding the watchdog, so the module froze with
+  // its display and its control loop instead of rebooting.
   WiFi.scanNetworks(true);
-  int n = 0;
   auto scanstart = xTaskGetTickCount();
-  while(n <= 0) {
-    n = WiFi.scanComplete();
+  int n = WiFi.scanComplete();
+  while(n == WIFI_SCAN_RUNNING && xTaskGetTickCount() - scanstart <= pdMS_TO_TICKS(WIFI_SCAN_TIMEOUT)) {
+    delay(10);
     esp_task_wdt_reset();
-    if(xTaskGetTickCount() - scanstart > WIFI_SCAN_TIMEOUT) {
-      n = 0;
-    }
+    n = WiFi.scanComplete();
   }
+  if(n < 0) n = 0;
 
   std::vector<std::string> ssids;
 

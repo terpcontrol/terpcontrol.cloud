@@ -47,9 +47,9 @@ const aClass = (overrides: Record<string, unknown> = {}) => ({
 /** A device that reported a minute ago, so the rollout counts it as reachable. */
 const aDevice = (id: string, overrides: Record<string, unknown> = {}) => ({
   id,
-  type: 'fridge',
+  type: 'fridge' as const,
   classId: CLASS_ID,
-  firmware: { channel: 'stable', targetId: null },
+  firmware: { channel: 'stable' as const, targetId: null },
   state: { lastSeenAt: new Date(Date.now() - 60_000), firmwareId: 'fw-old' },
   ...overrides,
 });

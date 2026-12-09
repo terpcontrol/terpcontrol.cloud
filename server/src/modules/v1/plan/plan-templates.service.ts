@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import type { PlanTemplate, PlanTemplateCreate, PlanTemplateUpdate } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
@@ -101,7 +101,7 @@ export class PlanTemplatesService {
    * office still reaches one template named by id, which is where the two
    * routes below widen it.
    */
-  private visibleTo(ctx: AccessContext): FilterQuery<StoredPlanTemplate> {
+  private visibleTo(ctx: AccessContext): QueryFilter<StoredPlanTemplate> {
     // A demo session is a tour and not an account, so it owns nothing; what it
     // may see is what everybody may see.
     if (ctx.isDemo || ctx.userId === null) return { isPublic: true };

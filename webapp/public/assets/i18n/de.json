@@ -44,6 +44,7 @@
     },
     "recovered": "Dein Passwort ist geändert. Melde dich jetzt damit an.",
     "activated": "Dein Konto ist aktiv. Melde dich jetzt an.",
+    "emailConfirmed": "Deine neue Adresse ist bestätigt. Melde dich ab jetzt damit an.",
     "notActivated": "Dieses Konto ist noch nicht aktiviert. Der Code ist eben noch einmal an {{email}} gegangen – öffne den Link in der Mail oder gib den Code ein.",
     "deleted": "Dein Konto ist gelöscht.",
     "privacyNoteBefore": "Wie wir mit deinen Daten umgehen, steht in der",
@@ -369,6 +370,8 @@
   "message-terp-cam-not-found-title": "Kamera nicht gefunden",
   "message-terp-cam-found-text": "Die Kamera hat sich bei der Suche im Netzwerk gemeldet und ist wieder erreichbar.",
   "message-terp-cam-not-found-text": "Die Kamera hat sich bei der Suche im Netzwerk nicht gemeldet. Prüfe, ob sie Strom hat und im WLAN ist.",
+  "message-terp-cam-not-found:isolated-title": "Kamera nicht gefunden – vielleicht ein Gast-WLAN",
+  "message-terp-cam-not-found:isolated-text": "Die Kamera hat sich bei der Suche im Netzwerk nicht gemeldet, und außer dem Router hat auch sonst kein Gerät im WLAN geantwortet. Eine mögliche Ursache ist ein Gast-WLAN oder Client-Isolation (AP-Isolation), bei der die Geräte im WLAN einander nicht erreichen. Prüfe auch, ob die Kamera Strom hat. Ist eine solche Trennung an, verbinde Gerät und Kamera mit einem anderen WLAN oder schalte sie am Router aus.",
   "message-terp-cam-connected-title": "Kamera gekoppelt",
   "message-terp-cam-connected-text": "Eine Terp Cam wurde mit diesem Gerät gekoppelt und liefert Bilder.",
   "message-cam-reset:ok-title": "Kamera neu gestartet",
@@ -951,7 +954,17 @@
       "title": "Konto",
       "email": {
         "title": "E-Mail",
-        "line": "damit meldest du dich an · auf diesem Server lässt sie sich nicht ändern"
+        "line": "damit meldest du dich an",
+        "kept": "damit meldest du dich an · mit dieser Adresse ist der Server eingerichtet, darum bleibt sie",
+        "change": "Adresse ändern",
+        "new": "Neue Adresse",
+        "after": "Danach meldest du dich mit der neuen Adresse an, alle anderen Browser werden abgemeldet, und die alte Adresse bekommt eine Nachricht.",
+        "invalid": "Das ist keine E-Mail-Adresse.",
+        "changed": "Adresse geändert.",
+        "sent": "Code an {{email}} geschickt. Öffne den Link in der Mail, um die Adresse zu bestätigen.",
+        "pending": "{{email}} wartet auf Bestätigung. Bis du den Link in der Mail an diese Adresse öffnest, meldest du dich weiter mit der bisherigen an.",
+        "discard": "Verwerfen",
+        "discarded": "Neue Adresse verworfen."
       },
       "handle": {
         "title": "Benutzername",
@@ -1862,7 +1875,13 @@
         "steps_one": "{{count}} Schritt",
         "steps_other": "{{count}} Schritte",
         "yours": "deine",
-        "published": "von jemand anderem freigegeben"
+        "published": "von jemand anderem freigegeben",
+        "delete": "Löschen",
+        "deleteAsk": "Vorlage „{{name}}“ löschen? Pläne, die schon aus ihr laufen, laufen weiter. Die Vorlage ist danach endgültig weg.",
+        "deleteYes": "Ja, löschen",
+        "told": {
+          "removed": "Vorlage „{{name}}“ gelöscht"
+        }
       },
       "youMayLog": "Du darfst an diesem Ort eintragen, ihn aber nicht steuern. Plan, Zielwerte und Alarmregeln stehen hier so, wie sie eingestellt sind; ändern kann sie nur, wer den Ort steuern darf.",
       "told": {
@@ -2337,6 +2356,8 @@
     "whatItSaid": "Was die Kamera gemeldet hat",
     "failure": {
       "deviceOffline": "das Gerät, über das diese Kamera läuft, war offline",
+      "notFoundYet": "das Gerät hat die Kamera in seinem WLAN noch nicht gefunden",
+      "wifiIsolated": "das Gerät hat die Kamera in seinem WLAN noch nicht gefunden – möglicherweise trennt ein Gast-WLAN oder Client-Isolation die Geräte",
       "damaged": "es kam kein vollständiges Bild an",
       "aborted": "die Kamera hat die Aufnahme abgebrochen",
       "stoppedEarly": "der Stream endete, bevor ein Bild ankam",
@@ -2549,7 +2570,7 @@
         },
         "two": {
           "title": "{{at}}: Knopf drücken, dann Terp Cam › connect cam",
-          "text": "Keine App, kein WLAN-Passwort: Das Gerät gibt der Kamera sein WLAN. Eine Kamera pro Gerät."
+          "text": "Keine App, kein WLAN-Passwort: Das Gerät gibt der Kamera sein WLAN. Eine Kamera pro Gerät. In einem Gast-WLAN oder mit Client-Isolation erreicht das Gerät die Kamera meist nicht."
         },
         "three": {
           "title": "Sie taucht hier auf",
@@ -3806,6 +3827,8 @@
       "room_ended": "Diesen Raum gibt es nicht mehr: Er endete mit seinem letzten Ort.",
       "current_password_wrong": "Das aktuelle Passwort stimmt nicht.",
       "email_taken": "Für diese Adresse gibt es schon ein Konto.",
+      "email_unchanged": "Mit dieser Adresse meldest du dich schon an.",
+      "admin_address_kept": "Mit dieser Adresse ist der Server eingerichtet, darum lässt sie sich hier nicht ändern.",
       "handle_taken": "Diesen Benutzernamen hat schon ein anderes Konto. Wähle einen anderen.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
@@ -3858,7 +3881,7 @@
     },
     "band": {
       "title": "Im Ziel",
-      "text": "Nah genug am Zielwert, um als erreicht zu gelten: bis ±1 °C, ±5 % Feuchte oder ±200 ppm CO₂. Nachts hat CO₂ kein Band, weil das Gerät CO₂ nur am Tag zugibt. Nach jedem Wechsel zwischen Tag und Nacht hat das Klima eine Stunde Zeit, den neuen Werten zu folgen – beim Kühlschrank dazu die Minuten, in denen Lampe und Zielwerte gleiten. Ebenso eine Stunde nach jeder Änderung der Zielwerte, des Lichtplans oder der Betriebsart. Solange zählt alles zwischen dem Band davor und dem danach als im Ziel, und die Kachel sagt „im Übergang“."
+      "text": "Nah genug am Zielwert, um als erreicht zu gelten: bis ±1 °C, ±5 % Feuchte oder ±200 ppm CO₂. Nachts hat CO₂ kein Band, weil das Gerät CO₂ nur am Tag zugibt. Was die Pflanzen nachts im geschlossenen Zelt an CO₂ ausatmen, liegt morgens oft über dem Band, und nichts im Zelt nimmt es heraus. Bis CO₂ das erste Mal am Tag ins Band gesunken ist, gilt es darüber deshalb nicht als zu hoch, und die Kachel sagt „noch von der Nacht“. Nach jedem Wechsel zwischen Tag und Nacht hat das Klima eine Stunde Zeit, den neuen Werten zu folgen – beim Kühlschrank dazu die Minuten, in denen Lampe und Zielwerte gleiten. Ebenso eine Stunde nach jeder Änderung der Zielwerte, des Lichtplans oder der Betriebsart. Solange zählt alles zwischen dem Band davor und dem danach als im Ziel, und die Kachel sagt „im Übergang“."
     },
     "verdict": {
       "title": "Im Zielband über 24 Stunden",
@@ -4526,7 +4549,7 @@
     "label": "In der Keimung",
     "alarm": "Warnen, wenn es zu feucht wird",
     "alarmOn": "„Zu feucht“ warnt in der Keimung über {{line}} %.",
-    "alarmOff": "„Zu feucht“ ruht, bis die Keimung endet. Selbst angelegte Alarme bleiben wach.",
+    "alarmOff": "„Zu feucht“ bleibt deaktiviert, bis die Keimung endet. Selbst angelegte Alarme bleiben aktiv.",
     "humidifier": "Luftfeuchte mit dem Befeuchter halten",
     "humidifierOn": "Der Befeuchter hält {{humidity}} – feuchter macht er es nie.",
     "humidifierOnNight": "Der Befeuchter hält die Nacht-Luftfeuchte – feuchter macht er es nie.",
@@ -4607,6 +4630,14 @@
     "submit": "Konto aktivieren",
     "unknown": "Diesen Code kennen wir nicht, oder er wurde schon benutzt. Ist dein Konto schon aktiv, melde dich einfach an.",
     "enterCode": "Aktivierungscode eingeben"
+  },
+  "confirmEmail": {
+    "code": "Bestätigungscode",
+    "title": "Adresse bestätigen",
+    "intro": "Gib den Code aus der Mail an deine neue Adresse ein.",
+    "fromLink": "Der Code aus deiner Mail steht schon im Feld. Tippe auf „Adresse bestätigen“, danach meldest du dich mit der neuen Adresse an.",
+    "submit": "Adresse bestätigen",
+    "unknown": "Diesen Code kennen wir nicht, er ist abgelaufen, oder er wurde schon benutzt. Ändere die Adresse unter Ich › Konto einfach noch einmal."
   },
   "oldLink": {
     "title": "Dieser Link ist abgelaufen",
@@ -5053,6 +5084,10 @@
         "title": "Benachrichtigungen:",
         "text": "die Kanäle, die du einrichtest – E-Mail, Push, Telegram oder ein Webhook."
       },
+      "statistics": {
+        "title": "Statistik:",
+        "text": "welche Seiten der App aufgerufen werden, ob von der Demo oder einem angemeldeten Konto, und von welcher Website jemand kam – ohne Cookies und ohne dein Konto, deine IP-Adresse oder die Kennungen aus der Adresse einer Seite. Sendet dein Browser „Do Not Track“, wird nichts gezählt."
+      },
       "sharing": {
         "title": "Teilen:",
         "text": "Andere sehen nur, was du ausdrücklich teilst oder öffentlich machst."
@@ -5247,6 +5282,7 @@
       "high": "{{delta}} zu hoch",
       "low": "{{delta}} zu niedrig",
       "settling": "im Übergang bis {{time}}",
+      "fromTheNight": "noch von der Nacht",
       "leaf": "Blatt & Licht",
       "hourMean": "Ø 1 Std",
       "day": "24 Std",
@@ -5331,7 +5367,7 @@
     "backToControl": "Zurück zur Steuerung",
     "backTo": "Zurück: {{name}}",
     "offlineKeeps": "Was du hier einstellst, übernimmt das Gerät, sobald es sich wieder meldet.",
-    "waitsForDevice": "Wartung, Neustart und Update gehen erst, wenn das Gerät wieder online ist.",
+    "waitsForDevice": "Wartung, Neustart und Update sind wieder verfügbar, sobald das Gerät online ist.",
     "curves": "Kurven dieses Geräts",
     "asOf": "Stand {{time}}",
     "firmware": {
@@ -5370,7 +5406,7 @@
       "waits": "geht erst, wenn das Gerät wieder online ist",
       "waitsFirst": "geht, sobald das Gerät online ist"
     },
-    "waitsForRestart": "Neustart und Update gehen erst, wenn das Gerät wieder online ist.",
+    "waitsForRestart": "Neustart und Update sind wieder verfügbar, sobald das Gerät online ist.",
     "steering": "Unter Steuerung",
     "waitsForDeviceFirst": "Wartung, Neustart und Update gehen, sobald das Gerät online ist.",
     "waitsForRestartFirst": "Neustart und Update gehen, sobald das Gerät online ist."
@@ -5517,7 +5553,7 @@
       "planPaused": "{{step}} pausiert",
       "alarmsOnOf": "{{on}} von {{total}} Regeln an",
       "alarmOff": "„{{name}}“ aus",
-      "byHand": "Zielwerte stellst du von Hand",
+      "byHand": "Zielwerte stellst du von Hand ein",
       "fan": "Lüfter",
       "also": "auch {{others}}"
     },

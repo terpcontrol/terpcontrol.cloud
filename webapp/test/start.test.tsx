@@ -359,6 +359,18 @@ describe('Start of one place with a camera and a grow', () => {
     expect(screen.queryByText('All on target.')).not.toBeInTheDocument();
   });
 
+  /** "CO₂ 619 ppm too high · since 08:22" stood over a fridge that had only breathed its CO2 up overnight. */
+  it('says a morning CO2 above its band is still from the night, and all on target', async () => {
+    const night = setpoints.map(one => (one.metric === 'co2' ? { ...one, fromTheNight: true } : one));
+    const high = values().map(one => (one.metric === 'co2' ? { ...one, value: 1619 } : one));
+    onePlace(overviewOf({ cameras: [camera()], grows: [growOf()], setpoints: night, values: high }), true);
+    draw();
+
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('All on target.'));
+    expect(screen.getByText('still from the night')).toBeInTheDocument();
+    expect(screen.queryByText(/ppm too high/)).not.toBeInTheDocument();
+  });
+
   /**
    * At 320 px "PPFD 600" wrapped onto a row of its own 44 px lower: every reading was a finger high. The line is a line
    * of text and each reading reaches into its padding, under the words of the one beside it (measured in a browser: a

@@ -2,7 +2,8 @@ import { mongo } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { context, Session } from './api';
+import { Session } from './api';
+import { databaseClient } from './database-client';
 
 /**
  * A few things the API cannot make, because only the server's own pollers or an
@@ -10,7 +11,7 @@ import { context, Session } from './api';
  * demo. The assertions still go through HTTP; this only puts the state there.
  */
 const withDatabase = async <T>(use: (database: mongo.Db) => Promise<T>): Promise<T> => {
-  const client = new mongo.MongoClient(context.mongoUri);
+  const client = databaseClient();
   try {
     await client.connect();
     return await use(client.db('terpcontrol_test'));

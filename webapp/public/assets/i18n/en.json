@@ -43,6 +43,7 @@
       }
     },
     "recovered": "Your password has been changed. Sign in with it now.",
+    "emailConfirmed": "Your new address is confirmed. Sign in with it from now on.",
     "activated": "Your account is active. Sign in now.",
     "notActivated": "This account is not activated yet. The code has just been sent to {{email}} again – open the link in the mail or enter the code.",
     "deleted": "Your account is deleted.",
@@ -369,6 +370,8 @@
   "message-terp-cam-found-text": "The paired camera answered a network search and is reachable again.",
   "message-terp-cam-not-found-title": "Camera not found",
   "message-terp-cam-not-found-text": "The paired camera did not answer a network search. Check that it has power and is on your WiFi.",
+  "message-terp-cam-not-found:isolated-title": "Camera not found – maybe a guest Wi-Fi",
+  "message-terp-cam-not-found:isolated-text": "The paired camera did not answer a network search, and apart from the router nothing else on the Wi-Fi answered either. A possible cause is a guest Wi-Fi or client isolation (AP isolation), where the devices on a Wi-Fi cannot reach each other. Check that the camera has power, too. If such a separation is on, connect the device and the camera to another Wi-Fi or switch it off on your router.",
   "message-terp-cam-connected-title": "Camera connected",
   "message-terp-cam-connected-text": "A Terp Cam was paired with this device and is delivering pictures.",
   "message-cam-reset:ok-title": "Camera restarted",
@@ -939,7 +942,17 @@
       "title": "Account",
       "email": {
         "title": "E-mail",
-        "line": "how you sign in · this server offers no way to change it"
+        "line": "how you sign in",
+        "kept": "how you sign in · this server is set up with this address, so it stays",
+        "change": "Change address",
+        "new": "New address",
+        "after": "Afterwards you sign in with the new address, every other browser is signed out, and the old address gets a note.",
+        "invalid": "That is not an e-mail address.",
+        "changed": "Address changed.",
+        "sent": "Code sent to {{email}}. Open the link in that mail to confirm the address.",
+        "pending": "{{email}} is waiting for confirmation. Until you open the link in the mail to that address, you keep signing in with the current one.",
+        "discard": "Discard",
+        "discarded": "New address discarded."
       },
       "handle": {
         "title": "Username",
@@ -1852,7 +1865,13 @@
         "steps_one": "{{count}} step",
         "steps_other": "{{count}} steps",
         "yours": "yours",
-        "published": "published by somebody else"
+        "published": "published by somebody else",
+        "delete": "Delete",
+        "deleteAsk": "Delete the template “{{name}}”? Plans already started from it run on. The template is gone for good.",
+        "deleteYes": "Delete it",
+        "told": {
+          "removed": "Template “{{name}}” deleted"
+        }
       },
       "youMayLog": "You can log in this place but not manage it. The plan, the targets and the alarm rules are shown here as they are set; only whoever manages the place can change them.",
       "told": {
@@ -2327,6 +2346,8 @@
     "whatItSaid": "What the camera said",
     "failure": {
       "deviceOffline": "the device this camera is read through was offline",
+      "notFoundYet": "the device has not found the camera on its Wi-Fi yet",
+      "wifiIsolated": "the device has not found the camera on its Wi-Fi yet – possibly a guest Wi-Fi or client isolation keeps the devices apart",
       "damaged": "what arrived was not a whole picture",
       "aborted": "the camera stopped the capture",
       "stoppedEarly": "the stream ended before a picture arrived",
@@ -2539,7 +2560,7 @@
         },
         "two": {
           "title": "{{at}}: press the knob, then Terp Cam › connect cam",
-          "text": "No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device."
+          "text": "No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device. On a guest Wi-Fi or with client isolation the device usually cannot reach the camera."
         },
         "three": {
           "title": "It shows up here",
@@ -3796,6 +3817,8 @@
       "room_ended": "That room is gone: it ended with its last place.",
       "current_password_wrong": "That is not your current password.",
       "email_taken": "There is already an account for this address.",
+      "email_unchanged": "You already sign in with this address.",
+      "admin_address_kept": "This server is set up with this address, so it cannot be changed here.",
       "handle_taken": "Another account already goes by this username. Choose another.",
       "handle_required": "A username cannot be empty.",
       "name_taken": "Another place or room already carries that name. Choose another.",
@@ -3848,7 +3871,7 @@
     },
     "band": {
       "title": "On target",
-      "text": "Close enough to the target to count as on it: within ±1 °C, ±5 % humidity or ±200 ppm CO₂. At night CO₂ has no band, because the device only adds CO₂ by day. After every switch between day and night the climate is given an hour to follow the new figures – on a fridge, plus the minutes its lamp and targets glide – and so it is for an hour after every change of the targets, the light plan or the operating mode. Meanwhile anything between the band before and the band after counts as on target, and the tile says “changing over”."
+      "text": "Close enough to the target to count as on it: within ±1 °C, ±5 % humidity or ±200 ppm CO₂. At night CO₂ has no band, because the device only adds CO₂ by day. What the plants breathe out overnight in a closed tent often leaves CO₂ above the band in the morning, and nothing in the tent takes it out. So until CO₂ has once come down into the band that day, it does not count as too high above it, and the tile says “still from the night”. After every switch between day and night the climate is given an hour to follow the new figures – on a fridge, plus the minutes its lamp and targets glide – and so it is for an hour after every change of the targets, the light plan or the operating mode. Meanwhile anything between the band before and the band after counts as on target, and the tile says “changing over”."
     },
     "verdict": {
       "title": "In band over 24 hours",
@@ -4516,7 +4539,7 @@
     "label": "During germination",
     "alarm": "Warn when it gets too humid",
     "alarmOn": "“Too humid” warns during germination above {{line}} %.",
-    "alarmOff": "“Too humid” rests until germination ends. Alarms you set up yourself stay awake.",
+    "alarmOff": "“Too humid” stays off until germination ends. Alarms you set up yourself stay active.",
     "humidifier": "Hold the humidity with the humidifier",
     "humidifierOn": "The humidifier holds {{humidity}} – it never makes it wetter than that.",
     "humidifierOnNight": "The humidifier holds the night humidity – it never makes it wetter than that.",
@@ -4597,6 +4620,14 @@
     "submit": "Activate account",
     "unknown": "That code is unknown or has been used already. If your account is already active, just sign in.",
     "enterCode": "Enter the activation code"
+  },
+  "confirmEmail": {
+    "code": "Confirmation code",
+    "title": "Confirm address",
+    "intro": "Enter the code from the mail to your new address.",
+    "fromLink": "The code from your mail is already in the field. Tap “Confirm address”, then sign in with the new address.",
+    "submit": "Confirm address",
+    "unknown": "That code is unknown, has run out or has been used already. Simply change the address under Me › Account again."
   },
   "oldLink": {
     "title": "This link has ended",
@@ -5043,6 +5074,10 @@
         "title": "Notifications:",
         "text": "the ways you set up – e-mail, push, Telegram or a webhook."
       },
+      "statistics": {
+        "title": "Statistics:",
+        "text": "which pages of the app are opened, whether by the demo or a signed-in account, and from which website somebody came – without cookies, and without your account, your IP address or the ids in a page's address. If your browser sends “Do Not Track”, nothing is counted."
+      },
       "sharing": {
         "title": "Sharing:",
         "text": "Others see only what you share or make public on purpose."
@@ -5237,6 +5272,7 @@
       "high": "{{delta}} too high",
       "low": "{{delta}} too low",
       "settling": "changing over until {{time}}",
+      "fromTheNight": "still from the night",
       "leaf": "Leaf & light",
       "hourMean": "1 h avg",
       "day": "24 h",

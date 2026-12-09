@@ -1,7 +1,7 @@
 ---
 summary: Cameras in this software - Terp Cam pairing on a device, a Terp Cam read off its own RTSP stream, the cloud's P2P client behind the device relay, RTSP cameras, polling, stills, deleting stills, timelapses, camera records, limits, failure modes and env variables; read before changing camera code
-updated: 2026-12-01
-source: the date a camera first delivered (Chris, 2026-12-01); a stream read through a device over a relay instead of the MQTT tunnel (Chris, 2026-12-01); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); deleting stills - Chris's decisions, the concept and the page agreed with him (2026-11-27); camera orientation and the display stamp (Chris, 2026-09-29, PR #132); the OSD switch and orientation tried on the development fridge's Terp Cam, the caption without a second time and the portrait card (Chris, 2026-11-26); the OSD switch on the setup AP confirmed on that camera (2026-11-27); a film's day from the grow's origin (the redesign session's fix round of 2026-11-16); a Terp Cam judged from its controller's return, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); one picture time for a silent place (the redesign session's fix round of 2026-11-15); a film's caption by the nearest line and measured widths, a film of too few pictures refused at the request, the rest of today filmed from the camera page, a public card drawn over its newest picture (the fourth whole-app walk's fix round, 2026-11-14); a stream test's details, the film's caption, curve and type by the frame, the dark film's refusal worded (the third whole-app walk's fix round, 2026-11-14); a claimed controller's Terp Cam made at the claim, a film of the dark refused at the request, a late device said once on the camera page, the overlay's curve under its readings (the redesign session's fix round of 2026-11-14); a stream's address tested by a route that makes no camera (Chris, 2026-11-14); a paired camera called Terp Cam (Chris, 2026-11-13); a stream address checked before anything is added, a test that adds nothing, a guest without a place of his own (the redesign session of 2026-11-13, after the whole-app walk's third report); the test button on a device that is not live (the redesign session of 2026-11-13); the camera page's reads (the redesign session of 2026-11-12); its day in the address, the film asked for and the settings' one Save, after that session's critic's walk (2026-11-12); Chris (decisions, PR reviews 2026-08..10; the reset on a camera report 2026-11-25); PRs #10-#140 and their sessions; commits since 2026-01; codebase cleanup (2026-10-08); checked against the code 2026-10-08; an HTTP snapshot read with the server image's ffmpeg (2026-10-08); the stream path measured on a development camera on the LAN and through the tunnel (2026-11-25)
+updated: 2026-12-09
+source: films that did not play on Windows, and a start that must not read every film from the store (Chris, 2026-12-08/09, #259); a Wi-Fi that keeps devices apart, given as a possible cause only where the camera is not found (Chris, 2026-12-07); films that did not play on Apple devices (bug report, 2026-12-07; the cause read with AVFoundation on a real film); the date a camera first delivered (Chris, 2026-12-01); a stream read through a device over a relay instead of the MQTT tunnel (Chris, 2026-12-01); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); deleting stills - Chris's decisions, the concept and the page agreed with him (2026-11-27); camera orientation and the display stamp (Chris, 2026-09-29, PR #132); the OSD switch and orientation tried on the development fridge's Terp Cam, the caption without a second time and the portrait card (Chris, 2026-11-26); the OSD switch on the setup AP confirmed on that camera (2026-11-27); a film's day from the grow's origin (the redesign session's fix round of 2026-11-16); a Terp Cam judged from its controller's return, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); one picture time for a silent place (the redesign session's fix round of 2026-11-15); a film's caption by the nearest line and measured widths, a film of too few pictures refused at the request, the rest of today filmed from the camera page, a public card drawn over its newest picture (the fourth whole-app walk's fix round, 2026-11-14); a stream test's details, the film's caption, curve and type by the frame, the dark film's refusal worded (the third whole-app walk's fix round, 2026-11-14); a claimed controller's Terp Cam made at the claim, a film of the dark refused at the request, a late device said once on the camera page, the overlay's curve under its readings (the redesign session's fix round of 2026-11-14); a stream's address tested by a route that makes no camera (Chris, 2026-11-14); a paired camera called Terp Cam (Chris, 2026-11-13); a stream address checked before anything is added, a test that adds nothing, a guest without a place of his own (the redesign session of 2026-11-13, after the whole-app walk's third report); the test button on a device that is not live (the redesign session of 2026-11-13); the camera page's reads (the redesign session of 2026-11-12); its day in the address, the film asked for and the settings' one Save, after that session's critic's walk (2026-11-12); Chris (decisions, PR reviews 2026-08..10; the reset on a camera report 2026-11-25); PRs #10-#140 and their sessions; commits since 2026-01; codebase cleanup (2026-10-08); checked against the code 2026-10-08; an HTTP snapshot read with the server image's ffmpeg (2026-10-08); the stream path measured on a development camera on the LAN and through the tunnel (2026-11-25)
 paths:
   - firmware/src/terpcam.*
   - server/src/modules/v1/camera/**
@@ -98,6 +98,19 @@ way and what the code has to respect. Internal notes on the camera exist.
 - The device keeps the address current (`terpCamTickStream`: a check every 5 min, then a sweep of its /24 at three
   addresses per idle pass); the server only reads `webcam_ip`. A camera the device has not found yet fails its reads
   with "the device has not yet found its camera on its network".
+- **A guest Wi-Fi or client isolation** (Chris, 2026-12-07, after reports of modules restarting while pairing a Terp
+  Cam - maintenance mode was on each time, which the code does not tie to pairing - and of a camera added that never
+  delivered): there the device reaches the router and nothing else, so it never finds the camera. How the device
+  tells: every probe of its sweep for the camera's stream makes lwIP ask for the host's MAC, and a host that answered
+  ARP - neither the router nor one the router answers for by proxy ARP - is another device. Where a whole /24 had
+  none and the camera is not found, the grower is given it **as a possible cause, never as the fact** (Chris): a
+  device alone on its Wi-Fi with its camera unplugged looks the same. **Where the camera is reached, nothing is said**
+  (Chris): the display's last pairing screen says "Cam nicht gefunden / mögliche Ursache: Gast-WLAN/Client-Isolation"
+  instead of "Cam bereit" only for a camera not found; the device reports `lan_isolated`
+  ([device-protocol 9.3](../device-protocol.md#93-the-cameras-own-stream)), its diary says
+  `message-terp-cam-not-found:isolated`, and a read of a camera not found yet fails as `wifiIsolated` instead of
+  `notFoundYet` - the camera page's "Letzter Versuch fehlgeschlagen", which a delivered still clears. The pairing
+  guide's second step says guest Wi-Fis usually do not work. The P2P cameras are not swept, so they are not judged.
 - It is read like any stream camera behind its device - over the stream relay, or the tunnel on firmware without
   it; the keyframe is the first thing ffmpeg keeps (`-skip_frame nokey`), and the P-frames before it are dropped
   unread by the decoder, but they still cross the link.
@@ -218,6 +231,10 @@ way and what the code has to respect. Internal notes on the camera exist.
   read in between failed and doubled the backoff towards 120 min, and the address arriving reset nothing, so a
   freshly paired camera stayed without stills for up to two hours. Re-pairing the same camera revives its row id,
   and with it the poller's old failure count - the reset covers that too.
+- A device that reports a different `stream_relay` starts every camera read through it over
+  (`CameraReportsService.streamRelayChanged`; the same value again after a reboot does not). Before, a firmware update
+  that brought the stream relay left the camera on the two-hour backoff its tunnel failures had grown: a production
+  fridge updated on 2026-12-04 kept its RTSP camera waiting two hours for the read that would show the fix.
 - "Not found yet" (`CameraNotFoundYetError`) never grows the backoff and writes no diary entry; a read that was in
   flight when a report reset the camera does not grow it either (`round` in the poller's state).
 
@@ -297,8 +314,28 @@ way and what the code has to respect. Internal notes on the camera exist.
   2026-09-23) exists only on the hotfix branch `patch-2026-09-23`, not in this builder.
 - The open period is rebuilt only after 1 h (day), 4 h (week) or 12 h (month) of new stills past the film's end, a
   closed one once. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg
-  `-threads 1`, libx265; SD bounds the longer edge at 1280 (a portrait camera's film is 720x1280, not upscaled), HD as
+  `-threads 1`, libx264; SD bounds the longer edge at 1280 (a portrait camera's film is 720x1280, not upscaled), HD as
   captured; cameras without Premium get SD and a mark.
+- **Encoded and packed for every browser** (`film-container.ts`, `PLAYABLE_EVERYWHERE`): `libx264 -crf 31 -pix_fmt
+  yuv420p -tag:v avc1 -movflags +faststart`. Films were H.265 (libx265 `-crf 30`) until 2026-12-08, and played in
+  no browser on Windows: Windows decodes H.265 only with a graphics chip that can and, in Edge and Firefox, the paid
+  HEVC extension from the Microsoft Store - the film loaded and stayed black. Before that (2026-12-07) no film played
+  on an iPhone, iPad or Mac either: ffmpeg names an H.265 track `hev1`, which Safari refuses (`hvc1` plays), and a
+  4:4:4/4:2:2 JPEG makes the encoder write a profile no browser decodes, hence `yuv420p`. (What still played there
+  was Verlauf's scrubbing through stills, no video.) H.264 at CRF 31 matches the H.265 film at CRF 30 by eye and SSIM
+  and is about a quarter larger (a real grow day, 758 stills at 1920x1080: 14.2 instead of 11.3 MB); it encodes about
+  twice as slow, about a minute for such a day on one thread.
+  Films stored before are encoded again in place under their own id, at the end of the builder's first pass after a
+  start (`repackOldFilms`), after the rolling films, thinning and sweeps, which should not wait for it (four real
+  H.265 day and week films at 1080p took 14 s together on a local stack, and came out ~40 % smaller). Which films
+  are left is read off the rows, never off the films: `media.filmFormat` is `FILM_FORMAT` on every film written or
+  repacked since, null on one from before, `FILM_UNREADABLE` (0) on one ffprobe or ffmpeg could not read, which is
+  left as it is. A start then costs one query on a partial index and fetches nothing from GridFS or S3 once every
+  film is done - Chris, 2026-12-09: a start must not load every film from the store (the first version read each
+  film's first 4 KB on every start). A later change of format takes the next number and is picked up the same way.
+  H.264 in 4:2:0 (the old app's) is only copied with the index moved first, everything else is encoded again. A
+  film is missing for the moment its new bytes upload (GridFS keeps one file per id); a failure of the store or the
+  disk, or a start that stopped midway, is picked up on the next start.
 - Rebuilding loses frames once thinning has run (a day older than 7 days: ~288 frames instead of ~720), so deleting
   films to regenerate them is not free.
 - ffmpeg stretches every frame of a film to the size of its first. A rolling film copies stills as stored, so when its
@@ -431,6 +468,12 @@ again and the ones left without enough pictures, from a preview of exactly that 
 - Gone: the rendezvous and UDP-port variables (PR #114), relay host and port (PR #124), `IMAGE_LOAD_*` (rewrite).
 
 ## Limits and failure modes
+- A stream camera behind a device that delivers only now and then, failing with "timed out after 90 s without a
+  picture": look at the device's `state.hardware.stream_relay` first. Without `on` it still runs firmware from
+  before PR #230 and is read over the MQTT tunnel; the server log then says "Tunnel proxy server listening ...
+  proxying to <camera>" for each read. A production firmware release moves no channel ([ci-and-release.md](ci-and-release.md#firmware-releases)),
+  so a device on `stable` gets the stream relay only once the build is put there or the device is moved to its
+  channel (2026-12-04).
 - Firmware older than PR #124 ignores the relay `url` and gets no stills; the cloud no longer sends `cam_capture`.
   Refusal holds, test captures, tests of an address and reads in flight live in server memory; a restart clears them.
 - The relay supports cameras that answer the LAN search and send H.264 on the main stream; the H.265 cameras with

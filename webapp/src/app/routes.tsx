@@ -5,6 +5,7 @@ import { LinkEnded, OldDevice, OldLogin, OpenDemo } from './OldAddresses';
 import { RequireSession } from './RequireSession';
 import { RouteError } from './RouteError';
 import { Activate } from '@/screens/Activate';
+import { ConfirmEmail } from '@/screens/ConfirmEmail';
 import { AddCamera } from '@/screens/camera/add/AddCamera';
 import { AdminOnly } from '@/screens/admin/AdminOnly';
 import { Users as AdminUsers } from '@/screens/admin/Users';
@@ -147,6 +148,8 @@ export const router = createBrowserRouter([
       { path: '/recover/:token', element: <Recover /> },
       { path: '/activate', element: <Activate /> },
       { path: '/activate/:code', element: <Activate /> },
+      { path: '/confirm-email', element: <ConfirmEmail /> },
+      { path: '/confirm-email/:code', element: <ConfirmEmail /> },
       { path: '/login', element: <OldLogin /> },
       { path: '/demo', element: <OpenDemo /> },
       { path: '/device/:deviceId/:page?', element: <OldDevice /> },

@@ -1,7 +1,8 @@
-import { Controller, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiAcceptedResponse, ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   EmailAlarmsCreate,
+  EmailChange,
   Me,
   MeUpdate,
   PasswordChange,
@@ -14,6 +15,7 @@ import {
 } from '@fg2/shared-types/v1';
 import {
   emailAlarmsCreate,
+  emailChange,
   me as meShape,
   meUpdate,
   passwordChange,
@@ -35,15 +37,17 @@ import { V1Answer } from '../answer-shape';
 import { accountOf } from '../caller';
 import { AccountMailService } from './account-mail.service';
 import { AccountsService, requireNewPassword } from './accounts.service';
+import { EmailChangeService } from './email-change.service';
 import { PasswordResetService } from './password-reset.service';
 
 /**
  * The account, from signing up to the settings screens.
  *
- * Three of these routes are open, and each of them is a way to learn who is
+ * Four of these routes are open, and each of them is a way to learn who is
  * registered here if it answers carelessly: a sign-up says an address is taken,
- * which it has to, and is rate-limited for it; an activation and a password
- * reset say nothing at all about whether an address has an account.
+ * which it has to, and is rate-limited for it; an activation, a password
+ * reset and a confirmed address say nothing at all about whether an address
+ * has an account.
  */
 @ApiTags('account')
 @Controller('v1')
@@ -52,6 +56,7 @@ export class AccountController {
   constructor(
     private readonly accounts: AccountsService,
     private readonly resets: PasswordResetService,
+    private readonly emailChanges: EmailChangeService,
     private readonly mails: AccountMailService,
   ) {}
 
@@ -106,6 +111,17 @@ export class AccountController {
   @ApiNoContentResponse({ description: 'The password is changed; sign in with it.' })
   public redeem(@Param('token') token: string, @V1Body(passwordResetRedemption) body: PasswordResetRedemption): Promise<void> {
     return this.resets.redeem(token, body.password);
+  }
+
+  @Post('email-changes/:code/redemptions')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @RateLimited({ limit: 10, message: 'Too many confirmation attempts, please try again later.' })
+  @ApiOperation({ summary: 'Confirm a new login address with the code mailed to it', ...PUBLIC_OPERATION })
+  @ApiNoContentResponse({
+    description: 'The account signs in with the new address. A code used, replaced or run out is `email_change_unknown`.',
+  })
+  public confirmEmail(@Param('code') code: string): Promise<void> {
+    return this.emailChanges.redeem(code);
   }
 
   @Get('me')
@@ -185,5 +201,31 @@ export class AccountController {
     // was not. This browser keeps its own session, because being signed out by
     // the act of securing the account is how people learn not to bother.
     await this.accounts.endOtherSessions(user.id, caller.sessionId);
+  }
+
+  /**
+   * The login address is also where the password is reset, so moving it is
+   * taking the account: the current password is asked for again, as above, and
+   * where this install confirms addresses the new one only counts once the code
+   * mailed to it comes back. The answer says which happened - `email` already
+   * the new address, or `pendingEmail` naming it.
+   */
+  @Put('me/email')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @RateLimited({ limit: 10, message: 'Too many address changes, please try again later.' })
+  @ApiOperation({ summary: "Change this account's login address" })
+  @V1Answer(meShape)
+  public async changeEmail(@CurrentUser() caller: AuthContext, @V1Body(emailChange) body: EmailChange): Promise<Me> {
+    return this.accounts.serialiseMe(await this.emailChanges.request(accountOf(caller), caller.sessionId, body));
+  }
+
+  @Delete('me/email-change')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Drop an address change that waits for its confirmation' })
+  @ApiNoContentResponse({ description: 'The login address stays as it is; the code mailed for the change confirms nothing any more.' })
+  public discardEmailChange(@CurrentUser() caller: AuthContext): Promise<void> {
+    return this.emailChanges.discard(accountOf(caller));
   }
 }

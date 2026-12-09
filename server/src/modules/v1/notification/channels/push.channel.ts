@@ -57,7 +57,7 @@ export class PushChannel implements NotificationChannelSender {
       .findOneAndUpdate(
         { endpoint: body.endpoint },
         { $set: { userId, keys: body.keys }, $setOnInsert: { id: uuidv4(), createdAt: new Date(), userAgent: null } },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
       )
       .lean<StoredPushSubscription>();
 

@@ -4,6 +4,7 @@ import { hash } from 'bcrypt';
 import { mongo } from 'mongoose';
 import supertest from 'supertest';
 import { context, randomIp } from '../support/api';
+import { databaseClient } from '../support/database-client';
 import { entryPoint, SERVER_ROOT, stopChild, waitForHealthy } from '../support/infra/app';
 import { freePort } from '../support/infra/ports';
 import { runMigrationCli } from '../support/migration-cli';
@@ -93,7 +94,7 @@ let server: { url: string; stop: () => Promise<void> };
 jest.setTimeout(300_000);
 
 beforeAll(async () => {
-  client = new mongo.MongoClient(context.mongoUri);
+  client = databaseClient();
   await client.connect();
   database = client.db(DATABASE);
   await database.dropDatabase();

@@ -1,0 +1,95 @@
+name: Wait for its turn
+description: >
+  Hold a firmware or Garmin job until the same job of every earlier Deploy run
+  has finished, so releases to one environment run one at a time and in the
+  order of their commits - without GitHub's concurrency groups, which cancel a
+  waiting job as soon as a newer one queues up behind it. A firmware or Garmin
+  job is never cancelled.
+
+# The caller must name the step that uses this action "Wait for its turn": a
+# job counts as past its wait (and working on the host) once that step has
+# completed.
+
+inputs:
+  queue:
+    description: >
+      The caller's job id in deploy.yml, which is also its environment
+      (staging-firmware, production-firmware, garmin). The queue holds that
+      job of every Deploy run - "<queue>" when it was skipped, "<queue> / <job>"
+      when it ran through a reusable workflow.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        QUEUE: ${{ inputs.queue }}
+        STEP: Wait for its turn
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        API="repos/${GITHUB_REPOSITORY}/actions"
+
+        # A failed API call is retried, not fatal: failing here would drop a
+        # release that is due.
+        api() {
+          local TRY
+          for TRY in 1 2 3 4 5 6 7 8 9 10; do
+            if gh api "$@"; then return 0; fi
+            echo "GitHub API call failed (try ${TRY}), retrying in 30s" >&2
+            sleep 30
+          done
+          return 1
+        }
+
+        # The queue's job in a run: none (not created yet), waiting (before or
+        # in this step), working (past this step) or done (any conclusion).
+        state() {
+          api "${API}/runs/$1/jobs?per_page=100" --jq '
+            [.jobs[] | select(.name == env.QUEUE or (.name | startswith(env.QUEUE + " / ")))] as $j
+            | if ($j | length) == 0 then "none"
+              elif all($j[]; .status == "completed") then "done"
+              elif any($j[]; .status == "in_progress" and any(.steps[]?; .name == env.STEP and .status == "completed")) then "working"
+              else "waiting" end'
+        }
+
+        WORKFLOW_ID="$(api "${API}/runs/${GITHUB_RUN_ID}" --jq .workflow_id)"
+
+        # Deploy runs that have not finished, as "<run number> <run id>".
+        unfinished() {
+          api "${API}/workflows/${WORKFLOW_ID}/runs?per_page=100" \
+            --jq '.workflow_runs[] | select(.status != "completed") | "\(.run_number) \(.id)"'
+        }
+
+        declare -A DONE=()
+        while :; do
+          BLOCKERS=""
+          RUNS="$(unfinished)"
+
+          # Every earlier run first: its job has to have finished, or have been
+          # skipped. One that has not been created yet counts as waiting - the
+          # run has not got that far. A run still waiting for production-cloud's
+          # approval has decided its firmware and Garmin jobs long before.
+          while read -r NUMBER ID; do
+            [ -n "${ID:-}" ] && [ "${NUMBER}" -lt "${GITHUB_RUN_NUMBER}" ] || continue
+            [ -z "${DONE[$ID]:-}" ] || continue
+            if [ "$(state "${ID}")" = "done" ]; then DONE[$ID]=1; else BLOCKERS="${BLOCKERS} ${NUMBER}:${ID}"; fi
+          done <<< "${RUNS}"
+
+          # Then a later run that is already past its wait: only a re-run of
+          # this one gets here behind it.
+          if [ -z "${BLOCKERS}" ]; then
+            while read -r NUMBER ID; do
+              [ -n "${ID:-}" ] && [ "${NUMBER}" -gt "${GITHUB_RUN_NUMBER}" ] || continue
+              if [ "$(state "${ID}")" = "working" ]; then BLOCKERS="${BLOCKERS} ${NUMBER}:${ID}"; fi
+            done <<< "${RUNS}"
+          fi
+
+          [ -n "${BLOCKERS}" ] || break
+          for B in ${BLOCKERS}; do
+            echo "${QUEUE}: waiting for run #${B%%:*} - ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${B#*:}"
+          done
+          sleep 60
+        done
+        echo "${QUEUE}: its turn"

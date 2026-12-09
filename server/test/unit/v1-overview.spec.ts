@@ -7,6 +7,7 @@ import { verdictOf } from '@modules/v1/overview/climate-verdict';
 import { OverviewService } from '@modules/v1/overview/overview.service';
 import { SpaceLiveService } from '@modules/v1/space/space-live.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { PhaseDocument } from '@database/schemas/v1/grows.schema';
 import { demo, session, visitor } from './support/callers';
 import { accessOn, spacesOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
@@ -52,6 +53,8 @@ let access: AccessService;
 let overview: OverviewService;
 let readings: Record<string, LiveReading>;
 let series: DeviceSeries | null;
+let co2Since: SeriesPoint[];
+let co2Asked: { startsAt: Date; endsAt: Date; stepSeconds?: number }[];
 
 const at = (secondsAgo: number): string => new Date(NOW.getTime() - secondsAgo * 1000).toISOString();
 
@@ -70,6 +73,10 @@ const reading = (values: Record<string, [number, number]>, isDay: boolean | null
 const fakeData = {
   live: async (deviceId: string) => readings[deviceId] ?? { metrics: {}, outputs: {}, isDay: null, lightOn: null },
   series: async () => series,
+  points: async (_deviceId: string, _metric: string, window: { startsAt: Date; endsAt: Date; stepSeconds?: number }) => {
+    co2Asked.push(window);
+    return co2Since;
+  },
 } as unknown as DataService;
 
 const build = (): OverviewService => {
@@ -124,14 +131,14 @@ const entry = (over: Partial<EntryDocument>): EntryDocument =>
 
 const still = (id: string, cameraId: string, capturedAt: string) => ({
   id,
-  kind: 'still',
+  kind: 'still' as const,
   mime: 'image/jpeg',
   bytes: 1000,
   cameraId,
   capturedAt: new Date(capturedAt),
 });
 
-const phase = {
+const phase: PhaseDocument = {
   id: 'phase-1',
   stage: 'flowering',
   preset: 'late_flowering',
@@ -167,6 +174,8 @@ const world = async (): Promise<void> => {
     },
     { id: PLUG, type: 'plug', ownerId: OWNER, spaceId: TENT, configuration: null, createdAt: new Date('2026-01-02T00:00:00.000Z') },
   ]);
+  co2Since = [];
+  co2Asked = [];
   readings = {
     [CONTROLLER]: reading({ temperature: [25.1, 20], humidity: [55, 20], co2: [1010, 20] }),
     // The plug's thermometer reported later, and aims at nothing.
@@ -282,6 +291,39 @@ describe('what the tent reads right now', () => {
       { metric: 'temperature', value: 25, band: 1 },
       { metric: 'humidity', value: 50, band: 5 },
     ]);
+  });
+
+  describe('CO2 a closed tent breathed up overnight', () => {
+    // The controller keeps the firmware's schedule, light from 06:00 to 22:00 UTC: CO2 has a band from 07:00, an hour after the switch.
+    const co2At = (value: number | null): SeriesPoint => ({ measuredAt: NOW.toISOString(), value });
+
+    beforeEach(async () => {
+      await db.devices.updateOne({ id: CONTROLLER }, { $set: { 'configuration.co2': { target: 1000 }, 'configuration.workmode': 'temp' } });
+      readings[CONTROLLER] = reading({ temperature: [25.1, 20], humidity: [55, 20], co2: [1700, 20] });
+    });
+
+    it('is not too high while nothing since the band began has come down to it, read through the verdict´s windows', async () => {
+      co2Since = [co2At(1800), co2At(null), co2At(1500), co2At(1700)];
+      const page = await readAs(session(OWNER));
+
+      expect(page.setpoints.find(one => one.metric === 'co2')).toEqual({ metric: 'co2', value: 1000, band: 200, fromTheNight: true });
+      expect(co2Asked).toEqual([{ startsAt: new Date('2026-06-10T07:00:00.000Z'), endsAt: NOW, stepSeconds: 120 }]);
+    });
+
+    it('is too high again once it came down to the band and rose after', async () => {
+      co2Since = [co2At(1500), co2At(1200), co2At(1700)];
+
+      expect((await readAs(session(OWNER))).setpoints.find(one => one.metric === 'co2')).toEqual({ metric: 'co2', value: 1000, band: 200 });
+    });
+
+    it('asks nothing of the morning where the card would not call CO2 too high', async () => {
+      readings[CONTROLLER] = reading({ temperature: [25.1, 20], humidity: [55, 20], co2: [1150, 20] });
+      await readAs(session(OWNER));
+      readings[CONTROLLER] = reading({ temperature: [25.1, 20], humidity: [55, 20], co2: [600, 20] });
+      await readAs(session(OWNER));
+
+      expect(co2Asked).toEqual([]);
+    });
   });
 
   it('judges the tent only by what its work mode holds: nothing while off, the night alone while drying or germinating', async () => {
@@ -961,6 +1003,39 @@ describe('the 24 h verdict', () => {
     const verdict = verdictOf(seriesOf({ co2 }, { light: day }), { ...targets, day: { co2: 1100 }, night: { co2: 1100 } }, window);
 
     expect(verdict.metrics[0]).toMatchObject({ metric: 'co2', dayBand: { low: 900, high: 1300 }, nightBand: null, outOfBandSeconds: 0 });
+  });
+
+  describe('the CO2 a closed tent breathed up overnight', () => {
+    // Three windows dark, then the light: CO2 has no band at night and 800-1200 by day.
+    const morning = [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+    const steered: Setpoints = { day: { co2: 1000 }, night: {}, active: 'day' };
+    const co2Of = (co2: number[], light = morning) => verdictOf(seriesOf({ co2 }, { light }), steered, window).metrics[0];
+
+    it('does not call the morning surplus too high, but a rise after CO2 first came down to its band', () => {
+      const row = co2Of([1700, 1700, 1800, 1700, 1500, 1300, 1100, 1000, 1000, 1400, 1400, 1400]);
+
+      expect(row).toMatchObject({ outOfBandSeconds: 3 * STEP, inBandSeconds: 3 * STEP });
+      expect(row.excursions).toEqual([{ startedAt: '2026-06-10T11:30:00.000Z', endedAt: null, above: true, extremeValue: 1400 }]);
+    });
+
+    it('still calls a morning below the band too low', () => {
+      const row = co2Of([450, 450, 450, 600, 600, 900, 1000, 1000, 1000, 1000, 1000, 1000]);
+
+      expect(row).toMatchObject({ outOfBandSeconds: 2 * STEP });
+      expect(row.excursions).toEqual([expect.objectContaining({ above: false, extremeValue: 600 })]);
+    });
+
+    it('never calls it too high on a day it does not come down to its band', () => {
+      const row = co2Of(Array(12).fill(1700));
+
+      expect(row).toMatchObject({ outOfBandSeconds: 0, inBandSeconds: 0, excursions: [] });
+    });
+
+    it('judges a series that starts inside the day as ever, since it cannot tell where that day began', () => {
+      const row = co2Of(Array(12).fill(1700), Array(12).fill(1));
+
+      expect(row).toMatchObject({ outOfBandSeconds: 12 * STEP });
+    });
   });
 
   describe('a device that does not fill every window', () => {

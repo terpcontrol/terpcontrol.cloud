@@ -1,4 +1,4 @@
-import type { DeviceSeries, Metric, OutputMetric, SeriesPoint } from '@fg2/shared-types/v1';
+import type { DeviceSeries, GrowthStage, Metric, OutputMetric, SeriesPoint } from '@fg2/shared-types/v1';
 import { AccessService } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { ProblemException } from '@common/v1/problem';
@@ -168,12 +168,12 @@ const entry = (over: Partial<EntryDocument>): EntryDocument =>
     ...over,
   }) as EntryDocument;
 
-const phase = (id: string, stage: string, dayNumber: number, over: Record<string, unknown> = {}) => ({
+const phase = (id: string, stage: GrowthStage, dayNumber: number, over: Record<string, unknown> = {}) => ({
   id,
   stage,
   preset: null,
   startedAt: onDay(dayNumber, 0),
-  source: 'human',
+  source: 'human' as const,
   plantIds: null,
   deviceId: CONTROLLER,
   targets: { day: { temperature: 25, humidity: 55 }, night: { temperature: 20, humidity: 56 }, co2: null },

@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.TARGET_BAND = exports.DAY_ONLY = exports.STEERED = void 0;
+exports.TARGET_BAND = exports.fromTheNight = exports.DAY_ONLY = exports.STEERED = void 0;
 /**
  * Which readings a controller aims at, in which half of the cycle, and how far
  * from its target a reading still counts as on it.
@@ -21,6 +21,16 @@ exports.STEERED = ['temperature', 'humidity', 'co2'];
  * nothing may be said to be in or out of one.
  */
 exports.DAY_ONLY = ['co2'];
+/**
+ * Whether a day-only reading above its band is still what the night left
+ * behind: true while no reading since the band began has come down to its top.
+ * Plants breathe CO2 into a closed tent all night, and a controller can only
+ * add CO2, never take it out - so the morning surplus is nobody's miss until
+ * the reading has once been in band, and only a rise after that is "too high".
+ * Gaps (null) say nothing either way.
+ */
+const fromTheNight = (values, high) => values.every(value => value === null || value > high);
+exports.fromTheNight = fromTheNight;
 /**
  * How far either side of its target a reading still counts as on target: the
  * green band a chart draws, and what "in band" means in a verdict.

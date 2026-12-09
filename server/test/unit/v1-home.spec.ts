@@ -4,6 +4,7 @@ import { dueTasksOf } from '@modules/v1/diary/due-tasks';
 import { HomeService } from '@modules/v1/home/home.service';
 import { SpaceLiveService } from '@modules/v1/space/space-live.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { PhaseDocument } from '@database/schemas/v1/grows.schema';
 import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { admin, demo, session } from './support/callers';
 import { accessOn, spacesOn } from './support/services';
@@ -144,7 +145,7 @@ const world = async (): Promise<void> => {
   };
   trends = new Map([[CONTROLLER, [24.8, 25.2, null].map((value, index) => ({ measuredAt: at((3 - index) * 1800), value }))]]);
 
-  const phase = {
+  const phase: PhaseDocument = {
     id: 'phase-1',
     stage: 'flowering',
     preset: 'flower',
@@ -312,7 +313,7 @@ describe('the cards', () => {
     await db.cameras.create({ id: 'camera-tent', ownerId: OWNER, kind: 'rtsp', spaceId: TENT, name: 'Cam', state: { lastStillAt: NOW } });
     const still = (id: string, minutesAgo: number, lit: boolean) => ({
       id,
-      kind: 'still',
+      kind: 'still' as const,
       mime: 'image/jpeg',
       bytes: 1,
       cameraId: 'camera-tent',
@@ -653,7 +654,7 @@ describe('following', () => {
     });
     const still = (id: string, minutesAgo: number, lit: boolean | null) => ({
       id,
-      kind: 'still',
+      kind: 'still' as const,
       mime: 'image/jpeg',
       bytes: 1,
       cameraId: 'camera-lit',

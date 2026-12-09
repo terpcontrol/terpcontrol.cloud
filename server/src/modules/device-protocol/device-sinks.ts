@@ -65,6 +65,12 @@ export const DEVICE_TUNNEL_SINK = 'device-protocol:tunnel';
  */
 export interface DeviceCameraReportSink {
   cameraReported(deviceId: string): void;
+  /**
+   * That the way the device carries a stream has changed (`stream_relay`): a
+   * firmware update gave it the stream relay, or took it away. Every camera
+   * read through the device is then read another way than the one that failed.
+   */
+  streamRelayChanged(deviceId: string): void;
 }
 
 export const DEVICE_CAMERA_REPORT_SINK = 'device-protocol:camera-reports';

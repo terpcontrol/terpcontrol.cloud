@@ -1,7 +1,7 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-01
-source: what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
+updated: 2026-12-09
+source: the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
   - docker-compose.yaml
@@ -30,9 +30,19 @@ document holds what those comments cannot: the rules behind them, the settings t
 
 ## Rules
 
-- **One deployment per environment at a time** (Chris, 2026-09-30): every job that touches a host runs in the
-  concurrency group `deploy-<environment>` and never cancels a running one. Environments still run in parallel, each
-  in a checkout directory of its own.
+- **One deployment per environment at a time** (Chris, 2026-09-30): no job that touches a host runs beside another of
+  its environment, and none cancels a running one. Cloud deploys use the concurrency group `deploy-<environment>`;
+  firmware and Garmin jobs queue with `wait-for-turn` (next rule). Environments still run in parallel, each in a
+  checkout directory of its own.
+- **Firmware and Garmin jobs are never cancelled or skipped** (Chris, 2026-12-04): a release that was due has to
+  finish uploading its firmware. Cloud jobs (`staging-cloud`, `production-cloud`) may be cancelled or skipped - every
+  deploy ships the whole tree of its commit. So these jobs use no concurrency group (GitHub keeps only the newest job
+  waiting in one and cancels the rest): the first step after the checkout,
+  [`wait-for-turn`](../../.github/actions/wait-for-turn/action.yml), polls the Actions API until the same job of
+  every earlier Deploy run has finished or been skipped - one at a time, in run order. A waiting job keeps a runner
+  busy, and GitHub ends a job after 6 hours, waiting included. `staging-firmware` and `production-firmware` carry
+  `always()` conditions so a cancelled cloud job does not skip them; `production-firmware` still needs
+  `staging-firmware` to have succeeded.
 - **No new manual approvals** (Chris, 2026-09-30). `production-cloud` keeps the one it has; everything else ships
   unattended.
 - **Firmware only from `master`** (Chris, 2026-09-23): the firmware in the field is built from `master`, and a build
@@ -101,6 +111,10 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
 - **A finding in a transitive dependency** is fixed with `npm update <package> --package-lock-only` in the project
   it is in, which moves only that package within the range its parent allows. `npm audit fix` rewrites much of the
   lockfile on top: it drops dev packages and bumps unrelated ones.
+- **A finding the parent pins can only be fixed by moving the parent.** In December 2026 `audit` failed on master and
+  every PR on two MongoDB driver advisories (GHSA-qmhq-mh7j-xr7c, GHSA-77w5-j825-v4qm): `mongoose` 8 pinned
+  `mongodb ~6.20.0`, so `npm update mongodb` could not move it, and only `mongoose` 9 (`mongodb` 7) fixed it. A red
+  `audit` on a PR that touches no dependency is such a finding on master - fix it in a PR of its own.
 - **Install scripts** are decided in `allowScripts` (`server/package.json`, written with `npm install-scripts`): the
   npm of Node 24 (11.19) warns about every install script the field does not cover, and npm 12 runs none of them.
   Allowed: `bcrypt` (finds its prebuilt binary), `mongodb-memory-server` (fetches the integration suite's `mongod`;
@@ -121,7 +135,8 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
 - **Tracks** (header of `deploy.yml`): cloud `staging-cloud` -> `production-cloud`, firmware `staging-firmware` ->
   `production-firmware`, and `garmin`. Only `production-cloud` waits for a reviewer. While it waits it holds its
   environment's lock: later `production-cloud` deploys queue behind it, GitHub keeps only the newest waiting one, and
-  it gives up on an unapproved deployment after 30 days.
+  it gives up on an unapproved deployment after 30 days. Firmware and Garmin jobs queue in run order instead and are
+  never replaced ([Rules](#rules)).
 - **Where the settings live.** Each environment sets `DEPLOY_PATH` (a directory of its own) and
   `TERPCONTROL_ENV_FILE` - the staging environments share one env file, the production ones and `garmin` another, so
   a firmware release builds against and uploads to the API of its own track's stack. `DEPLOY_HOST`, `DEPLOY_USER`

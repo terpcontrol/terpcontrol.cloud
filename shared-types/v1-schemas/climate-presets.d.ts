@@ -116,9 +116,11 @@ export interface StageAlarmBand {
  * Above this, enriched air is wasted gas and most likely a valve that has stuck
  * open. It is the same in every stage because it is about the valve, not the
  * plants; the firmware forces the target to zero where no sensor is fitted, so
- * the rule can only ever trip on a tent that measures it.
+ * the rule can only ever trip on a tent that measures it. It sits far above any
+ * target because a closed fridge breathes its CO2 up well past one overnight,
+ * and a warning every morning for that teaches a grower to ignore the rule.
  */
-export declare const CO2_ALARM_PPM = 1500;
+export declare const CO2_ALARM_PPM = 8000;
 /**
  * The rules a stage implies, or null for a stage with no climate: curing
  * happens in a jar, and a rule watching a flowering band there is noise.

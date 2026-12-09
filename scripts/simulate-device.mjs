@@ -488,6 +488,11 @@ const aimOf = (config, at, type) => {
 // Where the air drifts to with nothing holding it.
 const AMBIENT = { temperature: 21, humidity: 62, co2: 430 };
 
+// What the plants in a closed fridge breathe the CO2 up to in the dark. Nothing
+// in a fridge takes CO2 out, so by day it only comes down as slowly as the
+// plants use it, and a morning starts well above the day's target.
+const FRIDGE_NIGHT_CO2 = 1800;
+
 // One climate step. `state` is carried between steps so temperature, humidity
 // and CO2 drift instead of jumping, both live and while backfilling history.
 const step = (state, config, at, stepSeconds, random, type = 'controller') => {
@@ -505,7 +510,9 @@ const step = (state, config, at, stepSeconds, random, type = 'controller') => {
   state.temperature +=
     (heldTemperature === null ? (AMBIENT.temperature - state.temperature) * drift : (heldTemperature - state.temperature) * rate) + (random() - 0.5) * 0.25;
   state.humidity += (aim.humidity === null ? (AMBIENT.humidity - state.humidity) * drift : (aim.humidity - state.humidity) * rate) + (random() - 0.5) * 1.4;
-  state.co2 += ((aim.co2 ?? AMBIENT.co2) - state.co2) * rate + (random() - 0.5) * 25;
+  const co2Aim = type === 'fridge' && !lit ? FRIDGE_NIGHT_CO2 : (aim.co2 ?? AMBIENT.co2);
+  const co2Rate = type === 'fridge' && (!lit || state.co2 > co2Aim) ? drift : rate;
+  state.co2 += (co2Aim - state.co2) * co2Rate + (random() - 0.5) * 25;
 
   state.temperature = clamp(state.temperature, 5, 45);
   state.humidity = clamp(state.humidity, 15, 95);

@@ -39,7 +39,7 @@ const aDayOfStills = async (prefix: string): Promise<string[]> => {
     ids.map((id, index) => ({
       id,
       createdAt: new Date(start + index * 2 * MINUTE),
-      kind: 'still',
+      kind: 'still' as const,
       mime: 'image/jpeg',
       bytes: 1,
       capturedAt: new Date(start + index * 2 * MINUTE),
@@ -114,7 +114,7 @@ describe('sweeping stills that are old enough to go', () => {
   const old = (id: string) => ({
     id,
     createdAt: new Date(Date.now() - THREE_YEARS - DAY),
-    kind: 'still',
+    kind: 'still' as const,
     mime: 'image/jpeg',
     bytes: 1,
     capturedAt: new Date(Date.now() - THREE_YEARS - DAY - Number(id.slice(-1)) * MINUTE),

@@ -30,6 +30,8 @@ ARG CUSTOM_LINKS_HTML
 ARG PRIVACY_URL
 ARG TERMS_URL
 ARG CUSTOM_SCRIPT_TAG
+ARG UMAMI_SCRIPT_URL
+ARG UMAMI_WEBSITE_ID
 ENV VITE_API_URL=${API_URL_EXTERNAL}
 # An install's own links below the sign-in form (imprint, terms). Whoever builds
 # the image writes it, which is why it may be markup.
@@ -42,6 +44,9 @@ ENV VITE_TERMS_URL=${TERMS_URL}
 # An install's own markup at the end of every page, such as a feedback widget's
 # <script> tag; vite.config.ts puts it into index.html.
 ENV VITE_CUSTOM_SCRIPT_TAG=${CUSTOM_SCRIPT_TAG}
+# The install's own Umami (src/app/analytics.ts); empty loads no tracker.
+ENV VITE_UMAMI_SCRIPT_URL=${UMAMI_SCRIPT_URL}
+ENV VITE_UMAMI_WEBSITE_ID=${UMAMI_WEBSITE_ID}
 # The commit the bundle is built from, which the About page names. The build
 # context has no .git, so up.sh passes it; without it the page names none.
 ARG APP_COMMIT

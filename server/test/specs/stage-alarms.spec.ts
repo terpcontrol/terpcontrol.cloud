@@ -86,7 +86,7 @@ describe('the rules a stage writes', () => {
     });
     expect(rules['Too humid']).toMatchObject({ watch: { metric: 'humidity', upper: 60, lower: null }, forSeconds: 1200, severity: 'warning' });
     expect(rules['Too cold']).toMatchObject({ watch: { metric: 'temperature', upper: null, lower: 16 }, forSeconds: 900, severity: 'critical' });
-    expect(rules['CO₂ too high']).toMatchObject({ watch: { metric: 'co2', upper: 1500, lower: null }, forSeconds: 600, severity: 'warning' });
+    expect(rules['CO₂ too high']).toMatchObject({ watch: { metric: 'co2', upper: 8000, lower: null }, forSeconds: 600, severity: 'warning' });
     expect(rules['Too hot'].state).toMatchObject({ triggered: false, lastTriggeredAt: null });
   });
 

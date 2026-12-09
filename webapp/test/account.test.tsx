@@ -4,7 +4,7 @@ import i18next from 'i18next';
 import { DateTime } from 'luxon';
 import { Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Me, MeUpdate, Media, PasswordChange, Session } from '@fg2/shared-types/v1';
+import type { EmailChange, Me, MeUpdate, Media, PasswordChange, Session } from '@fg2/shared-types/v1';
 import { session as store } from '@/api/session';
 import type { Told } from '@/log/log-context';
 import { fileSize } from '@/ui/figures';
@@ -81,6 +81,12 @@ const server = {
   sessions: SESSIONS,
   wrongPassword: false,
   passwords: [] as PasswordChange[],
+  /** Whether this install confirms a new address by mail, so that a change waits for its code. */
+  confirms: false,
+  /** The refusal the next address change meets, as the server words it. */
+  emailRefusal: null as { status: number; code: string; detail: string; errors: { field: string; code: string; detail: string }[] } | null,
+  emails: [] as EmailChange[],
+  discarded: 0,
   patched: [] as MeUpdate[],
   deleted: 0,
   revoked: [] as string[],
@@ -116,6 +122,18 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
         401,
       );
     }
+    return new Response(null, { status: 204 });
+  }
+  if (pathname === '/v1/me/email' && method === 'PUT') {
+    const body = JSON.parse(String(init?.body)) as EmailChange;
+    server.emails.push(body);
+    if (server.emailRefusal) return json({ title: 'Refused', ...server.emailRefusal }, server.emailRefusal.status);
+    server.me = server.confirms ? { ...server.me, pendingEmail: body.email } : { ...server.me, email: body.email };
+    return json(server.me);
+  }
+  if (pathname === '/v1/me/email-change' && method === 'DELETE') {
+    server.discarded += 1;
+    server.me = { ...server.me, pendingEmail: null };
     return new Response(null, { status: 204 });
   }
   if (pathname === '/v1/sessions' && method === 'GET') return json({ items: server.sessions, nextCursor: null });
@@ -167,6 +185,10 @@ beforeEach(() => {
   server.sessions = SESSIONS;
   server.wrongPassword = false;
   server.passwords = [];
+  server.confirms = false;
+  server.emailRefusal = null;
+  server.emails = [];
+  server.discarded = 0;
   server.patched = [];
   server.deleted = 0;
   server.revoked = [];
@@ -184,11 +206,83 @@ afterEach(() => {
 });
 
 describe('how this person signs in', () => {
-  it('shows the address and says it cannot be changed here, rather than offering a field the server has no route for', async () => {
+  const moveTo = (email: string, password = 'old-one') => {
+    fireEvent.click(screen.getByRole('button', { name: 'Change address' }));
+    fireEvent.change(screen.getByLabelText('New address'), { target: { value: email } });
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: password } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  };
+
+  it('moves the address with the current password in hand, trimmed, and says so once it has moved', async () => {
     await drawLoaded();
 
-    expect(screen.getByText(/this server offers no way to change it/)).toBeInTheDocument();
-    expect(screen.queryByRole('textbox', { name: /e-mail/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('New address')).not.toBeInTheDocument();
+    moveTo('  new@example.org ');
+
+    await waitFor(() => expect(server.emails).toEqual([{ email: 'new@example.org', currentPassword: 'old-one' }]));
+    await waitFor(() => expect(told).toEqual([{ label: 'Address changed.', undo: null }]));
+    expect(await screen.findByText('new@example.org')).toBeInTheDocument();
+    expect(screen.queryByLabelText('New address')).not.toBeInTheDocument();
+  });
+
+  it('keeps the old address while the new one waits for its code, says where the code went, and drops the wait on request', async () => {
+    server.confirms = true;
+    await drawLoaded();
+    moveTo('new@example.org');
+
+    await waitFor(() =>
+      expect(told.map(one => one.label)).toEqual(['Code sent to new@example.org. Open the link in that mail to confirm the address.']),
+    );
+    expect(screen.getByText('login@example.org')).toBeInTheDocument();
+    expect(screen.getByText(/new@example.org is waiting for confirmation/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(server.discarded).toBe(1));
+    await waitFor(() => expect(screen.queryByText(/is waiting for confirmation/)).not.toBeInTheDocument());
+    expect(told.map(one => one.label)).toContain('New address discarded.');
+  });
+
+  it('says a wrong password at the password field, and an address that is taken at the address field', async () => {
+    server.emailRefusal = { status: 401, code: 'current_password_wrong', detail: "That is not this account's current password.", errors: [] };
+    await drawLoaded();
+    moveTo('new@example.org', 'guess');
+
+    const wrong = await screen.findByRole('alert');
+    expect(wrong).toHaveTextContent("That is not this account's current password.");
+    expect(wrong.previousElementSibling).toContainElement(screen.getByLabelText('Current password'));
+    expect(screen.getByLabelText('Current password')).toBeInvalid();
+
+    server.emailRefusal = { status: 409, code: 'email_taken', detail: 'There is already an account with that address.', errors: [] };
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('There is already an account with that address.'));
+    expect(screen.getByRole('alert').previousElementSibling).toContainElement(screen.getByLabelText('New address'));
+    expect(screen.getByLabelText('New address')).toBeInvalid();
+    expect(told).toEqual([]);
+    expect(screen.getByText('login@example.org')).toBeInTheDocument();
+  });
+
+  it('says in plain words that what was typed is no address, rather than that the request was malformed', async () => {
+    server.emailRefusal = {
+      status: 400,
+      code: 'validation_failed',
+      detail: 'The request body does not match what this route accepts.',
+      errors: [{ field: 'email', code: 'invalid_format', detail: 'Invalid email address' }],
+    };
+    await drawLoaded();
+    // What the browser lets through as an address and the server does not: a host without a dot.
+    moveTo('grower@localhost');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('That is not an e-mail address.');
+    expect(server.emails).toHaveLength(1);
+  });
+
+  it('offers no form for the address the server is set up with, and says why', async () => {
+    server.me = meWith({ emailKept: true });
+    await drawLoaded();
+
+    expect(screen.getByText(/this server is set up with this address/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change address' })).not.toBeInTheDocument();
   });
 
   it('changes the password with the current one in hand, and says so once it is done', async () => {

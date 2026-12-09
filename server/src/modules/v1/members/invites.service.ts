@@ -106,7 +106,9 @@ export class InvitesService {
     const invite = await this.requireOwned(ctx, code);
     if (invite.revokedAt !== null) return serialise(invite);
 
-    const changed = await this.invites.findOneAndUpdate({ id: invite.id }, { $set: { revokedAt: new Date() } }, { new: true }).lean<InviteDocument>();
+    const changed = await this.invites
+      .findOneAndUpdate({ id: invite.id }, { $set: { revokedAt: new Date() } }, { returnDocument: 'after' })
+      .lean<InviteDocument>();
     if (!changed) throw notFound('invite_not_found', 'There is no invite with that code.');
 
     return serialise(changed);

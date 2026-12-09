@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Readable } from 'node:stream';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { ExportScope, Media, MediaKind, MediaQuality, MediaWindow } from '@fg2/shared-types/v1';
 import { AccessRange } from '@common/v1/access.types';
@@ -14,6 +14,7 @@ import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { picturesTheWayBackHolds } from '@/migrations/way-back';
+import { FILM_FORMAT, FILM_UNREADABLE } from './film-container';
 
 /**
  * The `media` collection: one row per picture and per film, and the bytes of it.
@@ -42,6 +43,7 @@ interface MediaDraft {
   quality?: MediaQuality | null;
   lengthSeconds?: number | null;
   render?: MediaDocument['render'];
+  filmFormat?: number | null;
   exportJob?: MediaDocument['exportJob'];
   lit?: boolean | null;
   monochrome?: boolean | null;
@@ -208,6 +210,7 @@ export class MediaService {
       lit: draft.lit ?? null,
       monochrome: draft.monochrome ?? null,
       orientation: draft.orientation ?? null,
+      filmFormat: draft.filmFormat ?? null,
     };
 
     await this.media.create(row);
@@ -226,6 +229,37 @@ export class MediaService {
     if (matchedCount === 0) await this.store.delete([id]);
 
     return matchedCount > 0;
+  }
+
+  /**
+   * New bytes for a film that is already there, under the same id: the diaries,
+   * a grow's film of the whole run and every open page name it by that id. The
+   * old bytes go first - GridFS keeps one file per id - so the film is missing
+   * for the moment the upload takes. A row deleted meanwhile takes nothing.
+   */
+  public async replaceFile(id: string, path: string, filled: Partial<MediaDocument>): Promise<boolean> {
+    await this.store.delete([id]);
+    return this.fill(id, path, filled);
+  }
+
+  /** Writes what is known of a film's format without touching its bytes. */
+  public async setFilmFormat(id: string, filmFormat: number): Promise<void> {
+    await this.media.updateOne({ id }, { $set: { filmFormat } });
+  }
+
+  /**
+   * The ids of every film that holds bytes - none queued, none failed - in a
+   * format other than `FILM_FORMAT`, leaving out those that could not be read
+   * the last time. Read off the rows alone, so it costs a start one indexed
+   * query and nothing from the image store.
+   */
+  public filmsToRepack(): Promise<string[]> {
+    return this.media.distinct('id', {
+      kind: 'timelapse',
+      filmFormat: { $nin: [FILM_FORMAT, FILM_UNREADABLE] },
+      bytes: { $gt: 0 },
+      'render.status': { $nin: ['queued', 'failed'] },
+    });
   }
 
   public queued(limit: number): Promise<MediaDocument[]> {
@@ -374,7 +408,7 @@ export class MediaService {
   }
 }
 
-const where = (filter: MediaFilter): FilterQuery<MediaDocument> => {
+const where = (filter: MediaFilter): QueryFilter<MediaDocument> => {
   const capturedAt = {
     ...(filter.range?.startsAt ? { $gte: filter.range.startsAt } : {}),
     ...(filter.range?.endsAt ? { $lte: filter.range.endsAt } : {}),

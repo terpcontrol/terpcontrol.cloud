@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import {
   AdminDeviceCreate,
@@ -85,7 +85,7 @@ export class DevicesService {
   }
 
   public async list(ctx: AccessContext, query: PageQuery, spaceId?: string, everyone = false): Promise<CursorPage<Device>> {
-    const conditions: FilterQuery<StoredDevice>[] = [everyone ? {} : await this.visibleTo(ctx), ...(spaceId ? [{ spaceId }] : [])];
+    const conditions: QueryFilter<StoredDevice>[] = [everyone ? {} : await this.visibleTo(ctx), ...(spaceId ? [{ spaceId }] : [])];
 
     return mapPage(await findPage(this.devices, conditions, query), device => this.serialise(device, ctx.isDemo));
   }
@@ -101,7 +101,7 @@ export class DevicesService {
    * `access()`, which stays admin-wide so that an operator can open the device
    * a grower has just complained about.
    */
-  private async visibleTo(ctx: AccessContext): Promise<FilterQuery<StoredDevice>> {
+  private async visibleTo(ctx: AccessContext): Promise<QueryFilter<StoredDevice>> {
     if (ctx.isDemo || ctx.userId === null) return { isDemo: true };
 
     const rows = await this.memberships.find({ userId: ctx.userId }, { spaceId: 1 }).lean();
@@ -132,7 +132,7 @@ export class DevicesService {
     // once closed. The stamp is a fresh attempt, so an older verdict about the
     // build it used to owe is cleared with it.
     if (before && told(before, body)) Object.assign(changes, startedNow());
-    const written = await this.devices.findOneAndUpdate({ id }, { $set: changes }, { new: true }).lean<StoredDevice>();
+    const written = await this.devices.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean<StoredDevice>();
     if (!written) throw notFound('device_not_found', 'There is no device with that id.');
     const changed = body.spaceId === undefined ? written : await this.place(id, body.spaceId);
 
@@ -189,7 +189,7 @@ export class DevicesService {
   public async place(id: string, spaceId: string | null, at: Date = new Date()): Promise<StoredDevice> {
     const device = await this.devices.findOne({ id }, { placements: 1, spaceId: 1 }).lean<Pick<StoredDevice, 'placements' | 'spaceId'> | null>();
     const placed = await this.devices
-      .findOneAndUpdate({ id }, { $set: { spaceId, placements: movedTo(device?.placements ?? [], spaceId, at) } }, { new: true })
+      .findOneAndUpdate({ id }, { $set: { spaceId, placements: movedTo(device?.placements ?? [], spaceId, at) } }, { returnDocument: 'after' })
       .lean<StoredDevice>();
     if (!placed) throw notFound('device_not_found', 'There is no device with that id.');
     await this.alerts.updateMany({ deviceId: id, resolvedAt: null }, { $set: { spaceId } });
@@ -324,7 +324,7 @@ export class DevicesService {
       .findOneAndUpdate(
         { id: device.id, ownerId: null },
         { $set: { ownerId, name, 'state.claimedAt': claimedAt, 'state.readsFrom': heldBefore ? claimedAt : null, 'state.released': null } },
-        { new: true },
+        { returnDocument: 'after' },
       )
       .lean<StoredDevice>();
     if (!claimed) throw conflict('device_claimed', 'That device already belongs to somebody.');
@@ -411,7 +411,7 @@ export class DevicesService {
       .lean<StoredDevice>();
     if (!released) throw notFound('device_not_found', 'There is no device with that id.');
 
-    const cameraIds = await this.cameras.distinct<string>('id', { deviceId: id, removedAt: null });
+    const cameraIds = await this.cameras.distinct('id', { deviceId: id, removedAt: null });
     // The camera rows stay behind for the pictures taken under them, and stop
     // being a way to the camera itself: the credential and the addresses it is
     // answered at go with the claim, so hardware that is somebody else's now

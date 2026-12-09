@@ -441,12 +441,14 @@ export declare const me: z.ZodObject<{
     layers: z.ZodObject<{
         diary: z.ZodBoolean;
     }, z.core.$strip>;
+    pendingEmail: z.ZodNullable<z.ZodString>;
+    emailKept: z.ZodBoolean;
     termsToAccept: z.ZodNullable<z.ZodString>;
 }, z.core.$strip>;
 /**
  * `PATCH /me`. Only what the person owns: the login address is the identity and
- * is not changed here, and `isAdmin`, `isActive` and the activation code are an
- * administrator's.
+ * is moved by `PUT /me/email` alone, which asks for the password; `isAdmin`,
+ * `isActive` and the activation code are an administrator's.
  *
  * The preferences are the one object written field by field: a body names the
  * ones it changes and keeps the rest. Several are written by the app on its own
@@ -549,6 +551,22 @@ export declare const emailAlarmsCreate: z.ZodObject<{
 export declare const passwordChange: z.ZodObject<{
     currentPassword: z.ZodString;
     newPassword: z.ZodString;
+}, z.core.$strip>;
+/**
+ * `PUT /me/email`: the login address this account should move to. The current
+ * password is asked for again, for the same reason as at `PUT /me/password`: a
+ * session somebody else is holding must not be able to take the account by
+ * moving the address its recovery mails go to.
+ *
+ * Where the install confirms addresses, the answer's `pendingEmail` is the new
+ * one and the old one stays until the code mailed to it is redeemed; otherwise
+ * the answer's `email` already is the new one. An address that is this
+ * account's already is `email_unchanged`, one another account has is
+ * `email_taken`.
+ */
+export declare const emailChange: z.ZodObject<{
+    currentPassword: z.ZodString;
+    email: z.ZodPipe<z.ZodString, z.ZodEmail>;
 }, z.core.$strip>;
 /**
  * `POST /users`. A sign-up names its own handle, because it is the only name

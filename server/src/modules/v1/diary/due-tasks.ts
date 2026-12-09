@@ -1,4 +1,4 @@
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { Task } from '@fg2/shared-types/v1';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
@@ -33,13 +33,13 @@ export const reminderOfTask = (reminders: readonly ReminderDocument[], taskId: s
   reminders.find(reminder => reminder.id === reminderIdOf(taskId));
 
 /** A reminder that is not resting with its ended grow (`restingSince`): what comes due and what is listed. */
-export const AWAKE: FilterQuery<ReminderDocument> = { restingSince: null };
+export const AWAKE: QueryFilter<ReminderDocument> = { restingSince: null };
 
 /**
  * The reminders about any of these spaces or grows, but those resting with their ended grow - unless `resting` asks
  * for them too: what was ticked off today is listed as done though its grow ended since.
  */
-export const remindersAbout = (spaceIds: readonly string[], growIds: readonly string[], resting = false): FilterQuery<ReminderDocument> => ({
+export const remindersAbout = (spaceIds: readonly string[], growIds: readonly string[], resting = false): QueryFilter<ReminderDocument> => ({
   ...(resting ? {} : AWAKE),
   $or: [
     { 'subject.type': 'space', 'subject.id': { $in: spaceIds } },

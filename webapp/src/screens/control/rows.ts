@@ -104,8 +104,8 @@ export const followsPlan = (device: Device): boolean =>
   climateLanding(device) !== 'nowhere' && !(device.type === 'fan' && fieldValue(device, 'fanMode') === 'fixed');
 
 /**
- * "aus · Zielwerte stellst du von Hand" - the second half only while something `holds` targets - or where the plan
- * stands; in amber a step waiting for its word and a paused plan, with why.
+ * "aus · Zielwerte stellst du von Hand ein" - the second half only while something `holds` targets - or where the
+ * plan stands; in amber a step waiting for its word and a paused plan, with why.
  */
 export const planLine = (t: Translate, plans: Plan[], now: DateTime, holds = true): RowLine => {
   const plan = plans.find(one => one.state.status === 'running') ?? plans.find(one => one.state.status === 'paused') ?? plans[0] ?? null;

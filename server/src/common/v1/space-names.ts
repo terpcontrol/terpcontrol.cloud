@@ -1,4 +1,4 @@
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { SpaceKind } from '@fg2/shared-types/v1';
 import { nameKey, numbered } from '@fg2/shared-types/v1-schemas';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
@@ -15,7 +15,7 @@ import { conflict } from './problem';
  */
 
 /** The spaces of an owner a name is unique among: its rooms for a room, its places for anything else. */
-const peersOf = (ownerId: string, kind: SpaceKind): FilterQuery<SpaceDocument> => ({
+const peersOf = (ownerId: string, kind: SpaceKind): QueryFilter<SpaceDocument> => ({
   ownerId,
   archivedAt: null,
   kind: kind === 'room' ? 'room' : { $ne: 'room' },

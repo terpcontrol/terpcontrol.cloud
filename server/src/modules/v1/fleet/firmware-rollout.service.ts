@@ -1,6 +1,6 @@
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { createHash } from 'node:crypto';
 import { FirmwareChannel } from '@fg2/shared-types/v1';
 import { RELEASE_CHANNELS } from '@fg2/shared-types/v1-schemas';
@@ -153,7 +153,7 @@ export class FirmwareRolloutService implements OnModuleInit, OnApplicationShutdo
 
   private async sweepChannel(deviceClass: StoredDeviceClass, channel: FirmwareChannel, firmwareId: string): Promise<void> {
     const now = new Date();
-    const onChannel: FilterQuery<StoredDevice> = { classId: deviceClass.id, 'firmware.channel': channel };
+    const onChannel: QueryFilter<StoredDevice> = { classId: deviceClass.id, 'firmware.channel': channel };
     const partway = updateFilters(firmwareId, now);
 
     const updating = await this.devices.countDocuments({ ...onChannel, ...partway.updating });

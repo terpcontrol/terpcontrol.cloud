@@ -5,6 +5,7 @@ import { ImageStore } from '@database/image-store';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { EntitlementService } from '@modules/v1/camera/entitlement.service';
+import { FILM_FORMAT } from '@modules/v1/camera/film-container';
 import { MediaService } from '@modules/v1/camera/media.service';
 import { TimelapseService } from '@modules/v1/camera/timelapse.service';
 import { useV1TestDatabase } from './support/v1-database';
@@ -95,7 +96,7 @@ it('renders an entitled camera´s day in HD and unmarked', async () => {
   await builder.buildRolling(camera(new Date(NOON.getTime() + 30 * 24 * 60 * MINUTE)), DAY_FILM, null);
 
   expect(told).toMatchObject({ quality: 'hd', watermark: null });
-  expect(await film()).toMatchObject({ window: 'day', quality: 'hd' });
+  expect(await film()).toMatchObject({ window: 'day', quality: 'hd', filmFormat: FILM_FORMAT });
 });
 
 it('renders a free camera´s day at the lesser resolution, with the mark', async () => {

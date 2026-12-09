@@ -227,6 +227,8 @@ export type TestCaptureState = 'running' | 'done' | 'failed';
 
 export type CaptureFailure =
   | 'deviceOffline'
+  | 'wifiIsolated'
+  | 'notFoundYet'
   | 'damaged'
   | 'aborted'
   | 'otherCamera'
@@ -609,6 +611,14 @@ export interface Me {
   pushSubscribed: boolean;
   layers: AccountLayers;
   /**
+   * The login address this account asked to move to and that waits for the code mailed to it. Null where no change waits; until it is confirmed, the address above is still the one to sign in with.
+   */
+  pendingEmail: string | null;
+  /**
+   * Whether this is the account the install is configured with, whose address is how the install finds it at every start and so is not changed from here.
+   */
+  emailKept: boolean;
+  /**
    * The terms of use this account still has to accept before it goes on, as the address they are published at: the install's current terms where the account has not accepted that very address. Null where the install has none, where they are accepted, and for an administrator.
    */
   termsToAccept: string | null;
@@ -662,6 +672,11 @@ export interface EmailAlarmsCreate {
 export interface PasswordChange {
   currentPassword: string;
   newPassword: string;
+}
+
+export interface EmailChange {
+  currentPassword: string;
+  email: string;
 }
 
 export interface UserCreate {
@@ -3846,6 +3861,10 @@ export interface CardSetpoint {
    * Set while the device changes from one half to the other (`SetpointsTransition`); a reading is then judged by this instead of `value` ± `band`.
    */
   transition?: CardTransition | null;
+  /**
+   * CO2 only: true while the reading above the band is what the night left (`fromTheNight`), which is not judged too high.
+   */
+  fromTheNight?: boolean;
 }
 
 export interface LatestStill {

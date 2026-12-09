@@ -1,6 +1,6 @@
 import { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { DeviceConfiguration } from '@fg2/shared-types/v1';
+import type { DeviceConfiguration, GrowthStage } from '@fg2/shared-types/v1';
 import { AccessGuard } from '@common/v1/access.guard';
 import { AccessService } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
@@ -801,7 +801,7 @@ const aGrowIn = (id: string, spaceId: string) =>
     placements: [{ id: `placement-${id}`, spaceId, startedAt: A_WHILE_AGO, endedAt: null, plantIds: null }],
   });
 
-const aRunningPlan = (stageOfTheNextStep: string | null) =>
+const aRunningPlan = (stageOfTheNextStep: GrowthStage | null) =>
   db.plans.create({
     id: 'plan-1',
     deviceId: CONTROLLER,

@@ -104,6 +104,9 @@ export class HardwareReportService {
     if (key === 'webcam_ip' || key === 'webcam_uid') await this.updateCamera(device.id, { [key === 'webcam_ip' ? 'ip' : 'uid']: notNone(value) });
     // After the row is written, so a capture this sets going reads what was reported.
     if (CAMERA_REPORT_KEYS.includes(key)) this.cameraReports?.cameraReported(device.id);
+    // Only a change: a device reports the key again after every reboot, which
+    // says nothing new about the streams behind it.
+    if (key === 'stream_relay' && device.state.hardware?.[key] !== value) this.cameraReports?.streamRelayChanged(device.id);
 
     return { key, value };
   }

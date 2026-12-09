@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { mongo } from 'mongoose';
 import { LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { context } from '../support/api';
+import { databaseClient } from '../support/database-client';
 import { entryPoint, SERVER_ROOT } from '../support/infra/app';
 import { runMigrationCli } from '../support/migration-cli';
 /**
@@ -95,7 +96,7 @@ const indexesOf = async (name: string): Promise<string[]> =>
   (await database.collection(name).indexes()).map(index => `${JSON.stringify(index.key)}${index.unique ? ' unique' : ''}`);
 
 beforeAll(async () => {
-  client = new mongo.MongoClient(context.mongoUri);
+  client = databaseClient();
   await client.connect();
   database = client.db(DATABASE);
 });
