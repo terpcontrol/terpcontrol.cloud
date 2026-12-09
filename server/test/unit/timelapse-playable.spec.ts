@@ -60,6 +60,12 @@ const trackOf = (path: string): Promise<string> =>
     ),
   );
 
+/** The quality x264 was told to keep (`-crf`), as it notes it in the film's own settings. */
+const crfOf = async (path: string): Promise<number | null> => {
+  const settings = /crf=([0-9.]+)/.exec((await readFile(path)).toString('latin1'));
+  return settings ? Number(settings[1]) : null;
+};
+
 /** Whether the film's index (`moov`) comes before its picture (`mdat`) among its top-level boxes. */
 const indexFirst = async (path: string): Promise<boolean> => {
   const bytes = await readFile(path);
@@ -107,13 +113,17 @@ it('writes a film every browser plays: H.264, 4:2:0, the index first - even of s
 
   let track = '';
   let first = false;
+  let crf: number | null = null;
   await encode(CAMERA, frames, { quality: 'hd', watermark: false, compose: null }, async (path: string) => {
     track = await trackOf(path);
     first = await indexFirst(path);
+    crf = await crfOf(path);
   });
 
   expect(track).toMatch(/^High,avc1,yuvj?420p$/);
   expect(first).toBe(true);
+  // 31 smeared the edges of leaves visibly.
+  expect(crf).toBe(23);
 });
 
 it.each([
@@ -137,6 +147,8 @@ it.each([
   const repacked = await bytesOf(row.id);
   expect(await trackOf(repacked)).toMatch(/^High,avc1,yuvj?420p$/);
   expect(await indexFirst(repacked)).toBe(true);
+  // As fine as a new film: at 31 a film lost much of what the H.265 one still had.
+  expect(await crfOf(repacked)).toBe(23);
   expect(after?.bytes).toBe((await readFile(repacked)).length);
 
   const read = jest.spyOn(store, 'read');
