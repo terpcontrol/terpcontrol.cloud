@@ -1,7 +1,7 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-04
-source: Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
+updated: 2026-12-09
+source: the audit job red on master and every PR from the MongoDB driver advisories (#259, 2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
   - docker-compose.yaml
@@ -111,6 +111,11 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
 - **A finding in a transitive dependency** is fixed with `npm update <package> --package-lock-only` in the project
   it is in, which moves only that package within the range its parent allows. `npm audit fix` rewrites much of the
   lockfile on top: it drops dev packages and bumps unrelated ones.
+- **A finding the parent pins can only be fixed by moving the parent.** Since 2026-12-09 `audit` fails in `server/`
+  on two MongoDB driver advisories (GHSA-qmhq-mh7j-xr7c, critical, `mongodb` <7.8.0; GHSA-77w5-j825-v4qm, high,
+  6.11 to <6.22). `mongoose` 8 pins `mongodb ~6.20.0`, so `npm update mongodb` cannot move it; the only fix is
+  `mongoose` 9 (`mongodb ~7.9`, `@nestjs/mongoose` 12 accepts it), a major upgrade of its own. Until it lands, master
+  and every PR fail `audit` whatever they change - a red `audit` on a PR that touches no dependency is this.
 - **Install scripts** are decided in `allowScripts` (`server/package.json`, written with `npm install-scripts`): the
   npm of Node 24 (11.19) warns about every install script the field does not cover, and npm 12 runs none of them.
   Allowed: `bcrypt` (finds its prebuilt binary), `mongodb-memory-server` (fetches the integration suite's `mongod`;
