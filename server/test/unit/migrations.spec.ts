@@ -446,7 +446,14 @@ describe('what the migration wrote', () => {
 
     for (const name of Object.keys(V1_SCHEMAS)) {
       for (const document of await collection(name).find({}).toArray()) {
-        const invalid = connection.model(name).hydrate(document).validateSync();
+        const invalid = await connection
+          .model(name)
+          .hydrate(document)
+          .validate()
+          .then(
+            () => null,
+            (error: Error) => error,
+          );
         expect(invalid && `${name}/${String(document.id)}: ${invalid.message}`).toBeFalsy();
       }
     }

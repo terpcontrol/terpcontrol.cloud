@@ -1,4 +1,5 @@
 import { ExecutionContext } from '@nestjs/common';
+import type { EntryKind, EntrySource, MediaKind } from '@fg2/shared-types/v1';
 import { stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { growthStage } from '@fg2/shared-types/v1-schemas/common.js';
 import { Reflector } from '@nestjs/core';
@@ -974,7 +975,7 @@ describe('harvesting', () => {
       id,
       createdAt: TEN_DAYS_LATER,
       subject,
-      kind: 'feed',
+      kind: 'feed' as const,
       label: id,
       everyDays: 3,
       onceAt: null,
@@ -1138,7 +1139,7 @@ describe('plants', () => {
     const other = await started({ name: 'Autumn run' });
     const [plant] = await plantsOfGrow(grow.id);
     const at = TEN_DAYS_LATER;
-    const line = (id: string, growId: string, kind: string, source: string, rest: Record<string, unknown> = {}) => ({
+    const line = (id: string, growId: string, kind: EntryKind, source: EntrySource, rest: Record<string, unknown> = {}) => ({
       id,
       growId,
       spaceId: TENT,
@@ -1158,7 +1159,7 @@ describe('plants', () => {
       line('alarm', null as unknown as string, 'alarm', 'alarm'),
       line('other-note', other.id, 'note', 'human'),
     ]);
-    const picture = (id: string, kind: string, rest: Record<string, unknown>) => ({
+    const picture = (id: string, kind: MediaKind, rest: Record<string, unknown>) => ({
       id,
       kind,
       mime: 'image/jpeg',
@@ -1179,7 +1180,7 @@ describe('plants', () => {
       id,
       ownerId: MEMBER,
       name: id,
-      definition: { growId, deviceIds: [DEVICE], span: { kind: 'grow' }, intervalSeconds: 3600 },
+      definition: { growId, deviceIds: [DEVICE], span: { kind: 'grow' as const }, intervalSeconds: 3600 },
     });
     await db.chartViews.create([chart('of-the-grow', grow.id), chart('of-the-tent', null)]);
     await db.plans.create({ id: 'plan', deviceId: DEVICE, name: 'Plan', growId: grow.id });

@@ -1,4 +1,4 @@
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { AccessContext } from './access.types';
 import { ProblemException } from './problem';
 
@@ -30,7 +30,7 @@ export const requireOwned = async <T>(model: Model<T>, ctx: AccessContext, id: s
   const row =
     own &&
     (await model
-      .findOne({ $and: [{ id }, own] } as FilterQuery<T>)
+      .findOne({ $and: [{ id }, own] } as QueryFilter<T>)
       .lean<T>()
       .exec());
   if (!row) throw missing();

@@ -1,5 +1,8 @@
 import type { mongo } from 'mongoose';
 import { ImageStore } from '@database/image-store';
+import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { GrowDocument } from '@database/schemas/v1/grows.schema';
+import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { CleanupService } from '@modules/cleanup/cleanup.service';
 import { useV1TestDatabase } from './support/v1-database';
 
@@ -20,7 +23,7 @@ const db = useV1TestDatabase();
 let store: ImageStore;
 let cleanup: CleanupService;
 
-const anEntry = (id: string, createdAt: Date, rest: Record<string, unknown> = {}) => ({
+const anEntry = (id: string, createdAt: Date, rest: Partial<EntryDocument> = {}): Partial<EntryDocument> => ({
   id,
   createdAt,
   kind: 'system',
@@ -30,7 +33,7 @@ const anEntry = (id: string, createdAt: Date, rest: Record<string, unknown> = {}
   ...rest,
 });
 
-const aPicture = (id: string, createdAt: Date, rest: Record<string, unknown> = {}) => ({
+const aPicture = (id: string, createdAt: Date, rest: Partial<MediaDocument> = {}): Partial<MediaDocument> => ({
   id,
   createdAt,
   kind: 'still',
@@ -40,7 +43,7 @@ const aPicture = (id: string, createdAt: Date, rest: Record<string, unknown> = {
   ...rest,
 });
 
-const aGrow = (id: string, rest: Record<string, unknown> = {}) => ({
+const aGrow = (id: string, rest: Partial<GrowDocument> = {}): Partial<GrowDocument> => ({
   id,
   ownerId: 'owner',
   name: id,

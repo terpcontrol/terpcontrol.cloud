@@ -182,7 +182,7 @@ const TARGETS = { day: { temperature: 25, humidity: 55 }, night: { temperature: 
 
 const still = (id: string, capturedAt: Date, lamp: boolean | null = true) => ({
   id,
-  kind: 'still',
+  kind: 'still' as const,
   mime: 'image/jpeg',
   bytes: 1,
   cameraId: CAMERA,

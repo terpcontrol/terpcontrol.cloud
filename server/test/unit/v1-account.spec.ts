@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import jwt from 'jsonwebtoken';
+import type { EntryKind, EntrySource } from '@fg2/shared-types/v1';
 import { DataStoredInToken } from '@common/auth/auth.interface';
 import { TokenService } from '@common/auth/token.service';
 import { AccountsService } from '@modules/v1/account/accounts.service';
@@ -552,7 +553,7 @@ describe('the diary layer', () => {
       ...over,
     });
 
-  const line = (authorId: string, kind: string, source = 'human') =>
+  const line = (authorId: string, kind: EntryKind, source: EntrySource = 'human') =>
     database.entries.create({
       id: `entry-${authorId}-${kind}-${source}`,
       createdAt: new Date(),

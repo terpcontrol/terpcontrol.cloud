@@ -160,7 +160,7 @@ export class MembersService {
     await this.requireOwnRow(spaceId, userId);
 
     const changed = await this.memberships
-      .findOneAndUpdate({ spaceId, userId }, { $set: { role: body.role } }, { new: true })
+      .findOneAndUpdate({ spaceId, userId }, { $set: { role: body.role } }, { returnDocument: 'after' })
       .lean<MembershipDocument>();
     if (!changed) throw notFound('membership_not_found', 'Nobody by that id is a member of this space.');
 

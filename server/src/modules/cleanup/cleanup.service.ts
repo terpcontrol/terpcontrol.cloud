@@ -1,6 +1,6 @@
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { logger } from '@utils/logger';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -295,7 +295,7 @@ export class CleanupService implements OnModuleInit, OnApplicationShutdown {
   private async stillThere<T extends { id: string }>(model: Model<T>, ids: (string | null)[]): Promise<Set<string>> {
     const found = new Set<string>();
     for (const batch of batches(named(...ids))) {
-      for (const row of await model.find({ id: { $in: batch } } as FilterQuery<T>, { id: 1 }).lean<{ id: string }[]>()) found.add(row.id);
+      for (const row of await model.find({ id: { $in: batch } } as QueryFilter<T>, { id: 1 }).lean<{ id: string }[]>()) found.add(row.id);
     }
     return found;
   }
@@ -303,7 +303,7 @@ export class CleanupService implements OnModuleInit, OnApplicationShutdown {
   private async deleteByIds<T extends { id: string }>(model: Model<T>, ids: string[]): Promise<number> {
     let deleted = 0;
     for (const batch of batches(ids)) {
-      const result = await model.deleteMany({ id: { $in: batch } } as FilterQuery<T>);
+      const result = await model.deleteMany({ id: { $in: batch } } as QueryFilter<T>);
       deleted += result?.deletedCount ?? 0;
     }
     return deleted;

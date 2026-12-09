@@ -7,6 +7,7 @@ import { verdictOf } from '@modules/v1/overview/climate-verdict';
 import { OverviewService } from '@modules/v1/overview/overview.service';
 import { SpaceLiveService } from '@modules/v1/space/space-live.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { PhaseDocument } from '@database/schemas/v1/grows.schema';
 import { demo, session, visitor } from './support/callers';
 import { accessOn, spacesOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
@@ -130,14 +131,14 @@ const entry = (over: Partial<EntryDocument>): EntryDocument =>
 
 const still = (id: string, cameraId: string, capturedAt: string) => ({
   id,
-  kind: 'still',
+  kind: 'still' as const,
   mime: 'image/jpeg',
   bytes: 1000,
   cameraId,
   capturedAt: new Date(capturedAt),
 });
 
-const phase = {
+const phase: PhaseDocument = {
   id: 'phase-1',
   stage: 'flowering',
   preset: 'late_flowering',

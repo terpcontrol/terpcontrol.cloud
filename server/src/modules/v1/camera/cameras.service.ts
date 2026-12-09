@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { Camera, CameraCreate, CameraUpdate } from '@fg2/shared-types/v1';
 import { demoCamera } from '@utils/demo';
@@ -145,7 +145,7 @@ export class CamerasService {
    * an operator somebody else's cameras. One camera asked for by id still goes
    * through `access()`, where the office is exactly the point.
    */
-  private async visibleTo(ctx: AccessContext): Promise<FilterQuery<CameraDocument>> {
+  private async visibleTo(ctx: AccessContext): Promise<QueryFilter<CameraDocument>> {
     if (ctx.isDemo || ctx.userId === null) return { isDemo: true };
 
     const rows = await this.memberships.find({ userId: ctx.userId }, { spaceId: 1 }).lean();
@@ -228,12 +228,12 @@ export class CamerasService {
     const changes = Object.fromEntries(Object.entries({ ...rest, url }).filter(([, value]) => value !== undefined));
     // Its open alert stands where the camera stands, as a device's does.
     if (body.spaceId !== undefined) await this.alerts.updateMany({ cameraId: id, resolvedAt: null }, { $set: { spaceId: body.spaceId } });
-    return this.cameras.findOneAndUpdate({ id }, { $set: changes }, { new: true }).lean<CameraDocument>();
+    return this.cameras.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean<CameraDocument>();
   }
 
   /** Written by the admin route alone: nothing in this server renews an entitlement on its own. */
   public setEntitlement(id: string, entitlement: CameraDocument['entitlement']): Promise<CameraDocument | null> {
-    return this.cameras.findOneAndUpdate({ id }, { $set: { entitlement } }, { new: true }).lean<CameraDocument>();
+    return this.cameras.findOneAndUpdate({ id }, { $set: { entitlement } }, { returnDocument: 'after' }).lean<CameraDocument>();
   }
 
   /**
@@ -358,7 +358,7 @@ const withoutTheOwner = (camera: Camera): Camera => ({
   entitlement: { ...camera.entitlement, validUntil: null, grant: null, renewalVisible: false },
 });
 
-const narrowing = (filter: CameraFilter): FilterQuery<CameraDocument> => ({
+const narrowing = (filter: CameraFilter): QueryFilter<CameraDocument> => ({
   ...(filter.spaceId ? { spaceId: filter.spaceId } : {}),
   ...(filter.deviceId ? { deviceId: filter.deviceId } : {}),
   ...(filter.includeRemoved ? {} : { removedAt: null }),

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FastifyReply } from 'fastify';
 import sharp from 'sharp';
-import { SeriesPoint, TimelapseCreate } from '@fg2/shared-types/v1';
+import { GrowthStage, SeriesPoint, TimelapseCreate } from '@fg2/shared-types/v1';
 import { CamerasController } from '@modules/v1/camera/cameras.controller';
 import { CamerasService } from '@modules/v1/camera/cameras.service';
 import { EntitlementService } from '@modules/v1/camera/entitlement.service';
@@ -242,7 +242,14 @@ describe('what is asked of a render', () => {
   it('refuses at once a span whose every picture was taken in the dark, unless those pictures are asked for', async () => {
     const hours = Array.from({ length: 30 }, (_, hour) => new Date(Date.parse(PHASE.startsAt) + hour * 3600_000));
     await db.media.create(
-      hours.map((capturedAt, index) => ({ id: `still-${index}`, kind: 'still', mime: 'image/jpeg', bytes: 1, cameraId: CAMERA, capturedAt })),
+      hours.map((capturedAt, index) => ({
+        id: `still-${index}`,
+        kind: 'still' as const,
+        mime: 'image/jpeg',
+        bytes: 1,
+        cameraId: CAMERA,
+        capturedAt,
+      })),
     );
     light = hours.map(at => ({ measuredAt: at.toISOString(), value: 0 }));
 
@@ -342,7 +349,7 @@ describe('asking twice', () => {
     const now = Date.now();
     const still = (minutesAgo: number) => ({
       id: `still-${minutesAgo}`,
-      kind: 'still',
+      kind: 'still' as const,
       mime: 'image/jpeg',
       bytes: 1,
       cameraId: CAMERA,
@@ -415,7 +422,13 @@ describe('a film of a whole grow', () => {
   /** A grow given its first phase a month after it started read "Tag 1" in its film, and "Tag 31" on every screen. */
   it('counts the days from where every screen counts them: the earliest of the grow’s start and its phases', async () => {
     const startedAt = new Date('2026-08-01T00:00:00.000Z');
-    const phase = (stage: string, at: string) => ({ id: `phase-${stage}`, stage, startedAt: new Date(at), plantIds: null, source: 'human' });
+    const phase = (stage: GrowthStage, at: string) => ({
+      id: `phase-${stage}`,
+      stage,
+      startedAt: new Date(at),
+      plantIds: null,
+      source: 'human' as const,
+    });
     await db.grows.create({
       id: 'grow-1',
       ownerId: OWNER,

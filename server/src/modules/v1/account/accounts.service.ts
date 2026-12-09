@@ -538,7 +538,7 @@ export class AccountsService implements OnModuleInit {
     // answered as such: an empty `$set` is a write the database refuses.
     if (Object.keys(changes).length === 0) return this.require(id);
 
-    const updated = await this.users.findOneAndUpdate({ id }, { $set: changes }, { new: true }).lean();
+    const updated = await this.users.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean();
     if (!updated) throw notFound('user_not_found', 'There is no account with that id.');
 
     return updated;

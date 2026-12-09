@@ -1,6 +1,6 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import type {
   GerminationChoices,
@@ -187,7 +187,7 @@ export class GrowsService {
    * answer would put strangers' grows in them. The office still opens a named
    * grow through `access()`.
    */
-  public async visibleTo(ctx: AccessContext): Promise<FilterQuery<GrowDocument>> {
+  public async visibleTo(ctx: AccessContext): Promise<QueryFilter<GrowDocument>> {
     if (ctx.isDemo || ctx.userId === null) {
       const places = await this.spaces.find({ isDemo: true }, { id: 1 }).lean<Pick<SpaceDocument, 'id'>[]>();
       return { $or: [{ isDemo: true }, { placements: { $elemMatch: { spaceId: { $in: places.map(place => place.id) }, endedAt: null } } }] };
@@ -303,7 +303,7 @@ export class GrowsService {
       Object.assign(changes, { placements: await this.reopenedPlacements(placements, span.grow.endedAt) });
     }
 
-    const changed = await this.grows.findOneAndUpdate({ id }, { $set: changes }, { new: true }).lean<GrowDocument>();
+    const changed = await this.grows.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean<GrowDocument>();
     if (!changed) throw notFound('grow_not_found', 'There is no grow with that id.');
     if (body.endedAt !== undefined) await this.restReminders(id, changed.endedAt);
 
@@ -446,7 +446,7 @@ export class GrowsService {
    * (`resumedAt`) rather than overdue for the whole of the rest. A grow deleted takes them along.
    */
   private async restReminders(growId: string, endedAt: Date | null): Promise<void> {
-    const about = { 'subject.type': 'grow', 'subject.id': growId };
+    const about = { 'subject.type': 'grow' as const, 'subject.id': growId };
     if (endedAt !== null) await this.reminders.updateMany({ ...about, restingSince: null }, { $set: { restingSince: endedAt } });
     else await this.reminders.updateMany({ ...about, restingSince: { $ne: null } }, { $set: { restingSince: null, resumedAt: new Date() } });
   }
@@ -541,7 +541,7 @@ export class GrowsService {
    * correct it.
    */
   private async forgetHarvest(plant: PlantDocument): Promise<void> {
-    const where = { growId: plant.growId, kind: 'harvest', plantIds: plant.id };
+    const where = { growId: plant.growId, kind: 'harvest' as const, plantIds: plant.id };
     await this.entryRows.deleteMany({ ...where, plantIds: [plant.id] });
     await this.entryRows.updateMany(where, { $pull: { plantIds: plant.id } });
   }

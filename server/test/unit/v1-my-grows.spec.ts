@@ -46,7 +46,7 @@ const build = (): MyGrowsService => {
   return new MyGrowsService(db.grows, db.plants, db.spaces, db.cameras, db.entries, db.media, db.users, growsOn(db, accessOn(db)));
 };
 
-const grow = (over: Partial<GrowDocument> & Pick<GrowDocument, 'id' | 'startedAt'>) => ({
+const grow = (over: Partial<GrowDocument> & Pick<GrowDocument, 'id' | 'startedAt'>): Partial<GrowDocument> => ({
   ownerId: OWNER,
   name: over.id,
   type: 'photoperiod',
