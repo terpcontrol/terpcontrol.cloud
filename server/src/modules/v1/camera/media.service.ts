@@ -14,6 +14,7 @@ import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { picturesTheWayBackHolds } from '@/migrations/way-back';
+import { FILM_FORMAT, FILM_UNREADABLE } from './film-container';
 
 /**
  * The `media` collection: one row per picture and per film, and the bytes of it.
@@ -42,6 +43,7 @@ interface MediaDraft {
   quality?: MediaQuality | null;
   lengthSeconds?: number | null;
   render?: MediaDocument['render'];
+  filmFormat?: number | null;
   exportJob?: MediaDocument['exportJob'];
   lit?: boolean | null;
   monochrome?: boolean | null;
@@ -208,6 +210,7 @@ export class MediaService {
       lit: draft.lit ?? null,
       monochrome: draft.monochrome ?? null,
       orientation: draft.orientation ?? null,
+      filmFormat: draft.filmFormat ?? null,
     };
 
     await this.media.create(row);
@@ -234,14 +237,29 @@ export class MediaService {
    * old bytes go first - GridFS keeps one file per id - so the film is missing
    * for the moment the upload takes. A row deleted meanwhile takes nothing.
    */
-  public async replaceFile(id: string, path: string): Promise<boolean> {
+  public async replaceFile(id: string, path: string, filled: Partial<MediaDocument>): Promise<boolean> {
     await this.store.delete([id]);
-    return this.fill(id, path, {});
+    return this.fill(id, path, filled);
   }
 
-  /** The ids of every film that holds bytes - none queued, none failed. */
-  public storedFilmIds(): Promise<string[]> {
-    return this.media.distinct('id', { kind: 'timelapse', bytes: { $gt: 0 }, 'render.status': { $nin: ['queued', 'failed'] } });
+  /** Writes what is known of a film's format without touching its bytes. */
+  public async setFilmFormat(id: string, filmFormat: number): Promise<void> {
+    await this.media.updateOne({ id }, { $set: { filmFormat } });
+  }
+
+  /**
+   * The ids of every film that holds bytes - none queued, none failed - in a
+   * format other than `FILM_FORMAT`, leaving out those that could not be read
+   * the last time. Read off the rows alone, so it costs a start one indexed
+   * query and nothing from the image store.
+   */
+  public filmsToRepack(): Promise<string[]> {
+    return this.media.distinct('id', {
+      kind: 'timelapse',
+      filmFormat: { $nin: [FILM_FORMAT, FILM_UNREADABLE] },
+      bytes: { $gt: 0 },
+      'render.status': { $nin: ['queued', 'failed'] },
+    });
   }
 
   public queued(limit: number): Promise<MediaDocument[]> {

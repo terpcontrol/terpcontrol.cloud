@@ -22,51 +22,20 @@ import { execFile } from 'node:child_process';
  */
 export const PLAYABLE_EVERYWHERE = ['-vcodec', 'libx264', '-crf', '31', '-pix_fmt', 'yuv420p', '-tag:v', 'avc1', '-movflags', '+faststart'];
 
-/** Enough of a film's start to read its index down to the name of its track; that lies a few hundred bytes in once the index is first. */
-export const HEAD_BYTES = 4096;
-
-/** The boxes from the top of a film down to the one that names its track. */
-const TO_THE_TRACK = ['moov', 'trak', 'mdia', 'minf', 'stbl', 'stsd'];
-
 /**
- * The name of a film's first track (`avc1`, `hvc1`, `hev1`), read off its
- * first bytes by walking its boxes; null where the index does not lie within
- * them - ffmpeg puts it last unless told otherwise.
+ * The format a film row says its bytes are in (`MediaDocument.filmFormat`):
+ * `FILM_FORMAT` is what `PLAYABLE_EVERYWHERE` writes. A row without one holds
+ * a film from before - H.265 or the old app's - which the builder encodes again
+ * once (`repackOldFilms`). The row says it rather than the film's own first
+ * bytes so that a start reads nothing from the image store once every film
+ * is done: reading them was a request to GridFS or S3 per film on every start.
+ * A later change of format takes the next number, and the films stored before
+ * it are encoded again in the same way.
  */
-export const trackNameOf = (head: Buffer): string | null => {
-  let from = 0;
-  let to = head.length;
+export const FILM_FORMAT = 1;
 
-  for (const wanted of TO_THE_TRACK) {
-    let found = false;
-    for (let at = from; at + 8 <= to;) {
-      const size = head.readUInt32BE(at);
-      const type = head.toString('latin1', at + 4, at + 8);
-      if (type === 'mdat') return null;
-      if (type === wanted) {
-        // `stsd` is a full box: version and flags, then the number of entries, then the first entry.
-        from = at + 8 + (wanted === 'stsd' ? 8 : 0);
-        to = Math.min(at + (size < 8 ? head.length : size), head.length);
-        found = true;
-        break;
-      }
-      // 1 is a 64-bit size, 0 "to the end of the file": neither is a box the index could follow within the head.
-      if (size < 8) return null;
-      at += size;
-    }
-    if (!found) return null;
-  }
-
-  return from + 8 <= head.length ? head.toString('latin1', from + 4, from + 8) : null;
-};
-
-/**
- * Whether a film is encoded and packed the way `PLAYABLE_EVERYWHERE` does it:
- * an H.264 track with its index first. No film this server wrote before was -
- * they were H.265, the first ones with the index last - and every film written
- * since is, so it tells them apart without reading the film.
- */
-export const playsEverywhere = (head: Buffer): boolean => trackNameOf(head) === 'avc1';
+/** A film ffprobe or ffmpeg could not read when it was to be repacked: left as it is, and not fetched again on every start. */
+export const FILM_UNREADABLE = 0;
 
 interface Track {
   codec: string;

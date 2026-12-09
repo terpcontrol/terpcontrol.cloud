@@ -325,13 +325,17 @@ way and what the code has to respect. Internal notes on the camera exist.
   was Verlauf's scrubbing through stills, no video.) H.264 at CRF 31 matches the H.265 film at CRF 30 by eye and SSIM
   and is about a quarter larger (a real grow day, 758 stills at 1920x1080: 14.2 instead of 11.3 MB); it encodes about
   twice as slow, about a minute for such a day on one thread.
-  Films stored before are encoded again in place under their own id once per server start, at the end of the
-  builder's first pass (`repackOldFilms`), after the rolling films, thinning and sweeps, which should not wait for
-  it (four real H.265 day and week films at 1080p took 14 s together on a local stack, and came out
-  ~40 % smaller). A film is done when its first 4 KB hold the index and its track is `avc1`
-  (`playsEverywhere`); H.264 in 4:2:0 (the old app's) is only copied with the index moved first, everything else is
-  encoded again. A film is missing for the moment its new bytes upload (GridFS keeps one file per id); a failure, or
-  a start that stopped midway, is picked up on the next start.
+  Films stored before are encoded again in place under their own id, at the end of the builder's first pass after a
+  start (`repackOldFilms`), after the rolling films, thinning and sweeps, which should not wait for it (four real
+  H.265 day and week films at 1080p took 14 s together on a local stack, and came out ~40 % smaller). Which films
+  are left is read off the rows, never off the films: `media.filmFormat` is `FILM_FORMAT` on every film written or
+  repacked since, null on one from before, `FILM_UNREADABLE` (0) on one ffprobe or ffmpeg could not read, which is
+  left as it is. A start then costs one query on a partial index and fetches nothing from GridFS or S3 once every
+  film is done - Chris, 2026-12-09: a start must not load every film from the store (the first version read each
+  film's first 4 KB on every start). A later change of format takes the next number and is picked up the same way.
+  H.264 in 4:2:0 (the old app's) is only copied with the index moved first, everything else is encoded again. A
+  film is missing for the moment its new bytes upload (GridFS keeps one file per id); a failure of the store or the
+  disk, or a start that stopped midway, is picked up on the next start.
 - Rebuilding loses frames once thinning has run (a day older than 7 days: ~288 frames instead of ~720), so deleting
   films to regenerate them is not free.
 - ffmpeg stretches every frame of a film to the size of its first. A rolling film copies stills as stored, so when its

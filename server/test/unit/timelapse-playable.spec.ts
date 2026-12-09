@@ -3,30 +3,46 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
 import sharp from 'sharp';
+import { ImageStore } from '@database/image-store';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { runFfmpeg } from '@modules/v1/camera/ffmpeg';
-import { HEAD_BYTES, playsEverywhere, trackNameOf } from '@modules/v1/camera/film-container';
+import { FILM_FORMAT, FILM_UNREADABLE } from '@modules/v1/camera/film-container';
+import { MediaService } from '@modules/v1/camera/media.service';
 import { TimelapseService } from '@modules/v1/camera/timelapse.service';
+import { useV1TestDatabase } from './support/v1-database';
 
 /**
  * Films every browser plays. Safari refused an H.265 track named `hev1`, and
  * Windows plays no H.265 at all without a graphics chip and a Store extension
  * for it, so films are H.264, 4:2:0, with their index first. The films stored
  * before - H.265 with the index last, then H.265 packed for Safari - are
- * encoded again in place once.
+ * encoded again in place once, and their rows say so: a start that finds every
+ * film done reads nothing from the image store.
  *
  * These run the real ffmpeg, as the other timelapse specs do.
  */
 
 const CAMERA = { id: 'a-camera' } as CameraDocument;
+const DAY = new Date('2026-09-17T00:00:00.000Z');
 
+const db = useV1TestDatabase();
+let store: ImageStore;
+let media: MediaService;
+let timelapse: TimelapseService;
 let directory: string;
+
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'timelapse-apple-'));
+  await db.reset();
+  directory = await mkdtemp(join(tmpdir(), 'timelapse-playable-'));
+  store = new ImageStore(db.connection);
+  media = new MediaService(db.media, db.grows, store, db.entries);
+  timelapse = new TimelapseService(undefined as never, media, undefined as never, undefined as never);
 });
 afterEach(() => rm(directory, { recursive: true, force: true }));
+
+const repackOldFilms = () => (timelapse as unknown as { repackOldFilms: () => Promise<void> }).repackOldFilms();
 
 /** A still with its colour at full resolution, as a camera other than a Terp Cam may deliver it. */
 const fullColourStill = () =>
@@ -34,7 +50,7 @@ const fullColourStill = () =>
     .jpeg({ chromaSubsampling: '4:4:4' })
     .toBuffer();
 
-/** The track's name, profile and pixel format, as ffprobe reads them. */
+/** The track's profile, name and pixel format, as ffprobe reads them. */
 const trackOf = (path: string): Promise<string> =>
   new Promise((resolve, reject) =>
     execFile(
@@ -44,34 +60,22 @@ const trackOf = (path: string): Promise<string> =>
     ),
   );
 
-const head = async (path: string): Promise<Buffer> => (await readFile(path)).subarray(0, HEAD_BYTES);
-
-/** The service with a store of one film, held in a file of this spec's own. */
-function withStoredFilm(path: string) {
-  const media = {
-    storedFilmIds: async () => ['a-film'],
-    read: (_id: string, range: { start: number; end: number }) =>
-      Readable.from(
-        (async function* () {
-          yield (await readFile(path)).subarray(range.start, range.end + 1);
-        })(),
-      ),
-    copyToFile: async (_id: string, target: string) => writeFile(target, await readFile(path)),
-    replaceFile: jest.fn(async (_id: string, source: string): Promise<boolean> => {
-      await writeFile(path, await readFile(source));
-      return true;
-    }),
-  };
-  const timelapse = new TimelapseService(undefined as never, media as never, undefined as never, undefined as never);
-  const repackOldFilms = (timelapse as unknown as { repackOldFilms: () => Promise<void> }).repackOldFilms.bind(timelapse);
-  return { media, repackOldFilms };
-}
+/** Whether the film's index (`moov`) comes before its picture (`mdat`) among its top-level boxes. */
+const indexFirst = async (path: string): Promise<boolean> => {
+  const bytes = await readFile(path);
+  for (let at = 0; at + 8 <= bytes.length; at += bytes.readUInt32BE(at)) {
+    const type = bytes.toString('latin1', at + 4, at + 8);
+    if (type === 'moov') return true;
+    if (type === 'mdat' || bytes.readUInt32BE(at) < 8) return false;
+  }
+  return false;
+};
 
 /** A film of 14 full-colour stills, encoded with nothing else said than `args`. */
-async function filmOf(name: string, args: string[]): Promise<string> {
+async function filmOf(args: string[]): Promise<string> {
   const still = await fullColourStill();
   for (let index = 1; index <= 14; index++) await writeFile(join(directory, `${index}.jpeg`), still);
-  const film = join(directory, name);
+  const film = join(directory, 'stored.mp4');
   const { error, stderr } = await runFfmpeg(['-framerate', '25', '-f', 'image2', '-i', `${directory}/%d.jpeg`, '-f', 'mp4', ...args, film], {
     loglevel: 'error',
     timeoutMs: 60_000,
@@ -81,23 +85,35 @@ async function filmOf(name: string, args: string[]): Promise<string> {
   return film;
 }
 
+/** A film stored as the server stored them before it said their format. */
+const storedFilm = (path: string): Promise<MediaDocument> =>
+  media.storeFile({ kind: 'timelapse', mime: 'video/mp4', cameraId: CAMERA.id, capturedAt: DAY, window: 'day', quality: 'hd' }, path);
+
+const rowOf = (id: string) => db.media.findOne({ id }).lean<MediaDocument>();
+
+/** The film's bytes as the store holds them now. */
+const bytesOf = async (id: string): Promise<string> => {
+  const path = join(directory, `${id}.mp4`);
+  await media.copyToFile(id, path);
+  return path;
+};
+
 it('writes a film every browser plays: H.264, 4:2:0, the index first - even of stills in full colour', async () => {
   const still = await fullColourStill();
   const frames = Array.from({ length: 14 }, (_, index) => ({ id: `still-${index}`, capturedAt: new Date(Date.UTC(2026, 9, 4, 12, index * 2)) }));
-  const media = { copyToFile: (_id: string, path: string) => writeFile(path, still) };
-  const timelapse = new TimelapseService(undefined as never, media as never, undefined as never, undefined as never);
-  const encode = (timelapse as unknown as { encode: (...args: unknown[]) => Promise<boolean> }).encode.bind(timelapse);
+  const stills = { copyToFile: (_id: string, path: string) => writeFile(path, still) };
+  const builder = new TimelapseService(undefined as never, stills as never, undefined as never, undefined as never);
+  const encode = (builder as unknown as { encode: (...args: unknown[]) => Promise<boolean> }).encode.bind(builder);
 
   let track = '';
-  let first: Buffer | null = null;
+  let first = false;
   await encode(CAMERA, frames, { quality: 'hd', watermark: false, compose: null }, async (path: string) => {
     track = await trackOf(path);
-    first = await head(path);
+    first = await indexFirst(path);
   });
 
   expect(track).toMatch(/^High,avc1,yuvj?420p$/);
-  expect(first && trackNameOf(first)).toBe('avc1');
-  expect(first && playsEverywhere(first)).toBe(true);
+  expect(first).toBe(true);
 });
 
 it.each([
@@ -109,31 +125,64 @@ it.each([
     ['-vcodec', 'libx265', '-crf', '30', '-pix_fmt', 'yuv420p', '-tag:v', 'hvc1', '-movflags', '+faststart'],
     /^Main,hvc1,yuvj?420p$/,
   ],
-])('encodes %s again, in place, and leaves them alone the next time', async (_, args, before) => {
-  const film = await filmOf('old.mp4', args);
+])('encodes %s again, in place, and reads nothing from the store the next time', async (_, args, before) => {
+  const film = await filmOf(args);
   expect(await trackOf(film)).toMatch(before);
-  expect(playsEverywhere(await head(film))).toBe(false);
-
-  const { media, repackOldFilms } = withStoredFilm(film);
-  await repackOldFilms();
-
-  expect(media.replaceFile).toHaveBeenCalledTimes(1);
-  expect(await trackOf(film)).toMatch(/^High,avc1,yuvj?420p$/);
-  expect(playsEverywhere(await head(film))).toBe(true);
+  const row = await storedFilm(film);
 
   await repackOldFilms();
-  expect(media.replaceFile).toHaveBeenCalledTimes(1);
+
+  const after = await rowOf(row.id);
+  expect(after?.filmFormat).toBe(FILM_FORMAT);
+  const repacked = await bytesOf(row.id);
+  expect(await trackOf(repacked)).toMatch(/^High,avc1,yuvj?420p$/);
+  expect(await indexFirst(repacked)).toBe(true);
+  expect(after?.bytes).toBe((await readFile(repacked)).length);
+
+  const read = jest.spyOn(store, 'read');
+  const copied = jest.spyOn(store, 'copyToFile');
+  await repackOldFilms();
+  expect(read).not.toHaveBeenCalled();
+  expect(copied).not.toHaveBeenCalled();
 });
 
 it("copies an H.264 film of the old app's and only puts its index first", async () => {
-  const film = await filmOf('old-app.mp4', ['-vcodec', 'libx264', '-crf', '40', '-pix_fmt', 'yuv420p', '-profile:v', 'main']);
-  expect(trackNameOf(await head(film))).toBeNull();
+  const film = await filmOf(['-vcodec', 'libx264', '-crf', '40', '-pix_fmt', 'yuv420p', '-profile:v', 'main']);
+  expect(await indexFirst(film)).toBe(false);
+  const row = await storedFilm(film);
 
-  const { media, repackOldFilms } = withStoredFilm(film);
   await repackOldFilms();
 
-  expect(media.replaceFile).toHaveBeenCalledTimes(1);
+  expect((await rowOf(row.id))?.filmFormat).toBe(FILM_FORMAT);
+  const repacked = await bytesOf(row.id);
   // Copied, not encoded again: the profile it was written with is still there.
-  expect(await trackOf(film)).toMatch(/^Main,avc1,yuvj?420p$/);
-  expect(playsEverywhere(await head(film))).toBe(true);
+  expect(await trackOf(repacked)).toMatch(/^Main,avc1,yuvj?420p$/);
+  expect(await indexFirst(repacked)).toBe(true);
+});
+
+it('leaves a film nothing can read as it is, and does not fetch it again on the next start', async () => {
+  const film = join(directory, 'broken.mp4');
+  await writeFile(film, 'not a film');
+  const row = await storedFilm(film);
+
+  await repackOldFilms();
+
+  expect((await rowOf(row.id))?.filmFormat).toBe(FILM_UNREADABLE);
+  expect(await readFile(await bytesOf(row.id), 'utf8')).toBe('not a film');
+
+  const copied = jest.spyOn(store, 'copyToFile');
+  await repackOldFilms();
+  expect(copied).not.toHaveBeenCalled();
+});
+
+it('leaves the films it wrote itself alone', async () => {
+  const film = await filmOf(['-vcodec', 'libx265', '-crf', '30']);
+  await media.storeFile(
+    { kind: 'timelapse', mime: 'video/mp4', cameraId: CAMERA.id, capturedAt: DAY, window: 'day', quality: 'hd', filmFormat: FILM_FORMAT },
+    film,
+  );
+
+  const copied = jest.spyOn(store, 'copyToFile');
+  await repackOldFilms();
+  expect(copied).not.toHaveBeenCalled();
 });
