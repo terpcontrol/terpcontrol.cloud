@@ -208,7 +208,7 @@ const entry = (over: Partial<EntryDocument>): EntryDocument =>
 
 const still = (id: string, capturedAt: string) => ({
   id,
-  kind: 'still',
+  kind: 'still' as const,
   mime: 'image/jpeg',
   bytes: 1000,
   cameraId: CAMERA,
@@ -1179,8 +1179,8 @@ describe('the night, the lanes and the alarms', () => {
       id,
       deviceId: CONTROLLER,
       spaceId: TENT,
-      kind: 'offline',
-      severity: 'critical',
+      kind: 'offline' as const,
+      severity: 'critical' as const,
       startedAt: new Date(startedAt),
       resolvedAt: resolvedAt ? new Date(resolvedAt) : null,
       value: silentSeconds,

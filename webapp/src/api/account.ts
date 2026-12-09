@@ -1,6 +1,7 @@
 import { useIsMutating, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useRead, useReadPages } from './read';
 import type {
+  EmailChange,
   Me,
   MeUpdate,
   NotificationCategory,
@@ -186,6 +187,48 @@ export const useDeleteAccount = () => useMutation({ mutationFn: () => api.delete
  * token, finds the same answer, and hands the problem to the form.
  */
 export const useChangePassword = () => useMutation({ mutationFn: (body: PasswordChange) => api.put<void>('/me/password', body) });
+
+/**
+ * A new login address, asked for with the current password for the same reason
+ * a new password is. The answer is the account: where the install confirms
+ * addresses its `pendingEmail` is the new one and `email` still the old one,
+ * otherwise `email` already is the new one - the row reads which, rather than
+ * knowing how the install is set up.
+ */
+export const useChangeEmail = () => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationKey: meKey,
+    mutationFn: (body: EmailChange) => api.put<Me>('/me/email', body),
+    onSuccess: me => client.setQueryData(meKey, me),
+  });
+};
+
+/** A new address still waiting for its code, given up: the old one simply stays. */
+export const useDiscardEmailChange = () => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationKey: meKey,
+    mutationFn: () => api.delete('/me/email-change'),
+    onSuccess: () => client.setQueryData<Me>(meKey, me => (me ? { ...me, pendingEmail: null } : me)),
+  });
+};
+
+/**
+ * The code mailed to a new address, redeemed. Addressed by the code alone and
+ * answered with nothing, like activation, so it works on a device nobody is
+ * signed in on and says nothing about whose address it was.
+ */
+export const useConfirmEmail = () => {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (code: string) => api.post<void>(`/email-changes/${encodeURIComponent(code)}/redemptions`),
+    onSuccess: () => client.invalidateQueries({ queryKey: meKey }),
+  });
+};
 
 /**
  * Every browser and script this account is signed in with. Paged, because the

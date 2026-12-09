@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Readable } from 'node:stream';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { ExportScope, Media, MediaKind, MediaQuality, MediaWindow } from '@fg2/shared-types/v1';
 import { AccessRange } from '@common/v1/access.types';
@@ -408,7 +408,7 @@ export class MediaService {
   }
 }
 
-const where = (filter: MediaFilter): FilterQuery<MediaDocument> => {
+const where = (filter: MediaFilter): QueryFilter<MediaDocument> => {
   const capturedAt = {
     ...(filter.range?.startsAt ? { $gte: filter.range.startsAt } : {}),
     ...(filter.range?.endsAt ? { $lte: filter.range.endsAt } : {}),

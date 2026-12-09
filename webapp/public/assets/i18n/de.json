@@ -44,6 +44,7 @@
     },
     "recovered": "Dein Passwort ist geändert. Melde dich jetzt damit an.",
     "activated": "Dein Konto ist aktiv. Melde dich jetzt an.",
+    "emailConfirmed": "Deine neue Adresse ist bestätigt. Melde dich ab jetzt damit an.",
     "notActivated": "Dieses Konto ist noch nicht aktiviert. Der Code ist eben noch einmal an {{email}} gegangen – öffne den Link in der Mail oder gib den Code ein.",
     "deleted": "Dein Konto ist gelöscht.",
     "privacyNoteBefore": "Wie wir mit deinen Daten umgehen, steht in der",
@@ -953,7 +954,17 @@
       "title": "Konto",
       "email": {
         "title": "E-Mail",
-        "line": "damit meldest du dich an · auf diesem Server lässt sie sich nicht ändern"
+        "line": "damit meldest du dich an",
+        "kept": "damit meldest du dich an · mit dieser Adresse ist der Server eingerichtet, darum bleibt sie",
+        "change": "Adresse ändern",
+        "new": "Neue Adresse",
+        "after": "Danach meldest du dich mit der neuen Adresse an, alle anderen Browser werden abgemeldet, und die alte Adresse bekommt eine Nachricht.",
+        "invalid": "Das ist keine E-Mail-Adresse.",
+        "changed": "Adresse geändert.",
+        "sent": "Code an {{email}} geschickt. Öffne den Link in der Mail, um die Adresse zu bestätigen.",
+        "pending": "{{email}} wartet auf Bestätigung. Bis du den Link in der Mail an diese Adresse öffnest, meldest du dich weiter mit der bisherigen an.",
+        "discard": "Verwerfen",
+        "discarded": "Neue Adresse verworfen."
       },
       "handle": {
         "title": "Benutzername",
@@ -3816,6 +3827,8 @@
       "room_ended": "Diesen Raum gibt es nicht mehr: Er endete mit seinem letzten Ort.",
       "current_password_wrong": "Das aktuelle Passwort stimmt nicht.",
       "email_taken": "Für diese Adresse gibt es schon ein Konto.",
+      "email_unchanged": "Mit dieser Adresse meldest du dich schon an.",
+      "admin_address_kept": "Mit dieser Adresse ist der Server eingerichtet, darum lässt sie sich hier nicht ändern.",
       "handle_taken": "Diesen Benutzernamen hat schon ein anderes Konto. Wähle einen anderen.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
@@ -4617,6 +4630,14 @@
     "submit": "Konto aktivieren",
     "unknown": "Diesen Code kennen wir nicht, oder er wurde schon benutzt. Ist dein Konto schon aktiv, melde dich einfach an.",
     "enterCode": "Aktivierungscode eingeben"
+  },
+  "confirmEmail": {
+    "code": "Bestätigungscode",
+    "title": "Adresse bestätigen",
+    "intro": "Gib den Code aus der Mail an deine neue Adresse ein.",
+    "fromLink": "Der Code aus deiner Mail steht schon im Feld. Tippe auf „Adresse bestätigen“, danach meldest du dich mit der neuen Adresse an.",
+    "submit": "Adresse bestätigen",
+    "unknown": "Diesen Code kennen wir nicht, er ist abgelaufen, oder er wurde schon benutzt. Ändere die Adresse unter Ich › Konto einfach noch einmal."
   },
   "oldLink": {
     "title": "Dieser Link ist abgelaufen",

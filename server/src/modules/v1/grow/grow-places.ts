@@ -1,4 +1,4 @@
-import { FilterQuery } from 'mongoose';
+import { QueryFilter } from 'mongoose';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 
 /**
@@ -22,4 +22,4 @@ export const spacesNow = (grow: Pick<GrowDocument, 'placements'>): string[] =>
   grow.placements.flatMap(placement => (placement.endedAt === null && placement.spaceId ? [placement.spaceId] : []));
 
 /** A grow still going with an open placement in the space. */
-export const standingIn = (spaceId: string): FilterQuery<GrowDocument> => ({ endedAt: null, placements: { $elemMatch: { spaceId, endedAt: null } } });
+export const standingIn = (spaceId: string): QueryFilter<GrowDocument> => ({ endedAt: null, placements: { $elemMatch: { spaceId, endedAt: null } } });

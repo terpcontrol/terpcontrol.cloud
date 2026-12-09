@@ -135,7 +135,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
       throw conflict('device_class_exists', 'A device class of that name already exists.');
     }
 
-    const changed = await this.classes.findOneAndUpdate({ id }, { $set: defined(body) }, { new: true }).lean<StoredDeviceClass>();
+    const changed = await this.classes.findOneAndUpdate({ id }, { $set: defined(body) }, { returnDocument: 'after' }).lean<StoredDeviceClass>();
     if (!changed) throw notFound('device_class_not_found', 'There is no device class with that id.');
 
     // A build that has been on a class's stable channel can be rolled back to
@@ -212,7 +212,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
   public async updateFirmware(id: string, body: FirmwareUpdate): Promise<Firmware> {
     if (body.classId) await this.requireClass(body.classId);
 
-    const changed = await this.firmwares.findOneAndUpdate({ id }, { $set: defined(body) }, { new: true }).lean<StoredFirmware>();
+    const changed = await this.firmwares.findOneAndUpdate({ id }, { $set: defined(body) }, { returnDocument: 'after' }).lean<StoredFirmware>();
     if (!changed) throw notFound('firmware_not_found', 'There is no firmware build with that id.');
 
     return serialiseFirmware(changed);

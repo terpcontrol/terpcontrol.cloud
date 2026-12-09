@@ -1,7 +1,7 @@
 ---
 summary: Where the server's data lives and the rules for code that touches it - MongoDB and its pitfalls, the GridFS picture bucket, InfluxDB, retention and cleanup, exports
-updated: 2026-11-27
-source: readings deleted with the account and read from the claim of second-hand hardware (Chris, 2026-11-27, for the GDPR); S3 storage for pictures (Chris, 2026-11-27), tried against SeaweedFS; the bucket retention read on an install, 2026-11-26; a lamp read at its rhythm over a week (the redesign session's fix round of 2026-11-16); an excursion started at the first sample back and parted by minutes in band (the redesign session's fix round of 2026-11-15); an excursion dated by its samples (the redesign session's fix round of 2026-11-14); Verlauf's eighth list - a gap that may be a silence is judged by its samples (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence's edges asked by the device's own interval (the redesign session of 2026-11-13, not Chris); the edges of a silence read only beside one (the redesign session of 2026-11-13, measured against a session stack's store); Chris (decisions in sessions and PR reviews, 2026-08-25..10-08); placements and unique names: the redesign session of 2026-11-12, awaiting Chris's confirmation of the ADR 0001 amendment; agent sessions on the app rewrite, 2026-09-10..10-04; PRs #80, #87, #90, #91; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the extremes and the switching grain, with what the Timeline's read costs, and the deficit of samples after the critic's walk (the redesign session of 2026-11-12); the alerts index: the redesign session's clearing-up round of 2026-11-13
+updated: 2026-12-09
+source: the upgrade to mongoose 9 for the driver advisories (2026-12-09); readings deleted with the account and read from the claim of second-hand hardware (Chris, 2026-11-27, for the GDPR); S3 storage for pictures (Chris, 2026-11-27), tried against SeaweedFS; the bucket retention read on an install, 2026-11-26; a lamp read at its rhythm over a week (the redesign session's fix round of 2026-11-16); an excursion started at the first sample back and parted by minutes in band (the redesign session's fix round of 2026-11-15); an excursion dated by its samples (the redesign session's fix round of 2026-11-14); Verlauf's eighth list - a gap that may be a silence is judged by its samples (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence's edges asked by the device's own interval (the redesign session of 2026-11-13, not Chris); the edges of a silence read only beside one (the redesign session of 2026-11-13, measured against a session stack's store); Chris (decisions in sessions and PR reviews, 2026-08-25..10-08); placements and unique names: the redesign session of 2026-11-12, awaiting Chris's confirmation of the ADR 0001 amendment; agent sessions on the app rewrite, 2026-09-10..10-04; PRs #80, #87, #90, #91; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the extremes and the switching grain, with what the Timeline's read costs, and the deficit of samples after the critic's walk (the redesign session of 2026-11-12); the alerts index: the redesign session's clearing-up round of 2026-11-13
 paths:
   - server/src/database/**
   - server/src/modules/data/**
@@ -74,6 +74,12 @@ Pitfalls, each met at least once:
 - **A new index outside `users` and `devices` needs no migration step:** it is declared on the schema and built
   at the next boot. `alerts` got `{ spaceId: 1, resolvedAt: -1, id: -1 }` that way (2026-11-13), for the read of
   what is over by when it ended, beside `{ spaceId: 1, resolvedAt: 1, startedAt: -1 }` for what is open.
+- **`mongoose` 9 since 2026-12-09** (`mongodb` driver 7). Filters are typed `QueryFilter` (was `FilterQuery`), and
+  `create`/`insertMany`/filters check literal unions: a literal held in a widened `const` (`kind: 'harvest'`) needs
+  `as const`. `findOneAndUpdate` takes `returnDocument: 'after'` - `new: true` still works but warns on every call.
+  A model's `updateOne`/`updateMany` with an array (an update pipeline) throws unless given `updatePipeline: true`;
+  the migration steps that use pipelines (`016`, `031`) write through the driver's `db.collection()`, which is not
+  affected. Pre hooks get no `next` - ours are `async` (`media.schema.ts`).
 - **Two `$or` in one object overwrite each other.** `afterCursor()` (`common/v1/pages.ts`) and the visibility filters
   both answer `$or`; spread into one query, page two of a list held what its filter excluded - other people's rows
   three times, firmware builds never offered to the device once. Combine with `{ $and: [visibility, filter, cursor] }`
@@ -82,12 +88,13 @@ Pitfalls, each met at least once:
   only real ids (`named()` in `cleanup.service.ts`).
 - **No update path from input:** a device's `hardware-info` key passes `^[a-zA-Z0-9_-]{1,64}$` (value at most 512
   bytes) before it becomes `state.hardware.<key>` (`hardware-report.service.ts`).
-- **`select: false`** keeps `users.passwordHash`, `passwordResets.tokenHash`, `devices.mqtt` (the broker
-  credentials), `devices.cameraSecret`, `cameras.secret` and the firmware payload (`firmwareBinaries.data`) out of
-  every read that does not ask for them. `users.activationCode` is read like any field and kept out of answers by the
+- **`select: false`** keeps `users.passwordHash`, `passwordResets.tokenHash`, `emailChanges.tokenHash`,
+  `devices.mqtt` (the broker credentials), `devices.cameraSecret`, `cameras.secret` and the firmware payload
+  (`firmwareBinaries.data`) out of every read that does not ask for them. `users.activationCode` is read like any field and kept out of answers by the
   serialiser; webhook headers: [server.md](server.md#security-decisions).
 - **MongoDB 4.4 has to keep working** (`.env.sample` offers it for CPUs without AVX): check new aggregation operators
-  against it. `011-entries` asks `buildInfo` and does without `$topN` (5.2+); a spec compares both paths on a modern
+  against it. The driver sets the floor too: `mongodb` 7 (under `mongoose` 9) speaks to 4.4 and newer, so a driver that
+  raises its minimum past 4.4 is a decision about that offer, not a routine update. `011-entries` asks `buildInfo` and does without `$topN` (5.2+); a spec compares both paths on a modern
   server, neither has run on a real 4.4 (2026-10-04).
 
 ## GridFS or S3: pictures, films and exports
@@ -244,7 +251,7 @@ Pitfalls, each met at least once:
 | Climate retention (`modules/retention/`) | 03:00 server time; first pass 10 min after boot | Days older than the window (cut at UTC midnight) become one mean per field and day in `status_daily`, then their raw points go. Window: the space's `retention.climateDays`, else the owner's, else `RETENTION_CLIMATE_DAYS` (compose default 0: nothing is swept). 500 devices a pass, rotated by `devices.climateSweptAt`, 90 days of backlog each; last pass in `GET /admin/stats` (memory only). |
 | Still thinning (daily), picture sweep (hourly) | per camera, removed ones included | See GridFS. Stills a diary line names or a grow shows as its cover are spared ([terp-cam.md](terp-cam.md), Stills). With `PREMIUM_ENFORCED` and `PREMIUM_FREE_RETENTION`, a camera without entitlement keeps stills `PREMIUM_FREE_STILL_DAYS` and films `PREMIUM_FREE_TIMELAPSE_DAYS`; off by default. |
 | Cleanup (`modules/cleanup/`) | daily; first run 5 min after boot | After 7 days' grace: entries whose grow, space and device are all gone; media whose camera, grow and space are all gone and that no entry, grow cover or film, or avatar names (every export, therefore); GridFS files without a media row. Successful `message-cam-capture` lines at any age. At once, without grace: the remains of a deleted grow - a line, picture or plant still naming a grow that is gone - the way `DELETE /v1/grows/{id}` removes them, finishing a delete that was cut short. |
-| TTL indexes | MongoDB | `sessions`, `passwordResets`, `notificationLog` at `expiresAt`. |
+| TTL indexes | MongoDB | `sessions`, `passwordResets`, `emailChanges`, `notificationLog` at `expiresAt`. |
 | Account deletion | in the request; resumed 5 s after boot and hourly | What the account owns. Device rows stay claimable; what they measured for the account goes from InfluxDB, raw samples and daily means alike (`DataService.dropEverySample`): every stay in its places, a first stay from the beginning, and what a device it holds measured since `readsFromOf` (Chris, 2026-11-27: a climate series is a record of somebody's home, and the next owner is owed none of it). Its lines in other people's records stay, authorless. |
 
 - **The bucket's own retention comes first.** The `INFLUXDB_BUCKET` bucket is created with a retention of its own

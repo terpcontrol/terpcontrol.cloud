@@ -43,6 +43,7 @@
       }
     },
     "recovered": "Your password has been changed. Sign in with it now.",
+    "emailConfirmed": "Your new address is confirmed. Sign in with it from now on.",
     "activated": "Your account is active. Sign in now.",
     "notActivated": "This account is not activated yet. The code has just been sent to {{email}} again – open the link in the mail or enter the code.",
     "deleted": "Your account is deleted.",
@@ -941,7 +942,17 @@
       "title": "Account",
       "email": {
         "title": "E-mail",
-        "line": "how you sign in · this server offers no way to change it"
+        "line": "how you sign in",
+        "kept": "how you sign in · this server is set up with this address, so it stays",
+        "change": "Change address",
+        "new": "New address",
+        "after": "Afterwards you sign in with the new address, every other browser is signed out, and the old address gets a note.",
+        "invalid": "That is not an e-mail address.",
+        "changed": "Address changed.",
+        "sent": "Code sent to {{email}}. Open the link in that mail to confirm the address.",
+        "pending": "{{email}} is waiting for confirmation. Until you open the link in the mail to that address, you keep signing in with the current one.",
+        "discard": "Discard",
+        "discarded": "New address discarded."
       },
       "handle": {
         "title": "Username",
@@ -3806,6 +3817,8 @@
       "room_ended": "That room is gone: it ended with its last place.",
       "current_password_wrong": "That is not your current password.",
       "email_taken": "There is already an account for this address.",
+      "email_unchanged": "You already sign in with this address.",
+      "admin_address_kept": "This server is set up with this address, so it cannot be changed here.",
       "handle_taken": "Another account already goes by this username. Choose another.",
       "handle_required": "A username cannot be empty.",
       "name_taken": "Another place or room already carries that name. Choose another.",
@@ -4607,6 +4620,14 @@
     "submit": "Activate account",
     "unknown": "That code is unknown or has been used already. If your account is already active, just sign in.",
     "enterCode": "Enter the activation code"
+  },
+  "confirmEmail": {
+    "code": "Confirmation code",
+    "title": "Confirm address",
+    "intro": "Enter the code from the mail to your new address.",
+    "fromLink": "The code from your mail is already in the field. Tap “Confirm address”, then sign in with the new address.",
+    "submit": "Confirm address",
+    "unknown": "That code is unknown, has run out or has been used already. Simply change the address under Me › Account again."
   },
   "oldLink": {
     "title": "This link has ended",

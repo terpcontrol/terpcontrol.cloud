@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { GrowDayEvent, Metric, SpaceTimeline, TimelineAlarm, TimelineGrow, TimelineRange } from '@fg2/shared-types/v1';
 import { outputMetric } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
@@ -571,7 +571,7 @@ interface TimelineQuery {
  * an alarm open across the whole of a shared week is a fact about that week, and
  * moving its start to the edge would say it began there.
  */
-const openInto = (startsAt: Date): FilterQuery<StoredAlert> => ({ $or: [{ resolvedAt: null }, { resolvedAt: { $gte: startsAt } }] });
+const openInto = (startsAt: Date): QueryFilter<StoredAlert> => ({ $or: [{ resolvedAt: null }, { resolvedAt: { $gte: startsAt } }] });
 
 /**
  * An alert of this place: one that is over happened here, an open one stands
@@ -580,7 +580,7 @@ const openInto = (startsAt: Date): FilterQuery<StoredAlert> => ({ $or: [{ resolv
  * this one's. One that names no place counts by its device, inside the
  * device's stay; while it is open, only for a device still standing here.
  */
-const raisedHere = (spaceId: string, present: readonly Stood[], window: Span): FilterQuery<StoredAlert> => ({
+const raisedHere = (spaceId: string, present: readonly Stood[], window: Span): QueryFilter<StoredAlert> => ({
   $or: [
     { spaceId },
     ...present.map(({ device, stay }) => ({

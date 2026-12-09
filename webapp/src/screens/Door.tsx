@@ -60,14 +60,24 @@ export function BackToSignIn() {
   );
 }
 
-/** The code the activation mail carries, typed as it is printed. */
-export function CodeField({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
+/** The code a mail carries - the activation's unless told otherwise - typed as it is printed. */
+export function CodeField({
+  value,
+  disabled,
+  onChange,
+  label = 'login.signUp.activation.code',
+}: {
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+  label?: string;
+}) {
   const { t } = useTranslation();
 
   return (
     <>
       <label className={`label ${styles.fieldLabel}`} htmlFor="activation-code">
-        {t('login.signUp.activation.code')}
+        {t(label)}
       </label>
       <input
         id="activation-code"

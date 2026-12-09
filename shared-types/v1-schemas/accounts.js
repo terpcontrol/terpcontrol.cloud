@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.pushPayload = exports.adminUserUpdate = exports.adminUserCreate = exports.adminUserPage = exports.notificationLogEntry = exports.notificationSubjectType = exports.telegramLink = exports.pushSubscriptionCreate = exports.pushSubscription = exports.pushSubscriptionKeys = exports.passwordResetRedemption = exports.passwordResetCreate = exports.automationSession = exports.automationSessionCreate = exports.sessionRefresh = exports.sessionResult = exports.sessionUser = exports.sessionCreate = exports.sessionPage = exports.session = exports.sessionTokens = exports.authToken = exports.termsAcceptanceCreate = exports.userActivation = exports.signupUser = exports.userCreate = exports.passwordChange = exports.emailAlarmsCreate = exports.meUpdate = exports.me = exports.meClimateRetention = exports.premium = exports.premiumFree = exports.user = exports.notificationSettings = exports.quietHours = exports.notificationRouting = exports.notificationChannels = exports.telegramChannel = exports.webhookChannel = exports.notificationCategory = exports.userRetention = exports.userPreferences = exports.layoutSeen = exports.userPrivacy = void 0;
+exports.pushPayload = exports.adminUserUpdate = exports.adminUserCreate = exports.adminUserPage = exports.notificationLogEntry = exports.notificationSubjectType = exports.telegramLink = exports.pushSubscriptionCreate = exports.pushSubscription = exports.pushSubscriptionKeys = exports.passwordResetRedemption = exports.passwordResetCreate = exports.automationSession = exports.automationSessionCreate = exports.sessionRefresh = exports.sessionResult = exports.sessionUser = exports.sessionCreate = exports.sessionPage = exports.session = exports.sessionTokens = exports.authToken = exports.termsAcceptanceCreate = exports.userActivation = exports.signupUser = exports.userCreate = exports.emailChange = exports.passwordChange = exports.emailAlarmsCreate = exports.meUpdate = exports.me = exports.meClimateRetention = exports.premium = exports.premiumFree = exports.user = exports.notificationSettings = exports.quietHours = exports.notificationRouting = exports.notificationChannels = exports.telegramChannel = exports.webhookChannel = exports.notificationCategory = exports.userRetention = exports.userPreferences = exports.layoutSeen = exports.userPrivacy = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 /**
@@ -227,6 +227,13 @@ exports.me = (0, common_js_1.named)('Me', exports.user.omit({ activationCode: tr
     telegramAvailable: zod_1.z.boolean(),
     pushSubscribed: zod_1.z.boolean().describe('Whether any browser of this account is subscribed to push, so a screen can say whether the push row of the grid goes anywhere.'),
     layers: common_js_1.accountLayers,
+    pendingEmail: zod_1.z
+        .string()
+        .nullable()
+        .describe('The login address this account asked to move to and that waits for the code mailed to it. Null where no change waits; until it is confirmed, the address above is still the one to sign in with.'),
+    emailKept: zod_1.z
+        .boolean()
+        .describe('Whether this is the account the install is configured with, whose address is how the install finds it at every start and so is not changed from here.'),
     termsToAccept: zod_1.z
         .string()
         .nullable()
@@ -234,8 +241,8 @@ exports.me = (0, common_js_1.named)('Me', exports.user.omit({ activationCode: tr
 }));
 /**
  * `PATCH /me`. Only what the person owns: the login address is the identity and
- * is not changed here, and `isAdmin`, `isActive` and the activation code are an
- * administrator's.
+ * is moved by `PUT /me/email` alone, which asks for the password; `isAdmin`,
+ * `isActive` and the activation code are an administrator's.
  *
  * The preferences are the one object written field by field: a body names the
  * ones it changes and keeps the rest. Several are written by the app on its own
@@ -279,6 +286,22 @@ exports.emailAlarmsCreate = (0, common_js_1.named)('EmailAlarmsCreate', zod_1.z.
 exports.passwordChange = (0, common_js_1.named)('PasswordChange', zod_1.z.object({
     currentPassword: password(),
     newPassword: password(),
+}));
+/**
+ * `PUT /me/email`: the login address this account should move to. The current
+ * password is asked for again, for the same reason as at `PUT /me/password`: a
+ * session somebody else is holding must not be able to take the account by
+ * moving the address its recovery mails go to.
+ *
+ * Where the install confirms addresses, the answer's `pendingEmail` is the new
+ * one and the old one stays until the code mailed to it is redeemed; otherwise
+ * the answer's `email` already is the new one. An address that is this
+ * account's already is `email_unchanged`, one another account has is
+ * `email_taken`.
+ */
+exports.emailChange = (0, common_js_1.named)('EmailChange', zod_1.z.object({
+    currentPassword: password(),
+    email: zod_1.z.string().trim().pipe(zod_1.z.email()),
 }));
 const accountCreate = exports.user.pick({ email: true, handle: true }).extend({ password: password() });
 /**
@@ -396,6 +419,13 @@ exports.passwordResetCreate = (0, common_js_1.named)('PasswordResetCreate', expo
  * by somebody else is one more thing to sign in with rather than a way in.
  */
 exports.passwordResetRedemption = (0, common_js_1.named)('PasswordResetRedemption', zod_1.z.object({ password: password() }));
+/*
+ * `POST /email-changes/{code}/redemptions` has no body: the code mailed to the
+ * new address is in the path and is the whole proof that the address is
+ * reachable. It answers 204 and says nothing about whose account it was, and
+ * a pending change has no shape here for the same reason a pending reset has
+ * none.
+ */
 /*
  * A pending reset has no shape here. Nothing of it is ever answered - the stored
  * record is the hashed half of what was mailed - and this contract describes

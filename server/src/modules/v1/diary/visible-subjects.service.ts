@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { AccessContext } from '@common/v1/access.types';
 import { MODEL_V1 } from '@database/models';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
@@ -53,7 +53,7 @@ export class VisibleSubjectsService {
     return this.resolve(ctx, { archivedAt: null }, { endedAt: null });
   }
 
-  private async resolve(ctx: AccessContext, space: FilterQuery<SpaceDocument>, grow: FilterQuery<GrowDocument>): Promise<VisibleSubjects> {
+  private async resolve(ctx: AccessContext, space: QueryFilter<SpaceDocument>, grow: QueryFilter<GrowDocument>): Promise<VisibleSubjects> {
     if (!ctx.userId || ctx.isDemo || ctx.shareToken) return NOTHING;
 
     const [spaces, grows] = await Promise.all([

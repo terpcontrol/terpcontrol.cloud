@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import type { GrowOrSpaceRef, Reminder, ReminderCreate, ReminderPage, ReminderUpdate } from '@fg2/shared-types/v1';
 import { entryValuesDraft } from '@fg2/shared-types/v1-schemas';
@@ -125,7 +125,7 @@ export class RemindersService {
 
     if (Object.keys(changes).length === 0) return reminderOf(reminder);
 
-    const changed = await this.reminders.findOneAndUpdate({ id }, { $set: changes }, { new: true }).lean<ReminderDocument>();
+    const changed = await this.reminders.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean<ReminderDocument>();
     if (!changed) throw notFound('reminder_not_found', 'There is no reminder with that id.');
 
     return reminderOf(changed);
@@ -144,7 +144,7 @@ export class RemindersService {
   }
 
   /** The filter a list is held to, or null where the caller keeps nowhere at all. */
-  private async about(ctx: AccessContext, query: ReminderQuery): Promise<FilterQuery<ReminderDocument> | null> {
+  private async about(ctx: AccessContext, query: ReminderQuery): Promise<QueryFilter<ReminderDocument> | null> {
     if (query.growId) return { ...AWAKE, 'subject.type': 'grow', 'subject.id': query.growId };
     if (query.spaceId) return { ...AWAKE, 'subject.type': 'space', 'subject.id': query.spaceId };
 

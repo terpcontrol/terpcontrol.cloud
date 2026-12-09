@@ -133,7 +133,7 @@ export class AlarmRuleService {
   }
 
   private async change(rule: StoredAlarmRule, fields: Partial<StoredAlarmRule>): Promise<StoredAlarmRule> {
-    const changed = await this.rules.findOneAndUpdate({ id: rule.id }, { $set: fields }, { new: true }).lean<StoredAlarmRule>();
+    const changed = await this.rules.findOneAndUpdate({ id: rule.id }, { $set: fields }, { returnDocument: 'after' }).lean<StoredAlarmRule>();
     if (!changed) throw notFound('alarm_rule_not_found', 'There is no alarm rule with that id.');
 
     return changed;
