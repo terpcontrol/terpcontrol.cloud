@@ -1850,8 +1850,8 @@ page the same day ("after the walk" below) - none of those is Chris's.
   `withPlaceWide`): the answer's `reading` is the leading device's, and a fan leading a tent whose CO₂ a socket
   measures said "CO₂ —" beside a curve that ran on. The reading keeps its own device's instant, so a socket's
   newer CO₂ does not make a silent climate read as heard just now.
-- **Every stretch of time is three kinds of step away**: the chips 1 Std · 24 Std, and Phase where a grow stands,
-  with every other stretch up to now in "Zeitraum wählen"; the arrows, back and on by the window's own width and never past now; and the zoom, in and
+- **Every stretch of time is three kinds of step away**: the chips 1 Std · 24 Std, and Grow where a grow stands
+  (30 Tage where none does), with every other stretch up to now and every phase of the grow in "Zeitraum wählen"; the arrows, back and on by the window's own width and never past now; and the zoom, in and
   out through one ladder of widths - 5 and 20 minutes, an hour, 6 hours, a day, 3, 7, 30 and 90 days, one and
   three years - so four taps lead from a day to every single sample and the old charts' three years are four taps
   out. The window is named between the arrows ("Gestern 14:30 bis jetzt"), with the grow's days and how far apart
@@ -1878,11 +1878,18 @@ page the same day ("after the walk" below) - none of those is Chris's.
   its words and the mark "von allein", the mark takes the next line (after the fifth walk).
   **The last hour is one tap away, and any stretch two fields away** (#262, a user's report of 2026-12-09 that
   the day was too coarse, where the old charts had offered an hour; Chris asked for a range that is easy to choose
-  rather than one more width): the head offers only "1 Std", "24 Std" (the default) and "Phase" (Chris on #265,
-  2026-12-10: the rest is selectable in the sheet), and after them "Zeitraum wählen" opens a sheet. Its first part,
-  "Bis jetzt", offers 20 Min · 6 Std · 3 Tage · 7 Tage · 30 Tage · 90 Tage · 1 Jahr · 3 Jahre, and Grow where a
-  grow stands - the zoom ladder's widths the head leaves out; a tap shows that stretch up to now and closes the
-  sheet, and the one on screen is lit. Below come a start and an end, each a date and a clock in the account's zone, prefilled with the window
+  rather than one more width): the head offers only "1 Std", "24 Std" (the default) and "Grow" where a grow
+  stands, "30 Tage" where none does, and after them "Zeitraum wählen" opens a sheet. (Chris on #265 had put
+  "Phase" third; an admin's report of 2026-12-10, #268, asked for the grow there and for any phase, not only the
+  running one, which a single chip cannot offer.) Its first part, "Bis jetzt", offers 20 Min · 6 Std · 3 Tage ·
+  7 Tage · 30 Tage · 90 Tage · 1 Jahr · 3 Jahre - the zoom ladder's widths the head leaves out, never one the head
+  already offers; a tap shows that stretch up to now and closes the sheet, and the one on screen is lit. Where a
+  grow stands, "Phase" follows: one button per phase of the whole grow, oldest first, named as the app names a
+  stage ("Veg", "Blüte", "Späte Blüte", `stageLabel`), the grow's days added only where a stage comes twice
+  ("Veg · Tag 1–7"), the running one marked "· läuft". The running phase is `range=phase` and follows now; a phase
+  that is over is its two ends (`?from=…&to=…&grow=<id>`, `phaseChosen`, from `stageSpansOf`), so the grow's days
+  and diary stay beside it and a saved view keeps it as `{ kind: 'fixed' }`; the last phase of an ended grow ends
+  with the grow. A split's phases (some plants only) are not offered. Below come a start and an end, each a date and a clock in the account's zone, prefilled with the window
   on screen. The fields know no seconds, so an end in this minute or later shows the window up to now and
   follows it (a width a minute off a chip's is that chip), and the sheet applied as it opened leaves the window
   as it was - else "from 14:00 to now" would freeze up to a minute short of now; a start after now, a start not before
@@ -1891,7 +1898,7 @@ page the same day ("after the walk" below) - none of those is Chris's.
   a zoom to 6 hours lights no chip in the head but "6 Std" in the sheet and names the arrows "6 Std früher". A
   link's window shows neither the chips nor the sheet. The widths that are no ranges of the server's contract
   (`timelineRange` stays 24h · 7d · 30d · Phase · Grow) are the address's `last` (`?last=3600`, `?last=1200`, ...;
-  `CHIPS`/`OFFERED`/`WIDTH_OF`/`chosen` in `screens/timeline/view.ts`), which a saved view keeps as
+  `chipsFor`/`offeredFor`/`WIDTH_OF`/`chosen` in `screens/timeline/view.ts`), which a saved view keeps as
   `{ kind: 'last' }` and the old charts' bookmarks already wrote for their hour - so neither the server nor a saved
   view or a bookmark had to change for them; 7 and 30 days stay `range=7d`/`range=30d`.
 - **The cursor keeps its instant through a zoom**, and its place on the screen. Resting at the end of a window
