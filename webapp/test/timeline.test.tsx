@@ -601,7 +601,8 @@ describe('the view in the address', () => {
     expect((cursor - from) / (to - from)).toBeCloseTo(0.75, 3);
     await waitFor(() => expect(server.asked.at(-1)!.get('from')).toBe(iso(from)));
     expect(await screen.findByText(/every 15 min/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { pressed: true })).not.toBeInTheDocument();
+    // Six hours wide is what the chip "6 h" names, wherever the window stands.
+    expect(screen.getAllByRole('button', { pressed: true }).map(chip => chip.textContent)).toEqual(['6 h']);
   });
 
   it('steps back a day and forward again to now', async () => {
@@ -650,6 +651,36 @@ describe('the view in the address', () => {
     expect(screen.queryByRole('button', { name: 'Phase' })).not.toBeInTheDocument();
     // With no grow's days the step opens the line under the window's name, and with a capital.
     expect(screen.getByRole('group', { name: 'Move and zoom the window' }).querySelector('small')).toHaveTextContent(/^Every \d+ (s|min|h)$/);
+  });
+
+  it('offers the last hour and the last six hours before the day, and a stretch of one`s own after the rest', async () => {
+    draw();
+    await settled();
+
+    const chips = within(screen.getByRole('group', { name: 'Range' })).getAllByRole('button');
+    expect(chips.map(chip => chip.textContent)).toEqual(['1 h', '6 h', '24 h', '7 d', '30 d', 'Phase', 'Grow', 'Choose range']);
+  });
+
+  it('shows the last hour up to now, asked by its two ends, steps it by the hour and comes back to it', async () => {
+    draw();
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: '1 h' }));
+
+    await waitFor(() => expect(address().search).toBe('?last=3600'));
+    expect(screen.getByRole('button', { name: '1 h', pressed: true })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '24 h', pressed: false })).toBeInTheDocument();
+    await waitFor(() => {
+      const asked = Object.fromEntries(server.asked.at(-1)!);
+      expect(Date.parse(asked.to) - Date.parse(asked.from)).toBe(HOUR);
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: '1 h earlier' }));
+    expect(await screen.findByRole('button', { name: '1 h later' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '1 h', pressed: true })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Now' }));
+    await waitFor(() => expect(address().search).toBe('?last=3600'));
+    expect(screen.getByRole('button', { name: '1 h', pressed: true })).toBeInTheDocument();
   });
 });
 
@@ -1287,6 +1318,50 @@ describe('a window that is not what the address asked for', () => {
     await waitFor(() => expect(address().searchParams.get('show')).toBe('temperature,co2,diary'));
     expect(screen.getByRole('region', { name: 'CO₂' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Humidity' })).not.toBeInTheDocument();
+  });
+});
+
+describe('the sheet "Choose range"', () => {
+  const field = (time: number) => zonedAt(time, 'UTC').toFormat("yyyy-MM-dd'T'HH:mm");
+  const minute = (time: number) => Math.floor(time / 60_000) * 60_000;
+  const pick = async () => {
+    draw();
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
+    return screen.getByRole('dialog', { name: 'Choose range' });
+  };
+
+  it('opens on the window on screen', async () => {
+    const sheet = await pick();
+    const [start, end] = ['Start', 'End'].map(name => Date.parse(`${(within(sheet).getByLabelText(name) as HTMLInputElement).value}Z`));
+    expect(end - start).toBe(24 * HOUR);
+    expect(end).toBeGreaterThanOrEqual(minute(NOW));
+    expect(end).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('shows any stretch from a start to an end, which the address keeps', async () => {
+    const [from, to] = [minute(NOW - 30 * HOUR), minute(NOW - 26 * HOUR)];
+    const sheet = await pick();
+    fireEvent.change(within(sheet).getByLabelText('Start'), { target: { value: field(from) } });
+    fireEvent.change(within(sheet).getByLabelText('End'), { target: { value: field(to) } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => expect(address().searchParams.get('from')).toBe(iso(from)));
+    expect(address().searchParams.get('to')).toBe(iso(to));
+    expect(screen.queryByRole('dialog', { name: 'Choose range' })).not.toBeInTheDocument();
+    await waitFor(() => expect(Object.fromEntries(server.asked.at(-1)!)).toMatchObject({ from: iso(from), to: iso(to) }));
+  });
+
+  it('says why a stretch cannot be shown, and asks nothing for it', async () => {
+    const sheet = await pick();
+    const asked = server.asked.length;
+    fireEvent.change(within(sheet).getByLabelText('Start'), { target: { value: field(NOW - 2 * HOUR) } });
+    fireEvent.change(within(sheet).getByLabelText('End'), { target: { value: field(NOW - 3 * HOUR) } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }));
+
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('The start has to be before the end.');
+    expect(address().searchParams.get('from')).toBeNull();
+    expect(server.asked.length).toBe(asked);
   });
 });
 
