@@ -2166,7 +2166,6 @@
       "90d": "90 d",
       "1y": "1 y",
       "3y": "3 y",
-      "phase": "Phase",
       "grow": "Grow"
     },
     "pick": {
@@ -2179,7 +2178,9 @@
       "order": "The start has to be before the end.",
       "future": "The start is in the future.",
       "short": "Choose at least 5 minutes.",
-      "long": "At most 3 years at once."
+      "long": "At most 3 years at once.",
+      "phase": "Phase",
+      "phaseNow": "{{stage}} · current"
     },
     "dayN": "day {{day}}",
     "dayRange": "day {{from}}–{{to}}",
