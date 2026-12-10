@@ -6,11 +6,13 @@ import {
   appliedOf,
   askOf,
   chipOf,
+  chosen,
   dayHolding,
   dayWindow,
   definitionOf,
   inside,
   nextWidth,
+  picked,
   selected,
   stepped,
   toNow,
@@ -157,8 +159,76 @@ describe('the chip that is lit', () => {
     expect(lit('range=grow&grow=grow-1')).toBe('grow');
     // A day stepped back to is still a day.
     expect(lit('from=2026-11-10T14:30:00Z&to=2026-11-11T14:30:00Z')).toBe('24h');
-    expect(lit('from=2026-11-12T02:00:00Z&to=2026-11-12T02:20:00Z')).toBeNull();
-    expect(lit('last=1200')).toBeNull();
+    expect(lit('from=2026-11-12T02:00:00Z&to=2026-11-12T02:20:00Z')).toBe('20m');
+    expect(lit('last=1200')).toBe('20m');
+    // Twenty-five minutes are nobody's stretch.
+    expect(lit('from=2026-11-12T02:00:00Z&to=2026-11-12T02:25:00Z')).toBeNull();
+    expect(lit('last=1500')).toBeNull();
+  });
+
+  it('is the hour or the six hours where the window is that wide up to now, however it came to be', () => {
+    const lit = (view: View) => chipOf(view, windowOf(view, NOW));
+    const at = (over: Partial<View>): View => ({ ...read(''), ...over });
+
+    expect(lit(read('last=3600'))).toBe('1h');
+    expect(lit(read('last=21600'))).toBe('6h');
+    // Zoomed in from the last day, the window is the six hours.
+    expect(lit(at(zoomed({ from: NOW - DAY, to: NOW, live: true }, null, 1, NOW)!))).toBe('6h');
+    // An hour stepped back to is still an hour, and the way back is the hour again.
+    const back = stepped({ from: NOW - HOUR, to: NOW }, -1, NOW);
+    expect(back).toEqual({ fixed: { from: NOW - 2 * HOUR, to: NOW - HOUR }, last: null, at: null });
+    expect(lit(at(back))).toBe('1h');
+    expect(toNow(back.fixed!, NOW)).toEqual({ fixed: null, last: HOUR, at: null });
+  });
+});
+
+describe('a chip tapped', () => {
+  it('writes the hour and the six hours as a width ending now, and every other chip as the range it is', () => {
+    expect(written(chosen('1h', 'grow-1'))).toBe('last=3600');
+    expect(written(chosen('6h', null))).toBe('last=21600');
+    expect(written(chosen('7d', 'grow-1'))).toBe('range=7d');
+    expect(written(chosen('20m', null))).toBe('last=1200');
+    expect(written(chosen('90d', null))).toBe('last=7776000');
+    expect(written(chosen('30d', null))).toBe('range=30d');
+    expect(chosen('grow', 'grow-1')).toMatchObject({ range: 'grow', growId: 'grow-1', last: null, fixed: null });
+  });
+});
+
+describe('a stretch typed in', () => {
+  const zone = 'Europe/Berlin';
+  // NOW is 15:30 in Berlin.
+
+  it('is the window it names, read where the reader`s clock is', () => {
+    expect(picked('2026-11-11T22:00', '2026-11-12T02:00', zone, NOW)).toEqual({
+      over: { fixed: { from: Date.parse('2026-11-11T21:00:00Z'), to: Date.parse('2026-11-12T01:00:00Z') }, last: null, at: null },
+    });
+  });
+
+  it('follows now where its end is still to come, as the chip of its width where it has one', () => {
+    expect(picked('2026-11-12T09:30', '2026-11-12T20:00', zone, NOW)).toEqual({ over: { fixed: null, last: 6 * HOUR, at: null } });
+    expect(picked('2026-11-11T15:30', '2026-11-13T00:00', zone, NOW)).toEqual({ over: { fixed: null, last: null, range: '24h', at: null } });
+  });
+
+  it('follows now where its end is this minute: the fields know no seconds', () => {
+    const later = NOW + 42_000;
+    expect(picked('2026-11-12T14:00', '2026-11-12T15:30', zone, later)).toEqual({ over: { fixed: null, last: 90 * MINUTE + 42_000, at: null } });
+    // A width a few seconds off a chip's is that chip, lit.
+    expect(picked('2026-11-12T14:30', '2026-11-12T15:30', zone, later)).toEqual({ over: { fixed: null, last: HOUR, at: null } });
+    expect(picked('2026-11-11T15:30', '2026-11-12T15:30', zone, later)).toEqual({ over: { fixed: null, last: null, range: '24h', at: null } });
+    expect(chipOf(read('last=3600'), windowOf(read('last=3600'), later)!)).toBe('1h');
+    // The minute before is gone by: that end stays where it was put.
+    expect(picked('2026-11-12T14:00', '2026-11-12T15:29', zone, later)).toMatchObject({ over: { fixed: { to: NOW - MINUTE } } });
+  });
+
+  it('says why it cannot be a window: ends the wrong way round, a start to come, too short or too long', () => {
+    expect(picked('2026-11-12T02:00', '2026-11-11T22:00', zone, NOW)).toEqual({ problem: 'order' });
+    expect(picked('2026-11-12T02:00', '2026-11-12T02:00', zone, NOW)).toEqual({ problem: 'order' });
+    expect(picked('', '2026-11-12T02:00', zone, NOW)).toEqual({ problem: 'order' });
+    expect(picked('2026-11-12T16:00', '2026-11-12T18:00', zone, NOW)).toEqual({ problem: 'future' });
+    expect(picked('2026-11-12T02:00', '2026-11-12T02:04', zone, NOW)).toEqual({ problem: 'short' });
+    // Up to now counts: a start two minutes ago is too short however late the end.
+    expect(picked('2026-11-12T15:28', '2026-11-12T18:00', zone, NOW)).toEqual({ problem: 'short' });
+    expect(picked('2022-01-01T00:00', '2026-11-12T02:00', zone, NOW)).toEqual({ problem: 'long' });
   });
 });
 
@@ -308,5 +378,11 @@ describe('a view kept in the account', () => {
     expect(appliedOf(kept(read('range=phase&grow=grow-1')), 'grow-2')).toMatchObject({ range: 'phase', growId: 'grow-2' });
     // A place nothing grows in has no phase to open: the last day instead.
     expect(appliedOf(kept(read('range=phase&grow=grow-1')), null)).toMatchObject({ range: '24h', growId: null });
+  });
+
+  it('keeps the hour as the hour', () => {
+    const hour = read('last=3600');
+    expect(kept(hour).definition.span).toEqual({ kind: 'last', forSeconds: 3600 });
+    expect(appliedOf(kept(hour), null)).toMatchObject({ range: '24h', fixed: null, last: HOUR });
   });
 });

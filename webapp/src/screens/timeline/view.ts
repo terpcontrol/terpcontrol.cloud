@@ -1,5 +1,6 @@
 import type { ChartView, ChartViewDefinition, Metric, OutputMetric, TimelineRange } from '@fg2/shared-types/v1';
-import type { TimelineAsk } from '@/api/timeline';
+import { DateTime } from 'luxon';
+import { rangeNeedsGrow, type TimelineAsk } from '@/api/timeline';
 import { instantOf } from '@/ui/age';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '@/ui/days';
 import { zonedAt } from '@/ui/zone';
@@ -13,8 +14,35 @@ import { momentOf } from './window';
 
 export const RANGES: TimelineRange[] = ['24h', '7d', '30d', 'phase', 'grow'];
 
-/** The chips that are a width ending now. */
+/** The ranges the address names as `range`, each a width ending now. */
 const ROLLING: Partial<Record<TimelineRange, number>> = { '24h': DAY_MS, '7d': 7 * DAY_MS, '30d': 30 * DAY_MS };
+
+/**
+ * A stretch with a name: a chip of the header, or a width the sheet "Zeitraum wählen" offers. Those that are no range
+ * the server knows are held as `last`, a width ending now, which the server is asked for as two ends and a kept view
+ * already keeps.
+ */
+export type Chip = TimelineRange | '20m' | '1h' | '6h' | '3d' | '90d' | '1y' | '3y';
+
+/** The header's chips: the hour, the day, and the phase a grow is in (#262, Chris). */
+export const CHIPS: Chip[] = ['1h', '24h', 'phase'];
+
+/** What "Zeitraum wählen" offers a tap away beside its two fields: the other widths up to now, and the whole grow. */
+export const OFFERED: Chip[] = ['20m', '6h', '3d', '7d', '30d', '90d', '1y', '3y', 'grow'];
+
+/** The named stretches that are a width ending now. */
+const WIDTH_OF: Partial<Record<Chip, number>> = {
+  '20m': 20 * MINUTE_MS,
+  '1h': HOUR_MS,
+  '6h': 6 * HOUR_MS,
+  '3d': 3 * DAY_MS,
+  '90d': 90 * DAY_MS,
+  '1y': 365 * DAY_MS,
+  '3y': 3 * 365 * DAY_MS,
+  ...ROLLING,
+};
+
+const isRange = (chip: Chip): chip is TimelineRange => (RANGES as Chip[]).includes(chip);
 
 /**
  * The widths a zoom steps through, each a few times the one before: from the three years the old charts reached down
@@ -181,17 +209,44 @@ export const askOf = (view: View, window: Window | null, share: string | null = 
   };
 };
 
-/** Whether a range is a width ending now rather than a stretch of a grow. */
-export const isRolling = (range: TimelineRange): boolean => ROLLING[range] !== undefined;
+/** Whether a chip is a width ending now rather than a stretch of a grow. */
+export const isRolling = (chip: Chip): boolean => WIDTH_OF[chip] !== undefined;
 
 /** The range a view comes to: a stretch of a grow the address names no grow for is the last day. */
 const shownRange = (view: View): TimelineRange => (isRolling(view.range) || view.growId ? view.range : '24h');
 
-/** The chip a window is one of: its own while nothing moved it, and the rolling one of the same width where it was stepped. */
-export const chipOf = (view: View, window: Window | null): TimelineRange | null => {
+/** The chip a window is one of: its own while nothing moved it, and the rolling one of the same width where it was stepped or zoomed. */
+export const chipOf = (view: View, window: Window | null): Chip | null => {
   if (view.fixed === null && view.last === null && (window === null || window.live)) return shownRange(view);
   if (window === null) return null;
-  return (Object.keys(ROLLING) as TimelineRange[]).find(range => Math.abs((ROLLING[range] as number) - (window.to - window.from)) < 1000) ?? null;
+  return (Object.keys(WIDTH_OF) as Chip[]).find(chip => Math.abs((WIDTH_OF[chip] as number) - (window.to - window.from)) < 1000) ?? null;
+};
+
+/** The view a chip tapped opens: its width up to now, or the stretch of the grow. */
+export const chosen = (chip: Chip, growId: string | null): Partial<View> => {
+  const base = { fixed: null, at: null };
+  if (isRange(chip)) return { ...base, range: chip, last: null, growId: rangeNeedsGrow(chip) ? growId : null };
+  return { ...base, range: '24h', last: WIDTH_OF[chip] as number, growId: null };
+};
+
+export type PickProblem = 'order' | 'future' | 'short' | 'long';
+
+/**
+ * A stretch typed into two date-and-time fields (`yyyy-MM-ddTHH:mm`, read where the reader's clock is) made the
+ * window, or why it cannot be one. An end at or past now follows now, as the chip of its width where it has one.
+ */
+export const picked = (from: string, to: string, zone: string | null, now: number): { over: Partial<View> } | { problem: PickProblem } => {
+  const start = DateTime.fromISO(from, { zone: zone ?? undefined }).toMillis();
+  const end = DateTime.fromISO(to, { zone: zone ?? undefined }).toMillis();
+  if (!(start < end)) return { problem: 'order' };
+  if (start > now) return { problem: 'future' };
+  const width = Math.min(end, now) - start;
+  if (width < NARROWEST) return { problem: 'short' };
+  if (width > WIDEST) return { problem: 'long' };
+  // The fields know no seconds: an end in this minute is now, and a width a minute off a chip's is that chip.
+  if (end < Math.floor(now / MINUTE_MS) * MINUTE_MS) return { over: { fixed: { from: start, to: end }, last: null, at: null } };
+  const snapped = Object.values(WIDTH_OF).find(width => Math.abs(width - (now - start)) < MINUTE_MS) ?? now - start;
+  return { over: held({ from: now - snapped, to: now }, now, null) };
 };
 
 /** A window as the view holds it: one that reaches now follows it, as a chip where its width is a chip's. */

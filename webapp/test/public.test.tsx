@@ -178,7 +178,7 @@ const askedWindow = () => {
 const expectWindowOnly = async (section: HTMLElement, label: string) => {
   await waitFor(() => expect(within(section).getByRole('group', { name: 'Move and zoom the window' })).toHaveTextContent(label));
   expect(within(section).queryByRole('group', { name: 'Range' })).not.toBeInTheDocument();
-  for (const name of [/earlier/, /later/, /before/i, /after/i, /^Now$/])
+  for (const name of [/earlier/, /later/, /before/i, /after/i, /^Now$/, '1 h', '6 h', 'Choose range'])
     expect(within(section).queryByRole('button', { name })).not.toBeInTheDocument();
   expect(section).not.toHaveTextContent(/\bnow\b/i);
   expect(within(section).getByRole('button', { name: 'Zoom out' })).toBeDisabled();
@@ -623,15 +623,20 @@ describe('a tent behind a link', () => {
     drawAt(<SharedSpace space={sharedSpace(NOW.minus({ minutes: 1 }).toISO()!)} token="a-token" picture={publicPicture('spring-run')} now={NOW} />);
 
     expect(await screen.findByRole('group', { name: 'Range' })).toBeInTheDocument();
-    for (const label of ['24 h', '7 d', '30 d']) expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
-    for (const label of ['Phase', 'Grow']) expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument();
+    for (const label of ['1 h', '24 h', 'Choose range']) expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    for (const label of ['7 d', '30 d', 'Phase', 'Grow']) expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Charts/ })).not.toBeInTheDocument();
     await waitFor(() => expect(reads).toContainEqual({ path: '/spaces/space-1/timeline', share: 'a-token' }));
     // The link has no session, so nothing a session would read is asked for.
     expect(reads.some(read => read.path === '/devices' || read.path.startsWith('/grows'))).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: '30 d' }));
+    // The week and the month are a tap away in "Choose range"; a link has no grow to offer there.
+    fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Choose range' });
+    expect(within(sheet).queryByRole('button', { name: 'Grow' })).not.toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: '30 d' }));
     await waitFor(() => expect(fetchStub).toHaveBeenLastCalledWith(expect.stringContaining('range=30d'), expect.anything()));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 

@@ -1850,8 +1850,8 @@ page the same day ("after the walk" below) - none of those is Chris's.
   `withPlaceWide`): the answer's `reading` is the leading device's, and a fan leading a tent whose CO₂ a socket
   measures said "CO₂ —" beside a curve that ran on. The reading keeps its own device's instant, so a socket's
   newer CO₂ does not make a silent climate read as heard just now.
-- **Every stretch of time is three kinds of step away**: the chips 24 Std · 7 Tage · 30 Tage, and Phase · Grow
-  where a grow stands; the arrows, back and on by the window's own width and never past now; and the zoom, in and
+- **Every stretch of time is three kinds of step away**: the chips 1 Std · 24 Std, and Phase where a grow stands,
+  with every other stretch up to now in "Zeitraum wählen"; the arrows, back and on by the window's own width and never past now; and the zoom, in and
   out through one ladder of widths - 5 and 20 minutes, an hour, 6 hours, a day, 3, 7, 30 and 90 days, one and
   three years - so four taps lead from a day to every single sample and the old charts' three years are four taps
   out. The window is named between the arrows ("Gestern 14:30 bis jetzt"), with the grow's days and how far apart
@@ -1862,8 +1862,8 @@ page the same day ("after the walk" below) - none of those is Chris's.
   button "Jetzt" leads back to the same width ending now (after the walk: the way back must be marked). No chip
   is hidden: the chips wrap, and where the head does not fit one row - several places, a device to choose - it
   takes a second; no row scrolls. No chip is lit for a range the page is not showing. An arrow is named as a
-  person says it (after the fourth walk): by the chip's own words ("7 Tage früher"), a stretch no chip names
-  by its whole days ("3 Tage früher"), and anything else - a stretch of a grow, 72 hours and a minute -
+  person says it (after the fourth walk): by the stretch's own words ("7 Tage früher", also for one only the sheet
+  offers), a stretch nothing names by its whole days ("3 Tage früher"), and anything else - a stretch of a grow, 72 hours and a minute -
   "Zeitraum davor" and "Zeitraum danach", never "4321 Min früher". An axis names a day one way on every line
   and both ends, on a phone's every other day too: by the clock up to a day and a half - its midnight line by
   its date, "30. Nov", its first end with its date, "29. Nov 14:33", the last by the clock or "jetzt" -, by
@@ -1872,9 +1872,28 @@ page the same day ("after the walk" below) - none of those is Chris's.
   instant not of today, "29. Nov 03:10", where its window would have left a clock or a weekday (`cursorStamp`
   handed `now`); heads, silences and the diary keep their stamps. A day of the month never stands without its
   month ("Mo 30.", "Di 10." up to eight days before): Chris, on #227, found it inconsistent with every other
-  date. Beside the rail (from 1200 px) the head is one row, the page is 200 px wider than
+  date. Beside the rail (from 1200 px) the head is one row where it fits - with "Zeitraum wählen" (#262) beside the
+  chips the window's name and its arrows may take a second row -, the page is 200 px wider than
   a page of text, and the cursor's card and the diary take a third of it; where a diary row is too narrow for
   its words and the mark "von allein", the mark takes the next line (after the fifth walk).
+  **The last hour is one tap away, and any stretch two fields away** (#262, a user's report of 2026-12-09 that
+  the day was too coarse, where the old charts had offered an hour; Chris asked for a range that is easy to choose
+  rather than one more width): the head offers only "1 Std", "24 Std" (the default) and "Phase" (Chris on #265,
+  2026-12-10: the rest is selectable in the sheet), and after them "Zeitraum wählen" opens a sheet. Its first part,
+  "Bis jetzt", offers 20 Min · 6 Std · 3 Tage · 7 Tage · 30 Tage · 90 Tage · 1 Jahr · 3 Jahre, and Grow where a
+  grow stands - the zoom ladder's widths the head leaves out; a tap shows that stretch up to now and closes the
+  sheet, and the one on screen is lit. Below come a start and an end, each a date and a clock in the account's zone, prefilled with the window
+  on screen. The fields know no seconds, so an end in this minute or later shows the window up to now and
+  follows it (a width a minute off a chip's is that chip), and the sheet applied as it opened leaves the window
+  as it was - else "from 14:00 to now" would freeze up to a minute short of now; a start after now, a start not before
+  its end, less than 5 minutes or more than 3 years is refused with a sentence under the fields and nothing is
+  asked. A chip is lit wherever the window is as wide as it names, as a step back by a day keeps "24 Std" lit;
+  a zoom to 6 hours lights no chip in the head but "6 Std" in the sheet and names the arrows "6 Std früher". A
+  link's window shows neither the chips nor the sheet. The widths that are no ranges of the server's contract
+  (`timelineRange` stays 24h · 7d · 30d · Phase · Grow) are the address's `last` (`?last=3600`, `?last=1200`, ...;
+  `CHIPS`/`OFFERED`/`WIDTH_OF`/`chosen` in `screens/timeline/view.ts`), which a saved view keeps as
+  `{ kind: 'last' }` and the old charts' bookmarks already wrote for their hour - so neither the server nor a saved
+  view or a bookmark had to change for them; 7 and 30 days stay `range=7d`/`range=30d`.
 - **The cursor keeps its instant through a zoom**, and its place on the screen. Resting at the end of a window
   that follows now, a zoom stays at now; in a window that stands still with no cursor set, it keeps the middle.
   **The cursor is what the address says and nothing else remembers it** (after the third walk): with no `at`

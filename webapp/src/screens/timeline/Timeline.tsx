@@ -22,7 +22,7 @@ import { ApiError } from '@/api/problem';
 import type { Picture } from '@/api/public';
 import { useSession } from '@/api/session';
 import { useSpaces } from '@/api/spaces';
-import { rangeNeedsGrow, timelineKey, useTimeline } from '@/api/timeline';
+import { timelineKey, useTimeline } from '@/api/timeline';
 import { isPlace, SHARE_LINKS, timelinePath } from '@/app/places';
 import { useScrub, type Selection } from '@/charts/scrub';
 import type { Translate } from '@/i18n/i18n';
@@ -72,18 +72,20 @@ import {
   type Strip,
 } from './model';
 import { Axis, Panel } from './Panel';
+import { PickSpan } from './PickSpan';
 import { Strips } from './Strips';
 import {
   appliedOf,
   askOf,
   chipOf,
+  CHIPS,
+  chosen,
   dayHolding,
   definitionOf,
   GRAINED_FROM_MS,
   inside,
   isRolling,
   nextWidth,
-  RANGES,
   selected,
   stepped,
   toNow,
@@ -465,6 +467,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     setScrubbed(null);
   }
   const [adjusting, setAdjusting] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [link, setLink] = useState<ShareLink | null>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -586,7 +589,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     span === null
       ? t(direction < 0 ? 'timeline.stretchBefore' : 'timeline.stretchAfter')
       : t(direction < 0 ? 'timeline.earlier' : 'timeline.later', { span });
-  const ranges = confined ? [] : RANGES.filter(range => isRolling(range) || (own !== null && growId !== null));
+  const ranges = confined ? [] : CHIPS.filter(range => isRolling(range) || (own !== null && growId !== null));
   // Inside a link's window the zoom goes no wider than the window.
   const widest = (direction: -1 | 1) => direction < 0 && confined !== null && width >= confined.to - confined.from - 1000;
   // Said only where points are drawn: a window nothing was measured in has no step to speak of.
@@ -655,16 +658,13 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       {ranges.length > 0 ? (
         <div className={styles.ranges} role="group" aria-label={t('timeline.rangeLabel')}>
           {ranges.map(range => (
-            <button
-              key={range}
-              type="button"
-              className={styles.range}
-              aria-pressed={range === chip}
-              onClick={() => go({ range, fixed: null, last: null, at: null, growId: rangeNeedsGrow(range) ? growId : null })}
-            >
+            <button key={range} type="button" className={styles.range} aria-pressed={range === chip} onClick={() => go(chosen(range, growId))}>
               {t(`timeline.range.${range}`)}
             </button>
           ))}
+          <button type="button" className={styles.range} onClick={() => setPicking(true)}>
+            {t('timeline.pick.open')}
+          </button>
         </div>
       ) : null}
       <div className={styles.nav} role="group" aria-label={t('timeline.navLabel')}>
@@ -698,6 +698,17 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       {columns ? adjustButton : null}
     </header>
   );
+  const pickSheet = picking ? (
+    <PickSpan
+      shown={named}
+      lit={chip}
+      growId={own !== null ? growId : null}
+      zone={zone}
+      now={now.toMillis()}
+      go={go}
+      onClose={() => setPicking(false)}
+    />
+  ) : null;
 
   const notice = (said: string) => (
     <div className={styles.failed} role="alert">
@@ -731,6 +742,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
           ? // Nothing was ever drawn here: one sentence - whether the server answered or there is no connection - and the way to ask again.
             notice(refusalText(refusal))
           : [2, 4, 4].map((lines, index) => <Waiting key={index} lines={lines} />)}
+        {pickSheet}
       </div>
     );
   }
@@ -948,6 +960,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
         </aside>
       </div>
 
+      {pickSheet}
       {adjusting ? (
         <Adjust
           view={view}

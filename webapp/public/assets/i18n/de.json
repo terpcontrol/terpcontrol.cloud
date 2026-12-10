@@ -2166,11 +2166,30 @@
   "timeline": {
     "rangeLabel": "Zeitraum",
     "range": {
+      "20m": "20 Min",
+      "1h": "1 Std",
+      "6h": "6 Std",
       "24h": "24 Std",
+      "3d": "3 Tage",
       "7d": "7 Tage",
       "30d": "30 Tage",
+      "90d": "90 Tage",
+      "1y": "1 Jahr",
+      "3y": "3 Jahre",
       "phase": "Phase",
       "grow": "Grow"
+    },
+    "pick": {
+      "open": "Zeitraum wählen",
+      "title": "Zeitraum wählen",
+      "upToNow": "Bis jetzt",
+      "from": "Beginn",
+      "to": "Ende",
+      "apply": "Übernehmen",
+      "order": "Der Beginn muss vor dem Ende liegen.",
+      "future": "Der Beginn liegt in der Zukunft.",
+      "short": "Wähle mindestens 5 Minuten.",
+      "long": "Höchstens 3 Jahre auf einmal."
     },
     "dayN": "Tag {{day}}",
     "dayRange": "Tag {{from}}–{{to}}",
