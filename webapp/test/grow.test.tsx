@@ -6,7 +6,6 @@ import { DateTime } from 'luxon';
 import { LogProvider } from '@/log/LogProvider';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Entry, GrowDiaryDay, GrowDiaryWeek, GrowListItem, Media, MediaRenderStatus, Plant, TimelineDevice } from '@fg2/shared-types/v1';
-import { exportFilename } from '@/api/exports';
 import { useUpdateGrow } from '@/api/grows';
 import { mediaUrl } from '@/api/session';
 import { useCorrecting } from '@/log/corrections';
@@ -233,6 +232,7 @@ vi.stubGlobal(
     wire.calls.push(path);
     wire.asked.push(`${path}${url.search}`);
     if (init?.method && init.method !== 'GET') {
+      if (path === '/media/media-export/downloads') return json({ token: 'only-this-file', validUntil: at(0) }, 201);
       wire.writes.push({ method: init.method, path, body: JSON.parse(String(init.body)) });
       return json(path === '/entries' ? entry({ id: 'written' }) : { ...grow, ...(JSON.parse(String(init.body)) as object) });
     }
@@ -451,30 +451,31 @@ describe('the report tab', () => {
     expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
   });
 
-  /**
-   * The row an export lives on names no grow: an export is the account's own
-   * copy of what it can see, and hanging it off a grow would put a zip among
-   * that grow's pictures. So the name is read from the job, and reading it from
-   * the row called every grow export an export of the whole account - two of
-   * them on one day overwriting each other in the download folder.
-   */
-  it('names the saved file after what was exported', () => {
-    const ofTheGrow = EXPORT_ROW('ready');
-    expect(ofTheGrow.growId).toBeUndefined();
-    expect(exportFilename(ofTheGrow)).toBe(`terp-control-grow-${at(0).slice(0, 10)}.zip`);
-
-    const ofTheAccount = { ...ofTheGrow, exportJob: { ...ofTheGrow.exportJob!, scope: 'account' as const, growId: null } };
-    expect(exportFilename(ofTheAccount)).toBe(`terp-control-account-${at(0).slice(0, 10)}.zip`);
-  });
-
   it('offers the file itself once the job is ready, at the size it will cost', async () => {
     wire.job = EXPORT_ROW('ready');
     drawReport();
     fireEvent.click(await screen.findByRole('button', { name: 'Export this grow' }));
 
-    // A button rather than a link: the zip is served to a session, so the bytes
-    // are fetched with the token and handed to a download the app makes itself.
+    // A button rather than a link: the token in the address lives for minutes.
     expect(await screen.findByRole('button', { name: /Download/ })).toHaveTextContent('12.0 MB');
+  });
+
+  it('leaves the file to the browser´s own download, under a token asked for on the press', async () => {
+    wire.job = EXPORT_ROW('ready');
+    const opened: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      opened.push(this.href);
+    });
+
+    try {
+      drawReport();
+      fireEvent.click(await screen.findByRole('button', { name: 'Export this grow' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Download/ }));
+
+      await waitFor(() => expect(opened).toEqual([expect.stringMatching(/\/v1\/media\/media-export\/content\?token=only-this-file$/)]));
+    } finally {
+      click.mockRestore();
+    }
   });
 
   /**

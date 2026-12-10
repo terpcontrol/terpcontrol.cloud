@@ -201,6 +201,23 @@ describe('GET /v1/me/export', () => {
     expect(row.body.kind).toBe('export');
   });
 
+  it('is downloaded by a link of its own, which opens that file and nothing else', async () => {
+    const files = await archiveOf(owner, '/v1/me/export');
+    const id = (await owner.client.get('/v1/me/export').expect(200)).body.media.id;
+
+    await neighbour.client.post(`/v1/media/${id}/downloads`).expect(404);
+    const { token } = (await owner.client.post(`/v1/media/${id}/downloads`).expect(201)).body;
+
+    const response = await anonymous().get(`/v1/media/${id}/content?token=${token}`).responseType('blob').expect(200);
+    expect(response.headers['content-disposition']).toMatch(/^attachment; filename="terp-control-account-\d{4}-\d\d-\d\d\.zip"$/);
+    expect([...unzip(response.body as Buffer).keys()]).toEqual([...files.keys()]);
+
+    await anonymous().get(`/v1/media/${id}?token=${token}`).expect(404);
+    const theirs = (await neighbour.client.get('/v1/me/export')).body.media.id;
+    await anonymous().get(`/v1/media/${theirs}/content?token=${token}`).expect(404);
+    await anonymous().get('/v1/me').set('Authorization', `Bearer ${token}`).expect(401);
+  });
+
   it('is the owner´s alone, and says nothing of the neighbour´s grow either', async () => {
     const files = await archiveOf(owner, '/v1/me/export');
     const everything = everythingIn(files);

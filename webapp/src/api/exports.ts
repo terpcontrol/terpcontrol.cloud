@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import type { ExportAccepted, Media } from '@fg2/shared-types/v1';
-import { api, apiBlob } from './client';
-import { saveFile } from '@/ui/download';
+import type { AuthToken, ExportAccepted } from '@fg2/shared-types/v1';
+import { openDownload } from '@/ui/download';
+import { api } from './client';
+import { v1 } from './config';
 import { readStored, writeStored } from '@/ui/stored';
 import { session } from './session';
 import { useWrite } from './write';
@@ -68,29 +69,15 @@ export const useAskAccountExport = () =>
   );
 
 /**
- * What the zip is called once it is on somebody's disk. The server names no
- * file, and a browser left to itself would call it after the media id - which
- * is nothing anybody could find again among a year of downloads.
- *
- * What it is an export of is read from the job rather than from the row's own
- * `growId`, which an export leaves null on purpose: an export is the account's
- * private copy of what it can see, and hanging it off a grow would put a zip
- * among that grow's pictures. Read from there, every grow export was called an
- * export of the whole account.
- */
-export const exportFilename = (row: Media): string =>
-  `terp-control-${row.exportJob?.scope === 'grow' ? 'grow' : 'account'}-${row.createdAt.slice(0, 10)}.zip`;
-
-/**
- * Handing the finished zip over. The route wants a session rather than the
- * token a picture's URL carries, so the bytes are fetched and given to a
- * download of their own making.
- *
- * It answers what went wrong rather than throwing into nothing, because the
- * one thing worse than a refused download is a button that does nothing twice.
+ * Handing the finished zip over, to the browser's own download: a grow's zip
+ * runs to gigabytes with its camera pictures, more than a page can fetch and
+ * hold. The address carries a token that opens this one file for a few minutes
+ * rather than the long-lived one a picture's does.
  */
 export const useDownloadExport = () =>
   useMutation({
-    mutationFn: async ({ mediaId, filename }: { mediaId: string; filename: string }) =>
-      saveFile(await apiBlob(`/media/${mediaId}/content`), filename),
+    mutationFn: async (mediaId: string) => {
+      const { token } = await api.post<AuthToken>(`/media/${mediaId}/downloads`);
+      openDownload(`${v1(`/media/${mediaId}/content`)}?${new URLSearchParams({ token }).toString()}`);
+    },
   });

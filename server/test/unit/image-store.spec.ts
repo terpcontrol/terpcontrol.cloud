@@ -32,8 +32,8 @@ const collect = async (body: unknown): Promise<Buffer> => {
 
 const missing = (name: string) => Object.assign(new Error(name), { name, $metadata: { httpStatusCode: 404 } });
 
-/** The six commands the store sends, as S3 answers them. */
-const memoryS3 = (objects: Map<string, Stored>): S3Sender => ({
+/** The commands the store sends, as S3 answers them. */
+const memoryS3 = (objects: Map<string, Stored>, parts: Buffer[] = []): S3Sender => ({
   send: (async (command: { constructor: { name: string }; input: Record<string, any> }) => {
     const { input } = command;
     switch (command.constructor.name) {
@@ -41,6 +41,14 @@ const memoryS3 = (objects: Map<string, Stored>): S3Sender => ({
         return {};
       case 'PutObjectCommand':
         objects.set(input.Key, { body: await collect(input.Body), lastModified: new Date() });
+        return {};
+      case 'CreateMultipartUploadCommand':
+        return { UploadId: 'upload-1' };
+      case 'UploadPartCommand':
+        parts[input.PartNumber - 1] = await collect(input.Body);
+        return { ETag: `part-${input.PartNumber}` };
+      case 'CompleteMultipartUploadCommand':
+        objects.set(input.Key, { body: Buffer.concat(parts), lastModified: new Date() });
         return {};
       case 'HeadObjectCommand': {
         const object = objects.get(input.Key);
@@ -139,6 +147,20 @@ describe('the store on S3', () => {
 
       await store.copyToFile('film', join(dir, 'back.mp4'));
       expect((await readFile(join(dir, 'back.mp4'))).equals(Buffer.alloc(300_000, 7))).toBe(true);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  // A real service takes no part under 5 MB but the last.
+  (real ? it.skip : it)('puts a file too large for one request up in parts', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'image-store-'));
+    try {
+      await writeFile(join(dir, 'export.zip'), '0123456789');
+      const small = new S3Objects(memoryS3(memory), settings, 4);
+      await new ImageStore(db.connection, { s3: settings }, small).uploadFile('export', join(dir, 'export.zip'));
+
+      expect((await store.download('export')).toString()).toBe('0123456789');
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

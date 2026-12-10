@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Me } from '@fg2/shared-types/v1';
 import { useAccountMe, useUpdatingMe } from '@/api/account';
-import { EXPORT_FRESH_MS, exportFilename, useAskAccountExport, useAskedExport, useDownloadExport } from '@/api/exports';
+import { EXPORT_FRESH_MS, useAskAccountExport, useAskedExport, useDownloadExport } from '@/api/exports';
 import { isBuilding, useMedia } from '@/api/media';
 import { noLongerThere } from '@/api/problem';
 import { useSession } from '@/api/session';
@@ -207,12 +207,7 @@ export function ExportRow() {
       }
     >
       {ready ? (
-        <button
-          type="button"
-          className={`${ui.chip} ${ui.primary}`}
-          disabled={download.isPending}
-          onClick={() => download.mutate({ mediaId: ready.id, filename: exportFilename(ready) })}
-        >
+        <button type="button" className={`${ui.chip} ${ui.primary}`} disabled={download.isPending} onClick={() => download.mutate(ready.id)}>
           <Download size={14} strokeWidth={1.75} aria-hidden />
           {t('me.account.export.download', { size: fileSize(ready.bytes), age: ageLabel(built!, now) })}
         </button>

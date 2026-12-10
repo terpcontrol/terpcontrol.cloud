@@ -31,8 +31,8 @@ import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
+import { MediaDeliveryService } from '@modules/v1/camera/media-delivery.service';
 import { MediaService } from '@modules/v1/camera/media.service';
-import { thinnedSpacingAt } from '@modules/v1/camera/still-thinning';
 import { logger } from '@utils/logger';
 import { READING_KINDS, linesOfGrow } from '../diary/diary-entries';
 import { spacesDuring } from './grow-places';
@@ -134,14 +134,6 @@ const CLIMATE_STEP_SECONDS = 60;
 /** How much of a grow one read of the store covers, at that step. The reader widens a step that asks for more points than it will answer. */
 const CLIMATE_CHUNK_MS = 12 * 60 * 60 * 1000;
 
-/**
- * How far apart a grow's camera pictures are in its zip: what thinning leaves
- * of every camera in the end, so the zip of a finished grow holds every picture
- * the app keeps of it. All of a running grow's would be tens of thousands of
- * files and gigabytes, most of them seconds apart.
- */
-const STILL_SPACING_MS = thinnedSpacingAt(Infinity);
-
 /** Everything a device can measure or drive, because an export is not a chart and nobody ticked anything. */
 const EXPORTED_METRICS: readonly Metric[] = metricShape.options.filter(name => name !== 'offline');
 const EXPORTED_OUTPUTS: readonly OutputMetric[] = outputMetric.options;
@@ -167,6 +159,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     @InjectModel(MODEL_V1.plan) private readonly plans: Model<StoredPlan>,
     @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
     private readonly media: MediaService,
+    private readonly delivery: MediaDeliveryService,
     private readonly data: DataService,
     private readonly access: AccessService,
   ) {}
@@ -246,6 +239,8 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     try {
       await this.writeArchive(path, directory, row);
       await this.media.fill(row.id, path, { exportJob: { ...job, status: 'ready', startedAt, endedAt: new Date(), error: null } });
+      // A grow's zip runs to gigabytes, and every one of them would lie there for a week.
+      if (job.scope === 'grow') await this.media.deleteExportsBefore(row);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       logger.error(`Building export ${row.id} failed: ${detail}`);
@@ -298,8 +293,8 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * A grow's own zip: its folder, and what the cameras saw of it. The account's
-   * zip leaves the camera pictures out - every grow's at once is more than
-   * anybody could download.
+   * zip leaves the camera pictures out: one camera's season is gigabytes, and
+   * every grow's at once is more than anybody could download.
    */
   private async writeGrowAlone(zip: ZipWriter, growId: string, directory: string): Promise<void> {
     await this.writeGrow(zip, growId, '', directory);
@@ -629,9 +624,9 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * What the cameras saw of a grow: a folder per camera that stood where the
-   * grow stood, the first picture of every hour it was there. A removed camera
-   * is included, as it is in the diary.
+   * What the cameras saw of a grow: a folder per camera where the grow stood,
+   * with every picture from its time there. A removed camera is included, as it
+   * is in the diary.
    */
   private async writeStills(zip: ZipWriter, grow: GrowDocument, directory: string): Promise<void> {
     const endsAt = grow.endedAt ?? new Date();
@@ -645,12 +640,8 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     const folders = new Set<string>();
     for (const camera of cameras) {
       const ids: string[] = [];
-      let hour: number | null = null;
       for await (const still of this.media.positions({ cameraId: camera.id, kind: 'still', from: grow.startedAt, before: endsAt })) {
-        const at = Math.floor(still.capturedAt.getTime() / STILL_SPACING_MS);
-        if (at === hour || !spacesDuring(grow, still.capturedAt, new Date(still.capturedAt.getTime() + 1)).includes(camera.spaceId)) continue;
-        hour = at;
-        ids.push(still.id);
+        if (spacesDuring(grow, still.capturedAt, new Date(still.capturedAt.getTime() + 1)).includes(camera.spaceId)) ids.push(still.id);
       }
       if (ids.length === 0) continue;
 
@@ -687,7 +678,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
 
       const scratch = join(directory, `picture-${row.id}`);
       try {
-        await this.media.copyToFile(row.id, scratch);
+        await this.delivery.copyToFile(row, scratch);
       } catch (error) {
         logger.error(`Leaving picture ${row.id} out of an export: ${error}`);
         unreadable.push(row.id);
@@ -786,7 +777,7 @@ const readmeOf = (): Buffer =>
       'could download. stills.csv says exactly how many each camera has and which',
       'stretch of time they cover, and the films above are made from them. The export',
       'of a single grow, at the end of its report, has the pictures its cameras took',
-      'of it, one an hour.',
+      'of it.',
       '',
       'The climate files are a row a minute, not a row a reading. A device sends a',
       'reading every five seconds, so each row is the mean of the ten or twelve',

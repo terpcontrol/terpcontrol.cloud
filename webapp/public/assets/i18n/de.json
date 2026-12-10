@@ -1150,7 +1150,7 @@
         "rendering": "Datei wird erstellt …",
         "download": "Herunterladen · {{size}}",
         "failedPlain": "Die Datei konnte nicht erstellt werden.",
-        "cameras": "Auch die Kamerabilder sind dabei, eins pro Stunde.",
+        "cameras": "Auch alle Kamerabilder sind dabei, die Datei kann also mehrere Gigabyte groß werden.",
         "noteNoClimate": "Alles zu diesem Grow in einem Zip: Tagebuch und Messwerte als CSV, dazu alle Fotos."
       },
       "noPhase": "Noch keine Phase · der Bericht beginnt mit der ersten Phase",
@@ -4352,7 +4352,7 @@
     },
     "accountExport": {
       "title": "Alles exportieren",
-      "text": "Jeder Grow, deine Tagebuchfotos und die fertigen Filme in einem Zip: JSON, CSV und die Bilder. Das Klima kommt als Minutenmittel, eine Zeile pro Minute, nicht als einzelne Messwerte alle paar Sekunden. Einzelne Kamerabilder bleiben in der App – es sind Zehntausende – und das Zip zählt sie pro Kamera. Eins pro Stunde bekommst du mit dem Export am Ende des Berichts eines Grows."
+      "text": "Jeder Grow, deine Tagebuchfotos und die fertigen Filme in einem Zip: JSON, CSV und die Bilder. Das Klima kommt als Minutenmittel, eine Zeile pro Minute, nicht als einzelne Messwerte alle paar Sekunden. Einzelne Kamerabilder bleiben in der App – es sind Zehntausende – und das Zip zählt sie pro Kamera. Die Bilder selbst bekommst du mit dem Export am Ende des Berichts eines Grows."
     },
     "publicGrow": {
       "title": "Öffentliche Grows",

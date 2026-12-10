@@ -9,6 +9,10 @@ import { media as mediaShape } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { ImageStore } from '@database/image-store';
 import { DataService, SeriesRequest } from '@modules/data/data.service';
+import type { CamerasService } from '@modules/v1/camera/cameras.service';
+import { EntitlementService } from '@modules/v1/camera/entitlement.service';
+import { MediaDeliveryService } from '@modules/v1/camera/media-delivery.service';
+import { MediaPresentationService } from '@modules/v1/camera/media-presentation.service';
 import { MediaService } from '@modules/v1/camera/media.service';
 import { unzip } from '../support/zip';
 import { demo, session, visitor } from './support/callers';
@@ -314,6 +318,7 @@ beforeEach(async () => {
     db.plans,
     db.memberships,
     media,
+    new MediaDeliveryService(media, {} as CamerasService, { enforced: false } as EntitlementService, new MediaPresentationService()),
     fakeData,
     access,
   );
@@ -354,6 +359,20 @@ describe('the job', () => {
     const tomorrow = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 25 * 60 * 60 * 1000));
     expect(tomorrow.queued).toBe(true);
     expect(tomorrow.media.id).not.toBe(first.media.id);
+  });
+
+  it('is the only one of its grow once it is built', async () => {
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    const ofTheAccount = await exports.ask(OWNER, 'account', null, NOW);
+    await exports.drain();
+    await exports.drain();
+
+    const later = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 2 * 60 * 60 * 1000));
+    await exports.drain();
+
+    expect(await media.byId(asked.media.id)).toBeNull();
+    expect((await media.byId(later.media.id))?.exportJob?.status).toBe('ready');
+    expect(await media.byId(ofTheAccount.media.id)).not.toBeNull();
   });
 
   it('records why a build failed rather than leaving the job queued for ever', async () => {
@@ -439,7 +458,7 @@ describe('what is in the zip', () => {
     expect(files.get(photo)!.toString('utf8')).toBe('not really a jpeg, but bytes all the same');
   });
 
-  it('holds what the cameras saw where the grow stood, one picture an hour and a folder per camera', async () => {
+  it('holds what the cameras saw where the grow stood, a folder per camera', async () => {
     await db.users.updateOne({ id: OWNER }, { $set: { 'preferences.timezone': 'Europe/Berlin' } });
     await db.grows.updateOne(
       { id: GROW },
@@ -474,6 +493,7 @@ describe('what is in the zip', () => {
     expect([...files.keys()].filter(name => name.startsWith('cameras/')).sort()).toEqual([
       'cameras/-tent cam/2026-06-09_14-30-00+0200.jpg',
       'cameras/Tent cam/2026-06-08_14-00-00+0200.jpg',
+      'cameras/Tent cam/2026-06-08_14-00-30+0200.jpg',
       'cameras/Tent cam/2026-06-08_15-00-10+0200.jpg',
     ]);
     expect(files.get('cameras/Tent cam/2026-06-08_15-00-10+0200.jpg')!.toString('utf8')).toBe('2026-06-08T13:00:10.000Z');

@@ -7,6 +7,8 @@ import { FastifyRequest } from 'fastify';
 // import breaks wherever this file is loaded as an ES module.
 import jwt from 'jsonwebtoken';
 import { Model } from 'mongoose';
+import { randomUUID } from 'node:crypto';
+import type { AuthToken } from '@fg2/shared-types/v1';
 import { DataStoredInToken } from '@common/auth/auth.interface';
 import { routePath } from '@common/route-path';
 import { MODEL_V1 } from '@database/models';
@@ -45,6 +47,7 @@ export interface AuthenticatedRequest extends FastifyRequest {
 // A picture is fetched by <img>, which cannot set headers, so those URLs may
 // carry the token in the query string. Nothing else accepts one there, and these
 // are also the only reads the image token opens at all, wherever it is carried.
+// A download token opens the bytes of one of them.
 export const isMediaRead = (request: FastifyRequest): boolean => request.method === 'GET' && routePath(request.url).startsWith('/v1/media/');
 
 const cookieToken = (request: FastifyRequest): string | undefined =>
@@ -57,6 +60,13 @@ export const sessionCredential = (request: FastifyRequest): string | undefined =
 
 // A full user session is at least as privileged as the URL-embeddable image token.
 const matchesTokenType = (actual: TokenType, expected: TokenType): boolean => actual === expected || (expected === 'image' && actual === 'user');
+
+/** Long enough to start a download with; one that has begun outlives it. */
+const DOWNLOAD_TOKEN_SECONDS = 5 * 60;
+
+/** Whether a download token is at the one address it opens: the bytes of the file it names. */
+const opensThisFile = (token: DataStoredInToken, request: FastifyRequest): boolean =>
+  token.token_type === 'download' && !!token.media_id && routePath(request.url) === `/v1/media/${token.media_id}/content`;
 
 /** What the one lookup answers about the row behind a token. */
 interface CallerRow {
@@ -92,7 +102,7 @@ export class TokenService {
     for (const candidate of this.candidates(request)) {
       try {
         const verified = (await jwt.verify(candidate, this.auth.secretKey)) as unknown as DataStoredInToken;
-        if (verified.user_id && matchesTokenType(verified.token_type, tokenType)) {
+        if (verified.user_id && (matchesTokenType(verified.token_type, tokenType) || (tokenType === 'image' && opensThisFile(verified, request)))) {
           return verified;
         }
       } catch {
@@ -101,6 +111,28 @@ export class TokenService {
     }
 
     return null;
+  }
+
+  /**
+   * A token that opens one file for a few minutes, for a browser to download it
+   * by itself: a navigation sets no header, and a file of gigabytes cannot be
+   * fetched by the page first. It ends with the session that asked for it.
+   */
+  public downloadToken(caller: AuthContext, mediaId: string): AuthToken {
+    const claims: DataStoredInToken = {
+      user_id: caller.userId,
+      is_admin: false,
+      is_demo: caller.isDemo,
+      token_type: 'download',
+      media_id: mediaId,
+      secret: randomUUID(),
+      session_id: caller.sessionId ?? '',
+    };
+
+    return {
+      token: jwt.sign(claims, this.auth.secretKey, { expiresIn: DOWNLOAD_TOKEN_SECONDS }),
+      validUntil: new Date(Date.now() + DOWNLOAD_TOKEN_SECONDS * 1000).toISOString(),
+    };
   }
 
   /** Only the cookie and the Authorization header, as the admin routes accept. */

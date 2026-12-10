@@ -548,9 +548,7 @@ describe('taking everything away', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Build the zip' }));
 
-    // A button, not a link: the zip is served to a session, and nothing sets an
-    // Authorization header on a navigation - so the bytes are fetched and handed
-    // to a download of the app's own making.
+    // A button, not a link: the token in its address lives for minutes.
     expect(await screen.findByRole('button', { name: /Download · 12\.4 MB/ })).toBeInTheDocument();
     expect(server.exportsAsked).toBe(1);
     expect(server.mediaAsked).toBeGreaterThan(0);
@@ -572,9 +570,7 @@ describe('taking everything away', () => {
     first.unmount();
     draw(first.client);
 
-    // A button, not a link: the zip is served to a session, and nothing sets an
-    // Authorization header on a navigation - so the bytes are fetched and handed
-    // to a download of the app's own making.
+    // A button, not a link: the token in its address lives for minutes.
     expect(await screen.findByRole('button', { name: /Download · 12\.4 MB/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Build the zip' })).not.toBeInTheDocument();
     expect(server.exportsAsked).toBe(1);

@@ -28,7 +28,8 @@ self.addEventListener('install', () => void self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
 precacheAndRoute(self.__WB_MANIFEST);
-registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
+// The API can live under the app's own origin, and a download of an export is a navigation to it.
+registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/\/v1\//] }));
 registerRoute(({ url }) => url.pathname.startsWith('/assets/'), new StaleWhileRevalidate({ cacheName: 'assets' }));
 
 self.addEventListener('push', event => {

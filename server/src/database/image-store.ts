@@ -160,7 +160,7 @@ export class ImageStore implements OnModuleInit {
   public async uploadFile(pictureId: string, path: string): Promise<number> {
     const { size } = await stat(path);
     if (this.s3) {
-      await this.s3.put(pictureId, createReadStream(path), size);
+      await this.s3.putFile(pictureId, path, size);
     } else {
       await pipeline(createReadStream(path), this.bucket().openUploadStreamWithId(fileId(pictureId), pictureId));
     }

@@ -319,7 +319,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `GET /v1/public/grows/{slug}/media/{id}` both hand the bytes over through `MediaDeliveryService`: byte ranges
   honoured (Safari plays no video without a 206), pictures for link and public readers re-encoded without metadata,
   `Cache-Control: private, max-age=3600` so no shared cache outlives a grow taken private. An export's bytes need a
-  session, not the media token.
+  session, or the token `POST /v1/media/{id}/downloads` answers one: five minutes, that file's content only
+  (`token_type: download`), never the media token.
 - Where `PREMIUM_ENFORCED` is set, a camera without entitlement has its stills served `PREMIUM_FREE_STILL_WIDTH`
   wide. Only the answer is narrowed, never the stored bytes, so an extended camera serves its history at full size
   again.

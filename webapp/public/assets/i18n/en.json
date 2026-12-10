@@ -1140,7 +1140,7 @@
         "rendering": "building the file …",
         "download": "Download · {{size}}",
         "failedPlain": "The file could not be built.",
-        "cameras": "The pictures of its cameras are in it too, one an hour.",
+        "cameras": "All pictures from its cameras are in it too, so the file can run to several gigabytes.",
         "noteNoClimate": "Everything about this grow in one zip: the diary and the readings as CSV, and every photo of it."
       },
       "noPhase": "No phase yet · the report begins with the first phase",
@@ -4342,7 +4342,7 @@
     },
     "accountExport": {
       "title": "Export everything",
-      "text": "Every grow, your diary photos and the finished films in one zip: JSON, CSV and the pictures. The climate comes as a row a minute, averaged, rather than as the reading every few seconds it was measured at. Single camera stills stay in the app – there are tens of thousands of them – and the zip counts them per camera. The export at the end of a grow’s report has one an hour."
+      "text": "Every grow, your diary photos and the finished films in one zip: JSON, CSV and the pictures. The climate comes as a row a minute, averaged, rather than as the reading every few seconds it was measured at. Single camera stills stay in the app – there are tens of thousands of them – and the zip counts them per camera. The export at the end of a grow’s report has them."
     },
     "publicGrow": {
       "title": "Public grows",

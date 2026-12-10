@@ -50,7 +50,7 @@ interface MediaDraft {
   orientation?: MediaDocument['orientation'];
 }
 
-/** What a camera holds of one kind, which is what an export says about the stills it cannot carry. */
+/** What a camera holds of one kind, which is what an account's export says about the stills it cannot carry. */
 export interface MediaTally {
   count: number;
   bytes: number;
@@ -280,6 +280,17 @@ export class MediaService {
       .findOne({ kind: 'export', uploadedBy, 'exportJob.scope': scope, 'exportJob.growId': growId })
       .sort({ createdAt: -1 })
       .lean<MediaDocument>();
+  }
+
+  /** The exports of the same thing the same account asked for before this one. */
+  public async deleteExportsBefore(row: MediaDocument): Promise<void> {
+    await this.media.deleteMany({
+      kind: 'export',
+      uploadedBy: row.uploadedBy,
+      'exportJob.scope': row.exportJob?.scope,
+      'exportJob.growId': row.exportJob?.growId,
+      createdAt: { $lt: row.createdAt },
+    });
   }
 
   /** The exports waiting to be built, oldest first, which is what the worker drains. */

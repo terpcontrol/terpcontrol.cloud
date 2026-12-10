@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { GrowListItem, GrowReportPhase, Space } from '@fg2/shared-types/v1';
-import { exportFilename, useAskExport, useDownloadExport } from '@/api/exports';
+import { useAskExport, useDownloadExport } from '@/api/exports';
 import { useGrowPlants, useGrowReport } from '@/api/grows';
 import { isBuilding, useMedia } from '@/api/media';
 import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
@@ -152,17 +152,11 @@ function Export({ growId, mayOwn }: { growId: string; mayOwn: boolean }) {
       </div>
 
       {/*
-        A button rather than a link: an export is served to a session, not to
-        the long-lived token a picture's URL carries, and nothing sets a header
-        on a navigation - so the bytes are fetched and handed to a download.
+        A button rather than a link: the address it is downloaded from carries a
+        token that lives for minutes, so it is asked for on the press.
       */}
       {ready ? (
-        <button
-          type="button"
-          className={`${ui.button} ${ui.primary}`}
-          disabled={download.isPending}
-          onClick={() => download.mutate({ mediaId: ready.id, filename: exportFilename(ready) })}
-        >
+        <button type="button" className={`${ui.button} ${ui.primary}`} disabled={download.isPending} onClick={() => download.mutate(ready.id)}>
           <Download size={14} strokeWidth={1.75} aria-hidden />
           {t('grow.report.export.download', { size: fileSize(ready.bytes) })}
         </button>
