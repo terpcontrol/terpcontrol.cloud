@@ -18,15 +18,31 @@ export const RANGES: TimelineRange[] = ['24h', '7d', '30d', 'phase', 'grow'];
 const ROLLING: Partial<Record<TimelineRange, number>> = { '24h': DAY_MS, '7d': 7 * DAY_MS, '30d': 30 * DAY_MS };
 
 /**
- * A chip of the header. The hour and the six hours are no range the server knows: they are held as `last`, a width
- * ending now, which the server is asked for as two ends and a kept view already keeps.
+ * A stretch with a name: a chip of the header, or a width the sheet "Zeitraum wählen" offers. Those that are no range
+ * the server knows are held as `last`, a width ending now, which the server is asked for as two ends and a kept view
+ * already keeps.
  */
-export type Chip = TimelineRange | '1h' | '6h';
+export type Chip = TimelineRange | '20m' | '1h' | '6h' | '3d' | '90d' | '1y' | '3y';
 
-export const CHIPS: Chip[] = ['1h', '6h', '24h', '7d', '30d', 'phase', 'grow'];
+/** The header's chips: the hour, the day, and the phase a grow is in (#262, Chris). */
+export const CHIPS: Chip[] = ['1h', '24h', 'phase'];
 
-/** The chips that are a width ending now. */
-const WIDTH_OF: Partial<Record<Chip, number>> = { '1h': HOUR_MS, '6h': 6 * HOUR_MS, ...ROLLING };
+/** What "Zeitraum wählen" offers a tap away beside its two fields: the other widths up to now, and the whole grow. */
+export const OFFERED: Chip[] = ['20m', '6h', '3d', '7d', '30d', '90d', '1y', '3y', 'grow'];
+
+/** The named stretches that are a width ending now. */
+const WIDTH_OF: Partial<Record<Chip, number>> = {
+  '20m': 20 * MINUTE_MS,
+  '1h': HOUR_MS,
+  '6h': 6 * HOUR_MS,
+  '3d': 3 * DAY_MS,
+  '90d': 90 * DAY_MS,
+  '1y': 365 * DAY_MS,
+  '3y': 3 * 365 * DAY_MS,
+  ...ROLLING,
+};
+
+const isRange = (chip: Chip): chip is TimelineRange => (RANGES as Chip[]).includes(chip);
 
 /**
  * The widths a zoom steps through, each a few times the one before: from the three years the old charts reached down
@@ -209,8 +225,8 @@ export const chipOf = (view: View, window: Window | null): Chip | null => {
 /** The view a chip tapped opens: its width up to now, or the stretch of the grow. */
 export const chosen = (chip: Chip, growId: string | null): Partial<View> => {
   const base = { fixed: null, at: null };
-  if (chip === '1h' || chip === '6h') return { ...base, range: '24h', last: WIDTH_OF[chip] as number, growId: null };
-  return { ...base, range: chip, last: null, growId: rangeNeedsGrow(chip) ? growId : null };
+  if (isRange(chip)) return { ...base, range: chip, last: null, growId: rangeNeedsGrow(chip) ? growId : null };
+  return { ...base, range: '24h', last: WIDTH_OF[chip] as number, growId: null };
 };
 
 export type PickProblem = 'order' | 'future' | 'short' | 'long';

@@ -4,24 +4,31 @@ import { Rows } from '@/ui/Rows';
 import { Sheet } from '@/ui/Sheet';
 import ui from '@/ui/ui.module.css';
 import { zonedAt } from '@/ui/zone';
-import { picked, type PickProblem, type Span, type View } from './view';
+import { chosen, OFFERED, picked, type Chip, type PickProblem, type Span, type View } from './view';
 import styles from './Timeline.module.css';
 
 /** How a date-and-time field speaks an instant. */
 const FIELD = "yyyy-MM-dd'T'HH:mm";
 
 /**
- * "Zeitraum wählen": any stretch, from a start to an end, each a day and a time on the reader's clock. It opens on the
- * window on screen; an end still to come makes a window that follows now.
+ * "Zeitraum wählen": the widths up to now the header has no chip for and the whole grow, a tap each, and any stretch from a start to an
+ * end, each a day and a time on the reader's clock. The fields open on the window on screen; an end still to come
+ * makes a window that follows now.
  */
 export function PickSpan({
   shown,
+  lit,
+  growId,
   zone,
   now,
   go,
   onClose,
 }: {
   shown: Span | null;
+  /** The named stretch the window on screen is. */
+  lit: Chip | null;
+  /** The grow whose stretches can be shown, where there is one. */
+  growId: string | null;
   zone: string | null;
   now: number;
   go: (over: Partial<View>) => void;
@@ -54,6 +61,20 @@ export function PickSpan({
       }
     >
       <div className={ui.stack3}>
+        <fieldset className={styles.upToNow}>
+          <legend>{t('timeline.pick.upToNow')}</legend>
+          {OFFERED.filter(width => width !== 'grow' || growId !== null).map(width => (
+            <button
+              key={width}
+              type="button"
+              className={styles.range}
+              aria-pressed={width === lit}
+              onClick={() => (go(chosen(width, growId)), onClose())}
+            >
+              {t(`timeline.range.${width}`)}
+            </button>
+          ))}
+        </fieldset>
         <Rows>
           <label className={styles.pickRow}>
             <span>{t('timeline.pick.from')}</span>

@@ -698,7 +698,17 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       {columns ? adjustButton : null}
     </header>
   );
-  const pickSheet = picking ? <PickSpan shown={named} zone={zone} now={now.toMillis()} go={go} onClose={() => setPicking(false)} /> : null;
+  const pickSheet = picking ? (
+    <PickSpan
+      shown={named}
+      lit={chip}
+      growId={own !== null ? growId : null}
+      zone={zone}
+      now={now.toMillis()}
+      go={go}
+      onClose={() => setPicking(false)}
+    />
+  ) : null;
 
   const notice = (said: string) => (
     <div className={styles.failed} role="alert">

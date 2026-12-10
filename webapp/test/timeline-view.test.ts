@@ -159,8 +159,11 @@ describe('the chip that is lit', () => {
     expect(lit('range=grow&grow=grow-1')).toBe('grow');
     // A day stepped back to is still a day.
     expect(lit('from=2026-11-10T14:30:00Z&to=2026-11-11T14:30:00Z')).toBe('24h');
-    expect(lit('from=2026-11-12T02:00:00Z&to=2026-11-12T02:20:00Z')).toBeNull();
-    expect(lit('last=1200')).toBeNull();
+    expect(lit('from=2026-11-12T02:00:00Z&to=2026-11-12T02:20:00Z')).toBe('20m');
+    expect(lit('last=1200')).toBe('20m');
+    // Twenty-five minutes are nobody's stretch.
+    expect(lit('from=2026-11-12T02:00:00Z&to=2026-11-12T02:25:00Z')).toBeNull();
+    expect(lit('last=1500')).toBeNull();
   });
 
   it('is the hour or the six hours where the window is that wide up to now, however it came to be', () => {
@@ -184,6 +187,9 @@ describe('a chip tapped', () => {
     expect(written(chosen('1h', 'grow-1'))).toBe('last=3600');
     expect(written(chosen('6h', null))).toBe('last=21600');
     expect(written(chosen('7d', 'grow-1'))).toBe('range=7d');
+    expect(written(chosen('20m', null))).toBe('last=1200');
+    expect(written(chosen('90d', null))).toBe('last=7776000');
+    expect(written(chosen('30d', null))).toBe('range=30d');
     expect(chosen('grow', 'grow-1')).toMatchObject({ range: 'grow', growId: 'grow-1', last: null, fixed: null });
   });
 });
