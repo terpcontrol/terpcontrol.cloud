@@ -1622,6 +1622,7 @@ describe('the diary of the window', () => {
    * "09:46 Gerät offline · 4× seit 18:35": a silence since 09:46 folded with the one before the device restarted, two
    * days back, and said that day's 18:35 as if it were the window's. Each silence is its own line, the one that is
    * over from its start - with its day, outside the window's - until its end, the one still going from its own start.
+   * What the window holds is said in the window's own form, the clock alone at 24 h.
    */
   it('tells each silence apart, the one before a restart from its start with its day until its end', async () => {
     const offline = (id: string, hours: number, alertId: string, fired: boolean, silent = 0) =>
@@ -1661,9 +1662,9 @@ describe('the diary of the window', () => {
     const day = (hours: number) => zonedAt(NOW - hours * HOUR, 'UTC').toFormat('ccc');
     expect(lines).toEqual([
       expect.stringMatching(
-        new RegExp(`^${day(40)}\\u00a0${ago(40).slice(11, 16)}, .*Device offline · Controller B · until ${day(4)}\\u00a0${ago(4).slice(11, 16)}`),
+        new RegExp(`^${day(40)}\\u00a0${ago(40).slice(11, 16)}, .*Device offline · Controller B · until ${ago(4).slice(11, 16)}`),
       ),
-      expect.stringMatching(new RegExp(`^${day(3)}\\u00a0${ago(3).slice(11, 16)}, .*Device offline · Controller B(?! ·)`)),
+      expect.stringMatching(new RegExp(`^${ago(3).slice(11, 16)}, .*Device offline · Controller B(?! ·)`)),
     ]);
   });
 
@@ -1795,9 +1796,50 @@ describe('the diary of the window', () => {
     const [line] = list.getAllByRole('listitem').filter(one => /Device offline/.test(one.textContent ?? ''));
     const [start, end] = [zonedAt(quiet, 'UTC'), zonedAt(back, 'UTC')];
     expect(line.textContent).toMatch(
-      new RegExp(
-        `^${start.toFormat('ccc')}\u00a0${start.toFormat('HH:mm')}, .*Device offline.* · until ${end.toFormat('ccc')}\u00a0${end.toFormat('HH:mm')}`,
-      ),
+      new RegExp(`^${start.toFormat('ccc')}\u00a0${start.toFormat('HH:mm')}, .*Device offline.* · until ${end.toFormat('HH:mm')}`),
+    );
+  });
+
+  /** A silence begun more than six days back would name a weekday the window's own days might also be: it names its date. */
+  it('dates a silence begun more than six days before the window ends', async () => {
+    const [quiet, back] = [NOW - 8 * 24 * HOUR, NOW - 2 * HOUR];
+    server.over = {
+      alarms: [
+        {
+          alertId: 'alert-1',
+          kind: 'offline',
+          severity: 'critical',
+          metric: null,
+          startedAt: iso(quiet + 600_000),
+          endedAt: iso(back),
+          value: 600,
+          extremeValue: 600,
+        },
+      ],
+      events: [
+        entry('back', {
+          kind: 'alarm',
+          source: 'alarm',
+          authorId: null,
+          deviceId: 'device-1',
+          alertId: 'alert-1',
+          severity: 'info',
+          text: null,
+          occurredAt: iso(back),
+          message: { key: 'message-alarm-resolved', params: ['Device offline, back after 8 days'] },
+          values: { kind: 'alarm' },
+        }),
+      ],
+    };
+    draw();
+    await settled();
+
+    const list = within(screen.getByRole('region', { name: 'Diary in this window' }));
+    await waitFor(() => expect(list.getByText(/Device offline/)).toBeInTheDocument());
+    const [line] = list.getAllByRole('listitem').filter(one => /Device offline/.test(one.textContent ?? ''));
+    const [start, end] = [zonedAt(quiet, 'UTC'), zonedAt(back, 'UTC')];
+    expect(line.textContent).toMatch(
+      new RegExp(`^${start.toFormat('d LLL HH:mm').replaceAll(' ', '\u00a0')}, .*Device offline.* · until ${end.toFormat('HH:mm')}`),
     );
   });
 
@@ -1885,20 +1927,66 @@ describe('the diary of the window', () => {
   });
 
   /** A maintenance that began before the window was lost from its list, or read "is on" where it ended after it. */
-  it('tells a stretch the window cuts with its true start and length, in one form of a stamp, and sets the cursor where the window begins', async () => {
+  it('tells a stretch the window cuts with its true start and length, with its day, and sets the cursor where the window begins', async () => {
     server.over = { stretches: [{ kind: 'maintenance', at: ago(30), endedAt: ago(23) }] };
     draw();
     await settled();
 
     const lines = within(screen.getByRole('region', { name: 'Diary in this window' })).getAllByRole('listitem');
+    const day = zonedAt(NOW - 30 * HOUR, 'UTC').toFormat('ccc');
     expect(lines.map(line => line.textContent)).toEqual([
-      expect.stringMatching(/^[A-Z][a-z]{2}\s\d\d:\d\d, Set the cursor on this momentMaintenance · 7 h/),
-      expect.stringMatching(/^[A-Z][a-z]{2}\s\d\d:\d\d, .*Device rebooted/),
-      expect.stringMatching(/^[A-Z][a-z]{2}\s\d\d:\d\d, .*You watered/),
+      expect.stringMatching(new RegExp(`^${day}\\u00a0${ago(30).slice(11, 16)}, Set the cursor on this momentMaintenance · 7 h`)),
+      expect.stringMatching(/^\d\d:\d\d, .*Device rebooted/),
+      expect.stringMatching(/^\d\d:\d\d, .*You watered/),
     ]);
     fireEvent.click(within(lines[0]).getByRole('button', { name: /Set the cursor on this moment/ }));
 
     await waitFor(() => expect(address().searchParams.get('at')).toBe(iso(NOW - 24 * HOUR)));
+  });
+
+  /**
+   * "Do 15:03 Regelung ist aus" stood first in a 24 h window of a Thursday, every line after it "Do …" as well: a
+   * regulation off since the Thursday before, stamped in the form of the week it reached back to. A start more than six
+   * days back names its date; the window's own lines keep the clock, and the order is the same with all lines shown.
+   */
+  it('dates a stretch begun more than six days back, and leaves the window´s own lines their clock', async () => {
+    const since = NOW - 7 * 24 * HOUR - 3 * HOUR;
+    const notes = Array.from({ length: 13 }, (_, index) => entry(`note-${index}`, { occurredAt: ago(22 - index), text: `Note ${index}` }));
+    server.over = { events: notes, stretches: [{ kind: 'controlOff', at: iso(since), endedAt: null }] };
+    draw();
+    await settled();
+
+    const card = within(screen.getByRole('region', { name: 'Diary in this window' }));
+    const texts = () => card.getAllByRole('listitem').map(line => line.textContent ?? '');
+    await waitFor(() => expect(texts()).toHaveLength(12));
+    const shortened = texts();
+    expect(shortened.every(line => /^\d\d:\d\d, /.test(line))).toBe(true);
+
+    fireEvent.click(card.getByRole('button', { name: 'Show all 14 lines' }));
+    await waitFor(() => expect(texts()).toHaveLength(14));
+    const start = zonedAt(since, 'UTC');
+    expect(texts()[0]).toMatch(new RegExp(`^${start.toFormat('d LLL HH:mm').replaceAll(' ', '\u00a0')}, .*Control is off`));
+    expect(
+      texts()
+        .slice(1)
+        .every(line => /^\d\d:\d\d, /.test(line)),
+    ).toBe(true);
+    expect(texts().slice(-12)).toEqual(shortened);
+  });
+
+  it('names the weekday of a stretch begun less than six days back', async () => {
+    const since = NOW - 3 * 24 * HOUR;
+    server.over = { stretches: [{ kind: 'controlOff', at: iso(since), endedAt: null }] };
+    draw();
+    await settled();
+
+    const lines = within(screen.getByRole('region', { name: 'Diary in this window' })).getAllByRole('listitem');
+    const start = zonedAt(since, 'UTC');
+    expect(lines.map(line => line.textContent)).toEqual([
+      expect.stringMatching(new RegExp(`^${start.toFormat('ccc')}\u00a0${start.toFormat('HH:mm')}, .*Control is off`)),
+      expect.stringMatching(/^\d\d:\d\d, .*Device rebooted/),
+      expect.stringMatching(/^\d\d:\d\d, .*You watered/),
+    ]);
   });
 
   it('sets the cursor on a line`s moment when its stamp is tapped', async () => {
