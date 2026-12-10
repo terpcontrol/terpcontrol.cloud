@@ -93,6 +93,10 @@ namespace fg {
     // factory reset on disconnect) can take it over rather than be refused.
     volatile bool g_relay_stop = false;
     TaskHandle_t g_relay_task = nullptr;
+    // The address a relay last brought a camera's stream from, and when. Written
+    // by the relay task and read once it has ended, so it needs no lock.
+    volatile uint32_t g_relayed_ip = 0;
+    volatile uint32_t g_relayed_at = 0;
 
     // Whether a camera is paired at all.
     bool camIsPaired() {
@@ -1107,6 +1111,10 @@ namespace fg {
           done = !writeAllTo(tcp, up_buf, (size_t)n + 2);
           io = true;
           last_traffic = millis();
+          if(!done && args.target_port == TERP_CAM_STREAM_PORT) {
+            g_relayed_ip = (uint32_t)args.target;
+            g_relayed_at = last_traffic;
+          }
         }
         // The camera has closed and everything it sent is on its way.
         if(!done && camera.available() <= 0 && !camera.connected()) done = true;
@@ -1253,6 +1261,16 @@ namespace fg {
 
   namespace {
     constexpr uint32_t STREAM_CHECK_MS         = 5UL * 60UL * 1000UL;  // how often its address is checked
+    // Before its address is given up for a sweep it is asked this often, this
+    // long and this far apart. A lost packet is only sent again after seconds,
+    // so on a Wi-Fi that drops some a single short probe misses a camera that
+    // is there - and so does the sweep after it, which gives a host less still.
+    constexpr uint8_t  STREAM_CHECK_PROBES     = 3;
+    constexpr uint32_t STREAM_CHECK_CONNECT_MS = 1000;
+    constexpr uint32_t STREAM_PROBE_GAP_MS     = 3000;
+    // Checks in a row that have to find nothing, sweep and all, before the
+    // grower is told: about ten minutes.
+    constexpr uint8_t  STREAM_MISSES_BEFORE_LOST = 3;
     constexpr uint32_t STREAM_SWEEP_CONNECT_MS = 150;   // a host on the LAN answers well within this
     constexpr uint32_t STREAM_READ_MS          = 1500;
     constexpr uint8_t  STREAM_HOSTS_PER_TICK   = 3;
@@ -1270,6 +1288,9 @@ namespace fg {
     StreamSweep g_sweep;
     uint32_t g_stream_checked_at = 0;
     bool g_stream_checked = false;
+    uint8_t g_stream_probes = 0;  // probes of its address that failed in the running check
+    uint32_t g_stream_probed_at = 0;
+    uint8_t g_stream_misses = 0;  // checks in a row that did not find it
     bool g_stream_lost = false;   // told the cloud it is not found, until it is again
 
     // Whether the device can reach anything on its LAN. A guest Wi-Fi or an
@@ -1318,6 +1339,25 @@ namespace fg {
       if(!terpCamStreamAnswers(ip, connect_ms)) return false;
       const std::string mac = storedMac();
       return mac.empty() || terpCamMacOf(ip) == mac;
+    }
+
+    // A relay that carried the camera's stream since the last check has shown
+    // that it is there; the camera need not be asked again.
+    bool relayedLately(const IPAddress& ip) {
+      if(g_relayed_ip == 0 || g_relayed_ip != (uint32_t)ip || (millis() - g_relayed_at) >= STREAM_CHECK_MS) return false;
+      const std::string mac = storedMac();
+      return mac.empty() || terpCamMacOf(ip) == mac;
+    }
+
+    // Whether the camera was ever reached on the network being swept: its
+    // address is only stored once it answered there. That all but rules isolation out.
+    bool reachedOnThisNetwork() {
+      IPAddress cached;
+      if(!cached.fromString(cachedCamIp().c_str())) return false;
+      for(int i = 0; i < 3; i++) {
+        if(cached[i] != g_sweep.prefix[i]) return false;
+      }
+      return true;
     }
 
     void adoptStream(const IPAddress& ip) {
@@ -1382,8 +1422,11 @@ namespace fg {
       }
       if(g_sweep.next != 0) return SWEEP_RUNNING;
       // The whole /24 is covered: nothing but the router answered, or something did.
-      if(g_sweep.peers == 0) Serial.println("[cam] no other device answered on this network - guest Wi-Fi or client isolation?");
-      g_lan = g_sweep.peers == 0 ? LAN_ISOLATED : LAN_OPEN;
+      if(g_sweep.peers > 0) g_lan = LAN_OPEN;
+      else if(!reachedOnThisNetwork()) {
+        Serial.println("[cam] no other device answered on this network - guest Wi-Fi or client isolation?");
+        g_lan = LAN_ISOLATED;
+      }
       if(mac.empty() && g_sweep.answered == 1) {
         adoptStream(g_sweep.only);
         return SWEEP_FOUND;
@@ -1391,13 +1434,19 @@ namespace fg {
       return SWEEP_EXHAUSTED;
     }
 
-    // Says so once when it is lost and once when it is back, not on every check.
-    // A camera that answers is proof enough that the LAN is open.
-    void reportStreamSearch(Fridgecloud* cloud, bool found) {
-      if(found) g_lan = LAN_OPEN;
+    // Says so once when it is lost, after `misses` checks in a row without it,
+    // and once when it is back, not on every check. A camera that answers is
+    // proof enough that the LAN is open.
+    void reportStreamSearch(Fridgecloud* cloud, bool found, uint8_t misses = STREAM_MISSES_BEFORE_LOST) {
+      if(found) {
+        g_lan = LAN_OPEN;
+        g_stream_misses = 0;
+      }
+      else if(g_stream_misses < 255) ++g_stream_misses;
       reportCamIp(cloud);
       reportLan(cloud);
       if(cloud == nullptr || found != g_stream_lost) return;
+      if(!found && g_stream_misses < misses) return;
       g_stream_lost = !found;
       cloud->log(found ? "message-terp-cam-found"
                        : g_lan == LAN_ISOLATED ? "message-terp-cam-not-found:isolated" : "message-terp-cam-not-found",
@@ -1457,7 +1506,9 @@ namespace fg {
     } while(!found && (int32_t)(until - millis()) > 0);
     g_stream_checked = true;
     g_stream_checked_at = millis();
-    reportStreamSearch(cloud, found);
+    g_stream_probes = 0;
+    // It was looked for until the time ran out, with somebody waiting for it.
+    reportStreamSearch(cloud, found, 1);
     return found;
   }
 
@@ -1467,28 +1518,44 @@ namespace fg {
 
   bool terpCamTickStream(Fridgecloud* cloud) {
     // Called on every loop pass, so between checks it costs a comparison, not NVS reads.
-    if(g_sweep.next == 0 && g_stream_checked && (millis() - g_stream_checked_at) < STREAM_CHECK_MS) return false;
-    const bool due = g_sweep.next == 0;
-    if(due) {
-      g_stream_checked = true;
-      g_stream_checked_at = millis();
-    }
+    const bool sweeping = g_sweep.next != 0;
+    const bool probing = g_stream_probes > 0;
+    if(!sweeping && !probing && g_stream_checked && (millis() - g_stream_checked_at) < STREAM_CHECK_MS) return false;
+    if(!sweeping && probing && (millis() - g_stream_probed_at) < STREAM_PROBE_GAP_MS) return false;
+    // A relay takes the radio and the camera; what is missed meanwhile says nothing.
+    if(g_relay_active) return false;
     if(!terpCamStreams()) {
       g_sweep.next = 0;
+      g_stream_probes = 0;
+      g_stream_misses = 0;
+      g_stream_checked = true;
+      g_stream_checked_at = millis();
       return false;
     }
-    if(!due) {
+    if(sweeping) {
       const uint8_t step = sweepStep(STREAM_HOSTS_PER_TICK);
       if(step == SWEEP_RUNNING) return true;
       reportStreamSearch(cloud, step == SWEEP_FOUND);
       return false;
     }
 
-    IPAddress cached;
-    if(cached.fromString(cachedCamIp().c_str()) && isOurStream(cached, 500)) {
-      reportStreamSearch(cloud, true);
-      return false;
+    if(!probing) {
+      g_stream_checked = true;
+      g_stream_checked_at = millis();
     }
+    IPAddress cached;
+    if(cached.fromString(cachedCamIp().c_str())) {
+      if(relayedLately(cached) || isOurStream(cached, STREAM_CHECK_CONNECT_MS)) {
+        g_stream_probes = 0;
+        reportStreamSearch(cloud, true);
+        return false;
+      }
+      if(++g_stream_probes < STREAM_CHECK_PROBES) {
+        g_stream_probed_at = millis();
+        return false;
+      }
+    }
+    g_stream_probes = 0;
     if(!sweepStart()) return false;
     Serial.println("[cam] looking for the camera's stream on the network");
     return true;

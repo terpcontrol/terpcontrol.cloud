@@ -504,10 +504,10 @@ The messages current firmware sends:
 | `message-smart-socket-tested:<role>` | 0 | `socket_test` | `wifi.cpp:3236` |
 | `message-smart-socket-readdressed:<role>` | 0 | LAN search found it elsewhere | `wifi.cpp:2526` |
 | `message-smart-socket-address-lost:<role>` | 1 | identity probe mismatch | `wifi.cpp:555,597` |
-| `message-smart-socket-cmd-failed:<role>:<on\|off\|test>` | 1 | a socket HTTP command failed | `wifi.cpp:648,3232` |
+| `message-smart-socket-cmd-failed:<role>:<on\|off\|test>` | 1 | three socket commands in a row failed, told once until one gets through (older firmware: every failed command); `test`: a failed `socket_test` | `syncSmartSocket`, `wifi.cpp` |
 | `message-aux-command-failed:<what>` | 1 | a failed `socket_*`; `cam_capture` on firmware older than the relay | `wifi.cpp:3188,3210,3223` |
 | `message-terp-cam-connected` | 0 | camera pairing | `wifi.cpp:1374` |
-| `message-terp-cam-found` / `-not-found` | 0 / 1 | background camera search; `-not-found:isolated` where the last sweep reached nothing but the router (`lan_isolated=on`) | `reportStreamSearch`, `terpcam.cpp` |
+| `message-terp-cam-found` / `-not-found` | 0 / 1 | background camera search; `-not-found:isolated` where the last sweep reached nothing but the router (`lan_isolated=on`) and the camera was never reached on this network | `reportStreamSearch`, `terpcam.cpp` |
 | `message-cam-reset:ok` / `:no-response` | 0 / 1 | camera factory reset | `terpcam.cpp:738` |
 | `message-cam-capture:…` | 1 | a failed capture, on firmware older than the relay only | — |
 
@@ -1256,13 +1256,15 @@ Budget, ffmpeg lanes, poller and storage are the RTSP camera's; one tunnel conne
    way ([9.1](#91-the-relay)).
 2. **Finding it** (`terpCamFindStream`, `terpCamTickStream`, `terpcam.cpp`): once back on its own Wi-Fi the device
    sweeps its /24 for a stream on `10554` for up to 2 minutes; afterwards it checks the cached address every 5 minutes
-   from the idle loop and sweeps three addresses per pass when it no longer answers. Only a stream whose MAC is the
+   from the idle loop, never during a relay, and takes a relay that carried the stream since the last check as the
+   answer. Three probes that fail, 3 s apart, start a sweep of three addresses per pass. Only a stream whose MAC is the
    stored one counts; without a stored MAC, only a sweep that finds exactly one stream. A new address is reported as
-   `webcam_ip`; `message-terp-cam-not-found` and `message-terp-cam-found` are logged once per loss and recovery.
+   `webcam_ip`; `message-terp-cam-not-found` and `message-terp-cam-found` are logged once per loss and recovery, the loss
+   after three checks in a row (about 10 minutes) or at the end of a pairing that did not find it.
    Every probe also looks up the host's MAC: a host that answered ARP, neither the router nor one the router
-   answers for (proxy ARP, same MAC), is another device on the LAN. A whole /24 without one is reported as
-   `lan_isolated=on` and the loss as `message-terp-cam-not-found:isolated`; anything that answers - the camera
-   included - makes it `off`. A pairing that does not find the camera then names a guest Wi-Fi or client isolation
+   answers for (proxy ARP, same MAC), is another device on the LAN. A whole /24 without one, on a network where the
+   camera never answered (no cached address in that /24), is reported as `lan_isolated=on` and the loss as
+   `message-terp-cam-not-found:isolated`; anything that answers - the camera included - makes it `off`. A pairing that does not find the camera then names a guest Wi-Fi or client isolation
    as the possible cause on its last screen; one that finds it says nothing of the kind.
 3. **Disconnect** (`resetTerpCamOverAp`, `wifi.cpp`): on its home Wi-Fi the camera takes no command and keeps that
    Wi-Fi across a power cycle; only its reset button puts it back on its setup AP `@IPC-<digits of its id>`. The

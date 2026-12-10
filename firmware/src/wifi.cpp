@@ -322,6 +322,7 @@ struct SmartSocket {
   TickType_t id_probe_tick = 0;
   uint8_t consecutive_failures = 0;   // drives the send backoff
   uint8_t failures_since_seen = 0;    // drives the network search
+  bool failure_told = false;          // the diary has it, until a command gets through
   // What the last report said about this row, so a change can send the table
   // again. See socketReportSignature().
   uint8_t reported_signature = 0xFF;
@@ -646,6 +647,7 @@ static void syncSmartSocket(SmartSocket& socket, bool target_on) {
   if(ok) {
     socket.consecutive_failures = 0;
     socket.failures_since_seen = 0;
+    socket.failure_told = false;
     verifySocketIdentity(socket);
   }
   else {
@@ -655,11 +657,15 @@ static void syncSmartSocket(SmartSocket& socket, bool target_on) {
     if(socket.failures_since_seen < 255) {
       ++socket.failures_since_seen;
     }
-    if(smart_socket_cloud_handle != nullptr) {
-      std::string message = std::string("message-smart-socket-cmd-failed:") + socket.role + ":" + (target_on ? "on" : "off");
-      smart_socket_cloud_handle->log(message, 1);
-    }
     if(socket.consecutive_failures >= SMART_SOCKET_FAILURES_BEFORE_BACKOFF) {
+      // A single command lost on the Wi-Fi is sent again by itself within a
+      // minute and is nothing to tell a grower. A socket that misses several in
+      // a row is, once, until it answers again.
+      if(!socket.failure_told && smart_socket_cloud_handle != nullptr) {
+        socket.failure_told = true;
+        std::string message = std::string("message-smart-socket-cmd-failed:") + socket.role + ":" + (target_on ? "on" : "off");
+        smart_socket_cloud_handle->log(message, 1);
+      }
       Serial.printf("[smart-socket] backing off role=%s ip=%s failures=%u\n",
                     socket.role.c_str(), socket.ip.c_str(), (unsigned)socket.consecutive_failures);
       socket.disabled_until_tick = now + SMART_SOCKET_FAILURE_BACKOFF;
@@ -964,6 +970,7 @@ static void noteSocketCommandSent(SmartSocket& socket) {
   socket.initialized = true;
   socket.consecutive_failures = 0;
   socket.failures_since_seen = 0;
+  socket.failure_told = false;
   socket.disabled_until_tick = 0;
 }
 
@@ -3290,6 +3297,7 @@ bool wifiSetSmartSocket(const std::string& role, const std::string& ip, const st
   target->initialized = false;
   target->consecutive_failures = 0;
   target->failures_since_seen = 0;
+  target->failure_told = false;
   target->disabled_until_tick = 0;
   releaseStaleSocketAddress(clean_ip, target);
 
@@ -3638,6 +3646,7 @@ bool provisionSmartSocket(const std::string& socket_role, const std::string& hom
   target->initialized = false;
   target->consecutive_failures = 0;
   target->failures_since_seen = 0;
+  target->failure_told = false;
   target->disabled_until_tick = 0;
   releaseStaleSocketAddress(socket_ip, target);
   persistSmartSockets();

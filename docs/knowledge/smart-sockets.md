@@ -1,7 +1,7 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
-updated: 2026-11-27
-source: Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
+updated: 2026-12-10
+source: the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
   - firmware/src/lanscan.*
@@ -123,6 +123,14 @@ A socket outside the module's /24 is never found.
   was paired with; pair it again to change it. `socket_pulse` (`pulseSeconds` in the API) is that failsafe, not a
   minimum on-time, and must never narrow the hold durations the app offers - a screen once read 1800 s as a lamp's
   minimum on-time.
+- **`message-smart-socket-cmd-failed` is told when three commands in a row failed, and once until one gets through**
+  (since 2026-12-10). Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
+  and one unreachable socket wrote thousands of lines. The state in the socket report turns unknown with the first
+  failure all the same. A socket that answers again at its address is not told.
+- **Open: `-address-lost` with `-readdressed` 8-9 s later** (hosted data, 2026-12-10: one controller, two sockets, four
+  times in a week). That is about how long the sweep takes to reach those sockets' low addresses, so the socket was
+  probably at its address all along and `verifySocketIdentity()` read a wrong id. Not traced: the id has to parse as
+  a whole MAC, so a cut-off answer does not explain it.
 
 ## Cloud and API
 
