@@ -664,7 +664,7 @@ removed together with the Angular app.
 | Sockets | `GET /devices/{id}/sockets`, `PUT/DELETE /devices/{id}/sockets/{slot}` (pair by address, role, timer; remove), `PUT/DELETE /devices/{id}/sockets/{slot}/override`, `POST /devices/{id}/sockets/{slot}/tests` |
 | Plan | `GET/PUT/DELETE /devices/{id}/plan` (`DELETE` stops; `?steps=remove` takes the plan away), `POST /devices/{id}/plan/transitions` (confirm, skip, extend, pause, resume, goto), `GET/POST /plan-templates`, `GET/PATCH/DELETE /plan-templates/{id}` |
 | Alarms | `GET/POST /devices/{id}/alarm-rules`, `PATCH/DELETE /alarm-rules/{id}`, `PUT/DELETE /alarm-rules/{id}/silence`, `GET /alerts`, `GET/DELETE /alerts/{id}` |
-| Grows | `GET/POST /grows`, `GET/PATCH/DELETE /grows/{id}`, `GET/POST /grows/{id}/plants`, `PATCH/DELETE /plants/{id}`, `POST /grows/{id}/phases`, `PATCH/DELETE /grows/{id}/phases/{phaseId}`, `POST /grows/{id}/placements` (a move), `PATCH/DELETE /grows/{id}/placements/{placementId}`, `POST /grows/{id}/harvests`, `POST /grows/{id}/splits`, `GET /grows/{id}/diary`, `GET /grows/{id}/report`, `GET /grows/{id}/series` (a grow's own measurements), `GET /grows/{id}/export` |
+| Grows | `GET/POST /grows`, `GET/PATCH/DELETE /grows/{id}`, `GET/POST /grows/{id}/plants`, `PATCH/DELETE /plants/{id}`, `POST /grows/{id}/phases`, `PATCH/DELETE /grows/{id}/phases/{phaseId}`, `POST /grows/{id}/placements` (a move), `PATCH/DELETE /grows/{id}/placements/{placementId}`, `POST /grows/{id}/harvests`, `POST /grows/{id}/splits`, `GET /grows/{id}/diary`, `GET /grows/{id}/report`, `GET /grows/{id}/series` (a grow's own measurements), `GET/POST/DELETE /grows/{id}/export` |
 | Diary | `GET/POST /entries`, `GET/PATCH/DELETE /entries/{id}`, `GET/POST /reminders`, `PATCH/DELETE /reminders/{id}`, `GET /tasks`, `POST /tasks/{id}/completions` |
 | Cameras | `GET/POST /cameras`, `GET/PATCH/DELETE /cameras/{id}`, `POST /cameras/{id}/test-captures` (answered at once), `GET /cameras/{id}/test-captures/{captureId}`, `POST /cameras/test-captures` (a stream's address tested without a camera, answered at once), `GET /cameras/test-captures/{captureId}`, `GET /cameras/{id}/frames`, `GET/POST /cameras/{id}/timelapses` |
 | Media | `POST /media` (a photo), `GET /media/{id}`, `GET /media/{id}/content`, `POST /media/{id}/downloads`, `DELETE /media/{id}` |
@@ -1050,7 +1050,10 @@ stays. Giving a device up now deletes its alerts, as it already deleted its rule
   the long-lived picture token, so the app fetches them and makes the download itself. *Amended 2026-12-10* (the
   session that put the camera pictures in; to be confirmed by Chris): a grow's zip runs to gigabytes, more than a
   page can fetch, so a session asks `POST /media/{id}/downloads` for a token that opens the bytes of that one file for
-  five minutes, and the browser downloads it by itself.
+  five minutes, and the browser downloads it by itself. *Amended again that day* (Chris, for what it does; the routes
+  are the session's): a `POST` on either route starts a build, a `GET` answers `{ media }` - the export last
+  asked for, however far it is - and a `DELETE` cancels the build. The last file is there until a new one is asked
+  for, which deletes it at once, or the sweep takes it; none stands in for a new request any more.
 - **Privacy.** The export above is "export everything". `DELETE /me` really
   deletes, in an order that can be resumed at boot; devices are unclaimed and stay claimable. Climate retention
   summarises the days about to leave the window into a `status_daily` measurement and then deletes the raw

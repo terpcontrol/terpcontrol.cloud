@@ -1,0 +1,5 @@
+/* A zip being built: a figure's line. */
+.status {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}

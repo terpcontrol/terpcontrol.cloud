@@ -9917,19 +9917,23 @@
       "exportJob"
     ]
   },
-  "ExportAccepted": {
+  "ExportState": {
     "type": "object",
     "properties": {
       "media": {
-        "$ref": "#/components/schemas/Media"
-      },
-      "queued": {
-        "type": "boolean"
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Media"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The export last asked for: queued, being built, finished or failed. Asking for a new one deletes it. Null where there is none."
       }
     },
     "required": [
-      "media",
-      "queued"
+      "media"
     ]
   },
   "MediaPage": {

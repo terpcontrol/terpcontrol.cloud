@@ -1,21 +1,20 @@
-import { Download, Leaf } from 'lucide-react';
+import { Leaf } from 'lucide-react';
 import type { DateTime } from 'luxon';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { GrowListItem, GrowReportPhase, Space } from '@fg2/shared-types/v1';
-import { useAskExport, useDownloadExport } from '@/api/exports';
+import { useExport } from '@/api/exports';
 import { useGrowPlants, useGrowReport } from '@/api/grows';
-import { isBuilding, useMedia } from '@/api/media';
 import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
 import { useCorrecting } from '@/log/corrections';
 import { durationFigure } from '@/ui/age';
-import { dayNightFigure, decimalFigure, fileSize, looseFigure } from '@/ui/figures';
+import { dayNightFigure, decimalFigure, looseFigure } from '@/ui/figures';
 import { growDayOf } from '@/ui/entries';
+import { ExportButtons, ExportLines } from '@/ui/Export';
 import { Facts } from '@/ui/Facts';
 import { Term } from '@/ui/Help';
 import { Lines } from '@/ui/Lines';
-import { LoadFailed, RefreshFailed, Refused, Waiting } from '@/ui/PageState';
+import { LoadFailed, RefreshFailed, Waiting } from '@/ui/PageState';
 import { useShape } from '@/app/shell/shape';
 import { growStanding } from '@/ui/session-access';
 import ui from '@/ui/ui.module.css';
@@ -108,25 +107,15 @@ export function Report({
 /**
  * The grow as a file: its diary, its CSVs, its photos and its cameras' pictures in one zip.
  *
- * The zip is built in the background, so this is a button and then a job: the
- * row it is asked for is polled until it is ready or has failed, and a failure
- * says what went wrong rather than sitting at "building" for ever. The demo is
- * offered nothing, because a demo session owns none of this and the route
+ * The demo is offered nothing, because a demo session owns none of this and the route
  * refuses it - a button that would be refused is not a button.
  */
 function Export({ growId, mayOwn }: { growId: string; mayOwn: boolean }) {
   const { steering, cameras } = useShape();
   const { t } = useTranslation();
-  const ask = useAskExport(growId);
-  const [mediaId, setMediaId] = useState<string | null>(null);
-  const job = useMedia(mediaId);
-  const download = useDownloadExport();
+  const zip = useExport(growId, mayOwn);
 
   if (!mayOwn) return null;
-
-  const row = job.data;
-  const status = row?.exportJob?.status ?? null;
-  const ready = row && status === 'ready' ? row : null;
 
   return (
     <section className={`${ui.card} ${styles.export}`} data-print="omit">
@@ -137,39 +126,12 @@ function Export({ growId, mayOwn }: { growId: string; mayOwn: boolean }) {
           {t(steering ? 'grow.report.export.note' : 'grow.report.export.noteNoClimate')}
           {cameras > 0 ? ` ${t('grow.report.export.cameras')}` : null}
         </p>
-        {status === 'queued' || status === 'rendering' ? (
-          <p className={styles.exportStatus} role="status">
-            {t(`grow.report.export.${status}`)}
-          </p>
-        ) : null}
-        {status === 'failed' ? (
-          <p className={ui.problem} role="alert">
-            {row?.exportJob?.error || t('grow.report.export.failedPlain')}
-          </p>
-        ) : null}
-        <Refused error={ask.error} />
-        <Refused error={download.error} />
+        <ExportLines of={zip} />
       </div>
 
-      {/*
-        A button rather than a link: the address it is downloaded from carries a
-        token that lives for minutes, so it is asked for on the press.
-      */}
-      {ready ? (
-        <button type="button" className={`${ui.button} ${ui.primary}`} disabled={download.isPending} onClick={() => download.mutate(ready.id)}>
-          <Download size={14} strokeWidth={1.75} aria-hidden />
-          {t('grow.report.export.download', { size: fileSize(ready.bytes) })}
-        </button>
-      ) : (
-        <button
-          type="button"
-          className={ui.button}
-          disabled={ask.isPending || isBuilding(row)}
-          onClick={() => ask.mutate(undefined, { onSuccess: accepted => setMediaId(accepted.media.id) })}
-        >
-          {status === 'failed' ? t('grow.report.export.again') : t('grow.report.export.ask')}
-        </button>
-      )}
+      <div className={styles.exportButtons}>
+        <ExportButtons of={zip} ask={t('grow.report.export.ask')} look={ui.button} />
+      </div>
     </section>
   );
 }

@@ -6,10 +6,10 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, addAbortSignal } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { Model } from 'mongoose';
-import type { DeviceSeries, ExportAccepted, ExportScope, Metric, OutputMetric } from '@fg2/shared-types/v1';
+import type { DeviceSeries, ExportScope, ExportState, Media, Metric, OutputMetric } from '@fg2/shared-types/v1';
 import { metric as metricShape, outputMetric } from '@fg2/shared-types/v1-schemas';
 import { BackgroundWork } from '@common/background-work';
 import { AccessService, subjectRef } from '@common/v1/access.service';
@@ -82,9 +82,6 @@ import { ZipWriter } from './export-zip';
  * exists.
  */
 
-/** How long a finished export stands in for the next request for one. Long enough to survive a double tap, short enough that tomorrow's export is of today. */
-const FRESH_MS = 60 * 60 * 1000;
-
 /**
  * The builder's own beat. A queued export wakes it; this is what catches one
  * left behind while the server was down - which is rarely one still saying
@@ -142,8 +139,8 @@ const EXPORTED_OUTPUTS: readonly OutputMetric[] = outputMetric.options;
 export class ExportService implements OnModuleInit, OnApplicationShutdown {
   private readonly work = new BackgroundWork();
 
-  /** The exports this process has in hand, so that a long build is not mistaken for an abandoned one and started a second time. */
-  private readonly building = new Set<string>();
+  /** The exports this process has in hand, so that a long build is not mistaken for an abandoned one and started a second time, and can be given up. */
+  private readonly building = new Map<string, AbortController>();
 
   constructor(
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
@@ -174,15 +171,25 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     this.work.stop();
   }
 
+  /** The export last asked for, however far it is. */
+  public async state(userId: string, scope: ExportScope, growId: string | null): Promise<ExportState> {
+    const [newest] = await this.media.exportsOf(userId, scope, growId);
+
+    return { media: newest ? this.media.serialise(newest) : null };
+  }
+
   /**
-   * The job, whether it was just made or was already there. Asking twice in a
-   * minute is one export: a second zip of the same grow would cost what the
-   * first cost and say the same thing, so a build in flight and a file still
-   * fresh both answer themselves, and only `queued` tells the two apart.
+   * The job, whether it was just made or was already there: asking again while
+   * one is built is still one export, and only `queued` tells the two apart. A
+   * new one deletes whatever there was, a finished file included: a grow's zip
+   * runs to gigabytes, and one of them is enough.
    */
-  public async ask(userId: string, scope: ExportScope, growId: string | null, now: Date = new Date()): Promise<ExportAccepted> {
-    const standing = await this.media.newestExport(userId, scope, growId);
-    if (standing && (this.building.has(standing.id) || stillGood(standing, now))) return { media: this.media.serialise(standing), queued: false };
+  public async ask(userId: string, scope: ExportScope, growId: string | null, now: Date = new Date()): Promise<{ media: Media; queued: boolean }> {
+    const before = await this.media.exportsOf(userId, scope, growId);
+    const inFlight = before.find(row => !isReady(row) && (this.building.has(row.id) || isInFlight(row, now)));
+    if (inFlight) return { media: this.media.serialise(inFlight), queued: false };
+
+    await this.media.deleteExports(before.map(row => row.id));
 
     const row = await this.media.queue({
       kind: 'export',
@@ -197,6 +204,15 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     this.work.schedule('A freshly asked-for export', () => this.drain(), QUEUE_WAKE_MS);
 
     return { media: this.media.serialise(row), queued: true };
+  }
+
+  /** Gives up what is being built, or waits to be. One that was finished meanwhile stays. */
+  public async cancel(userId: string, scope: ExportScope, growId: string | null): Promise<void> {
+    const unfinished = (await this.media.exportsOf(userId, scope, growId)).filter(row => !isReady(row)).map(row => row.id);
+
+    // The rows first: a build that ends finds its row gone, and keeps nothing.
+    await this.media.deleteUnfinishedExports(unfinished);
+    for (const id of unfinished) this.building.get(id)?.abort();
   }
 
   /** One pass over the queue. Public so it can be run once, in a test or by hand. */
@@ -230,18 +246,23 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     const job = row.exportJob;
     if (!job) return;
 
+    const given = new AbortController();
+    this.building.set(row.id, given);
     const startedAt = new Date();
-    await this.media.setExportJob(row.id, { ...job, status: 'rendering', startedAt });
     const directory = await mkdtemp(join(tmpdir(), 'export-'));
     const path = join(directory, 'export.zip');
-    this.building.add(row.id);
 
     try {
-      await this.writeArchive(path, directory, row);
+      if (!(await this.media.setExportJob(row.id, { ...job, status: 'rendering', startedAt }))) return;
+
+      await this.writeArchive(path, directory, row, given.signal);
       await this.media.fill(row.id, path, { exportJob: { ...job, status: 'ready', startedAt, endedAt: new Date(), error: null } });
-      // A grow's zip runs to gigabytes, and every one of them would lie there for a week.
-      if (job.scope === 'grow') await this.media.deleteExportsBefore(row);
     } catch (error) {
+      if (given.signal.aborted) {
+        logger.info(`Export ${row.id} was cancelled`);
+        return;
+      }
+
       const detail = error instanceof Error ? error.message : String(error);
       logger.error(`Building export ${row.id} failed: ${detail}`);
       await this.media.setExportJob(row.id, { ...job, status: 'failed', startedAt, endedAt: new Date(), error: detail });
@@ -266,9 +287,12 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
    * on for a moment after the stream is gone, and a second event with nobody
    * left to hear it, or a rejection nobody observed, ends the process just as
    * surely as the first would have.
+   *
+   * A build that is given up ends the same way: its stream is destroyed under
+   * the writing.
    */
-  private async writeArchive(path: string, directory: string, row: MediaDocument): Promise<void> {
-    const out = createWriteStream(path);
+  private async writeArchive(path: string, directory: string, row: MediaDocument, given: AbortSignal): Promise<void> {
+    const out = addAbortSignal(given, createWriteStream(path));
     const zip = new ZipWriter(out);
 
     const failed = new Promise<never>((_, reject) => out.on('error', reject));
@@ -672,6 +696,9 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
 
     const unreadable: string[] = [];
     for (const id of ids) {
+      // Nothing can be read into a build's directory once the build is over, which is not the picture's doing.
+      if (zip.isOver) throw new Error('The archive was given up');
+
       const row = await this.media.byId(id);
       // An export of an export would be this week's zip inside next week's.
       if (!row || row.kind === 'export') continue;
@@ -720,24 +747,15 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   }
 }
 
-/**
- * Whether the export that is already there answers the next request for one. A
- * build in flight does while it is still running; a failed one never does; a
- * finished one does until it goes stale, counted from when the file was
- * finished rather than from when it was asked for - a build that took two hours
- * would otherwise be stale the moment it was ready.
- *
- * A build that stopped being a build is the case worth naming: a row left
- * saying `rendering` by a server that went down would otherwise answer every
- * later request with a file of no bytes that nothing is writing.
- */
-const stillGood = (row: MediaDocument, now: Date): boolean => {
-  const job = row.exportJob;
-  if (job?.status === 'queued') return true;
-  if (job?.status === 'rendering') return job.startedAt !== null && now.getTime() - job.startedAt.getTime() < STALE_BUILD_MS;
+const isReady = (row: MediaDocument): boolean => row.exportJob?.status === 'ready';
 
-  return job?.status === 'ready' && now.getTime() - (job.endedAt ?? row.createdAt).getTime() < FRESH_MS;
-};
+/**
+ * Whether somebody is still going to build this. A row left saying `rendering`
+ * by a server that went down would otherwise answer every later request with a
+ * file nothing is writing.
+ */
+const isInFlight = ({ exportJob: job }: MediaDocument, now: Date): boolean =>
+  job?.status === 'queued' || (job?.status === 'rendering' && job.startedAt !== null && now.getTime() - job.startedAt.getTime() < STALE_BUILD_MS);
 
 /**
  * What the zip says about itself.

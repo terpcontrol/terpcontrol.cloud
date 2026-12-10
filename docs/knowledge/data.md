@@ -266,10 +266,12 @@ Pitfalls, each met at least once:
 
 ## Exports
 
-`GET /v1/grows/{id}/export` (needs `own`) and `GET /v1/me/export` answer a job that is a `media` row of kind `export`
-(`uploadedBy`, `exportJob`): 202 until `ready`, then 200; one finished within the hour is answered again. Its bytes
-need a user session or a download token (the media token is refused); the cleanup removes it a week later. `export.service.ts` builds one
-at a time and re-queues a build left in `rendering`.
+`/v1/grows/{id}/export` (needs `own`) and `/v1/me/export`: `POST` queues a job, a `media` row of kind `export`
+(`uploadedBy`, `exportJob`), `GET` answers `{ media }`, `DELETE` cancels. **The last file is always on offer, a
+running build is shown and can be cancelled, and asking for a new one deletes the last at once** - not once the new
+one is finished (Chris, 2026-12-10). A cancelled build's row is deleted first, and the build then finds nothing to
+write to. A file's bytes need a user session or a download token (the media token is refused); the cleanup removes it
+a week later. `export.service.ts` builds one at a time and re-queues a build left in `rendering`.
 
 - **Grow zip:** `grow.csv`, `plants.csv`, `diary.csv`, `measurements.csv`, `climate.csv`, `photos/` (entry pictures,
   cover, film), `cameras/<camera>/` (below). **Account zip:** settings; CSVs of spaces, devices, cameras, alarms, alerts, tasks, plans; diary lines
@@ -282,9 +284,9 @@ at a time and re-queues a build left in `rendering`.
   every grow's would come together. A camera row has no history of its places, so a camera moved since is exported
   for where it stands now, as the diary shows it.
 - **A zip of gigabytes** is why the browser downloads it by itself (a fetch of the app's is cut off at
-  `REQUEST_TIMEOUT_MS`, 30 s, body included, and holds the file in memory), why a grow's new zip deletes the one
-  before it, and why S3 takes files past 1 GiB in parts (one PUT ends at 5 GB). While it is built it lies in the
-  server's temporary directory, and then for a week in the bucket - and in every backup of that week.
+  `REQUEST_TIMEOUT_MS`, 30 s, body included, and holds the file in memory), and why S3 takes files
+  past 1 GiB in parts (one PUT ends at 5 GB). While it is built it lies in the server's
+  temporary directory, and then for a week in the bucket - and in every backup of that week.
 - **Climate is per-minute means** (`CLIMATE_STEP_SECONDS`), stamped at the minute's end and read in 12-hour chunks;
   relay outputs come out as duty fractions (0.67). Raw would be twelve times larger. `README.txt` says so, since a CSV
   has nowhere to.

@@ -5,7 +5,17 @@ import i18next from 'i18next';
 import { DateTime } from 'luxon';
 import { LogProvider } from '@/log/LogProvider';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import type { Entry, GrowDiaryDay, GrowDiaryWeek, GrowListItem, Media, MediaRenderStatus, Plant, TimelineDevice } from '@fg2/shared-types/v1';
+import type {
+  Entry,
+  GrowDiaryDay,
+  GrowDiaryWeek,
+  ExportState,
+  GrowListItem,
+  Media,
+  MediaRenderStatus,
+  Plant,
+  TimelineDevice,
+} from '@fg2/shared-types/v1';
 import { useUpdateGrow } from '@/api/grows';
 import { mediaUrl } from '@/api/session';
 import { useCorrecting } from '@/log/corrections';
@@ -196,7 +206,7 @@ const wire = {
   /** The same requests with what each asked for. */
   asked: [] as string[],
   writes: [] as { method: string; path: string; body: unknown }[],
-  job: EXPORT_ROW('queued'),
+  zip: { media: null } as ExportState,
   grows: [] as GrowListItem[],
   entries: [] as Entry[],
   report: REPORT as unknown,
@@ -233,6 +243,10 @@ vi.stubGlobal(
     wire.asked.push(`${path}${url.search}`);
     if (init?.method && init.method !== 'GET') {
       if (path === '/media/media-export/downloads') return json({ token: 'only-this-file', validUntil: at(0) }, 201);
+      if (path === '/grows/grow-1/export') {
+        wire.zip = { media: init.method === 'POST' ? EXPORT_ROW('queued') : null };
+        return json(wire.zip, init.method === 'POST' ? 202 : 200);
+      }
       wire.writes.push({ method: init.method, path, body: JSON.parse(String(init.body)) });
       return json(path === '/entries' ? entry({ id: 'written' }) : { ...grow, ...(JSON.parse(String(init.body)) as object) });
     }
@@ -251,8 +265,7 @@ vi.stubGlobal(
     if (path === '/entries') return json({ items: wire.entries, nextCursor: null });
     if (path === '/spaces') return json({ items: [{ id: 'space-1', name: 'Tent 1', kind: 'tent', roomId: null }], nextCursor: null });
     if (path === '/grows/grow-1') return json(grow);
-    if (path === '/grows/grow-1/export') return json({ media: wire.job, queued: true }, 202);
-    if (path === '/media/media-export') return json(wire.job);
+    if (path === '/grows/grow-1/export') return json(wire.zip);
 
     return json({ status: 404, code: 'not_found', title: 'not_found', detail: `No stub for ${path}`, errors: [] }, 404);
   }),
@@ -266,7 +279,7 @@ beforeEach(() => {
   wire.refused = [];
   wire.asked = [];
   forgetKept();
-  wire.job = EXPORT_ROW('queued');
+  wire.zip = { media: null };
   wire.report = REPORT;
   wire.plants = [];
   wire.grows = [];
@@ -442,26 +455,44 @@ describe('the report tab', () => {
   });
 
   it('asks for the zip and says where the job has got to, with nothing to download until there is', async () => {
-    wire.job = EXPORT_ROW('rendering');
     drawReport();
-    fireEvent.click(await screen.findByRole('button', { name: 'Export this grow' }));
+    const ask = await screen.findByRole('button', { name: 'Export this grow' });
+    await waitFor(() => expect(ask).toBeEnabled());
+    fireEvent.click(ask);
 
-    expect(await screen.findByRole('status')).toHaveTextContent('building the file');
-    expect(wire.calls).toContain('/grows/grow-1/export');
+    expect(await screen.findByRole('status')).toHaveTextContent('queued');
     expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
   });
 
-  it('offers the file itself once the job is ready, at the size it will cost', async () => {
-    wire.job = EXPORT_ROW('ready');
+  it('offers the last file from the start, and no more once a new one is asked for', async () => {
+    wire.zip = { media: EXPORT_ROW('ready') };
     drawReport();
-    fireEvent.click(await screen.findByRole('button', { name: 'Export this grow' }));
 
     // A button rather than a link: the token in the address lives for minutes.
     expect(await screen.findByRole('button', { name: /Download/ })).toHaveTextContent('12.0 MB');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Build a new one' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('queued');
+    expect(screen.queryByRole('button', { name: /Download/ })).not.toBeInTheDocument();
+  });
+
+  it('shows a zip being built on arrival, which can be cancelled for a new one', async () => {
+    wire.zip = { media: EXPORT_ROW('rendering') };
+    drawReport();
+
+    expect(await screen.findByRole('status')).toHaveTextContent('building the file');
+    expect(screen.getByRole('button', { name: 'Export this grow' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel the export' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export this grow' })).toBeEnabled());
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export this grow' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('queued');
   });
 
   it('leaves the file to the browser´s own download, under a token asked for on the press', async () => {
-    wire.job = EXPORT_ROW('ready');
+    wire.zip = { media: EXPORT_ROW('ready') };
     const opened: string[] = [];
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
       opened.push(this.href);
@@ -469,7 +500,6 @@ describe('the report tab', () => {
 
     try {
       drawReport();
-      fireEvent.click(await screen.findByRole('button', { name: 'Export this grow' }));
       fireEvent.click(await screen.findByRole('button', { name: /Download/ }));
 
       await waitFor(() => expect(opened).toEqual([expect.stringMatching(/\/v1\/media\/media-export\/content\?token=only-this-file$/)]));
@@ -491,9 +521,8 @@ describe('the report tab', () => {
     await i18next.changeLanguage('de');
 
     try {
-      wire.job = EXPORT_ROW('ready');
+      wire.zip = { media: EXPORT_ROW('ready') };
       drawReport();
-      fireEvent.click(await screen.findByRole('button', { name: 'Diesen Grow exportieren' }));
 
       expect(await screen.findByRole('button', { name: /Herunterladen/ })).toHaveTextContent('12,0 MB');
     } finally {
@@ -504,17 +533,15 @@ describe('the report tab', () => {
 
   /** A diary of a fortnight is a few dozen kilobytes, and "0.0 MB" would read as an export that came out empty. */
   it('gives a small zip its own unit rather than rounding it away to nothing', async () => {
-    wire.job = { ...EXPORT_ROW('ready'), bytes: 44_512 };
+    wire.zip = { media: { ...EXPORT_ROW('ready'), bytes: 44_512 } };
     drawReport();
-    fireEvent.click(await screen.findByRole('button', { name: 'Export this grow' }));
 
     expect(await screen.findByRole('button', { name: /Download/ })).toHaveTextContent('43 kB');
   });
 
   it('says in the builder\u2019s own words why a zip could not be built, rather than building for ever', async () => {
-    wire.job = EXPORT_ROW('failed', 'The pictures could not be read.');
+    wire.zip = { media: EXPORT_ROW('failed', 'The pictures could not be read.') };
     drawReport();
-    fireEvent.click(await screen.findByRole('button', { name: 'Export this grow' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The pictures could not be read.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();

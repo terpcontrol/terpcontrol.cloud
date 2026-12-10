@@ -998,10 +998,6 @@
       "export": {
         "title": "Export everything",
         "ask": "Build the zip",
-        "queued": "queued",
-        "rendering": "building the file …",
-        "download": "Download · {{size}} · built {{age}} ago",
-        "failedPlain": "The file could not be built.",
         "line": "JSON, CSV, diary photos and films in one zip"
       },
       "delete": {
@@ -1135,11 +1131,6 @@
         "title": "Export",
         "note": "Everything about this grow in one zip: the diary, the readings and the climate – a row a minute, averaged – as CSV, and every photo of it.",
         "ask": "Export this grow",
-        "again": "Try again",
-        "queued": "queued",
-        "rendering": "building the file …",
-        "download": "Download · {{size}}",
-        "failedPlain": "The file could not be built.",
         "cameras": "All pictures from its cameras are in it too, so the file can run to several gigabytes.",
         "noteNoClimate": "Everything about this grow in one zip: the diary and the readings as CSV, and every photo of it."
       },
@@ -5639,5 +5630,13 @@
       "day": "Day {{day}}",
       "week": "Week {{week}}"
     }
+  },
+  "export": {
+    "queued": "queued",
+    "rendering": "building the file …",
+    "download": "Download · {{size}} · built {{age}} ago",
+    "failedPlain": "The file could not be built.",
+    "anew": "Build a new one",
+    "cancel": "Cancel the export"
   }
 }

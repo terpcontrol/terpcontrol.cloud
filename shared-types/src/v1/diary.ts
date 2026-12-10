@@ -107,8 +107,7 @@ export const growReadingNames = named(
  */
 const plainValues = <K extends string>(kind: K) => z.object({ kind: z.literal(kind) });
 
-const withReadings = <K extends string>(kind: K) =>
-  z.object({ kind: z.literal(kind), readings: z.array(entryReading) });
+const withReadings = <K extends string>(kind: K) => z.object({ kind: z.literal(kind), readings: z.array(entryReading) });
 
 /**
  * One dose of one product, as it was actually given.
@@ -219,7 +218,9 @@ export const planEntryValues = named(
     kind: z.literal('plan'),
     planId: id(),
     stepIndex: z.number().int(),
-    transition: planTransitionKind.nullable().describe('The transition that caused the entry; null when the engine simply moved on to the next step.'),
+    transition: planTransitionKind
+      .nullable()
+      .describe('The transition that caused the entry; null when the engine simply moved on to the next step.'),
   }),
 );
 
@@ -270,7 +271,7 @@ export const entry = named(
     authorId: id()
       .nullable()
       .describe(
-        'Who made this happen, whatever wrote it down. Null for what a device, an alarm or the plan engine\'s own clock did, and set for a plan line somebody drove: a transition carries the person who asked for it.',
+        "Who made this happen, whatever wrote it down. Null for what a device, an alarm or the plan engine's own clock did, and set for a plan line somebody drove: a transition carries the person who asked for it.",
       ),
     growId: id().nullable(),
     spaceId: id().nullable(),
@@ -296,10 +297,7 @@ export const entryPage = named('EntryPage', page(entry));
  * to a placement, a harvest to a harvest, an alarm to the alarm engine - so
  * writing one through the diary would be a second way to state the same fact.
  */
-export const humanEntryKind = named(
-  'HumanEntryKind',
-  entryKind.extract(['water', 'feed', 'photo', 'note', 'measurement', 'training', 'visit']),
-);
+export const humanEntryKind = named('HumanEntryKind', entryKind.extract(['water', 'feed', 'photo', 'note', 'measurement', 'training', 'visit']));
 
 /** Water as a line is written: some, and no more than a tent is given at once (`MAX_LITRES`). */
 const litresGiven = z.number().positive().max(MAX_LITRES).nullable();
@@ -418,7 +416,7 @@ export const mediaOverlays = named(
   'MediaOverlays',
   z.object({
     dayCounter: z.boolean(),
-    climate: z.boolean().describe('The temperature and humidity of the span, with a cursor on the frame\'s own instant.'),
+    climate: z.boolean().describe("The temperature and humidity of the span, with a cursor on the frame's own instant."),
     entries: z.boolean().describe('The diary lines of the span, each as a caption on the frames around it.'),
   }),
 );
@@ -491,7 +489,7 @@ export const media = named(
     spaceId: id()
       .nullable()
       .describe(
-        'Null for what a camera delivered, and null to a reader outside the tent: which corner of somebody\'s flat a picture was taken in is not part of what a link shows.',
+        "Null for what a camera delivered, and null to a reader outside the tent: which corner of somebody's flat a picture was taken in is not part of what a link shows.",
       ),
     uploadedBy: id()
       .nullable()
@@ -514,19 +512,19 @@ export const media = named(
 );
 
 /**
- * What `GET /grows/{id}/export` and `GET /me/export` answer. A zip of a diary,
- * its CSVs and its photos does not finish inside a request, so the media row
- * comes back with `exportJob.status: queued` and is polled through
- * `GET /media/{id}` until it is `ready`; its bytes then come from
- * `GET /media/{id}/content` like any other file.
- *
- * An export asked for while one is still being built, or while a fresh one is
- * still there, answers that one rather than starting a second. `queued` says
- * whether this request started the build; the status says whether there is a
- * file yet - 200 only for a finished one, 202 for one still to be waited for,
- * whoever started it.
+ * What `/grows/{id}/export` and `/me/export` answer. A zip of a diary, its CSVs
+ * and its pictures does not finish inside a request, so a `POST` queues it, a
+ * `GET` says how far it is, and a `DELETE` gives it up. The finished file's
+ * bytes come from `GET /media/{id}/content` like any other file's.
  */
-export const exportAccepted = named('ExportAccepted', z.object({ media: media, queued: z.boolean() }));
+export const exportState = named(
+  'ExportState',
+  z.object({
+    media: media
+      .nullable()
+      .describe('The export last asked for: queued, being built, finished or failed. Asking for a new one deletes it. Null where there is none.'),
+  }),
+);
 
 /**
  * `GET /cameras/{id}/frames` and `GET /cameras/{id}/timelapses` answer this, each
@@ -573,7 +571,6 @@ export const cameraTransport = named('CameraTransport', z.enum(['tcp', 'udp', 'h
 /** A hint for the URL template a stream was built from, never how it is read. */
 export const cameraModel = named('CameraModel', z.enum(['terp_cam', 'tapo_c200', 'reolink', 'hikvision', 'custom']));
 
-
 /** `free` is what an install with `PREMIUM_ENFORCED` unset never sees, because nothing is gated then. */
 export const entitlementTier = named('EntitlementTier', z.enum(['free', 'premium']));
 
@@ -599,17 +596,16 @@ export const cameraEntitlement = named(
  * from `validUntil` and the install's configuration every time a camera is
  * serialised, so they are answered and never written.
  */
-export const cameraEntitlementUpdate = named(
-  'CameraEntitlementUpdate',
-  cameraEntitlement.pick({ validUntil: true, grant: true }),
-);
+export const cameraEntitlementUpdate = named('CameraEntitlementUpdate', cameraEntitlement.pick({ validUntil: true, grant: true }));
 
 export const cameraState = named(
   'CameraState',
   z.object({
     firstStillAt: instant()
       .nullable()
-      .describe('The first still this camera row ever stored, set once and never moved: when a camera began to deliver on this account. Null before its first picture.'),
+      .describe(
+        'The first still this camera row ever stored, set once and never moved: when a camera began to deliver on this account. Null before its first picture.',
+      ),
     lastStillAt: instant().nullable(),
     lastError: z.string().nullable(),
     firmwareVersion: z.string().nullable(),
@@ -768,10 +764,7 @@ export const rtspCameraCreate = named(
   }),
 );
 
-export const cameraCreate = named(
-  'CameraCreate',
-  z.discriminatedUnion('kind', [controllerCameraCreate, standaloneCameraCreate, rtspCameraCreate]),
-);
+export const cameraCreate = named('CameraCreate', z.discriminatedUnion('kind', [controllerCameraCreate, standaloneCameraCreate, rtspCameraCreate]));
 
 /**
  * `PATCH /cameras/{id}`: everything a camera is given at creation except what
@@ -831,7 +824,9 @@ export const testCapture = named(
     error: z
       .string()
       .nullable()
-      .describe("Once `failed`, what the camera - or the process that reached for it - said, in the server's words; it can name the address the camera is reached at."),
+      .describe(
+        "Once `failed`, what the camera - or the process that reached for it - said, in the server's words; it can name the address the camera is reached at.",
+      ),
   }),
 );
 
@@ -889,7 +884,9 @@ export const timelapseCreate = named(
     window: mediaWindow,
     startsAt: instant()
       .optional()
-      .describe("For `day`, `week` and `month`, any instant inside the period meant, which is cut on the camera owner's calendar; defaults to the most recent complete one."),
+      .describe(
+        "For `day`, `week` and `month`, any instant inside the period meant, which is cut on the camera owner's calendar; defaults to the most recent complete one.",
+      ),
     endsAt: instant().optional().describe('Read by `phase`, `grow` and `custom`, each of which needs both ends.'),
     quality: mediaQuality.optional().describe('`hd` needs entitlement and is refused without it rather than quietly made `sd`.'),
     framesPerSecond: z.number().int().positive().max(60).optional(),
@@ -1009,10 +1006,7 @@ export const schemePage = named('SchemePage', page(scheme));
  * own and filled in by a client that started from a shipped asset, which is the
  * only way the server learns of one: it never reads an asset itself.
  */
-export const schemeCreate = named(
-  'SchemeCreate',
-  scheme.pick({ name: true, origin: true, grid: true }).partial({ origin: true }),
-);
+export const schemeCreate = named('SchemeCreate', scheme.pick({ name: true, origin: true, grid: true }).partial({ origin: true }));
 
 /** `PATCH /schemes/{id}`: the same fields, each only if it changes. */
 export const schemeUpdate = named('SchemeUpdate', schemeCreate.partial());
@@ -1072,9 +1066,7 @@ export const chartViewDefinition = named(
     growId: id().nullable(),
     metrics: z.array(metric),
     outputs: z.array(outputMetric),
-    measurements: z
-      .array(z.string())
-      .describe("Keys of the grow's own measurement definitions. A key the grow no longer defines draws nothing."),
+    measurements: z.array(z.string()).describe("Keys of the grow's own measurement definitions. A key the grow no longer defines draws nothing."),
     span: chartViewSpan,
     layout: chartViewLayout,
     intervalSeconds: z.number().int().describe('Width of one bucket, which is what decides how many points come back.'),
@@ -1232,7 +1224,9 @@ export const cardSetpoint = named(
     transition: cardTransition
       .nullable()
       .optional()
-      .describe('Set while the device changes from one half to the other (`SetpointsTransition`); a reading is then judged by this instead of `value` ± `band`.'),
+      .describe(
+        'Set while the device changes from one half to the other (`SetpointsTransition`); a reading is then judged by this instead of `value` ± `band`.',
+      ),
     fromTheNight: z
       .boolean()
       .optional()
@@ -1318,7 +1312,9 @@ export const growCard = named(
       .number()
       .int()
       .nullable()
-      .describe('Which week of its stage the grow is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure the grow page’s own header states.'),
+      .describe(
+        'Which week of its stage the grow is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure the grow page’s own header states.',
+      ),
     stage: growthStage.nullable(),
     stagesReached: z
       .array(growthStage)
@@ -1462,16 +1458,22 @@ export const homeSpaceCard = named(
     kind: spaceKind.nullable().describe('Null where there is no place, and so no kind of one.'),
     roomId: id().nullable(),
     deviceIds: z.array(id()),
-    values: z.array(cardValue).describe('Every device here merged: the newest reading per metric, the first target. With several climates, `climates` says each.'),
+    values: z
+      .array(cardValue)
+      .describe('Every device here merged: the newest reading per metric, the first target. With several climates, `climates` says each.'),
     setpoints: z.array(cardSetpoint),
     climates: z
       .array(homeClimate)
-      .describe('Each device here that holds a climate of its own, in the order the place lists its devices; empty where none does. An AIR fan counts only where nothing else holds targets: it follows the tent’s controller.'),
+      .describe(
+        'Each device here that holds a climate of its own, in the order the place lists its devices; empty where none does. An AIR fan counts only where nothing else holds targets: it follows the tent’s controller.',
+      ),
     trend: cardTrend.nullable().describe('The last 24 hours of temperature, from the first device in the space that has any.'),
     grow: growCard.nullable(),
     entries: z
       .array(entry)
-      .describe('The newest lines of the grow’s diary - of the place’s where no grow stands - newest first, by the rules a day of the diary goes by.'),
+      .describe(
+        'The newest lines of the grow’s diary - of the place’s where no grow stands - newest first, by the rules a day of the diary goes by.',
+      ),
     events: z
       .array(growDayEvent)
       .describe('When maintenance was on, or regulation off, among those lines, each stretch once. Nothing of lamp or climate: that is a day’s.'),
@@ -1618,7 +1620,9 @@ export const overviewCamera = named(
       .describe("Today's, oldest first and at most one per slot of the day, so the strip spans the day rather than its last few minutes."),
     litStill: cameraStill
       .nullable()
-      .describe('The newest picture taken with the light on, where the newest of all was taken in the dark; null where the newest is lit or none ever was.'),
+      .describe(
+        'The newest picture taken with the light on, where the newest of all was taken in the dark; null where the newest is lit or none ever was.',
+      ),
   }),
 );
 
@@ -1684,11 +1688,15 @@ export const spaceOverview = named(
     spaceId: id(),
     name: z.string(),
     kind: spaceKind,
-    roomId: id().nullable().describe('Null where the space stands on its own, and on a shared or public read, which is not told how the place is arranged.'),
+    roomId: id()
+      .nullable()
+      .describe('Null where the space stands on its own, and on a shared or public read, which is not told how the place is arranged.'),
     deviceIds: z.array(id()).nullable().describe('Null on a shared or public read: what a reader is shown is the tent, not the hardware in it.'),
     values: z.array(cardValue).describe('Empty on a read through a window that has closed, which has no "now" to answer with.'),
     setpoints: z.array(cardSetpoint),
-    targets: overviewTargets.nullable().describe('Null in a space whose devices hold no targets at all, and on a read through a window that has closed.'),
+    targets: overviewTargets
+      .nullable()
+      .describe('Null in a space whose devices hold no targets at all, and on a read through a window that has closed.'),
     verdict: climateVerdict.describe('The first climate’s: `climates[0]`, or a verdict of nothing where no device here holds targets.'),
     climates: z
       .array(overviewClimate)
@@ -1704,14 +1712,22 @@ export const spaceOverview = named(
       ),
     events: z
       .array(growDayEvent)
-      .describe('When maintenance was on, or regulation off, among those lines, each stretch once; empty for a reader from outside. Nothing of lamp or climate: that is a day’s.'),
-    readingNames: z.array(growReadingNames).describe('What the grows those lines belong to call their measurements, so a reading is named rather than keyed.'),
+      .describe(
+        'When maintenance was on, or regulation off, among those lines, each stretch once; empty for a reader from outside. Nothing of lamp or climate: that is a day’s.',
+      ),
+    readingNames: z
+      .array(growReadingNames)
+      .describe('What the grows those lines belong to call their measurements, so a reading is named rather than keyed.'),
     devices: z
       .array(timelineDevice)
-      .describe('What each device those lines name is called here, as `SpaceTimeline.devices`, so a line names one that has left the place or the account. Empty for a reader from outside.'),
+      .describe(
+        'What each device those lines name is called here, as `SpaceTimeline.devices`, so a line names one that has left the place or the account. Empty for a reader from outside.',
+      ),
     plants: z
       .array(plantLabel)
-      .describe('The plants of the grows standing here, so a line about some of them names them; none of a grow whose counts are hidden from this reader.'),
+      .describe(
+        'The plants of the grows standing here, so a line about some of them names them; none of a grow whose counts are hidden from this reader.',
+      ),
     openAlerts: z.array(openAlert),
     people: z.array(person).describe('Everyone the answer names, so an entry can say who wrote it without another read.'),
   }),
@@ -1834,12 +1850,14 @@ export const timelineTargets = named(
     phaseId: id().nullable().describe('The phase of the grow the stretch falls in; null where no grow stood here.'),
     stage: growthStage.nullable(),
     day: timelineTarget.nullable(),
-    night: timelineTarget.nullable().describe('Null where the metric is not steered in the dark half at all: CO2 is only raised while the light is on.'),
+    night: timelineTarget
+      .nullable()
+      .describe('Null where the metric is not steered in the dark half at all: CO2 is only raised while the light is on.'),
     held: z
       .enum(['schedule', 'always_day', 'always_night', 'drying', 'germination'])
       .optional()
       .describe(
-        "How the steering device held its targets over the stretch: a day and a night by the light schedule, or one climate round the clock - 24 or 0 hours of light, a drying room, a germination - whose band is `day` for `always_day` and `night` for the rest, drawn through the whole stretch, nights or not. Absent where nothing says (an older record): read as `schedule`.",
+        'How the steering device held its targets over the stretch: a day and a night by the light schedule, or one climate round the clock - 24 or 0 hours of light, a drying room, a germination - whose band is `day` for `always_day` and `night` for the rest, drawn through the whole stretch, nights or not. Absent where nothing says (an older record): read as `schedule`.',
       ),
     settling: z
       .boolean()
@@ -1905,7 +1923,7 @@ export const timelineOutputPoint = named(
       .boolean()
       .optional()
       .describe(
-        'True where the device had fallen silent before this window, by the interval it was keeping there: the point then stands for its own window alone. Elsewhere it stands for the stretch since the point before it - a device slower than the step is one stretch - and a lane\'s first point for the stretch since the read began.',
+        "True where the device had fallen silent before this window, by the interval it was keeping there: the point then stands for its own window alone. Elsewhere it stands for the stretch since the point before it - a device slower than the step is one stretch - and a lane's first point for the stretch since the read began.",
       ),
   }),
 );
@@ -1922,7 +1940,7 @@ export const timelineOutputLane = named(
       ),
     spans: z.array(timelineSpan),
     heardUntil: instant().describe(
-      'How far anything is known about this output: the last instant the device was heard from inside the window, or the window\'s own end where it is still reporting. A span ending here ended because nobody has said anything since, which is not the same claim as the output having been switched off - so a wave drawn from these spans stops here rather than running flat along the bottom to the edge.',
+      "How far anything is known about this output: the last instant the device was heard from inside the window, or the window's own end where it is still reporting. A span ending here ended because nobody has said anything since, which is not the same claim as the output having been switched off - so a wave drawn from these spans stops here rather than running flat along the bottom to the edge.",
     ),
     fridge: z
       .literal(true)
@@ -1934,7 +1952,7 @@ export const timelineOutputLane = named(
       .literal(true)
       .optional()
       .describe(
-        "Set on the lanes of the device `reading` is of, so that what the reading says an output did is read onto its own lamp and not onto another lamp of the place. Told to a link too, which is not told the device.",
+        'Set on the lanes of the device `reading` is of, so that what the reading says an output did is read onto its own lamp and not onto another lamp of the place. Told to a link too, which is not told the device.',
       ),
     points: z
       .array(timelineOutputPoint)
@@ -1979,7 +1997,10 @@ export const timelineAlarm = named(
 export const timelineMachineEvents = named(
   'TimelineMachineEvents',
   z.object({
-    shown: z.number().int().describe("How many are in `events`. Zero on a shared or public read, whose lines are the grow's diary and never a device's diagnostics."),
+    shown: z
+      .number()
+      .int()
+      .describe("How many are in `events`. Zero on a shared or public read, whose lines are the grow's diary and never a device's diagnostics."),
     total: z.number().int().describe('How many the window held. Equal to `shown` wherever the net did not bite, which is every short window.'),
   }),
 );
@@ -2001,7 +2022,9 @@ export const timelineCamera = named(
   z.object({
     cameraId: id(),
     name: z.string(),
-    frames: z.array(cameraStill).describe('Oldest first, at most one per step, so the still above the panels is a lookup rather than a request per position.'),
+    frames: z
+      .array(cameraStill)
+      .describe('Oldest first, at most one per step, so the still above the panels is a lookup rather than a request per position.'),
   }),
 );
 
@@ -2029,11 +2052,18 @@ export const spaceTimeline = named(
     kind: spaceKind,
     range: timelineRange,
     growId: id().nullable().describe('The grow the bands and the day counter are of; null in a space nothing grows in.'),
-    dayFrom: z.number().int().nullable().describe('The grow\'s own day counter at each end of the window, which is the "day 33–34" beside the range chips.'),
+    dayFrom: z
+      .number()
+      .int()
+      .nullable()
+      .describe('The grow\'s own day counter at each end of the window, which is the "day 33–34" beside the range chips.'),
     dayTo: z.number().int().nullable(),
     startsAt: instant(),
     endsAt: instant(),
-    stepSeconds: z.number().int().describe('The window each point summarises; 0 in a space with no device to read, where there are no points at all.'),
+    stepSeconds: z
+      .number()
+      .int()
+      .describe('The window each point summarises; 0 in a space with no device to read, where there are no points at all.'),
     deviceIds: z.array(id()).nullable().describe('Null on a shared or public read: what a reader is shown is the tent, not the hardware in it.'),
     deviceId: id()
       .nullable()
@@ -2049,7 +2079,7 @@ export const spaceTimeline = named(
     lastReadingAt: instant()
       .nullable()
       .describe(
-        'When a device standing here last measured one of the panels\' metrics, whenever that was - which is the only thing that tells a window nothing was heard in apart from a place where nothing measures, since `panels` is empty in both. Answered only where `panels` is empty, because that is the one question it settles; null there where nothing standing here has ever measured, and null beside panels that speak for themselves.',
+        "When a device standing here last measured one of the panels' metrics, whenever that was - which is the only thing that tells a window nothing was heard in apart from a place where nothing measures, since `panels` is empty in both. Answered only where `panels` is empty, because that is the one question it settles; null there where nothing standing here has ever measured, and null beside panels that speak for themselves.",
       ),
     nights: z
       .array(timelineSpan)
@@ -2291,15 +2321,15 @@ export const growReportPhase = named(
     spaceIds: z
       .array(id())
       .nullable()
-      .describe('Where the plants stood during it, in the order they arrived; null on a shared or public read, which is told the story and not the address.'),
+      .describe(
+        'Where the plants stood during it, in the order they arrived; null on a shared or public read, which is told the story and not the address.',
+      ),
     coverMediaId: id().nullable().describe('The still nearest the middle of the phase, which is the chapter’s picture.'),
     climate: z.array(weekClimate),
     lightHours: z
       .number()
       .nullable()
-      .describe(
-        'Hours of light per day over the phase, from the controller’s light output; null over a stretch too short or too quiet to say.',
-      ),
+      .describe('Hours of light per day over the phase, from the controller’s light output; null over a stretch too short or too quiet to say.'),
     inBandPercent: z
       .number()
       .nullable()
@@ -2331,7 +2361,12 @@ export const growTotals = named(
     entryCount: z.number().int(),
     waterCount: z.number().int(),
     feedCount: z.number().int(),
-    photoCount: z.number().int().describe('Pictures the diary’s lines point at, of whatever kind those lines are; a diary kept before there was a photo tile carries them on its notes.'),
+    photoCount: z
+      .number()
+      .int()
+      .describe(
+        'Pictures the diary’s lines point at, of whatever kind those lines are; a diary kept before there was a photo tile carries them on its notes.',
+      ),
   }),
 );
 
@@ -2408,7 +2443,9 @@ export const myGrowCard = named(
     stageWeek: z.number().int().nullable().describe('Which week of its stage the grow is in, as its own page states it.'),
     places: z
       .array(myGrowPlace)
-      .describe('Where the plants stand now; for a grow whose placements are all closed, the place it stood in last. A place that is gone altogether, not even kept as a tombstone, is left out.'),
+      .describe(
+        'Where the plants stand now; for a grow whose placements are all closed, the place it stood in last. A place that is gone altogether, not even kept as a tombstone, is left out.',
+      ),
     owner: person.nullable().describe('Whose grow it is, where it is not the reader’s own; null for the reader’s own grows.'),
     plantCount: z.number().int().nullable().describe('Null where the owner hides counts.'),
     strains: z.array(strainCount).describe('Each strain once, in the order it was sown.'),
@@ -2472,7 +2509,9 @@ export const growSeries = named(
     range: growSeriesRange,
     startsAt: instant(),
     endsAt: instant(),
-    originAt: instant().describe('The start of the date the grow began on, on its owner’s calendar: where day 1 begins, and what a day-of-grow axis counts from.'),
+    originAt: instant().describe(
+      'The start of the date the grow began on, on its owner’s calendar: where day 1 begins, and what a day-of-grow axis counts from.',
+    ),
     dayFrom: z.number().int().nullable(),
     dayTo: z.number().int().nullable(),
     measurements: z.array(growMeasurementSeries),
@@ -2528,7 +2567,9 @@ export const publicGrowPage = named(
     filmMediaId: id().nullable(),
     range: timeRange,
     includeCameras: z.boolean(),
-    readingNames: z.array(readingName).describe('What the grow calls its measurements, so a reading in a line of the diary is named rather than keyed.'),
+    readingNames: z
+      .array(readingName)
+      .describe('What the grow calls its measurements, so a reading in a line of the diary is named rather than keyed.'),
     plants: z.array(plantLabel).describe('The grow’s plants, so a line about some of them names them; none where the counts are hidden.'),
     weeks: z.array(growDiaryWeek),
     weeksCursor: z

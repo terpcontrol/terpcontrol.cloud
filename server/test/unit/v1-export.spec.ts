@@ -349,30 +349,58 @@ describe('the job', () => {
     expect(await db.media.countDocuments({ kind: 'export' })).toBe(1);
   });
 
-  it('stands in for the next request for an hour, and is built again after that', async () => {
+  it('deletes the last file as soon as a new one is asked for', async () => {
     const first = await exports.ask(OWNER, 'grow', GROW, NOW);
-    await exports.drain();
-
-    const soon = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 30 * 60 * 1000));
-    expect(soon).toMatchObject({ queued: false, media: { id: first.media.id } });
-
-    const tomorrow = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 25 * 60 * 60 * 1000));
-    expect(tomorrow.queued).toBe(true);
-    expect(tomorrow.media.id).not.toBe(first.media.id);
-  });
-
-  it('is the only one of its grow once it is built', async () => {
-    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
     const ofTheAccount = await exports.ask(OWNER, 'account', null, NOW);
     await exports.drain();
     await exports.drain();
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: first.media.id, exportJob: { status: 'ready' } } });
 
-    const later = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 2 * 60 * 60 * 1000));
+    const second = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 60 * 1000));
+    expect(second.queued).toBe(true);
+    expect(await media.byId(first.media.id)).toBeNull();
+    await expect(media.download(first.media.id)).rejects.toThrow();
     await exports.drain();
 
-    expect(await media.byId(asked.media.id)).toBeNull();
-    expect((await media.byId(later.media.id))?.exportJob?.status).toBe('ready');
-    expect(await media.byId(ofTheAccount.media.id)).not.toBeNull();
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: second.media.id, exportJob: { status: 'ready' } } });
+    expect(await exports.state(OWNER, 'account', null)).toMatchObject({ media: { id: ofTheAccount.media.id } });
+    expect(await exports.state(STRANGER, 'grow', GROW)).toEqual({ media: null });
+  });
+
+  it('is given up while it waits or is built, and leaves nothing of itself', async () => {
+    await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.cancel(OWNER, 'grow', GROW);
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
+
+    const second = await exports.ask(OWNER, 'grow', GROW, NOW);
+    const read = jest.spyOn(media, 'ofGrow').mockImplementationOnce(async () => {
+      await exports.cancel(OWNER, 'grow', GROW);
+      return [];
+    });
+    await exports.drain();
+    expect(read).toHaveBeenCalled();
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
+    await expect(media.download(second.media.id)).rejects.toThrow();
+
+    // And the next one is built as if nothing had been, and is past being given up.
+    const third = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+    await exports.cancel(OWNER, 'grow', GROW);
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: third.media.id, exportJob: { status: 'ready' } } });
+  });
+
+  it('keeps nothing of a build given up while its file was stored', async () => {
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+
+    const fill = media.fill.bind(media);
+    jest.spyOn(media, 'fill').mockImplementationOnce(async (...given) => {
+      await exports.cancel(OWNER, 'grow', GROW);
+      return fill(...given);
+    });
+    await exports.drain();
+
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
+    await expect(media.download(asked.media.id)).rejects.toThrow();
   });
 
   it('records why a build failed rather than leaving the job queued for ever', async () => {
@@ -384,6 +412,12 @@ describe('the job', () => {
     const row = await media.byId(asked.media.id);
     expect(row?.exportJob).toMatchObject({ status: 'failed', error: 'the disk is full' });
     expect(row?.exportJob?.endedAt).toBeInstanceOf(Date);
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: asked.media.id } });
+
+    // Trying again is the end of the failure, whatever becomes of the try.
+    await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.cancel(OWNER, 'grow', GROW);
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
   });
 
   // The half of a failed write that arrives as an event on the stream rather

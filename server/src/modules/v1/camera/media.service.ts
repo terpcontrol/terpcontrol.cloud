@@ -271,26 +271,25 @@ export class MediaService {
   }
 
   /**
-   * The newest export of a scope that one account asked for. An export belongs
-   * to the person who asked and to nothing else, so `uploadedBy` is what it is
-   * found by - a second person asking about the same grow finds none of it.
+   * The exports of a scope that one account asked for, newest first. An export
+   * belongs to the person who asked and to nothing else, so `uploadedBy` is
+   * what it is found by - a second person asking about the same grow finds none
+   * of it.
    */
-  public newestExport(uploadedBy: string, scope: ExportScope, growId: string | null): Promise<MediaDocument | null> {
+  public exportsOf(uploadedBy: string, scope: ExportScope, growId: string | null): Promise<MediaDocument[]> {
     return this.media
-      .findOne({ kind: 'export', uploadedBy, 'exportJob.scope': scope, 'exportJob.growId': growId })
+      .find({ kind: 'export', uploadedBy, 'exportJob.scope': scope, 'exportJob.growId': growId })
       .sort({ createdAt: -1 })
-      .lean<MediaDocument>();
+      .lean<MediaDocument[]>();
   }
 
-  /** The exports of the same thing the same account asked for before this one. */
-  public async deleteExportsBefore(row: MediaDocument): Promise<void> {
-    await this.media.deleteMany({
-      kind: 'export',
-      uploadedBy: row.uploadedBy,
-      'exportJob.scope': row.exportJob?.scope,
-      'exportJob.growId': row.exportJob?.growId,
-      createdAt: { $lt: row.createdAt },
-    });
+  public async deleteExports(ids: readonly string[]): Promise<void> {
+    await this.media.deleteMany({ id: { $in: [...ids] }, kind: 'export' });
+  }
+
+  /** The same for a build given up, which spares one finished since it was read. */
+  public async deleteUnfinishedExports(ids: readonly string[]): Promise<void> {
+    await this.media.deleteMany({ id: { $in: [...ids] }, kind: 'export', 'exportJob.status': { $ne: 'ready' } });
   }
 
   /** The exports waiting to be built, oldest first, which is what the worker drains. */
@@ -312,8 +311,9 @@ export class MediaService {
       .lean<MediaDocument[]>();
   }
 
-  public async setExportJob(id: string, exportJob: MediaDocument['exportJob']): Promise<void> {
-    await this.media.updateOne({ id }, { $set: { exportJob } });
+  /** Answers whether the export was still there, which a cancelled one is not. */
+  public async setExportJob(id: string, exportJob: MediaDocument['exportJob']): Promise<boolean> {
+    return (await this.media.updateOne({ id }, { $set: { exportJob } })).matchedCount > 0;
   }
 
   /** The whole picture in memory. A film is served and encoded from a stream instead. */

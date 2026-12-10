@@ -1010,10 +1010,6 @@
       "export": {
         "title": "Alles exportieren",
         "ask": "ZIP erstellen",
-        "queued": "in der Warteschlange",
-        "rendering": "Datei wird erstellt …",
-        "download": "Herunterladen · {{size}} · vor {{age}}",
-        "failedPlain": "Die Datei konnte nicht erstellt werden.",
         "line": "JSON, CSV, Tagebuchfotos und Filme in einem Zip"
       },
       "delete": {
@@ -1145,11 +1141,6 @@
         "title": "Export",
         "note": "Alles zu diesem Grow in einem Zip: Tagebuch, Messwerte und Klima (gemittelt, eine Zeile pro Minute) als CSV, dazu alle Fotos.",
         "ask": "Diesen Grow exportieren",
-        "again": "Noch einmal versuchen",
-        "queued": "in der Warteschlange",
-        "rendering": "Datei wird erstellt …",
-        "download": "Herunterladen · {{size}}",
-        "failedPlain": "Die Datei konnte nicht erstellt werden.",
         "cameras": "Auch alle Kamerabilder sind dabei, die Datei kann also mehrere Gigabyte groß werden.",
         "noteNoClimate": "Alles zu diesem Grow in einem Zip: Tagebuch und Messwerte als CSV, dazu alle Fotos."
       },
@@ -5649,5 +5640,13 @@
       "day": "Tag {{day}}",
       "week": "Woche {{week}}"
     }
+  },
+  "export": {
+    "queued": "in der Warteschlange",
+    "rendering": "Datei wird erstellt …",
+    "download": "Herunterladen · {{size}} · vor {{age}}",
+    "failedPlain": "Die Datei konnte nicht erstellt werden.",
+    "anew": "Neu erstellen",
+    "cancel": "Export abbrechen"
   }
 }
