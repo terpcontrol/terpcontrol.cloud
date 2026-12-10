@@ -270,8 +270,9 @@ Pitfalls, each met at least once:
 (`uploadedBy`, `exportJob`), `GET` answers `{ media }`, `DELETE` cancels. **The last file is always on offer, a
 running build is shown and can be cancelled, and asking for a new one deletes the last at once** - not once the new
 one is finished (Chris, 2026-12-10). A cancelled build's row is deleted first, and the build then finds nothing to
-write to. A file's bytes need a user session or a download token (the media token is refused); the cleanup removes it
-a week later. `export.service.ts` builds one at a time and re-queues a build left in `rendering`.
+write to. A file's bytes need a user session or a download token (the media token is refused). **It is
+deleted 24 hours after it was built** (Chris, 2026-12-10), as is the row of a failed build; the page says so. `export.service.ts` builds
+one at a time and re-queues a build left in `rendering`.
 
 - **Grow zip:** `grow.csv`, `plants.csv`, `diary.csv`, `measurements.csv`, `climate.csv`, `photos/` (entry pictures,
   cover, film), `cameras/<camera>/` (below). **Account zip:** settings; CSVs of spaces, devices, cameras, alarms, alerts, tasks, plans; diary lines
@@ -286,7 +287,7 @@ a week later. `export.service.ts` builds one at a time and re-queues a build lef
 - **A zip of gigabytes** is why the browser downloads it by itself (a fetch of the app's is cut off at
   `REQUEST_TIMEOUT_MS`, 30 s, body included, and holds the file in memory), and why S3 takes files
   past 1 GiB in parts (one PUT ends at 5 GB). While it is built it lies in the server's
-  temporary directory, and then for a week in the bucket - and in every backup of that week.
+  temporary directory, and then for a day in the bucket - and in a backup made that day.
 - **Climate is per-minute means** (`CLIMATE_STEP_SECONDS`), stamped at the minute's end and read in 12-hour chunks;
   relay outputs come out as duty fractions (0.67). Raw would be twelve times larger. `README.txt` says so, since a CSV
   has nowhere to.

@@ -5647,6 +5647,7 @@
     "download": "Herunterladen · {{size}} · vor {{age}}",
     "failedPlain": "Die Datei konnte nicht erstellt werden.",
     "anew": "Neu erstellen",
-    "cancel": "Export abbrechen"
+    "cancel": "Export abbrechen",
+    "kept": "Die Datei wird 24 Stunden nach dem Erstellen gelöscht."
   }
 }

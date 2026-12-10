@@ -470,6 +470,7 @@ describe('the report tab', () => {
 
     // A button rather than a link: the token in the address lives for minutes.
     expect(await screen.findByRole('button', { name: /Download/ })).toHaveTextContent('12.0 MB');
+    expect(screen.getByText('The file is deleted 24 hours after it was built.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Build a new one' }));
     expect(await screen.findByRole('status')).toHaveTextContent('queued');

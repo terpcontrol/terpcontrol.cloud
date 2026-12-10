@@ -13,7 +13,7 @@ import { useNow } from './useNow';
  * account. The last file is on offer until a new one is asked for.
  */
 
-/** What is going on: a zip being built, which can be cancelled, or why there is none. */
+/** What is going on: a zip being built, which can be cancelled, how long a finished one is there, or why there is none. */
 export function ExportLines({ of: { state, building, start, cancel, download } }: { of: Export }) {
   const { t } = useTranslation();
   const job = state.data?.media?.exportJob;
@@ -30,6 +30,7 @@ export function ExportLines({ of: { state, building, start, cancel, download } }
           </button>
         </div>
       ) : null}
+      {job?.status === 'ready' ? <p className={styles.status}>{t('export.kept')}</p> : null}
       {job?.status === 'failed' ? (
         <p className={ui.problem} role="alert">
           {job.error || t('export.failedPlain')}

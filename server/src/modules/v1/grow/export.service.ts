@@ -69,9 +69,8 @@ import { ZipWriter } from './export-zip';
  * job is polled; and the job is not a collection of its own but the media row
  * that the finished file will be. That one decision is what makes the rest
  * free: the bytes go in the bucket the pictures use, `GET /media/{id}/content`
- * serves them without knowing what they are, and the daily sweep removes an
- * export nothing points at - which is every export, a week after it was asked
- * for - without being told about exports at all.
+ * serves them without knowing what they are. Only its end is its own: a day
+ * after it was built it is deleted.
  *
  * **Who may have one.** Exporting needs `own`, which is the strictest need
  * there is: this is everything about a grow in one file, weights and plant
@@ -95,10 +94,12 @@ const FIRST_PASS_MS = 60 * 1000;
 /**
  * How long a row may say `rendering` before it is taken for a build that will
  * never finish. Two passes: long enough that a season of photos is not given up
- * on half way through, short enough that a restart costs one pass rather than
- * the week it takes the sweep to remove the corpse.
+ * on half way through, short enough that a restart costs one pass.
  */
 const STALE_BUILD_MS = 2 * DRAIN_INTERVAL_MS;
+
+/** How long a finished export is there to be downloaded: a grow's is gigabytes, and every backup carries it. */
+const KEPT_MS = 24 * 60 * 60 * 1000;
 
 /** One at a time: a zip is minutes of reading and writing, and two of them would only make each other slower. */
 const EXPORTS_PER_PASS = 1;
@@ -164,6 +165,8 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   public onModuleInit(): void {
     this.work.schedule('The first pass of the export builder', () => this.drain(), FIRST_PASS_MS);
     this.work.repeat('The export builder', () => this.drain(), DRAIN_INTERVAL_MS);
+    // Beside the builder rather than in it: a pass of that can be a build of an hour.
+    this.work.repeat('The sweep of old exports', () => this.sweep(), DRAIN_INTERVAL_MS);
   }
 
   public onApplicationShutdown(): void {
@@ -213,6 +216,11 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     // The rows first: a build that ends finds its row gone, and keeps nothing.
     await this.media.deleteUnfinishedExports(unfinished);
     for (const id of unfinished) this.building.get(id)?.abort();
+  }
+
+  /** The exports that were there long enough, and the failures nobody came back for. */
+  public async sweep(now: Date = new Date()): Promise<void> {
+    await this.media.deleteExportsEndedBefore(new Date(now.getTime() - KEPT_MS));
   }
 
   /** One pass over the queue. Public so it can be run once, in a test or by hand. */

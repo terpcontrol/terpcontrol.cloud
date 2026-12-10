@@ -292,6 +292,11 @@ export class MediaService {
     await this.media.deleteMany({ id: { $in: [...ids] }, kind: 'export', 'exportJob.status': { $ne: 'ready' } });
   }
 
+  /** The exports that were finished, or failed, before this. */
+  public async deleteExportsEndedBefore(before: Date): Promise<void> {
+    await this.media.deleteMany({ 'exportJob.status': { $in: ['ready', 'failed'] }, 'exportJob.endedAt': { $lt: before } });
+  }
+
   /** The exports waiting to be built, oldest first, which is what the worker drains. */
   public queuedExports(limit: number): Promise<MediaDocument[]> {
     return this.media.find({ 'exportJob.status': 'queued' }).sort({ createdAt: 1 }).limit(limit).lean<MediaDocument[]>();

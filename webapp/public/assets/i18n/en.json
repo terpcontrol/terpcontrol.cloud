@@ -5637,6 +5637,7 @@
     "download": "Download · {{size}} · built {{age}} ago",
     "failedPlain": "The file could not be built.",
     "anew": "Build a new one",
-    "cancel": "Cancel the export"
+    "cancel": "Cancel the export",
+    "kept": "The file is deleted 24 hours after it was built."
   }
 }

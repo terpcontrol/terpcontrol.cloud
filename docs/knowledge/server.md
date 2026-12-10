@@ -52,7 +52,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `finally`; neither arms anything while the server stops. A `void` promise fired from a timer once crash-looped a
   server.
 - Loops: MQTT connect (retry 5 s), plan engine 20 s, alarm health 60 s, schedule clocks 60 s, firmware rollout 10 s,
-  camera poller (5 s between passes), export builder 5 min, timelapses, task announcer, weekly recap and the resume of
+  camera poller (5 s between passes), export builder and the sweep of old exports 5 min, timelapses, task announcer, weekly recap and the resume of
   unfinished account deletions hourly, cleanup and climate retention daily.
 - SIGTERM: logged at both ends around `app.close()`; the tunnel tells every device it is closing while the broker is
   still connected (`beforeApplicationShutdown`); then the signal is re-raised.

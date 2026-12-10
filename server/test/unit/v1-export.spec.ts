@@ -403,6 +403,23 @@ describe('the job', () => {
     await expect(media.download(asked.media.id)).rejects.toThrow();
   });
 
+  it('is deleted a day after it was built, its file with it', async () => {
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+    const built = (await media.byId(asked.media.id))!.exportJob!.endedAt!;
+    const later = (hours: number) => new Date(built.getTime() + hours * 60 * 60 * 1000);
+
+    await exports.sweep(later(24));
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: asked.media.id } });
+
+    // What is still to be built is not old, however long ago it was asked for.
+    const waiting = await exports.ask(OWNER, 'account', null, NOW);
+    await exports.sweep(later(25));
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
+    await expect(media.download(asked.media.id)).rejects.toThrow();
+    expect(await exports.state(OWNER, 'account', null)).toMatchObject({ media: { id: waiting.media.id } });
+  });
+
   it('records why a build failed rather than leaving the job queued for ever', async () => {
     const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
     jest.spyOn(media, 'fill').mockRejectedValueOnce(new Error('the disk is full'));

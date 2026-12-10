@@ -1053,7 +1053,7 @@ stays. Giving a device up now deletes its alerts, as it already deleted its rule
   five minutes, and the browser downloads it by itself. *Amended again that day* (Chris, for what it does; the routes
   are the session's): a `POST` on either route starts a build, a `GET` answers `{ media }` - the export last
   asked for, however far it is - and a `DELETE` cancels the build. The last file is there until a new one is asked
-  for, which deletes it at once, or the sweep takes it; none stands in for a new request any more.
+  for, which deletes it at once, or for 24 hours; none stands in for a new request any more.
 - **Privacy.** The export above is "export everything". `DELETE /me` really
   deletes, in an order that can be resumed at boot; devices are unclaimed and stay claimable. Climate retention
   summarises the days about to leave the window into a `status_daily` measurement and then deletes the raw
