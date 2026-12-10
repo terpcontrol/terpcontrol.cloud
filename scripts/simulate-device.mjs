@@ -78,10 +78,6 @@ const SOCKET_ROLES = [
   'manual',
 ];
 
-// The narrowest band a humidifier socket is switched by, whatever the
-// dehumidifier's own: a dry target dehumidifies from the target itself.
-const HUMIDIFIER_MIN_BAND = 5;
-
 // The commands beyond the three socket ones this build takes.
 const SOCKET_CAPABILITIES = ['socket_override', 'socket_timer', 'light_override', 'light_hold'];
 
@@ -523,14 +519,12 @@ const step = (state, config, at, stepSeconds, random, type = 'controller') => {
   state.co2 = clamp(state.co2, 380, 2000);
 
   const heater = aim.temperature === null ? 0 : clamp((aim.temperature - state.temperature) * 0.9, 0, 1);
-  // The compressor dehumidifies in the standard modes and drying, and only
-  // cools in the greenhouse mode and germination. A tent has no compressor:
-  // in germination its exhaust cools and the dehumidifier output rests.
+  // The dehumidifier output dries the air in the standard modes and drying,
+  // and only cools in the greenhouse mode and germination.
   const cools = aim.mode === 'temp' || aim.kind === 'germination';
   const target = cools ? aim.temperature : aim.humidity;
   const reading = cools ? state.temperature : state.humidity;
-  const rests = type === 'controller' && aim.kind === 'germination';
-  const dehumidifier = !off && !rests && target !== null && reading > target + (cools ? 0.8 : 2) ? 1 : 0;
+  const dehumidifier = !off && target !== null && reading > target + (cools ? 0.8 : 2) ? 1 : 0;
   const co2Valve = aim.co2 !== null && state.co2 < aim.co2 - 40 ? 1 : 0;
   const internal = off ? 0 : configValue(config, 'fans.internal', 60) / 100;
   const external = off ? 0 : clamp(configValue(config, 'fans.external', 40) / 100 + dehumidifier * 0.4, 0, 1);
@@ -564,36 +558,33 @@ const step = (state, config, at, stepSeconds, random, type = 'controller') => {
 /**
  * What a socket role follows, as the firmware's control laws decide it: the
  * outputs the module is already running for the five roles that have one, the
- * over-temperature rule for an exhaust in every mode but drying, the
- * dehumidifier's band read the other way round - never narrower than five
- * points - for a humidifier, and anything that moves air whenever the module is
- * controlling at all.
+ * dehumidifier output for an exhaust too - one output under two names - a
+ * humidifier in the greenhouse mode and germination only, and anything that
+ * moves air whenever the module is controlling at all.
  *
- * The firmware is the witness. There is no PID here, and the exhaust is read
- * off the same sample the outputs are - enough to drive a screen, not a second
- * implementation of the laws. The humidifier keeps the firmware's hysteresis
- * (`humidifierTarget`), because what the cloud writes to rest one depends on
- * it: switched on below the target by the band, it stays on until the target
- * is reached and reads no band meanwhile. `wasOn` is what the socket did on the
- * pass before.
+ * The firmware is the witness. There is no PID here - enough to drive a screen,
+ * not a second implementation of the laws. The humidifier keeps the firmware's
+ * hysteresis (`controlHumidifier`), because what the cloud writes to rest one
+ * depends on it: switched on below the target by the band, it stays on until
+ * the target is reached and reads no band meanwhile. `wasOn` is what the socket
+ * did on the pass before.
  */
 const socketFollows = (role, sample, config, at, type = 'controller', wasOn = false) => {
   const mode = configValue(config, 'workmode', DEFAULT_CONFIG.workmode);
   const running = mode !== 'off';
   const aim = aimOf(config, at, type);
-  const targetHumidity = aim.humidity ?? configValue(config, 'night.humidity', 55);
-  const targetTemperature = aim.temperature ?? configValue(config, 'night.temperature', 21);
-  const band = Math.max(configValue(config, 'daynight.targetHumidityDiff', 5), HUMIDIFIER_MIN_BAND);
+  const humidifies = running && (mode === 'temp' || mode === 'breed' || aim.kind === 'germination');
+  const targetHumidity = configValue(config, mode === 'temp' && aim.isDay ? 'day.humidity' : 'night.humidity', 55);
+  const band = configValue(config, 'daynight.targetHumidityDiff', 5);
 
   const follows = {
     heater: sample.outputs.heater > 0,
-    // Nothing dries the air in germination: a fridge's compressor cools there, and its dehumidifier socket rests.
-    dehumidifier: sample.outputs.dehumidifier > 0 && aim.kind !== 'germination',
+    dehumidifier: sample.outputs.dehumidifier > 0,
     light: sample.outputs.light > 0,
     secondary_light: sample.outputs.light > 0,
     co2: sample.outputs.co2 > 0,
-    humidifier: running && (wasOn ? sample.sensors.humidity < targetHumidity : sample.sensors.humidity < targetHumidity - band),
-    exhaust: running && mode !== 'dry' && sample.sensors.temperature > targetTemperature + 0.8,
+    humidifier: humidifies && (wasOn ? sample.sensors.humidity < targetHumidity : sample.sensors.humidity < targetHumidity - band),
+    exhaust: sample.outputs.dehumidifier > 0,
     circulation: running,
     fan: running,
   };

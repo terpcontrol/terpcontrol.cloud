@@ -1,7 +1,7 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
 updated: 2026-12-07
-source: a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
+source: a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
   - firmware/src_hwtype/**
@@ -700,13 +700,13 @@ menu sentinel and never a role):
 
 | Role | What its socket follows |
 | --- | --- |
-| `dehumidifier` | the dehumidifier output, except in `breed`, where nothing dries the air and it stays off |
+| `dehumidifier` | the dehumidifier output - drying the air in the standard modes and `dry`, cooling in `temp` and `breed` (on above the target by 0.8 °C, off below 0.3 °C over it) |
 | `heater` | the heater output - and off, whatever else would hold it on, while the air is more than 5 °C above its target |
 | `light` | the light output |
 | `secondary_light` | the light output, but only from the middle of the sunrise ramp to the middle of the sunset ramp, and never during maintenance; an override holds it like `light` |
 | `co2` | the CO2 valve |
-| `humidifier` | the dehumidifier's band read the other way round: on below the target minus `targetHumidityDiff` (never less than 5 points, `HUMIDIFIER_MIN_BAND`), off at the target - and once on, it stays on until the target is reached, without reading the band. In `breed` the target is the night's humidity, which the cloud sets to germination's 75 % (`GERMINATION_HUMIDITY`) whenever it puts a device into `breed`, by whatever way, and puts back afterwards. A grower who rests the humidifier there gets a band of 100 (`HUMIDIFIER_REST_BAND`) and a night humidity of 0 (`HUMIDIFIER_REST_HUMIDITY`) from the cloud, so one that is running stops and none switches on; the cloud stores the night humidity it keeps, reads the 0 back to it when the device uploads, and sends both back once the humidifier may hold again |
-| `exhaust` | the cooling decision the temperature mode, and a fridge's breeding mode, compute; in the standard modes (`small`, `full`) and a controller's `breed` the same rule on its own: on above the target by 0.8 °C, off below 0.3 °C over it |
+| `humidifier` | the humidifier output (`controlHumidifier`), switched like a plug's humidifier and in `temp` and `breed` only, off in every other mode and in maintenance: on below the target minus `targetHumidityDiff`, with no lower limit to that band, off at the target - and once on, it stays on until the target is reached, without reading the band. The target is the day's or night's humidity (a fridge glides between them along its ramps). In `breed` the target is the night's humidity, which the cloud sets to germination's 75 % (`GERMINATION_HUMIDITY`) whenever it puts a device into `breed`, by whatever way, and puts back afterwards. A grower who rests the humidifier there gets a band of 100 (`HUMIDIFIER_REST_BAND`) and a night humidity of 0 (`HUMIDIFIER_REST_HUMIDITY`) from the cloud, so one that is running stops and none switches on; the cloud stores the night humidity it keeps, reads the 0 back to it when the device uploads, and sends both back once the humidifier may hold again |
+| `exhaust` | the dehumidifier output, exactly as `dehumidifier`: one output under two names, a fridge's socket being called a dehumidifier and a tent's an exhaust (Ives, 2026-12-01) |
 | `circulation`, `fan` | no output: on whenever the module regulates (its mode is not `off`) and is not in maintenance |
 | `pump`, `custom_timer` | the row's own timer, and nothing else |
 | `manual` | nothing: off unless an override holds it |
@@ -969,8 +969,8 @@ route `maintenance` goes through as well.
 
 `{ "action": "maintenance", "durationMinutes": <number> }`. For that long the device holds its heater,
 dehumidifier and CO2 valve off, dims the light to at most 15 % (`lights.maintenanceOn`, fridge only, keeps it at
-15 % at night too), and stops the humidifier, exhaust, circulation and fan sockets, which follow whether the module
-is controlling. It answers with `message-maintenance-mode-activated-remote:<minutes, rounded>`
+15 % at night too), and stops the humidifier socket, the exhaust with the dehumidifier, and the circulation and fan
+sockets, which follow whether the module is controlling. It answers with `message-maintenance-mode-activated-remote:<minutes, rounded>`
 (`controller.cpp:581-588`, `fridge.cpp:726-733`). The value is read as a float and becomes the pause in ticks, so
 `0` ends a window at once (and is answered with `…-remote:0`). The tick arithmetic is overflow-safe across the
 ~49-day tick wrap for pauses under ~24 days (`isPaused`, `controller.h:159-164`). The same window set from the
@@ -1546,12 +1546,11 @@ reader of either should not conclude from it.
   where the firmware sends `none` - so a simulated device cannot clear a stale camera by restarting.
 - **Optional sensors.** A simulated controller always reports `co2`, `leaf_temp` and `ppfd` as `on`; the firmware
   reports what it detected.
-- **The new control laws.** The firmware decides a humidifier from the dehumidifier's band and hysteresis and an
-  exhaust from the cooling decision the mode computed or, in the standard modes, from the same over-temperature
-  rule with its own hysteresis, and stops both in maintenance. The simulator keeps the humidifier's hysteresis but
-  has no PID, reads the exhaust off the sample it has just published by the over-temperature rule alone, and knows
-  no maintenance pause — the same shape, not the same code. What a socket does in the field is what the firmware
-  does.
+- **The new control laws.** The firmware decides a humidifier by its own hysteresis in `temp` and `breed`, and
+  an exhaust by the dehumidifier output, and stops both in maintenance. The simulator keeps the humidifier's
+  hysteresis and reads the exhaust off the dehumidifier output of the sample it has just published, but has no PID
+  and knows no maintenance pause — the same shape, not the same code. What a socket does in the field is what the
+  firmware does.
 - **The socket state column.** The firmware reports `on` or `off` only for a socket that answered its last
   command, and nothing for one it could not reach, because the socket is HTTP away. Nothing in the simulator can
   fail to answer, so its rows never report an unknown state after the first command.

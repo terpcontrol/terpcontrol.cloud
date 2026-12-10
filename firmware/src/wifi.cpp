@@ -684,7 +684,10 @@ static bool socketTargetForRole(const std::string& role) {
   if(role == "secondary_light") return smart_socket_output_states.secondary_light_on;
   if(role == "co2") return smart_socket_output_states.co2_on;
   if(role == "humidifier") return smart_socket_output_states.humidifier_on;
-  if(role == "exhaust") return smart_socket_output_states.exhaust_on;
+  // Exhaust and dehumidifier are one output under two names - dehumidifying or
+  // cooling, as the mode decides: a fridge's socket is called dehumidifier, a
+  // tent's exhaust.
+  if(role == "exhaust") return smart_socket_output_states.dehumidifier_on;
   if(role == "circulation" || role == "fan") return smart_socket_output_states.running;
   // A pump and a custom timer run on the row's own timer, a manual socket only
   // on an override, and a socket with no role is not driven at all.
