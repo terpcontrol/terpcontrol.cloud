@@ -1,23 +1,27 @@
+import { stageSpansOf } from '@fg2/shared-types/v1-schemas/grow-days.js';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useGrow } from '@/api/grows';
+import { stageLabel } from '@/ui/presets';
 import { Rows } from '@/ui/Rows';
 import { Sheet } from '@/ui/Sheet';
 import ui from '@/ui/ui.module.css';
 import { zonedAt } from '@/ui/zone';
-import { chosen, OFFERED, picked, type Chip, type PickProblem, type Span, type View } from './view';
+import { chosen, offeredFor, phaseChosen, picked, type Chip, type PickProblem, type Span, type View } from './view';
 import styles from './Timeline.module.css';
 
 /** How a date-and-time field speaks an instant. */
 const FIELD = "yyyy-MM-dd'T'HH:mm";
 
 /**
- * "Zeitraum wählen": the widths up to now the header has no chip for and the whole grow, a tap each, and any stretch from a start to an
- * end, each a day and a time on the reader's clock. The fields open on the window on screen; an end still to come
- * makes a window that follows now.
+ * "Zeitraum wählen": the widths up to now the header has no chip for and every phase of the grow, a tap each, and any
+ * stretch from a start to an end, each a day and a time on the reader's clock. The fields open on the window on
+ * screen; an end still to come makes a window that follows now.
  */
 export function PickSpan({
   shown,
   lit,
+  fixed,
   growId,
   zone,
   now,
@@ -27,6 +31,8 @@ export function PickSpan({
   shown: Span | null;
   /** The named stretch the window on screen is. */
   lit: Chip | null;
+  /** The two ends the view names, which a phase that is over is. */
+  fixed: Span | null;
   /** The grow whose stretches can be shown, where there is one. */
   growId: string | null;
   zone: string | null;
@@ -40,6 +46,9 @@ export function PickSpan({
   const [opened] = useState(() => [from, to].join());
   const [problem, setProblem] = useState<PickProblem | null>(null);
   const latest = zonedAt(now, zone).toFormat(FIELD);
+  const grow = useGrow(growId).data;
+  const phases = grow ? stageSpansOf(grow, new Date(grow.endedAt ?? now), grow.summary.zone) : [];
+  const names = phases.map(span => stageLabel(t, span.stage, span.phase.preset));
 
   const apply = () => {
     // Fields left as they opened leave the window as it was, seconds and all.
@@ -63,7 +72,7 @@ export function PickSpan({
       <div className={ui.stack3}>
         <fieldset className={styles.upToNow}>
           <legend>{t('timeline.pick.upToNow')}</legend>
-          {OFFERED.filter(width => width !== 'grow' || growId !== null).map(width => (
+          {offeredFor(growId !== null).map(width => (
             <button
               key={width}
               type="button"
@@ -75,6 +84,30 @@ export function PickSpan({
             </button>
           ))}
         </fieldset>
+        {growId !== null && phases.length > 0 ? (
+          <fieldset className={styles.upToNow}>
+            <legend>{t('timeline.pick.phase')}</legend>
+            {phases.map((span, index) => {
+              const twice = names.indexOf(names[index]) !== names.lastIndexOf(names[index]);
+              const name = twice ? `${names[index]} · ${t('timeline.dayRange', { from: span.dayFrom, to: span.dayTo })}` : names[index];
+              const pressed =
+                span.endsAt === null
+                  ? lit === 'phase'
+                  : fixed !== null && Math.abs(fixed.from - span.startsAt.getTime()) < 1000 && Math.abs(fixed.to - span.endsAt.getTime()) < 1000;
+              return (
+                <button
+                  key={span.phase.id}
+                  type="button"
+                  className={styles.range}
+                  aria-pressed={pressed}
+                  onClick={() => (go(phaseChosen(span, growId)), onClose())}
+                >
+                  {span.endsAt === null ? t('timeline.pick.phaseNow', { stage: name }) : name}
+                </button>
+              );
+            })}
+          </fieldset>
+        ) : null}
         <Rows>
           <label className={styles.pickRow}>
             <span>{t('timeline.pick.from')}</span>

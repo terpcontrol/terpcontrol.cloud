@@ -181,6 +181,8 @@ const server = {
   grows: null as unknown[] | null,
   /** The plants of the grow standing here, where a test reads them. */
   plants: null as unknown[] | null,
+  /** The phases of the grow standing here, oldest first. */
+  phases: [] as { id: string; stage: string; preset: string | null; startedAt: string; plantIds: null }[],
   /** Whether the account has a place that has ended, "Old tent", where an ended grow stood last. */
   gone: false,
   /** Whether every read of the account's grows fails, as a server error does. */
@@ -242,7 +244,17 @@ const wire = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (path === '/grows/grow-1') {
     const placements = [{ id: 'placement-1', spaceId: 'space-1', startedAt: ago(28 * 24), endedAt: null, plantIds: null }];
-    return json({ id: 'grow-1', name: 'Amnesia', measurements: [], placements, endedAt: null, ownerId: 'user-1' });
+    return json({
+      id: 'grow-1',
+      name: 'Amnesia',
+      measurements: [],
+      placements,
+      startedAt: ago(28 * 24),
+      phases: server.phases,
+      endedAt: null,
+      ownerId: 'user-1',
+      summary: { zone: 'UTC' },
+    });
   }
   // A grow of the account that stands in no place: nothing of a climate to draw, and its page Messwerte for the rest.
   if (path === '/grows/grow-loose')
@@ -289,11 +301,6 @@ const draw = (at = '/timeline', page: ReactNode = <Timeline />) => {
 const address = () => new URL(screen.getByTestId('address').textContent!, 'http://app');
 const panel = (name: string) => screen.getByRole('region', { name });
 const settled = () => screen.findByRole('region', { name: 'Temperature' });
-/** A stretch the head has no chip for, tapped in "Choose range". */
-const fromSheet = async (name: string) => {
-  fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
-  fireEvent.click(within(await screen.findByRole('dialog', { name: 'Choose range' })).getByRole('button', { name }));
-};
 /** A tap on a plot at a share of its width. */
 const tap = (name: string, fraction: number) => {
   const plot = within(panel(name)).getByRole('slider');
@@ -323,6 +330,7 @@ beforeEach(() => {
     lamp: false,
     grows: null,
     plants: null,
+    phases: [],
     gone: false,
     growsFail: false,
     homeGrow: null,
@@ -639,13 +647,60 @@ describe('the view in the address', () => {
     expect(screen.getByRole('region', { name: 'Cursor' })).not.toHaveTextContent('now');
   });
 
-  it('offers the grow`s phase and its whole stretch where a grow stands, and asks for them with the grow', async () => {
+  it('offers the grow`s whole stretch in the head where a grow stands, and asks for it with the grow', async () => {
     draw();
     await settled();
-    await fromSheet('Grow');
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
 
     await waitFor(() => expect(address().search).toBe('?range=grow&grow=grow-1'));
     await waitFor(() => expect(Object.fromEntries(server.asked.at(-1)!)).toMatchObject({ range: 'grow', growId: 'grow-1' }));
+    expect(screen.getByRole('button', { name: 'Grow', pressed: true })).toBeInTheDocument();
+  });
+
+  it('offers every phase of the grow in "Choose range": one that is over by its two ends, the one running up to now', async () => {
+    const vegFrom = NOW - 34 * 24 * HOUR;
+    const flowerFrom = NOW - 10 * 24 * HOUR;
+    server.phases = [
+      { id: 'phase-veg', stage: 'vegetative', preset: null, startedAt: iso(vegFrom), plantIds: null },
+      { id: 'phase-flower', stage: 'flowering', preset: null, startedAt: iso(flowerFrom), plantIds: null },
+    ];
+    draw();
+    await settled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
+    const phases = within(await screen.findByRole('group', { name: 'Phase' })).getAllByRole('button');
+    expect(phases.map(phase => phase.textContent)).toEqual(['Veg', 'Flower · current']);
+    fireEvent.click(phases[0]);
+    await waitFor(() => expect(address().search).toBe(`?from=${iso(vegFrom)}&to=${iso(flowerFrom)}&grow=grow-1`));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(Object.fromEntries(server.asked.at(-1)!)).toMatchObject({ growId: 'grow-1', from: iso(vegFrom), to: iso(flowerFrom) }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
+    const sheet = within(await screen.findByRole('dialog'));
+    expect(sheet.getByRole('button', { name: 'Veg', pressed: true })).toBeInTheDocument();
+    fireEvent.click(sheet.getByRole('button', { name: 'Flower · current', pressed: false }));
+    await waitFor(() => expect(Object.fromEntries(address().searchParams)).toEqual({ range: 'phase', grow: 'grow-1' }));
+    await waitFor(() => expect(Object.fromEntries(server.asked.at(-1)!)).toMatchObject({ range: 'phase', growId: 'grow-1' }));
+    expect(server.asked.at(-1)!.get('from')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
+    expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Flower · current', pressed: true })).toBeInTheDocument();
+  });
+
+  it('tells a stage the grow went through twice by its days', async () => {
+    server.phases = [
+      { id: 'phase-1', stage: 'vegetative', preset: null, startedAt: ago(28 * 24), plantIds: null },
+      { id: 'phase-2', stage: 'flowering', preset: null, startedAt: ago(21 * 24), plantIds: null },
+      { id: 'phase-3', stage: 'vegetative', preset: null, startedAt: ago(14 * 24), plantIds: null },
+    ];
+    draw();
+    await settled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
+    const phases = within(await screen.findByRole('group', { name: 'Phase' })).getAllByRole('button');
+    expect(phases.map(phase => phase.textContent)).toEqual(['Veg · day 1–7', 'Flower', 'Veg · day 15–29 · current']);
   });
 
   it('offers no stretch of a grow where nothing grows', async () => {
@@ -653,26 +708,30 @@ describe('the view in the address', () => {
     draw();
     await settled();
 
-    expect(screen.getAllByRole('button', { pressed: false }).map(chip => chip.textContent)).toEqual(expect.arrayContaining(['1 h']));
-    expect(screen.queryByRole('button', { name: 'Phase' })).not.toBeInTheDocument();
+    const chips = within(screen.getByRole('group', { name: 'Range' })).getAllByRole('button');
+    expect(chips.map(chip => chip.textContent)).toEqual(['1 h', '24 h', '30 d', 'Choose range']);
     // With no grow's days the step opens the line under the window's name, and with a capital.
     expect(screen.getByRole('group', { name: 'Move and zoom the window' }).querySelector('small')).toHaveTextContent(/^Every \d+ (s|min|h)$/);
     fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
     const sheet = await screen.findByRole('dialog', { name: 'Choose range' });
-    expect(within(sheet).getByRole('button', { name: '7 d' })).toBeInTheDocument();
-    expect(within(sheet).queryByRole('button', { name: 'Grow' })).not.toBeInTheDocument();
+    const offered = within(within(sheet).getByRole('group', { name: 'Up to now' })).getAllByRole('button');
+    expect(offered.map(width => width.textContent)).toEqual(['20 min', '6 h', '3 d', '7 d', '90 d', '1 y', '3 y']);
+    expect(within(sheet).queryByRole('group', { name: 'Phase' })).not.toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: '30 d' }));
+    await waitFor(() => expect(address().search).toBe('?range=30d'));
   });
 
-  it('offers the hour, the day and the phase in the head, and every other stretch up to now a tap away in "Choose range"', async () => {
+  it('offers the hour, the day and the grow in the head, and every other stretch up to now a tap away in "Choose range"', async () => {
     draw();
     await settled();
 
     const chips = within(screen.getByRole('group', { name: 'Range' })).getAllByRole('button');
-    expect(chips.map(chip => chip.textContent)).toEqual(['1 h', '24 h', 'Phase', 'Choose range']);
+    expect(chips.map(chip => chip.textContent)).toEqual(['1 h', '24 h', 'Grow', 'Choose range']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
     const offered = within(await screen.findByRole('group', { name: 'Up to now' })).getAllByRole('button');
-    expect(offered.map(width => width.textContent)).toEqual(['20 min', '6 h', '3 d', '7 d', '30 d', '90 d', '1 y', '3 y', 'Grow']);
+    expect(offered.map(width => width.textContent)).toEqual(['20 min', '6 h', '3 d', '7 d', '30 d', '90 d', '1 y', '3 y']);
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '6 h' }));
     await waitFor(() => expect(address().search).toBe('?last=21600'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -1107,7 +1166,7 @@ describe('the cursor', () => {
     expect(screen.getByRole('button', { name: '7 d earlier' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '7 d later' })).toBeInTheDocument();
 
-    await fromSheet('Grow');
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
     expect(await screen.findByRole('button', { name: 'The stretch before' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'The stretch after' })).toBeInTheDocument();
   });
@@ -1323,7 +1382,7 @@ describe('a window that is not what the address asked for', () => {
     await settled();
 
     expect(screen.getByRole('button', { name: '24 h', pressed: true })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Phase', pressed: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Grow', pressed: false })).toBeInTheDocument();
   });
 
   it('offers the way back to now whenever the window does not end now, and not while it does', async () => {
@@ -2296,7 +2355,7 @@ describe('a place read through a link', () => {
     const card = screen.getByRole('region', { name: 'Cursor' });
     expect(within(card).getByRole('img', { name: /at the cursor/ })).toHaveAttribute('src', '/shared-media/still-new');
     expect(within(card).queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Phase' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Grow' })).not.toBeInTheDocument();
     expect(localStorage.getItem('terp.curves')).toBeNull();
   });
 

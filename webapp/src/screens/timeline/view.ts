@@ -24,11 +24,12 @@ const ROLLING: Partial<Record<TimelineRange, number>> = { '24h': DAY_MS, '7d': 7
  */
 export type Chip = TimelineRange | '20m' | '1h' | '6h' | '3d' | '90d' | '1y' | '3y';
 
-/** The header's chips: the hour, the day, and the phase a grow is in (#262, Chris). */
-export const CHIPS: Chip[] = ['1h', '24h', 'phase'];
+/** The header's chips: the hour, the day, and the whole grow where one stands - or the month where none does. */
+export const chipsFor = (grow: boolean): Chip[] => ['1h', '24h', grow ? 'grow' : '30d'];
 
-/** What "Zeitraum wählen" offers a tap away beside its two fields: the other widths up to now, and the whole grow. */
-export const OFFERED: Chip[] = ['20m', '6h', '3d', '7d', '30d', '90d', '1y', '3y', 'grow'];
+/** The widths up to now "Zeitraum wählen" offers a tap away beside its two fields: every one the header has no chip for. */
+export const offeredFor = (grow: boolean): Chip[] =>
+  (['20m', '6h', '3d', '7d', '30d', '90d', '1y', '3y'] as Chip[]).filter(width => grow || width !== '30d');
 
 /** The named stretches that are a width ending now. */
 const WIDTH_OF: Partial<Record<Chip, number>> = {
@@ -228,6 +229,15 @@ export const chosen = (chip: Chip, growId: string | null): Partial<View> => {
   if (isRange(chip)) return { ...base, range: chip, last: null, growId: rangeNeedsGrow(chip) ? growId : null };
   return { ...base, range: '24h', last: WIDTH_OF[chip] as number, growId: null };
 };
+
+/**
+ * The view a phase of the grow tapped opens: the phase the grow is in follows now as the range `phase`, and one that
+ * is over is its two ends, with the grow kept so its days and its diary stay beside it.
+ */
+export const phaseChosen = (phase: { startsAt: Date; endsAt: Date | null }, growId: string): Partial<View> =>
+  phase.endsAt === null
+    ? chosen('phase', growId)
+    : { range: '24h', fixed: { from: phase.startsAt.getTime(), to: phase.endsAt.getTime() }, last: null, at: null, growId };
 
 export type PickProblem = 'order' | 'future' | 'short' | 'long';
 

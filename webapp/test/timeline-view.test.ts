@@ -6,12 +6,15 @@ import {
   appliedOf,
   askOf,
   chipOf,
+  chipsFor,
   chosen,
   dayHolding,
   dayWindow,
   definitionOf,
   inside,
   nextWidth,
+  offeredFor,
+  phaseChosen,
   picked,
   selected,
   stepped,
@@ -191,6 +194,35 @@ describe('a chip tapped', () => {
     expect(written(chosen('90d', null))).toBe('last=7776000');
     expect(written(chosen('30d', null))).toBe('range=30d');
     expect(chosen('grow', 'grow-1')).toMatchObject({ range: 'grow', growId: 'grow-1', last: null, fixed: null });
+  });
+});
+
+describe('the chips on offer', () => {
+  it('heads with the hour, the day and the whole grow where one stands, and the month where none does', () => {
+    expect(chipsFor(true)).toEqual(['1h', '24h', 'grow']);
+    expect(chipsFor(false)).toEqual(['1h', '24h', '30d']);
+  });
+
+  it('offers in the sheet every width the head has no chip for', () => {
+    expect(offeredFor(true)).toEqual(['20m', '6h', '3d', '7d', '30d', '90d', '1y', '3y']);
+    expect(offeredFor(false)).toEqual(['20m', '6h', '3d', '7d', '90d', '1y', '3y']);
+  });
+});
+
+describe('a phase of the grow tapped', () => {
+  const startsAt = new Date(NOW - 30 * DAY);
+  const endsAt = new Date(NOW - 10 * DAY);
+
+  it('follows now as the range phase while the grow is in it', () => {
+    expect(phaseChosen({ startsAt: endsAt, endsAt: null }, 'grow-1')).toEqual(chosen('phase', 'grow-1'));
+    expect(written(phaseChosen({ startsAt: endsAt, endsAt: null }, 'grow-1'))).toBe('range=phase&grow=grow-1');
+  });
+
+  it('stands still from its start to its end once it is over, and keeps the grow', () => {
+    const view = phaseChosen({ startsAt, endsAt }, 'grow-1');
+    expect(written(view)).toBe(`from=${startsAt.toISOString()}&to=${endsAt.toISOString()}&grow=grow-1`);
+    expect(read(written(view))).toMatchObject({ range: '24h', fixed: { from: startsAt.getTime(), to: endsAt.getTime() }, growId: 'grow-1' });
+    expect(windowOf(read(written(view)), NOW)).toEqual({ from: startsAt.getTime(), to: endsAt.getTime(), live: false });
   });
 });
 

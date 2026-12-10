@@ -78,7 +78,7 @@ import {
   appliedOf,
   askOf,
   chipOf,
-  CHIPS,
+  chipsFor,
   chosen,
   dayHolding,
   definitionOf,
@@ -589,7 +589,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     span === null
       ? t(direction < 0 ? 'timeline.stretchBefore' : 'timeline.stretchAfter')
       : t(direction < 0 ? 'timeline.earlier' : 'timeline.later', { span });
-  const ranges = confined ? [] : CHIPS.filter(range => isRolling(range) || (own !== null && growId !== null));
+  const ranges = confined ? [] : chipsFor(own !== null && growId !== null);
   // Inside a link's window the zoom goes no wider than the window.
   const widest = (direction: -1 | 1) => direction < 0 && confined !== null && width >= confined.to - confined.from - 1000;
   // Said only where points are drawn: a window nothing was measured in has no step to speak of.
@@ -702,6 +702,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     <PickSpan
       shown={named}
       lit={chip}
+      fixed={view.fixed}
       growId={own !== null ? growId : null}
       zone={zone}
       now={now.toMillis()}
