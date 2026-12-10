@@ -297,11 +297,11 @@ describe('a card', () => {
     expect(page.items.find(card => card.growId === SPRING)!.coverMediaId).toBe('chosen-cover');
   });
 
-  it('lists the tour the grow standing in a demo place, which is the one it can open', async () => {
-    // The fridge is put on the tour; nobody flagged the grow in it.
-    await db.spaces.updateOne({ id: FRIDGE }, { $set: { isDemo: true } });
+  it('lists the tour the grow standing in a place of the demo account, which is the one it can open', async () => {
+    // The fridge is the demo account's; the grow in it is not.
+    await db.spaces.updateOne({ id: FRIDGE }, { $set: { ownerId: 'user-tour' } });
 
-    const page = await myGrows.list(demo(null), {}, NOW);
+    const page = await myGrows.list(demo('user-tour'), {}, NOW);
 
     // What stands there, as `access()` opens it - and nothing standing elsewhere.
     const listed = page.items.map(card => card.growId);
@@ -312,13 +312,11 @@ describe('a card', () => {
   });
 
   it('hides the counts and weights from the demo tour the way the owner´s privacy says', async () => {
-    await db.grows.updateOne({ id: SPRING }, { $set: { isDemo: true } });
     await db.users.updateOne({ id: OWNER }, { $set: { privacy: { hideWeights: true, hideCounts: true } } });
 
-    const page = await myGrows.list(demo(null), {}, NOW);
+    const page = await myGrows.list(demo(OWNER), {}, NOW);
     const spring = page.items.find(card => card.growId === SPRING)!;
 
-    expect(page.items.map(card => card.growId)).toEqual([SPRING]);
     expect(spring.owner).toBeNull();
     expect(spring.plantCount).toBeNull();
     expect(spring.strains).toEqual([

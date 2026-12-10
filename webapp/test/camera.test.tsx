@@ -255,7 +255,6 @@ const camera: Camera = {
   maintenanceOff: false,
   logErrors: true,
   entitlement: { validUntil: NOW.plus({ years: 1 }).toISO()!, grant: 'included', tier: 'premium', renewalVisible: false },
-  isDemo: false,
   removedAt: null,
   state: { firstStillAt: '2026-01-01T12:00:00.000Z', lastStillAt: NOW.toISO()!, lastError: null, firmwareVersion: null },
 };

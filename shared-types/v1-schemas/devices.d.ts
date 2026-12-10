@@ -250,7 +250,6 @@ export declare const device: z.ZodObject<{
             preset: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>>>;
     }, z.core.$strip>>;
-    isDemo: z.ZodBoolean;
     state: z.ZodObject<{
         lastSeenAt: z.ZodNullable<z.ZodISODateTime>;
         claimedAt: z.ZodNullable<z.ZodISODateTime>;
@@ -360,7 +359,6 @@ export declare const devicePage: z.ZodObject<{
                 preset: z.ZodNullable<z.ZodString>;
             }, z.core.$strip>>>;
         }, z.core.$strip>>;
-        isDemo: z.ZodBoolean;
         state: z.ZodObject<{
             lastSeenAt: z.ZodNullable<z.ZodISODateTime>;
             claimedAt: z.ZodNullable<z.ZodISODateTime>;
@@ -639,7 +637,6 @@ export declare const provisionedDevice: z.ZodObject<{
                 preset: z.ZodNullable<z.ZodString>;
             }, z.core.$strip>>>;
         }, z.core.$strip>>;
-        isDemo: z.ZodBoolean;
         state: z.ZodObject<{
             lastSeenAt: z.ZodNullable<z.ZodISODateTime>;
             claimedAt: z.ZodNullable<z.ZodISODateTime>;
@@ -955,7 +952,6 @@ export declare const deviceClaimResult: z.ZodObject<{
                 preset: z.ZodNullable<z.ZodString>;
             }, z.core.$strip>>>;
         }, z.core.$strip>>;
-        isDemo: z.ZodBoolean;
         state: z.ZodObject<{
             lastSeenAt: z.ZodNullable<z.ZodISODateTime>;
             claimedAt: z.ZodNullable<z.ZodISODateTime>;

@@ -707,7 +707,7 @@ describe('whose export it is', () => {
     await expect(access.access(session(MEMBER), subject, 'view')).resolves.toBeNull();
     await expect(access.access(session(STRANGER), subject, 'view')).resolves.toBeNull();
     await expect(access.access(visitor('a-week-of-it'), subject, 'view')).resolves.toBeNull();
-    await expect(access.access(demo(null), subject, 'view')).resolves.toBeNull();
+    await expect(access.access(demo(OWNER), subject, 'view')).resolves.toBeNull();
   });
 
   it('is found only by the account that asked for it, so one job id says nothing about another', async () => {

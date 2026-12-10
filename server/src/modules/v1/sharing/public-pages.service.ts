@@ -269,7 +269,7 @@ export class PublicPagesService {
    */
   private async keyOf(token: string, now: Date): Promise<{ link: ShareLinkDocument; grant: Grant }> {
     const link = await this.links.open(token, now);
-    const reader: AccessContext = { userId: null, isAdmin: false, isDemo: false, shareToken: link.token };
+    const reader: AccessContext = { userId: null, isAdmin: false, isDemo: false, demoOwnerId: null, shareToken: link.token };
 
     const granted = await this.access.access(reader, subjectRef(link.subject.type, link.subject.id), 'view');
     // The subject is gone, or the link no longer reaches it. Either way the

@@ -96,7 +96,7 @@ export const createAccount = async (prefix = 'user'): Promise<Session> => {
 
 export const loginAsAdmin = (): Promise<Session> => login(context.admin.username, context.admin.password);
 
-/** A demo session: no account, read-only, and only sees demo devices. */
+/** A demo session: no account, read-only, and only sees what the demo account owns. */
 export const demoSession = async (): Promise<Session> => {
   const client = anonymous();
   const response = await client.post('/v1/sessions/demo').expect(201);

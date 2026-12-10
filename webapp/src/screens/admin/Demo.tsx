@@ -1,143 +1,88 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
-import { placePath } from '@/app/places';
-import { useAdminCameras, useAdminDevices } from '@/api/admin';
-import { useGrows } from '@/api/grows';
+import { useAdminUsers, useUpdateUser } from '@/api/admin';
 import { itemsOf, useFollowCursor } from '@/api/pages';
-import { useSpaces } from '@/api/spaces';
-import { ageLabel, deviceLiveness } from '@/ui/age';
-import { AdminHead, AdminNotLoaded, Label, Liveness } from './parts';
+import { useSession } from '@/api/session';
+import { Asking } from '@/ui/Asking';
+import { Refused } from '@/ui/PageState';
+import { AdminHead, AdminNotLoaded, Label } from './parts';
 import ui from '@/ui/ui.module.css';
-import { useNow } from '@/ui/useNow';
-import { cameraFreshness } from '../devices/cameras';
-import { deviceName } from '@/ui/naming';
 import styles from './Admin.module.css';
 
 /**
- * What the demo is showing right now.
+ * Which account the demo shows, and the one tap that makes it the account
+ * signed in with. Any other is made the demo on its row under Benutzer.
  *
- * A demo session is not an account: it is a reader that may see every object
- * marked as a demo one and write nothing, so "what the demo shows" is exactly
- * the set of spaces, devices, cameras and grows carrying that mark. This screen
- * reads the same objects through an administrator's session, which sees
- * everything, and keeps only those - which is why the lists here are the demo
- * visitor's view and not a copy of it.
- *
- * Nothing on this screen writes. Whether an object is a demo object is a
- * property of the database with no route behind it, by decision rather than by
- * omission: it is set where the demo is seeded and is not a switch an operator
- * flips while somebody is in the middle of the tour. The screen says so rather
- * than offering a control that would be refused, and the one figure it is read
- * for - whether the device is alive - is the device's own last word.
+ * Everything the account owns is then open to anybody, so it is asked first.
  */
 export function Demo() {
   const { t } = useTranslation();
-  const now = useNow();
+  const { user } = useSession();
+  const people = useAdminUsers();
+  const change = useUpdateUser();
+  const [asking, setAsking] = useState<'make' | 'end' | null>(null);
 
-  const devices = useAdminDevices();
-  const spaces = useSpaces();
-  const cameras = useAdminCameras();
-  const grows = useGrows();
+  useFollowCursor(people);
 
-  useFollowCursor(devices);
-  useFollowCursor(cameras);
+  const header = <AdminHead title={t('admin.demo.title')} readAt={people.dataUpdatedAt} />;
 
-  const header = <AdminHead title={t('admin.demo.title')} readAt={devices.dataUpdatedAt} />;
+  if (!people.data) return <AdminNotLoaded head={header} lines={2} read={people.isPending ? undefined : people} />;
 
-  if (devices.isPending) return <AdminNotLoaded head={header} lines={3} />;
+  const demo = itemsOf(people.data).find(account => account.isDemo);
+  // "There is none" is only known once the whole list is here, and that may not be reached.
+  const known = demo !== undefined || !people.hasNextPage;
+  if (!known && people.isFetchingNextPage) return <AdminNotLoaded head={header} lines={2} />;
 
-  if (!devices.data) return <AdminNotLoaded head={header} read={devices} />;
-
-  const shownDevices = itemsOf(devices.data).filter(device => device.isDemo);
-  const shownSpaces = (spaces.data?.items ?? []).filter(space => space.isDemo);
-  const shownCameras = itemsOf(cameras.data).filter(camera => camera.isDemo && camera.removedAt === null);
-  const shownGrows = (grows.data?.items ?? []).filter(grow => grow.isDemo);
+  const ask = (what: typeof asking) => {
+    change.reset();
+    setAsking(what);
+  };
+  const put = (userId: string, isDemo: boolean) => change.mutate({ userId, body: { isDemo } }, { onSuccess: () => setAsking(null) });
 
   return (
     <section className={ui.stack4}>
       {header}
 
-      {shownDevices.length === 0 && shownSpaces.length === 0 && shownGrows.length === 0 ? (
-        <p className={`${ui.cardDashed} ${ui.note}`}>{t('admin.demo.empty')}</p>
-      ) : null}
-
       <section className={styles.card}>
-        <div className={styles.cardHead}>
-          <Label text={t('admin.demo.devices')} help="demoObjects" />
-          <span className={styles.consequence}>{t('admin.demo.deviceCount', { devices: shownDevices.length })}</span>
-        </div>
-        <ul className={styles.lines}>
-          {shownDevices.map(device => {
-            const liveness = deviceLiveness(device.state.lastSeenAt, now);
+        <Label text={demo ? t('admin.demo.is', { handle: demo.handle }) : t(known ? 'admin.demo.none' : 'admin.demo.unknown')} help="demoAccount" />
 
-            return (
-              <li key={device.id} className={ui.wrapRow}>
-                <span className="mono">{device.id}</span>
-                <span>{deviceName(device, t)}</span>
-                <Liveness state={liveness}>
-                  {t(`home.reading.${liveness}`)}
-                  {device.state.lastSeenAt ? ` · ${ageLabel(device.state.lastSeenAt, now)}` : ''}
-                </Liveness>
-                {device.spaceId ? (
-                  <Link className={`${ui.chip} ${styles.action}`} to={placePath(device.spaceId)}>
-                    {t('admin.demo.open')}
-                  </Link>
-                ) : null}
-              </li>
-            );
-          })}
-          {shownDevices.length === 0 ? <li className={ui.note}>{t('admin.demo.noDevice')}</li> : null}
-        </ul>
-      </section>
-
-      <section className={styles.card}>
-        <div className={styles.cardHead}>
-          <span className="label">{t('admin.demo.places')}</span>
-        </div>
-        <ul className={styles.lines}>
-          {shownSpaces.map(space => (
-            <li key={space.id} className={ui.wrapRow}>
-              <Link to={placePath(space.id)}>{space.name}</Link>
-              <span className={styles.consequence}>{t(`publicPage.spaceKind.${space.kind}`, { defaultValue: space.kind })}</span>
-            </li>
-          ))}
-          {shownSpaces.length === 0 ? <li className={ui.note}>{t('admin.demo.noPlace')}</li> : null}
-        </ul>
-      </section>
-
-      <section className={styles.card}>
-        <div className={styles.cardHead}>
-          <span className="label">{t('admin.demo.grows')}</span>
-        </div>
-        <ul className={styles.lines}>
-          {shownGrows.map(grow => (
-            <li key={grow.id} className={ui.wrapRow}>
-              <Link to={`/grows/${grow.id}`}>{grow.name}</Link>
-              <span className={styles.consequence}>
-                {grow.summary.dayNumber !== null ? t('home.card.dayN', { day: grow.summary.dayNumber }) : t('admin.demo.notStarted')}
-                {grow.visibility === 'public' ? ` · ${t('admin.demo.public')}` : ''}
-              </span>
-            </li>
-          ))}
-          {shownGrows.length === 0 ? <li className={ui.note}>{t('admin.demo.noGrow')}</li> : null}
-        </ul>
-      </section>
-
-      <section className={styles.card}>
-        <div className={styles.cardHead}>
-          <span className="label">{t('admin.demo.cameras')}</span>
-        </div>
-        <ul className={styles.lines}>
-          {shownCameras.map(camera => (
-            <li key={camera.id} className={ui.wrapRow}>
-              <Link to={`/cameras/${camera.id}`}>{camera.name}</Link>
-              <Liveness state={cameraFreshness(camera, now)}>
-                {camera.state.lastStillAt ? t('devices.ago', { age: ageLabel(camera.state.lastStillAt, now) }) : t('devices.noStill')}
-              </Liveness>
-            </li>
-          ))}
-          {shownCameras.length === 0 ? <li className={ui.note}>{t('admin.demo.noCamera')}</li> : null}
-        </ul>
+        {asking === 'make' && user ? (
+          <Asking
+            note={[
+              t('admin.demo.makes', { handle: user.handle }),
+              demo ? t('admin.demo.replaces', { handle: demo.handle }) : known ? null : t('admin.demo.onlyOne'),
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            yes={t('admin.demo.make')}
+            busy={change.isPending}
+            onYes={() => put(user.id, true)}
+            onCancel={() => setAsking(null)}
+          />
+        ) : asking === 'end' && demo ? (
+          <Asking
+            note={t('admin.demo.ends')}
+            yes={t('admin.demo.end')}
+            busy={change.isPending}
+            onYes={() => put(demo.id, false)}
+            onCancel={() => setAsking(null)}
+          />
+        ) : (
+          <div className={ui.wrapRow}>
+            {user && demo?.id !== user.id ? (
+              <button type="button" className={`${ui.button} ${ui.primary}`} onClick={() => ask('make')}>
+                {t('admin.demo.make')}
+              </button>
+            ) : null}
+            {demo ? (
+              <button type="button" className={ui.button} onClick={() => ask('end')}>
+                {t('admin.demo.end')}
+              </button>
+            ) : null}
+          </div>
+        )}
+        <Refused error={change.error} />
+        <p className={`${ui.note} ${styles.consequence}`}>{t('admin.demo.others')}</p>
       </section>
     </section>
   );

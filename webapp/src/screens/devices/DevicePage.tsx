@@ -257,7 +257,7 @@ function DeviceScreen({ device, among, page }: { device: Device; among: Device[]
         {advanced.length > 0 ? <Row title={t('advanced.title')} line={groups.join(', ') || null} to={devicePath(device.id, 'advanced')} /> : null}
         <Row title={t('devices.panel.technical')} line={t('device.details.line')} to={devicePath(device.id, 'details')} />
         {mayManage ? <ControlRow device={device} /> : null}
-        {mayOwn && !device.isDemo ? <Row title={t('release.label')} line={null} onOpen={() => setReleasing(true)} /> : null}
+        {mayOwn ? <Row title={t('release.label')} line={null} onOpen={() => setReleasing(true)} /> : null}
       </Rows>
 
       {naming ? <DeviceSettingsSheet device={device} onClose={() => setNaming(false)} /> : null}

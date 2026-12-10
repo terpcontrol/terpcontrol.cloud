@@ -1251,7 +1251,6 @@ export declare const camera: z.ZodObject<{
         }>;
         renewalVisible: z.ZodBoolean;
     }, z.core.$strip>;
-    isDemo: z.ZodBoolean;
     removedAt: z.ZodNullable<z.ZodISODateTime>;
     state: z.ZodObject<{
         firstStillAt: z.ZodNullable<z.ZodISODateTime>;
@@ -1316,7 +1315,6 @@ export declare const cameraPage: z.ZodObject<{
             }>;
             renewalVisible: z.ZodBoolean;
         }, z.core.$strip>;
-        isDemo: z.ZodBoolean;
         removedAt: z.ZodNullable<z.ZodISODateTime>;
         state: z.ZodObject<{
             firstStillAt: z.ZodNullable<z.ZodISODateTime>;

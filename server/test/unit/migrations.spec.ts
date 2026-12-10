@@ -36,7 +36,6 @@ import { lightWindows } from '@/migrations/steps/021-light-windows';
 import { darkGermination } from '@/migrations/steps/022-dark-germination';
 import { fridgeCo2Sensor } from '@/migrations/steps/023-fridge-co2-sensor';
 import { orphanedAlerts } from '@/migrations/steps/024-orphaned-alerts';
-import { demoPlaces } from '@/migrations/steps/025-demo-places';
 import { devicePlacements } from '@/migrations/steps/026-device-placements';
 import { emptyRooms } from '@/migrations/steps/027-empty-rooms';
 import { uniquePlaceNames } from '@/migrations/steps/028-unique-place-names';
@@ -50,6 +49,7 @@ import { lampsDarkWhereItIsDark } from '@/migrations/steps/035-lamps-dark-where-
 import { co2FanWindows } from '@/migrations/steps/036-co2-fan-windows';
 import { firstStill } from '@/migrations/steps/037-first-still';
 import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
+import { demoAccount } from '@/migrations/steps/039-demo-account';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
 
@@ -818,28 +818,38 @@ describe('alerts nothing closes', () => {
   });
 });
 
-describe('demo places', () => {
-  it('flags the place a demo device was moved into and clears the one it left empty', async () => {
-    await collection('devices').insertMany([
-      { id: 'demo-moved', isDemo: true, spaceId: 'new-tent' },
-      { id: 'plain', isDemo: false, spaceId: 'kept-tent' },
-    ]);
-    await collection('spaces').insertMany([
-      { id: 'old-tent', kind: 'tent', isDemo: true },
-      { id: 'new-tent', kind: 'tent', isDemo: false },
-      { id: 'kept-tent', kind: 'tent', isDemo: true },
-      { id: 'room', kind: 'room', isDemo: true },
-    ]);
-    const flags = async () => Object.fromEntries((await collection('spaces').find({}).toArray()).map(row => [row.id, row.isDemo]));
+describe('the demo account', () => {
+  it('takes the flag and its index off everything that was shown one by one, and picks no account', async () => {
+    const names = ['devices', 'spaces', 'cameras', 'grows'];
+    for (const name of names) {
+      await collection(name).insertMany([{ id: 'shown', isDemo: true }, { id: 'plain', isDemo: false }, { id: 'never' }]);
+      await collection(name).createIndex({ isDemo: 1 });
+    }
+    await collection('users').insertOne({ id: 'owner' });
+    const left = async (name: string) => [
+      (
+        await collection(name)
+          .find({ isDemo: { $exists: true } })
+          .toArray()
+      ).length,
+      (await collection(name).indexes()).some(index => index.name === 'isDemo_1'),
+    ];
 
-    await demoPlaces.run(new MigrationContext(db(), true, new Date(AT)));
-    expect(await flags()).toEqual({ 'old-tent': true, 'new-tent': false, 'kept-tent': true, room: true });
+    await demoAccount.run(new MigrationContext(db(), true, new Date(AT)));
+    for (const name of names) expect(await left(name)).toEqual([2, true]);
 
     const context = new MigrationContext(db(), false, new Date(AT));
-    await demoPlaces.run(context);
+    await demoAccount.run(context);
+    for (const name of names) expect(await left(name)).toEqual([0, false]);
+    expect(context.stats).toMatchObject({ 'devices.demoFlagRemoved': 2, 'grows.demoFlagRemoved': 2 });
+    expect(await one<Record<string, any>>('users', { id: 'owner' })).not.toHaveProperty('isDemo');
 
-    expect(await flags()).toEqual({ 'old-tent': false, 'new-tent': true, 'kept-tent': true, room: true });
-    expect(context.stats).toMatchObject({ 'spaces.demoFlagged': 1, 'spaces.demoCleared': 1 });
+    // Interrupted and run again, or run on a database that has none of them.
+    await demoAccount.run(new MigrationContext(db(), false, new Date(AT)));
+  });
+
+  it('runs where there is no collection yet', async () => {
+    await demoAccount.run(new MigrationContext(db(), false, new Date(AT)));
   });
 });
 
@@ -1170,7 +1180,6 @@ describe('one climate a place', () => {
     type: 'controller',
     name: null,
     spaceId,
-    isDemo: false,
     configuration: null,
     state: { hardware: {} },
     placements: placed(spaceId, AT - 10 * DAY),
@@ -1188,7 +1197,6 @@ describe('one climate a place', () => {
         roomId: 'cellar',
         presetPrompt: 'never',
         retention: { climateDays: 90 },
-        isDemo: false,
         archivedAt: null,
       },
       { id: 'cellar', ownerId: 'owner', kind: 'room', name: 'Keller', roomId: null, archivedAt: null },
@@ -2053,7 +2061,6 @@ describe('spaces', () => {
       ownerId: LEGACY_USER_IDS.ada,
     });
     expect(await one<Record<string, any>>('spaces', { id: spaceIdOf(LEGACY_DEVICE_IDS.fridge) })).toMatchObject({ kind: 'fridge' });
-    expect(await one<Record<string, any>>('spaces', { id: spaceIdOf(LEGACY_DEVICE_IDS.demo) })).toMatchObject({ isDemo: true });
   });
 
   /**

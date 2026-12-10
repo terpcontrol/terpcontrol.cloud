@@ -90,23 +90,12 @@ describe('the devices a caller is shown', () => {
     expect(listed.sort()).toEqual([IN_THE_TENT, ON_THE_BALCONY].sort());
   });
 
-  it('shows a demo session the demo devices and no others', async () => {
+  it('shows a demo session the demo account´s devices and no others', async () => {
+    await db.devices.create({ id: 'device-unclaimed', type: 'controller', ownerId: null, spaceId: null });
+    await db.devices.updateOne({ id: ON_THE_BALCONY }, { ownerId: STRANGER });
+
     expect((await devices.list(demo(), {})).items).toHaveLength(0);
-
-    await db.devices.updateOne({ id: IN_THE_TENT }, { isDemo: true });
-    expect((await devices.list(demo(), {})).items.map(device => device.id)).toEqual([IN_THE_TENT]);
-  });
-
-  it('takes the demo along when a demo device moves to another place', async () => {
-    await db.devices.updateOne({ id: IN_THE_TENT }, { isDemo: true });
-    await db.spaces.updateOne({ id: TENT }, { isDemo: true });
-    // A place has one climate: the balcony's controller stands elsewhere for the tent's to move in.
-    await db.devices.updateOne({ id: ON_THE_BALCONY }, { spaceId: null });
-
-    await devices.update(IN_THE_TENT, { spaceId: BALCONY });
-
-    const flags = Object.fromEntries((await db.spaces.find({ id: { $in: [TENT, BALCONY] } }).lean()).map(space => [space.id, space.isDemo]));
-    expect(flags).toEqual({ [TENT]: false, [BALCONY]: true });
+    expect((await devices.list(demo(OWNER), {})).items.map(device => device.id)).toEqual([IN_THE_TENT]);
   });
 
   it('narrows to one space when it is asked to, without widening past what the caller may see', async () => {

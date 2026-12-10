@@ -156,7 +156,6 @@ describe('making one', () => {
       roomId: null,
       presetPrompt: 'ask',
       retention: { climateDays: null },
-      isDemo: false,
       archivedAt: null,
     });
   });
@@ -456,10 +455,10 @@ describe('listing them', () => {
     expect(page.items.map(space => space.id)).toEqual([ROOM, SPACE, OTHER_SPACE]);
   });
 
-  it('shows a demo session the demo spaces, and nobody´s real ones', async () => {
-    await db.spaces.create({ id: 'space-demo', ownerId: 'user-tour', kind: 'tent', name: 'The demo tent', isDemo: true });
+  it('shows a demo session the demo account´s spaces and no others', async () => {
+    await db.spaces.create({ id: 'space-demo', ownerId: 'user-tour', kind: 'tent', name: 'The demo tent' });
 
-    expect((await spaces.list(demo(), {}, {})).items.map(space => space.id)).toEqual(['space-demo']);
+    expect((await spaces.list(demo('user-tour'), {}, {})).items.map(space => space.id)).toEqual(['space-demo']);
   });
 
   it('never lets a later page reach past what the caller may see', async () => {
@@ -1084,7 +1083,7 @@ const executionContext = (route: RouteCase, ctx: AccessContext): ExecutionContex
         params: route.params,
         headers: {},
         query: {},
-        ...(ctx.userId === null ? {} : { auth: { userId: ctx.userId, isAdmin: ctx.isAdmin, isDemo: ctx.isDemo } }),
+        ...(ctx.userId === null ? {} : { auth: { userId: ctx.userId, isAdmin: ctx.isAdmin, isDemo: ctx.isDemo, demoOwnerId: ctx.demoOwnerId } }),
       }),
     }),
   }) as unknown as ExecutionContext;
@@ -1143,7 +1142,7 @@ describe('who may do what', () => {
     expect(await allowedRoutes(session(STRANGER))).toEqual([]);
   });
 
-  it('tells a demo session nothing, because none of this is demo', async () => {
+  it('tells a demo session nothing, where none of this is the demo account´s', async () => {
     expect(await allowedRoutes(demo())).toEqual([]);
   });
 

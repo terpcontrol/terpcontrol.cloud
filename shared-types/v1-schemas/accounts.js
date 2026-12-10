@@ -140,6 +140,7 @@ exports.user = (0, common_js_1.named)('User', zod_1.z.object({
     email: zod_1.z.string(),
     isAdmin: zod_1.z.boolean(),
     isActive: zod_1.z.boolean(),
+    isDemo: zod_1.z.boolean().describe('Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is.'),
     // Only an account that signed itself up is sent one; an account an
     // administrator created has none. Serialised to an administrator alone,
     // because handing the code over is how such an account is activated.
@@ -220,7 +221,7 @@ exports.meClimateRetention = (0, common_js_1.named)('MeClimateRetention', zod_1.
  * screen offers to keep, the VAPID key a push subscription is made with, and
  * whether a Telegram bot is configured at all.
  */
-exports.me = (0, common_js_1.named)('Me', exports.user.omit({ activationCode: true }).extend({
+exports.me = (0, common_js_1.named)('Me', exports.user.omit({ activationCode: true, isDemo: true }).extend({
     premium: exports.premium,
     climateRetention: exports.meClimateRetention,
     pushPublicKey: zod_1.z.string().nullable().describe('VAPID public key; null until the install configures a key pair.'),
@@ -380,8 +381,8 @@ exports.sessionCreate = (0, common_js_1.named)('SessionCreate', exports.user.pic
 }));
 /**
  * Who the session belongs to, as the sign-in routes report it. Enough to draw
- * the shell - the rest of the account is `GET /me` - and `isDemo` says there is
- * no account behind it at all.
+ * the shell - the rest of the account is `GET /me` - and `isDemo` says that it
+ * is a visitor looking at the demo account, with no account of its own.
  */
 exports.sessionUser = (0, common_js_1.named)('SessionUser', zod_1.z.object({
     id: (0, common_js_1.id)(),
@@ -495,7 +496,7 @@ exports.adminUserCreate = (0, common_js_1.named)('AdminUserCreate', accountCreat
  * among them, which is how an administrator resets one for somebody who cannot
  * receive the mail.
  */
-exports.adminUserUpdate = (0, common_js_1.named)('AdminUserUpdate', exports.adminUserCreate.partial());
+exports.adminUserUpdate = (0, common_js_1.named)('AdminUserUpdate', exports.adminUserCreate.extend(exports.user.pick({ isDemo: true }).shape).partial());
 /**
  * What a Web Push carries, as the server encodes it and the service worker
  * reads it: the two lines of the announcement and what it is about. It is

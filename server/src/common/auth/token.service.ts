@@ -20,6 +20,8 @@ export interface AuthContext {
   userId: string;
   isAdmin: boolean;
   isDemo: boolean;
+  /** Whose things a demo session is shown: the demo account's id, or null where the install has none - and for every other session. */
+  demoOwnerId: string | null;
   /**
    * Which session this request came in on, so that the two things an account
    * does to its own sessions - ending all the others, and changing the password
@@ -154,7 +156,7 @@ export class TokenService {
     // person: it names neither a session nor an account, so there is no row
     // that could have stopped answering for it.
     if (!token.session_id && !token.user_id) {
-      return { userId: '', isAdmin: !!token.is_admin, isDemo: false, sessionId: null };
+      return { userId: '', isAdmin: !!token.is_admin, isDemo: false, demoOwnerId: null, sessionId: null };
     }
     if (!token.session_id || !token.user_id) return null;
 
@@ -173,12 +175,17 @@ export class TokenService {
     ]);
     if (!caller) return null;
 
-    // The demo is not an account: it has a session so that it can be listed and
-    // ended, and no row of its own, and it is never privileged.
-    if (token.is_demo) return { userId: token.user_id, isAdmin: false, isDemo: true, sessionId: token.session_id };
+    // A visitor of the demo is not an account: it has a session so that it can
+    // be listed and ended, and no row of its own, and it is never privileged.
+    // Whose things it is shown is asked anew each time, so that another account
+    // made the demo, or none, is what the sessions already open are shown too.
+    if (token.is_demo) {
+      const demo = await this.users.findOne({ isDemo: true, isActive: true, deletionStartedAt: null }, { id: 1 }).lean();
+      return { userId: token.user_id, isAdmin: false, isDemo: true, demoOwnerId: demo?.id ?? null, sessionId: token.session_id };
+    }
 
     if (caller.isActive !== true || caller.deletionStartedAt != null) return null;
 
-    return { userId: token.user_id, isAdmin: caller.isAdmin === true, isDemo: false, sessionId: token.session_id };
+    return { userId: token.user_id, isAdmin: caller.isAdmin === true, isDemo: false, demoOwnerId: null, sessionId: token.session_id };
   }
 }

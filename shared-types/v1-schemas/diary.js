@@ -494,7 +494,6 @@ exports.camera = (0, common_js_1.named)('Camera', zod_1.z.object({
         .boolean()
         .describe('Warn when this camera stops delivering pictures. On unless it is turned off, which is what makes it opt-out.'),
     entitlement: exports.cameraEntitlement.describe('On a shared or public read only the tier the pictures are served at: `validUntil` and `grant` are null and `renewalVisible` false.'),
-    isDemo: zod_1.z.boolean(),
     removedAt: (0, common_js_1.instant)().nullable().describe('A removed camera is a tombstone, so its pictures keep their link.'),
     state: exports.cameraState,
 }));

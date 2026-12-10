@@ -354,7 +354,6 @@ export const serialiseGrow = (
   filmMediaId: grow.filmMediaId,
   startedAt: grow.startedAt.toISOString(),
   endedAt: grow.endedAt?.toISOString() ?? null,
-  isDemo: grow.isDemo,
   createdAt: grow.createdAt.toISOString(),
   updatedAt: grow.updatedAt.toISOString(),
   summary: summaryOf(grow, plants, hide, zone, now),
