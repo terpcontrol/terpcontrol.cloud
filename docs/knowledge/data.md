@@ -1,7 +1,7 @@
 ---
 summary: Where the server's data lives and the rules for code that touches it - MongoDB and its pitfalls, the GridFS picture bucket, InfluxDB, retention and cleanup, exports
-updated: 2026-12-09
-source: the upgrade to mongoose 9 for the driver advisories (2026-12-09); readings deleted with the account and read from the claim of second-hand hardware (Chris, 2026-11-27, for the GDPR); S3 storage for pictures (Chris, 2026-11-27), tried against SeaweedFS; the bucket retention read on an install, 2026-11-26; a lamp read at its rhythm over a week (the redesign session's fix round of 2026-11-16); an excursion started at the first sample back and parted by minutes in band (the redesign session's fix round of 2026-11-15); an excursion dated by its samples (the redesign session's fix round of 2026-11-14); Verlauf's eighth list - a gap that may be a silence is judged by its samples (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence's edges asked by the device's own interval (the redesign session of 2026-11-13, not Chris); the edges of a silence read only beside one (the redesign session of 2026-11-13, measured against a session stack's store); Chris (decisions in sessions and PR reviews, 2026-08-25..10-08); placements and unique names: the redesign session of 2026-11-12, awaiting Chris's confirmation of the ADR 0001 amendment; agent sessions on the app rewrite, 2026-09-10..10-04; PRs #80, #87, #90, #91; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the extremes and the switching grain, with what the Timeline's read costs, and the deficit of samples after the critic's walk (the redesign session of 2026-11-12); the alerts index: the redesign session's clearing-up round of 2026-11-13
+updated: 2026-12-10
+source: camera pictures in a grow's export (Chris, 2026-12-10; one an hour and not in the account's zip is the session's choice); the upgrade to mongoose 9 for the driver advisories (2026-12-09); readings deleted with the account and read from the claim of second-hand hardware (Chris, 2026-11-27, for the GDPR); S3 storage for pictures (Chris, 2026-11-27), tried against SeaweedFS; the bucket retention read on an install, 2026-11-26; a lamp read at its rhythm over a week (the redesign session's fix round of 2026-11-16); an excursion started at the first sample back and parted by minutes in band (the redesign session's fix round of 2026-11-15); an excursion dated by its samples (the redesign session's fix round of 2026-11-14); Verlauf's eighth list - a gap that may be a silence is judged by its samples (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence's edges asked by the device's own interval (the redesign session of 2026-11-13, not Chris); the edges of a silence read only beside one (the redesign session of 2026-11-13, measured against a session stack's store); Chris (decisions in sessions and PR reviews, 2026-08-25..10-08); placements and unique names: the redesign session of 2026-11-12, awaiting Chris's confirmation of the ADR 0001 amendment; agent sessions on the app rewrite, 2026-09-10..10-04; PRs #80, #87, #90, #91; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the extremes and the switching grain, with what the Timeline's read costs, and the deficit of samples after the critic's walk (the redesign session of 2026-11-12); the alerts index: the redesign session's clearing-up round of 2026-11-13
 paths:
   - server/src/database/**
   - server/src/modules/data/**
@@ -272,9 +272,15 @@ need a user session (the media token is refused); the cleanup removes it a week 
 at a time and re-queues a build left in `rendering`.
 
 - **Grow zip:** `grow.csv`, `plants.csv`, `diary.csv`, `measurements.csv`, `climate.csv`, `photos/` (entry pictures,
-  cover, film). **Account zip:** settings; CSVs of spaces, devices, cameras, alarms, alerts, tasks, plans; diary lines
+  cover, film), `cameras/<camera>/` (below). **Account zip:** settings; CSVs of spaces, devices, cameras, alarms, alerts, tasks, plans; diary lines
   without a grow and their photos; `films/` (every finished film of every camera); `climate/<device>.csv`;
-  `grows/<slug>/`; `stills.csv` (a tally - stills are never exported); `README.txt`.
+  `grows/<slug>/`; `stills.csv` (a tally - the account zip carries no stills); `README.txt`.
+- **Camera pictures are in a grow's own zip** (Chris, 2026-12-10): of every camera in a space the grow stood in, a
+  removed one included, the first still of each hour it stood there, named by the owner's clock. An hour is the last
+  thinning tier (`thinnedSpacingAt(Infinity)`), so the zip of a grow older than 90 days holds every still the app keeps
+  of it - some 375 MB a camera over four months - where all of a running grow's would be ~25,000 files and 3 GB, which
+  the app downloads into one blob. The account zip leaves them out for the same reason. A camera row has no history of
+  its places, so a camera moved since is exported for where it stands now, as the diary shows it.
 - **Climate is per-minute means** (`CLIMATE_STEP_SECONDS`), stamped at the minute's end and read in 12-hour chunks;
   relay outputs come out as duty fractions (0.67). Raw would be twelve times larger. `README.txt` says so, since a CSV
   has nowhere to.

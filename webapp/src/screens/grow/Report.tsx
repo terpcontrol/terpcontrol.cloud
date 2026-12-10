@@ -106,7 +106,7 @@ export function Report({
 }
 
 /**
- * The grow as a file: its diary, its CSVs and its photos in one zip.
+ * The grow as a file: its diary, its CSVs, its photos and its cameras' pictures in one zip.
  *
  * The zip is built in the background, so this is a button and then a job: the
  * row it is asked for is polled until it is ready or has failed, and a failure
@@ -115,7 +115,7 @@ export function Report({
  * refuses it - a button that would be refused is not a button.
  */
 function Export({ growId, mayOwn }: { growId: string; mayOwn: boolean }) {
-  const { steering } = useShape();
+  const { steering, cameras } = useShape();
   const { t } = useTranslation();
   const ask = useAskExport(growId);
   const [mediaId, setMediaId] = useState<string | null>(null);
@@ -133,7 +133,10 @@ function Export({ growId, mayOwn }: { growId: string; mayOwn: boolean }) {
       <div className={styles.exportText}>
         <span className="label">{t('grow.report.export.title')}</span>
         {/* The climate is in it only where a device measured one. */}
-        <p className={ui.note}>{t(steering ? 'grow.report.export.note' : 'grow.report.export.noteNoClimate')}</p>
+        <p className={ui.note}>
+          {t(steering ? 'grow.report.export.note' : 'grow.report.export.noteNoClimate')}
+          {cameras > 0 ? ` ${t('grow.report.export.cameras')}` : null}
+        </p>
         {status === 'queued' || status === 'rendering' ? (
           <p className={styles.exportStatus} role="status">
             {t(`grow.report.export.${status}`)}

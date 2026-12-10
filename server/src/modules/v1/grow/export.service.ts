@@ -15,6 +15,7 @@ import { BackgroundWork } from '@common/background-work';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { zoneOfOwner } from '@common/v1/owner-zone';
 import { AccessContext, SubjectType } from '@common/v1/access.types';
+import { localOf } from '@common/v1/local-time';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
@@ -31,6 +32,7 @@ import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
 import { MediaService } from '@modules/v1/camera/media.service';
+import { thinnedSpacingAt } from '@modules/v1/camera/still-thinning';
 import { logger } from '@utils/logger';
 import { READING_KINDS, linesOfGrow } from '../diary/diary-entries';
 import { spacesDuring } from './grow-places';
@@ -132,6 +134,14 @@ const CLIMATE_STEP_SECONDS = 60;
 /** How much of a grow one read of the store covers, at that step. The reader widens a step that asks for more points than it will answer. */
 const CLIMATE_CHUNK_MS = 12 * 60 * 60 * 1000;
 
+/**
+ * How far apart a grow's camera pictures are in its zip: what thinning leaves
+ * of every camera in the end, so the zip of a finished grow holds every picture
+ * the app keeps of it. All of a running grow's would be tens of thousands of
+ * files and gigabytes, most of them seconds apart.
+ */
+const STILL_SPACING_MS = thinnedSpacingAt(Infinity);
+
 /** Everything a device can measure or drive, because an export is not a chart and nobody ticked anything. */
 const EXPORTED_METRICS: readonly Metric[] = metricShape.options.filter(name => name !== 'offline');
 const EXPORTED_OUTPUTS: readonly OutputMetric[] = outputMetric.options;
@@ -179,7 +189,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
    */
   public async ask(userId: string, scope: ExportScope, growId: string | null, now: Date = new Date()): Promise<ExportAccepted> {
     const standing = await this.media.newestExport(userId, scope, growId);
-    if (standing && stillGood(standing, now)) return { media: this.media.serialise(standing), queued: false };
+    if (standing && (this.building.has(standing.id) || stillGood(standing, now))) return { media: this.media.serialise(standing), queued: false };
 
     const row = await this.media.queue({
       kind: 'export',
@@ -268,7 +278,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
 
     const failed = new Promise<never>((_, reject) => out.on('error', reject));
     const written = (async () => {
-      if (row.exportJob?.scope === 'grow' && row.exportJob.growId) await this.writeGrow(zip, row.exportJob.growId, '', directory);
+      if (row.exportJob?.scope === 'grow' && row.exportJob.growId) await this.writeGrowAlone(zip, row.exportJob.growId, directory);
       else await this.writeAccount(zip, row.uploadedBy, directory);
 
       await zip.close();
@@ -284,6 +294,18 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     } finally {
       out.destroy();
     }
+  }
+
+  /**
+   * A grow's own zip: its folder, and what the cameras saw of it. The account's
+   * zip leaves the camera pictures out - every grow's at once is more than
+   * anybody could download.
+   */
+  private async writeGrowAlone(zip: ZipWriter, growId: string, directory: string): Promise<void> {
+    await this.writeGrow(zip, growId, '', directory);
+
+    const grow = await this.grows.findOne({ id: growId }).lean<GrowDocument>();
+    if (grow) await this.writeStills(zip, grow, directory);
   }
 
   /**
@@ -592,19 +614,48 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   /**
    * The pictures of a grow: what its lines point at, and what it is shown by.
    *
-   * Camera stills are not among them and never can be - a season of one camera
-   * is tens of thousands of files - and neither are its films, because a film
-   * belongs to the camera rather than to the grow it happened to watch. The
-   * account export writes those once, under `films/`, which is the only place
-   * they belong: a grow folder would copy the same film into every season the
-   * camera looked at. `grow.filmMediaId` is carried here because the model has
-   * it, not because anything writes one yet.
+   * Camera stills are not among them - `writeStills` has those - and neither
+   * are the films, because a film belongs to the camera rather than to the grow
+   * it happened to watch. The account export writes those once, under `films/`,
+   * which is the only place they belong: a grow folder would copy the same film
+   * into every season the camera looked at. `grow.filmMediaId` is carried here
+   * because the model has it, not because anything writes one yet.
    */
   private async writePictures(zip: ZipWriter, prefix: string, grow: GrowDocument, directory: string): Promise<void> {
     const named: string[] = await this.entries.distinct('mediaIds', { growId: grow.id });
     const own = await this.media.ofGrow(grow.id);
 
     await this.writeFiles(zip, prefix, [...own.map(row => row.id), ...named, grow.coverMediaId, grow.filmMediaId], directory, grow.startedAt);
+  }
+
+  /**
+   * What the cameras saw of a grow: a folder per camera that stood where the
+   * grow stood, the first picture of every hour it was there. A removed camera
+   * is included, as it is in the diary.
+   */
+  private async writeStills(zip: ZipWriter, grow: GrowDocument, directory: string): Promise<void> {
+    const endsAt = grow.endedAt ?? new Date();
+    const spaceIds = spacesDuring(grow, grow.startedAt, endsAt).filter((id): id is string => id !== null);
+    const cameras = await this.cameras
+      .find({ spaceId: { $in: spaceIds } })
+      .sort({ createdAt: 1 })
+      .lean<CameraDocument[]>();
+    const zone = await zoneOfOwner(this.users, grow.ownerId);
+
+    const folders = new Set<string>();
+    for (const camera of cameras) {
+      const ids: string[] = [];
+      let hour: number | null = null;
+      for await (const still of this.media.positions({ cameraId: camera.id, kind: 'still', from: grow.startedAt, before: endsAt })) {
+        const at = Math.floor(still.capturedAt.getTime() / STILL_SPACING_MS);
+        if (at === hour || !spacesDuring(grow, still.capturedAt, new Date(still.capturedAt.getTime() + 1)).includes(camera.spaceId)) continue;
+        hour = at;
+        ids.push(still.id);
+      }
+      if (ids.length === 0) continue;
+
+      await this.writeFiles(zip, '', ids, directory, grow.startedAt, `cameras/${folderNameOf(camera.name, folders)}`, row => stillNameOf(row, zone));
+    }
   }
 
   /**
@@ -624,6 +675,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     directory: string,
     listedAt: Date,
     folder = 'photos',
+    nameOf: (row: MediaDocument) => string = fileNameOf,
   ): Promise<void> {
     const ids = new Set(mediaIds.filter((id): id is string => typeof id === 'string'));
 
@@ -643,7 +695,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
       }
 
       try {
-        await zip.add(`${prefix}${folder}/${fileNameOf(row)}`, row.capturedAt, createReadStream(scratch));
+        await zip.add(`${prefix}${folder}/${nameOf(row)}`, row.capturedAt, createReadStream(scratch));
       } finally {
         await rm(scratch, { force: true });
       }
@@ -732,7 +784,9 @@ const readmeOf = (): Buffer =>
       'thirty seconds and thins them as they age; one camera still comes to tens of',
       'thousands of files over the years they are kept, which is not a file anybody',
       'could download. stills.csv says exactly how many each camera has and which',
-      'stretch of time they cover, and the films above are made from them.',
+      'stretch of time they cover, and the films above are made from them. The export',
+      'of a single grow, at the end of its report, has the pictures its cameras took',
+      'of it, one an hour.',
       '',
       'The climate files are a row a minute, not a row a reading. A device sends a',
       'reading every five seconds, so each row is the mean of the ten or twelve',
@@ -754,8 +808,30 @@ const readmeOf = (): Buffer =>
   );
 
 /** What a picture is called in the archive: the day it was taken, so a folder sorts into the order the grow happened in. */
-const fileNameOf = (row: MediaDocument): string => {
-  const extension = row.mime.split('/')[1]?.replace('jpeg', 'jpg') ?? 'bin';
+const fileNameOf = (row: MediaDocument): string => `${row.capturedAt.toISOString().slice(0, 10)}-${row.id}.${extensionOf(row)}`;
 
-  return `${row.capturedAt.toISOString().slice(0, 10)}-${row.id}.${extension}`;
+/**
+ * What a camera's picture is called: when it was taken, on the grower's own
+ * clock. The offset keeps apart the two hours a clock put back goes through.
+ */
+const stillNameOf = (row: MediaDocument, zone: string | null): string =>
+  `${localOf(row.capturedAt, zone).toFormat('yyyy-MM-dd_HH-mm-ssZZZ')}.${extensionOf(row)}`;
+
+const extensionOf = (row: MediaDocument): string => row.mime.split('/')[1]?.replace('jpeg', 'jpg') ?? 'bin';
+
+/** A camera's name as a folder any system can unpack, and one no other camera in `taken` has. */
+const folderNameOf = (name: string, taken: Set<string>): string => {
+  const plain =
+    name
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+      .replace(/^[\s.]+|[\s.]+$/g, '')
+      .slice(0, 60)
+      .trim() || 'camera';
+
+  let folder = plain;
+  // Compared without case, as Windows and macOS do.
+  for (let nth = 2; taken.has(folder.toLowerCase()); nth += 1) folder = `${plain} (${nth})`;
+  taken.add(folder.toLowerCase());
+
+  return folder;
 };

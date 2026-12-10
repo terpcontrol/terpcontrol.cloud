@@ -232,7 +232,7 @@ const world = async (): Promise<void> => {
 
   // What a camera holds: stills, which belong to the camera and to nothing
   // else, and the film made from them. Neither carries a grow or a space, so an
-  // export that looked for pictures by grow found none of either.
+  // export that looks for pictures by grow finds none of either.
   const rendered = {
     status: 'ready' as const,
     framesPerSecond: 25,
@@ -430,12 +430,64 @@ describe('what is in the zip', () => {
 
     const files = await archiveOf(asked.media.id);
     const photo = `photos/${PHOTO_TAKEN.toISOString().slice(0, 10)}-${(await db.media.findOne({ kind: 'photo' }).lean())!.id}.jpg`;
-    expect([...files.keys()].sort()).toEqual(['climate.csv', 'diary.csv', 'grow.csv', 'measurements.csv', photo, 'plants.csv'].sort());
+    const still = 'cameras/Tent cam/2026-06-08_12-00-00+0000.jpg';
+    expect([...files.keys()].sort()).toEqual([still, 'climate.csv', 'diary.csv', 'grow.csv', 'measurements.csv', photo, 'plants.csv'].sort());
 
     expect(files.get('measurements.csv')!.toString('utf8')).toContain('height,Height,cm,21,Amnesia 1');
     expect(files.get('plants.csv')!.toString('utf8')).toContain('Amnesia 1,Amnesia,active');
     expect(files.get('climate.csv')!.toString('utf8')).toContain(',device-controller,23.5');
     expect(files.get(photo)!.toString('utf8')).toBe('not really a jpeg, but bytes all the same');
+  });
+
+  it('holds what the cameras saw where the grow stood, one picture an hour and a folder per camera', async () => {
+    await db.users.updateOne({ id: OWNER }, { $set: { 'preferences.timezone': 'Europe/Berlin' } });
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'placement-1', spaceId: TENT, startedAt: ORIGIN, endedAt: new Date('2026-06-09T12:00:00.000Z'), plantIds: null },
+            { id: 'placement-2', spaceId: 'tent-2', startedAt: new Date('2026-06-09T12:00:00.000Z'), endedAt: null, plantIds: null },
+          ],
+        },
+      },
+    );
+    await db.cameras.create([
+      // Named like the first one but for what a folder cannot be called, and taken away since.
+      { id: 'camera-rtsp', ownerId: OWNER, kind: 'rtsp', name: '../tent cam', spaceId: 'tent-2', createdAt: ENDED, removedAt: ENDED },
+      { id: 'camera-elsewhere', ownerId: OWNER, kind: 'rtsp', name: 'Balcony', spaceId: 'tent-3', createdAt: ORIGIN },
+    ]);
+    const taken = (cameraId: string, at: string) =>
+      media.storeBytes({ kind: 'still', mime: 'image/jpeg', cameraId, capturedAt: new Date(at) }, Buffer.from(at));
+    await taken(CAMERA, '2026-06-08T11:59:30.000Z');
+    await taken(CAMERA, '2026-06-08T12:00:30.000Z');
+    await taken(CAMERA, '2026-06-08T13:00:10.000Z');
+    await taken(CAMERA, '2026-06-09T13:00:00.000Z');
+    await taken('camera-rtsp', '2026-06-09T11:00:00.000Z');
+    await taken('camera-rtsp', '2026-06-09T12:30:00.000Z');
+    await taken('camera-elsewhere', '2026-06-09T12:30:00.000Z');
+
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+
+    const files = await archiveOf(asked.media.id);
+    expect([...files.keys()].filter(name => name.startsWith('cameras/')).sort()).toEqual([
+      'cameras/-tent cam/2026-06-09_14-30-00+0200.jpg',
+      'cameras/Tent cam/2026-06-08_14-00-00+0200.jpg',
+      'cameras/Tent cam/2026-06-08_15-00-10+0200.jpg',
+    ]);
+    expect(files.get('cameras/Tent cam/2026-06-08_15-00-10+0200.jpg')!.toString('utf8')).toBe('2026-06-08T13:00:10.000Z');
+  });
+
+  it('gives two cameras of one name a folder each', async () => {
+    await db.cameras.create({ id: 'camera-twin', ownerId: OWNER, kind: 'rtsp', name: 'tent cam', spaceId: TENT, createdAt: ENDED });
+    await media.storeBytes({ kind: 'still', mime: 'image/jpeg', cameraId: 'camera-twin', capturedAt: PHOTO_TAKEN }, Buffer.from('the twin'));
+
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+
+    const files = await archiveOf(asked.media.id);
+    expect(files.get('cameras/tent cam (2)/2026-06-09_09-00-00+0000.jpg')!.toString('utf8')).toBe('the twin');
   });
 
   it('quotes a diary line that carries commas and quotes of its own', async () => {
@@ -482,7 +534,8 @@ describe('what is in the zip', () => {
     // One unreadable photo is one photo missing, not a season lost.
     expect((await media.byId(asked.media.id))?.exportJob?.status).toBe('ready');
     const files = await archiveOf(asked.media.id);
-    expect([...files.keys()].sort()).toEqual(['climate.csv', 'diary.csv', 'grow.csv', 'measurements.csv', 'photos/missing.csv', 'plants.csv'].sort());
+    const besideCameras = [...files.keys()].filter(name => !name.startsWith('cameras/'));
+    expect(besideCameras.sort()).toEqual(['climate.csv', 'diary.csv', 'grow.csv', 'measurements.csv', 'photos/missing.csv', 'plants.csv'].sort());
     expect(files.get('photos/missing.csv')!.toString('utf8')).toContain(picture.id);
   });
 
@@ -578,7 +631,7 @@ describe('what is in the zip', () => {
   });
 
   /**
-   * The stills are the one thing the zip cannot carry, so it says so in a
+   * The stills are the one thing the account's zip cannot carry, so it says so in a
    * figure rather than by their absence. A grower counting their pictures back
    * is owed the difference, which is the rule the missing list already follows.
    */
