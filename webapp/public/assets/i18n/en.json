@@ -2157,11 +2157,30 @@
   "timeline": {
     "rangeLabel": "Range",
     "range": {
+      "20m": "20 min",
+      "1h": "1 h",
+      "6h": "6 h",
       "24h": "24 h",
+      "3d": "3 d",
       "7d": "7 d",
       "30d": "30 d",
+      "90d": "90 d",
+      "1y": "1 y",
+      "3y": "3 y",
       "phase": "Phase",
       "grow": "Grow"
+    },
+    "pick": {
+      "open": "Choose range",
+      "title": "Choose range",
+      "upToNow": "Up to now",
+      "from": "Start",
+      "to": "End",
+      "apply": "Apply",
+      "order": "The start has to be before the end.",
+      "future": "The start is in the future.",
+      "short": "Choose at least 5 minutes.",
+      "long": "At most 3 years at once."
     },
     "dayN": "day {{day}}",
     "dayRange": "day {{from}}–{{to}}",

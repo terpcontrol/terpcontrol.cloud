@@ -738,6 +738,28 @@
   font-size: 14px;
 }
 
+/* "Zeitraum wählen": the widths up to now no chip of the head names, a tap each. */
+.upToNow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.upToNow legend {
+  padding: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--label);
+}
+
+/* A date with its clock is wider than a day or a short list: the label beside it is one word. */
+.pickRow input[type='datetime-local'] {
+  max-width: 72%;
+}
+
 .views {
   display: flex;
   flex-direction: column;
