@@ -494,7 +494,8 @@ again and the ones left without enough pictures, from a preview of exactly that 
   so a lost packet in each of the two was enough, the miss was told at once and the next check, 5 min later, told
   "found". On the development fridge all four pairs within seven hours had a still stored between the failed check and
   "found", and in the hosted data 84 of 84 on the device with the most pairs. Firmware after that probes three times, takes a relayed stream as proof, tells the loss only after
-  three checks in a row, and names isolation only where the camera was never reached on that network: a camera that
+  three checks in a row (measured on the development fridge with its camera off the network, 2026-12-10: 11 min after
+  boot, against 75 s on a build from before), and names isolation only where the camera was never reached on that network: a camera that
   was reached there all but rules it out. A "not found" that never gets a "found" is another matter: a P2P camera
   that was never reached repeats it at every search.
 - A camera reset by hand refuses the stored password ("camera rejected the password", 30-min hold) until it is paired
