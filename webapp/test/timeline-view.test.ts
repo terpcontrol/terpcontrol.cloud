@@ -203,6 +203,17 @@ describe('a stretch typed in', () => {
     expect(picked('2026-11-11T15:30', '2026-11-13T00:00', zone, NOW)).toEqual({ over: { fixed: null, last: null, range: '24h', at: null } });
   });
 
+  it('follows now where its end is this minute: the fields know no seconds', () => {
+    const later = NOW + 42_000;
+    expect(picked('2026-11-12T14:00', '2026-11-12T15:30', zone, later)).toEqual({ over: { fixed: null, last: 90 * MINUTE + 42_000, at: null } });
+    // A width a few seconds off a chip's is that chip, lit.
+    expect(picked('2026-11-12T14:30', '2026-11-12T15:30', zone, later)).toEqual({ over: { fixed: null, last: HOUR, at: null } });
+    expect(picked('2026-11-11T15:30', '2026-11-12T15:30', zone, later)).toEqual({ over: { fixed: null, last: null, range: '24h', at: null } });
+    expect(chipOf(read('last=3600'), windowOf(read('last=3600'), later)!)).toBe('1h');
+    // The minute before is gone by: that end stays where it was put.
+    expect(picked('2026-11-12T14:00', '2026-11-12T15:29', zone, later)).toMatchObject({ over: { fixed: { to: NOW - MINUTE } } });
+  });
+
   it('says why it cannot be a window: ends the wrong way round, a start to come, too short or too long', () => {
     expect(picked('2026-11-12T02:00', '2026-11-11T22:00', zone, NOW)).toEqual({ problem: 'order' });
     expect(picked('2026-11-12T02:00', '2026-11-12T02:00', zone, NOW)).toEqual({ problem: 'order' });

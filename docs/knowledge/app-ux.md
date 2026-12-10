@@ -1880,7 +1880,9 @@ page the same day ("after the walk" below) - none of those is Chris's.
   the day was too coarse, where the old charts had offered an hour; Chris asked for a range that is easy to choose
   rather than one more width): "1 Std" and "6 Std" stand before "24 Std", and after the chips "Zeitraum wählen"
   opens a sheet with a start and an end, each a date and a clock in the account's zone, prefilled with the window
-  on screen. An end past now shows the window up to now and follows it; a start after now, a start not before
+  on screen. The fields know no seconds, so an end in this minute or later shows the window up to now and
+  follows it (a width a minute off a chip's is that chip), and the sheet applied as it opened leaves the window
+  as it was - else "from 14:00 to now" would freeze up to a minute short of now; a start after now, a start not before
   its end, less than 5 minutes or more than 3 years is refused with a sentence under the fields and nothing is
   asked. A chip is lit wherever the window is as wide as it names, a zoom to 6 hours lights "6 Std" as a step
   back by a day keeps "24 Std" lit. A link's window shows neither the chips nor the sheet. The two short chips

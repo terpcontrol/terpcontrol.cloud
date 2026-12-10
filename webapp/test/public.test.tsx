@@ -178,7 +178,7 @@ const askedWindow = () => {
 const expectWindowOnly = async (section: HTMLElement, label: string) => {
   await waitFor(() => expect(within(section).getByRole('group', { name: 'Move and zoom the window' })).toHaveTextContent(label));
   expect(within(section).queryByRole('group', { name: 'Range' })).not.toBeInTheDocument();
-  for (const name of [/earlier/, /later/, /before/i, /after/i, /^Now$/])
+  for (const name of [/earlier/, /later/, /before/i, /after/i, /^Now$/, '1 h', '6 h', 'Choose range'])
     expect(within(section).queryByRole('button', { name })).not.toBeInTheDocument();
   expect(section).not.toHaveTextContent(/\bnow\b/i);
   expect(within(section).getByRole('button', { name: 'Zoom out' })).toBeDisabled();

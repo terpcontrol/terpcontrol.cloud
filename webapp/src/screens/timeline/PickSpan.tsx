@@ -30,10 +30,13 @@ export function PickSpan({
   const { t } = useTranslation();
   const [from, setFrom] = useState(() => zonedAt(shown?.from ?? now - 24 * 3600_000, zone).toFormat(FIELD));
   const [to, setTo] = useState(() => zonedAt(Math.min(shown?.to ?? now, now), zone).toFormat(FIELD));
+  const [opened] = useState(() => [from, to].join());
   const [problem, setProblem] = useState<PickProblem | null>(null);
   const latest = zonedAt(now, zone).toFormat(FIELD);
 
   const apply = () => {
+    // Fields left as they opened leave the window as it was, seconds and all.
+    if ([from, to].join() === opened) return onClose();
     const made = picked(from, to, zone, now);
     if ('problem' in made) return setProblem(made.problem);
     go(made.over);

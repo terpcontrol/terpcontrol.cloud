@@ -1363,6 +1363,23 @@ describe('the sheet "Choose range"', () => {
     expect(address().searchParams.get('from')).toBeNull();
     expect(server.asked.length).toBe(asked);
   });
+
+  it('keeps a window that follows now following it, whether left as it opened or with a new start', async () => {
+    const sheet = await pick();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Apply' }));
+    expect(screen.queryByRole('dialog', { name: 'Choose range' })).not.toBeInTheDocument();
+    expect(address().search).toBe('');
+    expect(screen.getByRole('button', { name: '24 h', pressed: true })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose range' }));
+    const again = screen.getByRole('dialog', { name: 'Choose range' });
+    fireEvent.change(within(again).getByLabelText('Start'), { target: { value: field(NOW - 3 * HOUR) } });
+    fireEvent.click(within(again).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(address().searchParams.get('last')).not.toBeNull());
+    expect(address().searchParams.get('from')).toBeNull();
+    expect(Number(address().searchParams.get('last'))).toBeGreaterThanOrEqual(3 * 3600);
+    expect(screen.queryByRole('button', { name: 'Now' })).not.toBeInTheDocument();
+  });
 });
 
 describe('the sheet "Adjust"', () => {

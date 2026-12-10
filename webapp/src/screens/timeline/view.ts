@@ -217,7 +217,7 @@ export type PickProblem = 'order' | 'future' | 'short' | 'long';
 
 /**
  * A stretch typed into two date-and-time fields (`yyyy-MM-ddTHH:mm`, read where the reader's clock is) made the
- * window, or why it cannot be one. An end past now follows now, as the chip of its width where it has one.
+ * window, or why it cannot be one. An end at or past now follows now, as the chip of its width where it has one.
  */
 export const picked = (from: string, to: string, zone: string | null, now: number): { over: Partial<View> } | { problem: PickProblem } => {
   const start = DateTime.fromISO(from, { zone: zone ?? undefined }).toMillis();
@@ -227,8 +227,10 @@ export const picked = (from: string, to: string, zone: string | null, now: numbe
   const width = Math.min(end, now) - start;
   if (width < NARROWEST) return { problem: 'short' };
   if (width > WIDEST) return { problem: 'long' };
-  if (end <= now) return { over: { fixed: { from: start, to: end }, last: null, at: null } };
-  return { over: held({ from: start, to: now }, now, null) };
+  // The fields know no seconds: an end in this minute is now, and a width a minute off a chip's is that chip.
+  if (end < Math.floor(now / MINUTE_MS) * MINUTE_MS) return { over: { fixed: { from: start, to: end }, last: null, at: null } };
+  const snapped = Object.values(WIDTH_OF).find(width => Math.abs(width - (now - start)) < MINUTE_MS) ?? now - start;
+  return { over: held({ from: now - snapped, to: now }, now, null) };
 };
 
 /** A window as the view holds it: one that reaches now follows it, as a chip where its width is a chip's. */
