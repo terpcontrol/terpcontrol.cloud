@@ -1,7 +1,7 @@
 ---
 summary: Changing how a fridge or tent controller regulates, or explaining it in the app - day and night by UTC, the work modes, ramps, CO2 dosing, heat dimming of the lamp, the dehumidifier and cooling rules, and the quirks left as they are
-updated: 2026-12-01
-source: Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28)
+updated: 2026-12-10
+source: Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
 paths:
   - firmware/src_hwtype/fridge/**
   - firmware/src_hwtype/controller/**
@@ -42,7 +42,7 @@ rest of at least 240 s.
 | `small`, `full` | Standard: lamp, CO2 by day, dehumidifying, heating. On a fridge `full` (energy saving) differs only in the back-wall fan while the compressor rests: off instead of 50 %; both run it at 100 % while the compressor runs. A controller reads `full` as `small` |
 | `temp` | Greenhouse: lamp, CO2, heating; the compressor (controller: the dehumidifier output) only cools - on above target + 0.8 °C, off below target + 0.3 °C; humidity is not regulated. The app does not offer it on controllers, where those sockets would become the tent's cooling |
 | `breed` | Germination: night temperature around the clock, dark, no CO2. Heats, cools with the dehumidifier output (a fridge's compressor, a tent's dehumidifier and exhaust sockets) as `temp` does, and humidifies |
-| `dry` | Drying: night temperature and humidity around the clock, dark, no CO2; dehumidifies and heats |
+| `dry` | Drying: night temperature and humidity around the clock, dark, no CO2; dehumidifies and heats. On a fridge the back-wall fan is off while the compressor rests and at 100 % while it runs: blowing over the cold evaporator in a rest carries its condensate back into the air and drives the humidity far above the band |
 | `off`, unknown, `exp` | Nothing is regulated; outputs off (a fridge also stops its fans). A number such as `2` reads as unknown |
 
 ## Ramps and CO2
@@ -79,6 +79,9 @@ rest of at least 240 s.
   (`MIN_COMPRESSOR_REST_SECONDS`).
 - Cooling (`temp`, `breed`): on above target + 0.8 °C, off below target + 0.3 °C, with the same rest; the
   back-wall fan runs at 100 %.
+- Every dehumidifying mode on a fridge (`full`, `small`, `dry`) sets the back-wall fan's speeds for compressor run
+  and rest itself on every pass. `dry` used to inherit them from the mode before, which after a reboot meant the
+  default of 100 % in the rests too (Chris, 2026-12-10).
 - An exhaust socket follows the dehumidifier output in every mode: one output under two names, a fridge's socket
   called a dehumidifier and a tent's an exhaust (Ives, 2026-12-01).
 
