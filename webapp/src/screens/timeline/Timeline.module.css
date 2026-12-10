@@ -738,6 +738,11 @@
   font-size: 14px;
 }
 
+/* A date with its clock is wider than a day or a short list: the label beside it is one word. */
+.pickRow input[type='datetime-local'] {
+  max-width: 72%;
+}
+
 .views {
   display: flex;
   flex-direction: column;

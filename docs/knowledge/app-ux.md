@@ -1872,7 +1872,8 @@ page the same day ("after the walk" below) - none of those is Chris's.
   instant not of today, "29. Nov 03:10", where its window would have left a clock or a weekday (`cursorStamp`
   handed `now`); heads, silences and the diary keep their stamps. A day of the month never stands without its
   month ("Mo 30.", "Di 10." up to eight days before): Chris, on #227, found it inconsistent with every other
-  date. Beside the rail (from 1200 px) the head is one row, the page is 200 px wider than
+  date. Beside the rail (from 1200 px) the head is one row where it fits - with the short chips and "Zeitraum
+  wählen" (#262) the window's name and its arrows take a second row under a grow's chips -, the page is 200 px wider than
   a page of text, and the cursor's card and the diary take a third of it; where a diary row is too narrow for
   its words and the mark "von allein", the mark takes the next line (after the fifth walk).
   **The last hour is one tap away, and any stretch two fields away** (#262, a user's report of 2026-12-09 that
