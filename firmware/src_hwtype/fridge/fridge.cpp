@@ -1011,6 +1011,10 @@ namespace fg {
       }
       else if(settings.workmode == FridgeControllerSettings::MODE_DRY) {
         Serial.println("MODE DRY");
+        // Airflow over the cold evaporator during compressor rests blows the
+        // condensate back into the air, so the back-wall fan stays off then.
+        fridge_off_fanspeed = 0;
+        fridge_on_fanspeed = 255;
         controlDehumidifier();
         controlHeater();
         state.out_humidifier = 0;
