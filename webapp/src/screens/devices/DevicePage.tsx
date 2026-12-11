@@ -140,15 +140,16 @@ function DeviceScreen({ device, among, page }: { device: Device; among: Device[]
     offline,
     mayOwn,
     isAdmin: user?.isAdmin === true,
-    leads: device.spaceId === null || leads,
+    leads: device.spaceId === null || leads === true,
     sockets: hosts ? table : undefined,
   };
   // Erweitert is for whoever may change the device: its items write on the tap.
   const advanced = mayManage ? itemsFor('device', context) : [];
 
   // What the reader may do is asked of the places: until they are read, nothing is offered and no page is refused.
+  // Nor is Erweitert while the place's lead is unknown: a lone fan's leaf offsets may be all it has there.
   const under = subTitle(t, page);
-  if (spaces.isPending) {
+  if (spaces.isPending || (page === 'advanced' && advanced.length === 0 && device.spaceId !== null && leads === null)) {
     return under ? (
       <Under deviceId={device.id} name={name} title={under}>
         <Waiting lines={5} />
