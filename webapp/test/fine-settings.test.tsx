@@ -105,12 +105,24 @@ describe('what Erweitert offers a device', () => {
     expect(ids(device('light'))).toEqual(['light-ramp', 'light-overheat']);
     expect(ids(device('plug'))).toEqual(['plug-protections']);
   });
+
+  /** A fan alone in its place is the place's climate: Start and the targets draw its VPD, off its leaf offsets. */
+  it("offers an AIR fan its leaf offsets only where its figures are its place's, a lamp and a plug never", () => {
+    const leading = (one: Device, leads: boolean) => itemsFor('device', { device: one, mayManage: true, offline: false, leads }).map(item => item.id);
+
+    expect(leading(device('fan'), true)).toContain('leaf-offsets');
+    expect(leading(device('fan'), false)).not.toContain('leaf-offsets');
+    expect(ids(device('fan'))).not.toContain('leaf-offsets');
+    expect(leading(device('light'), true)).not.toContain('leaf-offsets');
+    expect(leading(device('plug'), true)).not.toContain('leaf-offsets');
+    expect(leading(device('controller'), false)).toContain('leaf-offsets');
+  });
 });
 
 describe('the fine settings themselves', () => {
   /** An item of Erweitert, drawn for a device as its page draws it. */
-  const drawItem = (id: string, one: Device = device()) => {
-    const { Item } = itemsFor('device', { device: one, mayManage: true, offline: false }).find(item => item.id === id)!;
+  const drawItem = (id: string, one: Device = device(), leads?: boolean) => {
+    const { Item } = itemsFor('device', { device: one, mayManage: true, offline: false, leads }).find(item => item.id === id)!;
     return drawAt(
       <Toast told={told}>
         <Item device={one} mayManage offline={false} />
@@ -211,6 +223,22 @@ describe('the fine settings themselves', () => {
       }),
     );
     await waitFor(() => expect(said()).toBe('Leaf against air · day −3.0 °C saved'));
+  });
+
+  it("move a lone fan's leaf offset as a controller's, and save it with its other factors", async () => {
+    vi.mocked(api.patch).mockResolvedValue(device('fan') as never);
+    drawItem('leaf-offsets', device('fan', {}, { name: 'Exhaust' }), true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change Leaf against air · day, −2.0 °C' }));
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Leaf against air · day: more' }));
+    save();
+
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith('/devices/device-1', {
+        settings: { vpdLeafOffsetDay: -1.5, vpdLeafOffsetNight: 0, ppfdLuxFactor: 0.015 },
+      }),
+    );
+    await waitFor(() => expect(said()).toBe('Leaf against air · day −1.5 °C saved'));
   });
 
   it('take the lux factor of a known lamp on its sheet, and refuse a typed one outside the range', async () => {
