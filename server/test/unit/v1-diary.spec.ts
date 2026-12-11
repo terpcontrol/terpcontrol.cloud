@@ -350,6 +350,33 @@ describe('the timeline', () => {
     expect((await entries.list(session(OWNER), { plantId: PLANT })).items.map(line => line.id)).toEqual(['entry-measured']);
   });
 
+  it('begins at the claim of hardware somebody held before, in its own log, in its place´s and by a line´s id', async () => {
+    const claimedAt = onDay(20);
+    await db.devices.updateOne({ id: PLUG }, { $set: { 'state.claimedAt': claimedAt, 'state.readsFrom': claimedAt } });
+    await db.entries.create([
+      entry({ id: 'entry-theirs', deviceId: PLUG, kind: 'system', source: 'device', authorId: null, occurredAt: onDay(19) }),
+      entry({ id: 'entry-in-their-tent', deviceId: PLUG, spaceId: OTHER_TENT, kind: 'system', source: 'device', occurredAt: onDay(18) }),
+      entry({ id: 'entry-at-the-claim', deviceId: PLUG, kind: 'system', source: 'device', authorId: null, occurredAt: claimedAt }),
+    ]);
+
+    for (const reader of [OWNER, MEMBER]) {
+      const log = await entries.list(session(reader), { deviceId: PLUG });
+      const place = await entries.list(session(reader), { spaceId: TENT });
+
+      expect(log.items.map(line => line.id)).toEqual(['entry-device', 'entry-at-the-claim']);
+      expect(place.items.map(line => line.id)).toEqual(['entry-booted', 'entry-space', 'entry-device', 'entry-at-the-claim']);
+      await expect(entries.read(session(reader), 'entry-theirs')).rejects.toMatchObject({ problem: { status: 404 } });
+      expect((await entries.read(session(reader), 'entry-at-the-claim')).id).toBe('entry-at-the-claim');
+    }
+  });
+
+  it('keeps the lines a first holder´s device wrote before they added it', async () => {
+    await db.devices.updateOne({ id: PLUG }, { $set: { 'state.claimedAt': onDay(29), 'state.readsFrom': null, placements: [] } });
+
+    expect((await entries.list(session(OWNER), { deviceId: PLUG })).items.map(line => line.id)).toEqual(['entry-device']);
+    expect((await entries.read(session(OWNER), 'entry-device')).id).toBe('entry-device');
+  });
+
   it('filters by kind, and refuses a kind that is not one', async () => {
     const page = await entries.list(session(OWNER), { growId: GROW, kinds: 'water,feed' });
 

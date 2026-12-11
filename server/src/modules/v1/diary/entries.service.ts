@@ -5,6 +5,7 @@ import type { Entry, EntryKind, EntryPage } from '@fg2/shared-types/v1';
 import { entryKind } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, SubjectRef, SubjectType, isOutsider } from '@common/v1/access.types';
+import { linesHeldOf } from '@common/v1/device-placements';
 import { findPage, mapPage } from '@common/v1/pages';
 import { badRequest, notFound } from '@common/v1/problem';
 import { clampRange, outsideRange, withinRange } from '@common/v1/range';
@@ -95,14 +96,16 @@ export class EntriesService {
       case 'grow':
         return { growId: scope.id };
       case 'device':
-        return { deviceId: scope.id };
+        return { $or: await this.linesOfDevices({ id: scope.id }) };
       case 'plant':
         return { plantIds: scope.id };
-      default: {
-        const here = await this.devices.find({ spaceId: scope.id }, { id: 1 }).lean<Pick<StoredDevice, 'id'>[]>();
-        return { $or: [{ spaceId: scope.id }, { deviceId: { $in: here.map(device => device.id) } }] };
-      }
+      default:
+        return { $or: [{ spaceId: scope.id }, ...(await this.linesOfDevices({ spaceId: scope.id }))] };
     }
+  }
+
+  private async linesOfDevices(which: QueryFilter<StoredDevice>): Promise<QueryFilter<EntryDocument>[]> {
+    return linesHeldOf(await this.devices.find(which, { id: 1, 'state.claimedAt': 1, 'state.readsFrom': 1, placements: 1 }).lean<StoredDevice[]>());
   }
 }
 

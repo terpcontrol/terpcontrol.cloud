@@ -1,6 +1,7 @@
 import { QueryFilter, Model } from 'mongoose';
 import { Span } from '@common/v1/range';
-import type { DevicePlacement, StoredDevice } from '@database/schemas/v1/devices.schema';
+import type { DevicePlacement, StoredDevice, StoredDeviceState } from '@database/schemas/v1/devices.schema';
+import type { EntryDocument } from '@database/schemas/v1/entries.schema';
 
 /**
  * Where a device stood, and when.
@@ -55,17 +56,27 @@ export const movedTo = (placements: readonly DevicePlacement[], spaceId: string 
  */
 const beginsAt = (placement: DevicePlacement, index: number): number => (index === 0 ? -Infinity : placement.startedAt.getTime());
 
+/** What of a device says since when its holder has it. */
+type Claimed = Pick<StoredDevice, 'placements'> & { state: Pick<StoredDeviceState, 'claimedAt' | 'readsFrom'> };
+
 /**
  * Where the readings of a device begin for whoever holds it now, read of the
  * device itself rather than of a place: its claim, when somebody held it
  * before; null for its first holder, who reads back past the claim. A row from
  * before `readsFrom` was kept is told by a placement older than its claim.
  */
-export const readsFromOf = (device: Pick<StoredDevice, 'state' | 'placements'>): Date | null => {
+export const readsFromOf = (device: Claimed): Date | null => {
   const claimedAt = device.state?.claimedAt ?? null;
   if (device.state?.readsFrom) return device.state.readsFrom;
   return claimedAt && (device.placements ?? []).some(placement => placement.startedAt < claimedAt) ? claimedAt : null;
 };
+
+/** The lines of these devices that are whoever's holds them now: from where each one's readings begin (`readsFromOf`). */
+export const linesHeldOf = (devices: readonly (Claimed & Pick<StoredDevice, 'id'>)[]): QueryFilter<EntryDocument>[] =>
+  devices.map(device => {
+    const from = readsFromOf(device);
+    return from ? { deviceId: device.id, occurredAt: { $gte: from } } : { deviceId: device.id };
+  });
 
 /**
  * When a device standing in a place came there from another, and from which: its stay there now, where that is not
