@@ -714,6 +714,40 @@ describe('a device that changes hands', () => {
       await simulator.close();
     }
   });
+
+  it('tells the next owner none of the lines it wrote for the last one, whose place keeps them', async () => {
+    const device = await provisionDevice(owner, 'plug');
+    const place = (await owner.client.get(`/v1/devices/${device.deviceId}`).expect(200)).body.spaceId;
+    const simulator = await startSimulator(device);
+    try {
+      await simulator.publish('log', { message: 'message-device-booted', severity: 0 });
+      await settle(1000);
+      const theirs = (await owner.client.get('/v1/entries').query({ deviceId: device.deviceId }).expect(200)).body.items;
+      expect(theirs).toHaveLength(1);
+      await owner.client.delete(`/v1/devices/${device.deviceId}/claim`).expect(204);
+
+      const next = await createAccount('devices-next-owner');
+      const { device: claimed } = (
+        await next.client
+          .post('/v1/devices/claims')
+          .send({ code: await claimCodeOf(device.deviceId) })
+          .expect(201)
+      ).body;
+      await simulator.publish('log', { message: 'message-device-booted', severity: 0 });
+      await settle(1000);
+
+      for (const scope of [{ deviceId: claimed.id }, { spaceId: claimed.spaceId }]) {
+        const told = (await next.client.get('/v1/entries').query(scope).expect(200)).body.items;
+        expect(told.map((line: { spaceId: string }) => line.spaceId)).toEqual([claimed.spaceId]);
+      }
+      await next.client.get(`/v1/entries/${theirs[0].id}`).expect(404);
+
+      const kept = (await owner.client.get('/v1/entries').query({ spaceId: place }).expect(200)).body.items;
+      expect(kept.map((line: { id: string }) => line.id)).toEqual([theirs[0].id]);
+    } finally {
+      await simulator.close();
+    }
+  });
 });
 
 describe('how a device updates', () => {

@@ -1,4 +1,4 @@
-import { stoodIn } from '@common/v1/device-placements';
+import { linesHeldOf, stoodIn } from '@common/v1/device-placements';
 import { Span } from '@common/v1/range';
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -396,7 +396,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     // hardware said. Each grow's own diary is in its folder.
     const elsewhere = {
       growId: null,
-      $or: [{ spaceId: { $in: spaceIds } }, { deviceId: { $in: deviceIds } }],
+      $or: [{ spaceId: { $in: spaceIds } }, ...linesHeldOf(devices)],
     };
     await zip.add('diary.csv', user.createdAt, Readable.from(this.diaryOf(elsewhere, null, people, new Map(), null)), true);
 

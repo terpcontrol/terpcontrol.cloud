@@ -671,6 +671,26 @@ describe('what is in the zip', () => {
     expect(everything).not.toContain('Their cam');
   });
 
+  it('holds no line and no picture of a device from before it was this account´s', async () => {
+    const claimedAt = new Date('2026-06-09T12:00:00.000Z');
+    await db.devices.updateOne({ id: CONTROLLER }, { $set: { 'state.claimedAt': claimedAt, 'state.readsFrom': claimedAt } });
+    const theirs = await media.storeBytes({ kind: 'photo', mime: 'image/jpeg', uploadedBy: STRANGER, capturedAt: ORIGIN }, Buffer.from('theirs'));
+    const line = { kind: 'system', source: 'device', deviceId: CONTROLLER, values: { kind: 'system' } } as const;
+    await db.entries.create([
+      { ...line, id: 'entry-theirs', occurredAt: new Date('2026-06-09T11:59:00.000Z'), mediaIds: [theirs.id] },
+      { ...line, id: 'entry-since', occurredAt: new Date('2026-06-09T12:01:00.000Z') },
+    ]);
+
+    const asked = await exports.ask(OWNER, 'account', null, NOW);
+    await exports.drain();
+    const files = await archiveOf(asked.media.id);
+    const diary = files.get('diary.csv')!.toString('utf8');
+
+    expect(diary).toContain('entry-since');
+    expect(diary).not.toContain('entry-theirs');
+    expect([...files.keys()].filter(name => name.includes(theirs.id))).toEqual([]);
+  });
+
   it('is not widened by a membership: what this account may manage is not what it owns', async () => {
     // The member may read, log in and manage the owner's tent and everything
     // standing in it, and owns none of it.

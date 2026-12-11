@@ -13,6 +13,7 @@ import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { AccessContext, AccessRange, Grant, Grantee, Need, ResolvedSubject, SubjectRef, SubjectType } from './access.types';
+import { readsFromOf } from './device-placements';
 import { forbidden, notFound } from './problem';
 import { overlapsRange, stillValid } from './range';
 
@@ -219,7 +220,7 @@ export class AccessService {
         const entry = await this.entries.findOne({ id: ref.id }).lean();
         if (!entry) return null;
 
-        const subject = await this.ofAttachment(ref, need, entry.growId, entry.spaceId, entry.deviceId);
+        const subject = await this.ofAttachment(ref, need, entry.growId, entry.spaceId, entry.deviceId, null, entry.occurredAt);
         return { ...subject, authorId: entry.authorId };
       }
       case 'media': {
@@ -252,7 +253,7 @@ export class AccessService {
     spaceId: string | null,
     deviceId: string | null,
     cameraId: string | null = null,
-    takenAt: Date | null = null,
+    happenedAt: Date | null = null,
   ): Promise<ResolvedSubject> {
     if (growId !== null) {
       const grow = await this.ofGrow(ref, growId, need);
@@ -265,12 +266,12 @@ export class AccessService {
     }
 
     if (deviceId !== null) {
-      const device = await this.ofDevice(ref, deviceId);
+      const device = await this.ofDevice(ref, deviceId, happenedAt);
       if (device) return device;
     }
 
     if (cameraId !== null) {
-      const camera = await this.ofCamera(ref, cameraId, takenAt);
+      const camera = await this.ofCamera(ref, cameraId, happenedAt);
       if (camera) return camera;
     }
 
@@ -278,8 +279,12 @@ export class AccessService {
     return this.blank(ref);
   }
 
-  private async ofDevice(ref: SubjectRef, id: string): Promise<ResolvedSubject | null> {
-    const device = await this.devices.findOne({ id }, { ownerId: 1, spaceId: 1 }).lean();
+  /** A device, or - with the instant it happened - a line about it, which is not its holder's from before they held it. */
+  private async ofDevice(ref: SubjectRef, id: string, happenedAt: Date | null = null): Promise<ResolvedSubject | null> {
+    const device = await this.devices.findOne({ id }, { ownerId: 1, spaceId: 1, 'state.claimedAt': 1, 'state.readsFrom': 1, placements: 1 }).lean();
+    const from = device && happenedAt ? readsFromOf(device) : null;
+    if (from && happenedAt! < from) return null;
+
     return device ? { ...(await this.inSpaces(ref, device.spaceId)), ownerId: device.ownerId } : null;
   }
 
