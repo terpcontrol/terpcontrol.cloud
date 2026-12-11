@@ -2421,8 +2421,11 @@ describe('the window moved sideways', () => {
   it('never moves past now', async () => {
     draw();
     await settled();
-    fireEvent.wheel(overlay('Temperature'), { deltaX: 100 });
+    fireEvent.wheel(overlay('Temperature'), { deltaX: -100 });
+    await waitFor(() => expect(address().searchParams.has('to')).toBe(true));
 
+    // Half a day back, then a whole day on: it stops at now, the live day it came from.
+    fireEvent.wheel(overlay('Temperature'), { deltaX: 200 });
     await waitFor(() => expect(screen.getByRole('button', { name: '24 h', pressed: true })).toBeInTheDocument());
     expect(address().searchParams.has('to')).toBe(false);
   });
@@ -2483,6 +2486,15 @@ describe('Verlauf in full screen', () => {
       <SharedTimeline spaceId="space-1" shared={{ token: 'token-1', picture: id => `/shared-media/${id}` }} title={<h2>Timeline</h2>} />,
     );
     expect(await enter()).toBeInTheDocument();
+  });
+
+  it('is not offered where the window has no curve to draw', async () => {
+    server.over = { panels: [], outputs: [], cameras: [], lastReadingAt: iso(NOW - 50 * HOUR) };
+    draw();
+
+    expect(await screen.findByText(/Nothing was measured in this window/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '24 h' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Full screen' })).not.toBeInTheDocument();
   });
 
   it('shows the curves alone, each with its figures, under the window and the zoom - and asks the browser for its full screen on its side', async () => {
