@@ -1943,18 +1943,33 @@ page the same day ("after the walk" below) - none of those is Chris's.
   ticked cannot be unticked, which the sheet says in one caption ("Eine Kurve bleibt immer gewählt."). The
   note "Keine Kurve gewählt" and the card of a stamp alone went with it.
   A drag with the mouse marks the stretch to zoom into, two fingers pinch to it, and Ctrl with the wheel - a
-  trackpad's pinch - zooms around the pointer; the wheel alone is the page's. There is no free panning - the
-  old Ctrl-drag, a two-finger pan: steps by the window, drag-select and pinch stand in (kept after the walk; a
-  question for Chris). The zoom's two buttons stand in the cursor's card, which stays in sight while the page
+  trackpad's pinch - zooms around the pointer; the wheel up and down is the page's. **Two fingers moved together
+  and the wheel sideways move the window** (Chris on #274, 2026-12-11): as wide as it was, keeping under the
+  fingers what lay under them, never past now; a trackpad's sideways swipe, or Shift with the wheel, moves it by
+  the share of the plot it travelled (`onWheelPan`, `Panel.tsx`). Like the pinch it applies when the fingers
+  lift, without a picture on the way. The zoom's two buttons stand in the cursor's card, which stays in sight while the page
   scrolls; the card's lines keep left of them with every curve shown, a fact longer than its line breaking inside
   it, at rest as on view (`Timeline.module.css`, `[data-rest]`; the third whole-app walk found "Blatttemperatur
   24,4 °C" under the "+" at 360). The line under the window's label starts with a capital in English ("Day
   30-31"). Arrow keys move the cursor a point, Home and End to the window's start and back to rest.
 - **A thumb scrolls the page over a plot** (`charts/scrub.ts`): a touch moves the cursor only once it travelled
   sideways or was a tap, so a scroll that starts on a curve leaves the cursor where it stood. A second finger
-  never sets the cursor: it gives back the one the first was moving, and the gesture is a pinch or nothing
-  until both have lifted. A mouse reads on its way over a plot and sets the cursor down with a click; leaving
+  never sets the cursor: it gives back the one the first was moving, and the gesture is a pinch, a move of the
+  window or nothing until both have lifted - a wobble under a fiftieth of the plot moves nothing. A mouse reads on its way over a plot and sets the cursor down with a click; leaving
   gives back the one set down.
+- **Vollbild gives the curves the whole screen** (#274; a phone held sideways kept header, chips and card and
+  showed no plot at all): the button beside the window's label, wherever there is a curve to draw - the own
+  Verlauf, a link, the demo. It asks the browser for its full screen and, where the browser lets it (Chrome on
+  Android), turns to landscape; where it does not (Safari on an iPhone) the view still covers the app and
+  follows the phone's turn. It keeps the panels as they were - same curves, window, "Alle in einem Bild" -
+  sharing the height, scrolling only when they cannot fit, each head with its low, high and figure; a slim bar
+  above says the window, the cursor's instant, and holds the zoom's buttons and "Vollbild schließen". Chips,
+  arrows, "Zeitraum wählen", "Anpassen", the cursor's card with its still and the diary stay on the page.
+  The same element turns fixed (`data-full`, `fullscreen.ts`), so nothing is drawn twice and the page is where
+  it was on return. The close button, Escape, Back and the browser leaving its full screen all close it, the
+  orientation freed; Back closes the view, not Verlauf, and keeps a window zoomed to inside it (`keepStanding`,
+  `ui/sheet-back.ts`: the router's replace drops the entry's mark and key). Full screen is not in the address:
+  a browser enters it only on a tap, so a reload or a link opens the page.
 - **A chart is not finished until it states a number**: each panel's head says the lowest and the highest of the
   window and the reading at the cursor; the scale's two ends stand in a gutter beside the plot - as wide as the
   longest figure, the same for every plot so they share one time axis - and never on a curve or on the dot of

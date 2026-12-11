@@ -22,7 +22,7 @@ interface ScrubDoes {
   onPlace: (fraction: number) => void;
   /** The mouse left without setting it down: the cursor goes back to where it stood. */
   onLeave: () => void;
-  /** A stretch was marked with the mouse, or pinched to with two fingers. */
+  /** A stretch was marked with the mouse, or pinched to with two fingers - or moved to: as wide, beside the old one. */
   onZoom: (selection: Selection) => void;
 }
 
@@ -38,7 +38,8 @@ interface ScrubDoes {
  *
  * With a mouse, moving over the plot reads it, a click sets the cursor down and
  * a drag marks a stretch to zoom into. Two fingers pinch: what lay under them
- * when they came down lies under them when they lift.
+ * when they came down lies under them when they lift. Moved together, apart by
+ * about as much as before, they move the window and keep its width.
  */
 export const useScrub = ({
   onCursor,
@@ -153,7 +154,11 @@ export const useScrub = ({
         // The second finger of a pinch lifts after the first has ended it, and sets nothing down.
         const own = mouseFrom.current !== null || touches.current.has(event.pointerId);
         end();
-        if (marked && (pinch ? Math.abs(marked.to - marked.from - 1) > LEAST_PINCH : marked.to - marked.from >= LEAST_SELECTION)) onZoom(marked);
+        if (marked && pinch) {
+          const middle = (marked.from + marked.to) / 2;
+          if (Math.abs(marked.to - marked.from - 1) > LEAST_PINCH) onZoom(marked);
+          else if (Math.abs(middle - 0.5) >= LEAST_SELECTION) onZoom({ from: middle - 0.5, to: middle + 0.5 });
+        } else if (marked && marked.to - marked.from >= LEAST_SELECTION) onZoom(marked);
         else if (!pinch && own && fraction !== null) onPlace(fraction);
       },
       onPointerCancel: () => {

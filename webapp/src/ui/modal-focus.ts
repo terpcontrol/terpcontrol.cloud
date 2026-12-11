@@ -47,9 +47,10 @@ const inertOutside = (panel: HTMLElement): (() => void) => {
  * re-renders on a clock would otherwise take the cursor out of the field being
  * typed in every few seconds. The close handler is held in a ref for the same
  * reason, because callers write it inline and it is a new function on every
- * render.
+ * render. A panel that is only sometimes a dialog - the Verlauf in full screen -
+ * is one while `active`.
  */
-export function useModalFocus<T extends HTMLElement>(onClose: () => void): RefObject<T | null> {
+export function useModalFocus<T extends HTMLElement>(onClose: () => void, active = true): RefObject<T | null> {
   const panel = useRef<T>(null);
   const close = useRef(onClose);
 
@@ -58,6 +59,7 @@ export function useModalFocus<T extends HTMLElement>(onClose: () => void): RefOb
   }, [onClose]);
 
   useEffect(() => {
+    if (!active) return;
     const before = document.activeElement;
     panel.current?.focus();
     const release = panel.current ? inertOutside(panel.current) : () => {};
@@ -85,7 +87,7 @@ export function useModalFocus<T extends HTMLElement>(onClose: () => void): RefOb
       release();
       if (before instanceof HTMLElement) before.focus();
     };
-  }, []);
+  }, [active]);
 
   return panel;
 }
