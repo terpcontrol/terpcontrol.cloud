@@ -4,7 +4,7 @@ import { stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { growthStage } from '@fg2/shared-types/v1-schemas/common.js';
 import { Reflector } from '@nestjs/core';
 import { AccessGuard } from '@common/v1/access.guard';
-import { AccessService } from '@common/v1/access.service';
+import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
 import { ProblemException } from '@common/v1/problem';
 import { GrowDocument, PhaseDocument, PlacementDocument } from '@database/schemas/v1/grows.schema';
@@ -1332,11 +1332,30 @@ describe('the grows a caller is shown', () => {
     expect(listed).toHaveLength(1);
   });
 
-  it('shows a demo session the demo grows and no others', async () => {
+  it('shows a demo session the demo account´s grows and no others', async () => {
     expect((await grows.list(demo(), {})).items).toHaveLength(0);
+    expect((await grows.list(demo(OWNER), {})).items).toHaveLength(1);
+  });
 
-    await db.grows.updateMany({}, { isDemo: true });
-    expect((await grows.list(demo(), {})).items).toHaveLength(1);
+  it('lists a demo session somebody else´s grow only while it runs in a place of the demo account', async () => {
+    await db.spaces.updateOne({ id: TENT }, { ownerId: 'user-tour' });
+    expect((await grows.list(demo('user-tour'), {})).items).toHaveLength(1);
+
+    await db.grows.updateMany({}, { endedAt: new Date('2026-06-01T00:00:00.000Z') });
+    expect((await grows.list(demo('user-tour'), {})).items).toHaveLength(0);
+  });
+
+  it('shows the demo no time a grow spent in a place that is not the demo account´s', async () => {
+    const grow = (await db.grows.findOne({}).lean())!;
+    const stay = (id: string, spaceId: string | null) => ({ id, spaceId, startedAt: STARTED_AT, endedAt: null, plantIds: null });
+    await db.spaces.create({ id: 'space-neighbour', ownerId: STRANGER, kind: 'tent', name: 'Next door' });
+    await db.grows.updateOne({ id: grow.id }, { placements: [stay('own', TENT), stay('theirs', 'space-neighbour'), stay('nowhere', null)] });
+
+    const shown = async (ctx: AccessContext) =>
+      (await grows.requireFor(grow.id, await access.require(ctx, subjectRef('grow', grow.id), 'view'))).placements.map(one => one.id);
+
+    expect(await shown(demo(OWNER))).toEqual(['own', 'nowhere']);
+    expect(await shown(session(OWNER))).toEqual(['own', 'theirs', 'nowhere']);
   });
 
   it('filters by the space a grow stands in', async () => {
@@ -1396,7 +1415,12 @@ const contextFor = (handler: unknown, controller: object, id: string, ctx: Acces
     getHandler: () => handler,
     getClass: () => controller.constructor,
     switchToHttp: () => ({
-      getRequest: () => ({ params: { id }, headers: {}, query: {}, auth: { userId: ctx.userId, isAdmin: ctx.isAdmin, isDemo: ctx.isDemo } }),
+      getRequest: () => ({
+        params: { id },
+        headers: {},
+        query: {},
+        auth: { userId: ctx.userId, isAdmin: ctx.isAdmin, isDemo: ctx.isDemo, demoOwnerId: ctx.demoOwnerId },
+      }),
     }),
   }) as unknown as ExecutionContext;
 
@@ -1456,9 +1480,7 @@ describe('who may do what to a grow', () => {
   });
 
   it('lets a demo session read a grow that is part of the tour, and write none of it', async () => {
-    await db.grows.updateOne({ id: GROW }, { isDemo: true });
-
-    expect(await allowedRoutes(demo(), plantId)).toEqual(READS);
+    expect(await allowedRoutes(demo(OWNER), plantId)).toEqual(READS);
   });
 
   it('says a grow a caller may not see is not there, rather than that they may not see it', async () => {

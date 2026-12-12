@@ -14,6 +14,7 @@ import {
 } from '@fg2/shared-types/v1';
 import { OWN_CLIMATE_TYPES, nameKey, numbered } from '@fg2/shared-types/v1-schemas';
 import { AccessContext } from '@common/v1/access.types';
+import { tourRows } from '@common/v1/owned-rows';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { startedNow } from '@common/v1/firmware-instruction';
@@ -93,7 +94,7 @@ export class DevicesService {
   /**
    * The devices a caller may see at all, as one filter rather than a decision
    * per row: their own, and those standing in a space they are a member of. A
-   * demo session sees the demo ones.
+   * demo session sees the demo account's.
    *
    * An administrator is answered as the person, not as the office: `GET
    * /devices` feeds the screens that say "your devices", and the fleet is read
@@ -102,7 +103,7 @@ export class DevicesService {
    * a grower has just complained about.
    */
   private async visibleTo(ctx: AccessContext): Promise<QueryFilter<StoredDevice>> {
-    if (ctx.isDemo || ctx.userId === null) return { isDemo: true };
+    if (ctx.isDemo || ctx.userId === null) return tourRows(ctx);
 
     const rows = await this.memberships.find({ userId: ctx.userId }, { spaceId: 1 }).lean();
     const held = rows.map(row => row.spaceId);
@@ -139,7 +140,6 @@ export class DevicesService {
     // A camera the controller answers for stands wherever the controller does.
     if (body.spaceId !== undefined) await this.cameras.updateMany({ deviceId: id, removedAt: null }, { $set: { spaceId: changed.spaceId } });
     if (body.spaceId) await this.stoodIn(id, body.spaceId);
-    if (changed.isDemo && before?.spaceId !== changed.spaceId) await this.demoMoved(before?.spaceId ?? null, changed.spaceId);
 
     return changed;
   }
@@ -247,21 +247,6 @@ export class DevicesService {
     throw conflict('place_holds_a_climate', 'A place has one climate, and a controller or fridge module already holds this one.', [
       { field: 'spaceId', code: 'climate_held', detail: `${held.name ?? held.type} stands there. Give this device a place of its own.` },
     ]);
-  }
-
-  /**
-   * A demo device takes the demo with it. The tour reads the spaces flagged as
-   * demo ones, and `demo on` flags only the space the device stood in then, so
-   * a demo device moved into a place of its own - the "Umbenennen oder
-   * umziehen" sheet makes one - vanished from the tour's Start while the device
-   * list, which reads the device's own flag, still showed it. The place it left
-   * stops being a demo one once no demo device stands there.
-   */
-  private async demoMoved(from: string | null, to: string | null): Promise<void> {
-    if (to) await this.spaces.updateOne({ id: to }, { $set: { isDemo: true } });
-    if (from && !(await this.devices.exists({ spaceId: from, isDemo: true }))) {
-      await this.spaces.updateOne({ id: from }, { $set: { isDemo: false } });
-    }
   }
 
   /**
@@ -397,7 +382,6 @@ export class DevicesService {
             ownerId: null,
             spaceId: null,
             name: null,
-            isDemo: false,
             scheduleClock: null,
             'state.claimedAt': null,
             'state.readsFrom': null,
@@ -463,7 +447,6 @@ export class DevicesService {
       roomId: null,
       presetPrompt: 'ask',
       retention: { climateDays: null },
-      isDemo: device.isDemo,
       archivedAt: null,
       createdAt: new Date(),
     };
@@ -498,7 +481,6 @@ export class DevicesService {
         ),
         device,
       ),
-      isDemo: device.isDemo,
       state: {
         lastSeenAt: device.state.lastSeenAt?.toISOString() ?? null,
         claimedAt: device.state.claimedAt?.toISOString() ?? null,

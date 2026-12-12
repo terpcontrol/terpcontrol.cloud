@@ -743,7 +743,7 @@
         "grows_one": "{{count}} Grow öffentlich",
         "grows_other": "{{count}} Grows öffentlich"
       },
-      "admin": "Flotte, Firmware, Benutzer, Demo-Gerät",
+      "admin": "Flotte, Firmware, Benutzer, Demo-Konto",
       "adminOnly": "nur Admin"
     },
     "privacy": {
@@ -3644,8 +3644,9 @@
       "cameras": "{{cameras}} · {{quiet}}",
       "unclassified": "{{devices}} ohne Klasse, also für keine Ausrollung erreichbar",
       "paused": "{{paused}} {{ofClasses}} pausiert",
-      "demo": "Demo · {{online}} {{ofDevices}} online · zuletzt gemeldet vor {{age}}",
-      "noDemo": "Kein Gerät ist als Demo-Gerät markiert",
+      "demo": "Demo @{{handle}} · {{online}} {{ofDevices}} online · zuletzt gemeldet vor {{age}}",
+      "demoNoDevice": "Demo @{{handle}} · kein Gerät",
+      "noDemo": "Kein Konto ist das Demo-Konto",
       "asOfNow": "Zahlen von gerade eben"
     },
     "firmware": {
@@ -3744,6 +3745,7 @@
       "newPassword": "Neues Passwort",
       "unchanged": "unverändert",
       "isActive": "Aktiv",
+      "isDemo": "Demo-Konto",
       "save": "Speichern",
       "activationCode": "Aktivierungscode · {{code}}",
       "deleteTitle": "@{{handle}} löschen",
@@ -3762,20 +3764,19 @@
       }
     },
     "demo": {
-      "title": "Demo-Gerät",
-      "empty": "Auf diesem Server ist nichts für die Demo markiert, die Demo hat also nichts zu zeigen.",
-      "devices": "Geräte",
-      "deviceCount": "{{devices}} in der Demo",
-      "noDevice": "Kein Gerät ist in der Demo.",
-      "places": "Orte",
-      "noPlace": "Kein Ort ist in der Demo.",
-      "grows": "Grows",
-      "noGrow": "Kein Grow ist in der Demo.",
-      "cameras": "Kameras",
-      "noCamera": "Keine Kamera ist in der Demo.",
-      "open": "Öffnen",
-      "notStarted": "nicht gestartet",
-      "public": "öffentliche Seite"
+      "title": "Demo-Konto",
+      "is": "@{{handle}} ist das Demo-Konto.",
+      "none": "Kein Konto ist das Demo-Konto, die Demo ist also leer.",
+      "unknown": "Ob es ein Demo-Konto gibt, ließ sich nicht laden.",
+      "confirmTitle": "@{{handle}} zum Demo-Konto machen?",
+      "confirm": "Zum Demo-Konto machen",
+      "make": "Dieses Konto zum Demo-Konto machen",
+      "makes": "Jeder kann dann ohne Anmeldung ansehen, was @{{handle}} gehört: Orte, Geräte, Kameras mit ihren Bildern, Grows und Tagebuch, auch alles Beendete. Ändern kann niemand etwas.",
+      "replaces": "@{{handle}} ist dann nicht mehr das Demo-Konto.",
+      "onlyOne": "Das bisherige Demo-Konto, falls es eins gibt, ist es dann nicht mehr.",
+      "end": "Demo beenden",
+      "ends": "Die Demo ist dann leer, bis wieder ein Konto zum Demo-Konto wird.",
+      "others": "Jedes andere Konto machst du unter Benutzer mit „Ändern“ zum Demo-Konto."
     },
     "diagnosis": {
       "title": "Support-Ansicht",
@@ -3854,6 +3855,8 @@
       "email_unchanged": "Mit dieser Adresse meldest du dich schon an.",
       "admin_address_kept": "Mit dieser Adresse ist der Server eingerichtet, darum lässt sie sich hier nicht ändern.",
       "handle_taken": "Diesen Benutzernamen hat schon ein anderes Konto. Wähle einen anderen.",
+      "account_not_active": "Ein Konto, mit dem sich niemand anmelden kann, kann nicht das Demo-Konto sein.",
+      "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
       "not_a_stream_address": "Eine Stream-Adresse beginnt mit rtsp:// oder rtsps:// und nennt die Kamera, etwa rtsp://192.168.1.40:554/stream1.",
@@ -4397,9 +4400,9 @@
       "title": "Geräteklassen",
       "text": "Ein Kanal zeigt auf einen Build, und jedes Gerät der Klasse, das diesem Kanal folgt, wird zur Installation aufgefordert. Erst „Übernehmen“ ändert etwas, und was die Änderung erreichen würde, steht unter den Bedienelementen."
     },
-    "demoObjects": {
+    "demoAccount": {
       "title": "Was die Demo zeigt",
-      "text": "Was ein Demo-Besucher sieht: jeder Ort, jedes Gerät, jede Kamera und jeder Grow, die für die Demo markiert sind. Diese Seite ändert nichts – die Markierung steht nur in der Datenbank, ohne Route in der API, und wird beim Einrichten der Demo gesetzt."
+      "text": "Was ein Demo-Besucher sieht: jeden Ort, jedes Gerät, jede Kamera und jeden Grow des Demo-Kontos und was an seinen Orten wächst. Adressen und Kennungen der Kameras und Adressen der Steckdosen fehlen, und speichern kann er nichts. Höchstens ein Konto ist das Demo-Konto."
     },
     "adminAddresses": {
       "title": "Adressen",

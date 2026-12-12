@@ -153,7 +153,6 @@ export const growsSchema = new Schema<GrowDocument>(
     filmMediaId: { type: String, default: null },
     startedAt: { type: Date, required: true },
     endedAt: { type: Date, default: null },
-    isDemo: { type: Boolean, required: true, default: false },
   },
   { collection: 'grows', timestamps: true, versionKey: false },
 );
@@ -169,6 +168,3 @@ growsSchema.index({ slug: 1 }, { unique: true, partialFilterExpression: { slug: 
 // Which grow stands in a space: the home and space screens, and `access()`,
 // which reads a grow's spaces from its placements.
 growsSchema.index({ 'placements.spaceId': 1 });
-
-// The demo session reads every demo object, across owners.
-growsSchema.index({ isDemo: 1 });

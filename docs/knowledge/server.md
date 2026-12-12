@@ -1,7 +1,7 @@
 ---
 summary: How the server is put together and what every route obeys - process and boot, configuration and env variables, the /v1 contract and status codes, sessions and accounts, demo mode, share links, the broker side of MQTT, security decisions
-updated: 2026-11-30
-source: a demo emptied by its device given up, and its successor chosen (Chris, 2026-11-30); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
+updated: 2026-12-10
+source: a demo account instead of demo devices (Chris, 2026-12-10); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/**
   - shared-types/**
@@ -266,29 +266,29 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
 
 ## Demo mode
-- `POST /v1/sessions/demo` opens a session without an account (user id `demo`, never admin, its own rate budget). It
-  reads objects with `isDemo`, redacted by `utils/demo.ts` (camera address, DID, uid, IP and errors, socket
-  addresses, the hardware report's camera URL and socket list, URLs in lines); alarm targets and a plan's mail
-  address are withheld by `alarm.wire.ts` and `plan.wire.ts`, as from anybody who may not manage the device.
+- `POST /v1/sessions/demo` opens a session without an account (user id `demo`, never admin, its own rate budget).
   `DemoReadOnlyGuard` is global: anything but a read is 403 except under `/v1/sessions`, so no new write route can
   forget it.
+- **One account is the demo account** (Chris, 2026-12-10; until then single devices, places, cameras and grows
+  carried a flag that was set in MongoDB by hand): `users.isDemo`, on one account at most - a unique partial index
+  holds it. An administrator sets it under Verwaltung › Demo-Konto ("Dieses Konto zum Demo-Konto machen") or on any
+  account under Benutzer, asked first; on the wire it is `isDemo` in `PATCH /v1/admin/users/{id}`, which takes it off
+  the account before. Deactivating or deleting the account ends it for good. `GET /v1/me` does not tell it. Without one the demo is empty, and step `039-demo-account` picks none: whoever
+  put one device into the demo agreed to that device and not to the whole account.
+- A demo session reads everything the account owns, ended and archived included, and a grow of somebody else's only
+  while it runs in one of the account's places (Chris, 2026-10-17: that place's Start shows it, so its page and charts
+  have to open). What others share with the account is not shown: a grow's time in a place of somebody else is left out
+  of its days, curves and report (`GrowsService.requireFor`, by the grant's `tourOf`). Nor are the account's exports
+  (`personal` in `access.service.ts`). Which account it is, is read on every request (`TokenService.resolve` -> `demoOwnerId`), so open
+  sessions follow a change; an account that is not active or is being deleted is shown to nobody. Lines name nobody, on Start as in the
+  diary.
+- It is redacted by `utils/demo.ts` (camera address, DID, uid, IP and errors, socket addresses, what the hardware
+  report says of the same, URLs in lines); alarm targets and a plan's mail address are withheld by `alarm.wire.ts` and
+  `plan.wire.ts`, as from anybody who may not manage the device. Anything new that describes the owner's home has to be
+  added there.
 - The demo grant is `redacted` (the owner's privacy applies: weights, counts) but not an outsider (`isOutsider` in
   `common/v1/access.types.ts`): only a link or a public page loses device ids, room id, tasks and alerts. Gating
-  those on `redacted` left the demo place on Start without its device while the device list of that time listed it.
-- There is deliberately no UI or API to put a device into the demo (Chris, 2026-08-19). `./simulate-device.sh demo on
-  -d <device-id>` sets `isDemo` in MongoDB on the device, its space and its cameras - any device of that stack, not
-  only simulated ones. A grow standing in a demo place now is read as a demo one (`standsInTheDemo` in
-  `access.service.ts`; Chris, 2026-10-17), so its page and charts open from the place's Start; one that ended or moved out
-  is private again, and `grows.isDemo` still flags one by hand.
-- **Giving a demo device up empties the demo.** `DevicesService.releaseClaim` sets `isDemo: false` on the device but
-  leaves the flag on its place (archived with it) and on its cameras - staging's demo went empty that way on
-  2026-11-27. Nothing picks a successor: flag another device with `./simulate-device.sh demo on -d <id>` (or the same
-  three updates in MongoDB) and clear the leftover flags. Pick one that is online, has a camera and a running grow,
-  in an account of the team rather than a customer's (Chris chose his own on 2026-11-30).
-- The tour lists flagged spaces, the device list flagged devices. Moving a demo device (`DevicesService.update`)
-  therefore flags the place it moves into and unflags the one it leaves once no demo device stands there; before,
-  a demo device moved into a place of its own showed in the device list of that time and not on Start. `025-demo-places` repaired the
-  moves made before.
+  those on `redacted` left a place on the demo's Start without its device.
 
 ## Share links and public pages
 - The token comes as `X-Share-Token` or `?share=` and is looked up on every request, so revoking is immediate. A

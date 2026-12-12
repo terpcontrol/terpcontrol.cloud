@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Camera, CameraCreate, CameraUpdate } from '@fg2/shared-types/v1';
 import { demoCamera } from '@utils/demo';
 import { AccessContext, AccessRange, Grantee } from '@common/v1/access.types';
+import { tourRows } from '@common/v1/owned-rows';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
@@ -138,7 +139,7 @@ export class CamerasService {
   /**
    * The cameras a caller may see at all, as one filter rather than a decision per
    * row: their own, and those standing in a space they are a member of. A demo
-   * session sees the demo ones.
+   * session sees the demo account's.
    *
    * An administrator is not widened here either, because this list is what the
    * Premium screen counts and offers to bill: an install-wide answer would sell
@@ -146,7 +147,7 @@ export class CamerasService {
    * through `access()`, where the office is exactly the point.
    */
   private async visibleTo(ctx: AccessContext): Promise<QueryFilter<CameraDocument>> {
-    if (ctx.isDemo || ctx.userId === null) return { isDemo: true };
+    if (ctx.isDemo || ctx.userId === null) return tourRows(ctx);
 
     const rows = await this.memberships.find({ userId: ctx.userId }, { spaceId: 1 }).lean();
     const spaceIds = rows.map(row => row.spaceId);
@@ -179,7 +180,7 @@ export class CamerasService {
     const isTerpCam = body.kind !== 'rtsp';
     const createdAt = new Date();
     const deviceId = body.kind === 'terpcam_standalone' ? null : (body.deviceId ?? null);
-    const device = deviceId ? await this.devices.findOne({ id: deviceId }, { spaceId: 1, isDemo: 1 }).lean() : null;
+    const device = deviceId ? await this.devices.findOne({ id: deviceId }, { spaceId: 1 }).lean() : null;
 
     return {
       id: uuidv4(),
@@ -211,7 +212,6 @@ export class CamerasService {
       logErrors: body.logErrors ?? false,
       staleWarning: body.staleWarning ?? true,
       entitlement: isTerpCam ? { validUntil: yearFrom(createdAt), grant: 'included' } : { validUntil: null, grant: null },
-      isDemo: device?.isDemo ?? false,
       removedAt: null,
       state: { firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null },
     };
@@ -303,7 +303,6 @@ export class CamerasService {
       // in, and it is warned about meanwhile.
       staleWarning: camera.staleWarning !== false,
       entitlement: this.entitlement.serialise(camera, now),
-      isDemo: camera.isDemo,
       removedAt: camera.removedAt?.toISOString() ?? null,
       state: stillOpen(seen, now)
         ? {

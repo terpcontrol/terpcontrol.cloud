@@ -14,7 +14,6 @@ interface Place {
   roomId: string | null;
   presetPrompt?: string;
   retention?: { climateDays: number | null };
-  isDemo?: boolean;
   createdAt?: Date;
 }
 
@@ -23,7 +22,6 @@ interface ClimateDevice {
   type: string;
   name: string | null;
   spaceId: string | null;
-  isDemo?: boolean;
   configuration?: Record<string, unknown> | null;
   state?: { hardware?: Record<string, string> };
   placements?: DevicePlacement[];
@@ -53,8 +51,7 @@ const placeIdOf = (deviceId: string): string => derivedId('one-climate-place', d
  * - called the device's own name, else the old place's - numbered where the
  *   owner already has one so called ("Zelt 2"), as the server names a place it
  *   makes; of the old place's kind, in its room, with its owner, its question
- *   about a preset and its retention; a demo device's is a demo place, and the
- *   old one stays one only while a demo device is left in it;
+ *   about a preset and its retention;
  * - seen by everybody who saw the old one: a room's members see it through the
  *   room, and each member of the old place is a member of the new one with the
  *   same role. Invitations and share links name one place and stay with the old
@@ -142,7 +139,6 @@ export const oneClimateAPlace: MigrationStep = {
               roomId: place.roomId ?? null,
               presetPrompt: place.presetPrompt ?? 'ask',
               retention: { climateDays: place.retention?.climateDays ?? null },
-              isDemo: device.isDemo === true,
               archivedAt: null,
               createdAt: context.at,
             },
@@ -163,10 +159,6 @@ export const oneClimateAPlace: MigrationStep = {
         await devices.updateOne({ id: device.id }, { $set: { spaceId: id, placements: moved } });
         await cameras.updateMany(following, { $set: { spaceId: id } });
         await takeAlong(context, past);
-      }
-
-      if (!context.dryRun && place.isDemo && !(await devices.countDocuments({ spaceId: place.id, isDemo: true }))) {
-        await spaces.updateOne({ id: place.id }, { $set: { isDemo: false } });
       }
     }
 

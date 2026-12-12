@@ -134,7 +134,6 @@ Every line below is shortened - each command also needs the `-d <device-id>` tha
 | A diary entry, an alert badge | `log message-co2-low:380 --severity 1` |
 | Toggle a capability the webapp keys off | `hwinfo co2=off` |
 | A device with a webcam | `run --camera` |
-| Put the device into the public demo | `demo on` |
 | See what the server thinks | `info` |
 | See what the server sends the device | `watch` |
 

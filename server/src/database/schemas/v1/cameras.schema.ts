@@ -98,7 +98,6 @@ export const camerasSchema = new Schema<CameraDocument>(
     // fills in rather than reading as "off".
     staleWarning: { type: Boolean, required: true, default: true },
     entitlement: { type: entitlementSchema, required: true, default: () => ({ validUntil: null, grant: null }) },
-    isDemo: { type: Boolean, required: true, default: false },
     removedAt: { type: Date, default: null },
     state: { type: stateSchema, required: true, default: () => ({ firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null }) },
   },

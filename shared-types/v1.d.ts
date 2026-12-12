@@ -529,6 +529,10 @@ export interface User {
   email: string;
   isAdmin: boolean;
   isActive: boolean;
+  /**
+   * Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is.
+   */
+  isDemo: boolean;
   activationCode: string | null;
   handle: string;
   bio: string | null;
@@ -841,6 +845,10 @@ export interface AdminUserUpdate {
   password?: string;
   isAdmin?: boolean;
   isActive?: boolean;
+  /**
+   * Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is.
+   */
+  isDemo?: boolean;
 }
 
 export interface PushPayload {
@@ -1039,7 +1047,6 @@ export interface Device {
    * null for hardware with no work mode - a plug, a light, a fan - and before the document has arrived.
    */
   control: DeviceControl | null;
-  isDemo: boolean;
   state: DeviceState;
 }
 
@@ -2192,7 +2199,6 @@ export interface Space {
   roomId: string | null;
   presetPrompt: PresetPrompt;
   retention: SpaceRetention;
-  isDemo: boolean;
   /**
    * When the place ended: a tombstone, since history still names it, so it is kept and no longer listed.
    */
@@ -2364,7 +2370,6 @@ export interface Grow {
   filmMediaId: string | null;
   startedAt: string;
   endedAt: string | null;
-  isDemo: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -2524,7 +2529,6 @@ export interface GrowListItem {
   filmMediaId: string | null;
   startedAt: string;
   endedAt: string | null;
-  isDemo: boolean;
   createdAt: string;
   updatedAt: string;
   summary: GrowSummary;
@@ -3346,7 +3350,6 @@ export interface Camera {
    */
   staleWarning: boolean;
   entitlement: CameraEntitlement1;
-  isDemo: boolean;
   /**
    * A removed camera is a tombstone, so its pictures keep their link.
    */

@@ -318,7 +318,6 @@ export const devicesSchema = new Schema<StoredDevice>(
     // schema belongs to the firmware of that type and is not restated here.
     configuration: { type: Schema.Types.Mixed, default: null },
     settings: { type: settingsSchema, required: true, default: () => ({}) },
-    isDemo: { type: Boolean, required: true, default: false },
     state: { type: stateSchema, required: true, default: () => ({}) },
   },
   // An empty configuration document is a device that reported one and said

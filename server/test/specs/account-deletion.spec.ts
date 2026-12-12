@@ -99,7 +99,6 @@ const aHousehold = async (): Promise<Household> => {
     logErrors: false,
     tunnel: false,
     entitlement: { validUntil: null, grant: null },
-    isDemo: false,
     removedAt: null,
     state: { firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null },
   });
