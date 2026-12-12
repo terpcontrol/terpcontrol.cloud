@@ -20,6 +20,7 @@
 #include "soc/rtc_cntl_reg.h"
 
 #include "fghmi.h"
+#include "looptiming.h"
 
 void automationTick();
 
@@ -97,6 +98,12 @@ int8_t read_rotary() {
   if (digitalRead(ROTB)) prevNextCode |= 0x02;
   if (digitalRead(ROTA)) prevNextCode |= 0x01;
   prevNextCode &= 0x0f;
+
+   // Both pins changed since the last read: a state went by unseen, the pass
+   // before took too long.
+   if((prevNextCode & 0x03) != ((prevNextCode >> 2) & 0x03) && ((prevNextCode ^ (prevNextCode >> 2)) & 0x03) == 0x03) {
+     fg::looptiming::noteEncoderSkip();
+   }
 
    // If valid then store as 16 bit data.
    if  (rot_enc_table[prevNextCode] ) {
@@ -222,6 +229,8 @@ void onConnectionEstablished()
 
 void loop()
 {
+  using fg::looptiming::Scope;
+  const int64_t pass_start = esp_timer_get_time();
   static TickType_t last_controll_tick = 0;
   static TickType_t last_ui_tick = 0;
   static TickType_t last_health_tick = 0;
@@ -244,6 +253,7 @@ void loop()
   static constexpr uint32_t LOW_HEAP_RESTART_TICKS = 3;
   static uint32_t low_heap_ticks = 0;
   if((xTaskGetTickCount() - last_health_tick) > HEALTH_TICK_INTERVAL) {
+    Scope scope(fg::looptiming::HEALTH);
     last_health_tick = xTaskGetTickCount();
     int8_t rssi = WiFi.isConnected() ? WiFi.RSSI() : 0;
     uint32_t free = ESP.getFreeHeap();
@@ -274,6 +284,7 @@ void loop()
 
   if((xTaskGetTickCount() - last_controll_tick) > CONTROL_TICK_INTERVAL) {
     last_controll_tick = xTaskGetTickCount();
+    Scope scope(fg::looptiming::CTRL);
     control->loop();
   }
 
@@ -289,14 +300,24 @@ void loop()
 
   if((xTaskGetTickCount() - last_ui_tick) > UI_TICK_INTERVAL) {
     last_ui_tick = xTaskGetTickCount();
+    Scope scope(fg::looptiming::UI);
     ui.loop();
     ui.cleanup();
     //updateWifiUi(&ui);
   }
 
-  control->fastloop();
-  wifiTick();
-  fgc.loop();
+  {
+    Scope scope(fg::looptiming::FAST);
+    control->fastloop();
+  }
+  {
+    Scope scope(fg::looptiming::WIFI);
+    wifiTick();
+  }
+  {
+    Scope scope(fg::looptiming::FGC);
+    fgc.loop();
+  }
 
   // Daily recovery reboot. The MQTT client retries for as long as the cloud
   // stays away, so this is only the backstop for what a retry cannot mend.
@@ -322,6 +343,7 @@ void loop()
   }
 
   esp_task_wdt_reset();
+  fg::looptiming::passEnd((uint32_t)(esp_timer_get_time() - pass_start));
 
   if(Serial.available()) {
     if(Serial.read() == 'r') {
