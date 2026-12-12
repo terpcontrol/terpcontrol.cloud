@@ -4,7 +4,9 @@ export interface DataStoredInToken {
   stay_logged_in?: boolean;
   /** Session from the demo login: read-only access to what the demo account owns. */
   is_demo?: boolean;
-  token_type: 'user' | 'refresh' | 'image';
+  token_type: 'user' | 'refresh' | 'image' | 'download';
+  /** On a `download` token: the one file it opens. */
+  media_id?: string;
   secret: string;
   /**
    * The session the token was handed out with, which is the row the caller is

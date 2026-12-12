@@ -71,12 +71,6 @@
   gap: var(--space-1);
 }
 
-/* The export's state while the zip is being written: a figure's line, under the row. */
-.exportStatus {
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
 /* What a finger is offered on these pages is a finger high: a chip, a menu, a
    segment. The (i) keeps its own reach, the switch its size - lent the rest by
    its row. */

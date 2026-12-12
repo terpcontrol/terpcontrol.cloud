@@ -9,7 +9,7 @@ import { MODEL_V1 } from '@database/models';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { ChartViewDocument } from '@database/schemas/v1/chart-views.schema';
-import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { DevicePlacement, StoredDevice } from '@database/schemas/v1/devices.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { FollowDocument } from '@database/schemas/v1/follows.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
@@ -31,7 +31,7 @@ import { AccountsService } from '../account/accounts.service';
 import { PasswordResetService } from '../account/password-reset.service';
 import { DevicesService } from '../device/devices.service';
 import { DataService } from '@modules/data/data.service';
-import { readsFromOf } from '@common/v1/device-placements';
+import { linesHeldOf, readsFromOf } from '@common/v1/device-placements';
 import { SessionsService } from '../sessions/sessions.service';
 
 /**
@@ -65,7 +65,9 @@ import { SessionsService } from '../sessions/sessions.service';
  * account's when nothing else is a parent of it: a diary line, a picture or an
  * alert that happened in one of these spaces but stands on somebody else's
  * grow, device or camera belongs to that timeline and stays, which is the same
- * rule the daily sweep for unreachable rows decides by.
+ * rule the daily sweep for unreachable rows decides by. A device changes hands,
+ * so it speaks only for whoever held it: its lines go with the account they
+ * were written for, not with the last one to own the hardware.
  *
  * What is deliberately not deleted: the device rows and their broker
  * credentials, because the hardware is still out there and the record says an
@@ -76,6 +78,19 @@ import { SessionsService } from '../sessions/sessions.service';
 
 /** Where a first stay of a device is read back to, and so where what it measured for its first holder begins. */
 const THE_BEGINNING = new Date(0);
+
+/**
+ * Whether a stay of a device in one of the account's places was its present
+ * holder's rather than the account's: somebody else holds the device, and the
+ * stay began since they have held it. Over or not - the run itself takes their
+ * device out of the place, which ends the stay, and a run picked up again has to
+ * answer the same. An earlier stay is from when the device was the account's, as
+ * a device stands only in a place of its owner.
+ */
+const theirStay =
+  (device: Pick<StoredDevice, 'ownerId'> & Parameters<typeof readsFromOf>[0], userId: string) =>
+  (placement: DevicePlacement): boolean =>
+    device.ownerId !== null && device.ownerId !== userId && placement.startedAt >= (readsFromOf(device) ?? THE_BEGINNING);
 
 /** Stretches that overlap or touch, joined: one delete each. */
 const merged = (stretches: { from: Date; to: Date }[]): { from: Date; to: Date }[] =>
@@ -274,12 +289,11 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
   /**
    * What the account's devices measured for it: every stay of a device in one
    * of its places, and what a device it holds measured since it became the
-   * account's, wherever it stands. A device stands only in a place of its
-   * owner, so a stay in these places is the account's; a device somebody else
-   * still has standing here is the one exception the record allows, and its
-   * readings are its owner's. A first stay reaches back past its start, as every
-   * read of it does. Before the claims are released and the places go, which is
-   * what the stretches are read from, so a run picked up again finds them all.
+   * account's, wherever it stands. A stay in these places is the account's
+   * unless somebody else had the device standing there as theirs (`theirStay`).
+   * A first stay reaches back past its start, as every read of it does. Before
+   * the claims are released and the places go, which is what the stretches are
+   * read from, so a run picked up again finds them all.
    */
   private async eraseReadings(userId: string): Promise<void> {
     const spaceIds: string[] = await this.spaces.distinct('id', { ownerId: userId });
@@ -289,8 +303,9 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     const now = new Date();
 
     for (const device of rows) {
+      const theirs = theirStay(device, userId);
       const stretches: { from: Date; to: Date }[] = (device.placements ?? []).flatMap((placement, index) =>
-        spaceIds.includes(placement.spaceId) && !(placement.endedAt === null && device.ownerId !== userId)
+        spaceIds.includes(placement.spaceId) && !theirs(placement)
           ? [{ from: index === 0 ? THE_BEGINNING : placement.startedAt, to: placement.endedAt ?? now }]
           : [],
       );
@@ -305,18 +320,32 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
    * after `ownerId` and nothing else.
    *
    * Their diary lines do go, which is where this parts company with giving one
-   * device up. A line on a grow is something a person wrote and it belongs to
-   * whoever's diary it stands in; a line on a device is what the hardware
-   * reported, and the next person to claim it is owed none of the last one's.
+   * device up: what the hardware reported for this account, the next person to
+   * claim it is owed none of. Only since the account has held it, though, and
+   * never a line about somebody else's place or grow, which stands in that
+   * diary - what the device wrote for its last owner is theirs. Before the
+   * claims are released, which is what says since when.
    */
   private async unclaimDevices(userId: string, tally: Tally): Promise<void> {
-    const deviceIds = await this.deviceRows.distinct('id', { ownerId: userId });
-    if (deviceIds.length === 0) return;
+    const devices = await this.deviceRows
+      .find({ ownerId: userId }, { id: 1, 'state.claimedAt': 1, 'state.readsFrom': 1, placements: 1 })
+      .lean<StoredDevice[]>();
+    if (devices.length === 0) return;
+    const deviceIds = devices.map(device => device.id);
 
     // Before the rules go with the claim: an alert names the rule it came from,
     // and that name is the only way back to it.
     await this.alerts.deleteMany({ deviceId: { $in: deviceIds } });
-    tally.entries += await this.deleteEntries({ deviceId: { $in: deviceIds } });
+    const of = { deviceId: { $in: deviceIds } };
+    const others = { $ne: userId };
+    const theirGrows = await this.grows.distinct('id', { id: { $in: await this.entries.distinct('growId', of) }, ownerId: others });
+    const theirSpaces = await this.spaces.distinct('id', { id: { $in: await this.entries.distinct('spaceId', of) }, ownerId: others });
+    tally.entries += await this.deleteEntries({
+      // What the account wrote itself may be dated back to before the claim.
+      $or: [...linesHeldOf(devices), { ...of, authorId: userId }],
+      growId: { $nin: theirGrows },
+      spaceId: { $nin: theirSpaces },
+    });
 
     for (const id of deviceIds) await this.devices.releaseClaim(id, 'account_deleted');
     tally.devices += deviceIds.length;
@@ -367,9 +396,17 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
       // stands on that timeline too, and that timeline may be somebody else's -
       // so the space going is not the end of it. It is the same reachability the
       // daily sweep decides by, which is what collects such a row later if every
-      // one of its parents has gone as well.
+      // one of its parents has gone as well. A device's line is the exception:
+      // the hardware may be anybody's by now, and what it wrote here is this
+      // account's unless somebody else held it then.
       tally.media += await this.purgeMedia({ spaceId: { $in: spaceIds }, cameraId: null, growId: null });
-      tally.entries += await this.deleteEntries({ spaceId: { $in: spaceIds }, growId: null, deviceId: null, cameraId: null });
+      const theirLines = linesHeldOf(await this.devicesOthersHeldIn(spaceIds, userId));
+      tally.entries += await this.deleteEntries({
+        spaceId: { $in: spaceIds },
+        growId: null,
+        cameraId: null,
+        ...(theirLines.length > 0 ? { $nor: theirLines } : {}),
+      });
       await this.memberships.deleteMany({ spaceId: { $in: spaceIds } });
       await this.invites.deleteMany({ spaceId: { $in: spaceIds } });
       await this.shareLinks.deleteMany({ 'subject.type': 'space', 'subject.id': { $in: spaceIds } });
@@ -396,6 +433,20 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     }
 
     tally.spaces += (await this.spaces.deleteMany({ ownerId: userId })).deletedCount ?? 0;
+  }
+
+  /** The devices somebody else had standing in these places as their own (`theirStay`). */
+  private async devicesOthersHeldIn(spaceIds: string[], userId: string): Promise<StoredDevice[]> {
+    const devices = await this.deviceRows
+      .find(
+        { ownerId: { $nin: [null, userId] }, 'placements.spaceId': { $in: spaceIds } },
+        { id: 1, ownerId: 1, 'state.claimedAt': 1, 'state.readsFrom': 1, placements: 1 },
+      )
+      .lean<StoredDevice[]>();
+
+    return devices.filter(device =>
+      (device.placements ?? []).some(placement => spaceIds.includes(placement.spaceId) && theirStay(device, userId)(placement)),
+    );
   }
 
   /**
