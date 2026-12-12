@@ -140,8 +140,8 @@ example with the one-device pin above). Releases and builds without the switch d
   once the last one is drawn.
 - Only one process can read a serial port. `screen` and `key` open it themselves and refuse while anything else holds
   it, `log-device.sh` included. For the log and the knob together, `./device-console.sh start` holds the port, writes
-  the log with timestamps to a file and lets `screen` and `key` through; `log -f` follows it, `stop` gives the port
-  back. Check `status` first and stop again when done: the next person reaches for `log-device.sh`.
+  the log with timestamps to a file and lets `screen` and `key` through; `log -f` follows it, and so does
+  `log-device.sh` while `start` runs. `stop` gives the port back. Check `status` first and stop again when done: the next person reaches for `log-device.sh`.
 - Several sessions on one device (2026-12-12: a crash repro and a timing measurement on the development fridge): one
   of them holds the port with `start`, the others read its log with `log` and never open the port; whoever puts a
   build on the device tells the others its id, and each `key` is agreed first - see "One agent per device" above.

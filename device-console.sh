@@ -20,8 +20,8 @@
 #
 # Only one process can read a serial port: screen and key open it themselves
 # when nothing holds it, go through a running `start` when there is one, and
-# refuse when anything else (log-device.sh) has it. While `start` runs, read
-# the log with `log -f` instead of log-device.sh. Through `start` a command
+# refuse when anything else (log-device.sh) has it. While `start` runs,
+# log-device.sh follows the log `start` writes, as `log -f` does. Through `start` a command
 # takes about a second; on its own it starts a container first, which can take
 # far longer on a slow host.
 #
