@@ -1,7 +1,7 @@
 ---
-summary: Working on the device firmware or on what the server does with it - build, flash, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps
-updated: 2026-12-07
-source: the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task
+updated: 2026-12-12
+source: the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -76,7 +76,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - **Flash is scarce** (Chris, 2026-12-12): keep every firmware change's flash cost as small as it can be and say what
   it costs (bytes per type against master, measured as above) in its PR. Diagnostic-only code - timing
   instrumentation, the serial console - stays out of the release image: a measurement build carries it and is
-  thrown away, or it sits behind a development-build switch (`FW_SERIAL_CONSOLE`). `DEVELOPMENT_BUILD` is no such
+  thrown away, or it sits behind a development-build switch (`FW_SERIAL_CONSOLE`, PR #280). `DEVELOPMENT_BUILD` is no such
   switch: `dev-build.sh` sets it for every build, releases included.
 - The device's web page (AP portal and phone server form) is `html/index.html`; after editing it run
   `python3 firmware/scripts/html-compress.py` and commit the regenerated `src/html_compressed/index.html.h`.
