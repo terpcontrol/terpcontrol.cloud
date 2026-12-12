@@ -6,7 +6,7 @@ import { useScrub, type Selection } from '@/charts/scrub';
  * The gestures of a plot. What is held here is what a thumb and a mouse each
  * mean: a tap sets the cursor down, a scroll that starts on a plot does not,
  * a mouse reads on the way over and marks a stretch by dragging, and two
- * fingers pinch.
+ * fingers pinch or move the window.
  */
 
 const did: (string | Selection)[] = [];
@@ -138,6 +138,31 @@ describe('a thumb on a plot', () => {
 
     expect((did[1] as Selection).from).toBeLessThan(0);
     expect((did[1] as Selection).to).toBeGreaterThan(1);
+  });
+
+  it('moves the window as wide as it was when two fingers move together, keeping under them what lay under them', () => {
+    touch('pointerdown', 1, 80);
+    touch('pointerdown', 2, 120);
+    touch('pointermove', 1, 120);
+    touch('pointermove', 2, 160);
+    touch('pointerup', 1, 120);
+    touch('pointerup', 2, 160);
+
+    // Both fingers went a fifth of the width to the right: what came before slides in from the left.
+    expect(did).toHaveLength(2);
+    expect((did[1] as Selection).from).toBeCloseTo(-0.2, 5);
+    expect((did[1] as Selection).to).toBeCloseTo(0.8, 5);
+  });
+
+  it('leaves the window where it was when two fingers come down and lift with barely a move', () => {
+    touch('pointerdown', 1, 80);
+    touch('pointerdown', 2, 120);
+    touch('pointermove', 1, 82);
+    touch('pointermove', 2, 122);
+    touch('pointerup', 1, 82);
+    touch('pointerup', 2, 122);
+
+    expect(did).toEqual(['leave']);
   });
 });
 

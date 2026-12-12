@@ -492,22 +492,19 @@ describe('what grows here', () => {
   });
 
   it('hides the plant count from a reader the owner hides counts from', async () => {
-    await db.users.updateOne({ id: OWNER }, { $set: { privacy: { hideWeights: true, hideCounts: true }, isDemo: true } });
-    await db.spaces.updateOne({ id: TENT }, { $set: { isDemo: true } });
+    await db.users.updateOne({ id: OWNER }, { $set: { privacy: { hideWeights: true, hideCounts: true } } });
 
-    const page = await readAs(demo(null));
+    const page = await readAs(demo(OWNER));
     expect(page.grows.map(grow => grow.plantCount)).toEqual([null, null]);
   });
 
   /**
    * The tour is shown an account as its keeper sees it. Without the devices a
-   * demo place on Start had no hardware, while the device list - which
+   * place on the demo´s Start had no hardware, while the device list - which
    * the tour reads anyway - showed it.
    */
   it('names the devices here to the demo tour', async () => {
-    await db.spaces.updateOne({ id: TENT }, { $set: { isDemo: true } });
-
-    const page = await readAs(demo(null));
+    const page = await readAs(demo(OWNER));
     expect(page).toMatchObject({ roomId: ROOM, deviceIds: [CONTROLLER, PLUG] });
     expect(page.climates.map(climate => climate.deviceId)).toEqual([CONTROLLER]);
   });

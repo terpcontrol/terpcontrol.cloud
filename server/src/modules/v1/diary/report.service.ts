@@ -81,7 +81,7 @@ export class GrowReportService {
   public async read(growId: string, grant: Grant, now: Date = new Date()): Promise<GrowReport> {
     const range = clampRange(grant);
     const until = storyEndsAt(range, now);
-    const grow = growUpTo(await this.grows.require(growId), until);
+    const grow = growUpTo(await this.grows.requireFor(growId, grant), until);
     const origin = growOriginOf(grow);
     const horizon = horizonOf(grow, until);
     const zone = await this.grows.zoneOf(grow);

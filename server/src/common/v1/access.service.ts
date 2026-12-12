@@ -21,8 +21,8 @@ import { overlapsRange, stillValid } from './range';
  * One function decides every request: `access(ctx, subject, need)`.
  *
  * Whatever the request is about is resolved to the same handful of facts - who
- * owns it, which spaces it is in, whether it is a demo object, whether it
- * belongs to a public grow - and the decision is then the same for all of them.
+ * owns it, which spaces it is in, whether it belongs to a public grow - and the
+ * decision is then the same for all of them.
  * Routes declare the need; nothing else about a caller is consulted anywhere.
  *
  * The answer is not a yes but a `Grant`: what a reader is allowed to see is as
@@ -83,7 +83,7 @@ export class AccessService {
     if (ctx.isAdmin) return this.grant(subject, need, 'admin');
 
     if (ctx.isDemo) {
-      if (subject.isDemo && need === 'view') return this.grant(subject, need, 'demo');
+      if (need === 'view' && (await this.inTheDemo(ctx, subject))) return { ...this.grant(subject, need, 'demo'), tourOf: ctx.demoOwnerId! };
       // A demo session is a tour and not an account, so it is nobody's owner and
       // nobody's member - but it may still open a public page or a link.
     }
@@ -105,6 +105,22 @@ export class AccessService {
 
     const covered = await this.coveringLink(ctx, subject);
     return covered ? this.grant(subject, need, 'share', covered.link, covered.range) : null;
+  }
+
+  /**
+   * Whether the demo shows it: what the demo account owns, and a running grow
+   * standing in one of its places, whoever grows it - the place's Start shows that
+   * grow, and its page and curves have to open as well (Chris, 2026-10-17). An
+   * export is the account's whole record in one file and no part of any tour.
+   */
+  private async inTheDemo(ctx: AccessContext, subject: ResolvedSubject): Promise<boolean> {
+    if (ctx.demoOwnerId === null || subject.personal) return false;
+    if (subject.ownerId === ctx.demoOwnerId) return true;
+
+    return (
+      subject.standsIn.length > 0 &&
+      (await this.spaces.exists({ id: { $in: subject.standsIn }, ownerId: ctx.demoOwnerId, archivedAt: null })) !== null
+    );
   }
 
   private grant(subject: ResolvedSubject, need: Need, grantee: Grantee, link?: ShareLinkDocument, range?: AccessRange): Grant {
@@ -216,7 +232,7 @@ export class AccessService {
         // zip, so it hangs off nobody's grow and nobody's space. Whoever asked
         // for it owns it, and to everybody else - a member, a link, a public
         // reader - it is not there at all.
-        if (picture.kind === 'export') return { ...this.blank(ref), ownerId: picture.uploadedBy };
+        if (picture.kind === 'export') return { ...this.blank(ref), ownerId: picture.uploadedBy, personal: true };
 
         const subject = await this.ofAttachment(ref, need, picture.growId, picture.spaceId, null, picture.cameraId, picture.capturedAt);
         return { ...subject, ofACamera: picture.cameraId !== null };
@@ -265,24 +281,21 @@ export class AccessService {
 
   /** A device, or - with the instant it happened - a line about it, which is not its holder's from before they held it. */
   private async ofDevice(ref: SubjectRef, id: string, happenedAt: Date | null = null): Promise<ResolvedSubject | null> {
-    const device = await this.devices
-      .findOne({ id }, { ownerId: 1, spaceId: 1, isDemo: 1, 'state.claimedAt': 1, 'state.readsFrom': 1, placements: 1 })
-      .lean();
+    const device = await this.devices.findOne({ id }, { ownerId: 1, spaceId: 1, 'state.claimedAt': 1, 'state.readsFrom': 1, placements: 1 }).lean();
     const from = device && happenedAt ? readsFromOf(device) : null;
     if (from && happenedAt! < from) return null;
 
-    return device ? { ...(await this.inSpaces(ref, device.spaceId)), ownerId: device.ownerId, isDemo: device.isDemo } : null;
+    return device ? { ...(await this.inSpaces(ref, device.spaceId)), ownerId: device.ownerId } : null;
   }
 
   /** A camera, or - with the instant its shutter closed - a picture it took. */
   private async ofCamera(ref: SubjectRef, id: string, takenAt: Date | null = null): Promise<ResolvedSubject | null> {
-    const camera = await this.cameras.findOne({ id }, { ownerId: 1, spaceId: 1, isDemo: 1 }).lean();
+    const camera = await this.cameras.findOne({ id }, { ownerId: 1, spaceId: 1 }).lean();
     if (!camera) return null;
 
     return {
       ...(await this.inSpaces(ref, camera.spaceId)),
       ownerId: camera.ownerId,
-      isDemo: camera.isDemo,
       ofACamera: true,
       // A still names no grow: it belongs to the camera that took it. What
       // it is a picture of is whatever stood in front of that camera when
@@ -297,13 +310,12 @@ export class AccessService {
   }
 
   private async ofSpace(ref: SubjectRef, id: string): Promise<ResolvedSubject | null> {
-    const space = await this.spaces.findOne({ id }, { ownerId: 1, roomId: 1, isDemo: 1 }).lean();
+    const space = await this.spaces.findOne({ id }, { ownerId: 1, roomId: 1 }).lean();
     if (!space) return null;
 
     return {
       ...this.blank(ref),
       ownerId: space.ownerId,
-      isDemo: space.isDemo,
       // Its own membership, and the one on the room it stands in.
       spaceIds: space.roomId ? [id, space.roomId] : [id],
     };
@@ -316,7 +328,7 @@ export class AccessService {
    */
   private async ofGrow(ref: SubjectRef, id: string, need: Need): Promise<ResolvedSubject | null> {
     const grow = await this.grows
-      .findOne({ id }, { id: 1, ownerId: 1, isDemo: 1, visibility: 1, publicCameras: 1, placements: 1, startedAt: 1, endedAt: 1 })
+      .findOne({ id }, { id: 1, ownerId: 1, visibility: 1, publicCameras: 1, placements: 1, startedAt: 1, endedAt: 1 })
       .lean();
     if (!grow) return null;
 
@@ -329,10 +341,11 @@ export class AccessService {
     return {
       ...this.blank(ref),
       ownerId: grow.ownerId,
-      isDemo: grow.isDemo || (await this.standsInTheDemo(grow.placements)),
       isPublic,
       spaceIds: [...new Set(placements.flatMap(placement => rooms.get(placement.spaceId) ?? [placement.spaceId]))],
       growIds: [grow.id],
+      // An ended grow keeps its last placement open, as the record of where it stood.
+      standsIn: grow.endedAt === null ? placements.flatMap(placement => (placement.endedAt === null ? [placement.spaceId] : [])) : [],
       stays: placements.map(placement => ({
         spaceIds: rooms.get(placement.spaceId) ?? [placement.spaceId],
         startedAt: placement.startedAt,
@@ -341,17 +354,6 @@ export class AccessService {
       publicRange: isPublic ? { startsAt: grow.startedAt, endsAt: grow.endedAt ?? new Date() } : null,
       publicCameras: grow.publicCameras !== false,
     };
-  }
-
-  /**
-   * Whether a grow stands in a demo place now. The tour's Start shows the grow
-   * standing in a demo place, and its page and curves have
-   * to open for the tour as well (Chris, 2026-10-17); a grow that has ended or
-   * moved out of the demo is private again. `grows.isDemo` still flags one by hand.
-   */
-  private async standsInTheDemo(placements: readonly { spaceId: string | null; endedAt: Date | null }[]): Promise<boolean> {
-    const open = placements.flatMap(placement => (placement.endedAt === null && placement.spaceId !== null ? [placement.spaceId] : []));
-    return open.length > 0 && (await this.spaces.exists({ id: { $in: open }, isDemo: true })) !== null;
   }
 
   /**
@@ -393,14 +395,15 @@ export class AccessService {
     return {
       ref,
       ownerId: null,
-      isDemo: false,
       isPublic: false,
       spaceIds: [],
       growIds: [],
       publicRange: null,
       publicCameras: true,
       stays: null,
+      standsIn: [],
       ofACamera: false,
+      personal: false,
       authorId: null,
     };
   }

@@ -189,6 +189,7 @@ export const user = named(
     email: z.string(),
     isAdmin: z.boolean(),
     isActive: z.boolean(),
+    isDemo: z.boolean().describe('Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is.'),
     // Only an account that signed itself up is sent one; an account an
     // administrator created has none. Serialised to an administrator alone,
     // because handing the code over is how such an account is activated.
@@ -287,7 +288,7 @@ export const meClimateRetention = named(
  */
 export const me = named(
   'Me',
-  user.omit({ activationCode: true }).extend({
+  user.omit({ activationCode: true, isDemo: true }).extend({
     premium: premium,
     climateRetention: meClimateRetention,
     pushPublicKey: z.string().nullable().describe('VAPID public key; null until the install configures a key pair.'),
@@ -493,8 +494,8 @@ export const sessionCreate = named(
 
 /**
  * Who the session belongs to, as the sign-in routes report it. Enough to draw
- * the shell - the rest of the account is `GET /me` - and `isDemo` says there is
- * no account behind it at all.
+ * the shell - the rest of the account is `GET /me` - and `isDemo` says that it
+ * is a visitor looking at the demo account, with no account of its own.
  */
 export const sessionUser = named(
   'SessionUser',
@@ -646,7 +647,7 @@ export const adminUserCreate = named(
  * among them, which is how an administrator resets one for somebody who cannot
  * receive the mail.
  */
-export const adminUserUpdate = named('AdminUserUpdate', adminUserCreate.partial());
+export const adminUserUpdate = named('AdminUserUpdate', adminUserCreate.extend(user.pick({ isDemo: true }).shape).partial());
 
 /**
  * What a Web Push carries, as the server encodes it and the service worker

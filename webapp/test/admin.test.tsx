@@ -8,6 +8,7 @@ import { Rail } from '@/app/shell/Rail';
 import { LogProvider } from '@/log/LogProvider';
 import { Me } from '@/screens/Me';
 import { AdminOnly } from '@/screens/admin/AdminOnly';
+import { Demo } from '@/screens/admin/Demo';
 import { DeviceDiagnosis } from '@/screens/admin/DeviceDiagnosis';
 import { FirmwareScreen } from '@/screens/admin/Firmware';
 import { Fleet } from '@/screens/admin/Fleet';
@@ -104,6 +105,12 @@ const SUPPORTED: Device[] = [
   }),
 ];
 
+/** A fan alone in its place, and one in none: either is the climate whose VPD Start draws, off its leaf offsets. */
+const ALONE: Device[] = [
+  device({ id: 'af-32', type: 'fan', classId: 'class-fan', name: 'Corner fan', spaceId: 'space-2', configuration: { day: { temperature: 25 } } }),
+  device({ id: 'af-33', type: 'fan', classId: 'class-fan', name: 'Spare fan', spaceId: null, configuration: { day: { temperature: 24 } } }),
+];
+
 const DEVICES: Device[] = [
   device({ id: 'tc-7f3a', name: 'Tent 1' }),
   device({
@@ -129,6 +136,7 @@ const PEOPLE: User[] = [
     email: 'mo@example.invalid',
     isAdmin: false,
     isActive: true,
+    isDemo: false,
     activationCode: null,
     handle: 'mo',
     bio: null,
@@ -196,7 +204,6 @@ const camera = (over: Partial<Camera> & { id: string }): Camera => ({
   logErrors: false,
   staleWarning: true,
   entitlement: { validUntil: null, grant: null, tier: 'premium', renewalVisible: false },
-  isDemo: false,
   removedAt: null,
   state: { firstStillAt: '2026-01-01T12:00:00.000Z', lastStillAt: NOW.minus({ seconds: 40 }).toISO()!, lastError: null, firmwareVersion: '1.2.0' },
   ...over,
@@ -260,7 +267,7 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return json({ items: server.cameras[at] ?? [], nextCursor: at + 1 < server.cameras.length ? `page-${at + 1}` : null });
   }
   if (path.startsWith('/alerts')) return json({ items: [], nextCursor: null });
-  const other = SUPPORTED.find(one => path === `/devices/${one.id}`);
+  const other = [...SUPPORTED, ...ALONE].find(one => path === `/devices/${one.id}`);
   if (other) return json(other);
   if (path === '/devices/tc-7f3a') {
     return json({
@@ -283,7 +290,12 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return json({ ...DEVICES[2], state: { ...DEVICES[2].state, released: { at: NOW.minus({ days: 2 }).toISO()!, by: 'account_deleted' } } });
   }
   if (path.startsWith('/entries')) return json({ items: server.lines, nextCursor: null });
-  if (path === '/spaces/space-1/overview') return json({ spaceId: 'space-1', name: 'Blue Dream tent' });
+  // Support owns no place, so it reads each one it visits by the devices the place names.
+  if (path === '/spaces') return json({ items: [], nextCursor: null });
+  if (path === '/spaces/space-1/overview') {
+    return json({ spaceId: 'space-1', name: 'Blue Dream tent', deviceIds: ['tc-7f3a', 'af-31', 'lm-12'], climates: [] });
+  }
+  if (path === '/spaces/space-2/overview') return json({ spaceId: 'space-2', name: 'Corner', deviceIds: ['af-32'], climates: [] });
 
   return json(NOT_FOUND, 404);
 }) as unknown as typeof fetch;
@@ -391,7 +403,7 @@ describe('the head of an admin screen', () => {
           <Route path="/admin/fleet" element={<Fleet />} />
           <Route path="/admin/firmware" element={<FirmwareScreen />} />
           <Route path="/admin/users" element={<Users />} />
-          <Route path="/admin/demo" element={<h1>Demo device</h1>} />
+          <Route path="/admin/demo" element={<h1>Demo account</h1>} />
         </Routes>
       </ThemeProvider>,
       { at },
@@ -408,7 +420,7 @@ describe('the head of an admin screen', () => {
       ['Fleet', '/admin/fleet', null],
       ['Firmware', '/admin/firmware', null],
       ['Users', '/admin/users', 'page'],
-      ['Demo device', '/admin/demo', null],
+      ['Demo account', '/admin/demo', null],
     ]);
 
     fireEvent.click(strip().getByRole('link', { name: 'Firmware' }));
@@ -419,8 +431,8 @@ describe('the head of an admin screen', () => {
     expect(await screen.findByText('tc-7f3a')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Fleet' })).toBeInTheDocument();
 
-    fireEvent.click(strip().getByRole('link', { name: 'Demo device' }));
-    expect(await screen.findByRole('heading', { name: 'Demo device' })).toBeInTheDocument();
+    fireEvent.click(strip().getByRole('link', { name: 'Demo account' }));
+    expect(await screen.findByRole('heading', { name: 'Demo account' })).toBeInTheDocument();
   });
 
   it('explains a screen behind the help button beside its heading, with no paragraph over its controls', async () => {
@@ -665,7 +677,7 @@ describe('support for a customer', () => {
   });
 
   /** A fan's and a lamp module's support view listed leaf offsets and a lux-to-PPFD factor they have no use for. */
-  it('lists of a fan and a lamp module only the figures they have a use for', async () => {
+  it('lists of a fan beside a controller and of a lamp module only the figures they have a use for', async () => {
     for (const { id } of SUPPORTED) {
       drawAt(
         <ThemeProvider>
@@ -689,6 +701,32 @@ describe('support for a customer', () => {
       expect(screen.queryByText(/^ppfdLuxFactor/)).not.toBeInTheDocument();
       // A lamp its place keeps dark carries the brightness it gets back beside its limit.
       if (id === 'lm-12') expect(screen.getByText('limitBeforeDark = 100')).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  /** Alone, or in no place at all, a fan is the climate Start draws the VPD of: its leaf offsets are support's to read. */
+  it("lists the leaf offsets of a fan whose figures are its place's, as its device page offers them", async () => {
+    for (const { id } of ALONE) {
+      drawAt(
+        <ThemeProvider>
+          <Routes>
+            <Route
+              path="/admin/devices/:deviceId"
+              element={
+                <AdminOnly>
+                  <DeviceDiagnosis />
+                </AdminOnly>
+              }
+            />
+          </Routes>
+        </ThemeProvider>,
+        { at: `/admin/devices/${id}` },
+      );
+
+      expect(await screen.findByText('vpdLeafOffsetDay = -2')).toBeInTheDocument();
+      expect(screen.getByText('vpdLeafOffsetNight = 0')).toBeInTheDocument();
+      expect(screen.queryByText(/^ppfdLuxFactor/)).not.toBeInTheDocument();
       cleanup();
     }
   });
@@ -1271,6 +1309,83 @@ describe("the administrator's own row", () => {
 
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText(/the server keeps it/)).toBeInTheDocument();
+  });
+});
+
+describe('the demo account', () => {
+  const ME: User = { ...PEOPLE[0], id: 'user-1', handle: 'chris', isAdmin: true };
+  const THEIRS: User = { ...PEOPLE[0], isDemo: true };
+
+  const drawDemo = () =>
+    wrapped(
+      <AdminOnly>
+        <Demo />
+      </AdminOnly>,
+    );
+
+  it('becomes the account signed in with, asked first and said what that opens and whose place it takes', async () => {
+    server.people = [ME, THEIRS];
+    drawDemo();
+
+    expect(await screen.findByText('@mo is the demo account.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Make this account the demo account' }));
+    expect(server.wrote).toHaveLength(0);
+    expect(screen.getByText(/Anybody may then look at everything @chris owns.*@mo is no longer the demo account then\./)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make this account the demo account' }));
+    await waitFor(() => expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/users/user-1', body: { isDemo: true } }]));
+  });
+
+  it('ends on whichever account it is, and is not offered to the one that has it', async () => {
+    server.people = [{ ...ME, isDemo: true }];
+    drawDemo();
+
+    expect(await screen.findByText('@chris is the demo account.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make this account the demo account' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'End the demo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'End the demo' }));
+    await waitFor(() => expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/users/user-1', body: { isDemo: false } }]));
+  });
+
+  it('says there is none, and offers nothing to end', async () => {
+    server.people = [ME];
+    drawDemo();
+
+    expect(await screen.findByText(/No account is the demo account/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'End the demo' })).not.toBeInTheDocument();
+  });
+
+  it('can be any account, from its row under Users, which says what that opens and asks', async () => {
+    server.people = [ME, PEOPLE[0]];
+    wrapped(
+      <AdminOnly>
+        <Users />
+      </AdminOnly>,
+    );
+
+    fireEvent.click(within((await screen.findByText('@mo')).closest('tr')!).getByRole('button', { name: 'Change' }));
+    fireEvent.click(await screen.findByLabelText('Demo account'));
+    expect(screen.getByText(/everything @mo owns.*The demo account so far, if there is one, stops being it\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(server.wrote).toHaveLength(0);
+    expect(await screen.findByText('Make @mo the demo account?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Make it the demo account' }));
+    await waitFor(() => expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/users/user-2', body: { isDemo: true } }]));
+  });
+
+  it.each([
+    ['nobody', PEOPLE, 'No account is the demo account'],
+    ['an account with devices', [THEIRS], /^Demo @mo · 1 of 1 device alive · last word .+ ago$/],
+    ['an account without any', [{ ...ME, isDemo: true }], 'Demo @chris · no device'],
+  ])('is on the health card: %s', async (_whose, people, line) => {
+    server.people = people;
+    wrapped(
+      <AdminOnly>
+        <Fleet />
+      </AdminOnly>,
+    );
+
+    expect(await screen.findByText(line)).toBeInTheDocument();
   });
 });
 

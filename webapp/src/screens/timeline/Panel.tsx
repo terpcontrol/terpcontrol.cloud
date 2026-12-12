@@ -32,6 +32,8 @@ interface PanelProps {
   onNudge: (to: -1 | 1 | 'start' | 'end') => void;
   /** A pinch on a trackpad, or the wheel with Ctrl held: one width in (`1`) or out, around a fraction of the plot. */
   onWheelZoom: (direction: -1 | 1, fraction: number) => void;
+  /** The wheel turned sideways, or with Shift held: the window moves on (above 0) or back by this much of its width. */
+  onWheelPan: (fraction: number) => void;
   focus: string | null;
   /** The width of one window of the answer, in milliseconds. */
   stepMs: number;
@@ -49,7 +51,23 @@ interface PanelProps {
  * window, and the reading at the cursor - because a plot without one is a shape.
  */
 export function Panel(props: PanelProps) {
-  const { panel, cursor, read, ends, stamp, scrub, selection, onNudge, onWheelZoom, focus, stepMs, resting, explain = false, comparedAt } = props;
+  const {
+    panel,
+    cursor,
+    read,
+    ends,
+    stamp,
+    scrub,
+    selection,
+    onNudge,
+    onWheelZoom,
+    onWheelPan,
+    focus,
+    stepMs,
+    resting,
+    explain = false,
+    comparedAt,
+  } = props;
   const { t } = useTranslation();
   const { from, to } = panel.plot;
   const option = useMemo(() => (palette: ChartPalette) => plotOption(palette, panel.plot), [panel.plot]);
@@ -59,24 +77,35 @@ export function Panel(props: PanelProps) {
   const compared = alone && comparedAt ? comparedAt(first.key) : null;
   const overlay = useRef<HTMLDivElement>(null);
   const turned = useRef(0);
+  const pushed = useRef(0);
 
   // A listener of its own, because the page must not scroll or zoom under the gesture and React's wheel cannot say so.
-  // Without the key the wheel is the page's: a plot never takes a scroll.
+  // Without the key the wheel is the page's, up and down: a plot never takes a scroll. Sideways - a trackpad's swipe,
+  // the wheel with Shift - it moves the window, as far as the plot would have scrolled.
   useEffect(() => {
     const element = overlay.current;
     if (!element) return;
     const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey && !event.metaKey) return;
+      const box = element.getBoundingClientRect();
+      if (!event.ctrlKey && !event.metaKey) {
+        const sideways = event.shiftKey && event.deltaX === 0 ? event.deltaY : event.deltaX;
+        if (sideways === 0 || (!event.shiftKey && Math.abs(event.deltaY) >= Math.abs(sideways))) return;
+        event.preventDefault();
+        pushed.current += sideways;
+        if (Math.abs(pushed.current) < WHEEL_STEP || box.width <= 0) return;
+        onWheelPan(pushed.current / box.width);
+        pushed.current = 0;
+        return;
+      }
       event.preventDefault();
       turned.current += event.deltaY;
       if (Math.abs(turned.current) < WHEEL_STEP) return;
-      const box = element.getBoundingClientRect();
       onWheelZoom(turned.current < 0 ? 1 : -1, box.width > 0 ? Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)) : 0.5);
       turned.current = 0;
     };
     element.addEventListener('wheel', onWheel, { passive: false });
     return () => element.removeEventListener('wheel', onWheel);
-  }, [onWheelZoom]);
+  }, [onWheelZoom, onWheelPan]);
 
   return (
     <section

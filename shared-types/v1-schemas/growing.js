@@ -41,7 +41,6 @@ exports.space = (0, common_js_1.named)('Space', zod_1.z.object({
         .describe('A space of kind `room`, one level deep. Null is a space that stands on its own. The server makes a room when a place names a new one and ends it with its last place, the memberships on it included.'),
     presetPrompt: exports.presetPrompt,
     retention: exports.spaceRetention,
-    isDemo: zod_1.z.boolean(),
     archivedAt: (0, common_js_1.instant)().nullable().describe('When the place ended: a tombstone, since history still names it, so it is kept and no longer listed.'),
     createdAt: (0, common_js_1.instant)(),
 }));
@@ -201,7 +200,6 @@ exports.grow = (0, common_js_1.named)('Grow', zod_1.z.object({
     filmMediaId: (0, common_js_1.id)().nullable().describe('The whole-grow timelapse, once it has been rendered.'),
     startedAt: (0, common_js_1.instant)(),
     endedAt: (0, common_js_1.instant)().nullable(),
-    isDemo: zod_1.z.boolean(),
     createdAt: (0, common_js_1.instant)(),
     updatedAt: (0, common_js_1.instant)(),
 }));
@@ -544,7 +542,7 @@ exports.splitResult = (0, common_js_1.named)('SplitResult', zod_1.z.object({
  * `PATCH /grows/{id}`. What a person edits about the grow itself: plants,
  * phases and placements each have their own routes, `slug` is fixed at creation
  * so that making a grow public never changes its address, and the rendered film
- * and `isDemo` are the server's.
+ * is the server's.
  */
 exports.growUpdate = (0, common_js_1.named)('GrowUpdate', exports.grow
     .pick({

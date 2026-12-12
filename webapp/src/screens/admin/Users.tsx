@@ -37,7 +37,8 @@ import { Answer } from '@/ui/Asking';
  * screen keeps two: it never offers the change that would leave the install
  * with no administrator at all, as far as the loaded list can tell, and it
  * asks before a change that takes the Admin section or the sign-in away from
- * the person making it, naming what is lost.
+ * the person making it, naming what is lost. It asks as well before an account
+ * is put on show as the demo account, whoever's it is.
  */
 export function Users() {
   const { t } = useTranslation();
@@ -148,6 +149,7 @@ function AccountRow({ account, isMe, lastAdmin }: { account: User; isMe: boolean
   const state = [
     account.isActive ? t('admin.users.active') : t('admin.users.notActivated'),
     account.isAdmin ? t('admin.users.admin') : null,
+    account.isDemo ? t('admin.users.isDemo') : null,
     account.deletionStartedAt ? t('admin.users.deleting') : null,
     isMe ? t('admin.users.you') : null,
   ].filter(Boolean);
@@ -255,6 +257,7 @@ function ChangeSheet({ account, isMe, lastAdmin, onClose }: { account: User; isM
   const [password, setPassword] = useState('');
   const [isAdmin, setIsAdmin] = useState(account.isAdmin);
   const [isActive, setIsActive] = useState(account.isActive);
+  const [isDemo, setIsDemo] = useState(account.isDemo);
   const [asking, setAsking] = useState(false);
 
   const body: AdminUserUpdate = {};
@@ -263,6 +266,7 @@ function ChangeSheet({ account, isMe, lastAdmin, onClose }: { account: User; isM
   if (password !== '') body.password = password;
   if (isAdmin !== account.isAdmin) body.isAdmin = isAdmin;
   if (isActive !== account.isActive) body.isActive = isActive;
+  if (isDemo !== account.isDemo) body.isDemo = isDemo;
   const dirty = Object.keys(body).length > 0;
 
   // What the save would take from the person saving it, said under the boxes
@@ -273,17 +277,27 @@ function ChangeSheet({ account, isMe, lastAdmin, onClose }: { account: User; isM
         account.isActive && !isActive ? t('admin.users.deactivateMine') : null,
       ].filter((line): line is string => line !== null)
     : [];
+  const showing = body.isDemo ? `${t('admin.demo.makes', { handle: account.handle })} ${t('admin.demo.onlyOne')}` : null;
+  const asked = [...losing, ...(showing ? [showing] : [])];
   const save = () => change.mutate({ userId: account.id, body }, { onSuccess: onClose });
 
   if (asking) {
     return (
       <Sheet
-        title={t('admin.users.confirmMineTitle')}
+        title={t(losing.length > 0 ? 'admin.users.confirmMineTitle' : 'admin.demo.confirmTitle', { handle: account.handle })}
         aside={account.email}
         onClose={onClose}
-        actions={<Answer yes={t('admin.users.confirmMine')} danger disabled={change.isPending} onYes={save} onCancel={() => setAsking(false)} />}
+        actions={
+          <Answer
+            yes={t(losing.length > 0 ? 'admin.users.confirmMine' : 'admin.demo.confirm')}
+            danger
+            disabled={change.isPending}
+            onYes={save}
+            onCancel={() => setAsking(false)}
+          />
+        }
       >
-        {losing.map(line => (
+        {asked.map(line => (
           <p key={line} className={styles.sheetBody}>
             {line}
           </p>
@@ -303,7 +317,7 @@ function ChangeSheet({ account, isMe, lastAdmin, onClose }: { account: User; isM
           type="button"
           className={`${ui.button} ${ui.primary}`}
           disabled={!dirty || change.isPending}
-          onClick={() => (losing.length > 0 ? setAsking(true) : save())}
+          onClick={() => (asked.length > 0 ? setAsking(true) : save())}
         >
           {t('admin.users.save')}
         </button>
@@ -330,8 +344,12 @@ function ChangeSheet({ account, isMe, lastAdmin, onClose }: { account: User; isM
           <input type="checkbox" checked={isAdmin} disabled={lastAdmin} onChange={event => setIsAdmin(event.target.checked)} />
           <span>{t('admin.users.makeAdmin')}</span>
         </label>
+        <label className={`${ui.wrapRow} ${styles.check}`}>
+          <input type="checkbox" checked={isDemo} onChange={event => setIsDemo(event.target.checked)} />
+          <span>{t('admin.users.isDemo')}</span>
+        </label>
         {lastAdmin ? <p className={`${ui.note} ${styles.consequence}`}>{t('admin.users.lastAdmin')}</p> : null}
-        {losing.map(line => (
+        {asked.map(line => (
           <p key={line} className={`${ui.note} ${styles.consequence}`}>
             {line}
           </p>

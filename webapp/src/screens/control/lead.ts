@@ -70,5 +70,8 @@ export const useLead = (spaceId: string | null) => {
   return { devices, overview, lead: known ? leadOf(devices.items, overview.data?.climates) : null, known };
 };
 
-/** Whether a device is the one Steuerung's top is about: the place's climate, as the server names it. */
-export const useLeads = (device: Device): boolean => useLead(device.spaceId).lead?.id === device.id;
+/** Whether a device is the one Steuerung's top is about: the place's climate, as the server names it; null until that is read. */
+export const useLeads = (device: Device): boolean | null => {
+  const { lead, known } = useLead(device.spaceId);
+  return known ? lead?.id === device.id : null;
+};

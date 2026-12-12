@@ -37,6 +37,8 @@ export interface AccessContext {
   userId: string | null;
   isAdmin: boolean;
   isDemo: boolean;
+  /** Whose things a demo session is shown: the demo account's, or nobody's. Null for everybody else. */
+  demoOwnerId: string | null;
   /** The secret of a share link the request came in on, never an id. */
   shareToken: string | null;
 }
@@ -78,6 +80,8 @@ export interface Grant {
    * link on one grow is not. Absent for every other grant.
    */
   linkOn?: SubjectType;
+  /** The account a `demo` grant shows: of a grow, only its time in that account's places. Absent for every other grant. */
+  tourOf?: string;
 }
 
 /**
@@ -100,7 +104,6 @@ export interface ResolvedSubject {
   ref: SubjectRef;
   /** Null for a device nobody has claimed, which is then nobody's but an admin's. */
   ownerId: string | null;
-  isDemo: boolean;
   isPublic: boolean;
   /** Every space a membership could cover it through, rooms included. */
   spaceIds: string[];
@@ -123,8 +126,12 @@ export interface ResolvedSubject {
    * everything else, whose rows are held to the window one by one.
    */
   stays: { spaceIds: string[]; startedAt: Date; endedAt: Date | null }[] | null;
+  /** The spaces a running grow stands in now, for a grow and what belongs to one: empty for everything else. */
+  standsIn: string[];
   /** A camera, or a picture one took. */
   ofACamera: boolean;
+  /** A file that is one person's alone, whatever else they let anybody see: an export of the account. */
+  personal: boolean;
   /** An entry's author, who may edit their own with `log` where anyone else needs `manage`. */
   authorId: string | null;
 }

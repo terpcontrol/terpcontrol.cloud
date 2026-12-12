@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
-import { Link, useLocation } from 'react-router';
+import { BrowserRouter, Link, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccessNeed, CardValue, SpaceTimeline } from '@fg2/shared-types/v1';
 import { LogContext, type Told } from '@/log/log-context';
@@ -11,7 +12,7 @@ import { Timeline } from '@/screens/Timeline';
 import { forgetKept } from '@/ui/kept';
 import { LoadFailed } from '@/ui/PageState';
 import { zonedAt } from '@/ui/zone';
-import { drawAt, json, NOT_FOUND } from './harness';
+import { drawAt, json, NOT_FOUND, testClient } from './harness';
 import { cardOf, entry, fridge, growOf, homeOf } from './place-wire';
 import { meWith, spacePage, spaceWhere } from './session';
 import { translate } from './translations';
@@ -2387,6 +2388,225 @@ describe('a place read through a link', () => {
     expect(screen.queryByRole('button', { name: /Write a note/ })).not.toBeInTheDocument();
     const line = within(screen.getByRole('region', { name: 'Diary in this window' })).getByRole('listitem');
     expect(within(line).getAllByRole('button')).toHaveLength(1);
+  });
+});
+
+describe('the window moved sideways', () => {
+  const overlay = (name: string) => {
+    const plot = within(panel(name)).getByRole('slider');
+    plot.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}) });
+    return plot;
+  };
+  const span = () => [Date.parse(address().searchParams.get('from')!), Date.parse(address().searchParams.get('to')!)];
+
+  it('moves back by as much of the window as a trackpad swiped, as wide as it was, and leaves the up and down to the page', async () => {
+    draw();
+    await settled();
+
+    // Half the plot's width to the left: half a day earlier.
+    expect(fireEvent.wheel(overlay('Temperature'), { deltaX: -100 })).toBe(false);
+    await waitFor(() => expect(address().searchParams.has('to')).toBe(true));
+    const [from, to] = span();
+    expect(to - from).toBe(24 * HOUR);
+    expect(Math.abs(to - (NOW - 12 * HOUR))).toBeLessThan(5 * 60_000);
+
+    // Down is the page's scroll: the plot neither takes it nor moves.
+    expect(fireEvent.wheel(overlay('Temperature'), { deltaY: 100 })).toBe(true);
+    // A mouse's wheel with Shift held moves it as well.
+    fireEvent.wheel(overlay('Humidity'), { deltaY: -100, shiftKey: true });
+    await waitFor(() => expect(span()[1]).toBe(to - 12 * HOUR));
+    expect(span()[0]).toBe(from - 12 * HOUR);
+  });
+
+  it('never moves past now', async () => {
+    draw();
+    await settled();
+    fireEvent.wheel(overlay('Temperature'), { deltaX: -100 });
+    await waitFor(() => expect(address().searchParams.has('to')).toBe(true));
+
+    // Half a day back, then a whole day on: it stops at now, the live day it came from.
+    fireEvent.wheel(overlay('Temperature'), { deltaX: 200 });
+    await waitFor(() => expect(screen.getByRole('button', { name: '24 h', pressed: true })).toBeInTheDocument());
+    expect(address().searchParams.has('to')).toBe(false);
+  });
+});
+
+describe('Verlauf in full screen', () => {
+  const root = document.documentElement;
+  /** A browser with a full screen of its own and a screen that turns: what the page asked of it, in order. */
+  const browserFull = () => {
+    const asked: string[] = [];
+    let shown: Element | null = null;
+    const changed = () => document.dispatchEvent(new Event('fullscreenchange'));
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => shown });
+    root.requestFullscreen = vi.fn(async () => {
+      asked.push('full');
+      shown = root;
+      changed();
+    });
+    document.exitFullscreen = vi.fn(async () => {
+      asked.push('exit');
+      shown = null;
+      changed();
+    });
+    Object.defineProperty(window.screen, 'orientation', {
+      configurable: true,
+      value: { lock: vi.fn(async (to: string) => void asked.push(`lock ${to}`)), unlock: vi.fn(() => void asked.push('unlock')) },
+    });
+    // The browser's own way out: Escape, its button, a swipe.
+    const leave = () => {
+      shown = null;
+      changed();
+    };
+    return { asked, leave };
+  };
+  const enter = async () => {
+    await settled();
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+    return screen.findByRole('button', { name: 'Close full screen' });
+  };
+
+  afterEach(() => {
+    for (const [on, key] of [
+      [root, 'requestFullscreen'],
+      [document, 'exitFullscreen'],
+      [document, 'fullscreenElement'],
+      [window.screen, 'orientation'],
+    ] as const)
+      delete (on as unknown as Record<string, unknown>)[key];
+  });
+
+  it('is offered beside the window, on the own Verlauf and through a link', async () => {
+    draw();
+    expect(await enter()).toBeInTheDocument();
+    cleanup();
+
+    draw(
+      '/shared/token-1',
+      <SharedTimeline spaceId="space-1" shared={{ token: 'token-1', picture: id => `/shared-media/${id}` }} title={<h2>Timeline</h2>} />,
+    );
+    expect(await enter()).toBeInTheDocument();
+  });
+
+  it('is not offered where the window has no curve to draw', async () => {
+    server.over = { panels: [], outputs: [], cameras: [], lastReadingAt: iso(NOW - 50 * HOUR) };
+    draw();
+
+    expect(await screen.findByText(/Nothing was measured in this window/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '24 h' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Full screen' })).not.toBeInTheDocument();
+  });
+
+  it('shows the curves alone, each with its figures, under the window and the zoom - and asks the browser for its full screen on its side', async () => {
+    const browser = browserFull();
+    draw(`/timeline?at=${ago(3)}`);
+    await settled();
+    expect(screen.getByRole('region', { name: 'Cursor' })).toBeInTheDocument();
+    await enter();
+
+    await waitFor(() => expect(browser.asked).toEqual(['full', 'lock landscape']));
+    for (const name of ['24 h', 'Choose range', 'Adjust']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Cursor' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Diary in this window' })).not.toBeInTheDocument();
+    expect(within(panel('Temperature')).getByRole('img')).toBeInTheDocument();
+    expect(panel('Humidity')).toHaveTextContent(/Low.*High/);
+    expect(screen.getByText(/^Cursor · /)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Zoom in' })).toBeInTheDocument();
+    // The address knows nothing of it: a reload or a link opens the page.
+    expect(address().search).toBe(`?at=${ago(3)}`);
+  });
+
+  it('opens where the browser has no full screen and no screen to turn', async () => {
+    draw();
+    fireEvent.click(await enter());
+
+    expect(await screen.findByRole('button', { name: 'Full screen' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Cursor' })).toBeInTheDocument();
+  });
+
+  it('zooms with the window in the address and stays open, and the page keeps that window once it closes', async () => {
+    browserFull();
+    draw();
+    await enter();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+
+    await waitFor(() => expect(address().search).not.toBe(''));
+    const zoomedTo = address().search;
+    expect(screen.getByRole('button', { name: 'Close full screen' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close full screen' }));
+    expect(await screen.findByRole('button', { name: 'Full screen' })).toBeInTheDocument();
+    expect(address().search).toBe(zoomedTo);
+  });
+
+  it.each([
+    ['its button', () => fireEvent.click(screen.getByRole('button', { name: 'Close full screen' }))],
+    ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })],
+    ['Back', () => window.history.back()],
+    ['the browser leaving its full screen', (leave: () => void) => leave()],
+  ])('closes by %s, back on the page as it was, with the screen free to turn again', async (_, close) => {
+    const browser = browserFull();
+    draw();
+    await enter();
+    act(() => close(browser.leave));
+
+    expect(await screen.findByRole('button', { name: 'Full screen' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Close full screen' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '24 h', pressed: true })).toBeInTheDocument();
+    expect(browser.asked).toContain('unlock');
+    expect(address().pathname).toBe('/timeline');
+  });
+
+  // Every zoom replaces the address, and Back returns to the one before the full screen: the window zoomed to is kept.
+  it('keeps the window it zoomed to when Back closes it', async () => {
+    browserFull();
+    window.history.replaceState(null, '', '/timeline');
+    render(
+      <QueryClientProvider client={testClient()}>
+        <BrowserRouter>
+          <LogContext value={{ openDetails: () => undefined, tell: () => undefined } as unknown as ComponentProps<typeof LogContext>['value']}>
+            <Timeline />
+            <Address />
+          </LogContext>
+        </BrowserRouter>
+      </QueryClientProvider>,
+    );
+    await enter();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    await waitFor(() => expect(address().search).not.toBe(''));
+    const zoomedTo = address().search;
+    window.history.back();
+
+    expect(await screen.findByRole('button', { name: 'Full screen' })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.search).toBe(zoomedTo));
+    expect(address().search).toBe(zoomedTo);
+    cleanup();
+    window.history.replaceState(null, '', '/');
+  });
+
+  // The zoom is the page's, not a step of its own: Back after the full screen leaves Verlauf, as it does after any zoom.
+  it('leaves Verlauf on Back once its button closed it after a zoom', async () => {
+    browserFull();
+    window.history.replaceState(null, '', '/start');
+    window.history.pushState(null, '', '/timeline');
+    render(
+      <QueryClientProvider client={testClient()}>
+        <BrowserRouter>
+          <LogContext value={{ openDetails: () => undefined, tell: () => undefined } as unknown as ComponentProps<typeof LogContext>['value']}>
+            <Timeline />
+          </LogContext>
+        </BrowserRouter>
+      </QueryClientProvider>,
+    );
+    await enter();
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    await waitFor(() => expect(window.location.search).not.toBe(''));
+    fireEvent.click(screen.getByRole('button', { name: 'Close full screen' }));
+    await screen.findByRole('button', { name: 'Full screen' });
+    window.history.back();
+
+    await waitFor(() => expect(window.location.pathname).toBe('/start'));
+    cleanup();
+    window.history.replaceState(null, '', '/');
   });
 });
 

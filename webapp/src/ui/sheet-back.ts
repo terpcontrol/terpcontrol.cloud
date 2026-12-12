@@ -59,6 +59,20 @@ const onPop = () => {
   } else if (spent(left.sheet) && was.sheet === undefined && was.key === left.key) window.history.back();
 };
 
+/**
+ * Marks the entry on screen as the open sheet's again, after the page replaced it under the sheet: the Verlauf in full
+ * screen writes every zoom into its address, and the router's replace carries neither the mark nor the page's key.
+ * Without them a sheet closed by its button left the entry behind as nobody's, and Back from it undid the zoom
+ * instead of leaving the page.
+ */
+export const keepStanding = (): void => {
+  const top = open[open.length - 1];
+  const state = window.history.state as Record<string, unknown> | null;
+  if (!top || was.sheet !== top.mark || state?.sheet === top.mark) return;
+  window.history.replaceState({ ...state, sheet: top.mark, key: was.key }, '');
+  was = entry();
+};
+
 // Listened to from the start: an entry a sheet left spent is stepped back from long after the sheet has gone.
 window.addEventListener('popstate', onPop);
 

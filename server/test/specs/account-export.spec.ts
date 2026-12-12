@@ -40,26 +40,21 @@ const startAGrow = (session: Session, name: string, spaceId: string) =>
     })
     .expect(201);
 
-/**
- * Polls the job the way a client does, then takes the file the way a browser
- * does. An export asked for twice in an hour is one export, so the second
- * request answers 200 and the file already there rather than 202 and a new job.
- */
+/** Asks for an export and waits for it the way a client does, then takes the file the way a browser does. */
 const archiveOf = async (session: Session, path: string): Promise<Map<string, Buffer>> => {
-  const accepted = await session.client.get(path);
-  expect([200, 202]).toContain(accepted.status);
+  const { id } = (await session.client.post(path).expect(202)).body.media;
   const until = Date.now() + READY_TIMEOUT_MS;
 
   for (;;) {
-    const row = (await session.client.get(`/v1/media/${accepted.body.media.id}`).expect(200)).body;
-    if (row.exportJob.status === 'ready') break;
-    if (row.exportJob.status === 'failed') throw new Error(`The export failed: ${row.exportJob.error}`);
-    if (Date.now() > until) throw new Error(`The export was still ${row.exportJob.status} after ${READY_TIMEOUT_MS} ms`);
+    const { exportJob } = (await session.client.get(path).expect(200)).body.media;
+    if (exportJob.status === 'ready') break;
+    if (exportJob.status === 'failed') throw new Error(`The export failed: ${exportJob.error}`);
+    if (Date.now() > until) throw new Error(`The export was still ${exportJob.status} after ${READY_TIMEOUT_MS} ms`);
 
     await new Promise(resolve => setTimeout(resolve, 500));
   }
 
-  const file = await session.client.get(`/v1/media/${accepted.body.media.id}/content`).responseType('blob').expect(200);
+  const file = await session.client.get(`/v1/media/${id}/content`).responseType('blob').expect(200);
 
   return unzip(file.body as Buffer);
 };
@@ -187,9 +182,7 @@ describe('GET /v1/me/export', () => {
    * history, the clipboard and every proxy log on the way.
    */
   it('hands the zip to a session and refuses the picture token that any <img> URL carries', async () => {
-    const accepted = await owner.client.get('/v1/me/export');
-    expect([200, 202]).toContain(accepted.status);
-    const id = accepted.body.media.id;
+    const id = (await owner.client.get('/v1/me/export').expect(200)).body.media.id;
 
     // No Authorization header at all: the token in the query is the whole
     // proof, which is exactly how the download link used to be built.
@@ -199,6 +192,23 @@ describe('GET /v1/me/export', () => {
     // The same id, asked for as the session it belongs to.
     const row = await owner.client.get(`/v1/media/${id}`).expect(200);
     expect(row.body.kind).toBe('export');
+  });
+
+  it('is downloaded by a link of its own, which opens that file and nothing else', async () => {
+    const files = await archiveOf(owner, '/v1/me/export');
+    const id = (await owner.client.get('/v1/me/export').expect(200)).body.media.id;
+
+    await neighbour.client.post(`/v1/media/${id}/downloads`).expect(404);
+    const { token } = (await owner.client.post(`/v1/media/${id}/downloads`).expect(201)).body;
+
+    const response = await anonymous().get(`/v1/media/${id}/content?token=${token}`).responseType('blob').expect(200);
+    expect(response.headers['content-disposition']).toMatch(/^attachment; filename="terp-control-account-\d{4}-\d\d-\d\d\.zip"$/);
+    expect([...unzip(response.body as Buffer).keys()]).toEqual([...files.keys()]);
+
+    await anonymous().get(`/v1/media/${id}?token=${token}`).expect(404);
+    const theirs = (await neighbour.client.get('/v1/me/export')).body.media.id;
+    await anonymous().get(`/v1/media/${theirs}/content?token=${token}`).expect(404);
+    await anonymous().get('/v1/me').set('Authorization', `Bearer ${token}`).expect(401);
   });
 
   it('is the owner´s alone, and says nothing of the neighbour´s grow either', async () => {

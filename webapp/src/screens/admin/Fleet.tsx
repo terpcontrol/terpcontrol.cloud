@@ -22,6 +22,10 @@ import { RolloutCard } from './RolloutCard';
 import { givenName, typeName } from '@/ui/naming';
 import styles from './Admin.module.css';
 
+/** The demo account, or null where there is none - which is only known once the whole list is here, so undefined until then. */
+const demoOf = (people: ReturnType<typeof useAdminUsers>): User | null | undefined =>
+  itemsOf(people.data).find(one => one.isDemo) ?? (people.data && !people.hasNextPage ? null : undefined);
+
 /**
  * The fleet, as whoever runs this install reads it: every piece of hardware
  * that has registered with this cloud, whoever owns it, and what it is running.
@@ -158,7 +162,7 @@ export function Fleet() {
 
       <div className={styles.cards}>
         <RolloutCard fleet={fleet.data} classes={classes.data?.items ?? []} devices={allDevices} firmwares={allFirmwares} now={now} />
-        <HealthCard fleet={fleet.data} devices={allDevices} stats={stats} now={now} />
+        <HealthCard fleet={fleet.data} devices={allDevices} demo={demoOf(people)} stats={stats} now={now} />
       </div>
     </section>
   );

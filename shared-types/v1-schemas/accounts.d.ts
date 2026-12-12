@@ -201,6 +201,7 @@ export declare const user: z.ZodObject<{
     email: z.ZodString;
     isAdmin: z.ZodBoolean;
     isActive: z.ZodBoolean;
+    isDemo: z.ZodBoolean;
     activationCode: z.ZodNullable<z.ZodString>;
     handle: z.ZodString;
     bio: z.ZodNullable<z.ZodString>;
@@ -677,8 +678,8 @@ export declare const sessionCreate: z.ZodObject<{
 }, z.core.$strip>;
 /**
  * Who the session belongs to, as the sign-in routes report it. Enough to draw
- * the shell - the rest of the account is `GET /me` - and `isDemo` says there is
- * no account behind it at all.
+ * the shell - the rest of the account is `GET /me` - and `isDemo` says that it
+ * is a visitor looking at the demo account, with no account of its own.
  */
 export declare const sessionUser: z.ZodObject<{
     id: z.ZodString;
@@ -837,6 +838,7 @@ export declare const adminUserPage: z.ZodObject<{
         email: z.ZodString;
         isAdmin: z.ZodBoolean;
         isActive: z.ZodBoolean;
+        isDemo: z.ZodBoolean;
         activationCode: z.ZodNullable<z.ZodString>;
         handle: z.ZodString;
         bio: z.ZodNullable<z.ZodString>;
@@ -940,6 +942,7 @@ export declare const adminUserUpdate: z.ZodObject<{
     password: z.ZodOptional<z.ZodString>;
     isAdmin: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     isActive: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
+    isDemo: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 /**
  * What a Web Push carries, as the server encodes it and the service worker

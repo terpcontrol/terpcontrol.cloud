@@ -92,7 +92,7 @@ export const diaryLine = (t: Translate, me: Me): string =>
 
 /** "Profil privat · kein Grow öffentlich": whether a stranger finds the profile, and how many of the account's own grows one can open. */
 export const profileLine = (t: Translate, grows: GrowListItem[], me: Me): string => {
-  const open = grows.filter(grow => grow.ownerId === me.id && !grow.isDemo && grow.visibility === 'public').length;
+  const open = grows.filter(grow => grow.ownerId === me.id && grow.visibility === 'public').length;
 
   return joined([
     t(me.publicProfile ? 'me.door.profile.on' : 'me.door.profile.off'),
@@ -113,7 +113,7 @@ export const languageName = (t: Translate, language: string): string => {
  * because naming the first would be naming it for the wrong grow.
  */
 export const schemesLine = (t: Translate, grows: GrowListItem[], shipped: SchemeSummary[], own: Scheme[]): string => {
-  const running = grows.filter(grow => grow.endedAt === null && grow.scheme !== null && !grow.isDemo);
+  const running = grows.filter(grow => grow.endedAt === null && grow.scheme !== null);
   const names = new Map<string, boolean>();
   for (const grow of running) {
     const name = growSchemeLabel(grow.scheme!.origin, shipped, own, t('grow.ownScheme'));

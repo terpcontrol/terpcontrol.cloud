@@ -23,6 +23,8 @@ export interface DeviceContext {
   mayOwn?: boolean;
   /** Whether the person runs this install, which some of what is here is for. Left out, they do not. */
   isAdmin?: boolean;
+  /** Whether the device's figures are its place's - it leads the place, or stands in none. Left out, they are not. */
+  leads?: boolean;
   /** The device's smart sockets as it last reported them, once read; left out for a device that drives none. */
   sockets?: SocketPage;
 }

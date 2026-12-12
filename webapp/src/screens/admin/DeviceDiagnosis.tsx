@@ -25,6 +25,7 @@ import { calendarDay, useZone } from '@/ui/zone';
 import { flatten } from './fleet-rows';
 import { buildLabel, typeName } from '@/ui/naming';
 import styles from './Admin.module.css';
+import { useLead } from '@/screens/control/lead';
 
 /**
  * One device as support needs it, whoever owns it: what it is and who has it,
@@ -45,6 +46,7 @@ export function DeviceDiagnosis() {
   const lines = useDeviceEntries(deviceId);
   const people = useAdminUsers();
   useFollowCursor(people);
+  const lead = useLead(device.data?.spaceId ?? null).lead;
 
   const head = <AdminHead title={t('admin.diagnosis.title')} of={deviceId} readAt={device.dataUpdatedAt} />;
 
@@ -104,7 +106,7 @@ export function DeviceDiagnosis() {
               i18n,
               one,
               flatten({
-                ...factorsOf(one),
+                ...factorsOf(one, one.spaceId === null || lead?.id === one.id),
                 control: one.control,
                 // Beside a darkened lamp's `limit = 0`, the brightness it gets back.
                 ...(typeof one.state.limitBeforeDark === 'number' ? { limitBeforeDark: one.state.limitBeforeDark } : {}),
@@ -190,9 +192,12 @@ interface SettingRow {
 
 const asStored = (rows: [string, string][]): SettingRow[] => rows.map(([name, value]) => ({ name, value }));
 
-/** The figures the cloud keeps beside the document that this device has a use for: a fan's leaf offsets are none. */
-const factorsOf = (device: Device): Partial<Device['settings']> =>
-  Object.fromEntries(sensorFactorsOf(device).map(name => [name, device.settings[name]]));
+/**
+ * The figures the cloud keeps beside the document that this device has a use for: a fan's leaf offsets only where its
+ * figures are its place's (`read`), as its device page offers them.
+ */
+const factorsOf = (device: Device, read: boolean): Partial<Device['settings']> =>
+  Object.fromEntries(sensorFactorsOf(device, read).map(name => [name, device.settings[name]]));
 
 /**
  * The document - and what the cloud keeps beside it - in the words the app's own screens and diary use for each
