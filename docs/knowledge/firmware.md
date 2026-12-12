@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps
-updated: 2026-12-07
-source: the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+updated: 2026-12-12
+source: POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -92,6 +92,18 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - A crash without a serial line: every boot writes `message-device-booted:<reason>` to the diary. `TASK_WDT` -
   something blocked for 60 s; `PANIC` - a real crash, get a backtrace; `BROWNOUT` - the supply sags, which fits a
   fault on one module only; `REMOTE` - the cloud asked ([device-protocol.md 8.1](../device-protocol.md#81-reboot)).
+- `POWERON` minutes apart, many in a row, is not somebody pulling the plug but the supply dipping - software cannot
+  cause it ([terp-cam.md](terp-cam.md#limits-and-failure-modes), a fridge under relay load, 2026-12-12).
+- Freeze or crash, from the hosted data: readings come every 5-10 s with the device's own timestamps. A gap that ends
+  in a `message-device-booted` was a reset or a power cycle; a gap that ends in readings without a boot was a loop
+  that stood still (a blocking menu action such as pairing). Put both beside the server log's lines for the device.
+- The button ISR (`isr2`, `main.cpp`) called `xTimerCreate`, `xTimerStart` and `xTimerDelete`, which are not meant
+  for an ISR (no `FromISR` variant, `xTimerCreate` allocates) - on every press, on every type; a suspect for the odd
+  `INT_WDT`, never proven (code reading, 2026-12-12). Since then the hold timer is made once in `setup()` and the ISR
+  only uses `xTimerResetFromISR`/`xTimerStopFromISR`; a release after the hold fired no longer also counts as a click.
+  Keep anything an ISR calls to the `FromISR` API.
+- A relay that the module keeps resetting during pauses itself (NVS `rly_run`/`rly_rst`,
+  [terp-cam.md](terp-cam.md#limits-and-failure-modes)).
 
 ## Memory
 
@@ -115,7 +127,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 ## NVS and RTC memory
 
 - `nvs` (namespace `settings`) holds the WiFi credentials, the custom-MQTT login, one key per smart socket (`sk<n>`),
-  the camera keys, the reboot-watchdog values, the display language (`ui_lang`) and the settings document (`config`).
+  the camera keys, the reboot-watchdog values, the relay guard (`rly_run`, `rly_rst`), the display language
+  (`ui_lang`) and the settings document (`config`).
 - Never fill it. `SettingsManager::setStr()` logs a failed write instead of aborting; the abort was a panic loop that
   ended with `nvs_flash_init()` finding no free page and `SettingsManager` erasing the partition, WiFi credentials and
   sockets included. Code that adds entries checks `fg::settings().freeEntries()` first (a new socket leaves 24 free).

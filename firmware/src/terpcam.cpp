@@ -1191,12 +1191,114 @@ namespace fg {
     }
   }
 
+  // --- A relay the module does not survive ------------------------------
+  //
+  // Some fridges reset with POWERON a few seconds into every relay: the radio
+  // at full rate in both directions, with the compressor, heater and fans on,
+  // dips their supply (hosted data, 2026-12-12: one module over 800 times in
+  // three days, a boot loop every ~3.5 min, while other modules relay a
+  // thousand times a day). Nothing in software prevents the dip, but the
+  // device can stop asking for it: it marks in NVS that relays have started
+  // since this boot, and a reset with that mark still set - not one it asked
+  // for - counts. From the third in a row relays pause, 15 min doubling up to
+  // 6 h, and the diary says so once per pause; ten relays ended without a
+  // reset clear the count.
+  //
+  // The mark is written once per boot and erased once, not per relay: a relay
+  // can come every 30 s, and that many writes into an NVS this full would wear
+  // its flash and trigger its page compaction all day. So a reset in the first
+  // ten relays after a boot counts, whatever caused it - a grower pulling the
+  // plug twice in a row is not three.
+  namespace {
+    constexpr const char* RELAY_MARK_NVS_KEY   = "rly_run";   // u8 1: relays since boot, not yet ten survived
+    constexpr const char* RELAY_RESETS_NVS_KEY = "rly_rst";   // u8: such resets in a row
+    constexpr uint8_t  RELAY_RESETS_BEFORE_PAUSE = 3;
+    constexpr uint8_t  RELAYS_SURVIVED_TO_CLEAR  = 10;
+    constexpr uint32_t RELAY_PAUSE_FIRST_MS = 15UL * 60UL * 1000UL;
+    constexpr uint32_t RELAY_PAUSE_MAX_MS   = 6UL * 60UL * 60UL * 1000UL;
+
+    uint8_t  g_relay_resets = 0;
+    bool     g_relay_marked = false;      // the mark is in NVS
+    bool     g_relay_watched = false;     // a relay started that the loop has not seen end yet
+    uint8_t  g_relays_survived = 0;
+    uint32_t g_relay_paused_at = 0;
+    uint32_t g_relay_pause_ms = 0;        // 0: not paused
+    bool     g_relay_pause_untold = false;
+
+    // A reset the device did not ask for: lost power, a dip, a watchdog, a crash.
+    bool unaskedReset(esp_reset_reason_t reason) {
+      switch(reason) {
+        case ESP_RST_POWERON: case ESP_RST_BROWNOUT: case ESP_RST_WDT:
+        case ESP_RST_INT_WDT: case ESP_RST_TASK_WDT: case ESP_RST_PANIC:
+          return true;
+        default:
+          return false;
+      }
+    }
+
+    bool relayPaused() {
+      if(g_relay_pause_ms == 0) return false;
+      if(millis() - g_relay_paused_at < g_relay_pause_ms) return true;
+      g_relay_pause_ms = 0;
+      return false;
+    }
+
+    // Called by the loop task as a relay is handed to its task.
+    void markRelayStarted() {
+      g_relay_watched = true;
+      if(g_relay_marked || g_relays_survived >= RELAYS_SURVIVED_TO_CLEAR) return;
+      fg::settings().setU8(RELAY_MARK_NVS_KEY, 1);
+      fg::settings().commit();
+      g_relay_marked = true;
+    }
+
+    // Called by the loop task on every pass: counts relays that ended, and
+    // clears the mark and the count once enough of them did.
+    void watchRelays(Fridgecloud* cloud) {
+      if(g_relay_watched && !g_relay_active && g_relay_task == nullptr) {
+        g_relay_watched = false;
+        if(g_relays_survived < 255) g_relays_survived++;
+        if(g_relays_survived >= RELAYS_SURVIVED_TO_CLEAR && (g_relay_marked || g_relay_resets > 0)) {
+          fg::settings().erase(RELAY_MARK_NVS_KEY);
+          fg::settings().erase(RELAY_RESETS_NVS_KEY);
+          fg::settings().commit();
+          g_relay_marked = false;
+          g_relay_resets = 0;
+        }
+      }
+      if(g_relay_pause_untold && cloud != nullptr) {
+        g_relay_pause_untold = false;
+        cloud->log("message-terp-cam-relay-paused:" + std::to_string(g_relay_pause_ms / 60000UL), 1);
+      }
+    }
+  }
+
+  void terpCamRelayGuardInit(esp_reset_reason_t reason) {
+    const bool marked = fg::settings().has(RELAY_MARK_NVS_KEY);
+    g_relay_resets = fg::settings().has(RELAY_RESETS_NVS_KEY) ? fg::settings().getU8(RELAY_RESETS_NVS_KEY) : 0;
+    if(!marked) return;
+    fg::settings().erase(RELAY_MARK_NVS_KEY);
+    if(unaskedReset(reason) && g_relay_resets < 255) {
+      g_relay_resets++;
+      fg::settings().setU8(RELAY_RESETS_NVS_KEY, g_relay_resets);
+    }
+    fg::settings().commit();
+    Serial.printf("[cam] reset with relays running, %u in a row\n", (unsigned)g_relay_resets);
+    if(!unaskedReset(reason) || g_relay_resets < RELAY_RESETS_BEFORE_PAUSE) return;
+    const uint8_t doublings = g_relay_resets - RELAY_RESETS_BEFORE_PAUSE;
+    g_relay_pause_ms = doublings >= 5 ? RELAY_PAUSE_MAX_MS
+                                      : std::min(RELAY_PAUSE_MAX_MS, RELAY_PAUSE_FIRST_MS << doublings);
+    g_relay_paused_at = millis();
+    g_relay_pause_untold = true;
+  }
+
   bool terpCamStartRelay(const std::string& url, const std::string& token, const std::string& key) {
     if(g_relay_active || g_relay_task != nullptr) return false;   // one relay at a time
     // The camera's P2P id may still be unknown; the relay learns it first then.
     std::string uid(fg::settings().getStr("webcam_uid").c_str());
     if(settingIsEmpty(uid)) uid.clear();
     if(!camIsPaired() || token.empty() || terpCamStreams()) return false;
+    if(relayPaused()) return false;
 
     RelayArgs* args = new RelayArgs{ false, {}, 0, {}, token, uid, {}, false, IPAddress(), 0 };
     if(!parseRelayUrl(url, *args) || !parseHex(key, args->key, sizeof(args->key))) {   // never bridge in the clear
@@ -1210,6 +1312,7 @@ namespace fg {
     // objects, the cipher state and small locals. A TLS handshake runs on this
     // stack too and needs about another 4 KB.
     const uint32_t stack = args->tls ? 12288 : 8192;
+    markRelayStarted();
     if(xTaskCreate(relayTaskEntry, "terpcamrelay", stack, args, 1, &g_relay_task) != pdPASS) {
       delete args;
       g_relay_active = false;
@@ -1223,6 +1326,7 @@ namespace fg {
                         const std::string& host, uint16_t port) {
     if(g_relay_active || g_relay_task != nullptr) return false;   // one relay at a time, of either kind
     if(token.empty() || port == 0) return false;
+    if(relayPaused()) return false;
 
     RelayArgs* args = new RelayArgs{ false, {}, 0, {}, token, {}, {}, true, IPAddress(), port };
     // Only an address on this network: the device carries nothing to a name it
@@ -1237,6 +1341,7 @@ namespace fg {
     // Two WiFiClients and a TLS handshake on the stack, as the Terp Cam's relay;
     // the buffers are on the heap and freed on every exit.
     const uint32_t stack = args->tls ? 12288 : 8192;
+    markRelayStarted();
     if(xTaskCreate(relayTaskEntry, "streamrelay", stack, args, 1, &g_relay_task) != pdPASS) {
       delete args;
       g_relay_active = false;
@@ -1247,6 +1352,7 @@ namespace fg {
   }
 
   void terpCamReportPending(Fridgecloud* cloud) {
+    watchRelays(cloud);
     if(!g_relay_active) reportCamIp(cloud);
   }
 

@@ -374,6 +374,8 @@
   "message-terp-cam-not-found:isolated-text": "The paired camera did not answer a network search, and apart from the router nothing else on the Wi-Fi answered either. A possible cause is a guest Wi-Fi or client isolation (AP isolation), where the devices on a Wi-Fi cannot reach each other. Check that the camera has power, too. If such a separation is on, connect the device and the camera to another Wi-Fi or switch it off on your router.",
   "message-terp-cam-connected-title": "Camera connected",
   "message-terp-cam-connected-text": "A Terp Cam was paired with this device and is delivering pictures.",
+  "message-terp-cam-relay-paused-title": "Camera pictures paused",
+  "message-terp-cam-relay-paused-text": "Your device restarted several times in a row while it was passing on camera pictures. A possible cause is a power supply that gives out under that load. It fetches no pictures for {{value}} minutes and then tries again. Check the device’s power supply.",
   "message-cam-reset:ok-title": "Camera restarted",
   "message-cam-reset:ok-text": "The camera answered the restart it was sent and is coming back up.",
   "message-cam-reset:no-response-title": "Camera did not answer a restart",

@@ -374,6 +374,8 @@
   "message-terp-cam-not-found:isolated-text": "Die Kamera hat sich bei der Suche im Netzwerk nicht gemeldet, und außer dem Router hat auch sonst kein Gerät im WLAN geantwortet. Eine mögliche Ursache ist ein Gast-WLAN oder Client-Isolation (AP-Isolation), bei der die Geräte im WLAN einander nicht erreichen. Prüfe auch, ob die Kamera Strom hat. Ist eine solche Trennung an, verbinde Gerät und Kamera mit einem anderen WLAN oder schalte sie am Router aus.",
   "message-terp-cam-connected-title": "Kamera gekoppelt",
   "message-terp-cam-connected-text": "Eine Terp Cam wurde mit diesem Gerät gekoppelt und liefert Bilder.",
+  "message-terp-cam-relay-paused-title": "Kamerabilder pausiert",
+  "message-terp-cam-relay-paused-text": "Dein Gerät ist mehrmals hintereinander neu gestartet, während es Kamerabilder weitergegeben hat. Eine mögliche Ursache ist eine Stromversorgung, die dabei einbricht. Es holt {{value}} Minuten lang keine Bilder und versucht es dann wieder. Prüfe die Stromversorgung des Geräts.",
   "message-cam-reset:ok-title": "Kamera neu gestartet",
   "message-cam-reset:ok-text": "Die Kamera hat den Neustart angenommen und fährt wieder hoch.",
   "message-cam-reset:no-response-title": "Kamera reagiert nicht auf den Neustart",

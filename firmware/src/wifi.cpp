@@ -250,6 +250,7 @@ static bool isDeployedSocketRole(const std::string& role);
 static bool socketRoleRunsOnTimer(const std::string& role);
 boolean createConfigurationAP();
 bool connectToWifi(std::string ssid, std::string password);
+static void switchLoadsOffForRadioWork();
 
 
 void handleNotFound();
@@ -440,6 +441,14 @@ void wifiTick() {
       WiFi.setAutoReconnect(true);
       WiFi.reconnect();
       last_reconnect_attempt = xTaskGetTickCount();
+    }
+    else if(WiFi.SSID() != String(primary_ssid.c_str())) {
+      // Joining a camera's or a socket's open setup AP sets the station to it,
+      // and a reconnect returns there. Every such join runs inside a menu
+      // action, never while this runs, so another network here is one left
+      // behind - and from it the device reaches no cloud.
+      Serial.printf("[wifi] on %s instead of the home network, going back\n", WiFi.SSID().c_str());
+      connectToWifi(primary_ssid, primary_password);
     }
     else if(last_reconnect_attempt > 0) {
       Serial.println("[wifi] reconnected");
@@ -1193,6 +1202,9 @@ static void runConnectSocketFlow() {
         }
       }
       else {
+        // The failed join left the station set to the socket's open AP, and
+        // the reconnect in wifiTick would join exactly that one.
+        connectToWifi(home_ssid, home_password);
         ui_handle->pop();
         ui_handle->push<fg::TextDisplay>(tr(Text::CONN_FAILED), 1, []() {
           ui_handle->pop();
@@ -1595,6 +1607,7 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
       return;
     }
 
+    switchLoadsOffForRadioWork();
     ui_handle->push<TextDisplay>(tr(Text::SCANNING));
     ui_handle->loop();
 
@@ -1623,6 +1636,10 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
 
     // Join the camera's open AP, provision it onto the home wifi, remember the DID.
     if(!connectToWifi(cam_ssid, "")) {
+      // The failed join left the station set to the camera's open AP, and the
+      // reconnect in wifiTick would join exactly that one: the device stayed
+      // on it, offline, until it was power-cycled.
+      connectToWifi(home_ssid, home_password);
       ui_handle->pop();
       ui_handle->push<TextDisplay>(tr(Text::CONN_FAILED), 1, []() { ui_handle->pop(); });
       return;
@@ -1690,6 +1707,7 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
       // the camera's reset button and confirms with OK - no waiting for the AP
       // (Chris, 2026-11-27).
       const std::string did = sanitizeSettingString(fg::settings().getStr(TERP_CAM_DID_NVS_KEY));
+      switchLoadsOffForRadioWork();
       ui_handle->push<TextDisplay>(tr(Text::RESETTING_CAM), 0, [](){});
       ui_handle->loop();
       // The P2P reset logs its own outcome; the one over the AP is logged here.
@@ -3077,6 +3095,22 @@ static void reportSocketCapabilities() {
 
 void wifiSetUserInterface(fg::UserInterface* ui) {
   ui_handle = ui;
+}
+
+static std::function<void()> loads_off_hook;
+
+void wifiSetLoadsOffHook(std::function<void()> hook) {
+  loads_off_hook = hook;
+}
+
+// Pairing runs inside the menu callback, so the control loop stands still
+// for all of it and its outputs would stay as they were, while the radio
+// scans, joins the camera's access point and sweeps the network. Together
+// those dipped the supply of some fridges until they reset, and the mode "Aus"
+// was what growers found to help: so the device does that itself, and the
+// loop's next pass switches back on what the regulation wants.
+static void switchLoadsOffForRadioWork() {
+  if(loads_off_hook) loads_off_hook();
 }
 
 void wifiInitAuxCloudReporting(fg::Fridgecloud* cloud) {

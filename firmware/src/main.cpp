@@ -9,6 +9,7 @@
 #include "Wire.h"
 #include "fridgecloud.h"
 #include "wifi.h"
+#include "terpcam.h"
 #include "automation.h"
 #include "rebootwatchdog.h"
 #include "language.h"
@@ -110,40 +111,38 @@ int8_t read_rotary() {
    return 0;
 }
 
+// The button is read by an interrupt, and an interrupt may only use the
+// FromISR calls of FreeRTOS: it used to create, start and delete a timer
+// itself (xTimerCreate allocates), on every press. The hold timer is made once,
+// in setup(), and the interrupt only starts and stops it.
 static TimerHandle_t hold_timer = NULL;
-static TickType_t ui_action_delay = 0;
-static bool btn_down = false;
+static volatile TickType_t ui_action_delay = 0;
+static volatile bool btn_down = false;
+static volatile bool hold_fired = false;
 
-void holdTimeout(void* unused) {
-  hold_timer = NULL;
+void holdTimeout(TimerHandle_t) {
+  if(!btn_down) return;   // let go just as it ran out
+  hold_fired = true;
   ui.hold();
 }
 
 void IRAM_ATTR isr2() {
-  if(ui_action_delay < xTaskGetTickCount()) {
-    auto btn = digitalRead(BTN);
-    if(btn == 0 && !btn_down) {
-      if(!hold_timer) {
-        hold_timer = xTimerCreate("", HOLD_TIMEOUT, false, 0, &holdTimeout);
-        xTimerStart(hold_timer, 0);
-        btn_down = true;
-      }
-    }
-
-    else if(btn == 1 && btn_down) {
-      if(hold_timer) {
-        xTimerDelete(hold_timer, 0);
-        hold_timer = NULL;
-        ui.enter();
-        ui_action_delay = xTaskGetTickCount() + 10;
-        btn_down = false;
-      }
-      if(btn_down) {
-        ui_action_delay = xTaskGetTickCount() + 10;
-        btn_down = false;
-      }
-    }
+  const TickType_t now = xTaskGetTickCountFromISR();
+  if((int32_t)(now - ui_action_delay) < 0) return;   // still bouncing
+  BaseType_t woken = pdFALSE;
+  const int btn = digitalRead(BTN);
+  if(btn == 0 && !btn_down) {
+    btn_down = true;
+    hold_fired = false;
+    xTimerResetFromISR(hold_timer, &woken);   // starts it
   }
+  else if(btn == 1 && btn_down) {
+    btn_down = false;
+    xTimerStopFromISR(hold_timer, &woken);
+    if(!hold_fired) ui.enter();   // a hold has had its action already
+    ui_action_delay = now + 10;
+  }
+  if(woken) portYIELD_FROM_ISR();
 }
 
 
@@ -183,6 +182,7 @@ void setup()
 
   ui.init();
   wifiSetUserInterface(&ui);
+  wifiSetLoadsOffHook([]() { control->switchLoadsOff(); });
 
   languageLoad();
   control->initStatusMenu(&ui);
@@ -192,12 +192,14 @@ void setup()
     showLanguagePrompt(&ui);
   }
   fgc.init();
+  fg::terpCamRelayGuardInit(g_last_reset_reason);
   fgc.connect();
 
   pinMode(ROTA, INPUT_PULLUP);
   pinMode(ROTB, INPUT_PULLUP);
   pinMode(BTN, INPUT_PULLUP);
 
+  hold_timer = xTimerCreate("btnhold", HOLD_TIMEOUT, pdFALSE, nullptr, &holdTimeout);
   attachInterrupt(BTN, isr2, CHANGE);
 
   // Task watchdog. The 25s value used previously was too tight: on

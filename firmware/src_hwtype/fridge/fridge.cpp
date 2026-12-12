@@ -422,6 +422,12 @@ namespace fg {
       }
     }
 
+    if(compressor_stopped) {
+      if(state.out_dehumidifier) turn_off_time = state.timeofday;
+      state.out_dehumidifier = 0;
+      compressor_stopped = false;
+    }
+
     if (isPaused()) {
           state.out_dehumidifier = 0;
     }
@@ -460,6 +466,12 @@ namespace fg {
     }
 
 
+    if(compressor_stopped) {
+      if(state.out_dehumidifier) turn_off_time = state.timeofday;
+      state.out_dehumidifier = 0;
+      compressor_stopped = false;
+    }
+
     if (isPaused()) {
       state.out_dehumidifier = 0;
     }
@@ -497,6 +509,19 @@ namespace fg {
     heater_turn_off = xTaskGetTickCount() + (TickType_t)(configTICK_RATE_HZ * seconds);
     out_heater.set(1);
     esp_timer_start_once(heater_off_timer, (uint64_t)(seconds * 1000000.0f));
+  }
+
+  void FridgeController::switchLoadsOff() {
+    esp_timer_stop(heater_off_timer);
+    heater_turn_off = xTaskGetTickCount();
+    out_heater.set(0);
+    out_dehumidifier.set(0);
+    out_co2.set(0);
+    out_light.set(0);
+    out_fan_internal.set(0);
+    out_fan_external.set(0);
+    out_fan_backwall.set(0);
+    compressor_stopped = true;
   }
 
   // The humidifier switches the way a plug's does: on once the air is drier

@@ -165,6 +165,10 @@ namespace fg {
     bool is_legacy_board = false;
     bool sensors_valid = false;
     bool co2_warning_triggered = false;
+    // Set when switchLoadsOff() stopped a running compressor behind the
+    // regulation's back, so that its next pass counts that as the compressor's
+    // last stop and keeps the minimum off time.
+    bool compressor_stopped = false;
     // Whether each external sensor fault was there on the last pass, so that a
     // fault is reported when it appears rather than for as long as it lasts.
     bool sensor_deviation_seen = false;
@@ -233,6 +237,7 @@ namespace fg {
     void initStatusMenu(UserInterface* ui) override;
     void initSettingsMenu(UserInterface* ui) override;
     bool isLightOn() override { return state.out_light > 0; }
+    void switchLoadsOff() override;
     void loadSettings(const String& settings);
     std::string serializeSettings();
     void saveAndUploadSettings();
