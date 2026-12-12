@@ -141,6 +141,10 @@ It needs firmware from #280 on; older firmware does not answer.
   it, `log-device.sh` included. For the log and the knob together, `./device-console.sh start` holds the port, writes
   the log with timestamps to a file and lets `screen` and `key` through; `log -f` follows it, `stop` gives the port
   back. Check `status` first and stop again when done: the next person reaches for `log-device.sh`.
+- Several sessions on one device (2026-12-12: a crash repro and a timing measurement on the development fridge): one
+  of them holds the port with `start`, the others read its log with `log` and never open the port; whoever puts a
+  build on the device tells the others its id, and each `key` is agreed first - see "One agent per device" above.
+  A measurement build keeps the console only if it is built on top of it.
 - Opening the port does not reset the device (the DTR and RTS lines are left as the kernel raises them, together).
   Firmware before the console restarted on any `r` byte on the serial port, so nothing the console sends contains
   one; a lone `r` at the start of a line still restarts.
