@@ -1112,7 +1112,8 @@ describe('adding a device', () => {
     // The version and not the name: every build carried over from the old
     // cloud is named after its class, so the name says "controller" about
     // every controller build there has ever been.
-    expect(claimedFacts()).toHaveTextContent('firmware 082eda0-stable');
+    // Its build is read once the device is.
+    await waitFor(() => expect(claimedFacts()).toHaveTextContent('firmware 082eda0-stable'));
     expect(claimedFacts()).not.toHaveTextContent('build-uuid');
   });
 

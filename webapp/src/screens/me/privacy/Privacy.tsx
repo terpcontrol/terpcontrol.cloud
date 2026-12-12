@@ -170,7 +170,7 @@ function OwnGrows({ account, held }: { account: Me; held: boolean }) {
 
     return open > 0 ? t('me.privacy.links', { count: open }) : null;
   };
-  const own = grows.data?.items.filter(grow => grow.ownerId === account.id && !grow.isDemo) ?? [];
+  const own = grows.data?.items.filter(grow => grow.ownerId === account.id) ?? [];
 
   return (
     <>

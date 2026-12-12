@@ -82,7 +82,6 @@ const CAMERA = {
   ownerId: YOU,
   spaceId: 'space-1',
   name: 'Canopy cam',
-  isDemo: false,
   removedAt: null,
 } as unknown as Camera;
 

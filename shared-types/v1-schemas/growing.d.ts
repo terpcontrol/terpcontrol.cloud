@@ -60,7 +60,6 @@ export declare const space: z.ZodObject<{
     retention: z.ZodObject<{
         climateDays: z.ZodNullable<z.ZodNumber>;
     }, z.core.$strip>;
-    isDemo: z.ZodBoolean;
     archivedAt: z.ZodNullable<z.ZodISODateTime>;
     createdAt: z.ZodISODateTime;
 }, z.core.$strip>;
@@ -364,7 +363,6 @@ export declare const grow: z.ZodObject<{
     filmMediaId: z.ZodNullable<z.ZodString>;
     startedAt: z.ZodISODateTime;
     endedAt: z.ZodNullable<z.ZodISODateTime>;
-    isDemo: z.ZodBoolean;
     createdAt: z.ZodISODateTime;
     updatedAt: z.ZodISODateTime;
 }, z.core.$strip>;
@@ -653,7 +651,6 @@ export declare const growListItem: z.ZodObject<{
     filmMediaId: z.ZodNullable<z.ZodString>;
     startedAt: z.ZodISODateTime;
     endedAt: z.ZodNullable<z.ZodISODateTime>;
-    isDemo: z.ZodBoolean;
     createdAt: z.ZodISODateTime;
     updatedAt: z.ZodISODateTime;
     summary: z.ZodObject<{
@@ -947,7 +944,6 @@ export declare const inviteAcceptance: z.ZodObject<{
         retention: z.ZodObject<{
             climateDays: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>;
-        isDemo: z.ZodBoolean;
         archivedAt: z.ZodNullable<z.ZodISODateTime>;
         createdAt: z.ZodISODateTime;
     }, z.core.$strip>;
@@ -1151,7 +1147,7 @@ export declare const splitResult: z.ZodObject<{
  * `PATCH /grows/{id}`. What a person edits about the grow itself: plants,
  * phases and placements each have their own routes, `slug` is fixed at creation
  * so that making a grow public never changes its address, and the rendered film
- * and `isDemo` are the server's.
+ * is the server's.
  */
 export declare const growUpdate: z.ZodObject<{
     name: z.ZodOptional<z.ZodString>;
@@ -1358,7 +1354,6 @@ export declare const spacePage: z.ZodObject<{
         retention: z.ZodObject<{
             climateDays: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>;
-        isDemo: z.ZodBoolean;
         archivedAt: z.ZodNullable<z.ZodISODateTime>;
         createdAt: z.ZodISODateTime;
     }, z.core.$strip>>;
@@ -1530,7 +1525,6 @@ export declare const growPage: z.ZodObject<{
         filmMediaId: z.ZodNullable<z.ZodString>;
         startedAt: z.ZodISODateTime;
         endedAt: z.ZodNullable<z.ZodISODateTime>;
-        isDemo: z.ZodBoolean;
         createdAt: z.ZodISODateTime;
         updatedAt: z.ZodISODateTime;
         summary: z.ZodObject<{

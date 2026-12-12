@@ -344,7 +344,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     const user = userId ? await this.users.findOne({ id: userId }).lean<StoredUser>() : null;
     if (!user) return;
 
-    const ctx: AccessContext = { userId: user.id, isAdmin: false, isDemo: false, shareToken: null };
+    const ctx: AccessContext = { userId: user.id, isAdmin: false, isDemo: false, demoOwnerId: null, shareToken: null };
     const [spaces, devices, grows, cameras] = await Promise.all([
       this.owned(ctx, 'space', await this.spaces.find({ ownerId: user.id }).sort({ createdAt: 1 }).lean<SpaceDocument[]>()),
       this.owned(ctx, 'device', await this.devices.find({ ownerId: user.id }).sort({ createdAt: 1 }).lean<StoredDevice[]>()),

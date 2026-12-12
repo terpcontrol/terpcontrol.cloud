@@ -1216,6 +1216,7 @@ describe('who a token still answers for', () => {
       userId: user.id,
       isAdmin: false,
       isDemo: false,
+      demoOwnerId: null,
       // Which session asked, so that the two things an account does to its own
       // sessions can spare the browser doing them.
       sessionId: expect.any(String),
@@ -1226,6 +1227,57 @@ describe('who a token still answers for', () => {
 
     await accounts.updateAsAdmin(user.id, { isAdmin: false });
     expect((await tokens.resolve(claimsOf(opened.userToken.token)))?.isAdmin).toBe(false);
+  });
+
+  it('shows a demo session the one account an administrator made the demo, from its next request on', async () => {
+    const [first, second] = [await signUp('demo-first'), await signUp('demo-second')];
+    const claims = claimsOf((await sessions.openDemo(null)).userToken.token);
+    const shown = async () => (await tokens.resolve(claims))?.demoOwnerId;
+
+    await accounts.updateAsAdmin(first.id, { isDemo: true });
+    expect(await shown()).toBe(first.id);
+
+    await accounts.updateAsAdmin(second.id, { isDemo: true });
+    expect(await shown()).toBe(second.id);
+    expect((await database.users.find({ isDemo: true }).lean()).map(user => user.id)).toEqual([second.id]);
+
+    // Ending it on an account it is not on takes it from nobody.
+    await accounts.updateAsAdmin(first.id, { isDemo: false });
+    expect(await shown()).toBe(second.id);
+
+    await accounts.updateAsAdmin(second.id, { isActive: false });
+    expect(await shown()).toBeNull();
+    // Nor does opening the account again put it back on show.
+    await accounts.updateAsAdmin(second.id, { isActive: true });
+    expect(await shown()).toBeNull();
+  });
+
+  it('keeps it to one account where two administrators choose at once', async () => {
+    const chosen = [await signUp('demo-race-a'), await signUp('demo-race-b')];
+
+    for (let round = 0; round < 5; round += 1) {
+      const answers = await Promise.allSettled(chosen.map(user => accounts.updateAsAdmin(user.id, { isDemo: true })));
+
+      expect((await database.users.find({ isDemo: true }).lean()).length).toBeLessThanOrEqual(1);
+      for (const answer of answers) {
+        if (answer.status === 'rejected') expect(answer.reason).toMatchObject({ problem: { status: 409, code: 'demo_account_taken' } });
+      }
+    }
+    await expect(database.users.updateMany({ id: { $in: chosen.map(user => user.id) } }, { isDemo: true })).rejects.toMatchObject({ code: 11000 });
+  });
+
+  it('makes no account the demo that nobody can sign in to, and leaves the one it is', async () => {
+    const [standing, gone] = [await signUp('demo-standing'), await signUp('demo-gone')];
+    await accounts.updateAsAdmin(standing.id, { isDemo: true });
+
+    await accounts.updateAsAdmin(gone.id, { isActive: false });
+    await expect(accounts.updateAsAdmin(gone.id, { isDemo: true })).rejects.toMatchObject({ problem: { code: 'account_not_active' } });
+
+    await accounts.updateAsAdmin(gone.id, { isActive: true });
+    await accounts.beginDeletion(gone.id);
+    await expect(accounts.updateAsAdmin(gone.id, { isDemo: true })).rejects.toMatchObject({ problem: { code: 'account_not_active' } });
+
+    expect((await database.users.find({ isDemo: true }).lean()).map(user => user.id)).toEqual([standing.id]);
   });
 
   it('answers for nobody once the session is revoked, the account deactivated, marked or gone', async () => {
@@ -1261,6 +1313,7 @@ describe('who a token still answers for', () => {
       userId: user.id,
       isAdmin: false,
       isDemo: false,
+      demoOwnerId: null,
       sessionId: expect.any(String),
     });
 
@@ -1269,12 +1322,19 @@ describe('who a token still answers for', () => {
       userId: 'demo',
       isAdmin: false,
       isDemo: true,
+      demoOwnerId: null,
       sessionId: expect.any(String),
     });
 
     const automation = sessions.automation(auth.automationToken);
     // The install's own token names no session, because it is a script rather
     // than somebody signed in - and nothing it does can end anybody's browser.
-    expect(await tokens.resolve(claimsOf(automation.userToken.token))).toEqual({ userId: '', isAdmin: true, isDemo: false, sessionId: null });
+    expect(await tokens.resolve(claimsOf(automation.userToken.token))).toEqual({
+      userId: '',
+      isAdmin: true,
+      isDemo: false,
+      demoOwnerId: null,
+      sessionId: null,
+    });
   });
 });

@@ -81,7 +81,6 @@ export const devices: MigrationStep = {
           vpdLeafOffsetNight: numberOf(cloud.vpdLeafTempOffsetNight) ?? DEFAULT_SETTINGS.vpdLeafOffsetNight,
           ppfdLuxFactor: numberOf(cloud.ppfdLuxFactor) ?? DEFAULT_SETTINGS.ppfdLuxFactor,
         },
-        isDemo: flagOf(device.demoDevice),
         cameraSecret: notNone(device.hardwareInfo?.webcam_pwd),
         state: {
           lastSeenAt: instantOf(device.lastseen),

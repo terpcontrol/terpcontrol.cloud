@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model } from 'mongoose';
 import type { AccountLayers, CardTrend, FollowedGrowCard, HomeAnswer, HomeSpaceCard, LatestStill, SeriesPoint } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
-import { serialiseEntry } from '@common/v1/entries';
+import { tourRows } from '@common/v1/owned-rows';
 import { clampRange } from '@common/v1/range';
 import { zonesOfOwners } from '@common/v1/owner-zone';
 import { peopleNamed } from '@common/v1/people';
@@ -21,9 +21,8 @@ import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
-import { demoEntry } from '@utils/demo';
 import { layersOf } from '../account/diary-layer';
-import { diaryTail, linesOfGrow } from '../diary/diary-entries';
+import { diaryTail, linesOfGrow, serialiseDiaryEntry } from '../diary/diary-entries';
 import { coveredBy, growsMoved } from '../grow/grow-moved';
 import { spacesNow } from '../grow/grow-places';
 import { growCardOf, redactionOf, serialisePublicCard } from '../grow/grow-serialiser';
@@ -164,7 +163,7 @@ export class HomeService {
       ownerRedactions(
         this.users,
         ctx.isDemo,
-        cards.flatMap(card => (card.grow ? [card.grow.ownerId] : [])),
+        cards.map(card => card.grow?.ownerId ?? card.space!.ownerId),
       ),
       zonesOfOwners(
         this.users,
@@ -209,8 +208,9 @@ export class HomeService {
                 now,
               )
             : null,
-          // The tour reads a stranger's tent, whose device lines quote URLs.
-          entries: tail.lines.map(entry => (ctx.isDemo ? demoEntry(serialiseEntry(entry)) : serialiseEntry(entry))),
+          entries: tail.lines.map(entry =>
+            serialiseDiaryEntry(entry, hide(grow?.ownerId ?? space!.ownerId), { grantee: ctx.isDemo ? 'demo' : 'member', includeCameras: true }),
+          ),
           events: tail.events,
           latestStill: still,
           openAlerts: alerts
@@ -307,7 +307,7 @@ export class HomeService {
  * grow can be reached by no membership, so ownership is the whole of the
  * widening `visibleTo` would do for it.
  */
-const ownGrows = (ctx: AccessContext): QueryFilter<GrowDocument> => (ctx.isDemo || ctx.userId === null ? { isDemo: true } : { ownerId: ctx.userId });
+const ownGrows = (ctx: AccessContext): QueryFilter<GrowDocument> => (ctx.isDemo || ctx.userId === null ? tourRows(ctx) : { ownerId: ctx.userId });
 
 /** The first device in the space that has a day of history; a card draws one line, not one per device. */
 const trendOf = (deviceIds: string[], trends: Map<string, SeriesPoint[]>, window: { endsAt: Date; stepSeconds: number }): CardTrend | null => {

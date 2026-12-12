@@ -663,7 +663,6 @@ export const camera = named(
     entitlement: cameraEntitlement.describe(
       'On a shared or public read only the tier the pictures are served at: `validUntil` and `grant` are null and `renewalVisible` false.',
     ),
-    isDemo: z.boolean(),
     removedAt: instant().nullable().describe('A removed camera is a tombstone, so its pictures keep their link.'),
     state: cameraState,
   }),

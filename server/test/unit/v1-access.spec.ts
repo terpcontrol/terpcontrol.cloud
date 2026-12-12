@@ -57,12 +57,10 @@ const NEEDS: Need[] = ['own', 'manage', 'log', 'view'];
 const db = useV1TestDatabase();
 let access: AccessService;
 
-const seed = async (world: { isPublic?: boolean; isDemo?: boolean } = {}): Promise<void> => {
-  const isDemo = world.isDemo === true;
-
+const seed = async (world: { isPublic?: boolean } = {}): Promise<void> => {
   await db.spaces.create([
-    { id: ROOM, ownerId: OWNER, kind: 'room', name: 'The room', roomId: null, isDemo },
-    { id: SPACE, ownerId: OWNER, kind: 'tent', name: 'The tent', roomId: ROOM, isDemo },
+    { id: ROOM, ownerId: OWNER, kind: 'room', name: 'The room', roomId: null },
+    { id: SPACE, ownerId: OWNER, kind: 'tent', name: 'The tent', roomId: ROOM },
   ]);
 
   await db.grows.create({
@@ -74,12 +72,11 @@ const seed = async (world: { isPublic?: boolean; isDemo?: boolean } = {}): Promi
     visibility: world.isPublic === true ? 'public' : 'private',
     placements: [{ id: 'placement-1', spaceId: SPACE, startedAt: STARTED_AT, endedAt: null, plantIds: null }],
     startedAt: STARTED_AT,
-    isDemo,
   });
 
   await db.plants.create({ id: PLANT, growId: GROW, strain: 'Amnesia', label: 'Amnesia 1' });
-  await db.devices.create({ id: DEVICE, type: 'controller', ownerId: OWNER, spaceId: SPACE, isDemo });
-  await db.cameras.create({ id: CAMERA, ownerId: OWNER, kind: 'terpcam_controller', name: 'The cam', deviceId: DEVICE, spaceId: SPACE, isDemo });
+  await db.devices.create({ id: DEVICE, type: 'controller', ownerId: OWNER, spaceId: SPACE });
+  await db.cameras.create({ id: CAMERA, ownerId: OWNER, kind: 'terpcam_controller', name: 'The cam', deviceId: DEVICE, spaceId: SPACE });
 
   await db.entries.create({
     id: ENTRY,
@@ -169,7 +166,7 @@ describe('a private grow, in a tent in a room', () => {
     await expectMatrix(anonymous, nothingAtAll);
   });
 
-  it('tells a demo session nothing, because none of it is demo', async () => {
+  it("tells a demo session nothing, where none of it is the demo account's", async () => {
     await expectMatrix(demo(), nothingAtAll);
   });
 
@@ -245,30 +242,44 @@ describe('a public grow', () => {
 });
 
 describe('the demo tour', () => {
-  beforeEach(() => seed({ isDemo: true }));
+  beforeEach(() => seed());
 
-  it('reads every demo object and writes none of them', async () => {
-    await expectMatrix(demo(), { own: NOTHING, manage: NOTHING, log: NOTHING, view: EVERYTHING });
+  it('reads everything the demo account owns and writes none of it', async () => {
+    await expectMatrix(demo(OWNER), { own: NOTHING, manage: NOTHING, log: NOTHING, view: EVERYTHING });
   });
 
   it('is nobody, so it is still not the owner of what it reads', async () => {
-    const grant = await access.access(demo(), SUBJECTS.grow, 'view');
+    const grant = await access.access(demo(OWNER), SUBJECTS.grow, 'view');
 
     expect(grant?.grantee).toBe('demo');
     expect(grant?.redacted).toBe(true);
   });
 
-  it("does not make a demo object everybody's", async () => {
+  it("does not make what it reads everybody's", async () => {
     await expectMatrix(session(STRANGER), nothingAtAll);
   });
 
-  it('reads a grow that stands in a demo place, and not once it has moved out', async () => {
-    await db.grows.updateOne({ id: GROW }, { isDemo: false });
-    expect((await access.access(demo(), SUBJECTS.grow, 'view'))?.grantee).toBe('demo');
-    expect((await access.access(demo(), SUBJECTS.plant, 'view'))?.grantee).toBe('demo');
+  it('reads a grow of somebody else while it runs in a place of the demo account', async () => {
+    await db.grows.updateOne({ id: GROW }, { ownerId: STRANGER });
+    expect((await access.access(demo(OWNER), SUBJECTS.grow, 'view'))?.grantee).toBe('demo');
+    expect((await access.access(demo(OWNER), SUBJECTS.plant, 'view'))?.grantee).toBe('demo');
+  });
 
-    await db.grows.updateOne({ id: GROW }, { 'placements.0.endedAt': new Date('2026-02-01T00:00:00.000Z') });
-    expect(await access.access(demo(), SUBJECTS.grow, 'view')).toBeNull();
+  // An ended grow's last placement stays open, so the end is a fact of its own.
+  it.each([
+    ['has moved out', () => db.grows.updateOne({ id: GROW }, { 'placements.0.endedAt': new Date('2026-02-01T00:00:00.000Z') })],
+    ['has ended', () => db.grows.updateOne({ id: GROW }, { endedAt: new Date('2026-02-01T00:00:00.000Z') })],
+    ['stood in a place that is archived', () => db.spaces.updateOne({ id: SPACE }, { archivedAt: new Date('2026-02-01T00:00:00.000Z') })],
+  ])('reads a grow of somebody else no more once it %s', async (_what, happens) => {
+    await db.grows.updateOne({ id: GROW }, { ownerId: STRANGER });
+    await happens();
+
+    expect(await access.access(demo(OWNER), SUBJECTS.grow, 'view')).toBeNull();
+  });
+
+  it('reads what the account itself has ended', async () => {
+    await db.grows.updateOne({ id: GROW }, { endedAt: new Date('2026-02-01T00:00:00.000Z') });
+    expect((await access.access(demo(OWNER), SUBJECTS.grow, 'view'))?.grantee).toBe('demo');
   });
 });
 

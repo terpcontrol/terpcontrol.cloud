@@ -2,7 +2,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { type DateTime } from 'luxon';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { AdminAlarmWatch, AdminRetentionRun, AdminStats, Device, Fleet } from '@fg2/shared-types/v1';
+import type { AdminAlarmWatch, AdminRetentionRun, AdminStats, Device, Fleet, User } from '@fg2/shared-types/v1';
 import { ApiError } from '@/api/problem';
 import type { Translate } from '@/i18n/i18n';
 import { ageLabel, deviceLiveness, isJustNow } from '@/ui/age';
@@ -17,8 +17,8 @@ import styles from './Admin.module.css';
  * The board drew one line of figures and one of jobs: MQTT connections, the
  * size of the time-series database and of the picture bucket, films queued for
  * rendering; then when the retention jobs last ran, with how many errors, and
- * whether the demo device is alive. `GET /admin/stats` answers most of that
- * now, and the card is drawn from it in the board's order - with two of the
+ * whether the demo account's devices are alive. `GET /admin/stats` answers most
+ * of that now, and the card is drawn from it in the board's order - with two of the
  * figures deliberately not what the board called them, and said as such rather
  * than relabelled. The broker's connection count is the broker's to report,
  * RabbitMQ's and not this server's, so the first slot is devices heard from
@@ -41,16 +41,34 @@ import styles from './Admin.module.css';
  * without the stats answer there is no honest number, and the line is not
  * drawn.
  */
-export function HealthCard({ fleet, devices, stats, now }: { fleet: Fleet; devices: Device[]; stats: UseQueryResult<AdminStats>; now: DateTime }) {
+export function HealthCard({
+  fleet,
+  devices,
+  demo,
+  stats,
+  now,
+}: {
+  fleet: Fleet;
+  devices: Device[];
+  /** The demo account, null where the install has none, undefined while that is not known. */
+  demo: User | null | undefined;
+  stats: UseQueryResult<AdminStats>;
+  now: DateTime;
+}) {
   const { t } = useTranslation();
 
   const updating = fleet.classes.reduce((count, one) => count + one.firmwares.reduce((sum, build) => sum + build.updating, 0), 0);
   const gaveUp = fleet.classes.reduce((count, one) => count + one.firmwares.reduce((sum, build) => sum + build.failed, 0), 0);
   const paused = fleet.classes.filter(one => one.rollout.paused).length;
 
-  const demo = devices.filter(device => device.isDemo);
-  const demoAlive = demo.filter(device => deviceLiveness(device.state.lastSeenAt, now) !== 'offline');
-  const newest = demo.map(device => device.state.lastSeenAt).filter((at): at is string => at !== null)[0] ?? null;
+  const shown = demo ? devices.filter(device => device.ownerId === demo.id) : [];
+  const alive = shown.filter(device => deviceLiveness(device.state.lastSeenAt, now) !== 'offline');
+  const newest =
+    shown
+      .map(device => device.state.lastSeenAt)
+      .filter((at): at is string => at !== null)
+      .sort()
+      .at(-1) ?? null;
 
   const answer = stats.data ?? null;
 
@@ -107,15 +125,20 @@ export function HealthCard({ fleet, devices, stats, now }: { fleet: Fleet; devic
             <AlarmWatchLine watch={answer.alarmWatch} now={now} />
           </li>
         ) : null}
-        <li>
-          {demo.length === 0
-            ? t('admin.health.noDemo')
-            : t('admin.health.demo', {
-                ofDevices: t('admin.count.ofDevices', { count: demo.length }),
-                online: demoAlive.length,
-                age: newest ? ageLabel(newest, now) : '—',
-              })}
-        </li>
+        {demo === undefined ? null : (
+          <li>
+            {!demo
+              ? t('admin.health.noDemo')
+              : shown.length === 0
+                ? t('admin.health.demoNoDevice', { handle: demo.handle })
+                : t('admin.health.demo', {
+                    handle: demo.handle,
+                    ofDevices: t('admin.count.ofDevices', { count: shown.length }),
+                    online: alive.length,
+                    age: newest ? ageLabel(newest, now) : '—',
+                  })}
+          </li>
+        )}
         <li>
           {t('admin.health.updates', {
             installing: t('admin.count.installing', { count: updating }),

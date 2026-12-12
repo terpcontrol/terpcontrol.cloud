@@ -809,6 +809,10 @@
       "isActive": {
         "type": "boolean"
       },
+      "isDemo": {
+        "type": "boolean",
+        "description": "Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is."
+      },
       "activationCode": {
         "type": [
           "string",
@@ -871,6 +875,7 @@
       "email",
       "isAdmin",
       "isActive",
+      "isDemo",
       "activationCode",
       "handle",
       "bio",
@@ -1809,6 +1814,10 @@
       },
       "isActive": {
         "type": "boolean"
+      },
+      "isDemo": {
+        "type": "boolean",
+        "description": "Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is."
       }
     }
   },
@@ -2346,9 +2355,6 @@
         ],
         "description": "null for hardware with no work mode - a plug, a light, a fan - and before the document has arrived."
       },
-      "isDemo": {
-        "type": "boolean"
-      },
       "state": {
         "$ref": "#/components/schemas/DeviceState"
       }
@@ -2366,7 +2372,6 @@
       "configuration",
       "settings",
       "control",
-      "isDemo",
       "state"
     ]
   },
@@ -6015,9 +6020,6 @@
       "retention": {
         "$ref": "#/components/schemas/SpaceRetention"
       },
-      "isDemo": {
-        "type": "boolean"
-      },
       "archivedAt": {
         "anyOf": [
           {
@@ -6046,7 +6048,6 @@
       "roomId",
       "presetPrompt",
       "retention",
-      "isDemo",
       "archivedAt",
       "createdAt"
     ]
@@ -6653,9 +6654,6 @@
           }
         ]
       },
-      "isDemo": {
-        "type": "boolean"
-      },
       "createdAt": {
         "type": "string",
         "format": "date-time",
@@ -6683,7 +6681,6 @@
       "filmMediaId",
       "startedAt",
       "endedAt",
-      "isDemo",
       "createdAt",
       "updatedAt"
     ]
@@ -7264,9 +7261,6 @@
           }
         ]
       },
-      "isDemo": {
-        "type": "boolean"
-      },
       "createdAt": {
         "type": "string",
         "format": "date-time",
@@ -7297,7 +7291,6 @@
       "filmMediaId",
       "startedAt",
       "endedAt",
-      "isDemo",
       "createdAt",
       "updatedAt",
       "summary"
@@ -10296,9 +10289,6 @@
         "description": "On a shared or public read only the tier the pictures are served at: `validUntil` and `grant` are null and `renewalVisible` false.",
         "$ref": "#/components/schemas/CameraEntitlement"
       },
-      "isDemo": {
-        "type": "boolean"
-      },
       "removedAt": {
         "anyOf": [
           {
@@ -10340,7 +10330,6 @@
       "logErrors",
       "staleWarning",
       "entitlement",
-      "isDemo",
       "removedAt",
       "state"
     ]

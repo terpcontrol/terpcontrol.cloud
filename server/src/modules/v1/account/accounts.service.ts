@@ -263,9 +263,10 @@ export class AccountsService implements OnModuleInit {
   }
 
   /**
-   * The same fields an administrator may create, each only if it changes. An
-   * administrator who sets the address or the password is taking the account
-   * back in hand, so an address change still waiting for its code goes too.
+   * The same fields an administrator may create, each only if it changes, and
+   * whether this is the demo account. An administrator who sets the address or
+   * the password is taking the account back in hand, so an address change
+   * still waiting for its code goes too.
    */
   public async updateAsAdmin(id: string, body: AdminUserUpdate): Promise<StoredUser> {
     const { password, ...rest } = body;
@@ -276,7 +277,23 @@ export class AccountsService implements OnModuleInit {
     const changes: Partial<StoredUser> = { ...rest };
     if (password !== undefined) changes.passwordHash = await hash(password, PASSWORD_ROUNDS);
 
-    const updated = await this.apply(id, changes);
+    // One account is the demo, so making this one the demo ends the other's
+    // part first; stopped in between, the install has no demo until somebody
+    // asks again, and never two.
+    if (rest.isDemo === true) {
+      const account = await this.require(id);
+      if (!(rest.isActive ?? account.isActive) || account.deletionStartedAt) {
+        throw conflict('account_not_active', 'An account nobody can sign in to shows nothing as the demo.');
+      }
+      await this.users.updateMany({ isDemo: true, id: { $ne: id } }, { $set: { isDemo: false } });
+    }
+    // Kept, the mark would put everything back on show the day the account is opened again.
+    if (rest.isActive === false) changes.isDemo = false;
+
+    const updated = await this.apply(id, changes).catch(error => {
+      if (rest.isDemo && isDuplicateKey(error)) throw conflict('demo_account_taken', 'Another account has just been made the demo account.');
+      throw error;
+    });
     if (rest.email !== undefined || password !== undefined) await this.discardEmailChange(id);
 
     return updated;
@@ -369,7 +386,7 @@ export class AccountsService implements OnModuleInit {
    * than moving it forward on every attempt.
    */
   public async beginDeletion(id: string): Promise<void> {
-    await this.users.updateOne({ id, deletionStartedAt: null }, { $set: { deletionStartedAt: new Date() } });
+    await this.users.updateOne({ id, deletionStartedAt: null }, { $set: { deletionStartedAt: new Date(), isDemo: false } });
   }
 
   /** The accounts whose deletion began and never finished, which is what a boot sweep has to pick up. */
@@ -404,6 +421,7 @@ export class AccountsService implements OnModuleInit {
       email: user.email,
       isAdmin: user.isAdmin,
       isActive: user.isActive,
+      isDemo: user.isDemo === true,
       activationCode: user.activationCode,
       handle: user.handle,
       bio: user.bio,
@@ -450,12 +468,13 @@ export class AccountsService implements OnModuleInit {
   }
 
   /**
-   * The account as its owner reads it: without the activation code, which is
-   * only ever handed to an administrator, and with the facts about this install
-   * that the account screens need before they can offer anything.
+   * The account as its owner reads it: without the activation code and whether
+   * it is the demo account, which only an administrator is told, and with the
+   * facts about this install that the account screens need before they can
+   * offer anything.
    */
   public async serialiseMe(user: StoredUser): Promise<Me> {
-    const { activationCode: _code, ...rest } = this.serialise(user);
+    const { activationCode: _code, isDemo: _demo, ...rest } = this.serialise(user);
     // Whether the push row of the grid goes anywhere: a browser somewhere has
     // subscribed, which is the one half of the channel the account holds.
     const pushSubscribed = (await this.pushSubscriptions.countDocuments({ userId: user.id })) > 0;
