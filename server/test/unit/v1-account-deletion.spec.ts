@@ -510,6 +510,7 @@ describe('the hardware', () => {
       ownerId: staying.id,
       spaceId: null,
       name: 'Now theirs',
+      state: { claimedAt: new Date('2026-05-01T00:00:00Z'), readsFrom: new Date('2026-05-01T00:00:00Z') },
       placements: [
         { spaceId: 'space-0', startedAt: new Date('2026-01-01T00:00:00Z'), endedAt: stay.startedAt },
         { spaceId: 'space-1', ...stay },
@@ -521,6 +522,24 @@ describe('the hardware', () => {
     await deletion.deleteAccount(leaving.id);
 
     expect(dropped).toEqual([{ deviceId: 'device-given-up', from: stay.startedAt, to: stay.endedAt }]);
+  });
+
+  /** Taking somebody's device out of the place ends its stay there, which must not turn what it measured into the account's. */
+  it('drops nothing of a device somebody else had standing there when the run is picked up again', async () => {
+    const leaving = await signUp('leaving');
+    const staying = await signUp('staying');
+    await db.spaces.create({ id: 'space-1', ownerId: leaving.id, kind: 'tent', name: 'Tent' });
+    await db.devices.create({ id: 'device-theirs', type: 'fan', ownerId: staying.id, ...standingIn('space-1'), name: 'Their fan' });
+
+    const killed = jest.spyOn(db.cameras, 'updateMany').mockImplementationOnce(() => {
+      throw new Error('killed once the device was out');
+    });
+    await expect(deletion.deleteAccount(leaving.id)).rejects.toThrow('killed once the device was out');
+    killed.mockRestore();
+    expect((await db.devices.findOne({ id: 'device-theirs' }).lean())?.spaceId).toBeNull();
+
+    expect(await deletion.resumeUnfinished()).toBe(1);
+    expect(dropped).toEqual([]);
   });
 
   /** A controller the first account gave up and the second claimed, each with a tent, and a line of every kind about it. */

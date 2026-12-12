@@ -9,7 +9,7 @@ import { MODEL_V1 } from '@database/models';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { ChartViewDocument } from '@database/schemas/v1/chart-views.schema';
-import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { DevicePlacement, StoredDevice } from '@database/schemas/v1/devices.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { FollowDocument } from '@database/schemas/v1/follows.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
@@ -78,6 +78,19 @@ import { SessionsService } from '../sessions/sessions.service';
 
 /** Where a first stay of a device is read back to, and so where what it measured for its first holder begins. */
 const THE_BEGINNING = new Date(0);
+
+/**
+ * Whether a stay of a device in one of the account's places was its present
+ * holder's rather than the account's: somebody else holds the device, and the
+ * stay began since they have held it. Over or not - the run itself takes their
+ * device out of the place, which ends the stay, and a run picked up again has to
+ * answer the same. An earlier stay is from when the device was the account's, as
+ * a device stands only in a place of its owner.
+ */
+const theirStay =
+  (device: Pick<StoredDevice, 'ownerId'> & Parameters<typeof readsFromOf>[0], userId: string) =>
+  (placement: DevicePlacement): boolean =>
+    device.ownerId !== null && device.ownerId !== userId && placement.startedAt >= (readsFromOf(device) ?? THE_BEGINNING);
 
 /** Stretches that overlap or touch, joined: one delete each. */
 const merged = (stretches: { from: Date; to: Date }[]): { from: Date; to: Date }[] =>
@@ -276,12 +289,11 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
   /**
    * What the account's devices measured for it: every stay of a device in one
    * of its places, and what a device it holds measured since it became the
-   * account's, wherever it stands. A device stands only in a place of its
-   * owner, so a stay in these places is the account's; a device somebody else
-   * still has standing here is the one exception the record allows, and its
-   * readings are its owner's. A first stay reaches back past its start, as every
-   * read of it does. Before the claims are released and the places go, which is
-   * what the stretches are read from, so a run picked up again finds them all.
+   * account's, wherever it stands. A stay in these places is the account's
+   * unless somebody else had the device standing there as theirs (`theirStay`).
+   * A first stay reaches back past its start, as every read of it does. Before
+   * the claims are released and the places go, which is what the stretches are
+   * read from, so a run picked up again finds them all.
    */
   private async eraseReadings(userId: string): Promise<void> {
     const spaceIds: string[] = await this.spaces.distinct('id', { ownerId: userId });
@@ -291,8 +303,9 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     const now = new Date();
 
     for (const device of rows) {
+      const theirs = theirStay(device, userId);
       const stretches: { from: Date; to: Date }[] = (device.placements ?? []).flatMap((placement, index) =>
-        spaceIds.includes(placement.spaceId) && !(placement.endedAt === null && device.ownerId !== userId)
+        spaceIds.includes(placement.spaceId) && !theirs(placement)
           ? [{ from: index === 0 ? THE_BEGINNING : placement.startedAt, to: placement.endedAt ?? now }]
           : [],
       );
@@ -422,24 +435,18 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     tally.spaces += (await this.spaces.deleteMany({ ownerId: userId })).deletedCount ?? 0;
   }
 
-  /**
-   * The devices somebody else had standing in these places as their own: with a
-   * stay here since they hold them, over or not - taking the device out further
-   * on ends it, and a run picked up again must still find it was theirs. An
-   * earlier stay is from when the device was this account's.
-   */
+  /** The devices somebody else had standing in these places as their own (`theirStay`). */
   private async devicesOthersHeldIn(spaceIds: string[], userId: string): Promise<StoredDevice[]> {
     const devices = await this.deviceRows
       .find(
         { ownerId: { $nin: [null, userId] }, 'placements.spaceId': { $in: spaceIds } },
-        { id: 1, 'state.claimedAt': 1, 'state.readsFrom': 1, placements: 1 },
+        { id: 1, ownerId: 1, 'state.claimedAt': 1, 'state.readsFrom': 1, placements: 1 },
       )
       .lean<StoredDevice[]>();
 
-    return devices.filter(device => {
-      const from = readsFromOf(device) ?? THE_BEGINNING;
-      return (device.placements ?? []).some(placement => spaceIds.includes(placement.spaceId) && placement.startedAt >= from);
-    });
+    return devices.filter(device =>
+      (device.placements ?? []).some(placement => spaceIds.includes(placement.spaceId) && theirStay(device, userId)(placement)),
+    );
   }
 
   /**
