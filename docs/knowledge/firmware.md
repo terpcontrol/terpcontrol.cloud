@@ -76,7 +76,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - **Flash is scarce** (Chris, 2026-12-12): keep every firmware change's flash cost as small as it can be and say what
   it costs (bytes per type against master, measured as above) in its PR. Diagnostic-only code - timing
   instrumentation, the serial console - stays out of the release image: a measurement build carries it and is
-  thrown away, or it sits behind a development-build switch (`FW_SERIAL_CONSOLE`, PR #280). `DEVELOPMENT_BUILD` is no such
+  thrown away, or it sits behind a development-build switch (`FW_SERIAL_CONSOLE=1`, [testing-real-devices-and-data.md](testing-real-devices-and-data.md)). `DEVELOPMENT_BUILD` is no such
   switch: `dev-build.sh` sets it for every build, releases included.
 - The device's web page (AP portal and phone server form) is `html/index.html`; after editing it run
   `python3 firmware/scripts/html-compress.py` and commit the regenerated `src/html_compressed/index.html.h`.
@@ -89,9 +89,14 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   label; it compiles nothing.
 - USB passthrough for `provision-fw.sh` and `log-device.sh`: `DOCKER_USB_MOUNTS` (`.env.sample`) or a gitignored
   `init-usb.local.sh`.
-- `./log-device.sh` streams the serial log at 115200 baud (`pio device monitor` defaults to 9600 and garbles it). It
+- `./log-device.sh` streams the serial log at 115200 baud (`pio device monitor` defaults to 9600 and garbles it);
+  while `device-console.sh start` holds the port it follows that log instead of opening the port a second time. It
   does not decode backtraces: that takes `pio device monitor -f esp32_exception_decoder` in `firmware/` with the ELF
   of the very build the device runs.
+- A development build with `FW_SERIAL_CONSOLE=1` also takes commands on the serial port: `./device-console.sh` reads
+  the display and turns the knob over it (`src/serialconsole.h`, procedure in
+  [testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)). Releases leave it
+  out and restart on any `r` byte, as before.
 - The boot log prints the device's MQTT username and password, and an NVS dump (`esptool.py read_flash 0x9000
   0x4000`) holds the WiFi password and other secrets: keep both out of issues, pull requests and the repository.
 - A crash without a serial line: every boot writes `message-device-booted:<reason>` to the diary. `TASK_WDT` -

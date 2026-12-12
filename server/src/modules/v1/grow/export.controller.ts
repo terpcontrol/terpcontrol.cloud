@@ -1,8 +1,7 @@
-import { Controller, Get, HttpStatus, Param, Res, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { FastifyReply } from 'fastify';
-import type { ExportAccepted } from '@fg2/shared-types/v1';
-import { exportAccepted } from '@fg2/shared-types/v1-schemas';
+import type { ExportState } from '@fg2/shared-types/v1';
+import { exportState } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
 import { AccessContext } from '@common/v1/access.types';
@@ -13,10 +12,10 @@ import { ExportService } from './export.service';
 /**
  * Taking a copy of everything: one grow, or the whole account.
  *
- * Both answer a job rather than a file, because a zip of a season with its
- * pictures in it does not finish inside a request. The job is the media row the
- * file will be, so it is polled through `GET /media/{id}` and downloaded
- * through `GET /media/{id}/content` like anything else in the bucket.
+ * Neither is answered as a file, because a zip of a season with its pictures in
+ * it does not finish inside a request. A `POST` starts the job, a `GET` says
+ * how far it is, and a `DELETE` gives it up; the file that comes of it is a
+ * media row, downloaded like anything else in the bucket.
  *
  * The grow's export needs `own` rather than `view`. Everything else about a
  * grow is readable by a member, by a link and, for a public diary, by a
@@ -25,9 +24,10 @@ import { ExportService } from './export.service';
  * one whose grow it is. A demo session owns nothing and therefore exports
  * nothing.
  */
-const BUILDING =
-  'Not ready yet: queued by this request (`queued` is true), or already queued or being built by an earlier one. Polled through `GET /media/{id}` until `exportJob.status` is `ready`.';
-const READY = 'The export is already there and finished: `exportJob.status` is `ready`, and its bytes come from `GET /media/{id}/content`.';
+const STATE = 'The export last asked for, however far it is.';
+const QUEUED =
+  'The export is queued, or is the one already being built. The one before it is gone. Polled with a `GET` until `media.exportJob.status` is `ready`.';
+const CANCELLED = 'Nothing is being built any more. A finished export is still there.';
 
 @ApiTags('grows')
 @Controller('v1')
@@ -37,33 +37,62 @@ export class ExportController {
   @Get('grows/:id/export')
   @UseGuards(AuthGuard, AccessGuard)
   @Requires('own', 'grow')
-  @ApiOperation({ summary: 'A zip of one grow: its diary, its CSVs and its photos' })
-  @V1Answer(exportAccepted, { status: HttpStatus.ACCEPTED, description: BUILDING })
-  @V1Answer(exportAccepted, { status: HttpStatus.OK, description: READY })
-  public grow(@Caller() ctx: AccessContext, @Param('id') id: string, @Res({ passthrough: true }) reply: FastifyReply): Promise<ExportAccepted> {
-    return this.answer(reply, this.exports.ask(owner(ctx), 'grow', id));
+  @ApiOperation({ summary: 'The zip of one grow, and how far it is' })
+  @V1Answer(exportState, { description: STATE })
+  public grow(@Caller() ctx: AccessContext, @Param('id') id: string): Promise<ExportState> {
+    return this.exports.state(owner(ctx), 'grow', id);
+  }
+
+  @Post('grows/:id/export')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseGuards(AuthGuard, AccessGuard)
+  @Requires('own', 'grow')
+  @ApiOperation({ summary: 'Build a zip of one grow, in place of the last one: its diary, its CSVs, its photos and its cameras´ pictures' })
+  @V1Answer(exportState, { status: HttpStatus.ACCEPTED, description: QUEUED })
+  public async buildGrow(@Caller() ctx: AccessContext, @Param('id') id: string): Promise<ExportState> {
+    await this.exports.ask(owner(ctx), 'grow', id);
+
+    return this.grow(ctx, id);
+  }
+
+  @Delete('grows/:id/export')
+  @UseGuards(AuthGuard, AccessGuard)
+  @Requires('own', 'grow')
+  @ApiOperation({ summary: 'Cancel the zip of one grow that is being built' })
+  @V1Answer(exportState, { description: CANCELLED })
+  public async cancelGrow(@Caller() ctx: AccessContext, @Param('id') id: string): Promise<ExportState> {
+    await this.exports.cancel(owner(ctx), 'grow', id);
+
+    return this.grow(ctx, id);
   }
 
   @Get('me/export')
   @UseGuards(AuthGuard)
-  @ApiOperation({ summary: 'A zip of everything this account has' })
-  @V1Answer(exportAccepted, { status: HttpStatus.ACCEPTED, description: BUILDING })
-  @V1Answer(exportAccepted, { status: HttpStatus.OK, description: READY })
-  public account(@Caller() ctx: AccessContext, @Res({ passthrough: true }) reply: FastifyReply): Promise<ExportAccepted> {
-    return this.answer(reply, this.exports.ask(owner(ctx), 'account', null));
+  @ApiOperation({ summary: 'The zip of everything this account has, and how far it is' })
+  @V1Answer(exportState, { description: STATE })
+  public account(@Caller() ctx: AccessContext): Promise<ExportState> {
+    return this.exports.state(owner(ctx), 'account', null);
   }
 
-  /**
-   * 200 for a file that can be downloaded, 202 for everything that is still to
-   * be waited for. A second ask while the first build is queued or running
-   * answers that same build - and answered 200, it read as a finished file to
-   * a client that took the status at its word, which then downloaded nothing.
-   */
-  private async answer(reply: FastifyReply, work: Promise<ExportAccepted>): Promise<ExportAccepted> {
-    const answered = await work;
-    void reply.status(answered.media.exportJob?.status === 'ready' ? HttpStatus.OK : HttpStatus.ACCEPTED);
+  @Post('me/export')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @UseGuards(AuthGuard)
+  @ApiOperation({ summary: 'Build a zip of everything this account has, in place of the last one' })
+  @V1Answer(exportState, { status: HttpStatus.ACCEPTED, description: QUEUED })
+  public async buildAccount(@Caller() ctx: AccessContext): Promise<ExportState> {
+    await this.exports.ask(owner(ctx), 'account', null);
 
-    return answered;
+    return this.account(ctx);
+  }
+
+  @Delete('me/export')
+  @UseGuards(AuthGuard)
+  @ApiOperation({ summary: 'Cancel the zip of this account that is being built' })
+  @V1Answer(exportState, { description: CANCELLED })
+  public async cancelAccount(@Caller() ctx: AccessContext): Promise<ExportState> {
+    await this.exports.cancel(owner(ctx), 'account', null);
+
+    return this.account(ctx);
   }
 }
 
