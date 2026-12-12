@@ -345,10 +345,21 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    * The device says for how many minutes it is being worked on; the cloud silences its own alarms for as long. A device
    * saying back a window the cloud handed it counts whole minutes, rounded down, so an end up to a minute later than
    * that is the window it was told and stands: taken from the device, "bis 09:46" became "bis 09:45" a moment later.
+   *
+   * Zero minutes is the window ended - from the device's menu, or the echo of an end the cloud sent. It closes an open
+   * window as the cloud's own end does, stamped with now so the alarms settle; left open, the cloud went on naming the
+   * old end and sent what was left of it again on every reconnect, pausing a fridge the grower had just taken out of
+   * maintenance. A window already over is left alone.
    */
   private async maintenance(device: StoredDevice, minutes: string | undefined): Promise<void> {
     const forMinutes = Number(minutes);
-    if (!Number.isFinite(forMinutes) || forMinutes <= 0) return;
+    if (!Number.isFinite(forMinutes) || forMinutes < 0) return;
+
+    if (forMinutes === 0) {
+      const now = new Date();
+      await this.devices.updateOne({ id: device.id, 'state.maintenanceUntil': { $gt: now } }, { $set: { 'state.maintenanceUntil': now } });
+      return;
+    }
 
     const until = new Date(Date.now() + forMinutes * 60 * 1000);
     const told = (device.state.maintenanceUntil?.getTime() ?? 0) - until.getTime();

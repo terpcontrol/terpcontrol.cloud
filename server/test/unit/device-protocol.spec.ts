@@ -341,6 +341,37 @@ describe('what a device logs', () => {
     expect((await stored())?.state.maintenanceUntil?.getTime()).toBeGreaterThan(handed.getTime() + 5 * 60_000);
   });
 
+  /**
+   * Ended on the device's menu a minute after it was started, the window stayed open in the cloud, and every reboot
+   * after that sent the fridge the rest of it again (`…-remote:21`, `…-remote:12`).
+   */
+  it('closes the window when the device says it ended, and sends none of it again on the next fetch', async () => {
+    await device({ state: { maintenanceUntil: new Date(Date.now() + 29 * 60_000) } as never });
+    const before = Date.now();
+
+    await messageOn('log', { severity: 0, message: 'message-maintenance-mode-activated:0' });
+
+    const until = (await stored())?.state.maintenanceUntil;
+    expect(until?.getTime()).toBeGreaterThanOrEqual(before);
+    expect(until?.getTime()).toBeLessThanOrEqual(Date.now());
+
+    await messageOn('fetch', { firmware_id: 'build-1' });
+    expect(published).toEqual([]);
+  });
+
+  /** An end stamped twice would start the alarms' settle again; the echo of the cloud's own end changes nothing. */
+  it('leaves a window that is already over as it is when the device says it ended', async () => {
+    const ended = new Date(Date.now() - 5 * 60_000);
+    await device({ state: { maintenanceUntil: ended } as never });
+
+    await messageOn('log', { severity: 0, message: 'message-maintenance-mode-activated-remote:0' });
+    expect((await stored())?.state.maintenanceUntil?.getTime()).toBe(ended.getTime());
+
+    await db.devices.updateOne({ id: DEVICE }, { $set: { 'state.maintenanceUntil': null } });
+    await messageOn('log', { severity: 0, message: 'message-maintenance-mode-activated:0' });
+    expect((await stored())?.state.maintenanceUntil).toBeNull();
+  });
+
   it('keeps a hardware report out of the diary and in the device', async () => {
     await device();
 
