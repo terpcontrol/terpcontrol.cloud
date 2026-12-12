@@ -125,7 +125,7 @@ reboot, firmware update, renaming and moving. The first pass that did found a bl
 A device on a USB cable can be read and operated without anybody in front of it: `./device-console.sh` on the machine
 it is plugged into (the development fridge's is the one `log-device.sh` runs on) reads the display and turns and
 presses the knob through the serial console of `firmware/src/serialconsole.h`, the same path the real knob feeds.
-It needs firmware from #<PR> on; older firmware does not answer.
+It needs firmware from #280 on; older firmware does not answer.
 - Run it non-interactively over SSH, without `-t`: `ssh <host> 'cd <checkout> && ./device-console.sh screen'`. Each
   command takes about two seconds (one build-container run).
 - `screen` prints the stack depth (1 = dashboard), whether the display is dark, every run of text with the cursor
