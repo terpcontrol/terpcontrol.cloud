@@ -9,6 +9,13 @@ fi
 
 export PLATFORMIO_BUILD_FLAGS="-DDEVELOPMENT_BUILD"
 
+# FW_SERIAL_CONSOLE=1 compiles in the serial console (firmware/src/serialconsole.h): reading the display and turning
+# the knob over USB for device-console.sh. Development builds only; releases leave it out, so it costs the release
+# image nothing.
+if [ "$FW_SERIAL_CONSOLE" = "1" ]; then
+  PLATFORMIO_BUILD_FLAGS="$PLATFORMIO_BUILD_FLAGS -DSERIAL_CONSOLE"
+fi
+
 export MQTT_HOST=${FG_MQTT_HOST}
 export MQTT_PORT=${FG_MQTT_PORT}
 export API_URL=${FG_API_URL}
