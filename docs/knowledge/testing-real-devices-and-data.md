@@ -126,7 +126,10 @@ A device on a USB cable can be read and operated without anybody in front of it:
 it is plugged into (the development fridge's is the one `log-device.sh` runs on) reads the display and turns and
 presses the knob through the serial console of `firmware/src/serialconsole.h`, the same path the real knob feeds.
 The console is only in development builds: put one on the device with `FW_SERIAL_CONSOLE=1` on `build-fw.sh` (for
-example with the one-device pin above). Releases and builds without the switch do not answer.
+example with the one-device pin above). Releases and builds without the switch do not answer, so a `/firmware-check`
+or a plain rollout takes the console off the device unless `FW_SERIAL_CONSOLE=1` is exported for it (`run-cycle.sh`
+passes it on to `build-fw.sh`). A change to the console is tried with and without the switch: the build without it
+must boot and stay silent, the one with it answer.
 - Run it non-interactively over SSH, without `-t`: `ssh <host> 'cd <checkout> && ./device-console.sh screen'`. Each
   command takes about two seconds (one build-container run).
 - `screen` prints the stack depth (1 = dashboard), whether the display is dark, every run of text with the cursor

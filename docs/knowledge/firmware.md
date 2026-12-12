@@ -84,7 +84,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   label; it compiles nothing.
 - USB passthrough for `provision-fw.sh` and `log-device.sh`: `DOCKER_USB_MOUNTS` (`.env.sample`) or a gitignored
   `init-usb.local.sh`.
-- `./log-device.sh` streams the serial log at 115200 baud (`pio device monitor` defaults to 9600 and garbles it). It
+- `./log-device.sh` streams the serial log at 115200 baud (`pio device monitor` defaults to 9600 and garbles it);
+  while `device-console.sh start` holds the port it follows that log instead of opening the port a second time. It
   does not decode backtraces: that takes `pio device monitor -f esp32_exception_decoder` in `firmware/` with the ELF
   of the very build the device runs.
 - A development build with `FW_SERIAL_CONSOLE=1` also takes commands on the serial port: `./device-console.sh` reads
