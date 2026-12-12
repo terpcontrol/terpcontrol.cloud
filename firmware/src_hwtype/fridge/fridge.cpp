@@ -2,7 +2,6 @@
 #include "dashboard.h"
 #include "wifi.h"
 #include "language.h"
-#include "looptiming.h"
 #include <MCP7940.h>
 #include <sstream>
 
@@ -931,10 +930,7 @@ namespace fg {
   }
 
   void FridgeController::loop() {
-    {
-      looptiming::Scope scope(looptiming::CTRL_SENSORS);
-      updateSensors();
-    }
+    updateSensors();
     checkDayCycle();
 
     if(testmode_duration > 0) {
@@ -1134,7 +1130,6 @@ namespace fg {
       status["outputs"]["fan-backwall"] = out_fan_backwall.get() / 255.0f;
 //    }
 
-    looptiming::Scope status_scope(looptiming::CTRL_STATUS);
     if (cloud.updateStatus(status)) {
       state.out_co2 = 0;
     }

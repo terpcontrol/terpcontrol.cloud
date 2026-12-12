@@ -17,8 +17,8 @@ namespace fg {
       constexpr int64_t GRACE_US = 100 * 1000;
       constexpr int64_t FRAME_US = 100 * 1000;
       constexpr TickType_t POLL_TICKS = pdMS_TO_TICKS(20);
-      // Measured on a fridge: drawing the dashboard leaves ~2.4 KB of this
-      // untouched (stackHighWater in the [health] line).
+      // On the development fridge, drawing its screens left ~1.6 KB of this
+      // untouched (uxTaskGetStackHighWaterMark, 2026-12-12).
       constexpr uint32_t STACK_BYTES = 4096;
 
       UserInterface* g_ui = nullptr;
@@ -107,10 +107,6 @@ namespace fg {
         marked = false;
         blockingEnd();
       }
-    }
-
-    uint32_t stackHighWater() {
-      return g_keeper ? (uint32_t)uxTaskGetStackHighWaterMark(g_keeper) : 0;
     }
   }
 }

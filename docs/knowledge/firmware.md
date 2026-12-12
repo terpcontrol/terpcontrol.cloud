@@ -73,6 +73,11 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   the OTA slot; `controller` and `plug` 70 %, `fan` and `light` 68 %. The second language cost 7-8 KB per type (every
   firmware links the whole text catalog). Compare sizes only between builds made back to back with the same toolchain
   install.
+- **Flash is scarce** (Chris, 2026-12-12): keep every firmware change's flash cost as small as it can be and say what
+  it costs (bytes per type against master, measured as above) in its PR. Diagnostic-only code - timing
+  instrumentation, the serial console - stays out of the release image: a measurement build carries it and is
+  thrown away, or it sits behind a development-build switch (`FW_SERIAL_CONSOLE`). `DEVELOPMENT_BUILD` is no such
+  switch: `dev-build.sh` sets it for every build, releases included.
 - The device's web page (AP portal and phone server form) is `html/index.html`; after editing it run
   `python3 firmware/scripts/html-compress.py` and commit the regenerated `src/html_compressed/index.html.h`.
 
@@ -289,6 +294,41 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   on its version ([device-protocol.md 12](../device-protocol.md#12-extending-it-safely)).
 
 ## Device UI
+
+### The knob and the loop task
+- Growers reported the knob doing nothing for 1-8 s, the display frozen, then catching up or the steps lost - less
+  often in mode `Aus`. Cause (measured 2026-12-12 on the development fridge with a measurement build that timed each
+  part of a loop pass and logged passes over 200 ms): the encoder was **sampled once per pass of `loop()`**, so every
+  pass that blocked froze it, the quadrature states it missed were steps lost, and `UserInterface` kept one action per
+  100 ms tick, so even a quick turn on a free loop moved one entry per tick.
+- What blocked the loop task, measured: a `tunnel_write` to a host that does not answer - `WiFiClient::connect()`
+  inside the MQTT callback, 3 s each, every few minutes on the development fridge; smart-socket HTTP, 0.2-0.7 s per
+  command to a healthy Tasmota, up to 3 s connect plus 3 s read for one that does not answer, the sockets one after
+  another until the 2 s budget is spent; the camera stream check (`terpCamTickStream`), 0.35-1 s per pass for about
+  40 s every 5 min, only while the display is dark - so it delayed the turn that wakes it; MQTT publishes, 20-270 ms
+  each here and up to ~10 s on a congested uplink (`WiFiClient` write retries). `ui.loop()` itself takes ~26 ms every
+  100 ms: the whole frame goes over I2C, dark or not.
+- Why `Aus` helps (code reading): its branch zeroes every output and reports constant socket targets (`running`
+  false), so the sockets get only the periodic resend - none of the commands a change of heater, dehumidifier, light
+  or CO2 target sends at once (CO2 at 1 s spacing), and no socket-table publish on such a change.
+- The fix: both encoder pins interrupt on every edge and the decoder runs in the ISR (IRAM, table in DRAM: the GPIO
+  ISR service is installed with `ESP_INTR_FLAG_IRAM` and runs while the flash cache is off); `loop()` samples once
+  more per pass in case an edge interrupt is missed. `UserInterface` counts steps (`step()`, capped at 20) and applies
+  all of them on its tick, then draws, so the screen shows what the knob just did. And `busyui`
+  (`src/busyui.h`): while the loop task is inside a call marked `fg::busyui::Blocking` - `httpGet()`,
+  `delayWithWatchdog()`, the tunnel connect, every MQTT publish (`EspMQTTClient::setBlockingHook`), the camera's and
+  the sockets' LAN probes - a task of its own applies the counted steps to the screen on top and redraws it, after
+  100 ms and then every 100 ms. Presses wait for `loop()`: opening or closing a screen from another task is not safe.
+  A mutex the loop task holds everywhere else keeps the two apart.
+- **Rules for loop-task code:** mark a new call that can wait on the network with `fg::busyui::Blocking`; a marked
+  call must not push, pop or change screens (the keeper may be drawing the one on top); a call made from a screen's
+  own action, inside `ui.loop()`, is left unmarked by itself. `draw()` and the knob's `next()`/`prev()` must stay
+  free of side effects beyond the screen's own state - the keeper calls them from its task.
+- What is not covered: blocking that is not marked - an I2C sensor read (~20 ms), a publish made from inside
+  `ui.loop()`, anything new nobody marked - still freezes the display for as long, but loses no step.
+- To measure again: time each part of `loop()` with `esp_timer_get_time()` and log the passes over a threshold with
+  their parts. That instrumentation costs ~1 KB of flash and is not kept in the firmware; build it into a measurement
+  build only.
 
 - OLED 128x64, 6x8 font, 21 columns; select-menu labels start at x = 20, so they get 18 characters. A screen sets its
   own idle blank-out with `MenuItem::idleTicks()` (default 30 s); screens that send somebody off with a phone stay lit

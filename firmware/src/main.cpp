@@ -21,7 +21,6 @@
 #include "soc/gpio_reg.h"
 
 #include "fghmi.h"
-#include "looptiming.h"
 #include "busyui.h"
 #include <EspMQTTClient.h>
 
@@ -87,7 +86,6 @@ static portMUX_TYPE encoder_mux = portMUX_INITIALIZER_UNLOCKED;
 static uint8_t encoder_code = 0;
 static uint16_t encoder_store = 0;
 static int32_t encoder_steps = 0;
-static uint32_t encoder_skips = 0;
 
 static void IRAM_ATTR encoderSampleLocked() {
   const uint32_t in = REG_READ(GPIO_IN_REG);
@@ -95,11 +93,6 @@ static void IRAM_ATTR encoderSampleLocked() {
   if(in & (1UL << ROTB)) encoder_code |= 0x02;
   if(in & (1UL << ROTA)) encoder_code |= 0x01;
   encoder_code &= 0x0f;
-
-  // Both pins changed since the last sample: a state went by unseen.
-  if(((encoder_code ^ (encoder_code >> 2)) & 0x03) == 0x03) {
-    ++encoder_skips;
-  }
 
   if(ROT_ENC_TABLE[encoder_code]) {
     encoder_store <<= 4;
@@ -122,10 +115,7 @@ static int32_t encoderTakeSteps() {
   encoderSampleLocked();
   const int32_t steps = encoder_steps;
   encoder_steps = 0;
-  const uint32_t skips = encoder_skips;
-  encoder_skips = 0;
   portEXIT_CRITICAL(&encoder_mux);
-  for(uint32_t i = 0; i < skips; i++) fg::looptiming::noteEncoderSkip();
   return steps;
 }
 
@@ -248,8 +238,6 @@ void onConnectionEstablished()
 
 void loop()
 {
-  using fg::looptiming::Scope;
-  const int64_t pass_start = esp_timer_get_time();
   static TickType_t last_controll_tick = 0;
   static TickType_t last_ui_tick = 0;
   static TickType_t last_health_tick = 0;
@@ -272,7 +260,6 @@ void loop()
   static constexpr uint32_t LOW_HEAP_RESTART_TICKS = 3;
   static uint32_t low_heap_ticks = 0;
   if((xTaskGetTickCount() - last_health_tick) > HEALTH_TICK_INTERVAL) {
-    Scope scope(fg::looptiming::HEALTH);
     last_health_tick = xTaskGetTickCount();
     int8_t rssi = WiFi.isConnected() ? WiFi.RSSI() : 0;
     uint32_t free = ESP.getFreeHeap();
@@ -303,7 +290,6 @@ void loop()
 
   if((xTaskGetTickCount() - last_controll_tick) > CONTROL_TICK_INTERVAL) {
     last_controll_tick = xTaskGetTickCount();
-    Scope scope(fg::looptiming::CTRL);
     control->loop();
   }
 
@@ -313,7 +299,6 @@ void loop()
 
   if((xTaskGetTickCount() - last_ui_tick) > UI_TICK_INTERVAL) {
     last_ui_tick = xTaskGetTickCount();
-    Scope scope(fg::looptiming::UI);
     fg::busyui::setInUiLoop(true);
     ui.loop();
     ui.cleanup();
@@ -321,18 +306,9 @@ void loop()
     //updateWifiUi(&ui);
   }
 
-  {
-    Scope scope(fg::looptiming::FAST);
-    control->fastloop();
-  }
-  {
-    Scope scope(fg::looptiming::WIFI);
-    wifiTick();
-  }
-  {
-    Scope scope(fg::looptiming::FGC);
-    fgc.loop();
-  }
+  control->fastloop();
+  wifiTick();
+  fgc.loop();
 
   // Daily recovery reboot. The MQTT client retries for as long as the cloud
   // stays away, so this is only the backstop for what a retry cannot mend.
@@ -358,7 +334,6 @@ void loop()
   }
 
   esp_task_wdt_reset();
-  fg::looptiming::passEnd((uint32_t)(esp_timer_get_time() - pass_start));
 
   if(Serial.available()) {
     if(Serial.read() == 'r') {

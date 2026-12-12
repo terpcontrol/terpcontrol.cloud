@@ -14,7 +14,6 @@
 #include "time.h"
 
 #include "base64_min.h"
-#include "looptiming.h"
 #include "busyui.h"
 #include "mqtt_ca.gen.h"
 #include "ca_bundle.gen.h"
@@ -412,10 +411,7 @@ namespace fg {
     // not push the loopTask past the task watchdog and reboot the device.
     esp_task_wdt_reset();
 
-    {
-      looptiming::Scope scope(looptiming::FGC_CLIENT);
-      client->loop();
-    }
+    client->loop();
     esp_task_wdt_reset();
 
     if(connected != client->isMqttConnected()) {
@@ -430,14 +426,10 @@ namespace fg {
       }
     }
     if(connected) {
-      {
-        looptiming::Scope scope(looptiming::FGC_TUNNEL);
-        handleTunnelCloses();
-        handleTunnelReads();
-      }
+      handleTunnelCloses();
+      handleTunnelReads();
       esp_task_wdt_reset();
 
-      looptiming::Scope log_scope(looptiming::FGC_LOG);
       while(log_queue.size()) {
         StaticJsonDocument<JSON_OBJECT_SIZE(2) + 32> message_json;
         message_json["severity"] = log_queue.front().second;

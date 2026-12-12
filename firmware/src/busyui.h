@@ -35,9 +35,6 @@ namespace fg {
     // For EspMQTTClient::setBlockingHook.
     void mqttPublishHook(bool entering);
 
-    // Free stack the keeper never touched, for the health line.
-    uint32_t stackHighWater();
-
     class Blocking {
       bool marked;
     public:

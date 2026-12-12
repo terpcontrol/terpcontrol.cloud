@@ -1,7 +1,6 @@
 #include "wifi.h"
 #include "lanscan.h"
 #include "terpcam.h"
-#include "looptiming.h"
 #include "busyui.h"
 
 #include "settings.h"
@@ -424,7 +423,6 @@ void wifiTick() {
   static TickType_t last_reconnect_attempt = 0;
 
   if(server_active) {
-    fg::looptiming::Scope scope(fg::looptiming::WIFI_SERVER);
     server.handleClient();
   }
 
@@ -472,21 +470,12 @@ void wifiTick() {
   }
 
   if(smart_socket_outputs_reported) {
-    fg::looptiming::Scope scope(fg::looptiming::WIFI_SYNC);
     syncSmartSockets();
   }
-  {
-    fg::looptiming::Scope scope(fg::looptiming::WIFI_REPORT);
-    reportSocketStateChanges();
-  }
-  {
-    fg::looptiming::Scope scope(fg::looptiming::WIFI_CAM);
-    fg::terpCamReportPending(smart_socket_cloud_handle);
-  }
-  {
-    fg::looptiming::Scope scope(fg::looptiming::WIFI_AUX);
-    tickAuxDeviceSearch();
-  }
+  reportSocketStateChanges();
+
+  fg::terpCamReportPending(smart_socket_cloud_handle);
+  tickAuxDeviceSearch();
 }
 
 void wifiReportSmartSocketOutputs(const SmartSocketOutputStates& states) {
