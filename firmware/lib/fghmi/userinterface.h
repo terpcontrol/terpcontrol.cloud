@@ -47,6 +47,45 @@ namespace fg {
   };
 
 
+  /** The display, keeping a note of the text drawn on the current frame.
+   *
+   *  Every character the screens print passes through write(), so this is
+   *  the one place that sees what the screen says, as text, without the
+   *  screens knowing. The serial console (src/serialconsole.cpp) hands it out
+   *  beside the framebuffer, so somebody who cannot stand in front of the
+   *  device can read it. Each run of text is noted as "x,y text" on a line of
+   *  its own, x and y where it starts (y the baseline for the custom fonts);
+   *  what does not fit is dropped. Bitmaps and lines are only in the
+   *  framebuffer. clearDisplay() starts a new frame; it hides the base's,
+   *  which is not virtual, so it holds for every call made on this type. */
+  class RecordingDisplay : public Adafruit_SSD1306 {
+  public:
+    static constexpr size_t TEXT_CAPACITY = 256;
+
+    using Adafruit_SSD1306::Adafruit_SSD1306;
+    // Overriding one write() would hide Print's others (strings, buffers),
+    // which all end up in this one.
+    using Adafruit_SSD1306::write;
+
+    size_t write(uint8_t c) override;
+    void clearDisplay();
+
+    const char* text() const { return text_; }
+    size_t textLength() const { return text_length_; }
+
+  private:
+    char text_[TEXT_CAPACITY];
+    uint16_t text_length_ = 0;
+    int16_t next_x_ = -1;
+    int16_t next_y_ = -1;
+
+    void append(char c) {
+      if(text_length_ < TEXT_CAPACITY) {
+        text_[text_length_++] = c;
+      }
+    }
+  };
+
   enum UiAction {
     NONE, PREV, NEXT, ENTER, HOLD
   };
@@ -62,7 +101,7 @@ namespace fg {
     unsigned int idle_ticks = 0;
 
   public:
-    static Adafruit_SSD1306 display;
+    static RecordingDisplay display;
 
     UserInterface();
 
@@ -89,6 +128,16 @@ namespace fg {
     void enter() { current_action = UiAction::ENTER; }
     void hold() { current_action = UiAction::HOLD; }
     bool isIdle() const { return idle_ticks >= MAX_IDLE_TICKS; }
+
+    /** Whether the display has gone dark: the screen on top was left alone
+     *  for as long as it asks for. The next action then only wakes it. */
+    bool isAsleep() const {
+      auto max_idle_ticks = items.size() ? (*items.rbegin())->idleTicks() : MAX_IDLE_TICKS;
+      return idle_ticks >= max_idle_ticks;
+    }
+
+    /** How many screens are stacked: 1 is the dashboard, each menu opened adds one. */
+    size_t depth() const { return items.size(); }
   };
 
   void printCentered(const char* text, uint8_t y);

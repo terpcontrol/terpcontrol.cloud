@@ -20,6 +20,7 @@
 #include "soc/rtc_cntl_reg.h"
 
 #include "fghmi.h"
+#include "serialconsole.h"
 
 void automationTick();
 
@@ -289,7 +290,9 @@ void loop()
 
   if((xTaskGetTickCount() - last_ui_tick) > UI_TICK_INTERVAL) {
     last_ui_tick = xTaskGetTickCount();
+    fg::console::beforeUiLoop(ui);
     ui.loop();
+    fg::console::afterUiLoop(ui);
     ui.cleanup();
     //updateWifiUi(&ui);
   }
@@ -323,11 +326,7 @@ void loop()
 
   esp_task_wdt_reset();
 
-  if(Serial.available()) {
-    if(Serial.read() == 'r') {
-      // Serial.println("factory reset");
-      // resetCredentials();
-      ESP.restart();
-    }
-  }
+  // Reads the screen and turns the knob for whoever is on the USB port; a
+  // line starting with 'r' restarts, as a lone 'r' always did.
+  fg::console::readSerial();
 }

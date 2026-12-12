@@ -26,7 +26,35 @@ namespace fg {
 
   MenuItem::~MenuItem() {}
 
-  Adafruit_SSD1306 UserInterface::display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+  RecordingDisplay UserInterface::display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+
+  size_t RecordingDisplay::write(uint8_t c) {
+    if(c != '\n' && c != '\r') {
+      // A character not where the last one left the cursor starts a new run.
+      if(cursor_x != next_x_ || cursor_y != next_y_) {
+        if(text_length_) {
+          append('\n');
+        }
+        char position[16];
+        int length = snprintf(position, sizeof(position), "%d,%d ", cursor_x, cursor_y);
+        for(int i = 0; i < length && i < (int)sizeof(position) - 1; i++) {
+          append(position[i]);
+        }
+      }
+      append((char)c);
+    }
+    size_t written = Adafruit_SSD1306::write(c);
+    next_x_ = cursor_x;
+    next_y_ = cursor_y;
+    return written;
+  }
+
+  void RecordingDisplay::clearDisplay() {
+    text_length_ = 0;
+    next_x_ = -1;
+    next_y_ = -1;
+    Adafruit_SSD1306::clearDisplay();
+  }
 
   UserInterface::UserInterface() {}
 
