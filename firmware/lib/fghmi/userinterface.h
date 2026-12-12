@@ -47,11 +47,13 @@ namespace fg {
   };
 
 
+#ifdef SERIAL_CONSOLE
   /** The display, keeping a note of the text drawn on the current frame.
    *
    *  Every character the screens print passes through write(), so this is
    *  the one place that sees what the screen says, as text, without the
-   *  screens knowing. The serial console (src/serialconsole.cpp) hands it out
+   *  screens knowing. Only in development builds with the serial console
+   *  (src/serialconsole.h), which hands it out
    *  beside the framebuffer, so somebody who cannot stand in front of the
    *  device can read it. Each run of text is noted as "x,y text" on a line of
    *  its own, x and y the cursor it starts at (the top left for the built-in
@@ -87,6 +89,11 @@ namespace fg {
     }
   };
 
+  using Display = RecordingDisplay;
+#else
+  using Display = Adafruit_SSD1306;
+#endif
+
   enum UiAction {
     NONE, PREV, NEXT, ENTER, HOLD
   };
@@ -102,7 +109,7 @@ namespace fg {
     unsigned int idle_ticks = 0;
 
   public:
-    static RecordingDisplay display;
+    static Display display;
 
     UserInterface();
 

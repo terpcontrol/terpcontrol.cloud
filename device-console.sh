@@ -25,8 +25,9 @@
 # takes about a second; on its own it starts a container first, which can take
 # far longer on a slow host.
 #
-# The device needs firmware with the serial console (firmware/src/serialconsole.h);
-# older firmware does not answer and the commands say so. The python side is
+# The device needs a development build with the serial console
+# (FW_SERIAL_CONSOLE=1 ./build-fw.sh, firmware/src/serialconsole.h); releases
+# do not answer and the commands say so. The python side is
 # scripts/device-console.py, run in the firmware build container, which brings
 # python3 and pyserial. The procedure: docs/knowledge/testing-real-devices-and-data.md.
 set -e

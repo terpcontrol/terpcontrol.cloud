@@ -87,9 +87,10 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - `./log-device.sh` streams the serial log at 115200 baud (`pio device monitor` defaults to 9600 and garbles it). It
   does not decode backtraces: that takes `pio device monitor -f esp32_exception_decoder` in `firmware/` with the ELF
   of the very build the device runs.
-- The serial port also takes commands: `./device-console.sh` reads the display and turns the knob over it
-  (`src/serialconsole.h`, procedure in [testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)).
-  A line starting with `r` restarts the device; before the console any `r` byte did.
+- A development build with `FW_SERIAL_CONSOLE=1` also takes commands on the serial port: `./device-console.sh` reads
+  the display and turns the knob over it (`src/serialconsole.h`, procedure in
+  [testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)). Releases leave it
+  out and restart on any `r` byte, as before.
 - The boot log prints the device's MQTT username and password, and an NVS dump (`esptool.py read_flash 0x9000
   0x4000`) holds the WiFi password and other secrets: keep both out of issues, pull requests and the repository.
 - A crash without a serial line: every boot writes `message-device-booted:<reason>` to the diary. `TASK_WDT` -

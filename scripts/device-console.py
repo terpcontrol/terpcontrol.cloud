@@ -226,7 +226,7 @@ def decode_screen(answers, request_id):
         elif parts[2] == "D":
             chunks[int(parts[3])] = base64.b64decode(parts[4])
     if header is None:
-        raise ScreenError("no answer - does the firmware have the serial console?")
+        raise ScreenError("no answer - is it a build with the serial console (FW_SERIAL_CONSOLE=1)?")
     payload = b"".join(chunks[i] for i in sorted(chunks))
     fb_length, text_length = int(header["fb"]), int(header["txt"])
     if len(payload) != fb_length + text_length or "%08x" % zlib.crc32(payload) != header["crc"]:
@@ -328,7 +328,7 @@ def main():
             answers = exchange(args, ["!key %s %s" % (request_id, wire_keys(args.keys))], request_id, False,
                                args.timeout)
             if not answers:
-                raise ScreenError("no answer - does the firmware have the serial console?")
+                raise ScreenError("no answer - is it a build with the serial console (FW_SERIAL_CONSOLE=1)?")
             print(answers[-1])
             return
         result = read_screen(args, args.keys if args.command == "key" else None)

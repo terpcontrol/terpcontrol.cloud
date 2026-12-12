@@ -26,10 +26,12 @@
  *
  * A line that starts with 'r' restarts the device, as an 'r' always did. The
  * firmware before the console restarted on an 'r' anywhere in what it read, so
- * no command, key or id contains one: sent to an old device they do nothing.
- * The console can do nothing a person at the device cannot: it presses the
- * same knob and shows the same screen, and whoever has the USB port can flash
- * the device anyway.
+ * no command, key or id contains one: sent to a release build or an old
+ * device they do nothing.
+ * Only in development builds: FW_SERIAL_CONSOLE=1 ./build-fw.sh defines
+ * SERIAL_CONSOLE (firmware/dev-build.sh). Releases leave it out - the firmware
+ * is tight on flash, and it is a development tool - and keep the old
+ * restart-on-any-'r'.
  */
 namespace fg {
   namespace console {

@@ -26,8 +26,9 @@ namespace fg {
 
   MenuItem::~MenuItem() {}
 
-  RecordingDisplay UserInterface::display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+  Display UserInterface::display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
+#ifdef SERIAL_CONSOLE
   size_t RecordingDisplay::write(uint8_t c) {
     if(c != '\n' && c != '\r') {
       // A character not where the last one left the cursor starts a new run.
@@ -57,6 +58,7 @@ namespace fg {
     next_y_ = -1;
     Adafruit_SSD1306::clearDisplay();
   }
+#endif
 
   UserInterface::UserInterface() {}
 

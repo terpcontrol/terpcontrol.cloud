@@ -1,3 +1,6 @@
+// Only in development builds (FW_SERIAL_CONSOLE=1, firmware/dev-build.sh).
+#ifdef SERIAL_CONSOLE
+
 #include "serialconsole.h"
 
 #include <Arduino.h>
@@ -253,3 +256,5 @@ namespace fg {
     }
   }
 }
+
+#endif

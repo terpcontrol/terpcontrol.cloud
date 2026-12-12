@@ -125,7 +125,8 @@ reboot, firmware update, renaming and moving. The first pass that did found a bl
 A device on a USB cable can be read and operated without anybody in front of it: `./device-console.sh` on the machine
 it is plugged into (the development fridge's is the one `log-device.sh` runs on) reads the display and turns and
 presses the knob through the serial console of `firmware/src/serialconsole.h`, the same path the real knob feeds.
-It needs firmware from #280 on; older firmware does not answer.
+The console is only in development builds: put one on the device with `FW_SERIAL_CONSOLE=1` on `build-fw.sh` (for
+example with the one-device pin above). Releases and builds without the switch do not answer.
 - Run it non-interactively over SSH, without `-t`: `ssh <host> 'cd <checkout> && ./device-console.sh screen'`. Each
   command takes about two seconds (one build-container run).
 - `screen` prints the stack depth (1 = dashboard), whether the display is dark, every run of text with the cursor
@@ -147,10 +148,11 @@ It needs firmware from #280 on; older firmware does not answer.
   A measurement build keeps the console only if it is built on top of it.
 - Opening the port does not reset the device (the DTR and RTS lines are left as the kernel raises them, together).
   Firmware before the console restarted on any `r` byte on the serial port, so nothing the console sends contains
-  one; a lone `r` at the start of a line still restarts.
-- What the console prints is what the display shows, nothing more: the same rights as a person at the device, who
-  could flash it over the same cable anyway. That is why it is in every build and not behind a flag;
-  `DEVELOPMENT_BUILD` would not have kept it out of releases either, since `dev-build.sh` sets it for every build.
+  one; a lone `r` at the start of a line still restarts. Release builds keep the old restart on any `r`.
+- Development only, behind its own switch (Chris, 2026-12-12): the firmware is tight on flash, and a development tool
+  must not change the release image. Without `FW_SERIAL_CONSOLE` the image is the size it was before (fridge
+  1,486,496 bytes either way); with it about 2.3 KB larger. `DEVELOPMENT_BUILD` could not serve as the switch:
+  `dev-build.sh` sets it for every build, releases included.
 
 ## The real Terp Cam
 - A change to what a camera stores or how the app shows its pictures is checked before and after on the development
