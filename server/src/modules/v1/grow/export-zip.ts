@@ -64,6 +64,11 @@ export class ZipWriter {
 
   constructor(private readonly out: Writable) {}
 
+  /** Whether the file it writes into was closed under it: a full disk, or an export given up. */
+  public get isOver(): boolean {
+    return this.out.destroyed;
+  }
+
   /**
    * One file. `body` is a buffer for what is already in hand and a stream for
    * what is not, which is how a picture goes from the bucket into the archive
@@ -107,14 +112,14 @@ export class ZipWriter {
 
   /**
    * The archive's own stream, as a destination a pipeline may finish with
-   * without closing it - the next entry is written into the same file.
+   * without closing it - the next entry is written into the same file. Each
+   * write waits for its answer, so a file closed under it ends the pipeline.
    */
   private sink(): Writable {
     return new Writable({
       write: (chunk: Buffer, _encoding, done) => {
         this.offset += chunk.length;
-        if (this.out.write(chunk)) done();
-        else this.out.once('drain', done);
+        this.out.write(chunk, done);
       },
     });
   }

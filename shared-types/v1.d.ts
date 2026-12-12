@@ -3256,9 +3256,11 @@ export interface Media {
   exportJob: MediaExportJob | null;
 }
 
-export interface ExportAccepted {
-  media: Media;
-  queued: boolean;
+export interface ExportState {
+  /**
+   * The export last asked for: queued, being built, finished or failed. Asking for a new one deletes it. Null where there is none.
+   */
+  media: Media | null;
 }
 
 export interface MediaPage {

@@ -4,10 +4,10 @@ import { ApiBody, ApiConsumes, ApiNoContentResponse, ApiOperation, ApiTags } fro
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { Model } from 'mongoose';
 import { z } from 'zod';
-import { Media, MediaUpload } from '@fg2/shared-types/v1';
-import { media as mediaShape, mediaUpload, uploadMediaKind } from '@fg2/shared-types/v1-schemas';
+import { AuthToken, Media, MediaUpload } from '@fg2/shared-types/v1';
+import { authToken, media as mediaShape, mediaUpload, uploadMediaKind } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard, OptionalSessionGuard } from '@common/auth/auth.guard';
-import { AuthenticatedRequest } from '@common/auth/token.service';
+import { AuthenticatedRequest, TokenService } from '@common/auth/token.service';
 import { AccessGuard, AccessRequest, Caller, Requires } from '@common/v1/access.guard';
 import { AccessService, needToEditEntry, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
@@ -46,6 +46,7 @@ export class MediaController {
     private readonly access: AccessService,
     private readonly cameras: CamerasService,
     private readonly deletion: StillDeletionService,
+    private readonly tokens: TokenService,
     @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
   ) {}
 
@@ -150,6 +151,17 @@ export class MediaController {
     return this.delivery.deliver(request, reply, media, renderSizeOf(query), redacted);
   }
 
+  /** The link an export is downloaded by: its content address with this token as `?token=`. */
+  @Post(':id/downloads')
+  @HttpCode(HttpStatus.CREATED)
+  @UseGuards(AuthGuard, AccessGuard)
+  @Requires('own', 'media')
+  @ApiOperation({ summary: 'A short-lived token to download one file with, as `token` in the query of its content' })
+  @V1Answer(authToken, { status: HttpStatus.CREATED })
+  public download(@Param('id') id: string, @Req() request: AuthenticatedRequest): AuthToken {
+    return this.tokens.downloadToken(request.auth!, id);
+  }
+
   /**
    * Deleting one's own photo is logging; deleting somebody else's is managing -
    * the same rule the diary entry that carries it is edited by.
@@ -188,7 +200,8 @@ export class MediaController {
    * file holding the account's address, every diary line it ever wrote, the
    * handles of everybody it shares with, and every device's whole climate.
    *
-   * So an export is handed over to a session and to nothing else. It is refused
+   * So an export is handed over to a session, and to the token a session asks
+   * for to download this one file within minutes (`downloads`). It is refused
    * as missing rather than as forbidden, in the same words an unknown id gets,
    * because a refusal that said "that one exists but not like this" would tell
    * a stranger holding a leaked URL that there is something there to go after.
@@ -197,7 +210,8 @@ export class MediaController {
     const media = await this.media.byId(id);
     if (!media) throw notFound('media_not_found', 'There is no picture with that id.');
 
-    if (media.kind === 'export' && (request as AuthenticatedRequest).authTokenType !== 'user') {
+    const { authTokenType } = request as AuthenticatedRequest;
+    if (media.kind === 'export' && authTokenType !== 'user' && authTokenType !== 'download') {
       throw notFound('media_not_found', 'There is no picture with that id.');
     }
 

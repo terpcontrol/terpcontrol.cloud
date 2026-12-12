@@ -117,9 +117,10 @@
   min-width: 0;
 }
 
-.exportStatus {
-  font-size: var(--text-xs);
-  color: var(--muted);
+.exportButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 /* A wide screen reads the chapters as a spread, two across, newest first -
