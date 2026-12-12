@@ -35,8 +35,10 @@ namespace fg {
         if(text_length_) {
           append('\n');
         }
+        // Dark text on a light ground - how a menu marks what is selected - gets a '*'.
         char position[16];
-        int length = snprintf(position, sizeof(position), "%d,%d ", cursor_x, cursor_y);
+        int length = snprintf(position, sizeof(position), "%d,%d%s ", cursor_x, cursor_y,
+                              textcolor == SSD1306_BLACK ? "*" : "");
         for(int i = 0; i < length && i < (int)sizeof(position) - 1; i++) {
           append(position[i]);
         }

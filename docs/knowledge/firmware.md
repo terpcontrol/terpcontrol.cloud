@@ -1,6 +1,6 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps
-updated: 2026-12-07
+updated: 2026-12-12
 source: the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
@@ -87,6 +87,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - `./log-device.sh` streams the serial log at 115200 baud (`pio device monitor` defaults to 9600 and garbles it). It
   does not decode backtraces: that takes `pio device monitor -f esp32_exception_decoder` in `firmware/` with the ELF
   of the very build the device runs.
+- The serial port also takes commands: `./device-console.sh` reads the display and turns the knob over it
+  (`src/serialconsole.h`, procedure in [testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)).
+  A line starting with `r` restarts the device; before the console any `r` byte did.
 - The boot log prints the device's MQTT username and password, and an NVS dump (`esptool.py read_flash 0x9000
   0x4000`) holds the WiFi password and other secrets: keep both out of issues, pull requests and the repository.
 - A crash without a serial line: every boot writes `message-device-booted:<reason>` to the diary. `TASK_WDT` -

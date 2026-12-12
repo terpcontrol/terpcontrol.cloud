@@ -1,13 +1,16 @@
 ---
-summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
-updated: 2026-11-27
-source: Chris (instructions 2026-08-25..2026-11-27, dated inline); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
+summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, reading a device's screen and turning its knob over USB, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
+updated: 2026-12-12
+source: Chris (instructions 2026-08-25..2026-11-27, dated inline); the serial console for screen and knob (2026-12-12); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
 paths:
   - .claude/skills/firmware-check/**
   - build-fw.sh
   - restore.sh
   - backup.sh
   - migrate-check.sh
+  - device-console.sh
+  - scripts/device-console.py
+  - firmware/src/serialconsole.*
 ---
 # Testing with real devices and real data
 
@@ -117,6 +120,33 @@ reboot, firmware update, renaming and moving. The first pass that did found a bl
   anything that would need physical re-pairing, such as a factory reset, is described, not done.
 - **On any deployed environment, check whose device it is first:** a change there (a grow plan started) reaches the
   hardware at once (Chris, 2026-10-05).
+
+## Screen and knob over USB
+A device on a USB cable can be read and operated without anybody in front of it: `./device-console.sh` on the machine
+it is plugged into (the development fridge's is the one `log-device.sh` runs on) reads the display and turns and
+presses the knob through the serial console of `firmware/src/serialconsole.h`, the same path the real knob feeds.
+It needs firmware from #<PR> on; older firmware does not answer.
+- Run it non-interactively over SSH, without `-t`: `ssh <host> 'cd <checkout> && ./device-console.sh screen'`. Each
+  command takes about two seconds (one build-container run).
+- `screen` prints the stack depth (1 = dashboard), whether the display is dark, every run of text with the cursor
+  position it starts at (`*` marks dark on light: the selected menu entry) and the picture in half-block characters.
+  `screen --png > screen.png` brings the picture home for a look. Icons, bars and lines are only in the picture.
+- `key l2 p` turns left twice, presses and prints the screen it leads to; `h` is the long press, `r` turns right,
+  `w` wakes a dark display and keeps a lit one lit. A dark display (30 s without a key) takes its first key only to
+  wake up - the firmware's own rule - so every key command starts with a `w`, and the keys given are the keys that
+  act. A `w` that did nothing on a display about to go dark let the next key be swallowed as the wake-up, which once
+  pressed the wrong menu entry: hence it keeps the display lit. Keys go one per UI tick (100 ms); the answer comes
+  once the last one is drawn.
+- Only one process can read a serial port. `screen` and `key` open it themselves and refuse while anything else holds
+  it, `log-device.sh` included. For the log and the knob together, `./device-console.sh start` holds the port, writes
+  the log with timestamps to a file and lets `screen` and `key` through; `log -f` follows it, `stop` gives the port
+  back. Check `status` first and stop again when done: the next person reaches for `log-device.sh`.
+- Opening the port does not reset the device (the DTR and RTS lines are left as the kernel raises them, together).
+  Firmware before the console restarted on any `r` byte on the serial port, so nothing the console sends contains
+  one; a lone `r` at the start of a line still restarts.
+- What the console prints is what the display shows, nothing more: the same rights as a person at the device, who
+  could flash it over the same cable anyway. That is why it is in every build and not behind a flag;
+  `DEVELOPMENT_BUILD` would not have kept it out of releases either, since `dev-build.sh` sets it for every build.
 
 ## The real Terp Cam
 - A change to what a camera stores or how the app shows its pictures is checked before and after on the development

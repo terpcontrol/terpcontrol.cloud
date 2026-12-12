@@ -20,8 +20,8 @@
  *                         8 pixels of a column, page by page) followed by the text the
  *                         frame printed (RecordingDisplay); crc is the zlib CRC-32 of it.
  *   !key <id> <keys...>   queues knob actions, one per UI tick: < (turn left = previous),
- *                         > (right = next), p (press), h (hold, the long press), w (wake:
- *                         a < only while the display is dark, otherwise nothing). A count
+ *                         > (right = next), p (press), h (hold, the long press), w (wake a
+ *                         dark display, or keep a lit one lit for the keys after it). A count
  *                         repeats a key: <3. Answers @@KEY <id> ok <queued> or @@ERR <id> <why>.
  *
  * A line that starts with 'r' restarts the device, as an 'r' always did. The

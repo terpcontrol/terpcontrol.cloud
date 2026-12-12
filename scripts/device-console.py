@@ -40,8 +40,11 @@ def new_id():
 
 
 def wire_keys(keys):
-    """l3 r p -> <3 > p; raises ScreenError on a key the knob does not have."""
-    out = []
+    """l3 r p -> w <3 > p; raises ScreenError on a key the knob does not have.
+
+    A dark display takes the first key only to wake up. The leading w wakes it and does
+    nothing on a lit one, so the keys asked for are the keys that act."""
+    out = ["w"]
     for key in keys:
         if not key or key[0] not in KEYS or not (key[1:] == "" or key[1:].isdigit()):
             raise ScreenError("unknown key %r - use l, r, p, h or w, with a count if wanted (l3)" % key)
@@ -245,7 +248,7 @@ def render_text(screen):
     out = ["depth: %d   asleep: %s" % (screen["depth"], "yes" if screen["asleep"] else "no")]
     if screen["asleep"]:
         out.append("(the display is dark; `key w` wakes it without doing anything else)")
-    out.append("text (x,y where each run starts):")
+    out.append("text (x,y: the cursor each run starts at; * dark on light, as a menu marks the selected entry):")
     out.extend("  " + line for line in screen["text"].split("\n") if line)
     out.append("+" + "-" * WIDTH + "+")
     for y in range(0, HEIGHT, 2):

@@ -54,8 +54,9 @@ namespace fg {
    *  screens knowing. The serial console (src/serialconsole.cpp) hands it out
    *  beside the framebuffer, so somebody who cannot stand in front of the
    *  device can read it. Each run of text is noted as "x,y text" on a line of
-   *  its own, x and y where it starts (y the baseline for the custom fonts);
-   *  what does not fit is dropped. Bitmaps and lines are only in the
+   *  its own, x and y the cursor it starts at (the top left for the built-in
+   *  font, the baseline for the others), "x,y* text" when it is dark on light
+   *  as the selected entry of a menu is; what does not fit is dropped. Bitmaps and lines are only in the
    *  framebuffer. clearDisplay() starts a new frame; it hides the base's,
    *  which is not virtual, so it holds for every call made on this type. */
   class RecordingDisplay : public Adafruit_SSD1306 {
@@ -134,6 +135,18 @@ namespace fg {
     bool isAsleep() const {
       auto max_idle_ticks = items.size() ? (*items.rbegin())->idleTicks() : MAX_IDLE_TICKS;
       return idle_ticks >= max_idle_ticks;
+    }
+
+    /** Wakes a dark display - the action given is only taken as the knock
+     *  that wakes it - or keeps a lit one lit for the next keys, so they do
+     *  not land on a display that went dark in between. */
+    void wake() {
+      if(isAsleep()) {
+        current_action = UiAction::PREV;
+      }
+      else {
+        idle_ticks = 0;
+      }
     }
 
     /** How many screens are stacked: 1 is the dashboard, each menu opened adds one. */

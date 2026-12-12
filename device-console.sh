@@ -14,13 +14,16 @@
 #   ./device-console.sh status            who holds the port
 #
 # Keys: l = turn left (previous), r = right (next), p = press, h = hold (long press),
-# w = wake (only wakes a dark display, otherwise nothing); a count repeats one: l3.
-# A dark display takes the first key only to wake up, so begin with w.
+# w = wake (wakes a dark display, keeps a lit one lit); a count repeats one: l3.
+# A dark display takes its first key only to wake up; every key command starts
+# with a w, so the keys given are the keys that act.
 #
 # Only one process can read a serial port: screen and key open it themselves
 # when nothing holds it, go through a running `start` when there is one, and
 # refuse when anything else (log-device.sh) has it. While `start` runs, read
-# the log with `log -f` instead of log-device.sh.
+# the log with `log -f` instead of log-device.sh. Through `start` a command
+# takes about a second; on its own it starts a container first, which can take
+# far longer on a slow host.
 #
 # The device needs firmware with the serial console (firmware/src/serialconsole.h);
 # older firmware does not answer and the commands say so. The python side is
@@ -62,8 +65,12 @@ prepare() {
   mkdir -p "$STATE"
 }
 
+console() {
+  echo "python3 -u /device-console.py --port $PORT --socket $SOCKET --log $LOG"
+}
+
 python_args() {
-  echo "-v $STATE:$STATE -v $PWD/scripts/device-console.py:/device-console.py:ro $IMAGE python3 -u /device-console.py --port $PORT --socket $SOCKET --log $LOG"
+  echo "-v $STATE:$STATE -v $PWD/scripts/device-console.py:/device-console.py:ro $IMAGE $(console)"
 }
 
 refuse_if_held() {
@@ -83,8 +90,9 @@ case "$command" in
   screen|key)
     prepare
     if serving; then
+      # Into the container start left running: starting a new one can take seconds on a slow host.
       # shellcheck disable=SC2046
-      exec docker run --rm $(python_args) --via-socket "$command" "$@"
+      exec docker exec "$NAME" $(console) --via-socket "$command" "$@"
     fi
     refuse_if_held
     # shellcheck disable=SC2046

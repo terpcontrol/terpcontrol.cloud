@@ -208,11 +208,7 @@ namespace fg {
         case KEY_NEXT: ui.next(); break;
         case KEY_ENTER: ui.enter(); break;
         case KEY_HOLD: ui.hold(); break;
-        case KEY_WAKE:
-          if(ui.isAsleep()) {
-            ui.prev();
-          }
-          break;
+        case KEY_WAKE: ui.wake(); break;
       }
       settle_ticks = SETTLE_TICKS;
     }
