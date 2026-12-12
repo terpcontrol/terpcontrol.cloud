@@ -104,6 +104,12 @@ const SUPPORTED: Device[] = [
   }),
 ];
 
+/** A fan alone in its place, and one in none: either is the climate whose VPD Start draws, off its leaf offsets. */
+const ALONE: Device[] = [
+  device({ id: 'af-32', type: 'fan', classId: 'class-fan', name: 'Corner fan', spaceId: 'space-2', configuration: { day: { temperature: 25 } } }),
+  device({ id: 'af-33', type: 'fan', classId: 'class-fan', name: 'Spare fan', spaceId: null, configuration: { day: { temperature: 24 } } }),
+];
+
 const DEVICES: Device[] = [
   device({ id: 'tc-7f3a', name: 'Tent 1' }),
   device({
@@ -260,7 +266,7 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return json({ items: server.cameras[at] ?? [], nextCursor: at + 1 < server.cameras.length ? `page-${at + 1}` : null });
   }
   if (path.startsWith('/alerts')) return json({ items: [], nextCursor: null });
-  const other = SUPPORTED.find(one => path === `/devices/${one.id}`);
+  const other = [...SUPPORTED, ...ALONE].find(one => path === `/devices/${one.id}`);
   if (other) return json(other);
   if (path === '/devices/tc-7f3a') {
     return json({
@@ -283,7 +289,12 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return json({ ...DEVICES[2], state: { ...DEVICES[2].state, released: { at: NOW.minus({ days: 2 }).toISO()!, by: 'account_deleted' } } });
   }
   if (path.startsWith('/entries')) return json({ items: server.lines, nextCursor: null });
-  if (path === '/spaces/space-1/overview') return json({ spaceId: 'space-1', name: 'Blue Dream tent' });
+  // Support owns no place, so it reads each one it visits by the devices the place names.
+  if (path === '/spaces') return json({ items: [], nextCursor: null });
+  if (path === '/spaces/space-1/overview') {
+    return json({ spaceId: 'space-1', name: 'Blue Dream tent', deviceIds: ['tc-7f3a', 'af-31', 'lm-12'], climates: [] });
+  }
+  if (path === '/spaces/space-2/overview') return json({ spaceId: 'space-2', name: 'Corner', deviceIds: ['af-32'], climates: [] });
 
   return json(NOT_FOUND, 404);
 }) as unknown as typeof fetch;
@@ -665,7 +676,7 @@ describe('support for a customer', () => {
   });
 
   /** A fan's and a lamp module's support view listed leaf offsets and a lux-to-PPFD factor they have no use for. */
-  it('lists of a fan and a lamp module only the figures they have a use for', async () => {
+  it('lists of a fan beside a controller and of a lamp module only the figures they have a use for', async () => {
     for (const { id } of SUPPORTED) {
       drawAt(
         <ThemeProvider>
@@ -689,6 +700,32 @@ describe('support for a customer', () => {
       expect(screen.queryByText(/^ppfdLuxFactor/)).not.toBeInTheDocument();
       // A lamp its place keeps dark carries the brightness it gets back beside its limit.
       if (id === 'lm-12') expect(screen.getByText('limitBeforeDark = 100')).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  /** Alone, or in no place at all, a fan is the climate Start draws the VPD of: its leaf offsets are support's to read. */
+  it("lists the leaf offsets of a fan whose figures are its place's, as its device page offers them", async () => {
+    for (const { id } of ALONE) {
+      drawAt(
+        <ThemeProvider>
+          <Routes>
+            <Route
+              path="/admin/devices/:deviceId"
+              element={
+                <AdminOnly>
+                  <DeviceDiagnosis />
+                </AdminOnly>
+              }
+            />
+          </Routes>
+        </ThemeProvider>,
+        { at: `/admin/devices/${id}` },
+      );
+
+      expect(await screen.findByText('vpdLeafOffsetDay = -2')).toBeInTheDocument();
+      expect(screen.getByText('vpdLeafOffsetNight = 0')).toBeInTheDocument();
+      expect(screen.queryByText(/^ppfdLuxFactor/)).not.toBeInTheDocument();
       cleanup();
     }
   });

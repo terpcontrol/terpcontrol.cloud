@@ -134,13 +134,22 @@ function DeviceScreen({ device, among, page }: { device: Device; among: Device[]
   const place = spaces.data?.items.find(space => space.id === device.spaceId) ?? null;
   // Only its owner is asked where a device stands (`DeviceSettingsSheet`): anybody else renames it there and no more.
   const settings = t(device.ownerId === user?.id ? 'devices.settings.open' : 'devices.settings.rename');
-  const context: DeviceContext = { device, mayManage, offline, mayOwn, isAdmin: user?.isAdmin === true, sockets: hosts ? table : undefined };
+  const context: DeviceContext = {
+    device,
+    mayManage,
+    offline,
+    mayOwn,
+    isAdmin: user?.isAdmin === true,
+    leads: device.spaceId === null || leads === true,
+    sockets: hosts ? table : undefined,
+  };
   // Erweitert is for whoever may change the device: its items write on the tap.
   const advanced = mayManage ? itemsFor('device', context) : [];
 
   // What the reader may do is asked of the places: until they are read, nothing is offered and no page is refused.
+  // Nor is Erweitert while the place's lead is unknown: a lone fan's leaf offsets may be all it has there.
   const under = subTitle(t, page);
-  if (spaces.isPending) {
+  if (spaces.isPending || (page === 'advanced' && advanced.length === 0 && device.spaceId !== null && leads === null)) {
     return under ? (
       <Under deviceId={device.id} name={name} title={under}>
         <Waiting lines={5} />

@@ -31,7 +31,9 @@ vi.mock('@/log/log-context', async importOriginal => ({
   ...(await importOriginal<object>()),
   useLog: () => ({ tell: (one: Told) => told.push(one) }),
 }));
-vi.mock('@/screens/control/lead', () => ({ useLeads: () => true }));
+/** Whether the device leads its place, as the page reads it: null while the place is not read yet. */
+const place = vi.hoisted(() => ({ leads: true as boolean | null }));
+vi.mock('@/screens/control/lead', () => ({ useLeads: () => place.leads }));
 vi.mock('@/screens/control/OwnSettings', () => ({ OwnSettings: () => null }));
 
 const CAPABILITIES: DeviceCapabilities = {
@@ -133,6 +135,7 @@ beforeAll(() => translate());
 
 beforeEach(() => {
   told.length = 0;
+  place.leads = true;
   for (const call of [api.patch, api.put, api.delete]) vi.mocked(call).mockReset();
   vi.mocked(api.patch).mockImplementation((_path, body) => Promise.resolve(controller(body as Partial<Device>)) as never);
   vi.mocked(api.put).mockResolvedValue({ publishedAt: DateTime.now().toISO(), deviceOnline: true } as never);
@@ -424,5 +427,40 @@ describe('the socket form', () => {
     // A role the build does not announce is not offered, and not sent.
     expect(problemOf({ ...draft, role: 'exhaust' }, CAPABILITIES)).toBe('role');
     expect(problemOf({ ...draft, role: 'pump', every: { value: '25', unit: 'h' } }, CAPABILITIES)).toBe('timer');
+  });
+});
+
+describe('Erweitert of an AIR fan, opened by its address', () => {
+  const fan = () => controller({ id: 'fan-1', name: 'Exhaust', type: 'fan', classId: 'class-fan' });
+
+  it('waits for its place instead of turning the reader away, while it is not known whether the fan leads it', async () => {
+    place.leads = null;
+    answer(fan());
+    drawDevicePages('/devices/fan-1/advanced');
+
+    expect(await screen.findByRole('heading', { name: 'Advanced' })).toBeInTheDocument();
+    // The places are read by now: until then any page waits.
+    await waitFor(() => expect(vi.mocked(api.get).mock.calls.some(([path]) => path === '/spaces')).toBe(true));
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(screen.getByRole('heading', { name: 'Advanced' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Exhaust' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Change Leaf against air/ })).not.toBeInTheDocument();
+  });
+
+  it('offers the leaf offsets of a fan leading its place', async () => {
+    answer(fan());
+    drawDevicePages('/devices/fan-1/advanced');
+
+    expect(await screen.findByRole('button', { name: /^Change Leaf against air · day/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Change Leaf against air · night/ })).toBeInTheDocument();
+  });
+
+  it("sends a reader to the fan's own page where it stands beside the place's climate, for it has nothing there", async () => {
+    place.leads = false;
+    answer(fan());
+    drawDevicePages('/devices/fan-1/advanced');
+
+    expect(await screen.findByRole('heading', { name: 'Exhaust' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Change Leaf against air/ })).not.toBeInTheDocument();
   });
 });

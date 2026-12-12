@@ -122,12 +122,13 @@ export const outputsOf = (device: Pick<Device, 'type'>): OutputMetric[] => OUTPU
 
 /**
  * The figures the cloud works a device's readings out with that it has a use for: the leaf offsets where Start and
- * the targets draw its VPD - a fridge and a tent controller; a plug, a fan and a lamp measure the air too, but beside
- * one of those their VPD is not the one anybody reads - and the lux factor where its light sensor reports lux. The
- * device page offers these and support's view lists these - a fan's listed leaf offsets and a lux factor it had no
- * use for.
+ * the targets draw its VPD - a fridge and a tent controller always, an AIR fan only where its figures are its
+ * place's (`read`: it leads the place, or stands in none); a plug and a lamp measure the air too, and so does a fan
+ * beside a controller, but their VPD is not the one anybody reads - and the lux factor where its light sensor
+ * reports lux. The device page offers these and support's view lists these - a fan's listed leaf offsets and a lux
+ * factor it had no use for.
  */
-export const sensorFactorsOf = (device: Pick<Device, 'type' | 'state'>): (keyof DeviceSettings)[] => [
-  ...(OWN_CLIMATE_TYPES.includes(device.type) ? (['vpdLeafOffsetDay', 'vpdLeafOffsetNight'] as const) : []),
+export const sensorFactorsOf = (device: Pick<Device, 'type' | 'state'>, read = false): (keyof DeviceSettings)[] => [
+  ...(OWN_CLIMATE_TYPES.includes(device.type) || (device.type === 'fan' && read) ? (['vpdLeafOffsetDay', 'vpdLeafOffsetNight'] as const) : []),
   ...(device.state?.hardware?.ppfd === 'on' ? (['ppfdLuxFactor'] as const) : []),
 ];
