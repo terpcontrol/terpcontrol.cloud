@@ -144,14 +144,14 @@ export const items = [
     scope: 'device',
     id: 'leaf-offsets',
     order: 70,
-    shows: ({ device }) => sensorFactorsOf(device).includes('vpdLeafOffsetDay') && device.settings != null,
+    shows: ({ device, leads }) => sensorFactorsOf(device, leads).includes('vpdLeafOffsetDay') && device.settings != null,
     Item: LeafOffsets,
   }),
   advancedItem({
     scope: 'device',
     id: 'lux-factor',
     order: 80,
-    shows: ({ device }) => sensorFactorsOf(device).includes('ppfdLuxFactor') && device.settings != null,
+    shows: ({ device, leads }) => sensorFactorsOf(device, leads).includes('ppfdLuxFactor') && device.settings != null,
     Item: LuxFactor,
   }),
 ];
