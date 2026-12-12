@@ -72,7 +72,6 @@ const grow: GrowListItem = {
   filmMediaId: null,
   startedAt: at(34),
   endedAt: null,
-  isDemo: false,
   createdAt: at(34),
   updatedAt: at(0),
   summary: {

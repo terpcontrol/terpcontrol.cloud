@@ -183,7 +183,7 @@ export class RemindersService {
   private async requireAssignee(subject: GrowOrSpaceRef, assigneeId: string | null): Promise<void> {
     if (assigneeId === null) return;
 
-    const asThem = { userId: assigneeId, isAdmin: false, isDemo: false, shareToken: null };
+    const asThem = { userId: assigneeId, isAdmin: false, isDemo: false, demoOwnerId: null, shareToken: null };
     if (await this.access.access(asThem, subjectRef(subject.type, subject.id), 'log')) return;
 
     throw unprocessable('assignee_cannot_log', 'A reminder can only be given to somebody who may write in this diary.', [

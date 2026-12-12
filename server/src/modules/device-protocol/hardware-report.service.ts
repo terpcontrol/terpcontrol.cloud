@@ -196,7 +196,6 @@ export class HardwareReportService {
       secret: await this.reportedSecret(device.id),
       model: 'terp_cam',
       entitlement: { validUntil: yearFrom(new Date()), grant: 'included' },
-      isDemo: device.isDemo,
     });
 
     logger.info(`Device ${device.id} reported a paired camera`);

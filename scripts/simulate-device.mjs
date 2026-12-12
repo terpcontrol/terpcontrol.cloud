@@ -1814,7 +1814,6 @@ Commands:
   list                   list the devices the local user owns
   register               register a device only
   claim                  print a claim code and claim it for the local user
-  demo <on|off>          mark the device as a public demo device (needs docker)
 
 Options:
   -d, --device-id <id>   which device to talk to. Required by every command

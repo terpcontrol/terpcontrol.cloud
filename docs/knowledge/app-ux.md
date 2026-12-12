@@ -2324,7 +2324,7 @@ page the same day ("after the walk" below) - none of those is Chris's.
   there is ("letztes Bild von 13:29" where it said 13:28 beside Steuerung's 13:29).
 
 ## 9. Look, beyond ADR 0002
-- Admin's "+ Konto", the fleet's filter chips and search field, the demo's "Öffnen" and "Pausieren" are 36 px
+- Admin's "+ Konto", the fleet's filter chips and search field and "Pausieren" are 36 px
   targets. The support view says a device's configuration in the app's words - also what the server writes into a
   fridge's document (`co2.sunsetOff`, the dehumidifier's tuning) and what the cloud keeps beside it (the leaf
   offsets where the device's VPD is read - a fridge's and a tent controller's always, an AIR fan's where it leads its

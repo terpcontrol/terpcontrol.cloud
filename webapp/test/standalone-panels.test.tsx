@@ -68,7 +68,6 @@ const device = (id: string, type: string, configuration: DeviceConfiguration | n
     firmware: { channel: 'manual', targetId: null },
     configuration,
     control: null,
-    isDemo: false,
     settings: { vpdLeafOffsetDay: 0, vpdLeafOffsetNight: 0, ppfdLuxFactor: 0 },
     state: {
       lastSeenAt,

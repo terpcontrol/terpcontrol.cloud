@@ -27,6 +27,7 @@ import type {
 import { nameKey } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
@@ -112,6 +113,21 @@ export class GrowsService {
   }
 
   /**
+   * A grow as a reader of its days is shown it: to the demo without its time in
+   * places that are not the demo account's, so that neither a neighbour's tent
+   * the account grew in nor the one a guest's grow came from goes public with it.
+   */
+  public async requireFor(id: string, grant: Grant): Promise<GrowDocument> {
+    const grow = await this.require(id);
+    if (grant.tourOf === undefined) return grow;
+
+    const shown = new Set<string | null>(
+      (await this.spaces.find({ ownerId: grant.tourOf }, { id: 1 }).lean<Pick<SpaceDocument, 'id'>[]>()).map(space => space.id),
+    ).add(null);
+    return { ...grow, placements: grow.placements.filter(placement => shown.has(placement.spaceId)) };
+  }
+
+  /**
    * A grow by the address its public page is read at. The slug is unique, so
    * there is at most one - and it is answered whatever the grow's visibility is,
    * because whether a stranger may see it is `access()`'s decision and not a
@@ -178,9 +194,9 @@ export class GrowsService {
   /**
    * The grows a caller may see at all, as one filter rather than a decision per
    * row: their own, and those standing in a space they are a member of. A demo
-   * session sees the demo ones: a grow flagged for the tour, and one standing
-   * in a demo place now - which is what `access()` opens to it, so the list
-   * names every grow the tour can open and no other.
+   * session sees the demo account's, and one running in its places now - which
+   * is what `access()` opens to it, so the list names every grow the tour can
+   * open and no other.
    *
    * An administrator is not widened here: every screen this filter feeds - the
    * grow list, the diary's subjects - is the person's own, and an install-wide
@@ -189,8 +205,10 @@ export class GrowsService {
    */
   public async visibleTo(ctx: AccessContext): Promise<QueryFilter<GrowDocument>> {
     if (ctx.isDemo || ctx.userId === null) {
-      const places = await this.spaces.find({ isDemo: true }, { id: 1 }).lean<Pick<SpaceDocument, 'id'>[]>();
-      return { $or: [{ isDemo: true }, { placements: { $elemMatch: { spaceId: { $in: places.map(place => place.id) }, endedAt: null } } }] };
+      const places = await this.spaces.find({ ...tourRows(ctx), archivedAt: null }, { id: 1 }).lean<Pick<SpaceDocument, 'id'>[]>();
+      return {
+        $or: [tourRows(ctx), { endedAt: null, placements: { $elemMatch: { spaceId: { $in: places.map(place => place.id) }, endedAt: null } } }],
+      };
     }
 
     return growsVisibleTo(ctx.userId, this.memberships, this.spaces);
@@ -250,7 +268,6 @@ export class GrowsService {
       filmMediaId: null,
       startedAt,
       endedAt: null,
-      isDemo: false,
     });
 
     const plants = await this.sow(id, body.name, body.plants);

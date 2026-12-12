@@ -50,7 +50,7 @@ export class GrowSeriesService {
   ) {}
 
   public async read(grant: Grant, growId: string, asked: GrowSeriesQuery, hide: Redaction, now: Date = new Date()): Promise<GrowSeries> {
-    const grow = await this.grows.require(growId);
+    const grow = await this.grows.requireFor(growId, grant);
     const zone = await this.grows.zoneOf(grow);
     const window = this.windowFor(grow, zone, grant, asked, now);
     const keys = this.keysOf(grow, asked.measurements ?? []);

@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AccessNeed, ProblemError, Space, SpaceCreate, SpaceUpdate } from '@fg2/shared-types/v1';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
+import { tourRows } from '@common/v1/owned-rows';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
 import { refuseEnded } from '@common/v1/rooms';
@@ -115,7 +116,7 @@ export class SpacesService {
    * is not the whole install. Fleet work has its own screens under `/admin`.
    */
   public async visibleTo(ctx: AccessContext): Promise<QueryFilter<SpaceDocument>> {
-    if (ctx.isDemo || ctx.userId === null) return { isDemo: true };
+    if (ctx.isDemo || ctx.userId === null) return tourRows(ctx);
 
     const rows = await this.memberships.find({ userId: ctx.userId }, { spaceId: 1 }).lean();
     const spaceIds = rows.map(row => row.spaceId);
@@ -144,7 +145,6 @@ export class SpacesService {
       roomId: room?.id ?? null,
       presetPrompt: body.presetPrompt ?? 'ask',
       retention: { climateDays: body.retention?.climateDays ?? null },
-      isDemo: false,
       archivedAt: null,
       createdAt: new Date(),
     });
@@ -227,7 +227,6 @@ export class SpacesService {
       roomId: null,
       presetPrompt: 'ask',
       retention: { climateDays: null },
-      isDemo: false,
       archivedAt: null,
       createdAt: new Date(),
     });
@@ -402,7 +401,6 @@ export class SpacesService {
       roomId: space.roomId,
       presetPrompt: space.presetPrompt,
       retention: { climateDays: space.retention.climateDays },
-      isDemo: space.isDemo,
       archivedAt: space.archivedAt?.toISOString() ?? null,
       createdAt: space.createdAt.toISOString(),
     };

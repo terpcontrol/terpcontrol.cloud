@@ -44,7 +44,7 @@ const me = (over: Partial<Me> = {}): Me =>
   meWith({ handle: 'chrisgrows', privacy: { hideWeights: true, hideCounts: false }, retention: { climateDays: 365 }, ...over });
 
 const grow = (over: Partial<GrowListItem>): GrowListItem =>
-  ({ id: 'grow-1', ownerId: 'user-1', name: 'Spring run #3', slug: 'spring-run-3', visibility: 'public', isDemo: false, ...over }) as GrowListItem;
+  ({ id: 'grow-1', ownerId: 'user-1', name: 'Spring run #3', slug: 'spring-run-3', visibility: 'public', ...over }) as GrowListItem;
 
 const GROWS = [
   grow({}),

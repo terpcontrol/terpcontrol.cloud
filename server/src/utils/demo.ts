@@ -3,27 +3,27 @@ import { Camera, Device, Entry, Socket } from '@fg2/shared-types/v1';
 import { socketListChunk } from '@fg2/shared-types/v1-schemas';
 
 /**
- * The public demo shows somebody's real tent to anyone who asks for it, so what
+ * The demo shows everything one account owns - real tents - to anyone who asks for it, so what
  * a demo session reads is the same resource with everything personal taken out:
  * an address on a local network, a stream URL with its credentials, where an
  * alarm reports to. What the hardware can *do* stays - that is what the demo is
  * showing.
  *
- * The flag itself is not here: `access()` decides who may read a demo object,
- * and `isDemo` is set on the device, its space, its cameras and the grow in that
- * space together, so redaction never has to guess what is part of the tour.
+ * Which account that is, an administrator decides (`users.isDemo`), and what of
+ * it a session reads, `access()` does.
  */
 
-// Demo sessions are not tied to an account; this stands in for the user id so
+// A visitor of the demo has no account; this stands in for the user id so
 // owner-scoped queries match nothing.
 export const DEMO_USER_ID = 'demo';
 
 export const DEMO_WRITE_MESSAGE = 'Saving is not supported in demo mode';
 
 // Reported by the device and not for the public: the camera URL carries its
-// credentials, the socket list the addresses and MACs of someone's local
-// network. Which roles have a socket stays - that is what the demo is showing.
-const SECRET_HARDWARE_KEYS = ['webcam_url', 'socket_ips'];
+// credentials, its ids are what it is reached and paired by, the socket list
+// the addresses and MACs of someone's local network. Which roles have a socket
+// stays - that is what the demo is showing.
+const SECRET_HARDWARE_KEYS = ['webcam_url', 'webcam_did', 'webcam_uid', 'webcam_ip', 'socket_ips'];
 
 const isSecretHardwareKey = (key: string): boolean => SECRET_HARDWARE_KEYS.includes(key) || socketListChunk(key) !== null;
 

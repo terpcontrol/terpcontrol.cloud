@@ -16,9 +16,10 @@ import { SHARED_READ_OPERATION } from '../../../openapi';
  * or two instants somebody stepped back to or zoomed into.
  *
  * It is a read of one space and declares the need every read does, so a member
- * sees it, a demo session sees the demo tent, and a share link reaches it - the
- * link is the whole identity a stranger has, and the window it was given is what
- * the answer is clamped to, whichever chip or window was asked for.
+ * sees it, a demo session sees the demo account's tents, and a share link
+ * reaches it - the link is the whole identity a stranger has, and the window it
+ * was given is what the answer is clamped to, whichever chip or window was
+ * asked for.
  */
 const timelineQuery = inOrder(
   z.object({

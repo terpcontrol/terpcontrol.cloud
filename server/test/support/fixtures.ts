@@ -7,8 +7,7 @@ import { databaseClient } from './database-client';
 
 /**
  * A few things the API cannot make, because only the server's own pollers or an
- * operator's shell do - a webcam still at a chosen age, a device in the public
- * demo. The assertions still go through HTTP; this only puts the state there.
+ * operator's shell do - a webcam still at a chosen age, a row only an old install holds. The assertions still go through HTTP; this only puts the state there.
  */
 const withDatabase = async <T>(use: (database: mongo.Db) => Promise<T>): Promise<T> => {
   const client = databaseClient();
@@ -19,22 +18,6 @@ const withDatabase = async <T>(use: (database: mongo.Db) => Promise<T>): Promise
     await client.close();
   }
 };
-
-/**
- * Puts a device into the public demo. There is no API for it - an operator sets
- * the flag by hand, which is what `./simulate-device.sh demo on` does too, and
- * it marks what hangs off the device with it: a demo session reads every object
- * that carries the flag, so the space it stands in and its cameras carry it too.
- */
-export const markAsDemoDevice = (deviceId: string, demo = true): Promise<void> =>
-  withDatabase(async database => {
-    const device = await database.collection('devices').findOne({ id: deviceId });
-    if (!device) throw new Error(`No device ${deviceId} to put into the demo`);
-
-    await database.collection('devices').updateOne({ id: deviceId }, { $set: { isDemo: demo } });
-    if (device.spaceId) await database.collection('spaces').updateOne({ id: device.spaceId }, { $set: { isDemo: demo } });
-    await database.collection('cameras').updateMany({ deviceId }, { $set: { isDemo: demo } });
-  });
 
 /**
  * The diary entries of one device. The timeline has no read route yet - it

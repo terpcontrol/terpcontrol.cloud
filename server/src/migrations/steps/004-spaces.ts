@@ -1,5 +1,5 @@
 import { spaceIdOf } from '../ids';
-import { LEGACY, LegacyDevice, createdAtOf, flagOf, fromTable, textOf } from '../legacy';
+import { LEGACY, LegacyDevice, createdAtOf, fromTable, textOf } from '../legacy';
 import { MigrationContext, MigrationStep } from '../migration';
 
 /**
@@ -71,7 +71,6 @@ export const spaces: MigrationStep = {
         roomId: null,
         presetPrompt: 'ask',
         retention: { climateDays: null },
-        isDemo: flagOf(device.demoDevice),
         archivedAt: null,
         createdAt: createdAtOf(device),
       });

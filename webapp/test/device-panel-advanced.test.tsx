@@ -53,7 +53,6 @@ const controller = (over: Partial<Device> = {}): Device =>
     classId: 'class-controller',
     ownerId: SIGNED_IN.user!.id,
     spaceId: 'space-1',
-    isDemo: false,
     firmware: { channel: 'manual', targetId: null },
     configuration: null,
     control: null,

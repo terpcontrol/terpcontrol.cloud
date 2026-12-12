@@ -85,7 +85,6 @@ export const grows: MigrationStep = {
           filmMediaId: null,
           startedAt: grow.startedAt,
           endedAt: grow.endedAt,
-          isDemo: fact.isDemo,
           createdAt: grow.startedAt,
           updatedAt: grow.endedAt ?? context.at,
         });

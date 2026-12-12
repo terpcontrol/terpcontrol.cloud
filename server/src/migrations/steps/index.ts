@@ -23,7 +23,6 @@ import { lightWindows } from './021-light-windows';
 import { darkGermination } from './022-dark-germination';
 import { fridgeCo2Sensor } from './023-fridge-co2-sensor';
 import { orphanedAlerts } from './024-orphaned-alerts';
-import { demoPlaces } from './025-demo-places';
 import { devicePlacements } from './026-device-placements';
 import { emptyRooms } from './027-empty-rooms';
 import { uniquePlaceNames } from './028-unique-place-names';
@@ -37,6 +36,7 @@ import { lampsDarkWhereItIsDark } from './035-lamps-dark-where-it-is-dark';
 import { co2FanWindows } from './036-co2-fan-windows';
 import { firstStill } from './037-first-still';
 import { co2AlarmAt8000 } from './038-co2-alarm-at-8000';
+import { demoAccount } from './039-demo-account';
 
 /**
  * In order, and the order matters in eleven places:
@@ -96,7 +96,6 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   darkGermination,
   fridgeCo2Sensor,
   orphanedAlerts,
-  demoPlaces,
   devicePlacements,
   emptyRooms,
   uniquePlaceNames,
@@ -110,4 +109,5 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   co2FanWindows,
   firstStill,
   co2AlarmAt8000,
+  demoAccount,
 ];

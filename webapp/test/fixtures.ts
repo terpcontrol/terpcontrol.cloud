@@ -13,7 +13,6 @@ const BASE: Device = {
   configuration: null,
   settings: { vpdLeafOffsetDay: -2, vpdLeafOffsetNight: 0, ppfdLuxFactor: 0.015 },
   control: null,
-  isDemo: false,
   state: {
     lastSeenAt: '2026-01-01T00:00:00.000Z',
     claimedAt: '2026-01-01T00:00:00.000Z',

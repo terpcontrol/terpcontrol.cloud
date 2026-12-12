@@ -70,7 +70,7 @@ export class ExportController {
 /**
  * Whose export it is. A demo session is a tour rather than an account: it has a
  * user id and owns nothing behind it, so an export of "everything it can see"
- * would be an export of somebody else's demo grow.
+ * would be an export of somebody else's account.
  */
 const owner = (ctx: AccessContext): string => {
   if (ctx.isDemo || ctx.userId === null) {

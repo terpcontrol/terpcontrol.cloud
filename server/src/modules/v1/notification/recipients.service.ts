@@ -19,8 +19,7 @@ import { spacesNow } from '../grow/grow-places';
  * spaces standing in it - so nobody is told about a tent they could not have
  * opened.
  *
- * A demo object tells nobody but its owner, which it already does: a demo
- * session is not a person and holds no membership.
+ * A demo session is not a person and holds no membership, so it is told nothing.
  */
 @Injectable()
 export class RecipientsService {

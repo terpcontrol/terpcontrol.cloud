@@ -201,7 +201,6 @@ describe('the migration command', () => {
       roomId: null,
       presetPrompt: 'ask',
       retention: { climateDays: null },
-      isDemo: false,
       archivedAt: null,
       createdAt: new Date(AT + 1000),
       ...more,

@@ -110,6 +110,9 @@ export const usersSchema = new Schema<StoredUser>(
     passwordHash: { type: String, required: true, select: false },
     isAdmin: { type: Boolean, required: true, default: false },
     isActive: { type: Boolean, required: true, default: false },
+    // Whether everybody may look at what this account owns, read-only, through
+    // the demo. The index below lets one account be it.
+    isDemo: { type: Boolean, required: true, default: false },
     // Only an account that signed itself up has one, and only an administrator reads it.
     activationCode: { type: String, default: null },
     handle: { type: String, required: true, unique: true },
@@ -170,6 +173,8 @@ export const usersSchema = new Schema<StoredUser>(
   },
   { collection: 'users', versionKey: false },
 );
+
+usersSchema.index({ isDemo: 1 }, { unique: true, partialFilterExpression: { isDemo: true } });
 
 // Deletion is resumable, so the boot sweep asks for the accounts whose deletion
 // began and never finished.

@@ -309,6 +309,6 @@ describe('who is told', () => {
 
   it('answers a stranger and a demo session nothing at all', async () => {
     await expect(access.access(session(STRANGER), subjectRef('grow', GROW), 'view')).resolves.toBeNull();
-    await expect(access.access(demo(null), subjectRef('grow', GROW), 'view')).resolves.toBeNull();
+    await expect(access.access(demo(), subjectRef('grow', GROW), 'view')).resolves.toBeNull();
   });
 });

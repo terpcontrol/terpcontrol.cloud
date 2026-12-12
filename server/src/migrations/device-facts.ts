@@ -1,13 +1,13 @@
 import { cameraIdOf, spaceIdOf } from './ids';
-import { LEGACY, LegacyDevice, flagOf, instantOf, terpCamLabelOf, textOf } from './legacy';
+import { LEGACY, LegacyDevice, instantOf, terpCamLabelOf, textOf } from './legacy';
 import { MigrationContext } from './migration';
 
 /**
  * What every transform that is not about devices still has to know about one.
  *
  * The transforms that point at a device, and the preflight, read the device
- * collection for the same four answers - who owns it, which space it became,
- * which camera it became, whether it is part of the demo - and the answers have
+ * collection for the same three answers - who owns it, which space it became,
+ * which camera it became - and the answers have
  * to be identical in all of them, because they are what the copies point at.
  * Deriving them in one place is what keeps a grow, an entry and a picture
  * attached to the same space.
@@ -21,7 +21,6 @@ export interface DeviceFacts {
   spaceId: string | null;
   /** The camera it became; null when it has neither a stream nor a picture, or nobody to own one. */
   cameraId: string | null;
-  isDemo: boolean;
   /** What `cloudSettings.rtspStream` holds, if anything. */
   stream: string | null;
   /** The Terp Cam id in that stream, if it is one. */
@@ -60,7 +59,6 @@ export const loadDeviceFacts = async (context: MigrationContext): Promise<Map<st
       ownerId,
       spaceId: ownerId ? spaceIdOf(id) : null,
       cameraId: hasCamera ? cameraIdOf(id) : null,
-      isDemo: flagOf(device.demoDevice),
       stream,
       terpCamLabel: terpCamLabelOf(stream),
       cameraRetired: hasCamera && stream === null,

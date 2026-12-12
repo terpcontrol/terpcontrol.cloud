@@ -66,7 +66,6 @@ const grow = (id: string, over: Partial<GrowListItem>): GrowListItem =>
     visibility: 'private',
     scheme: null,
     endedAt: null,
-    isDemo: false,
     ...over,
   }) as unknown as GrowListItem;
 
@@ -126,7 +125,6 @@ const camera = (over: Partial<Camera>): Camera =>
     kind: 'terpcam_controller',
     name: 'Terp Cam 1',
     entitlement: { validUntil: '2027-10-14T12:00:00.000Z', grant: 'included', tier: 'premium', renewalVisible: false },
-    isDemo: false,
     removedAt: null,
     state: { lastStillAt: null, lastError: null, firmwareVersion: null },
     ...over,
@@ -288,7 +286,7 @@ describe('the rows', () => {
 
     const admin = await screen.findByRole('link', { name: /^Admin/ });
     expect(admin).toHaveAttribute('href', '/admin/fleet');
-    expect(admin).toHaveTextContent('AdminFleet, firmware, users, demo deviceadmin only');
+    expect(admin).toHaveTextContent('AdminFleet, firmware, users, demo accountadmin only');
     expect(rows().at(-1)).toBe(admin);
     expect(doors().filter(to => to?.startsWith('/admin'))).toEqual(['/admin/fleet']);
   });
@@ -534,12 +532,8 @@ describe('the lines on their own', () => {
   const t = i18next.t.bind(i18next);
   const now = DateTime.fromISO('2026-09-22T12:00:00.000Z');
 
-  it('counts as public only the grows of the account itself, and never the demo´s', () => {
-    const grows = [
-      grow('own', { visibility: 'public' }),
-      grow('theirs', { ownerId: 'user-2', visibility: 'public' }),
-      grow('demo', { visibility: 'public', isDemo: true }),
-    ];
+  it('counts as public only the grows of the account itself, and never another´s', () => {
+    const grows = [grow('own', { visibility: 'public' }), grow('theirs', { ownerId: 'user-2', visibility: 'public' })];
 
     expect(profileLine(t, grows, me())).toBe('profile public · 1 public grow');
     expect(profileLine(t, grows.slice(1), me({ publicProfile: false }))).toBe('profile private · no public grow');

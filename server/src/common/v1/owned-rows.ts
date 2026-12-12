@@ -16,6 +16,15 @@ import { ProblemException } from './problem';
 export const ownRows = (ctx: AccessContext): { ownerId: string } | null => (ctx.isDemo || ctx.userId === null ? null : { ownerId: ctx.userId });
 
 /**
+ * The rows a listing shows a reader who is no account of their own: the demo
+ * account's to a demo session, and none at all to anybody else - or to the
+ * demo, while the install has no demo account. Never a null owner, which would
+ * match a device nobody has claimed.
+ */
+export const tourRows = (ctx: AccessContext): { ownerId: string } | { id: { $in: string[] } } =>
+  ctx.isDemo && ctx.demoOwnerId !== null ? { ownerId: ctx.demoOwnerId } : { id: { $in: [] } };
+
+/**
  * One row named by id, as its owner. Somebody else's is answered as missing
  * rather than as refused, because a refusal that named one would report that it
  * exists to a person with no way of knowing that otherwise.

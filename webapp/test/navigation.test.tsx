@@ -169,7 +169,6 @@ const grow: GrowListItem = {
   filmMediaId: null,
   startedAt: ago(34 * 24 * 60),
   endedAt: null,
-  isDemo: false,
   createdAt: ago(34 * 24 * 60),
   updatedAt: ago(60),
   summary: {
@@ -228,7 +227,6 @@ const camera = {
   maintenanceOff: false,
   logErrors: true,
   entitlement: { validUntil: ago(-365 * 24 * 60), grant: 'included', tier: 'premium', renewalVisible: false },
-  isDemo: false,
   removedAt: null,
   state: { lastStillAt: ago(1), lastError: null, firmwareVersion: null },
 } as unknown as Camera;

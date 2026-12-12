@@ -731,7 +731,7 @@
         "grows_one": "{{count}} public grow",
         "grows_other": "{{count}} public grows"
       },
-      "admin": "Fleet, firmware, users, demo device",
+      "admin": "Fleet, firmware, users, demo account",
       "adminOnly": "admin only"
     },
     "privacy": {
@@ -3634,8 +3634,9 @@
       "cameras": "{{cameras}} · {{quiet}}",
       "unclassified": "{{devices}} in no class, which no rollout reaches",
       "paused": "{{paused}} {{ofClasses}} paused",
-      "demo": "Demo · {{online}} {{ofDevices}} alive · last word {{age}} ago",
-      "noDemo": "No device is marked as a demo one",
+      "demo": "Demo @{{handle}} · {{online}} {{ofDevices}} alive · last word {{age}} ago",
+      "demoNoDevice": "Demo @{{handle}} · no device",
+      "noDemo": "No account is the demo account",
       "asOfNow": "figures as of just now"
     },
     "firmware": {
@@ -3734,6 +3735,7 @@
       "newPassword": "New password",
       "unchanged": "unchanged",
       "isActive": "Active",
+      "isDemo": "Demo account",
       "save": "Save",
       "activationCode": "Activation code · {{code}}",
       "deleteTitle": "Delete @{{handle}}",
@@ -3752,20 +3754,19 @@
       }
     },
     "demo": {
-      "title": "Demo device",
-      "empty": "Nothing on this install is marked as a demo object, so the demo tour has nothing to show.",
-      "devices": "Devices",
-      "deviceCount": "{{devices}} in the demo",
-      "noDevice": "No device is in the demo.",
-      "places": "Places",
-      "noPlace": "No place is in the demo.",
-      "grows": "Grows",
-      "noGrow": "No grow is in the demo.",
-      "cameras": "Cameras",
-      "noCamera": "No camera is in the demo.",
-      "open": "Open",
-      "notStarted": "not started",
-      "public": "public page"
+      "title": "Demo account",
+      "is": "@{{handle}} is the demo account.",
+      "none": "No account is the demo account, so the demo is empty.",
+      "unknown": "Whether there is a demo account could not be loaded.",
+      "confirmTitle": "Make @{{handle}} the demo account?",
+      "confirm": "Make it the demo account",
+      "make": "Make this account the demo account",
+      "makes": "Anybody may then look at everything @{{handle}} owns without signing in: places, devices, cameras with their pictures, grows and the diary, what has ended included. Nobody can change anything.",
+      "replaces": "@{{handle}} is no longer the demo account then.",
+      "onlyOne": "The demo account so far, if there is one, stops being it.",
+      "end": "End the demo",
+      "ends": "The demo is then empty until an account is made the demo account again.",
+      "others": "Any other account is made the demo account under Users, with “Change”."
     },
     "diagnosis": {
       "title": "Support view",
@@ -3844,6 +3845,8 @@
       "email_unchanged": "You already sign in with this address.",
       "admin_address_kept": "This server is set up with this address, so it cannot be changed here.",
       "handle_taken": "Another account already goes by this username. Choose another.",
+      "account_not_active": "An account nobody can sign in to cannot be the demo account.",
+      "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
       "name_taken": "Another place or room already carries that name. Choose another.",
       "not_a_stream_address": "A stream address starts with rtsp:// or rtsps:// and names the camera, such as rtsp://192.168.1.40:554/stream1.",
@@ -4387,9 +4390,9 @@
       "title": "Device classes",
       "text": "A channel points at a build, and every device of the class that follows that channel is told to install it. Nothing here is written until Apply, and what the change would reach is shown under the controls."
     },
-    "demoObjects": {
+    "demoAccount": {
       "title": "What the demo shows",
-      "text": "What a demo visitor sees: every place, device, camera and grow marked as a demo object. Nothing on this screen writes – the mark is a property of the database with no route behind it, and is set where the demo is seeded."
+      "text": "What a visitor of the demo sees: every place, device, camera and grow of the demo account, and what grows in its places. Camera addresses, ids and the addresses of smart sockets are left out, and nothing can be saved. At most one account is the demo account."
     },
     "adminAddresses": {
       "title": "Addresses",

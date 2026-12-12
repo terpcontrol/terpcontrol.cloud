@@ -64,7 +64,6 @@ export const space = named(
       ),
     presetPrompt,
     retention: spaceRetention,
-    isDemo: z.boolean(),
     archivedAt: instant().nullable().describe('When the place ended: a tombstone, since history still names it, so it is kept and no longer listed.'),
     createdAt: instant(),
   }),
@@ -270,7 +269,6 @@ export const grow = named(
     filmMediaId: id().nullable().describe('The whole-grow timelapse, once it has been rendered.'),
     startedAt: instant(),
     endedAt: instant().nullable(),
-    isDemo: z.boolean(),
     createdAt: instant(),
     updatedAt: instant(),
   }),
@@ -717,7 +715,7 @@ export const splitResult = named(
  * `PATCH /grows/{id}`. What a person edits about the grow itself: plants,
  * phases and placements each have their own routes, `slug` is fixed at creation
  * so that making a grow public never changes its address, and the rendered film
- * and `isDemo` are the server's.
+ * is the server's.
  */
 export const growUpdate = named(
   'GrowUpdate',

@@ -131,7 +131,6 @@ export interface LegacyDevice extends LegacyDocument {
   recipe?: LegacyRecipe;
   /** Mixed, and every value a string: the device reports one `key=value` line at a time. */
   hardwareInfo?: Record<string, string>;
-  demoDevice?: boolean;
 }
 
 export interface LegacyDeviceLog extends LegacyDocument {

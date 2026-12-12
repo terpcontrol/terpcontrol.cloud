@@ -116,7 +116,7 @@ export class SessionsService {
     await this.mails.activation(user.email, user.activationCode);
   }
 
-  /** Anyone may open the demo. It reads the objects marked as demo, redacted, and writes nothing. */
+  /** Anyone may open the demo. It reads what the demo account owns, redacted, and writes nothing. */
   public async openDemo(userAgent: string | null): Promise<SessionResult> {
     return this.begin(DEMO_USER, false, userAgent);
   }

@@ -8,6 +8,7 @@ import { Rail } from '@/app/shell/Rail';
 import { LogProvider } from '@/log/LogProvider';
 import { Me } from '@/screens/Me';
 import { AdminOnly } from '@/screens/admin/AdminOnly';
+import { Demo } from '@/screens/admin/Demo';
 import { DeviceDiagnosis } from '@/screens/admin/DeviceDiagnosis';
 import { FirmwareScreen } from '@/screens/admin/Firmware';
 import { Fleet } from '@/screens/admin/Fleet';
@@ -135,6 +136,7 @@ const PEOPLE: User[] = [
     email: 'mo@example.invalid',
     isAdmin: false,
     isActive: true,
+    isDemo: false,
     activationCode: null,
     handle: 'mo',
     bio: null,
@@ -202,7 +204,6 @@ const camera = (over: Partial<Camera> & { id: string }): Camera => ({
   logErrors: false,
   staleWarning: true,
   entitlement: { validUntil: null, grant: null, tier: 'premium', renewalVisible: false },
-  isDemo: false,
   removedAt: null,
   state: { firstStillAt: '2026-01-01T12:00:00.000Z', lastStillAt: NOW.minus({ seconds: 40 }).toISO()!, lastError: null, firmwareVersion: '1.2.0' },
   ...over,
@@ -402,7 +403,7 @@ describe('the head of an admin screen', () => {
           <Route path="/admin/fleet" element={<Fleet />} />
           <Route path="/admin/firmware" element={<FirmwareScreen />} />
           <Route path="/admin/users" element={<Users />} />
-          <Route path="/admin/demo" element={<h1>Demo device</h1>} />
+          <Route path="/admin/demo" element={<h1>Demo account</h1>} />
         </Routes>
       </ThemeProvider>,
       { at },
@@ -419,7 +420,7 @@ describe('the head of an admin screen', () => {
       ['Fleet', '/admin/fleet', null],
       ['Firmware', '/admin/firmware', null],
       ['Users', '/admin/users', 'page'],
-      ['Demo device', '/admin/demo', null],
+      ['Demo account', '/admin/demo', null],
     ]);
 
     fireEvent.click(strip().getByRole('link', { name: 'Firmware' }));
@@ -430,8 +431,8 @@ describe('the head of an admin screen', () => {
     expect(await screen.findByText('tc-7f3a')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Fleet' })).toBeInTheDocument();
 
-    fireEvent.click(strip().getByRole('link', { name: 'Demo device' }));
-    expect(await screen.findByRole('heading', { name: 'Demo device' })).toBeInTheDocument();
+    fireEvent.click(strip().getByRole('link', { name: 'Demo account' }));
+    expect(await screen.findByRole('heading', { name: 'Demo account' })).toBeInTheDocument();
   });
 
   it('explains a screen behind the help button beside its heading, with no paragraph over its controls', async () => {
@@ -1308,6 +1309,83 @@ describe("the administrator's own row", () => {
 
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText(/the server keeps it/)).toBeInTheDocument();
+  });
+});
+
+describe('the demo account', () => {
+  const ME: User = { ...PEOPLE[0], id: 'user-1', handle: 'chris', isAdmin: true };
+  const THEIRS: User = { ...PEOPLE[0], isDemo: true };
+
+  const drawDemo = () =>
+    wrapped(
+      <AdminOnly>
+        <Demo />
+      </AdminOnly>,
+    );
+
+  it('becomes the account signed in with, asked first and said what that opens and whose place it takes', async () => {
+    server.people = [ME, THEIRS];
+    drawDemo();
+
+    expect(await screen.findByText('@mo is the demo account.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Make this account the demo account' }));
+    expect(server.wrote).toHaveLength(0);
+    expect(screen.getByText(/Anybody may then look at everything @chris owns.*@mo is no longer the demo account then\./)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make this account the demo account' }));
+    await waitFor(() => expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/users/user-1', body: { isDemo: true } }]));
+  });
+
+  it('ends on whichever account it is, and is not offered to the one that has it', async () => {
+    server.people = [{ ...ME, isDemo: true }];
+    drawDemo();
+
+    expect(await screen.findByText('@chris is the demo account.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make this account the demo account' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'End the demo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'End the demo' }));
+    await waitFor(() => expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/users/user-1', body: { isDemo: false } }]));
+  });
+
+  it('says there is none, and offers nothing to end', async () => {
+    server.people = [ME];
+    drawDemo();
+
+    expect(await screen.findByText(/No account is the demo account/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'End the demo' })).not.toBeInTheDocument();
+  });
+
+  it('can be any account, from its row under Users, which says what that opens and asks', async () => {
+    server.people = [ME, PEOPLE[0]];
+    wrapped(
+      <AdminOnly>
+        <Users />
+      </AdminOnly>,
+    );
+
+    fireEvent.click(within((await screen.findByText('@mo')).closest('tr')!).getByRole('button', { name: 'Change' }));
+    fireEvent.click(await screen.findByLabelText('Demo account'));
+    expect(screen.getByText(/everything @mo owns.*The demo account so far, if there is one, stops being it\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(server.wrote).toHaveLength(0);
+    expect(await screen.findByText('Make @mo the demo account?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Make it the demo account' }));
+    await waitFor(() => expect(server.wrote).toEqual([{ method: 'PATCH', path: '/admin/users/user-2', body: { isDemo: true } }]));
+  });
+
+  it.each([
+    ['nobody', PEOPLE, 'No account is the demo account'],
+    ['an account with devices', [THEIRS], /^Demo @mo · 1 of 1 device alive · last word .+ ago$/],
+    ['an account without any', [{ ...ME, isDemo: true }], 'Demo @chris · no device'],
+  ])('is on the health card: %s', async (_whose, people, line) => {
+    server.people = people;
+    wrapped(
+      <AdminOnly>
+        <Fleet />
+      </AdminOnly>,
+    );
+
+    expect(await screen.findByText(line)).toBeInTheDocument();
   });
 });
 
