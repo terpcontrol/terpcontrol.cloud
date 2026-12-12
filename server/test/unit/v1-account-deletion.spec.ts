@@ -523,6 +523,128 @@ describe('the hardware', () => {
     expect(dropped).toEqual([{ deviceId: 'device-given-up', from: stay.startedAt, to: stay.endedAt }]);
   });
 
+  /** A controller the first account gave up and the second claimed, each with a tent, and a line of every kind about it. */
+  describe('that changed hands', () => {
+    const gaveUp = new Date('2026-09-01T00:00:00Z');
+    const claimedAt = new Date('2026-10-01T00:00:00Z');
+    const before = new Date('2026-08-01T00:00:00Z');
+    const since = new Date('2026-11-01T00:00:00Z');
+
+    const left = async (): Promise<string[]> => (await db.entries.distinct('id', {})).sort();
+
+    const aLine = (id: string, occurredAt: Date, about: Record<string, string | null> = {}) =>
+      db.entries.create({ id, kind: 'system', source: 'device', occurredAt, deviceId: 'device-1', values: { kind: 'system' }, ...about });
+
+    const changedHands = async () => {
+      const first = await signUp('first');
+      const second = await signUp('second');
+      for (const [of, owner] of [
+        ['first', first],
+        ['second', second],
+      ] as const) {
+        await db.spaces.create({ id: `tent-${of}`, ownerId: owner.id, kind: 'tent', name: 'Tent' });
+        await db.grows.create({ id: `grow-${of}`, ownerId: owner.id, name: 'A run', type: 'photoperiod', slug: of, startedAt: before });
+      }
+      await db.devices.create({
+        id: 'device-1',
+        type: 'controller',
+        ownerId: second.id,
+        spaceId: 'tent-second',
+        name: 'Second-hand',
+        state: { claimedAt, readsFrom: claimedAt },
+        placements: [
+          { spaceId: 'tent-first', startedAt: new Date('2026-01-01T00:00:00Z'), endedAt: gaveUp },
+          { spaceId: 'tent-second', startedAt: claimedAt, endedAt: null },
+        ],
+      });
+
+      await aLine('first-in-tent', before, { spaceId: 'tent-first' });
+      await aLine('first-on-grow', before, { growId: 'grow-first', spaceId: 'tent-first' });
+      await aLine('first-loose', before);
+      await aLine('second-in-tent', since, { spaceId: 'tent-second' });
+      await aLine('second-on-grow', since, { growId: 'grow-second', spaceId: 'tent-second' });
+      await aLine('second-loose', claimedAt);
+
+      return { first, second };
+    };
+
+    it('takes only its lines since the claim with the account that holds it', async () => {
+      const { second } = await changedHands();
+
+      await deletion.deleteAccount(second.id);
+
+      expect(await left()).toEqual(['first-in-tent', 'first-loose', 'first-on-grow']);
+    });
+
+    it('takes its lines in the places and grows of the account that gave it up, and none of its holder´s', async () => {
+      const { first } = await changedHands();
+
+      await deletion.deleteAccount(first.id);
+
+      expect(await left()).toEqual(['first-loose', 'second-in-tent', 'second-loose', 'second-on-grow']);
+    });
+
+    it('takes them too where nobody has claimed it since', async () => {
+      const { first } = await changedHands();
+      await db.devices.updateOne({ id: 'device-1' }, { $set: { ownerId: null, spaceId: null, 'state.claimedAt': null, 'state.readsFrom': null } });
+
+      await deletion.deleteAccount(first.id);
+
+      expect(await left()).not.toContain('first-in-tent');
+    });
+
+    it('keeps a line about somebody else´s place or grow where nothing records that they held it', async () => {
+      const { second } = await changedHands();
+      await db.devices.updateOne({ id: 'device-1' }, { $set: { 'state.readsFrom': null, 'placements.0.startedAt': claimedAt } });
+
+      await deletion.deleteAccount(second.id);
+
+      expect(await left()).toEqual(['first-in-tent', 'first-on-grow']);
+    });
+
+    it('takes what the account itself wrote about it, dated back to before it was theirs', async () => {
+      const { second } = await changedHands();
+      await aLine('second-dated-back', before, { authorId: second.id });
+
+      await deletion.deleteAccount(second.id);
+
+      expect(await left()).not.toContain('second-dated-back');
+    });
+
+    /** Taking somebody's device out of the place ends its stay there, which must not turn its lines into the account's. */
+    it('keeps the lines of a device somebody else had standing there when the run is picked up again', async () => {
+      const { first, second } = await changedHands();
+      await db.devices.create({ id: 'device-theirs', type: 'fan', ownerId: second.id, ...standingIn('tent-first'), name: 'Their fan' });
+      await aLine('theirs-in-tent', since, { deviceId: 'device-theirs', spaceId: 'tent-first' });
+
+      const killed = jest.spyOn(db.cameras, 'updateMany').mockImplementationOnce(() => {
+        throw new Error('killed once the device was out');
+      });
+      await expect(deletion.deleteAccount(first.id)).rejects.toThrow('killed once the device was out');
+      killed.mockRestore();
+      expect((await db.devices.findOne({ id: 'device-theirs' }).lean())?.spaceId).toBeNull();
+
+      expect(await deletion.resumeUnfinished()).toBe(1);
+      expect(await left()).toEqual(['first-loose', 'second-in-tent', 'second-loose', 'second-on-grow', 'theirs-in-tent']);
+    });
+
+    it('takes them all when the run that released it is picked up again', async () => {
+      const { second } = await changedHands();
+
+      const killed = jest.spyOn(db.grows, 'deleteMany').mockImplementationOnce(() => {
+        throw new Error('killed after the release');
+      });
+      await expect(deletion.deleteAccount(second.id)).rejects.toThrow('killed after the release');
+      killed.mockRestore();
+      expect((await db.devices.findOne({ id: 'device-1' }).lean())?.ownerId).toBeNull();
+      // The hardware still runs, and reported once more before it was released.
+      await aLine('second-late', since, { spaceId: 'tent-second' });
+
+      expect(await deletion.resumeUnfinished()).toBe(1);
+      expect(await left()).toEqual(['first-in-tent', 'first-loose', 'first-on-grow']);
+    });
+  });
+
   /**
    * The camera row is deleted rather than marked removed, because a controller
    * reporting the same webcam again finds a row by its pairing id whether or not
