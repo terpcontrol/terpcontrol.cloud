@@ -81,7 +81,7 @@ export const HELP_TOPICS = [
   'rolloutStages',
   'firmwareClasses',
   'adminAddresses',
-  'demoObjects',
+  'demoAccount',
   'publicPage',
   'linkActions',
   'shareWindow',

@@ -27,7 +27,6 @@ export const spacesSchema = new Schema<SpaceDocument>(
     retention: {
       climateDays: { type: Number, default: null },
     },
-    isDemo: { type: Boolean, required: true, default: false },
     archivedAt: { type: Date, default: null },
     createdAt: { type: Date, required: true, default: Date.now },
   },
@@ -37,6 +36,3 @@ export const spacesSchema = new Schema<SpaceDocument>(
 // The space list is drawn room by room, and a room's spaces are read whenever a
 // membership on the room has to be widened to the spaces it covers.
 spacesSchema.index({ ownerId: 1, roomId: 1 });
-
-// The demo session reads every demo object, across owners.
-spacesSchema.index({ isDemo: 1 });

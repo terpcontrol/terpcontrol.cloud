@@ -389,7 +389,7 @@ describe('the diary layer', () => {
   });
 
   it('shows the demo tour everything there is', async () => {
-    expect((await home.read(demo(null), NOW)).layers).toEqual({ diary: true });
+    expect((await home.read(demo(), NOW)).layers).toEqual({ diary: true });
   });
 });
 
@@ -495,15 +495,29 @@ describe('the grow half', () => {
       phases: [],
       placements: [{ id: 'placement-demo', spaceId: null, startedAt: STARTED_AT, endedAt: null, plantIds: null }],
       slug: 'demo-run',
-      isDemo: true,
       startedAt: STARTED_AT,
       endedAt: null,
     });
     await db.plants.create({ id: 'plant-demo', growId: 'grow-demo', strain: 'Amnesia', label: 'Amnesia 1', status: 'active', createdAt: STARTED_AT });
 
-    const [card] = (await home.read(demo(null), NOW)).spaces;
+    const [card] = (await home.read(demo('user-gone'), NOW)).spaces;
 
     expect(card.grow).toMatchObject({ growId: 'grow-demo', plantCount: null, strains: ['Amnesia'] });
+  });
+
+  it('tells the demo tour what was done without naming who did it, or a weight the owner hides', async () => {
+    await db.users.updateOne({ id: OWNER }, { $set: { privacy: { hideWeights: true, hideCounts: false } } });
+    await db.entries.create([
+      entry({ id: 'by-member', growId: GROW, spaceId: TENT, authorId: MEMBER, text: 'watered' }),
+      entry({ id: 'harvested', growId: GROW, spaceId: TENT, kind: 'harvest', values: { kind: 'harvest', wetWeightG: 400, dryWeightG: 90 } as never }),
+    ]);
+
+    const tour = await home.read(demo(OWNER), NOW);
+    const lines = tour.spaces.find(card => card.spaceId === TENT)!.entries;
+
+    expect(tour.people).toEqual([]);
+    expect(lines.find(line => line.id === 'by-member')).toMatchObject({ text: 'watered', authorId: null });
+    expect(lines.find(line => line.id === 'harvested')?.values).toMatchObject({ wetWeightG: null, dryWeightG: null });
   });
 
   it('has no grow where nothing is growing', async () => {

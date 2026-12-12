@@ -152,8 +152,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   - *A quiet-hours time is saved on a pause, on leaving the field and on leaving the page*, never per keystroke;
     the row's title follows the fields, and a window of no length is refused in place with a sentence, beside
     which the title keeps the window that is saved.
-  - *The export is found again*: the row shows the file this browser asked for, also after a reload, and offers
-    a new one beside it once the file is older than the hour the route answers unchanged.
+  - *The export is found again* (Chris, 2026-12-10), here and at the end of a grow's report (`ui/Export.tsx`): the
+    last file is on offer until a new one is asked for ("Neu erstellen" beside it); a build under way is said on arrival,
+    with "Export abbrechen".
   - *The screens of whoever runs the install are behind Verwaltung*: the row opens the fleet, the four screens
     are tabs of one head whose arrow leads back to Ich, and the page of one device leads back to the fleet. A
     window narrower than the rail's 900 px is told that under the heading "Verwaltung", with the way back to Ich.
@@ -2324,7 +2325,7 @@ page the same day ("after the walk" below) - none of those is Chris's.
   there is ("letztes Bild von 13:29" where it said 13:28 beside Steuerung's 13:29).
 
 ## 9. Look, beyond ADR 0002
-- Admin's "+ Konto", the fleet's filter chips and search field, the demo's "Öffnen" and "Pausieren" are 36 px
+- Admin's "+ Konto", the fleet's filter chips and search field and "Pausieren" are 36 px
   targets. The support view says a device's configuration in the app's words - also what the server writes into a
   fridge's document (`co2.sunsetOff`, the dehumidifier's tuning) and what the cloud keeps beside it (the leaf
   offsets where the device's VPD is read - a fridge's and a tent controller's always, an AIR fan's where it leads its

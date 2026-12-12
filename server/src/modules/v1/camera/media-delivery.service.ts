@@ -1,5 +1,6 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { FastifyReply, FastifyRequest } from 'fastify';
+import { writeFile } from 'node:fs/promises';
 import parseRange from 'range-parser';
 import { ProblemException, problemOf } from '@common/v1/problem';
 import { logger } from '@utils/logger';
@@ -66,6 +67,14 @@ export class MediaDeliveryService {
     await this.stream(request, reply, media);
   }
 
+  /** The same file onto the disk, for an export to carry: as narrow as its camera's tier serves it. */
+  public async copyToFile(media: MediaDocument, path: string): Promise<void> {
+    const width = await this.servedWidth(media);
+    if (width === undefined) return this.media.copyToFile(media.id, path);
+
+    await writeFile(path, await this.presentation.resize(await this.media.download(media.id), { width }));
+  }
+
   /** Nothing but a still of a camera is ever narrowed, and only where an install enforces a tier. */
   private async servedWidth(media: MediaDocument): Promise<number | undefined> {
     if (media.kind !== 'still' || media.cameraId === null || !this.entitlement.enforced) return undefined;
@@ -86,6 +95,7 @@ export class MediaDeliveryService {
     const ranges = header ? parseRange(media.bytes, header, { combine: true }) : undefined;
 
     void reply.header('Content-type', media.mime).header('Cache-Control', CACHE_CONTROL).header('Accept-Ranges', 'bytes');
+    if (media.kind === 'export') void reply.header('Content-Disposition', `attachment; filename="${exportName(media)}"`);
 
     if (ranges === -1) {
       void reply.header('Content-Range', `bytes */${media.bytes}`);
@@ -121,3 +131,7 @@ export class MediaDeliveryService {
     await reply.send(stream);
   }
 }
+
+/** What a zip is called once it is on somebody's disk: what it is of, and the day it was asked for. */
+const exportName = (media: MediaDocument): string =>
+  `terp-control-${media.exportJob?.scope === 'grow' ? 'grow' : 'account'}-${media.createdAt.toISOString().slice(0, 10)}.zip`;

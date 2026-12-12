@@ -201,7 +201,7 @@ export class GrowDiaryService {
   }
 
   private async frameOf(growId: string, grant: Grant, query: z.infer<typeof diaryQuery>, now: Date): Promise<PageFrame | null> {
-    const grow = await this.grows.require(growId);
+    const grow = await this.grows.requireFor(growId, grant);
     const zone = await this.grows.zoneOf(grow);
     const origin = growOriginOf(grow);
     const horizon = horizonOf(grow, now);

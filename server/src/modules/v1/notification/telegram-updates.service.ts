@@ -132,7 +132,7 @@ export class TelegramUpdatesService {
     const about = await this.subjectOf(told.subject);
     if (!about) return 'not-a-reply';
 
-    const ctx: AccessContext = { userId: user.id, isAdmin: user.isAdmin, isDemo: false, shareToken: null };
+    const ctx: AccessContext = { userId: user.id, isAdmin: user.isAdmin, isDemo: false, demoOwnerId: null, shareToken: null };
     if (!(await this.access.access(ctx, about.where, 'log'))) return 'no-access';
 
     await this.entries.write({

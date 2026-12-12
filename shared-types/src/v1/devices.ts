@@ -215,7 +215,6 @@ export const device = named(
     control: deviceControl
       .nullable()
       .describe('null for hardware with no work mode - a plug, a light, a fan - and before the document has arrived.'),
-    isDemo: z.boolean(),
     state: deviceState,
   }),
 );

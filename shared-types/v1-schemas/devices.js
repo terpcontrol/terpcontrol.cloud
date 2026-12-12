@@ -151,7 +151,6 @@ exports.device = (0, common_js_1.named)('Device', zod_1.z.object({
     control: exports.deviceControl
         .nullable()
         .describe('null for hardware with no work mode - a plug, a light, a fan - and before the document has arrived.'),
-    isDemo: zod_1.z.boolean(),
     state: exports.deviceState,
 }));
 exports.devicePage = (0, common_js_1.named)('DevicePage', (0, common_js_1.page)(exports.device));

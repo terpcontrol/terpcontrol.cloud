@@ -56,7 +56,6 @@ const camera = (over: Partial<Camera>): Camera => ({
   logErrors: false,
   staleWarning: true,
   entitlement: { validUntil: null, grant: null, tier: 'premium', renewalVisible: false },
-  isDemo: false,
   removedAt: null,
   state: { firstStillAt: null, lastStillAt: null, lastError: null, firmwareVersion: null },
   ...over,

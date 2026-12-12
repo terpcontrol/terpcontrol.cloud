@@ -61,7 +61,6 @@ const space = (over: Partial<Space>): Space => ({
   roomId: null,
   presetPrompt: 'ask',
   retention: { climateDays: null },
-  isDemo: false,
   archivedAt: null,
   createdAt: NOW.minus({ years: 1 }).toISO()!,
   ...over,

@@ -53,7 +53,7 @@ export class LinkShellController {
   @ApiResponse({ status: HttpStatus.NOT_FOUND, description: 'A small HTML page saying there is no public diary at this address.', content: HTML })
   public async grow(@Param('slug') slug: string, @Res() reply: FastifyReply): Promise<void> {
     // Nobody in particular is reading, which is exactly what a crawler is.
-    const found = await orNothing(this.pages.publicGrow({ userId: null, isAdmin: false, isDemo: false, shareToken: null }, slug));
+    const found = await orNothing(this.pages.publicGrow({ userId: null, isAdmin: false, isDemo: false, demoOwnerId: null, shareToken: null }, slug));
     if (!found) return this.missing(reply, NO_DIARY);
 
     await this.send(reply, shellHtml(await this.pages.growCard(found.grow)));

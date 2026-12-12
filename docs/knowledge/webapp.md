@@ -380,8 +380,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   for a device that runs no plan (`isMissing`, `src/api/plans.ts`). Refusals are worded by `refusalText()`
   (`src/ui/refusal.ts`). `readProblem()` makes up code `unexpected` when a proxy answers HTML, so key on the HTTP
   status where it matters (sign-in's 429).
-- Export zips are served to a session only: `apiBlob()` into a blob and an `<a download>` (`useDownloadExport` in
-  `src/api/exports.ts`), since a link cannot carry the bearer header.
+- An export zip is the browser's own download, by an address with a token for that one file (`src/api/exports.ts`): a
+  link cannot carry the bearer header, and a zip can be gigabytes.
 - Lifecycle mutations (`src/api/lifecycle.ts`) re-read the grow after the server answers instead of patching the
   cache, because the server works out day counter, stage and placements; the entry sheet's queue
   (`src/log/LogProvider.tsx`) confirms first and sends after.

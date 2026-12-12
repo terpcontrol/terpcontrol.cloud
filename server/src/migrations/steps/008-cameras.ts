@@ -136,7 +136,6 @@ export const cameras: MigrationStep = {
         maintenanceOff: flagOf(device.cloudSettings?.maintenanceWebcamOff),
         logErrors: flagOf(device.cloudSettings?.logRtspStreamErrors),
         entitlement: { validUntil, grant: 'migration' },
-        isDemo: fact.isDemo,
         // A camera nothing streams from any more is a tombstone its pictures
         // still point at, and is no longer listed.
         removedAt: fact.cameraRetired ? context.at : null,
