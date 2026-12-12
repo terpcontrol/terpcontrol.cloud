@@ -172,7 +172,7 @@ describe('what a demo session is shown', () => {
   });
 
   it('is not the account itself: neither its export nor that it is the demo is told', async () => {
-    const asked = await owner.client.get('/v1/me/export').expect(202);
+    const asked = await owner.client.post('/v1/me/export').expect(202);
 
     await demo.client.get(`/v1/media/${asked.body.media.id}`).expect(404);
     await demo.client.get('/v1/me').expect(403);

@@ -371,11 +371,18 @@ like a place.
      answers a window reaching back from there (the answer's `startsAt` says so); a first holder gets null and reads
      back like a first placement. A row from before the field is told by a placement older than its claim
      (`readsFromOf`). Deleting an account deletes what its devices measured for it: every stay in its places, and
-     what a device it holds measured since `readsFromOf`.
+     what a device it holds measured since `readsFromOf`. A stay that somebody else's device began in its places
+     since they have held it is theirs, ended or not: the deletion ends it itself, and a run picked up again must
+     not take it then (2026-12-12).
      *So do its diary lines* (amended 2026-12-11, the review of the demo account): the lines the place and the
      device's own log list by device, the account's export and one line by its id leave out what happened before
      `readsFromOf` (`linesHeldOf`, `AccessService.ofDevice`). A line that names a place or a grow stays with that
      place or grow, whoever holds the device now.
+     *Deleting an account deletes a device's lines by the same rule* (2026-12-11, Chris's decision for the GDPR above):
+     those of a device it holds since `readsFromOf`, but none that names somebody else's place or grow, and those that
+     name its own places and grows, whoever holds the device now - except what a device somebody else holds wrote
+     in such a stay of theirs. It used to take every line of its devices, the last owner's diary included, and to leave those
+     of a device it had given up.
    - **A device's first placement also speaks for what it measured before it was put there.** The hour between
      plugging a new device in and claiming it, and everything a device carried over from the old cloud had measured
      before anybody recorded a claim, was measured where it first stood; every later placement begins when it began.
