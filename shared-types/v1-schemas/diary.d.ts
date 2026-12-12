@@ -910,20 +910,13 @@ export declare const media: z.ZodObject<{
     }, z.core.$strip>>;
 }, z.core.$strip>;
 /**
- * What `GET /grows/{id}/export` and `GET /me/export` answer. A zip of a diary,
- * its CSVs and its photos does not finish inside a request, so the media row
- * comes back with `exportJob.status: queued` and is polled through
- * `GET /media/{id}` until it is `ready`; its bytes then come from
- * `GET /media/{id}/content` like any other file.
- *
- * An export asked for while one is still being built, or while a fresh one is
- * still there, answers that one rather than starting a second. `queued` says
- * whether this request started the build; the status says whether there is a
- * file yet - 200 only for a finished one, 202 for one still to be waited for,
- * whoever started it.
+ * What `/grows/{id}/export` and `/me/export` answer. A zip of a diary, its CSVs
+ * and its pictures does not finish inside a request, so a `POST` queues it, a
+ * `GET` says how far it is, and a `DELETE` gives it up. The finished file's
+ * bytes come from `GET /media/{id}/content` like any other file's.
  */
-export declare const exportAccepted: z.ZodObject<{
-    media: z.ZodObject<{
+export declare const exportState: z.ZodObject<{
+    media: z.ZodNullable<z.ZodObject<{
         id: z.ZodString;
         createdAt: z.ZodISODateTime;
         kind: z.ZodEnum<{
@@ -1000,8 +993,7 @@ export declare const exportAccepted: z.ZodObject<{
             endedAt: z.ZodNullable<z.ZodISODateTime>;
             error: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>>;
-    }, z.core.$strip>;
-    queued: z.ZodBoolean;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 /**
  * `GET /cameras/{id}/frames` and `GET /cameras/{id}/timelapses` answer this, each

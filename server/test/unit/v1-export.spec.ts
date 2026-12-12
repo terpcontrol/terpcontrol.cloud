@@ -9,6 +9,10 @@ import { media as mediaShape } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { ImageStore } from '@database/image-store';
 import { DataService, SeriesRequest } from '@modules/data/data.service';
+import type { CamerasService } from '@modules/v1/camera/cameras.service';
+import { EntitlementService } from '@modules/v1/camera/entitlement.service';
+import { MediaDeliveryService } from '@modules/v1/camera/media-delivery.service';
+import { MediaPresentationService } from '@modules/v1/camera/media-presentation.service';
 import { MediaService } from '@modules/v1/camera/media.service';
 import { unzip } from '../support/zip';
 import { demo, session, visitor } from './support/callers';
@@ -232,7 +236,7 @@ const world = async (): Promise<void> => {
 
   // What a camera holds: stills, which belong to the camera and to nothing
   // else, and the film made from them. Neither carries a grow or a space, so an
-  // export that looked for pictures by grow found none of either.
+  // export that looks for pictures by grow finds none of either.
   const rendered = {
     status: 'ready' as const,
     framesPerSecond: 25,
@@ -314,6 +318,7 @@ beforeEach(async () => {
     db.plans,
     db.memberships,
     media,
+    new MediaDeliveryService(media, {} as CamerasService, { enforced: false } as EntitlementService, new MediaPresentationService()),
     fakeData,
     access,
   );
@@ -344,16 +349,75 @@ describe('the job', () => {
     expect(await db.media.countDocuments({ kind: 'export' })).toBe(1);
   });
 
-  it('stands in for the next request for an hour, and is built again after that', async () => {
+  it('deletes the last file as soon as a new one is asked for', async () => {
     const first = await exports.ask(OWNER, 'grow', GROW, NOW);
+    const ofTheAccount = await exports.ask(OWNER, 'account', null, NOW);
+    await exports.drain();
+    await exports.drain();
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: first.media.id, exportJob: { status: 'ready' } } });
+
+    const second = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 60 * 1000));
+    expect(second.queued).toBe(true);
+    expect(await media.byId(first.media.id)).toBeNull();
+    await expect(media.download(first.media.id)).rejects.toThrow();
     await exports.drain();
 
-    const soon = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 30 * 60 * 1000));
-    expect(soon).toMatchObject({ queued: false, media: { id: first.media.id } });
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: second.media.id, exportJob: { status: 'ready' } } });
+    expect(await exports.state(OWNER, 'account', null)).toMatchObject({ media: { id: ofTheAccount.media.id } });
+    expect(await exports.state(STRANGER, 'grow', GROW)).toEqual({ media: null });
+  });
 
-    const tomorrow = await exports.ask(OWNER, 'grow', GROW, new Date(NOW.getTime() + 25 * 60 * 60 * 1000));
-    expect(tomorrow.queued).toBe(true);
-    expect(tomorrow.media.id).not.toBe(first.media.id);
+  it('is given up while it waits or is built, and leaves nothing of itself', async () => {
+    await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.cancel(OWNER, 'grow', GROW);
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
+
+    const second = await exports.ask(OWNER, 'grow', GROW, NOW);
+    const read = jest.spyOn(media, 'ofGrow').mockImplementationOnce(async () => {
+      await exports.cancel(OWNER, 'grow', GROW);
+      return [];
+    });
+    await exports.drain();
+    expect(read).toHaveBeenCalled();
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
+    await expect(media.download(second.media.id)).rejects.toThrow();
+
+    // And the next one is built as if nothing had been, and is past being given up.
+    const third = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+    await exports.cancel(OWNER, 'grow', GROW);
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: third.media.id, exportJob: { status: 'ready' } } });
+  });
+
+  it('keeps nothing of a build given up while its file was stored', async () => {
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+
+    const fill = media.fill.bind(media);
+    jest.spyOn(media, 'fill').mockImplementationOnce(async (...given) => {
+      await exports.cancel(OWNER, 'grow', GROW);
+      return fill(...given);
+    });
+    await exports.drain();
+
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
+    await expect(media.download(asked.media.id)).rejects.toThrow();
+  });
+
+  it('is deleted a day after it was built, its file with it', async () => {
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+    const built = (await media.byId(asked.media.id))!.exportJob!.endedAt!;
+    const later = (hours: number) => new Date(built.getTime() + hours * 60 * 60 * 1000);
+
+    await exports.sweep(later(24));
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: asked.media.id } });
+
+    // What is still to be built is not old, however long ago it was asked for.
+    const waiting = await exports.ask(OWNER, 'account', null, NOW);
+    await exports.sweep(later(25));
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
+    await expect(media.download(asked.media.id)).rejects.toThrow();
+    expect(await exports.state(OWNER, 'account', null)).toMatchObject({ media: { id: waiting.media.id } });
   });
 
   it('records why a build failed rather than leaving the job queued for ever', async () => {
@@ -365,6 +429,12 @@ describe('the job', () => {
     const row = await media.byId(asked.media.id);
     expect(row?.exportJob).toMatchObject({ status: 'failed', error: 'the disk is full' });
     expect(row?.exportJob?.endedAt).toBeInstanceOf(Date);
+    expect(await exports.state(OWNER, 'grow', GROW)).toMatchObject({ media: { id: asked.media.id } });
+
+    // Trying again is the end of the failure, whatever becomes of the try.
+    await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.cancel(OWNER, 'grow', GROW);
+    expect(await exports.state(OWNER, 'grow', GROW)).toEqual({ media: null });
   });
 
   // The half of a failed write that arrives as an event on the stream rather
@@ -430,12 +500,65 @@ describe('what is in the zip', () => {
 
     const files = await archiveOf(asked.media.id);
     const photo = `photos/${PHOTO_TAKEN.toISOString().slice(0, 10)}-${(await db.media.findOne({ kind: 'photo' }).lean())!.id}.jpg`;
-    expect([...files.keys()].sort()).toEqual(['climate.csv', 'diary.csv', 'grow.csv', 'measurements.csv', photo, 'plants.csv'].sort());
+    const still = 'cameras/Tent cam/2026-06-08_12-00-00+0000.jpg';
+    expect([...files.keys()].sort()).toEqual([still, 'climate.csv', 'diary.csv', 'grow.csv', 'measurements.csv', photo, 'plants.csv'].sort());
 
     expect(files.get('measurements.csv')!.toString('utf8')).toContain('height,Height,cm,21,Amnesia 1');
     expect(files.get('plants.csv')!.toString('utf8')).toContain('Amnesia 1,Amnesia,active');
     expect(files.get('climate.csv')!.toString('utf8')).toContain(',device-controller,23.5');
     expect(files.get(photo)!.toString('utf8')).toBe('not really a jpeg, but bytes all the same');
+  });
+
+  it('holds what the cameras saw where the grow stood, a folder per camera', async () => {
+    await db.users.updateOne({ id: OWNER }, { $set: { 'preferences.timezone': 'Europe/Berlin' } });
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'placement-1', spaceId: TENT, startedAt: ORIGIN, endedAt: new Date('2026-06-09T12:00:00.000Z'), plantIds: null },
+            { id: 'placement-2', spaceId: 'tent-2', startedAt: new Date('2026-06-09T12:00:00.000Z'), endedAt: null, plantIds: null },
+          ],
+        },
+      },
+    );
+    await db.cameras.create([
+      // Named like the first one but for what a folder cannot be called, and taken away since.
+      { id: 'camera-rtsp', ownerId: OWNER, kind: 'rtsp', name: '../tent cam', spaceId: 'tent-2', createdAt: ENDED, removedAt: ENDED },
+      { id: 'camera-elsewhere', ownerId: OWNER, kind: 'rtsp', name: 'Balcony', spaceId: 'tent-3', createdAt: ORIGIN },
+    ]);
+    const taken = (cameraId: string, at: string) =>
+      media.storeBytes({ kind: 'still', mime: 'image/jpeg', cameraId, capturedAt: new Date(at) }, Buffer.from(at));
+    await taken(CAMERA, '2026-06-08T11:59:30.000Z');
+    await taken(CAMERA, '2026-06-08T12:00:30.000Z');
+    await taken(CAMERA, '2026-06-08T13:00:10.000Z');
+    await taken(CAMERA, '2026-06-09T13:00:00.000Z');
+    await taken('camera-rtsp', '2026-06-09T11:00:00.000Z');
+    await taken('camera-rtsp', '2026-06-09T12:30:00.000Z');
+    await taken('camera-elsewhere', '2026-06-09T12:30:00.000Z');
+
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+
+    const files = await archiveOf(asked.media.id);
+    expect([...files.keys()].filter(name => name.startsWith('cameras/')).sort()).toEqual([
+      'cameras/-tent cam/2026-06-09_14-30-00+0200.jpg',
+      'cameras/Tent cam/2026-06-08_14-00-00+0200.jpg',
+      'cameras/Tent cam/2026-06-08_14-00-30+0200.jpg',
+      'cameras/Tent cam/2026-06-08_15-00-10+0200.jpg',
+    ]);
+    expect(files.get('cameras/Tent cam/2026-06-08_15-00-10+0200.jpg')!.toString('utf8')).toBe('2026-06-08T13:00:10.000Z');
+  });
+
+  it('gives two cameras of one name a folder each', async () => {
+    await db.cameras.create({ id: 'camera-twin', ownerId: OWNER, kind: 'rtsp', name: 'tent cam', spaceId: TENT, createdAt: ENDED });
+    await media.storeBytes({ kind: 'still', mime: 'image/jpeg', cameraId: 'camera-twin', capturedAt: PHOTO_TAKEN }, Buffer.from('the twin'));
+
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+
+    const files = await archiveOf(asked.media.id);
+    expect(files.get('cameras/tent cam (2)/2026-06-09_09-00-00+0000.jpg')!.toString('utf8')).toBe('the twin');
   });
 
   it('quotes a diary line that carries commas and quotes of its own', async () => {
@@ -482,7 +605,8 @@ describe('what is in the zip', () => {
     // One unreadable photo is one photo missing, not a season lost.
     expect((await media.byId(asked.media.id))?.exportJob?.status).toBe('ready');
     const files = await archiveOf(asked.media.id);
-    expect([...files.keys()].sort()).toEqual(['climate.csv', 'diary.csv', 'grow.csv', 'measurements.csv', 'photos/missing.csv', 'plants.csv'].sort());
+    const besideCameras = [...files.keys()].filter(name => !name.startsWith('cameras/'));
+    expect(besideCameras.sort()).toEqual(['climate.csv', 'diary.csv', 'grow.csv', 'measurements.csv', 'photos/missing.csv', 'plants.csv'].sort());
     expect(files.get('photos/missing.csv')!.toString('utf8')).toContain(picture.id);
   });
 
@@ -578,7 +702,7 @@ describe('what is in the zip', () => {
   });
 
   /**
-   * The stills are the one thing the zip cannot carry, so it says so in a
+   * The stills are the one thing the account's zip cannot carry, so it says so in a
    * figure rather than by their absence. A grower counting their pictures back
    * is owed the difference, which is the rule the missing list already follows.
    */

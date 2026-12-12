@@ -113,17 +113,6 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-/**
- * A file the session is allowed to have, fetched as bytes rather than linked to.
- *
- * An export is the whole of somebody's account in one zip, so it is served to a
- * session and not to the long-lived token a picture's URL carries - which means
- * an `<a href>` cannot fetch it, because nothing sets a header on a navigation.
- * The bytes come back through the ordinary client, with its renewal, and the
- * caller hands the blob to a download and releases it afterwards.
- */
-export const apiBlob = async (path: string): Promise<Blob> => (await authorized(path, {})).blob();
-
 export const api = {
   get: <T>(path: string, query?: Query, signal?: AbortSignal) => apiRequest<T>(path, { query, signal }),
   post: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'POST', body }),

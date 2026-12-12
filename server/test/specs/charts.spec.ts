@@ -115,65 +115,70 @@ describe('GET /v1/grows/{id}/series', () => {
   });
 });
 
-describe('GET /v1/grows/{id}/export', () => {
+describe('/v1/grows/{id}/export', () => {
+  const path = () => `/v1/grows/${grow.id}/export`;
+
   it('answers a job, builds the zip, and serves it as any other file', async () => {
-    const accepted = await owner.client.get(`/v1/grows/${grow.id}/export`).expect(202);
+    expect((await owner.client.get(path()).expect(200)).body).toEqual({ media: null });
 
-    expect(accepted.body.queued).toBe(true);
-    expect(accepted.body.media).toMatchObject({ kind: 'export', mime: 'application/zip', bytes: 0 });
-    expect(accepted.body.media.exportJob).toMatchObject({ status: 'queued', scope: 'grow', growId: grow.id });
+    const { media: job } = (await owner.client.post(path()).expect(202)).body;
+    expect(job).toMatchObject({ kind: 'export', mime: 'application/zip', bytes: 0 });
+    expect(job.exportJob).toMatchObject({ status: 'queued', scope: 'grow', growId: grow.id });
     // It hangs off no grow and no space, which is what keeps a link off it.
-    expect(accepted.body.media.growId).toBeNull();
+    expect(job.growId).toBeNull();
 
-    const ready = await waitForTheFile(accepted.body.media.id);
+    const ready = await waitForTheFile(job.id);
     expect(ready.exportJob).toMatchObject({ status: 'ready', error: null });
     expect(ready.bytes).toBeGreaterThan(0);
 
-    const file = await owner.client.get(`/v1/media/${accepted.body.media.id}/content`).expect(200);
-    expect(file.headers['content-type']).toContain('application/zip');
-    expect(Number(file.headers['content-length'])).toBe(ready.bytes);
+    const answer = await owner.client.get(`/v1/media/${job.id}/content`).expect(200);
+    expect(answer.headers['content-type']).toContain('application/zip');
+    expect(Number(answer.headers['content-length'])).toBe(ready.bytes);
   });
 
-  it('answers the export already there rather than building a second', async () => {
-    const again = await owner.client.get(`/v1/grows/${grow.id}/export`).expect(200);
+  it('deletes the file for a new one, which can be cancelled', async () => {
+    const before = (await owner.client.get(path()).expect(200)).body.media;
+    expect(before.exportJob.status).toBe('ready');
 
-    expect(again.body.queued).toBe(false);
+    const asked = (await owner.client.post(path()).expect(202)).body.media;
+    await owner.client.get(`/v1/media/${before.id}/content`).expect(404);
+    expect((await owner.client.post(path()).expect(202)).body.media.id).toBe(asked.id);
+
+    expect((await owner.client.delete(path()).expect(200)).body).toEqual({ media: null });
+    await owner.client.get(`/v1/media/${asked.id}`).expect(404);
+    // Nothing to cancel is nothing to refuse.
+    await owner.client.delete(path()).expect(200);
   });
 
   it('is exported by nobody but its owner', async () => {
-    await stranger.client.get(`/v1/grows/${grow.id}/export`).expect(404);
-    await (await demoSession()).client.get(`/v1/grows/${grow.id}/export`).expect(404);
-    // A link is an identity for reading, and this route takes a session.
-    await anonymous().get(`/v1/grows/${grow.id}/export`).expect(401);
+    for (const method of ['get', 'post', 'delete'] as const) {
+      await stranger.client[method](path()).expect(404);
+      await (await demoSession()).client[method](path()).expect(method === 'get' ? 404 : 403);
+      // A link is an identity for reading, and this route takes a session.
+      await anonymous()[method](path()).expect(401);
+    }
   });
 
   it('tells a stranger nothing about somebody else´s job, not even that it exists', async () => {
-    const mine = (await owner.client.get(`/v1/grows/${grow.id}/export`).expect(200)).body;
+    const { media: file } = (await owner.client.post(path()).expect(202)).body;
 
-    await stranger.client.get(`/v1/media/${mine.media.id}`).expect(404);
-    await stranger.client.get(`/v1/media/${mine.media.id}/content`).expect(404);
+    await stranger.client.get(`/v1/media/${file.id}`).expect(404);
+    await stranger.client.get(`/v1/media/${file.id}/content`).expect(404);
   });
 });
 
-describe('GET /v1/me/export', () => {
+describe('/v1/me/export', () => {
   it('takes a copy of the whole account', async () => {
-    const accepted = await owner.client.get('/v1/me/export').expect(202);
+    const { media: job } = (await owner.client.post('/v1/me/export').expect(202)).body;
 
-    expect(accepted.body.media.exportJob).toMatchObject({ status: 'queued', scope: 'account', growId: null });
+    expect(job.exportJob).toMatchObject({ status: 'queued', scope: 'account', growId: null });
 
-    // Asked again before it is built: the same job, and still something to wait for.
-    const again = await owner.client.get('/v1/me/export');
-    expect(again.body.media.id).toBe(accepted.body.media.id);
-    expect(again.body.queued).toBe(false);
-    if (again.body.media.exportJob.status !== 'ready') expect(again.status).toBe(202);
-
-    const ready = await waitForTheFile(accepted.body.media.id);
+    const ready = await waitForTheFile(job.id);
     expect(ready.exportJob.status).toBe('ready');
     expect(ready.bytes).toBeGreaterThan(0);
 
-    // Once it is built, asking again answers the finished file.
-    const done = await owner.client.get('/v1/me/export').expect(200);
-    expect(done.body).toMatchObject({ queued: false, media: { id: accepted.body.media.id, exportJob: { status: 'ready' } } });
+    expect((await owner.client.get('/v1/me/export').expect(200)).body).toMatchObject({ media: { id: job.id, exportJob: { status: 'ready' } } });
+    expect((await owner.client.delete('/v1/me/export').expect(200)).body).toMatchObject({ media: { id: job.id } });
   });
 
   it('is refused to a demo session, which has nothing of its own', async () => {

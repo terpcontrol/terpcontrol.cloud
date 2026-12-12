@@ -1,10 +1,10 @@
 import { type QueryClient } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { DateTime } from 'luxon';
 import { Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EmailChange, Me, MeUpdate, Media, PasswordChange, Session } from '@fg2/shared-types/v1';
+import type { EmailChange, ExportState, Me, MeUpdate, Media, PasswordChange, Session } from '@fg2/shared-types/v1';
 import { session as store } from '@/api/session';
 import type { Told } from '@/log/log-context';
 import { fileSize } from '@/ui/figures';
@@ -24,7 +24,7 @@ import { catalogue, translate } from './translations';
  * nothing. The zone is checked for travelling alone, and for the toast that
  * takes it back. The sessions are checked for the one row that must not carry
  * a Sign out, and the export for being the same job as a grow's: asked once,
- * polled by its media row, offered as a file once it is ready. What landed is
+ * polled, offered as a file once it is ready. What landed is
  * said in a toast, so the page is drawn with one.
  */
 
@@ -92,10 +92,10 @@ const server = {
   revoked: [] as string[],
   sweptOthers: 0,
   exportsAsked: 0,
-  mediaAsked: 0,
+  zip: { media: null } as ExportState,
   /** What the finished zip weighs. An account's is the one file in this app that reaches a gigabyte. */
   exportBytes: 13_000_000,
-  /** When the server says the zip was written. The route hands back a standing export for an hour, so this is not always now. */
+  /** When the server says the zip was written; null is now. */
   builtAt: null as string | null,
 };
 
@@ -149,12 +149,12 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return new Response(null, { status: 204 });
   }
   if (pathname === '/v1/me/export' && method === 'GET') {
-    server.exportsAsked += 1;
-    return json({ media: exportRow('queued'), queued: true }, 202);
+    return json(server.zip);
   }
-  if (pathname === '/v1/media/media-export' && method === 'GET') {
-    server.mediaAsked += 1;
-    return json(exportRow('ready'));
+  if (pathname === '/v1/me/export' && method === 'POST') {
+    server.exportsAsked += 1;
+    server.zip = { media: exportRow('ready') };
+    return json({ media: exportRow('queued') }, 202);
   }
   return json(NOT_FOUND, 404);
 });
@@ -194,14 +194,14 @@ beforeEach(() => {
   server.revoked = [];
   server.sweptOthers = 0;
   server.exportsAsked = 0;
-  server.mediaAsked = 0;
+  server.zip = { media: null };
   server.exportBytes = 13_000_000;
   server.builtAt = null;
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  // The export a browser keeps by account would be the next test's standing file.
+  vi.useRealTimers();
   localStorage.clear();
 });
 
@@ -539,87 +539,34 @@ describe('where this person is signed in', () => {
 });
 
 describe('taking everything away', () => {
-  it('asks for the export once, follows the job by its media row, and offers the file when it is ready', async () => {
+  it('asks for the export once, follows the job, and offers the file when it is ready', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await drawLoaded();
 
     // One row: what the file holds in a line, and the long of it behind the (i).
     expect(screen.getByText('JSON, CSV, diary photos and films in one zip')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'About Export everything' })).toHaveAccessibleDescription(/the zip counts them per camera/);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Build the zip' }));
+    const ask = screen.getByRole('button', { name: 'Build the zip' });
+    await waitFor(() => expect(ask).toBeEnabled());
+    fireEvent.click(ask);
+    expect(await screen.findByRole('status')).toHaveTextContent('queued');
 
-    // A button, not a link: the zip is served to a session, and nothing sets an
-    // Authorization header on a navigation - so the bytes are fetched and handed
-    // to a download of the app's own making.
+    // A button, not a link: the token in its address lives for minutes.
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
     expect(await screen.findByRole('button', { name: /Download · 12\.4 MB/ })).toBeInTheDocument();
     expect(server.exportsAsked).toBe(1);
-    expect(server.mediaAsked).toBeGreaterThan(0);
+    vi.useRealTimers();
   });
 
-  /**
-   * A zip of a season does not finish while somebody stands and watches it, so
-   * the job's id is kept where leaving the page cannot lose it. Coming back to
-   * a button offering to build what the server has already built is how the
-   * finished file was orphaned and the wait started again.
-   */
-  it('finds the finished file again after a walk to another screen and back', async () => {
-    const first = draw();
-    await screen.findByText('login@example.org');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Build the zip' }));
-    expect(await screen.findByRole('button', { name: /Download · 12\.4 MB/ })).toBeInTheDocument();
-
-    first.unmount();
-    draw(first.client);
-
-    // A button, not a link: the zip is served to a session, and nothing sets an
-    // Authorization header on a navigation - so the bytes are fetched and handed
-    // to a download of the app's own making.
-    expect(await screen.findByRole('button', { name: /Download · 12\.4 MB/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Build the zip' })).not.toBeInTheDocument();
-    expect(server.exportsAsked).toBe(1);
-  });
-
-  it('finds it after a reload too, from what this browser kept, without asking for a new one', async () => {
-    const first = draw();
-    await screen.findByText('login@example.org');
-    fireEvent.click(screen.getByRole('button', { name: 'Build the zip' }));
-    await screen.findByRole('button', { name: /Download · 12\.4 MB/ });
-    first.unmount();
-
-    // A reload: nothing of the cache is left.
-    await drawLoaded();
-
-    expect(await screen.findByRole('button', { name: /Download · 12\.4 MB/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Build the zip' })).not.toBeInTheDocument();
-    expect(server.exportsAsked).toBe(1);
-  });
-
-  it('offers a new one beside a file older than the hour the route answers it for', async () => {
+  it('offers the last file on arrival, dated, and a new one beside it', async () => {
     server.builtAt = DateTime.now().minus({ hours: 3 }).toISO();
+    server.zip = { media: exportRow('ready') };
     await drawLoaded();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Build the zip' }));
 
     expect(await screen.findByRole('button', { name: /Download · 12\.4 MB · built 3\sh ago/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Build the zip' })).toBeEnabled();
-  });
-
-  it('takes a kept file that is no longer there as no file, not as a refusal', async () => {
-    localStorage.setItem('terp.export.undefined', 'media-gone');
-    await drawLoaded();
-
-    expect(await screen.findByRole('button', { name: 'Build the zip' })).toBeEnabled();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('dates the file it hands over, because the route answers a standing one for an hour', async () => {
-    server.builtAt = DateTime.now().minus({ minutes: 40 }).toISO();
-    await drawLoaded();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Build the zip' }));
-
-    expect(await screen.findByRole('button', { name: /Download · 12\.4 MB · built 40\smin ago/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Build a new one' })).toBeEnabled();
+    expect(server.exportsAsked).toBe(0);
   });
 
   /**
@@ -630,9 +577,8 @@ describe('taking everything away', () => {
    */
   it('states a zip of more than a gigabyte in gigabytes', async () => {
     server.exportBytes = 1_317_277_368;
+    server.zip = { media: exportRow('ready') };
     await drawLoaded();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Build the zip' }));
 
     expect(await screen.findByRole('button', { name: /Download · 1\.2 GB/ })).toBeInTheDocument();
   });

@@ -1,17 +1,13 @@
-import { Download } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Me } from '@fg2/shared-types/v1';
 import { useAccountMe, useUpdatingMe } from '@/api/account';
-import { EXPORT_FRESH_MS, exportFilename, useAskAccountExport, useAskedExport, useDownloadExport } from '@/api/exports';
-import { isBuilding, useMedia } from '@/api/media';
-import { noLongerThere } from '@/api/problem';
+import { useExport } from '@/api/exports';
 import { useSession } from '@/api/session';
-import { ageLabel } from '@/ui/age';
 import type { HelpTopic } from '@/ui/explain';
-import { fileSize } from '@/ui/figures';
+import { ExportButtons, ExportLines } from '@/ui/Export';
 import { Help } from '@/ui/Help';
-import { LoadFailed, Refused, RefreshFailed, Waiting } from '@/ui/PageState';
+import { LoadFailed, RefreshFailed, Waiting } from '@/ui/PageState';
 import { useMayManage } from '@/ui/session-access';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
@@ -155,73 +151,14 @@ export function Menu({
   );
 }
 
-/**
- * Everything the account has, as a file. The zip is built in the background,
- * so this is a button and then a job: its row is polled until it is ready or
- * has failed, and a failure says what went wrong - the same shape as the
- * export at the end of a grow's report. What the file holds is behind the
- * help button.
- *
- * Which job it draws comes from the cache and from what this browser kept
- * (`useAskedExport`). The chip carries the file's age, and a new one is
- * offered beside a file older than the hour the route answers it unchanged
- * for: a zip from before this morning's entry must not be the only thing to
- * take. A kept file that is no longer there is no file, and not a refusal.
- */
+/** Everything the account has, as a file. What it holds is behind the help button. */
 export function ExportRow() {
   const { t } = useTranslation();
-  const now = useNow();
-  const request = useAskAccountExport();
-  const mediaId = useAskedExport();
-  const job = useMedia(mediaId);
-
-  const download = useDownloadExport();
-  const row = job.data;
-  const status = row?.exportJob?.status ?? null;
-  const ready = row && status === 'ready' ? row : null;
-  const built = ready ? (ready.exportJob?.endedAt ?? ready.createdAt) : null;
-  const fresh = built !== null && now.toMillis() - Date.parse(built) < EXPORT_FRESH_MS;
+  const zip = useExport(null);
 
   return (
-    <Row
-      title={t('me.account.export.title')}
-      line={t('me.account.export.line')}
-      help="accountExport"
-      below={
-        <>
-          {status === 'queued' || status === 'rendering' ? (
-            <p className={styles.exportStatus} role="status">
-              {t(`me.account.export.${status}`)}
-            </p>
-          ) : null}
-          {status === 'failed' ? (
-            <p className={ui.problem} role="alert">
-              {row?.exportJob?.error || t('me.account.export.failedPlain')}
-            </p>
-          ) : null}
-          <Refused error={request.error} />
-          {/* A poll that stopped answering leaves the last row in place, so it has to say so rather than sit at "building the file…" for ever. */}
-          <Refused error={noLongerThere(job.error) ? null : job.error} />
-          <Refused error={download.error} />
-        </>
-      }
-    >
-      {ready ? (
-        <button
-          type="button"
-          className={`${ui.chip} ${ui.primary}`}
-          disabled={download.isPending}
-          onClick={() => download.mutate({ mediaId: ready.id, filename: exportFilename(ready) })}
-        >
-          <Download size={14} strokeWidth={1.75} aria-hidden />
-          {t('me.account.export.download', { size: fileSize(ready.bytes), age: ageLabel(built!, now) })}
-        </button>
-      ) : null}
-      {fresh ? null : (
-        <button type="button" className={ui.chip} disabled={request.isPending || isBuilding(row)} onClick={() => request.mutate()}>
-          {status === 'failed' ? t('home.retry') : t('me.account.export.ask')}
-        </button>
-      )}
+    <Row title={t('me.account.export.title')} line={t('me.account.export.line')} help="accountExport" below={<ExportLines of={zip} />}>
+      <ExportButtons of={zip} ask={t('me.account.export.ask')} look={ui.chip} />
     </Row>
   );
 }

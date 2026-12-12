@@ -998,10 +998,6 @@
       "export": {
         "title": "Export everything",
         "ask": "Build the zip",
-        "queued": "queued",
-        "rendering": "building the file …",
-        "download": "Download · {{size}} · built {{age}} ago",
-        "failedPlain": "The file could not be built.",
         "line": "JSON, CSV, diary photos and films in one zip"
       },
       "delete": {
@@ -1135,11 +1131,7 @@
         "title": "Export",
         "note": "Everything about this grow in one zip: the diary, the readings and the climate – a row a minute, averaged – as CSV, and every photo of it.",
         "ask": "Export this grow",
-        "again": "Try again",
-        "queued": "queued",
-        "rendering": "building the file …",
-        "download": "Download · {{size}}",
-        "failedPlain": "The file could not be built.",
+        "cameras": "All pictures from its cameras are in it too, so the file can run to several gigabytes.",
         "noteNoClimate": "Everything about this grow in one zip: the diary and the readings as CSV, and every photo of it."
       },
       "noPhase": "No phase yet · the report begins with the first phase",
@@ -4365,7 +4357,7 @@
     },
     "accountExport": {
       "title": "Export everything",
-      "text": "Every grow, your diary photos and the finished films in one zip: JSON, CSV and the pictures. The climate comes as a row a minute, averaged, rather than as the reading every few seconds it was measured at. Single camera stills stay in the app – there are tens of thousands of them – and the zip counts them per camera."
+      "text": "Every grow, your diary photos and the finished films in one zip: JSON, CSV and the pictures. The climate comes as a row a minute, averaged, rather than as the reading every few seconds it was measured at. Single camera stills stay in the app – there are tens of thousands of them – and the zip counts them per camera. The export at the end of a grow’s report has them."
     },
     "publicGrow": {
       "title": "Public grows",
@@ -5643,5 +5635,14 @@
       "day": "Day {{day}}",
       "week": "Week {{week}}"
     }
+  },
+  "export": {
+    "queued": "queued",
+    "rendering": "building the file …",
+    "download": "Download · {{size}} · built {{age}} ago",
+    "failedPlain": "The file could not be built.",
+    "anew": "Build a new one",
+    "cancel": "Cancel the export",
+    "kept": "The file is deleted 24 hours after it was built."
   }
 }

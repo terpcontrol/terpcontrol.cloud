@@ -6,15 +6,16 @@ import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, addAbortSignal } from 'node:stream';
 import { finished } from 'node:stream/promises';
 import { Model } from 'mongoose';
-import type { DeviceSeries, ExportAccepted, ExportScope, Metric, OutputMetric } from '@fg2/shared-types/v1';
+import type { DeviceSeries, ExportScope, ExportState, Media, Metric, OutputMetric } from '@fg2/shared-types/v1';
 import { metric as metricShape, outputMetric } from '@fg2/shared-types/v1-schemas';
 import { BackgroundWork } from '@common/background-work';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { zoneOfOwner } from '@common/v1/owner-zone';
 import { AccessContext, SubjectType } from '@common/v1/access.types';
+import { localOf } from '@common/v1/local-time';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
@@ -30,6 +31,7 @@ import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
+import { MediaDeliveryService } from '@modules/v1/camera/media-delivery.service';
 import { MediaService } from '@modules/v1/camera/media.service';
 import { logger } from '@utils/logger';
 import { READING_KINDS, linesOfGrow } from '../diary/diary-entries';
@@ -67,9 +69,8 @@ import { ZipWriter } from './export-zip';
  * job is polled; and the job is not a collection of its own but the media row
  * that the finished file will be. That one decision is what makes the rest
  * free: the bytes go in the bucket the pictures use, `GET /media/{id}/content`
- * serves them without knowing what they are, and the daily sweep removes an
- * export nothing points at - which is every export, a week after it was asked
- * for - without being told about exports at all.
+ * serves them without knowing what they are. Only its end is its own: a day
+ * after it was built it is deleted.
  *
  * **Who may have one.** Exporting needs `own`, which is the strictest need
  * there is: this is everything about a grow in one file, weights and plant
@@ -79,9 +80,6 @@ import { ZipWriter } from './export-zip';
  * one person's job id tells another person nothing at all, not even that it
  * exists.
  */
-
-/** How long a finished export stands in for the next request for one. Long enough to survive a double tap, short enough that tomorrow's export is of today. */
-const FRESH_MS = 60 * 60 * 1000;
 
 /**
  * The builder's own beat. A queued export wakes it; this is what catches one
@@ -96,10 +94,12 @@ const FIRST_PASS_MS = 60 * 1000;
 /**
  * How long a row may say `rendering` before it is taken for a build that will
  * never finish. Two passes: long enough that a season of photos is not given up
- * on half way through, short enough that a restart costs one pass rather than
- * the week it takes the sweep to remove the corpse.
+ * on half way through, short enough that a restart costs one pass.
  */
 const STALE_BUILD_MS = 2 * DRAIN_INTERVAL_MS;
+
+/** How long a finished export is there to be downloaded: a grow's is gigabytes, and every backup carries it. */
+const KEPT_MS = 24 * 60 * 60 * 1000;
 
 /** One at a time: a zip is minutes of reading and writing, and two of them would only make each other slower. */
 const EXPORTS_PER_PASS = 1;
@@ -140,8 +140,8 @@ const EXPORTED_OUTPUTS: readonly OutputMetric[] = outputMetric.options;
 export class ExportService implements OnModuleInit, OnApplicationShutdown {
   private readonly work = new BackgroundWork();
 
-  /** The exports this process has in hand, so that a long build is not mistaken for an abandoned one and started a second time. */
-  private readonly building = new Set<string>();
+  /** The exports this process has in hand, so that a long build is not mistaken for an abandoned one and started a second time, and can be given up. */
+  private readonly building = new Map<string, AbortController>();
 
   constructor(
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
@@ -157,6 +157,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     @InjectModel(MODEL_V1.plan) private readonly plans: Model<StoredPlan>,
     @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
     private readonly media: MediaService,
+    private readonly delivery: MediaDeliveryService,
     private readonly data: DataService,
     private readonly access: AccessService,
   ) {}
@@ -164,6 +165,8 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   public onModuleInit(): void {
     this.work.schedule('The first pass of the export builder', () => this.drain(), FIRST_PASS_MS);
     this.work.repeat('The export builder', () => this.drain(), DRAIN_INTERVAL_MS);
+    // Beside the builder rather than in it: a pass of that can be a build of an hour.
+    this.work.repeat('The sweep of old exports', () => this.sweep(), DRAIN_INTERVAL_MS);
   }
 
   public onApplicationShutdown(): void {
@@ -171,15 +174,25 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     this.work.stop();
   }
 
+  /** The export last asked for, however far it is. */
+  public async state(userId: string, scope: ExportScope, growId: string | null): Promise<ExportState> {
+    const [newest] = await this.media.exportsOf(userId, scope, growId);
+
+    return { media: newest ? this.media.serialise(newest) : null };
+  }
+
   /**
-   * The job, whether it was just made or was already there. Asking twice in a
-   * minute is one export: a second zip of the same grow would cost what the
-   * first cost and say the same thing, so a build in flight and a file still
-   * fresh both answer themselves, and only `queued` tells the two apart.
+   * The job, whether it was just made or was already there: asking again while
+   * one is built is still one export, and only `queued` tells the two apart. A
+   * new one deletes whatever there was, a finished file included: a grow's zip
+   * runs to gigabytes, and one of them is enough.
    */
-  public async ask(userId: string, scope: ExportScope, growId: string | null, now: Date = new Date()): Promise<ExportAccepted> {
-    const standing = await this.media.newestExport(userId, scope, growId);
-    if (standing && stillGood(standing, now)) return { media: this.media.serialise(standing), queued: false };
+  public async ask(userId: string, scope: ExportScope, growId: string | null, now: Date = new Date()): Promise<{ media: Media; queued: boolean }> {
+    const before = await this.media.exportsOf(userId, scope, growId);
+    const inFlight = before.find(row => !isReady(row) && (this.building.has(row.id) || isInFlight(row, now)));
+    if (inFlight) return { media: this.media.serialise(inFlight), queued: false };
+
+    await this.media.deleteExports(before.map(row => row.id));
 
     const row = await this.media.queue({
       kind: 'export',
@@ -194,6 +207,20 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     this.work.schedule('A freshly asked-for export', () => this.drain(), QUEUE_WAKE_MS);
 
     return { media: this.media.serialise(row), queued: true };
+  }
+
+  /** Gives up what is being built, or waits to be. One that was finished meanwhile stays. */
+  public async cancel(userId: string, scope: ExportScope, growId: string | null): Promise<void> {
+    const unfinished = (await this.media.exportsOf(userId, scope, growId)).filter(row => !isReady(row)).map(row => row.id);
+
+    // The rows first: a build that ends finds its row gone, and keeps nothing.
+    await this.media.deleteUnfinishedExports(unfinished);
+    for (const id of unfinished) this.building.get(id)?.abort();
+  }
+
+  /** The exports that were there long enough, and the failures nobody came back for. */
+  public async sweep(now: Date = new Date()): Promise<void> {
+    await this.media.deleteExportsEndedBefore(new Date(now.getTime() - KEPT_MS));
   }
 
   /** One pass over the queue. Public so it can be run once, in a test or by hand. */
@@ -227,16 +254,23 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     const job = row.exportJob;
     if (!job) return;
 
+    const given = new AbortController();
+    this.building.set(row.id, given);
     const startedAt = new Date();
-    await this.media.setExportJob(row.id, { ...job, status: 'rendering', startedAt });
     const directory = await mkdtemp(join(tmpdir(), 'export-'));
     const path = join(directory, 'export.zip');
-    this.building.add(row.id);
 
     try {
-      await this.writeArchive(path, directory, row);
+      if (!(await this.media.setExportJob(row.id, { ...job, status: 'rendering', startedAt }))) return;
+
+      await this.writeArchive(path, directory, row, given.signal);
       await this.media.fill(row.id, path, { exportJob: { ...job, status: 'ready', startedAt, endedAt: new Date(), error: null } });
     } catch (error) {
+      if (given.signal.aborted) {
+        logger.info(`Export ${row.id} was cancelled`);
+        return;
+      }
+
       const detail = error instanceof Error ? error.message : String(error);
       logger.error(`Building export ${row.id} failed: ${detail}`);
       await this.media.setExportJob(row.id, { ...job, status: 'failed', startedAt, endedAt: new Date(), error: detail });
@@ -261,14 +295,17 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
    * on for a moment after the stream is gone, and a second event with nobody
    * left to hear it, or a rejection nobody observed, ends the process just as
    * surely as the first would have.
+   *
+   * A build that is given up ends the same way: its stream is destroyed under
+   * the writing.
    */
-  private async writeArchive(path: string, directory: string, row: MediaDocument): Promise<void> {
-    const out = createWriteStream(path);
+  private async writeArchive(path: string, directory: string, row: MediaDocument, given: AbortSignal): Promise<void> {
+    const out = addAbortSignal(given, createWriteStream(path));
     const zip = new ZipWriter(out);
 
     const failed = new Promise<never>((_, reject) => out.on('error', reject));
     const written = (async () => {
-      if (row.exportJob?.scope === 'grow' && row.exportJob.growId) await this.writeGrow(zip, row.exportJob.growId, '', directory);
+      if (row.exportJob?.scope === 'grow' && row.exportJob.growId) await this.writeGrowAlone(zip, row.exportJob.growId, directory);
       else await this.writeAccount(zip, row.uploadedBy, directory);
 
       await zip.close();
@@ -284,6 +321,18 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     } finally {
       out.destroy();
     }
+  }
+
+  /**
+   * A grow's own zip: its folder, and what the cameras saw of it. The account's
+   * zip leaves the camera pictures out: one camera's season is gigabytes, and
+   * every grow's at once is more than anybody could download.
+   */
+  private async writeGrowAlone(zip: ZipWriter, growId: string, directory: string): Promise<void> {
+    await this.writeGrow(zip, growId, '', directory);
+
+    const grow = await this.grows.findOne({ id: growId }).lean<GrowDocument>();
+    if (grow) await this.writeStills(zip, grow, directory);
   }
 
   /**
@@ -592,19 +641,44 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   /**
    * The pictures of a grow: what its lines point at, and what it is shown by.
    *
-   * Camera stills are not among them and never can be - a season of one camera
-   * is tens of thousands of files - and neither are its films, because a film
-   * belongs to the camera rather than to the grow it happened to watch. The
-   * account export writes those once, under `films/`, which is the only place
-   * they belong: a grow folder would copy the same film into every season the
-   * camera looked at. `grow.filmMediaId` is carried here because the model has
-   * it, not because anything writes one yet.
+   * Camera stills are not among them - `writeStills` has those - and neither
+   * are the films, because a film belongs to the camera rather than to the grow
+   * it happened to watch. The account export writes those once, under `films/`,
+   * which is the only place they belong: a grow folder would copy the same film
+   * into every season the camera looked at. `grow.filmMediaId` is carried here
+   * because the model has it, not because anything writes one yet.
    */
   private async writePictures(zip: ZipWriter, prefix: string, grow: GrowDocument, directory: string): Promise<void> {
     const named: string[] = await this.entries.distinct('mediaIds', { growId: grow.id });
     const own = await this.media.ofGrow(grow.id);
 
     await this.writeFiles(zip, prefix, [...own.map(row => row.id), ...named, grow.coverMediaId, grow.filmMediaId], directory, grow.startedAt);
+  }
+
+  /**
+   * What the cameras saw of a grow: a folder per camera where the grow stood,
+   * with every picture from its time there. A removed camera is included, as it
+   * is in the diary.
+   */
+  private async writeStills(zip: ZipWriter, grow: GrowDocument, directory: string): Promise<void> {
+    const endsAt = grow.endedAt ?? new Date();
+    const spaceIds = spacesDuring(grow, grow.startedAt, endsAt).filter((id): id is string => id !== null);
+    const cameras = await this.cameras
+      .find({ spaceId: { $in: spaceIds } })
+      .sort({ createdAt: 1 })
+      .lean<CameraDocument[]>();
+    const zone = await zoneOfOwner(this.users, grow.ownerId);
+
+    const folders = new Set<string>();
+    for (const camera of cameras) {
+      const ids: string[] = [];
+      for await (const still of this.media.positions({ cameraId: camera.id, kind: 'still', from: grow.startedAt, before: endsAt })) {
+        if (spacesDuring(grow, still.capturedAt, new Date(still.capturedAt.getTime() + 1)).includes(camera.spaceId)) ids.push(still.id);
+      }
+      if (ids.length === 0) continue;
+
+      await this.writeFiles(zip, '', ids, directory, grow.startedAt, `cameras/${folderNameOf(camera.name, folders)}`, row => stillNameOf(row, zone));
+    }
   }
 
   /**
@@ -624,18 +698,22 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     directory: string,
     listedAt: Date,
     folder = 'photos',
+    nameOf: (row: MediaDocument) => string = fileNameOf,
   ): Promise<void> {
     const ids = new Set(mediaIds.filter((id): id is string => typeof id === 'string'));
 
     const unreadable: string[] = [];
     for (const id of ids) {
+      // Nothing can be read into a build's directory once the build is over, which is not the picture's doing.
+      if (zip.isOver) throw new Error('The archive was given up');
+
       const row = await this.media.byId(id);
       // An export of an export would be this week's zip inside next week's.
       if (!row || row.kind === 'export') continue;
 
       const scratch = join(directory, `picture-${row.id}`);
       try {
-        await this.media.copyToFile(row.id, scratch);
+        await this.delivery.copyToFile(row, scratch);
       } catch (error) {
         logger.error(`Leaving picture ${row.id} out of an export: ${error}`);
         unreadable.push(row.id);
@@ -643,7 +721,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
       }
 
       try {
-        await zip.add(`${prefix}${folder}/${fileNameOf(row)}`, row.capturedAt, createReadStream(scratch));
+        await zip.add(`${prefix}${folder}/${nameOf(row)}`, row.capturedAt, createReadStream(scratch));
       } finally {
         await rm(scratch, { force: true });
       }
@@ -677,24 +755,15 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   }
 }
 
-/**
- * Whether the export that is already there answers the next request for one. A
- * build in flight does while it is still running; a failed one never does; a
- * finished one does until it goes stale, counted from when the file was
- * finished rather than from when it was asked for - a build that took two hours
- * would otherwise be stale the moment it was ready.
- *
- * A build that stopped being a build is the case worth naming: a row left
- * saying `rendering` by a server that went down would otherwise answer every
- * later request with a file of no bytes that nothing is writing.
- */
-const stillGood = (row: MediaDocument, now: Date): boolean => {
-  const job = row.exportJob;
-  if (job?.status === 'queued') return true;
-  if (job?.status === 'rendering') return job.startedAt !== null && now.getTime() - job.startedAt.getTime() < STALE_BUILD_MS;
+const isReady = (row: MediaDocument): boolean => row.exportJob?.status === 'ready';
 
-  return job?.status === 'ready' && now.getTime() - (job.endedAt ?? row.createdAt).getTime() < FRESH_MS;
-};
+/**
+ * Whether somebody is still going to build this. A row left saying `rendering`
+ * by a server that went down would otherwise answer every later request with a
+ * file nothing is writing.
+ */
+const isInFlight = ({ exportJob: job }: MediaDocument, now: Date): boolean =>
+  job?.status === 'queued' || (job?.status === 'rendering' && job.startedAt !== null && now.getTime() - job.startedAt.getTime() < STALE_BUILD_MS);
 
 /**
  * What the zip says about itself.
@@ -732,7 +801,9 @@ const readmeOf = (): Buffer =>
       'thirty seconds and thins them as they age; one camera still comes to tens of',
       'thousands of files over the years they are kept, which is not a file anybody',
       'could download. stills.csv says exactly how many each camera has and which',
-      'stretch of time they cover, and the films above are made from them.',
+      'stretch of time they cover, and the films above are made from them. The export',
+      'of a single grow, at the end of its report, has the pictures its cameras took',
+      'of it.',
       '',
       'The climate files are a row a minute, not a row a reading. A device sends a',
       'reading every five seconds, so each row is the mean of the ten or twelve',
@@ -754,8 +825,30 @@ const readmeOf = (): Buffer =>
   );
 
 /** What a picture is called in the archive: the day it was taken, so a folder sorts into the order the grow happened in. */
-const fileNameOf = (row: MediaDocument): string => {
-  const extension = row.mime.split('/')[1]?.replace('jpeg', 'jpg') ?? 'bin';
+const fileNameOf = (row: MediaDocument): string => `${row.capturedAt.toISOString().slice(0, 10)}-${row.id}.${extensionOf(row)}`;
 
-  return `${row.capturedAt.toISOString().slice(0, 10)}-${row.id}.${extension}`;
+/**
+ * What a camera's picture is called: when it was taken, on the grower's own
+ * clock. The offset keeps apart the two hours a clock put back goes through.
+ */
+const stillNameOf = (row: MediaDocument, zone: string | null): string =>
+  `${localOf(row.capturedAt, zone).toFormat('yyyy-MM-dd_HH-mm-ssZZZ')}.${extensionOf(row)}`;
+
+const extensionOf = (row: MediaDocument): string => row.mime.split('/')[1]?.replace('jpeg', 'jpg') ?? 'bin';
+
+/** A camera's name as a folder any system can unpack, and one no other camera in `taken` has. */
+const folderNameOf = (name: string, taken: Set<string>): string => {
+  const plain =
+    name
+      .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-')
+      .replace(/^[\s.]+|[\s.]+$/g, '')
+      .slice(0, 60)
+      .trim() || 'camera';
+
+  let folder = plain;
+  // Compared without case, as Windows and macOS do.
+  for (let nth = 2; taken.has(folder.toLowerCase()); nth += 1) folder = `${plain} (${nth})`;
+  taken.add(folder.toLowerCase());
+
+  return folder;
 };

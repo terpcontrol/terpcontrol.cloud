@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import sharp from 'sharp';
@@ -62,6 +65,21 @@ describe('handing a picture over', () => {
     expect(meta.format).toBe('jpeg');
     expect(meta.exif).toBeUndefined();
     expect([meta.width, meta.height]).toEqual([20, 40]);
+  });
+
+  it('puts a still into an export as narrow as its camera´s tier serves it', async () => {
+    const path = join(await mkdtemp(join(tmpdir(), 'delivery-')), 'still.jpg');
+    const media = { download: () => Promise.resolve(original) } as unknown as MediaService;
+    const cameras = { byId: () => Promise.resolve({ id: 'c1' }) } as unknown as CamerasService;
+    const free = { enforced: true, servedStillWidth: () => 10 } as unknown as EntitlementService;
+
+    await new MediaDeliveryService(media, cameras, free, new MediaPresentationService()).copyToFile(
+      { ...photo, kind: 'still', cameraId: 'c1' } as MediaDocument,
+      path,
+    );
+
+    expect((await sharp(path).metadata()).width).toBe(10);
+    await rm(dirname(path), { recursive: true });
   });
 
   it('hands the owner the stored original untouched', async () => {
