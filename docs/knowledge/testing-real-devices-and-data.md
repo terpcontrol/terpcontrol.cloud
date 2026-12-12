@@ -1,7 +1,7 @@
 ---
 summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
-updated: 2026-12-12
-source: Chris (instructions 2026-08-25..2026-11-27, dated inline); a maintenance re-sent after reboots on the development fridge (2026-12-12); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
+updated: 2026-11-27
+source: Chris (instructions 2026-08-25..2026-11-27, dated inline); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
 paths:
   - .claude/skills/firmware-check/**
   - build-fw.sh
@@ -112,10 +112,7 @@ reboot, firmware update, renaming and moving. The first pass that did found a bl
   `state.socketsReportedAt`, and ending maintenance stamps `state.maintenanceUntil` with its end, which starts the
   alarm settle, instead of clearing it - no route sets these back). Probe records get a recognisable name and are
   deleted. Only the controller and the fridge act on the maintenance command; a fan or a light shows it in the cloud
-  alone. A maintenance ended in the device's own menu (`...activated:0`) is not ended in the cloud: on the
-  development fridge (2026-12-12) `state.maintenanceUntil` kept the 30 min end, and each reboot before it brought the
-  rest back (`message-maintenance-mode-activated-remote:<minutes>`) - so a test that reboots a device after ending its
-  maintenance on the display pauses it again (cause not yet looked into). Drive a device as an account (the `ADMINUSER_*` one may manage every device): the automation session reaches
+  alone. Drive a device as an account (the `ADMINUSER_*` one may manage every device): the automation session reaches
   `/v1/admin/*` only. Firmware update and reboot go to one device, once, with the firmware id noted before and after;
   anything that would need physical re-pairing, such as a factory reset, is described, not done.
 - **On any deployed environment, check whose device it is first:** a change there (a grow plan started) reaches the
