@@ -50,9 +50,11 @@ namespace fg {
     auto max_idle_ticks = items.size() ? (*items.rbegin())->idleTicks() : MAX_IDLE_TICKS;
 
     if(idle_ticks >= max_idle_ticks) {
-      if(current_action != UiAction::NONE) {
+      // A dark display takes whatever woke it only as the knock that woke it.
+      if(current_action != UiAction::NONE || pending_steps != 0) {
         idle_ticks = 0;
         current_action = UiAction::NONE;
+        pending_steps = 0;
       }
       UserInterface::display.display();
       return;
@@ -60,36 +62,57 @@ namespace fg {
 
     if(items.size()) {
       auto active_item = *items.rbegin();
-      active_item->draw();
 
-      switch(current_action) {
-        case UiAction::NEXT:
-          current_action = UiAction::NONE;
+      // The knob first: every step turned since the last tick, for as long as
+      // the screen they were meant for is on top.
+      if(pending_steps != 0) {
+        idle_ticks = 0;
+      }
+      while(pending_steps != 0 && items.size() && *items.rbegin() == active_item) {
+        if(pending_steps > 0) {
+          --pending_steps;
           active_item->next();
-          idle_ticks = 0;
-          break;
-        case UiAction::PREV:
-          current_action = UiAction::NONE;
+        }
+        else {
+          ++pending_steps;
           active_item->prev();
-          idle_ticks = 0;
-          break;
-        case UiAction::ENTER:
-          current_action = UiAction::NONE;
-          active_item->enter();
-          idle_ticks = 0;
-          break;
-        case UiAction::HOLD:
-          current_action = UiAction::NONE;
-          active_item->hold();
-          idle_ticks = 0;
-          break;
-        case UiAction::NONE:
-        default:
-          idle_ticks++;
-          break;
+        }
+      }
+      pending_steps = 0;
+
+      if(items.size() && *items.rbegin() == active_item) {
+        switch(current_action) {
+          case UiAction::ENTER:
+            active_item->enter();
+            idle_ticks = 0;
+            break;
+          case UiAction::HOLD:
+            active_item->hold();
+            idle_ticks = 0;
+            break;
+          case UiAction::PREV:
+            active_item->prev();
+            idle_ticks = 0;
+            break;
+          case UiAction::NEXT:
+            active_item->next();
+            idle_ticks = 0;
+            break;
+          case UiAction::NONE:
+          default:
+            if(idle_ticks < max_idle_ticks) idle_ticks++;
+            break;
+        }
       }
       current_action = UiAction::NONE;
 
+      // Drawn after the input, so the screen shows what the knob just did
+      // rather than what it showed a tick before. An entry may have opened or
+      // closed a screen: the one on top now is drawn (a closed one is only
+      // freed by cleanup(), after this).
+      if(items.size()) {
+        (*items.rbegin())->draw();
+      }
     }
     UserInterface::display.display();
   }

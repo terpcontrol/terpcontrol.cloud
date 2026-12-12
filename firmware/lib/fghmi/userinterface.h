@@ -54,6 +54,11 @@ namespace fg {
   class UserInterface {
 
     UiAction current_action = UiAction::NONE;
+    // Knob steps since the last ui tick, positive turning right. Counted
+    // rather than kept as one action, so a quick turn moves as far as it was
+    // turned instead of one entry per tick.
+    int pending_steps = 0;
+    static constexpr int MAX_PENDING_STEPS = 20;
 
     std::vector<MenuItem*> items;
     std::vector<MenuItem*> delete_items;
@@ -84,8 +89,13 @@ namespace fg {
       change_listener = fn;
     }
 
-    void prev() { current_action = UiAction::PREV; }
-    void next() { current_action = UiAction::NEXT; }
+    void prev() { step(-1); }
+    void next() { step(1); }
+    void step(int steps) {
+      pending_steps += steps;
+      if(pending_steps > MAX_PENDING_STEPS) pending_steps = MAX_PENDING_STEPS;
+      if(pending_steps < -MAX_PENDING_STEPS) pending_steps = -MAX_PENDING_STEPS;
+    }
     void enter() { current_action = UiAction::ENTER; }
     void hold() { current_action = UiAction::HOLD; }
     bool isIdle() const { return idle_ticks >= MAX_IDLE_TICKS; }
