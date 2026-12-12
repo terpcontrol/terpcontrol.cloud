@@ -2255,7 +2255,7 @@
     "waitingHere": "No reading has come here since the move: once one does, the curves stand here.",
     "noDevice": "No device measures here, so there are no curves.",
     "toLast": "Go to the last reading",
-    "mouseHint": "Drag to choose a stretch, Ctrl + wheel zooms.",
+    "mouseHint": "Drag to choose a stretch, Ctrl + wheel zooms, Shift + wheel moves it.",
     "csvTime": "Time",
     "diary": {
       "title": "Diary in this window",
@@ -2359,7 +2359,11 @@
     "arrivedElsewhere": "{{device}} came here on {{date}} · earlier readings are with the place it stood in before.",
     "arrivedElsewhere_today": "{{device}} came here at {{date}} · earlier readings are with the place it stood in before.",
     "endedBare": "The place {{name}} no longer exists. Nothing can be changed here any more.",
-    "noDeviceThen": "No device stood here in this window."
+    "noDeviceThen": "No device stood here in this window.",
+    "fullscreen": {
+      "open": "Full screen",
+      "close": "Close full screen"
+    }
   },
   "camera": {
     "lastError": "Last try failed: {{reason}}",

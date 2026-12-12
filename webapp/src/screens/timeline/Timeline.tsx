@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from 'lucide-react';
 import { hashKey, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -41,6 +41,7 @@ import { type Called, deviceTitle } from '@/ui/naming';
 import { RefreshFailed, Waiting } from '@/ui/PageState';
 import { standsIn, useMayLogIn, useMayManage, useVisiting } from '@/ui/session-access';
 import { Sheet } from '@/ui/Sheet';
+import { useModalFocus } from '@/ui/modal-focus';
 import { refusalText } from '@/ui/refusal';
 import { readStoredJson, writeStored } from '@/ui/stored';
 import ui from '@/ui/ui.module.css';
@@ -50,6 +51,8 @@ import { nowThere, useZone, zonedAt } from '@/ui/zone';
 import { Adjust, type Comparable } from './Adjust';
 import { CursorCard } from './CursorCard';
 import { DiaryCard } from './DiaryCard';
+import { FullBar } from './FullBar';
+import { useFullscreen } from './fullscreen';
 import { axisEnds, cursorStamp, meanStamp, stepWords, windowLabel } from './labels';
 import {
   csvFor,
@@ -470,7 +473,10 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   const [picking, setPicking] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [link, setLink] = useState<ShareLink | null>(null);
-  const screen = useRef<HTMLDivElement>(null);
+  const fullscreen = useFullscreen();
+  const full = fullscreen.full;
+  // In full screen the page is a dialog of its own: the app's bars behind it are out of reach, and Escape closes it.
+  const screen = useModalFocus<HTMLDivElement>(fullscreen.close, full);
   const focused = useRef<string | null>(null);
 
   // What is laid over is read once the window is known, moved onto the other run's own days.
@@ -543,7 +549,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     if (!target) return;
     focused.current = view.focus;
     target.scrollIntoView?.({ block: 'center' });
-  }, [view.focus, model]);
+  }, [view.focus, model, screen]);
 
   // At rest the cursor stands on the last thing that was heard (`restOf`), and the card and every head read it there.
   const stepMs = Math.max(data?.stepSeconds ?? 0, 1) * 1000;
@@ -628,6 +634,14 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     .filter(Boolean)
     .join(' · ');
 
+  // Under a window that would not load, the name is of the picture that is drawn.
+  const windowName =
+    failed && window
+      ? windowLabel(t, window, live, now, zone, confined !== null)
+      : named
+        ? windowLabel(t, named, named.live, now, zone, confined !== null)
+        : '…';
+
   const adjustButton = nothingToRead ? null : (
     <button type="button" className={styles.adjustButton} disabled={!model} onClick={() => setAdjusting(true)}>
       {t('timeline.adjust.title')}
@@ -636,7 +650,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   // What is read first is reached first: "Anpassen" beside the title where the head is three rows, and last where it
   // is one - after the ranges and the window, as it stands at that row's end.
   const head = (
-    <header className={styles.head}>
+    <header className={styles.head} hidden={full}>
       <div className={styles.title}>
         {title}
         {place ? <span className={styles.place}>{place}</span> : null}
@@ -674,12 +688,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
           </button>
         )}
         <span className={styles.window}>
-          {/* Under a window that would not load, the name is of the picture that is drawn. */}
-          {failed && window
-            ? windowLabel(t, window, live, now, zone, confined !== null)
-            : named
-              ? windowLabel(t, named, named.live, now, zone, confined !== null)
-              : '…'}
+          {windowName}
           <small>{beneath.charAt(0).toLocaleUpperCase() + beneath.slice(1)}</small>
         </span>
         {confined ? null : (
@@ -694,6 +703,18 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
           </button>
         ) : null}
         {cursorShown || !data || nothingToRead ? null : zoomButtons}
+        {/* Only where there is a curve or a strip to see larger. */}
+        {cursorShown ? (
+          <button
+            type="button"
+            className={styles.navButton}
+            aria-label={t('timeline.fullscreen.open')}
+            title={t('timeline.fullscreen.open')}
+            onClick={fullscreen.open}
+          >
+            <Maximize2 size={18} strokeWidth={2} aria-hidden />
+          </button>
+        ) : null}
       </div>
       {columns ? adjustButton : null}
     </header>
@@ -870,22 +891,28 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       ref={screen}
       aria-busy={timeline.isPlaceholderData && !failed}
       style={{ '--gutter': `${gutter}px` } as React.CSSProperties}
+      // In full screen the curves alone, under one bar; the head stays in the page, hidden, for the focus to come back to.
+      data-full={full || undefined}
+      tabIndex={full ? -1 : undefined}
     >
       {head}
+      {full ? <FullBar window={windowName} stamp={stamp} zoom={zoomButtons} onClose={fullscreen.close} /> : null}
       {failed ? (
         // The picture is the window before: this one would not load, for the reason said, and can be asked for again.
         notice(`${t('timeline.windowFailed')} ${refusalText(refusal)}`)
       ) : (
         <RefreshFailed failedAt={timeline.isError ? timeline.dataUpdatedAt : null} now={now} />
       )}
-      {own?.ended ? <p className={`${ui.cardDashed} ${ui.note}`}>{own.ended}</p> : null}
-      {own?.missing ? <p className={`${ui.cardDashed} ${ui.note}`}>{own.missing}</p> : null}
-      {own?.arrived.map((said, index) => (
-        <p key={index} className={`${ui.cardDashed} ${ui.note}`}>
-          {said}
-        </p>
-      ))}
-      {view.compare !== null && own?.known && comparedTo === null ? (
+      {own?.ended && !full ? <p className={`${ui.cardDashed} ${ui.note}`}>{own.ended}</p> : null}
+      {own?.missing && !full ? <p className={`${ui.cardDashed} ${ui.note}`}>{own.missing}</p> : null}
+      {full
+        ? null
+        : own?.arrived.map((said, index) => (
+            <p key={index} className={`${ui.cardDashed} ${ui.note}`}>
+              {said}
+            </p>
+          ))}
+      {view.compare !== null && own?.known && comparedTo === null && !full ? (
         <p className={`${ui.cardDashed} ${ui.note}`}>{t('timeline.missing.compare')}</p>
       ) : null}
       {compared ? (
@@ -901,7 +928,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       <div className={styles.stage} data-busy={timeline.isPlaceholderData || failed || undefined}>
         {/* In one column the cursor's card stands over the panels, and is reached before them; beside them it is the
             second column's head. */}
-        {nothing || columns ? null : cursorCard}
+        {nothing || columns || full ? null : cursorCard}
         <div className={styles.curves}>
           {/* A window wholly inside the place's silence keeps a lamp module's strip or the grow's own readings, and says
               why the climate's panels are gone. */}
@@ -929,6 +956,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
               selection={gestures.selection}
               onNudge={to => (to === 'end' ? change({ at: null }) : setCursor(to === 'start' ? window.from : cursor + to * stepMs))}
               onWheelZoom={(direction, fraction) => zoom(direction, toTime(fraction))}
+              onWheelPan={fraction => go(named ? selected(named, { from: fraction, to: 1 + fraction }, view.at, clock) : null)}
               focus={view.focus}
               stepMs={stepMs}
               resting={resting}
@@ -954,11 +982,13 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
             </section>
           ) : null}
         </div>
-        <aside className={styles.beside}>
-          {nothing || !columns ? null : cursorCard}
-          {diary}
-          {wide && panels.length > 0 ? <p className={styles.hint}>{t('timeline.mouseHint')}</p> : null}
-        </aside>
+        {full ? null : (
+          <aside className={styles.beside}>
+            {nothing || !columns ? null : cursorCard}
+            {diary}
+            {wide && panels.length > 0 ? <p className={styles.hint}>{t('timeline.mouseHint')}</p> : null}
+          </aside>
+        )}
       </div>
 
       {pickSheet}

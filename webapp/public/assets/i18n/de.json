@@ -2265,7 +2265,7 @@
     "waitingHere": "Seit dem Umzug kam hier noch kein Wert: Sobald einer kommt, stehen hier die Kurven.",
     "noDevice": "Hier misst kein Gerät, also gibt es keine Kurven.",
     "toLast": "Zum letzten Wert",
-    "mouseHint": "Ziehen wählt einen Ausschnitt, Strg + Mausrad zoomt.",
+    "mouseHint": "Ziehen wählt einen Ausschnitt, Strg + Mausrad zoomt, Umschalt + Mausrad verschiebt.",
     "csvTime": "Zeit",
     "diary": {
       "title": "Tagebuch in diesem Zeitraum",
@@ -2369,7 +2369,11 @@
     "arrivedElsewhere": "{{device}} kam am {{date}} hierher · frühere Werte stehen bei dem Ort, an dem es vorher stand.",
     "arrivedElsewhere_today": "{{device}} kam um {{date}} hierher · frühere Werte stehen bei dem Ort, an dem es vorher stand.",
     "endedBare": "Den Ort {{name}} gibt es nicht mehr. Ändern lässt sich hier nichts mehr.",
-    "noDeviceThen": "In diesem Zeitraum stand hier kein Gerät."
+    "noDeviceThen": "In diesem Zeitraum stand hier kein Gerät.",
+    "fullscreen": {
+      "open": "Vollbild",
+      "close": "Vollbild schließen"
+    }
   },
   "camera": {
     "lastError": "Letzter Versuch fehlgeschlagen: {{reason}}",
