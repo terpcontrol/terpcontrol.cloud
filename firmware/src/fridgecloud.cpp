@@ -15,6 +15,7 @@
 
 #include "base64_min.h"
 #include "looptiming.h"
+#include "busyui.h"
 #include "mqtt_ca.gen.h"
 #include "ca_bundle.gen.h"
 
@@ -336,6 +337,8 @@ namespace fg {
         return;
       }
 
+      // A host that does not answer holds this for the 3 s connect timeout.
+      fg::busyui::Blocking blocking;
       if (!tunnel.client.connected()) {
         // ensure host pointer is stable and port uses full 16-bit range
         if (!tunnel.client.connect(host, port)) {

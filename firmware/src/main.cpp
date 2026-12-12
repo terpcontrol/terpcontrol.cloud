@@ -22,6 +22,8 @@
 
 #include "fghmi.h"
 #include "looptiming.h"
+#include "busyui.h"
+#include <EspMQTTClient.h>
 
 void automationTick();
 
@@ -219,6 +221,11 @@ void setup()
   attachInterrupt(ROTA, encoderIsr, CHANGE);
   attachInterrupt(ROTB, encoderIsr, CHANGE);
 
+  // From here on the screens belong to this task, except while it waits on
+  // the network (busyui.h).
+  fg::busyui::begin(&ui, &encoderTakeSteps);
+  EspMQTTClient::setBlockingHook(&fg::busyui::mqttPublishHook);
+
   // Task watchdog. The 25s value used previously was too tight: on
   // Arduino-ESP32 the WiFiClient::write() retry loop is hardcoded to up to
   // 10 * 1s (WIFI_CLIENT_MAX_WRITE_RETRY) when the LWIP send buffer is
@@ -307,8 +314,10 @@ void loop()
   if((xTaskGetTickCount() - last_ui_tick) > UI_TICK_INTERVAL) {
     last_ui_tick = xTaskGetTickCount();
     Scope scope(fg::looptiming::UI);
+    fg::busyui::setInUiLoop(true);
     ui.loop();
     ui.cleanup();
+    fg::busyui::setInUiLoop(false);
     //updateWifiUi(&ui);
   }
 

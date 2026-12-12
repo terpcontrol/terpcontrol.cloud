@@ -117,6 +117,35 @@ namespace fg {
     UserInterface::display.display();
   }
 
+  void UserInterface::busyFrame(int steps) {
+    step(steps);
+
+    auto max_idle_ticks = items.size() ? (*items.rbegin())->idleTicks() : MAX_IDLE_TICKS;
+    if(idle_ticks >= max_idle_ticks) {
+      if(current_action == UiAction::NONE && pending_steps == 0) {
+        return;
+      }
+      // Woken, as loop() wakes it: what woke it does nothing else.
+      idle_ticks = 0;
+      current_action = UiAction::NONE;
+      pending_steps = 0;
+    }
+    if(!items.size()) {
+      return;
+    }
+
+    auto active_item = *items.rbegin();
+    if(pending_steps != 0) {
+      idle_ticks = 0;
+    }
+    for(; pending_steps > 0; --pending_steps) active_item->next();
+    for(; pending_steps < 0; ++pending_steps) active_item->prev();
+
+    UserInterface::display.clearDisplay();
+    active_item->draw();
+    UserInterface::display.display();
+  }
+
   void UserInterface::pop() {
     Serial.print("POP ");
     Serial.print(reinterpret_cast<uint32_t>(this));

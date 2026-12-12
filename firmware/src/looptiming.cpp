@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 
+#include "busyui.h"
+
 namespace fg {
   namespace looptiming {
 
@@ -49,9 +51,10 @@ namespace fg {
 
       if(millis() - summary_at >= SUMMARY_MS) {
         summary_at = millis();
-        Serial.printf("[loop] last minute: passes=%u max=%ums >50ms=%u >200ms=%u >1s=%u encoder_skips=%u\n",
+        Serial.printf("[loop] last minute: passes=%u max=%ums >50ms=%u >200ms=%u >1s=%u encoder_skips=%u busyui_stack_free=%u\n",
                       (unsigned)passes, (unsigned)(max_pass_us / 1000), (unsigned)over_50,
-                      (unsigned)over_200, (unsigned)over_1000, (unsigned)encoder_skips);
+                      (unsigned)over_200, (unsigned)over_1000, (unsigned)encoder_skips,
+                      (unsigned)busyui::stackHighWater());
         passes = over_50 = over_200 = over_1000 = max_pass_us = encoder_skips = 0;
       }
     }

@@ -99,6 +99,12 @@ namespace fg {
     void enter() { current_action = UiAction::ENTER; }
     void hold() { current_action = UiAction::HOLD; }
     bool isIdle() const { return idle_ticks >= MAX_IDLE_TICKS; }
+
+    /** A frame drawn by another task while the loop task waits on the network
+     *  (src/busyui.cpp): the knob's steps applied to the screen on top and a
+     *  redraw, nothing that opens or closes a screen - a press waits for
+     *  loop(). Only while the loop task cannot touch the screens. */
+    void busyFrame(int steps);
   };
 
   void printCentered(const char* text, uint8_t y);

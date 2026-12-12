@@ -2,6 +2,7 @@
 #include "lanscan.h"
 #include "terpcam.h"
 #include "looptiming.h"
+#include "busyui.h"
 
 #include "settings.h"
 #include <esp_task_wdt.h>
@@ -2458,6 +2459,9 @@ bool httpGet(const char* url, std::string* response) {
   // httpGet only runs on the loop task; single-threaded, static is safe.
   static HTTPClient http;
 
+  // Seconds against an address that does not answer; the display goes on.
+  fg::busyui::Blocking blocking;
+
   if(!http.begin(url)) {
     return false;
   }
@@ -2504,6 +2508,7 @@ bool parseSmartSocketIp(const std::string& body, std::string& socket_ip) {
 }
 
 void delayWithWatchdog(uint32_t delay_ms) {
+  fg::busyui::Blocking blocking;
   uint32_t remaining = delay_ms;
   while(remaining > 0) {
     uint32_t step = remaining > 200 ? 200 : remaining;

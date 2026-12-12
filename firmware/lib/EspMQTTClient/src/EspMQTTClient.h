@@ -187,6 +187,11 @@ public:
   // MQTT related
   bool setMaxPacketSize(const uint16_t size); // Pubsubclient >= 2.8; override the default value of MQTT_MAX_PACKET_SIZE
   bool publish(const String &topic, const String &payload, bool retain = false);
+  // Called with true before and false after each publish: one can block for
+  // seconds on a congested uplink, and the application may want to keep
+  // something going meanwhile (local change).
+  typedef void (*BlockingHook)(bool entering);
+  static void setBlockingHook(BlockingHook hook) { _blockingHook = hook; }
   bool subscribe(const String &topic, MessageReceivedCallback messageReceivedCallback, uint8_t qos = 0);
   bool subscribe(const String &topic, MessageReceivedCallbackWithTopic messageReceivedCallback, uint8_t qos = 0);
   bool unsubscribe(const String &topic);   //Unsubscribes from the topic, if it exists, and removes it from the CallbackList.
@@ -265,6 +270,7 @@ private:
   void finishMqttConnectionAttempt();
   unsigned long reconnectionDelay() const;
   static void connectTaskEntry(void* param);
+  static BlockingHook _blockingHook;
   void processDelayedExecutionRequests();
   bool mqttTopicMatch(const String &topic1, const String &topic2);
   void mqttMessageReceivedCallback(char* topic, uint8_t* payload, unsigned int length);
