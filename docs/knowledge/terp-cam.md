@@ -527,7 +527,10 @@ again and the ones left without enough pictures, from a preview of exactly that 
     two keys are written once per boot, not per relay, because a relay can come every 30 s; so a power cut within
     the first ten relays after a boot counts too, whatever caused it.
   - Check such changes on a module powered as in a grower's fridge, not on the development fridge
-    ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#the-real-terp-cam)).
+    ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#the-real-terp-cam)). The pause has not
+    fired on hardware yet (2026-12-13): the builds of the first firmware check read the two keys with `has()`, which
+    never finds a u8 ([firmware.md](firmware.md)), so the guard could not fire; the fixed build passed the check, but
+    nothing there cut the power during a relay. Trying it takes three power cuts while relays run.
   - Tried over the knob on the development fridge with that build (2026-12-13): "disconnect cam" could not reset its
     streaming camera (no setup AP on the home Wi-Fi, see "Pairing on the device"); holding the camera's button 5-10 s
     did. "connect cam" then took 63 s - setup AP joined in 3 s, home Wi-Fi back 12 s later, the stream found after
@@ -537,8 +540,10 @@ again and the ones left without enough pictures, from a preview of exactly that 
   menu callback returned "connection failed" without rejoining the home Wi-Fi, and `wifiTick`'s `WiFi.reconnect()`
   joins the last SSID given to `WiFi.begin()` - the camera's open AP. The device then showed as offline until it was
   power-cycled. Now the failed join of a camera's or a socket's AP rejoins the home Wi-Fi, and `wifiTick` takes a
-  station connected to any other SSID than the configured one back home: every join of a foreign AP runs inside a
-  menu action, while `wifiTick` cannot run.
+  station configured for another SSID than the home one back home: every join of a foreign AP runs inside a menu
+  action, while `wifiTick` cannot run. It reads the station's own configuration (`esp_wifi_get_config`), not
+  `WiFi.SSID()`: that is the access point's record, empty when it cannot be read, and would have sent a device on
+  a hidden network home every 30 s (review of #281).
 - The whole pairing runs inside the menu callback, so the control loop stands still for all of it - up to
   2 min for finding a streaming camera alone (`terpCamFindStream`, 120 s). The outputs are switched off for it
   (above); before 2026-12-12 they were held as they were.
