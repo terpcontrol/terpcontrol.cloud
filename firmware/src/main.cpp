@@ -9,6 +9,7 @@
 #include "Wire.h"
 #include "fridgecloud.h"
 #include "wifi.h"
+#include "terpcam.h"
 #include "automation.h"
 #include "rebootwatchdog.h"
 #include "language.h"
@@ -122,40 +123,56 @@ static int32_t encoderTakeSteps() {
   return steps;
 }
 
+// The button is read by an interrupt, and an interrupt may only use the
+// FromISR calls of FreeRTOS. The hold timer is made once, in setup(), and the
+// interrupt only starts and stops it. Press and hold are decided under one
+// lock, so a release just as the hold runs out is either the click or the
+// hold, never both and never neither.
 static TimerHandle_t hold_timer = NULL;
-static TickType_t ui_action_delay = 0;
-static bool btn_down = false;
+static portMUX_TYPE btn_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile TickType_t released_at = 0;
+static volatile bool debouncing = false;
+static volatile bool btn_down = false;
+static volatile bool hold_fired = false;
 
-void holdTimeout(void* unused) {
-  hold_timer = NULL;
-  ui.hold();
+void holdTimeout(TimerHandle_t) {
+  portENTER_CRITICAL(&btn_mux);
+  const bool fire = btn_down;   // false: let go just as it ran out
+  if(fire) hold_fired = true;
+  portEXIT_CRITICAL(&btn_mux);
+  if(fire) ui.hold();
 }
 
 void IRAM_ATTR isr2() {
-  if(ui_action_delay < xTaskGetTickCount()) {
-    auto btn = digitalRead(BTN);
-    if(btn == 0 && !btn_down) {
-      if(!hold_timer) {
-        hold_timer = xTimerCreate("", HOLD_TIMEOUT, false, 0, &holdTimeout);
-        xTimerStart(hold_timer, 0);
-        btn_down = true;
-      }
-    }
-
-    else if(btn == 1 && btn_down) {
-      if(hold_timer) {
-        xTimerDelete(hold_timer, 0);
-        hold_timer = NULL;
-        ui.enter();
-        ui_action_delay = xTaskGetTickCount() + 10;
-        btn_down = false;
-      }
-      if(btn_down) {
-        ui_action_delay = xTaskGetTickCount() + 10;
-        btn_down = false;
-      }
-    }
+  const TickType_t now = xTaskGetTickCountFromISR();
+  // Elapsed ticks, unsigned: right across the tick counter's wrap and after
+  // any time without a press.
+  if(debouncing) {
+    if((TickType_t)(now - released_at) < 10) return;   // still bouncing
+    debouncing = false;
   }
+  BaseType_t woken = pdFALSE;
+  const int btn = digitalRead(BTN);
+  bool pressed = false, released = false, click = false;
+  portENTER_CRITICAL_ISR(&btn_mux);
+  if(btn == 0 && !btn_down) {
+    btn_down = true;
+    hold_fired = false;
+    pressed = true;
+  }
+  else if(btn == 1 && btn_down) {
+    btn_down = false;
+    click = !hold_fired;   // a hold has had its action already
+    released = true;
+    released_at = now;
+    debouncing = true;
+  }
+  portEXIT_CRITICAL_ISR(&btn_mux);
+  // The timer calls outside the lock: they take the timer queue's own.
+  if(pressed) xTimerResetFromISR(hold_timer, &woken);   // starts it
+  if(released) xTimerStopFromISR(hold_timer, &woken);
+  if(click) ui.enter();
+  if(woken) portYIELD_FROM_ISR();
 }
 
 
@@ -195,6 +212,7 @@ void setup()
 
   ui.init();
   wifiSetUserInterface(&ui);
+  wifiSetLoadsOffHook([]() { control->switchLoadsOff(); });
 
   languageLoad();
   control->initStatusMenu(&ui);
@@ -204,12 +222,14 @@ void setup()
     showLanguagePrompt(&ui);
   }
   fgc.init();
+  fg::terpCamRelayGuardInit(g_last_reset_reason);
   fgc.connect();
 
   pinMode(ROTA, INPUT_PULLUP);
   pinMode(ROTB, INPUT_PULLUP);
   pinMode(BTN, INPUT_PULLUP);
 
+  hold_timer = xTimerCreate("btnhold", HOLD_TIMEOUT, pdFALSE, nullptr, &holdTimeout);
   attachInterrupt(BTN, isr2, CHANGE);
   attachInterrupt(ROTA, encoderIsr, CHANGE);
   attachInterrupt(ROTB, encoderIsr, CHANGE);

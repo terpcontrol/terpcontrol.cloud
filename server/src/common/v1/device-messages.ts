@@ -67,6 +67,9 @@ const DEVICE_MESSAGES: Readonly<Record<string, DeviceMessageFact>> = {
   'message-terp-cam-connected': OF_THE_CAMERA,
   'message-terp-cam-found': OF_THE_CAMERA,
   'message-terp-cam-not-found': OF_THE_CAMERA,
+  // The device paused its relays after resetting during them again and again;
+  // the parameter is the pause in minutes.
+  'message-terp-cam-relay-paused': OF_THE_CAMERA,
   'message-cam-reset': OF_THE_CAMERA,
   'message-cam-capture': OF_THE_CAMERA,
 };

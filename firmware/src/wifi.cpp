@@ -5,6 +5,7 @@
 
 #include "settings.h"
 #include <esp_task_wdt.h>
+#include <esp_wifi.h>
 
 #include <WiFiClient.h>
 #include <DNSServerAsync.h>
@@ -251,6 +252,18 @@ static bool isDeployedSocketRole(const std::string& role);
 static bool socketRoleRunsOnTimer(const std::string& role);
 boolean createConfigurationAP();
 bool connectToWifi(std::string ssid, std::string password);
+static void switchLoadsOffForRadioWork();
+
+// Whether the station is configured for another network than the home one.
+// Read from the station's own configuration, not from WiFi.SSID(): that is
+// the access point's record, empty when it cannot be read (a link just lost)
+// and possibly for a hidden network, which would send a device home every
+// 30 s from the network it is on.
+static bool stationLeftHome() {
+  wifi_config_t cfg;
+  if(esp_wifi_get_config(WIFI_IF_STA, &cfg) != ESP_OK) return false;
+  return strncmp(reinterpret_cast<const char*>(cfg.sta.ssid), primary_ssid.c_str(), sizeof(cfg.sta.ssid)) != 0;
+}
 
 
 void handleNotFound();
@@ -441,6 +454,14 @@ void wifiTick() {
       WiFi.setAutoReconnect(true);
       WiFi.reconnect();
       last_reconnect_attempt = xTaskGetTickCount();
+    }
+    else if(stationLeftHome()) {
+      // Joining a camera's or a socket's open setup AP sets the station to it,
+      // and a reconnect returns there. Every such join runs inside a menu
+      // action, never while this runs, so another network here is one left
+      // behind - and from it the device reaches no cloud.
+      Serial.println("[wifi] station set to another network than home, going back");
+      connectToWifi(primary_ssid, primary_password);
     }
     else if(last_reconnect_attempt > 0) {
       Serial.println("[wifi] reconnected");
@@ -1158,6 +1179,9 @@ static void runConnectSocketFlow() {
       const std::vector<std::string>& roles = getSocketRolesList();
       std::string socket_role = roles[role_selected];
 
+      // From here the loop stands still while the radio joins the socket's
+      // AP, provisions it and rejoins home: as for a camera.
+      switchLoadsOffForRadioWork();
       ui_handle->push<fg::TextDisplay>(tr(Text::CONNECTING));
       ui_handle->loop();
 
@@ -1194,6 +1218,9 @@ static void runConnectSocketFlow() {
         }
       }
       else {
+        // The failed join left the station set to the socket's open AP, and
+        // the reconnect in wifiTick would join exactly that one.
+        connectToWifi(home_ssid, home_password);
         ui_handle->pop();
         ui_handle->push<fg::TextDisplay>(tr(Text::CONN_FAILED), 1, []() {
           ui_handle->pop();
@@ -1596,6 +1623,7 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
       return;
     }
 
+    switchLoadsOffForRadioWork();
     ui_handle->push<TextDisplay>(tr(Text::SCANNING));
     ui_handle->loop();
 
@@ -1624,6 +1652,10 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
 
     // Join the camera's open AP, provision it onto the home wifi, remember the DID.
     if(!connectToWifi(cam_ssid, "")) {
+      // The failed join left the station set to the camera's open AP, and the
+      // reconnect in wifiTick would join exactly that one: the device stayed
+      // on it, offline, until it was power-cycled.
+      connectToWifi(home_ssid, home_password);
       ui_handle->pop();
       ui_handle->push<TextDisplay>(tr(Text::CONN_FAILED), 1, []() { ui_handle->pop(); });
       return;
@@ -1691,6 +1723,7 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
       // the camera's reset button and confirms with OK - no waiting for the AP
       // (Chris, 2026-11-27).
       const std::string did = sanitizeSettingString(fg::settings().getStr(TERP_CAM_DID_NVS_KEY));
+      switchLoadsOffForRadioWork();
       ui_handle->push<TextDisplay>(tr(Text::RESETTING_CAM), 0, [](){});
       ui_handle->loop();
       // The P2P reset logs its own outcome; the one over the AP is logged here.
@@ -3082,6 +3115,22 @@ static void reportSocketCapabilities() {
 
 void wifiSetUserInterface(fg::UserInterface* ui) {
   ui_handle = ui;
+}
+
+static std::function<void()> loads_off_hook;
+
+void wifiSetLoadsOffHook(std::function<void()> hook) {
+  loads_off_hook = hook;
+}
+
+// Pairing a camera or a socket runs inside the menu callback, so the control
+// loop stands still for all of it and its outputs would stay as they were,
+// while the radio scans, joins a setup access point and sweeps the network.
+// Together those can dip a fridge's supply until it resets; the mode "Aus"
+// helps, so the device switches its big loads off itself, and the loop's next
+// pass switches back on what the regulation wants.
+static void switchLoadsOffForRadioWork() {
+  if(loads_off_hook) loads_off_hook();
 }
 
 void wifiInitAuxCloudReporting(fg::Fridgecloud* cloud) {

@@ -21,22 +21,35 @@ describe('service endpoints', () => {
     expect(Object.keys(response.body.paths).length).toBeGreaterThan(10);
   });
 
-  it('serves the documentation page, with or without the trailing slash', async () => {
-    const page = await anonymous().get('/api-docs').expect(200);
+  // The page links its assets relative to the URL it came from, so every
+  // spelling that reaches it has to get links that resolve from there - a page
+  // whose assets 404 renders blank.
+  it.each(['/api-docs', '/api-docs/', '/API-Docs'])('serves the documentation page at %s with assets that resolve from there', async path => {
+    const page = await anonymous().get(path).expect(200);
     expect(page.text).toContain('swagger-ui');
 
-    // The page links its assets relative to the URL it came from, so the
-    // slashed form is sent to the one that works rather than rendering blank.
-    const slashed = await anonymous().get('/api-docs/').expect(301);
-    expect(slashed.headers.location).toBe('/api-docs');
+    const assets = [...page.text.matchAll(/(?:src|href)="([^"]+)"/g)].map(match => match[1]);
+    expect(assets).toEqual(expect.arrayContaining([expect.stringMatching(/swagger-ui-init\.js$/)]));
+    for (const asset of assets) {
+      // Relative, so the page works behind a proxy that serves the API under
+      // a prefix.
+      expect(asset).not.toMatch(/^\//);
+      const resolved = new URL(asset, `http://api.invalid${path}`).pathname;
+      await anonymous().get(resolved).expect(200);
+    }
+  });
 
-    // The router ignores case and takes a query string, so those reach the page
-    // too and need the same treatment.
-    const shouted = await anonymous().get('/API-Docs/').expect(301);
-    expect(shouted.headers.location).toBe('/api-docs');
-
-    const withQuery = await anonymous().get('/api-docs/?filter=device').expect(301);
-    expect(withQuery.headers.location).toBe('/api-docs?filter=device');
+  it.each([
+    ['/api-docs/?filter=device', '../api-docs?filter=device'],
+    ['/API-Docs/', '../api-docs'],
+  ])('sends %s on to the page with a relative redirect', async (path, location) => {
+    // A query string hides the trailing slash the page's links depend on, and
+    // the assets are matched case-sensitively. The redirect is relative, so
+    // behind a proxy's `/api` prefix it keeps the prefix instead of landing on
+    // the webapp.
+    const response = await anonymous().get(path).expect(301);
+    expect(response.headers.location).toBe(location);
+    expect(new URL(location, `https://example.invalid/api${path}`).pathname).toBe('/api/api-docs');
   });
 
   it('documents the endpoints that need no token as needing none', async () => {

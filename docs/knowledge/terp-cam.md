@@ -1,7 +1,7 @@
 ---
 summary: Cameras in this software - Terp Cam pairing on a device, a Terp Cam read off its own RTSP stream, the cloud's P2P client behind the device relay, RTSP cameras, polling, stills, deleting stills, timelapses, camera records, limits, failure modes and env variables; read before changing camera code
-updated: 2026-12-10
-source: false "camera not found" lines, read in the code and the development fridge's diary and the hosted data (2026-12-10); the quality of new and repacked films, measured with VMAF against a real grow day's stills (Chris, 2026-12-09, #259); films that did not play on Windows, and a start that must not read every film from the store (Chris, 2026-12-08/09, #259); a Wi-Fi that keeps devices apart, given as a possible cause only where the camera is not found (Chris, 2026-12-07); films that did not play on Apple devices (bug report, 2026-12-07; the cause read with AVFoundation on a real film); the date a camera first delivered (Chris, 2026-12-01); a stream read through a device over a relay instead of the MQTT tunnel (Chris, 2026-12-01); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); deleting stills - Chris's decisions, the concept and the page agreed with him (2026-11-27); camera orientation and the display stamp (Chris, 2026-09-29, PR #132); the OSD switch and orientation tried on the development fridge's Terp Cam, the caption without a second time and the portrait card (Chris, 2026-11-26); the OSD switch on the setup AP confirmed on that camera (2026-11-27); a film's day from the grow's origin (the redesign session's fix round of 2026-11-16); a Terp Cam judged from its controller's return, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); one picture time for a silent place (the redesign session's fix round of 2026-11-15); a film's caption by the nearest line and measured widths, a film of too few pictures refused at the request, the rest of today filmed from the camera page, a public card drawn over its newest picture (the fourth whole-app walk's fix round, 2026-11-14); a stream test's details, the film's caption, curve and type by the frame, the dark film's refusal worded (the third whole-app walk's fix round, 2026-11-14); a claimed controller's Terp Cam made at the claim, a film of the dark refused at the request, a late device said once on the camera page, the overlay's curve under its readings (the redesign session's fix round of 2026-11-14); a stream's address tested by a route that makes no camera (Chris, 2026-11-14); a paired camera called Terp Cam (Chris, 2026-11-13); a stream address checked before anything is added, a test that adds nothing, a guest without a place of his own (the redesign session of 2026-11-13, after the whole-app walk's third report); the test button on a device that is not live (the redesign session of 2026-11-13); the camera page's reads (the redesign session of 2026-11-12); its day in the address, the film asked for and the settings' one Save, after that session's critic's walk (2026-11-12); Chris (decisions, PR reviews 2026-08..10; the reset on a camera report 2026-11-25); PRs #10-#140 and their sessions; commits since 2026-01; codebase cleanup (2026-10-08); checked against the code 2026-10-08; an HTTP snapshot read with the server image's ffmpeg (2026-10-08); the stream path measured on a development camera on the LAN and through the tunnel (2026-11-25)
+updated: 2026-12-13
+source: modules restarting at pairing and with every still, read in the hosted data and the code (2026-12-12), the fix's pairing tried over the knob on the development fridge (2026-12-13); false "camera not found" lines, read in the code and the development fridge's diary and the hosted data (2026-12-10); the quality of new and repacked films, measured with VMAF against a real grow day's stills (Chris, 2026-12-09, #259); films that did not play on Windows, and a start that must not read every film from the store (Chris, 2026-12-08/09, #259); a Wi-Fi that keeps devices apart, given as a possible cause only where the camera is not found (Chris, 2026-12-07); films that did not play on Apple devices (bug report, 2026-12-07; the cause read with AVFoundation on a real film); the date a camera first delivered (Chris, 2026-12-01); a stream read through a device over a relay instead of the MQTT tunnel (Chris, 2026-12-01); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); deleting stills - Chris's decisions, the concept and the page agreed with him (2026-11-27); camera orientation and the display stamp (Chris, 2026-09-29, PR #132); the OSD switch and orientation tried on the development fridge's Terp Cam, the caption without a second time and the portrait card (Chris, 2026-11-26); the OSD switch on the setup AP confirmed on that camera (2026-11-27); a film's day from the grow's origin (the redesign session's fix round of 2026-11-16); a Terp Cam judged from its controller's return, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); one picture time for a silent place (the redesign session's fix round of 2026-11-15); a film's caption by the nearest line and measured widths, a film of too few pictures refused at the request, the rest of today filmed from the camera page, a public card drawn over its newest picture (the fourth whole-app walk's fix round, 2026-11-14); a stream test's details, the film's caption, curve and type by the frame, the dark film's refusal worded (the third whole-app walk's fix round, 2026-11-14); a claimed controller's Terp Cam made at the claim, a film of the dark refused at the request, a late device said once on the camera page, the overlay's curve under its readings (the redesign session's fix round of 2026-11-14); a stream's address tested by a route that makes no camera (Chris, 2026-11-14); a paired camera called Terp Cam (Chris, 2026-11-13); a stream address checked before anything is added, a test that adds nothing, a guest without a place of his own (the redesign session of 2026-11-13, after the whole-app walk's third report); the test button on a device that is not live (the redesign session of 2026-11-13); the camera page's reads (the redesign session of 2026-11-12); its day in the address, the film asked for and the settings' one Save, after that session's critic's walk (2026-11-12); Chris (decisions, PR reviews 2026-08..10; the reset on a camera report 2026-11-25); PRs #10-#140 and their sessions; commits since 2026-01; codebase cleanup (2026-10-08); checked against the code 2026-10-08; an HTTP snapshot read with the server image's ffmpeg (2026-10-08); the stream path measured on a development camera on the LAN and through the tunnel (2026-11-25)
 paths:
   - firmware/src/terpcam.*
   - server/src/modules/v1/camera/**
@@ -498,6 +498,55 @@ again and the ones left without enough pictures, from a preview of exactly that 
   boot, against 75 s on a build from before), and names isolation only where the camera was never reached on that network: a camera that
   was reached there all but rules it out. A "not found" that never gets a "found" is another matter: a P2P camera
   that was never reached repeats it at every search.
+- **Modules that restart at pairing or with every still are most likely a supply dip under Wi-Fi load, not a
+  firmware crash** (production data read 2026-12-12, after reports of modules restarting while a Terp Cam was paired,
+  less often with the mode set to "Aus"; not yet reproduced on hardware). One fridge reset with `POWERON` within
+  seconds of 45 of 53 stream relays (the server log's "Stream relay proxy listening ... at device <id>"), a boot loop
+  every ~3.5 min, day and night, from 47 min after its camera was paired - over 800 resets in three days, almost none
+  before. Mostly the compressor (`out_dehumidifier`) was running. Other stream devices relay over 1000 times a day
+  without a reset, so it is the module's supply, not the relay code: software cannot cause `POWERON`. A relay turns the
+  modem's power save off and carries the stream at full rate in both directions; pairing scans, joins the setup AP and
+  sweeps the /24. "Aus" switches compressor, heater, fans and light off, which leaves the supply room. Another fridge
+  reset with `WDT` twice seconds into pairing (maintenance mode on, 2026-12-05) and paired at once after a power cycle.
+  What the firmware does about it since (Chris chose these, 2026-12-12; a lower TX power, power save in the relay and
+  a 60 s floor on the still interval were offered and not chosen):
+  - **Loads off for pairing and for resetting a camera:** `showTerpCamUi` calls the controller's `switchLoadsOff()`
+    (`AutomationController`, only the fridge implements it) before the scan, and the socket pairing before it joins
+    the socket's AP. It switches heater, compressor, CO2 and light off; the fans stay as they were - they draw little,
+    the internal one cools a hot heater, and the sensor failsafe never drives them again - except the back wall's,
+    which takes its mode's speed for a resting compressor in `full`, `small` and `dry`, as the next pass would. The next control pass
+    switches back on what the regulation wants; a compressor stopped that way counts as stopped (`compressor_stopped`), so its minimum
+    off time holds - as far as the controller keeps it at all: within a UTC day (`timeofday`) and not across a
+    reset. Test mode and MQTT direct control pulse the heater again on their next pass; compressor, CO2 and
+    light, set by command there, stay off until the next command or the end of direct control (in direct control
+    the status still reports them as commanded).
+  - **Relays pause after resets during them:** NVS `rly_run` is set by the first relay after a boot and erased once
+    ten relays have ended, `rly_rst` counts boots that find `rly_run` set after an unasked reset (`POWERON`,
+    `BROWNOUT`, the watchdogs, `PANIC`). From the third in a row relays are refused for 15 min, doubling to 6 h, and
+    `message-terp-cam-relay-paused:<min>` tells the diary once per pause. Ten relays that end clear the count. The
+    two keys are written once per boot, not per relay, because a relay can come every 30 s; so a power cut within
+    the first ten relays after a boot counts too, whatever caused it.
+  - Check such changes on a module powered as in a grower's fridge, not on the development fridge
+    ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#the-real-terp-cam)). The pause has not
+    fired on hardware yet (2026-12-13): the builds of the first firmware check read the two keys with `has()`, which
+    never finds a u8 ([firmware.md](firmware.md)), so the guard could not fire; the fixed build passed the check, but
+    nothing there cut the power during a relay. Trying it takes three power cuts while relays run.
+  - Tried over the knob on the development fridge with that build (2026-12-13): "disconnect cam" could not reset its
+    streaming camera (no setup AP on the home Wi-Fi, see "Pairing on the device"); holding the camera's button 5-10 s
+    did. "connect cam" then took 63 s - setup AP joined in 3 s, home Wi-Fi back 12 s later, the stream found after
+    another 44 s - without a restart, and the first still came 50 s after. That proves the flow with the loads off,
+    not that the dips are gone: that fridge's power is not a grower's.
+- **A pairing whose join of the setup AP failed left the device on the camera's AP** (code reading, 2026-12-12): the
+  menu callback returned "connection failed" without rejoining the home Wi-Fi, and `wifiTick`'s `WiFi.reconnect()`
+  joins the last SSID given to `WiFi.begin()` - the camera's open AP. The device then showed as offline until it was
+  power-cycled. Now the failed join of a camera's or a socket's AP rejoins the home Wi-Fi, and `wifiTick` takes a
+  station configured for another SSID than the home one back home: every join of a foreign AP runs inside a menu
+  action, while `wifiTick` cannot run. It reads the station's own configuration (`esp_wifi_get_config`), not
+  `WiFi.SSID()`: that is the access point's record, empty when it cannot be read, and would have sent a device on
+  a hidden network home every 30 s (review of #281).
+- The whole pairing runs inside the menu callback, so the control loop stands still for all of it - up to
+  2 min for finding a streaming camera alone (`terpCamFindStream`, 120 s). The outputs are switched off for it
+  (above); before 2026-12-12 they were held as they were.
 - A camera reset by hand refuses the stored password ("camera rejected the password", 30-min hold) until it is paired
   again. `cameras.state.firmwareVersion` is never written.
 - Without hardware, `./simulate-device.sh run --camera` (CLAUDE.md) relays to an emulated camera: it exercises relay
