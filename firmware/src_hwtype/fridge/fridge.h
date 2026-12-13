@@ -165,10 +165,10 @@ namespace fg {
     bool is_legacy_board = false;
     bool sensors_valid = false;
     bool co2_warning_triggered = false;
-    // Set when switchLoadsOff() stopped a running compressor behind the
-    // regulation's back, so that its next pass counts that as the compressor's
-    // last stop and keeps the minimum off time.
-    bool compressor_stopped = false;
+    // The compressor's pin as trackCompressor() last saw it, and when it last
+    // went off, in uptimeSeconds(). 0 at boot: the rest runs from the boot.
+    bool compressor_was_on = false;
+    uint32_t compressor_off_since = 0;
     // Whether each external sensor fault was there on the last pass, so that a
     // fault is reported when it appears rather than for as long as it lasts.
     bool sensor_deviation_seen = false;
@@ -225,6 +225,9 @@ namespace fg {
     void controlDehumidifier();
     void controlDehumidifierExperimental();
     void controlCooling();
+    static uint32_t uptimeSeconds();
+    void trackCompressor();
+    bool compressorMayRun();
     void controlHumidifier();
     void controlHeater();
     void pulseHeater(float seconds);

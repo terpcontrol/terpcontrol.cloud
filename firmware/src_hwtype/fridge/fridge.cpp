@@ -8,6 +8,7 @@
 #include "time.h"
 #include "esp_sntp.h"
 #include <esp_system.h>
+#include <esp_timer.h>
 
 const uint8_t  SPRINTF_BUFFER_SIZE{32};
 MCP7940_Class MCP7940;
@@ -389,6 +390,37 @@ namespace fg {
     }
   }
 
+  // Seconds since boot, from the 64-bit microsecond timer: it neither wraps
+  // (uint32 seconds last 136 years) nor jumps with SNTP or a time set on the
+  // device, and it has no midnight. The compressor's rest is kept on it, not on
+  // state.timeofday: a stop at 23:59 UTC let the compressor start again at
+  // 00:00, when the subtraction wrapped.
+  uint32_t FridgeController::uptimeSeconds() {
+    return (uint32_t)(esp_timer_get_time() / 1000000LL);
+  }
+
+  // Notes when the compressor's pin went off, whoever switched it: the
+  // regulation, maintenance, mode off, the sensor failsafe, test mode, direct
+  // control or switchLoadsOff() for pairing. Called at the start and the end of
+  // every pass, so the next start of any mode keeps the rest.
+  void FridgeController::trackCompressor() {
+    const bool on = out_dehumidifier.get() != 0;
+    if(compressor_was_on && !on) {
+      compressor_off_since = uptimeSeconds();
+    }
+    compressor_was_on = on;
+  }
+
+  // A running compressor may go on running; a resting one starts only after
+  // minimalDehumidifierOffTime. compressor_off_since starts at 0, so after a
+  // boot the full rest runs from the boot: the controller cannot tell how long
+  // the power was gone, and a reset from a supply dip (POWERON) under a running
+  // compressor must not be followed by the same inrush at once.
+  bool FridgeController::compressorMayRun() {
+    return out_dehumidifier.get() != 0 ||
+           uptimeSeconds() - compressor_off_since > settings.daynight.minimalDehumidifierOffTime;
+  }
+
   void FridgeController::controlDehumidifier() {
     humidity_avg_short.push(state.humidity);
     humidity_avg_long.push(state.humidity);
@@ -398,8 +430,7 @@ namespace fg {
 
     static uint8_t dehumidify = 0;
     static uint8_t temperature_override = 1;
-    static uint32_t turn_off_time = 0;
-	static uint32_t dehumidify_start_time = 0;
+    static uint32_t dehumidify_start_time = 0;
 
     if(state.temperature < temp_limit) {
       temperature_override = 0;
@@ -409,40 +440,21 @@ namespace fg {
     }
 
     if(dehumidify) {
-      if((humidity_avg < state.target_humidity) || (settings.daynight.maxDehumidifySeconds > 0 && (state.timeofday - dehumidify_start_time) > settings.daynight.maxDehumidifySeconds)) {
+      if((humidity_avg < state.target_humidity) || (settings.daynight.maxDehumidifySeconds > 0 && (uptimeSeconds() - dehumidify_start_time) > settings.daynight.maxDehumidifySeconds)) {
         dehumidify = 0;
       }
     }
     else {
       if(state.humidity > (state.target_humidity + settings.daynight.targetHumidityDiff)) {
         dehumidify = 1;
-		dehumidify_start_time = state.timeofday;
-		humidity_avg_short.clear();
-		humidity_avg_long.clear();
+        dehumidify_start_time = uptimeSeconds();
+        humidity_avg_short.clear();
+        humidity_avg_long.clear();
       }
     }
 
-    if(compressor_stopped) {
-      if(state.out_dehumidifier) turn_off_time = state.timeofday;
-      state.out_dehumidifier = 0;
-      compressor_stopped = false;
-    }
+    state.out_dehumidifier = !isPaused() && dehumidify && temperature_override && compressorMayRun();
 
-    if (isPaused()) {
-          state.out_dehumidifier = 0;
-    }
-    else if(dehumidify && temperature_override) {
-      if(state.timeofday - turn_off_time > settings.daynight.minimalDehumidifierOffTime) {
-        state.out_dehumidifier = 1;
-      }
-    }
-    else {
-      if(state.out_dehumidifier) {
-        turn_off_time = state.timeofday;
-      }
-      state.out_dehumidifier = 0;
-    }
-	
     if(state.out_dehumidifier) {
       out_dehumidifier.set(1);
       out_fan_backwall.set(fridge_on_fanspeed);
@@ -456,7 +468,6 @@ namespace fg {
   void FridgeController::controlCooling() {
 
     static uint8_t cool = 0;
-    static uint32_t turn_off_time = 0;
 
     if(state.temperature > state.target_temperature + 0.8) {
       cool = 1;
@@ -466,26 +477,7 @@ namespace fg {
     }
 
 
-    if(compressor_stopped) {
-      if(state.out_dehumidifier) turn_off_time = state.timeofday;
-      state.out_dehumidifier = 0;
-      compressor_stopped = false;
-    }
-
-    if (isPaused()) {
-      state.out_dehumidifier = 0;
-    }
-    else if(cool) {
-      if(state.timeofday - turn_off_time > settings.daynight.minimalDehumidifierOffTime) {
-        state.out_dehumidifier = 1;
-      }
-    }
-    else {
-      if(state.out_dehumidifier) {
-        turn_off_time = state.timeofday;
-      }
-      state.out_dehumidifier = 0;
-    }
+    state.out_dehumidifier = !isPaused() && cool && compressorMayRun();
 
     out_dehumidifier.set(state.out_dehumidifier);
     out_fan_backwall.set(255);
@@ -518,6 +510,14 @@ namespace fg {
     out_dehumidifier.set(0);
     out_co2.set(0);
     out_light.set(0);
+    // The status reports what the pins do. In test mode and direct control
+    // compressor and light stay off until the next command, so they must not
+    // be reported as commanded; under regulation the next pass sets them
+    // again. state.out_heater stays: test mode and direct control pulse the
+    // heater with it again on their next pass, the regulation recomputes it.
+    state.out_dehumidifier = 0;
+    state.out_light = 0;
+    trackCompressor();
     // The fans stay as they are: they draw little, the internal one carries a
     // hot heater's warmth away, and the sensor failsafe never drives them again.
     // Only the back wall's takes the speed its mode gives a resting compressor,
@@ -529,7 +529,6 @@ namespace fg {
                       settings.workmode == FridgeControllerSettings::MODE_DRY)) {
       out_fan_backwall.set(fridge_off_fanspeed);
     }
-    compressor_stopped = true;
   }
 
   // The humidifier switches the way a plug's does: on once the air is drier
@@ -963,6 +962,7 @@ namespace fg {
   }
 
   void FridgeController::loop() {
+    trackCompressor();
     updateSensors();
     checkDayCycle();
 
@@ -1133,6 +1133,8 @@ namespace fg {
     }
 
 
+
+    trackCompressor();
 
     Serial.printf("%s T:%.2f°C H:%.0f%% CO2:%.0fppm H:%.2f D:%.0f L:%.0f C:%.0f\n\r",
       state.is_day ? "DAY" : "NIGHT", state.temperature, state.humidity, state.co2,
