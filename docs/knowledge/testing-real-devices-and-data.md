@@ -1,7 +1,7 @@
 ---
 summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, reading a device's screen and turning its knob over USB, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
 updated: 2026-12-12
-source: Chris (instructions 2026-08-25..2026-11-27, dated inline); the serial console for screen and knob (2026-12-12); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
+source: a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-11-27, dated inline); the serial console for screen and knob (2026-12-12); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
 paths:
   - .claude/skills/firmware-check/**
   - build-fw.sh
@@ -112,8 +112,9 @@ reboot, firmware update, renaming and moving. The first pass that did found a bl
   state will change under them.
 - **Snapshot and put back** every device, camera, space and grow; diff field by field afterwards (`lastSeenAt`,
   `lastStillAt` and `lastError` move on their own; so do the device-reported socket `stateChangedAt` and
-  `state.socketsReportedAt`, and ending maintenance stamps `state.maintenanceUntil` with its end, which starts the
-  alarm settle, instead of clearing it - no route sets these back). Probe records get a recognisable name and are
+  `state.socketsReportedAt`, and ending maintenance - from the app or the device's menu - stamps
+  `state.maintenanceUntil` with its end, which starts the alarm settle, instead of clearing it - no route sets these
+  back). Probe records get a recognisable name and are
   deleted. Only the controller and the fridge act on the maintenance command; a fan or a light shows it in the cloud
   alone. Drive a device as an account (the `ADMINUSER_*` one may manage every device): the automation session reaches
   `/v1/admin/*` only. Firmware update and reboot go to one device, once, with the firmware id noted before and after;
