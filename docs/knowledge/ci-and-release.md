@@ -165,7 +165,8 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   it: on 2026-12-13 a `staging-firmware` job kept running for over half an hour after its build had been killed on
   the host, and would have run until GitHub's six-hour limit. `sync-to-host` therefore writes `ServerAliveInterval`
   into the job's `~/.ssh/config`, and the firmware build step has `timeout-minutes`. To get a hung run going again:
-  `gh run cancel <run>`, then `gh run rerun <run> --failed` (a cancelled job counts as failed and its dependants
+  `gh run cancel <run>` - a runner that no longer answers ignores it, then `gh api -X POST
+  repos/{owner}/{repo}/actions/runs/<run>/force-cancel` - and `gh run rerun <run> --failed` (a cancelled job counts as failed and its dependants
   follow). A rerun uses the workflow files of the run's commit, not today's. A killed release leaves a firmware
   record with no binaries under the release's version (`create-fw` runs first). It sits on no channel, so it reaches
   no device.
