@@ -520,6 +520,15 @@ namespace fg {
     out_light.set(0);
     // The fans stay as they are: they draw little, the internal one carries a
     // hot heater's warmth away, and the sensor failsafe never drives them again.
+    // Only the back wall's takes the speed its mode gives a resting compressor,
+    // as the next pass would: in dry, air over the cold evaporator puts the
+    // condensate back into the air.
+    const bool regulating = testmode_duration == 0 && !settings.mqttcontrol;
+    if(regulating && (settings.workmode == FridgeControllerSettings::MODE_FULL ||
+                      settings.workmode == FridgeControllerSettings::MODE_SMALL ||
+                      settings.workmode == FridgeControllerSettings::MODE_DRY)) {
+      out_fan_backwall.set(fridge_off_fanspeed);
+    }
     compressor_stopped = true;
   }
 

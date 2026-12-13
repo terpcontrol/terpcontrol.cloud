@@ -513,11 +513,13 @@ again and the ones left without enough pictures, from a preview of exactly that 
   - **Loads off for pairing and for resetting a camera:** `showTerpCamUi` calls the controller's `switchLoadsOff()`
     (`AutomationController`, only the fridge implements it) before the scan, and the socket pairing before it joins
     the socket's AP. It switches heater, compressor, CO2 and light off; the fans stay as they were - they draw little,
-    the internal one cools a hot heater, and the sensor failsafe never drives them again. The next control pass
+    the internal one cools a hot heater, and the sensor failsafe never drives them again - except the back wall's,
+    which takes its mode's speed for a resting compressor in `full`, `small` and `dry`, as the next pass would. The next control pass
     switches back on what the regulation wants; a compressor stopped that way counts as stopped (`compressor_stopped`), so its minimum
     off time holds - as far as the controller keeps it at all: within a UTC day (`timeofday`) and not across a
-    reset. Test mode and MQTT direct control set their outputs by command, so those stay off until the
-    next command or the end of direct control.
+    reset. Test mode and MQTT direct control pulse the heater again on their next pass; compressor, CO2 and
+    light, set by command there, stay off until the next command or the end of direct control (in direct control
+    the status still reports them as commanded).
   - **Relays pause after resets during them:** NVS `rly_run` is set by the first relay after a boot and erased once
     ten relays have ended, `rly_rst` counts boots that find `rly_run` set after an unasked reset (`POWERON`,
     `BROWNOUT`, the watchdogs, `PANIC`). From the third in a row relays are refused for 15 min, doubling to 6 h, and

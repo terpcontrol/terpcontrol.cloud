@@ -4,6 +4,7 @@
 
 #include "settings.h"
 #include <esp_task_wdt.h>
+#include <esp_wifi.h>
 
 #include <WiFiClient.h>
 #include <DNSServerAsync.h>
@@ -252,6 +253,17 @@ boolean createConfigurationAP();
 bool connectToWifi(std::string ssid, std::string password);
 static void switchLoadsOffForRadioWork();
 
+// Whether the station is configured for another network than the home one.
+// Read from the station's own configuration, not from WiFi.SSID(): that is
+// the access point's record, empty when it cannot be read (a link just lost)
+// and possibly for a hidden network, which would send a device home every
+// 30 s from the network it is on.
+static bool stationLeftHome() {
+  wifi_config_t cfg;
+  if(esp_wifi_get_config(WIFI_IF_STA, &cfg) != ESP_OK) return false;
+  return strncmp(reinterpret_cast<const char*>(cfg.sta.ssid), primary_ssid.c_str(), sizeof(cfg.sta.ssid)) != 0;
+}
+
 
 void handleNotFound();
 void handleRoot();
@@ -442,12 +454,12 @@ void wifiTick() {
       WiFi.reconnect();
       last_reconnect_attempt = xTaskGetTickCount();
     }
-    else if(WiFi.SSID() != String(primary_ssid.c_str())) {
+    else if(stationLeftHome()) {
       // Joining a camera's or a socket's open setup AP sets the station to it,
       // and a reconnect returns there. Every such join runs inside a menu
       // action, never while this runs, so another network here is one left
       // behind - and from it the device reaches no cloud.
-      Serial.printf("[wifi] on %s instead of the home network, going back\n", WiFi.SSID().c_str());
+      Serial.println("[wifi] station set to another network than home, going back");
       connectToWifi(primary_ssid, primary_password);
     }
     else if(last_reconnect_attempt > 0) {
