@@ -1,7 +1,7 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
-updated: 2026-12-10
-source: the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
+updated: 2026-12-13
+source: socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
   - firmware/src/lanscan.*
@@ -54,6 +54,9 @@ the `PulseTime` per role and the timing constants - is in [device-protocol.md](.
   3. `Status 5` - the MAC, kept as the socket's hardware id;
   4. `Ap 2` - closes the plug's access point; the module rejoins its Wi-Fi and from then on logs in to the plug
      as `admin` with that password (`defaultSocketAuthQuery()`).
+- From the role on, the loop stands still: the fridge switches heater, compressor, CO2 and light off first, as for a
+  camera, and a failed join of the plug's access point takes the module back to its home Wi-Fi
+  ([terp-cam.md](terp-cam.md#limits-and-failure-modes), 2026-12-13).
 - Pairing a plug the table already knows (same hardware id, or same address on a row without one) updates that row
   and clears credentials entered by hand, because the pairing has just set the plug's web password.
 - *disconnect* and `socket_remove` send `Reset 1` best effort - to a plug added by address too - so it reopens its

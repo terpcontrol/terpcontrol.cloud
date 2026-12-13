@@ -2,6 +2,7 @@
 
 #include "fghmi.h"
 #include "fridgecloud.h"
+#include <functional>
 
 // Outgoing HTTP requests (Smart Socket control, claim/provisioning, etc.) are
 // skipped when free heap is below this threshold to avoid tripping the task
@@ -95,6 +96,11 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud);
 // or the camera on the network) can wait for an idle display. A network sweep
 // takes long enough that running it under somebody's fingers would show.
 void wifiSetUserInterface(fg::UserInterface* ui);
+
+// What pairing a camera or a socket, and resetting a camera, call before they
+// take the radio with the loop standing still: the module's controller
+// switching its big loads off (AutomationController::switchLoadsOff).
+void wifiSetLoadsOffHook(std::function<void()> hook);
 
 // Commands every socket assigned to the role. True when they all accepted it
 // (and when the role has no socket at all).

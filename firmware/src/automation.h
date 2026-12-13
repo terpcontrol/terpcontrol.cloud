@@ -28,6 +28,17 @@ namespace fg {
     // while this returns false, so it never interrupts the photoperiod.
     // Controllers without a light output keep the default.
     virtual bool isLightOn() { return false; }
+
+    // Switches the big loads this module drives from its own supply off at once,
+    // for radio work that blocks the loop - pairing a camera or a socket. A fridge's
+    // compressor, heater and light together with the radio at full
+    // power can dip the module's supply until it resets (POWERON).
+    // In regulation nothing has to switch them on again: the next loop() pass
+    // drives them as it says, minimum off times included. Test mode and MQTT
+    // direct control pulse the heater again at once; the other outputs they
+    // set stay off until their next command. Types whose outputs
+    // draw nothing worth mentioning keep the default.
+    virtual void switchLoadsOff() {}
   };
 
   std::unique_ptr<AutomationController> createController(Fridgecloud& cloud);

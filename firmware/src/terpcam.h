@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fridgecloud.h"
+#include <esp_system.h>
 
 namespace fg {
 
@@ -95,7 +96,15 @@ namespace fg {
   bool startStreamRelay(const std::string& url, const std::string& token, const std::string& key,
                         const std::string& host, uint16_t port);
 
-  /** Report what the last relay learned about the camera. Call from the loop task. */
+  /**
+   * Reads, once at boot and before any relay, whether the last reset came
+   * while relays were running, and pauses them after the third such reset in a
+   * row (terpcam.cpp, "A relay the module does not survive"). `reason` is this
+   * boot's esp_reset_reason().
+   */
+  void terpCamRelayGuardInit(esp_reset_reason_t reason);
+
+  /** Report what the last relay learned about the camera, and keep the relay guard. Call from the loop task. */
   void terpCamReportPending(Fridgecloud* cloud);
 
   /**

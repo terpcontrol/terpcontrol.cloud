@@ -1,7 +1,7 @@
 ---
 summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, reading a device's screen and turning its knob over USB, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
-updated: 2026-12-12
-source: a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-11-27, dated inline); the serial console for screen and knob (2026-12-12); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
+updated: 2026-12-13
+source: a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-12-12, dated inline); the serial console for screen and knob (2026-12-12), used while a menu action blocks (2026-12-13); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
 paths:
   - .claude/skills/firmware-check/**
   - build-fw.sh
@@ -150,6 +150,8 @@ must boot and stay silent, the one with it answer.
   of them holds the port with `start`, the others read its log with `log` and never open the port; whoever puts a
   build on the device tells the others its id, and each `key` is agreed first - see "One agent per device" above.
   A measurement build keeps the console only if it is built on top of it.
+- While a menu action blocks the UI loop - pairing a camera or a socket, about a minute - `screen` and `key` get
+  no answer and say so; the log goes on. Poll `screen` until the result shows (2026-12-13).
 - Opening the port does not reset the device (the DTR and RTS lines are left as the kernel raises them, together).
   Firmware before the console restarted on any `r` byte on the serial port, so nothing the console sends contains
   one; a lone `r` at the start of a line still restarts. Release builds keep the old restart on any `r`.
@@ -162,6 +164,10 @@ must boot and stay silent, the one with it answer.
 - A change to what a camera stores or how the app shows its pictures is checked before and after on the development
   fridge's Terp Cam, not on the simulator alone (Chris, 2026-11-26): the emulated camera sends a 640x360 test
   picture and none of the real camera's own overlays or quirks.
+- Its power is not a grower's (Chris, 2026-12-12): the camera has a supply of its own and the fridge's ESP32 runs
+  off the development board. Supply dips under load - the `POWERON` resets at pairing and with every still
+  ([terp-cam.md](terp-cam.md#limits-and-failure-modes)) - do not show on it; check such a fix with the hosted data
+  (boots against the server's relay lines) or on a module powered as in a grower's fridge.
 - Leave it exactly as found (Chris, 2026-09-08): read a setting before changing it, restore it and read it back -
   blind probing has cost a camera reboot. Never factory-reset it: that unpairs it and drops it to its setup access
   point. LAN access from the test machine is for diagnostics, never for what ships ([rules](terp-cam.md#rules-chris)).
