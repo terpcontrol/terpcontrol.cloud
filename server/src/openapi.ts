@@ -214,17 +214,27 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
   // And what each of them answers when it refuses.
   declareRefusals(document);
 
-  // The router ignores a trailing slash, so `/api-docs/` reaches the same
-  // handler - but the page links its assets relative to the URL it was fetched
-  // from, and from `/api-docs/` those resolve one level too deep and 404. The
-  // page comes back blank, so the slash is sent to the form that works.
+  // The page links its assets relative to the URL it was fetched from. Nest
+  // serves both spellings itself: `./api-docs/…` from `/api-docs` and `./…`
+  // from `/api-docs/`, and tells them apart by the URL ending in a slash. Two
+  // slashed spellings the router lets through still render blank: a query
+  // string hides the slash, so `/api-docs/?x` gets the first page, and the
+  // assets are matched case-sensitively, so `/API-Docs/swagger-ui.css` 404s.
+  // Those two are sent on to `/api-docs`.
+  //
+  // Neither the page nor that redirect may name an absolute path: a reverse
+  // proxy serves the API under a prefix (`/api` in production, see the README),
+  // and an absolute `/api-docs` leaves the prefix behind and lands on the
+  // webapp. A proxy set up before the rewrite also still sends `/api-docs` on
+  // to `/api-docs/`, so the plain slashed form must answer with the page - a
+  // redirect back would loop.
   app
     .getHttpAdapter()
     .getInstance()
     .addHook('onRequest', (request, reply, done) => {
-      if (routePath(request.url) === '/api-docs/') {
-        const query = request.url.split('?')[1];
-        void reply.redirect(query ? `/api-docs?${query}` : '/api-docs', 301);
+      const [path, query] = request.url.split('?');
+      if (routePath(path) === '/api-docs/' && (query !== undefined || path !== '/api-docs/')) {
+        void reply.redirect(query === undefined ? '../api-docs' : `../api-docs?${query}`, 301);
         return;
       }
       done();
