@@ -325,6 +325,42 @@ describe('a LIGHT´s, an AIR fan´s and a smart socket´s settings, changed', ()
 });
 
 /**
+ * The firmware says how long it pauses the camera relays in whole minutes, up to 360. The diary says that span as
+ * the app says a length everywhere else (`timeWords`): over an hour in hours and minutes, never "360 minutes".
+ */
+describe('a span the firmware writes in minutes', () => {
+  const reader: Record<'en' | 'de', I18n> = { en: i18next.createInstance(), de: i18next.createInstance() };
+  const text = (language: 'en' | 'de', minutes: string) =>
+    resolveDeviceMessage(reader[language], { key: 'message-terp-cam-relay-paused', params: [minutes] }, 'text');
+
+  beforeAll(async () => {
+    const [en, de] = await Promise.all([catalogue('en'), catalogue('de')]);
+    for (const language of ['en', 'de'] as const) {
+      await reader[language].init({
+        lng: language,
+        fallbackLng: 'en',
+        resources: { en: { translation: en }, de: { translation: de } },
+        nsSeparator: false,
+        interpolation: { escapeValue: false },
+      });
+    }
+  });
+
+  it('says a relay pause in minutes under an hour, and in hours and minutes over one', () => {
+    expect(text('de', '45')).toContain('Es holt 45 Min lang keine Bilder');
+    expect(text('de', '360')).toContain('Es holt 6 Std lang keine Bilder');
+    expect(text('de', '279')).toContain('Es holt 4 Std 39 Min lang keine Bilder');
+    expect(text('en', '45')).toContain('It fetches no pictures for 45 min and');
+    expect(text('en', '360')).toContain('It fetches no pictures for 6 h and');
+    expect(text('en', '279')).toContain('It fetches no pictures for 4 h 39 min and');
+  });
+
+  it('shows a parameter that is no count of minutes as it came', () => {
+    expect(text('en', 'soon')).toContain('for soon and');
+  });
+});
+
+/**
  * Showing a key as it came is the net under a firmware newer than the app, not
  * a resting state: the fallback fired on the home card and fourteen times on a
  * tent page of the restored production data, because three keys the shipped
