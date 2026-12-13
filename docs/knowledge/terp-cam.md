@@ -528,9 +528,9 @@ again and the ones left without enough pictures, from a preview of exactly that 
     the first ten relays after a boot counts too, whatever caused it.
   - Check such changes on a module powered as in a grower's fridge, not on the development fridge
     ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#the-real-terp-cam)). The pause has not
-    fired on hardware yet (2026-12-13): the builds of the first firmware check read the two keys with `has()`, which
-    never finds a u8 ([firmware.md](firmware.md)), so the guard could not fire; the fixed build passed the check, but
-    nothing there cut the power during a relay. Trying it takes three power cuts while relays run.
+    fired on hardware yet (2026-12-13): the builds of the first firmware check read the two keys with a `has()` that
+    then never found a u8 ([firmware.md](firmware.md)), so the guard could not fire; the fixed build passed the check,
+    but nothing there cut the power during a relay. Trying it takes three power cuts while relays run.
   - Tried over the knob on the development fridge with that build (2026-12-13): "disconnect cam" could not reset its
     streaming camera (no setup AP on the home Wi-Fi, see "Pairing on the device"); holding the camera's button 5-10 s
     did. "connect cam" then took 63 s - setup AP joined in 3 s, home Wi-Fi back 12 s later, the stream found after

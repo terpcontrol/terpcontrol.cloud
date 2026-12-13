@@ -1,6 +1,6 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps
-updated: 2026-12-12
+updated: 2026-12-13
 source: POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
@@ -109,8 +109,12 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   Press and hold are decided under one spinlock, so a release just as the hold runs out is one of the two. The
   debounce tests the ticks since the last release unsigned: a signed test against a stored deadline would ignore
   the button for ~24.8 days once it had not been pressed for as long. Keep anything an ISR calls to the `FromISR` API.
-- `SettingsManager::has()` looks for a string (`nvs_get_str`) and does not find a key of another type: read a u8 key
-  with `getU8`, which gives 0 when it is missing. `languageIsSet()` (`ui_lang`, a u8) has that fault.
+- NVS looks a key up by name and type together: on IDF 4.4 a typed getter (`nvs_get_str`, `nvs_get_u8`) reports a
+  key stored with another type as missing, and the typed `SettingsManager` getters then give `""` or 0.
+  `SettingsManager::has()` therefore walks the namespace (`nvs_entry_find`, `NVS_TYPE_ANY`) and finds a key of any
+  type; `nvs_find_key()` would too, but only exists from IDF 5. Until 2026-12 `has()` asked `nvs_get_str` and never
+  found a u8 key, so `languageIsSet()` (`ui_lang`) always said no, and a device without WiFi asked for its language on
+  every boot, preselecting English even after German had been chosen.
 - A relay that the module keeps resetting during pauses itself (NVS `rly_run`/`rly_rst`,
   [terp-cam.md](terp-cam.md#limits-and-failure-modes)).
 
