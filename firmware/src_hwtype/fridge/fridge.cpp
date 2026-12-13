@@ -518,9 +518,8 @@ namespace fg {
     out_dehumidifier.set(0);
     out_co2.set(0);
     out_light.set(0);
-    out_fan_internal.set(0);
-    out_fan_external.set(0);
-    out_fan_backwall.set(0);
+    // The fans stay as they are: they draw little, the internal one carries a
+    // hot heater's warmth away, and the sensor failsafe never drives them again.
     compressor_stopped = true;
   }
 

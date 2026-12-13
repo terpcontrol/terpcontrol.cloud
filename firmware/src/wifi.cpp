@@ -1166,6 +1166,9 @@ static void runConnectSocketFlow() {
       const std::vector<std::string>& roles = getSocketRolesList();
       std::string socket_role = roles[role_selected];
 
+      // From here the loop stands still while the radio joins the socket's
+      // AP, provisions it and rejoins home: as for a camera.
+      switchLoadsOffForRadioWork();
       ui_handle->push<fg::TextDisplay>(tr(Text::CONNECTING));
       ui_handle->loop();
 
@@ -3103,12 +3106,12 @@ void wifiSetLoadsOffHook(std::function<void()> hook) {
   loads_off_hook = hook;
 }
 
-// Pairing runs inside the menu callback, so the control loop stands still
-// for all of it and its outputs would stay as they were, while the radio
-// scans, joins the camera's access point and sweeps the network. Together
-// those dipped the supply of some fridges until they reset, and the mode "Aus"
-// was what growers found to help: so the device does that itself, and the
-// loop's next pass switches back on what the regulation wants.
+// Pairing a camera or a socket runs inside the menu callback, so the control
+// loop stands still for all of it and its outputs would stay as they were,
+// while the radio scans, joins a setup access point and sweeps the network.
+// Together those can dip a fridge's supply until it resets; the mode "Aus"
+// helps, so the device switches its big loads off itself, and the loop's next
+// pass switches back on what the regulation wants.
 static void switchLoadsOffForRadioWork() {
   if(loads_off_hook) loads_off_hook();
 }

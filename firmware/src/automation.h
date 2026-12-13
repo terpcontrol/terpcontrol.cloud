@@ -29,12 +29,13 @@ namespace fg {
     // Controllers without a light output keep the default.
     virtual bool isLightOn() { return false; }
 
-    // Switches every load this module drives from its own supply off at once,
-    // for radio work that blocks the loop - pairing a camera. A fridge's
-    // compressor, heater, fans and light together with the radio at full
+    // Switches the big loads this module drives from its own supply off at once,
+    // for radio work that blocks the loop - pairing a camera or a socket. A fridge's
+    // compressor, heater and light together with the radio at full
     // power can dip the module's supply until it resets (POWERON).
-    // Nothing has to switch them on again: the next loop() pass drives them as
-    // the regulation says, minimum off times included. Types whose outputs
+    // In regulation nothing has to switch them on again: the next loop() pass
+    // drives them as it says, minimum off times included; test mode and MQTT
+    // direct control keep them off until their next command. Types whose outputs
     // draw nothing worth mentioning keep the default.
     virtual void switchLoadsOff() {}
   };
