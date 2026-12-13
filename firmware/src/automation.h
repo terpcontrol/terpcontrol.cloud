@@ -32,8 +32,7 @@ namespace fg {
     // Switches every load this module drives from its own supply off at once,
     // for radio work that blocks the loop - pairing a camera. A fridge's
     // compressor, heater, fans and light together with the radio at full
-    // power dipped some modules' supply until they reset (POWERON, hosted
-    // data 2026-12-12), and setting the mode to "Aus" by hand was what helped.
+    // power can dip the module's supply until it resets (POWERON).
     // Nothing has to switch them on again: the next loop() pass drives them as
     // the regulation says, minimum off times included. Types whose outputs
     // draw nothing worth mentioning keep the default.

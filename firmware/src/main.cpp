@@ -115,36 +115,54 @@ int8_t read_rotary() {
 }
 
 // The button is read by an interrupt, and an interrupt may only use the
-// FromISR calls of FreeRTOS: it used to create, start and delete a timer
-// itself (xTimerCreate allocates), on every press. The hold timer is made once,
-// in setup(), and the interrupt only starts and stops it.
+// FromISR calls of FreeRTOS. The hold timer is made once, in setup(), and the
+// interrupt only starts and stops it. Press and hold are decided under one
+// lock, so a release just as the hold runs out is either the click or the
+// hold, never both and never neither.
 static TimerHandle_t hold_timer = NULL;
-static volatile TickType_t ui_action_delay = 0;
+static portMUX_TYPE btn_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile TickType_t released_at = 0;
+static volatile bool debouncing = false;
 static volatile bool btn_down = false;
 static volatile bool hold_fired = false;
 
 void holdTimeout(TimerHandle_t) {
-  if(!btn_down) return;   // let go just as it ran out
-  hold_fired = true;
-  ui.hold();
+  portENTER_CRITICAL(&btn_mux);
+  const bool fire = btn_down;   // false: let go just as it ran out
+  if(fire) hold_fired = true;
+  portEXIT_CRITICAL(&btn_mux);
+  if(fire) ui.hold();
 }
 
 void IRAM_ATTR isr2() {
   const TickType_t now = xTaskGetTickCountFromISR();
-  if((int32_t)(now - ui_action_delay) < 0) return;   // still bouncing
+  // Elapsed ticks, unsigned: right across the tick counter's wrap and after
+  // any time without a press.
+  if(debouncing) {
+    if((TickType_t)(now - released_at) < 10) return;   // still bouncing
+    debouncing = false;
+  }
   BaseType_t woken = pdFALSE;
   const int btn = digitalRead(BTN);
+  bool pressed = false, released = false, click = false;
+  portENTER_CRITICAL_ISR(&btn_mux);
   if(btn == 0 && !btn_down) {
     btn_down = true;
     hold_fired = false;
-    xTimerResetFromISR(hold_timer, &woken);   // starts it
+    pressed = true;
   }
   else if(btn == 1 && btn_down) {
     btn_down = false;
-    xTimerStopFromISR(hold_timer, &woken);
-    if(!hold_fired) ui.enter();   // a hold has had its action already
-    ui_action_delay = now + 10;
+    click = !hold_fired;   // a hold has had its action already
+    released = true;
+    released_at = now;
+    debouncing = true;
   }
+  portEXIT_CRITICAL_ISR(&btn_mux);
+  // The timer calls outside the lock: they take the timer queue's own.
+  if(pressed) xTimerResetFromISR(hold_timer, &woken);   // starts it
+  if(released) xTimerStopFromISR(hold_timer, &woken);
+  if(click) ui.enter();
   if(woken) portYIELD_FROM_ISR();
 }
 

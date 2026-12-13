@@ -1195,9 +1195,8 @@ namespace fg {
   //
   // Some fridges reset with POWERON a few seconds into every relay: the radio
   // at full rate in both directions, with the compressor, heater and fans on,
-  // dips their supply (hosted data, 2026-12-12: one module over 800 times in
-  // three days, a boot loop every ~3.5 min, while other modules relay a
-  // thousand times a day). Nothing in software prevents the dip, but the
+  // dips their supply into a boot loop (docs/knowledge/terp-cam.md, "Limits
+  // and failure modes"). Nothing in software prevents the dip, but the
   // device can stop asking for it: it marks in NVS that relays have started
   // since this boot, and a reset with that mark still set - not one it asked
   // for - counts. From the third in a row relays pause, 15 min doubling up to
@@ -1243,10 +1242,14 @@ namespace fg {
       return false;
     }
 
-    // Called by the loop task as a relay is handed to its task.
+    // Room for both keys: a write into a full NVS fails, and the guard is not
+    // worth an entry the sockets or the WiFi need.
+    bool roomForGuard() { return fg::settings().freeEntries() >= 2; }
+
+    // Called by the loop task once a relay's task is running.
     void markRelayStarted() {
       g_relay_watched = true;
-      if(g_relay_marked || g_relays_survived >= RELAYS_SURVIVED_TO_CLEAR) return;
+      if(g_relay_marked || g_relays_survived >= RELAYS_SURVIVED_TO_CLEAR || !roomForGuard()) return;
       fg::settings().setU8(RELAY_MARK_NVS_KEY, 1);
       fg::settings().commit();
       g_relay_marked = true;
@@ -1274,11 +1277,13 @@ namespace fg {
   }
 
   void terpCamRelayGuardInit(esp_reset_reason_t reason) {
-    const bool marked = fg::settings().has(RELAY_MARK_NVS_KEY);
-    g_relay_resets = fg::settings().has(RELAY_RESETS_NVS_KEY) ? fg::settings().getU8(RELAY_RESETS_NVS_KEY) : 0;
+    // getU8, not has(): has() looks for a string and never finds a u8 key.
+    // Both read 0 when the key is not there.
+    const bool marked = fg::settings().getU8(RELAY_MARK_NVS_KEY) != 0;
+    g_relay_resets = fg::settings().getU8(RELAY_RESETS_NVS_KEY);
     if(!marked) return;
     fg::settings().erase(RELAY_MARK_NVS_KEY);
-    if(unaskedReset(reason) && g_relay_resets < 255) {
+    if(unaskedReset(reason) && g_relay_resets < 255 && roomForGuard()) {
       g_relay_resets++;
       fg::settings().setU8(RELAY_RESETS_NVS_KEY, g_relay_resets);
     }
@@ -1312,13 +1317,13 @@ namespace fg {
     // objects, the cipher state and small locals. A TLS handshake runs on this
     // stack too and needs about another 4 KB.
     const uint32_t stack = args->tls ? 12288 : 8192;
-    markRelayStarted();
     if(xTaskCreate(relayTaskEntry, "terpcamrelay", stack, args, 1, &g_relay_task) != pdPASS) {
       delete args;
       g_relay_active = false;
       g_relay_task = nullptr;
       return false;
     }
+    markRelayStarted();
     return true;
   }
 
@@ -1341,13 +1346,13 @@ namespace fg {
     // Two WiFiClients and a TLS handshake on the stack, as the Terp Cam's relay;
     // the buffers are on the heap and freed on every exit.
     const uint32_t stack = args->tls ? 12288 : 8192;
-    markRelayStarted();
     if(xTaskCreate(relayTaskEntry, "streamrelay", stack, args, 1, &g_relay_task) != pdPASS) {
       delete args;
       g_relay_active = false;
       g_relay_task = nullptr;
       return false;
     }
+    markRelayStarted();
     return true;
   }
 

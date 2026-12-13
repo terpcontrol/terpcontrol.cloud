@@ -105,8 +105,12 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - The button ISR (`isr2`, `main.cpp`) called `xTimerCreate`, `xTimerStart` and `xTimerDelete`, which are not meant
   for an ISR (no `FromISR` variant, `xTimerCreate` allocates) - on every press, on every type; a suspect for the odd
   `INT_WDT`, never proven (code reading, 2026-12-12). Since then the hold timer is made once in `setup()` and the ISR
-  only uses `xTimerResetFromISR`/`xTimerStopFromISR`; a release after the hold fired no longer also counts as a click.
-  Keep anything an ISR calls to the `FromISR` API.
+  only uses `xTimerResetFromISR`/`xTimerStopFromISR` (before, every hold also leaked its fired one-shot timer).
+  Press and hold are decided under one spinlock, so a release just as the hold runs out is one of the two. The
+  debounce tests the ticks since the last release unsigned: a signed test against a stored deadline would ignore
+  the button for ~24.8 days once it had not been pressed for as long. Keep anything an ISR calls to the `FromISR` API.
+- `SettingsManager::has()` looks for a string (`nvs_get_str`) and does not find a key of another type: read a u8 key
+  with `getU8`, which gives 0 when it is missing. `languageIsSet()` (`ui_lang`, a u8) has that fault.
 - A relay that the module keeps resetting during pauses itself (NVS `rly_run`/`rly_rst`,
   [terp-cam.md](terp-cam.md#limits-and-failure-modes)).
 
