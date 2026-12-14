@@ -68,6 +68,7 @@ can be found through that repository's `docs/index.md`. The rules: [ADR 0003](..
 - Secrets (passwords, tokens, keys, credentials): write down where they are kept, not what they are.
 - Anything that tells an attacker about a server - host names or domains of servers, IPs, paths, users, ports,
   versions, other services there, SSH aliases - in neither repository.
-- Contact data of private persons.
+- Contact data of any kind - e-mail addresses, phone numbers, postal addresses, also published business contacts -
+  and names of customers, creators, dealers or other partners. They belong in the private repository, if anywhere.
 
 Short and concrete: commands, paths and values rather than prose.
