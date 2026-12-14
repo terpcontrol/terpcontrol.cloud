@@ -47,7 +47,11 @@ Everyday testing - suites, simulator, own stacks, browser checks - is in [testin
     running cycle; and two rollouts to one class fight over the same devices. Chris had a check running in another
     session and said to wait 30 minutes (2026-11-27). Before starting, check that no `plantalytix-buildcontainer` or
     `fw-temp-container` runs (`docker ps`) and that every device's `state.updateEndedAt` is later than its
-    `updateStartedAt` in `GET /v1/devices`.
+    `updateStartedAt` in `GET /v1/devices`. A clash in the middle of a build shows as the archiver missing an object
+    file it just compiled (`ar: ... Adafruit_GFX.cpp.o: No such file or directory`); the same build passes on its
+    own (2026-12-13). The check before starting does not close the race: two checks once started 4 s apart, and the
+    devices then took the other one's builds. `GET /v1/admin/firmwares` names whose cycle is running by the tag
+    (`check-pr<N>-...`); wait until that check's devices run its cycle 2 builds and no build container is left.
   - **A PR that conflicts with master** is skipped by the skill. On Chris's word to resolve it (2026-11-27): merge
     `origin/master` into the PR branch in a worktree, compile every type with `FW_NO_UPLOAD=1 ./build-fw.sh` (it
     also uses `fg2_firmware`, see above), commit and push the merge (no force-push). The PR tip is then the

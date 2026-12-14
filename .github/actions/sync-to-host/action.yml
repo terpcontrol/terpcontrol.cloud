@@ -66,6 +66,19 @@ runs:
         chmod 600 ~/.ssh/id_ed25519
         ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts 2>/dev/null
         chmod 644 ~/.ssh/known_hosts
+        # Keepalives for every ssh and rsync of the job. A remote step that
+        # prints nothing for minutes (build-fw.sh rebuilding its container
+        # quietly) leaves the connection idle; the runner's network drops idle
+        # flows after a few minutes, the host then ends the session and kills
+        # the build, and without keepalives the runner's ssh never hears of it
+        # and the job hangs until GitHub's six-hour limit. With them the
+        # connection stays busy, and a dead one fails the step within 3 min.
+        cat >> ~/.ssh/config <<'EOF'
+        Host *
+          ServerAliveInterval 30
+          ServerAliveCountMax 6
+        EOF
+        chmod 600 ~/.ssh/config
 
     - name: Rsync repo to host
       shell: bash

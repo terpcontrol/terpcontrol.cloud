@@ -1278,9 +1278,7 @@ namespace fg {
   }
 
   void terpCamRelayGuardInit(esp_reset_reason_t reason) {
-    // getU8, not has(): has() looks for a string and never finds a u8 key.
-    // Both read 0 when the key is not there.
-    const bool marked = fg::settings().getU8(RELAY_MARK_NVS_KEY) != 0;
+    const bool marked = fg::settings().has(RELAY_MARK_NVS_KEY);
     g_relay_resets = fg::settings().getU8(RELAY_RESETS_NVS_KEY);
     if(!marked) return;
     fg::settings().erase(RELAY_MARK_NVS_KEY);

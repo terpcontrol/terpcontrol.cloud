@@ -1,7 +1,7 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-12
-source: the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
+updated: 2026-12-13
+source: the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
   - docker-compose.yaml
@@ -159,6 +159,17 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   [CA key](../runbooks/mqtts-certificates.md#on-a-deploy-host)). The sync changes nothing that runs: after a deploy
   that failed past it, the deploy path holds the new commit while the old containers keep running, and `./up.sh`
   there brings up the new commit.
+- **SSH keepalives.** Every remote step runs over one `ssh` from the runner, and a step can print nothing for
+  minutes (`build-fw.sh` rebuilds its container quietly). The runner's network drops idle connections after a few
+  minutes; the host then ends the session, killing the remote build. Without keepalives the runner never learned of
+  it: on 2026-12-13 a `staging-firmware` job kept running for over half an hour after its build had been killed on
+  the host, and would have run until GitHub's six-hour limit. `sync-to-host` therefore writes `ServerAliveInterval`
+  into the job's `~/.ssh/config`, and the firmware build step has `timeout-minutes`. To get a hung run going again:
+  `gh run cancel <run>` - a runner that no longer answers ignores it, then `gh api -X POST
+  repos/{owner}/{repo}/actions/runs/<run>/force-cancel` - and `gh run rerun <run> --failed` (a cancelled job counts as failed and its dependants
+  follow). A rerun uses the workflow files of the run's commit, not today's. A killed release leaves a firmware
+  record with no binaries under the release's version (`create-fw` runs first). It sits on no channel, so it reaches
+  no device.
 - **The deploy path has no `.git/`**, so `up.sh` there cannot read the commit the web app names on its About page.
   `deploy-cloud.yml` hands it over as `APP_COMMIT='${GITHUB_SHA}' ./up.sh`; without it the app is built and runs
   as before, just without a commit on that page ([webapp](webapp.md)).

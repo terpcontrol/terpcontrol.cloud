@@ -10,7 +10,8 @@
 
 namespace fg {
 
-  SettingsManager::SettingsManager(const char* part, const char* ns, nvs_open_mode mode) {
+  SettingsManager::SettingsManager(const char* part, const char* ns, nvs_open_mode mode)
+    : my_part(part), my_ns(ns) {
     // Initialize NVS
     esp_err_t err = nvs_flash_init_partition(part);
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -25,7 +26,7 @@ namespace fg {
     ESP_ERROR_CHECK( err );
   }
 
-  SettingsManager::SettingsManager() {
+  SettingsManager::SettingsManager() : my_part(NVS_DEFAULT_PART_NAME), my_ns(SETTINGS_NS) {
     // Initialize NVS
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -36,20 +37,28 @@ namespace fg {
     }
     ESP_ERROR_CHECK( err );
 
-    err = nvs_open("settings", NVS_READWRITE, &my_handle);
+    err = nvs_open(SETTINGS_NS, NVS_READWRITE, &my_handle);
     ESP_ERROR_CHECK( err );
   }
 
+  // NVS looks a key up by name and type together: on IDF 4.4 nvs_get_str()
+  // reports a u8 key as not found, so a typed getter cannot answer has().
+  // Walking the namespace sees every type; nvs_find_key() would, but only
+  // exists from IDF 5. The 16 KB partition holds a few hundred entries at
+  // most and has() runs at boot, so the walk costs next to nothing.
   bool SettingsManager::has(const char* key) {
-    size_t required_size;
-    auto err = nvs_get_str(my_handle, key, nullptr, &required_size);
-    assert(err == ESP_OK || err == ESP_ERR_NVS_NOT_FOUND);
-    if(err) {
-      return false;
+    nvs_iterator_t it = nvs_entry_find(my_part.c_str(), my_ns.c_str(), NVS_TYPE_ANY);
+    while(it != nullptr) {
+      nvs_entry_info_t info;
+      nvs_entry_info(it, &info);
+      if(strncmp(info.key, key, NVS_KEY_NAME_MAX_SIZE) == 0) {
+        nvs_release_iterator(it);
+        return true;
+      }
+      // Frees the iterator itself when it returns nullptr at the end.
+      it = nvs_entry_next(it);
     }
-    else {
-      return true;
-    }
+    return false;
   }
 
   uint8_t SettingsManager::getU8(const char* key) {
