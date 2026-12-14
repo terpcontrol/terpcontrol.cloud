@@ -67,7 +67,11 @@ jobs:
           path: ${{ vars.DEPLOY_PATH }}
           ssh_key: ${{ secrets.SSH_PRIVATE_KEY }}
 
+      # A release takes about 10 min, 20 with the build container rebuilt. The
+      # limit is a backstop for a build that hangs on the host; a dropped
+      # connection fails sooner, through the keepalives sync-to-host sets.
       - name: Build + upload firmware on host
+        timeout-minutes: 45
         env:
           FW_UPLOAD_VERSION: ${{ inputs.description }}
           HARDWARES: ${{ inputs.hardwares }}
