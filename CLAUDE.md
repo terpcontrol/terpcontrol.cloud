@@ -21,6 +21,10 @@ is its index - read a document when its line says you need it:
 - **Never** write secrets anywhere - only where they are kept - nor anything that tells an attacker about a server:
   host names or domains of servers, IPs, paths, users, ports, versions, other services there, SSH aliases. That holds
   for both repositories.
+- **Nothing private, ever:** no contact data of any kind - e-mail addresses, phone numbers, postal addresses, not
+  even contacts a person or company publishes for business - and no names of customers, creators, dealers or other
+  partners. Such details belong in the private repository. Placeholders in tests (`*.invalid`, `*.test`,
+  `example.*`) are fine; the author lines of the vendored libraries under `firmware/lib/` stay as they are.
 - Auto memory is off for this project (`.claude/settings.json`): knowledge goes into the repository, not into
   `~/.claude`. At the end of every turn Stop hooks check whether something should have been recorded and whether
   this turn put company knowledge, secrets or server details here; the guard runs again before `git push` and

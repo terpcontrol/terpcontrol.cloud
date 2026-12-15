@@ -49,7 +49,14 @@ const checks = [
     /\b(?!127\.|0\.0\.0\.0\b|255\.255\.255\.255\b|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.)(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/,
     config,
   ],
-  ['server detail: an e-mail address', /[\w.+-]+@(?!example\.|users\.noreply\.github\.com|anthropic\.com\b|terpcontrol\.|\d+\.\d+\.\d+\.\d+)[\w-]+(\.[\w-]+)+/, config],
+  // Contact data of any kind stays out, also in code and test data; placeholders under .invalid, .test and
+  // example.* are fine.
+  [
+    'private detail: an e-mail address',
+    /[\w.+-]+@(?!example\.|users\.noreply\.github\.com|anthropic\.com\b|terpcontrol\.|\d+\.\d+\.\d+\.\d+|[\w.-]*\.(invalid|test)\b)[\w-]+(\.[\w-]+)+/,
+    all,
+  ],
+  ['private detail: a phone number', /(\+|\b00)\s?(49|43|41)[\s\d/()-]{6,}\d|\b0\d{2,4}[\s/-]\d{3,}[\s-]?\d{2,}\b/, config],
   [
     'server detail: ssh, scp or a server path',
     /\b(ssh|scp)\s+-?\w|(^|[\s'"`(=])\/(srv|mnt|var\/www|volume\d+|home\/(?!user\/|runner\/|node\/)[a-z][\w.-]*)\/[\w.-]/,
