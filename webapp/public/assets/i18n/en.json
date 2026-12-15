@@ -375,7 +375,7 @@
   "message-terp-cam-connected-title": "Camera connected",
   "message-terp-cam-connected-text": "A Terp Cam was paired with this device and is delivering pictures.",
   "message-terp-cam-relay-paused-title": "Camera pictures paused",
-  "message-terp-cam-relay-paused-text": "Your device restarted several times in a row while it was passing on camera pictures. A possible cause is a power supply that gives out under that load. It fetches no pictures for {{value}} minutes and then tries again. Check the device’s power supply.",
+  "message-terp-cam-relay-paused-text": "Your device restarted several times in a row while it was passing on camera pictures. A possible cause is a power supply that gives out under that load. It fetches no pictures for {{value}} and then tries again. Check the device’s power supply.",
   "message-cam-reset:ok-title": "Camera restarted",
   "message-cam-reset:ok-text": "The camera answered the restart it was sent and is coming back up.",
   "message-cam-reset:no-response-title": "Camera did not answer a restart",

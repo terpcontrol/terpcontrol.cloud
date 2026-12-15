@@ -375,7 +375,7 @@
   "message-terp-cam-connected-title": "Kamera gekoppelt",
   "message-terp-cam-connected-text": "Eine Terp Cam wurde mit diesem Gerät gekoppelt und liefert Bilder.",
   "message-terp-cam-relay-paused-title": "Kamerabilder pausiert",
-  "message-terp-cam-relay-paused-text": "Dein Gerät hat mehrmals hintereinander neu gestartet, während es Kamerabilder weitergegeben hat. Eine mögliche Ursache ist eine Stromversorgung, die dabei einbricht. Es holt {{value}} Minuten lang keine Bilder und versucht es dann wieder. Prüfe die Stromversorgung des Geräts.",
+  "message-terp-cam-relay-paused-text": "Dein Gerät hat mehrmals hintereinander neu gestartet, während es Kamerabilder weitergegeben hat. Eine mögliche Ursache ist eine Stromversorgung, die dabei einbricht. Es holt {{value}} lang keine Bilder und versucht es dann wieder. Prüfe die Stromversorgung des Geräts.",
   "message-cam-reset:ok-title": "Kamera neu gestartet",
   "message-cam-reset:ok-text": "Die Kamera hat den Neustart angenommen und fährt wieder hoch.",
   "message-cam-reset:no-response-title": "Kamera reagiert nicht auf den Neustart",

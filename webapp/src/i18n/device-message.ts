@@ -2,6 +2,7 @@ import type { i18n as I18n } from 'i18next';
 import type { Entry, EntryMessage } from '@fg2/shared-types/v1';
 import { alarmLineText } from './alarm-line';
 import { configurationChange, configurationTitle, type ChangeContext } from './configuration-change';
+import { timeWords } from '@/ui/age';
 
 /**
  * A device does not write sentences; it writes keys. The server parses a log
@@ -35,6 +36,23 @@ const buildChange = (i18n: I18n, value: string): string =>
     .map(build => (build === 'unknown' ? i18n.t('deviceLine.unknownBuild') : build))
     .join(' → ');
 
+/**
+ * The lines whose parameter is a span in whole minutes, as the firmware writes it. The catalogue says the span
+ * as one figure with its unit ("for {{value}}"), and it is filled in the app's words for a length: "45 Min",
+ * "6 Std", "4 Std 39 Min" - a pause of 360 minutes is not "360 Minuten". What is not a count of minutes is shown
+ * as it came.
+ */
+const MINUTE_SPANS = new Set(['message-terp-cam-relay-paused']);
+
+const minuteSpan = (i18n: I18n, value: string): string =>
+  /^\d+$/.test(value) ? timeWords((key, options) => i18n.t(key, options), Number(value) * 60, Math.floor, true) : value;
+
+const genericValue = (i18n: I18n, key: string, value: string): string => {
+  if (BUILD_CHANGES.has(key)) return buildChange(i18n, value);
+  if (MINUTE_SPANS.has(key)) return minuteSpan(i18n, value);
+  return value;
+};
+
 export const resolveDeviceMessage = (i18n: I18n, message: EntryMessage, part: MessagePart, context: ChangeContext = {}): string => {
   const value = message.params.join(':');
 
@@ -59,7 +77,7 @@ export const resolveDeviceMessage = (i18n: I18n, message: EntryMessage, part: Me
   if (specific && i18n.exists(specific)) return i18n.t(specific);
 
   const generic = `${message.key}-${part}`;
-  if (i18n.exists(generic)) return i18n.t(generic, { value: BUILD_CHANGES.has(message.key) ? buildChange(i18n, value) : value });
+  if (i18n.exists(generic)) return i18n.t(generic, { value: genericValue(i18n, message.key, value) });
 
   return value ? `${message.key}:${value}` : message.key;
 };

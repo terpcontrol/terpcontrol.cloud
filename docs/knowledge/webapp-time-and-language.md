@@ -1,7 +1,7 @@
 ---
 summary: The mechanics behind every time, date, figure and translated word in the web app - the server's clock, the account's time zone, the shared date formats, the age helpers, i18next setup, device-message keys, the figure writers, help topics - and the source-reading tests that enforce them
-updated: 2026-12-01
-source: browser translation turned off after a grower saw "Hölle" for the fan's "Hell" (2026-12-01); which language a browser shows, after the walk of Ich (the redesign session of 2026-11-13, not Chris); React rewrite sessions 2026-09..10 (clock, zone and figure passes 2026-09-23..10-04); Chris (help texts, 2026-09-24); codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; the light limit's own pause reason gone with its slider (the redesign session of 2026-11-12); one loader for a catalogue (the same session, 2026-11-12)
+updated: 2026-12-13
+source: a device's span in minutes said in hours and minutes (the first review round of the Terp Cam relay pause, 2026-12-13); browser translation turned off after a grower saw "Hölle" for the fan's "Hell" (2026-12-01); which language a browser shows, after the walk of Ich (the redesign session of 2026-11-13, not Chris); React rewrite sessions 2026-09..10 (clock, zone and figure passes 2026-09-23..10-04); Chris (help texts, 2026-09-24); codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; the light limit's own pause reason gone with its slider (the redesign session of 2026-11-12); one loader for a catalogue (the same session, 2026-11-12)
 paths:
   - webapp/src/**
   - webapp/public/assets/i18n/**
@@ -124,6 +124,13 @@ its line.
   session lacks through the loader the language switch uses (`loadCatalogues`, `src/i18n/i18n.ts`).
 - `src/i18n/device-message.ts` resolves a stored `{ key, params }`: `<key>:<params>-title|text` first, then
   `<key>-title|text` with `{{value}}`, else the key as it came, so a key a newer firmware invents is readable.
+  A parameter the firmware writes as a span in whole minutes (`MINUTE_SPANS`, so far the Terp Cam's relay pause,
+  up to 360) is filled in through `timeWords` with its minutes kept - "45 Min", "6 Std", "4 Std 39 Min" - and the
+  catalogue holds the span as one figure with its unit ("Es holt {{value}} lang …", "for {{value}}"), never
+  "{{value}} Minuten": the protocol is frozen, so the words change in the app, not in what the device sends.
+  Every list draws its rows `brief` (`DiaryLine`, `Diary`, `DeviceDiagnosis`), and `EntryWords` then drops the
+  detail of any line but an alarm, so today a device line's `-text` - its advice included - reaches no screen; to
+  look at one in the browser, set `brief={false}` in `DiaryLine` on a dev server for the length of the check.
   Alarm lines (`alarm-line.ts`) and settings changes (`configuration-change.ts`, which names a place by the device
   type the line carries where that type holds something else there, and a smart socket's figures in its panel's
   words) are reworded from their parameters;
