@@ -2,6 +2,7 @@
 import { createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { StaleWhileRevalidate } from 'workbox-strategies';
+import { apiNavigations } from './app/api-navigations';
 import { pathOf, payloadOf } from './screens/notifications/push-route';
 
 /**
@@ -28,8 +29,12 @@ self.addEventListener('install', () => void self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
 
 precacheAndRoute(self.__WB_MANIFEST);
-// The API can live under the app's own origin, and a download of an export is a navigation to it.
-registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { denylist: [/\/v1\//] }));
+// The API can live under the app's own origin: its own pages and a download of an export are navigations to it.
+registerRoute(
+  new NavigationRoute(createHandlerBoundToURL('index.html'), {
+    denylist: apiNavigations(import.meta.env.VITE_API_URL as string | undefined, self.location.origin),
+  }),
+);
 registerRoute(({ url }) => url.pathname.startsWith('/assets/'), new StaleWhileRevalidate({ cacheName: 'assets' }));
 
 self.addEventListener('push', event => {
