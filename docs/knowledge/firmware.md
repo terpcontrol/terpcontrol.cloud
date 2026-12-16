@@ -1,7 +1,7 @@
 ---
-summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task
-updated: 2026-12-13
-source: the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
+updated: 2026-12-16
+source: the device menu redesign (Chris, 2026-12-16); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -146,7 +146,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 
 - `nvs` (namespace `settings`) holds the WiFi credentials, the custom-MQTT login, one key per smart socket (`sk<n>`),
   the camera keys, the reboot-watchdog values, the relay guard (`rly_run`, `rly_rst`), the display language
-  (`ui_lang`) and the settings document (`config`).
+  (`ui_lang`), the display time zone of a device run without WiFi (`ui_tz`, a u8: quarter hours + 100, 0 = unset;
+  `src/devicetime.cpp`) and the settings document (`config`).
 - Never fill it. `SettingsManager::setStr()` logs a failed write instead of aborting; the abort was a panic loop that
   ended with `nvs_flash_init()` finding no free page and `SettingsManager` erasing the partition, WiFi credentials and
   sockets included. Code that adds entries checks `fg::settings().freeEntries()` first (a new socket leaves 24 free).
@@ -350,15 +351,34 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   call must not push, pop or change screens (the keeper may be drawing the one on top); a call made from a screen's
   own action, inside `ui.loop()`, is left unmarked by itself. `draw()` and the knob's `next()`/`prev()` must stay
   free of side effects beyond the screen's own state - the keeper calls them from its task.
+- **The keeper's stack is 6 KB** (`busyui.cpp`), and everything a screen draws runs on it: `draw()`, the row values
+  of a `SelectMenu`, the header's status. No `printf("%f")` there - newlib's float formatting alone takes about
+  1.5 KB; numbers go through `fg::formatNumber()` (integer arithmetic, decimal comma in German). A stack overflow
+  was the first suspect when the redesigned fridge crash-looped (2026-12-16); the cause was the copy below, but the
+  formatter and the larger stack stayed. A build with `FW_SERIAL_CONSOLE=1` logs `[busyui] stack left` whenever the keeper comes closer to its limit than before; the redesigned fridge used about 1.8 KB of it while
+  drawing Home during an OTA download. 4 KB would do today; 6 KB keeps room for screens to come, and the heap has
+  plenty (about 140 KB free with TLS up).
+- **`UserInterface::push<T>(args...)` copies its arguments.** A screen that needs its controller takes a pointer:
+  `push<Dashboard>(*this, ui)` copied the whole `FridgeController`, and the copy's destructor freed the SHT driver the
+  real one still used - a boot loop on the development fridge (2026-12-16). `AutomationController` is non-copyable
+  since, so the compiler refuses that mistake.
 - What is not covered: blocking that is not marked - an I2C sensor read (~20 ms), a publish made from inside
   `ui.loop()`, anything new nobody marked - still freezes the display for as long, but loses no step.
 - To measure again: time each part of `loop()` with `esp_timer_get_time()` and log the passes over a threshold with
   their parts. That instrumentation costs ~1 KB of flash and is not kept in the firmware; build it into a measurement
   build only.
 
-- OLED 128x64, 6x8 font, 21 columns; select-menu labels start at x = 20, so they get 18 characters. A screen sets its
-  own idle blank-out with `MenuItem::idleTicks()` (default 30 s); screens that send somebody off with a phone stay lit
-  for 3 min.
+- OLED 128x64, 6x8 font, 21 columns, text wrap off (an overlong line is cut at the edge, not wrapped over the next
+  one). A screen sets its own idle blank-out with `MenuItem::idleTicks()` (default 30 s); screens that send somebody
+  off with a phone stay lit for 3 min.
+- Every screen of the redesign starts with `fg::drawHeader(title)`: the title, then the status icons from the right
+  (WiFi and, while WiFi is up, the cloud - neither on a device without WiFi - and a wrench during maintenance), a rule
+  at y = 9. A title gets 16 characters next to all three icons, 21 without any. `SelectMenu` shows five rows of 10 px
+  below it, the selected one lit across the width; labels start at x = 11 if any entry has an 8x8 icon (`ICON8_*` in
+  `icons.h`), else at x = 1 (the back row's arrow does not count); a row may show its current value at the right edge, for which the label is cut down to
+  no fewer than 9 characters, or the value is left out. A scroll bar takes the right 3 px past five rows.
+  `SelectInput` lists four options and ticks the one in force (`markCurrent(false)` for a question rather than a
+  setting).
 - The display speaks English or German. Every on-screen text is a row `TEXT(KEY, "english", "deutsch")` in
   `lib/fghmi/texts.def`, shown with `fg::tr(Text::KEY)`; a row needs a column for every `fg::Lang`, so a new language
   makes each row that misses it a compile error. Keys are enum names and break on a macro of the same name - build
@@ -370,8 +390,10 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - The display runs the GFX font in CP437 mode (`cp437(true)`). German letters are the byte macros `L_ae`, `L_oe`,
   `L_ue`, `L_AE`, `L_OE`, `L_UE` and `L_ss` spliced between literals (`"zur" L_ue "ck"`): a hex escape inside a literal
   would swallow the hex letters after it, and UTF-8 in the source would print as two wrong glyphs. Limits for German
-  text: 18 characters in a select menu, 17 for a `SelectInput` option (it is drawn as `< option >`), 21 per line
-  elsewhere, at most 4 lines in a `TextDisplay`; format strings keep the English placeholders in the same order.
+  text: 19 characters in a select menu with icons, 21 without, one less each once it scrolls (more than five
+  rows); 19 for a `SelectInput` option, 10 for a value in
+  size 2, 21 per line elsewhere, at most 4 lines in a `TextDisplay`; format strings keep the English placeholders in
+  the same order.
 - The phone form behind `change server` - `use mobile phone` is unauthenticated (whoever reaches it can point the
   device at any server, and so any firmware), so it listens only while that screen is up, at most 10 min, and refuses
   the POST otherwise. The new server outlives a reboot without being stored: registering ends in an OTA of that
@@ -380,3 +402,45 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `TERP_` and six characters from 0-9 and K-P, not hex (`randomSsid()` adds `'A'` to values over 9), the DHCP
   hostname `terpcontrol`; `custom_mqtt_id` still defaults to `plantalytix`, because a grower's own broker may name it
   in an ACL.
+
+### Device menu: the redesign (December 2026)
+- Started 2026-12-16 because the menu looks outdated and is hard to use: one flat list of up to 20 entries on a
+  fridge (`initSettingsMenu`, `src_hwtype/fridge/fridge.cpp`), maintenance invisible on the dashboard and ended by
+  turning to 0, "(UTC)" in the time labels, the gear icon on five entries, value editors that show no old value and
+  cannot be cancelled. Wanted on top: while a grow runs, diary entries and ticking tasks from the display, and
+  maintenance on and off as quickly as now or quicker. The fridge is the reference device (screen and knob over USB,
+  [testing-real-devices-and-data.md](testing-real-devices-and-data.md)).
+- Three directions were drafted: **A** "Karten" (Home is a carousel of cards - Wartung, Klima, Grow, Aufgaben,
+  Eintragen, Menü), **B** "Grow-Begleiter" (while a grow runs Home is the grow with one action line), **C**
+  "Aufgeräumt" (the list menu kept, five groups, values in the rows, cancellable editors, long press on the dashboard
+  for maintenance). Chris, 2026-12-16: he likes **A and C**, not B.
+- Decided (Chris, 2026-12-16): C is the base for every device; A's grow cards are a layer that appears on Home
+  only when the server has pushed a running grow. Phase 1 is C alone, firmware only, on the fridge first. Without a grow, without the cloud or on an older server,
+  Home behaves exactly as C. The reason: many devices never see a grow, and for a device run without the cloud the
+  display is its only interface, so C has to be a complete menu on its own (internal notes say how many; they stay
+  out of here). Offline devices also need a time zone setting on the device, since only the cloud could tell them
+  the owner's offset and drop "(UTC)".
+- The grow part needs the protocol extended additively: the device announces `grow` in `caps`, the server sends a
+  compact `grow` command (grow summary, a few open tasks, the UTC offset), the device answers with `act:` lines on
+  the `log` topic. Only a sketch so far; [device-protocol.md 12](../device-protocol.md#12-extending-it-safely) rules.
+- **Phase 1 as built** (fridge, December 2026). Gestures everywhere: turn = choose or change, press = do or save,
+  **long press = back** (menus and editors cancel; `MenuItem::requestBack()`, popped by `UserInterface::loop()`). A
+  long press on a dark display wakes it *and* acts, so maintenance is one long press away from a dark display; any
+  other key only wakes. After 2 min dark every screen that says `collapsible()` (menus, editors, the maintenance
+  sheet) is closed and Home is back. Editors show the value in size 2, "bisher …" beneath and their hints; the
+  maintenance sheet (`lib/fghmi/maintenancesheet.*`, reusable by the controller) starts a chosen 5-120 min (default
+  30) or ends the running window, logging exactly as before; a running window is ended, not lengthened (start a new
+  one after it). The fridge's Home has the readings large, the targets in
+  force, CO2 and the light, and a lit "Wartung · noch n Min" bar while maintenance runs; the menu is Wartung / Klima
+  und Licht / Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep
+  their lists and got the new widgets, icons and back rows; the controller's regrouping is a later phase.
+- **Quick access on Home** (Chris, 2026-12-16, after trying Phase 1): turning on the fridge's Home brings up a lit
+  line at the bottom - Wartung, Tag, Nacht, Licht, Menü, as far as the mode has them - and pressing opens the one
+  shown; untouched for 8 s it goes again, and a press without it still opens the menu. The grow entries of A are to
+  join this line later rather than become a carousel.
+- **Time zone only without WiFi.** A connected device's light times are kept on the wall clock by the cloud, which
+  moves them for summer time (ADR 0005); a fixed offset of the device's own on top would be an hour off half the
+  year. So System > Zeitzone appears, and applies, only while no WiFi is configured; stored times stay UTC either way.
+- Found while drafting: the webapp's help texts quote device menu paths ("Knopf drücken, dann Smart Sockets",
+  `webapp/public/assets/i18n/de.json`), so a regrouping changes them in the same PR; and `TextEntry::next()` can step
+  one past the last character and append a NUL (`lib/fghmi/textentry.cpp`) - fixed with Phase 1.

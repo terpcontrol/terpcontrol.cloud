@@ -16,8 +16,8 @@ namespace fg {
   }
 
   void showRebootWatchdogUi(UserInterface* ui) {
-    auto menu = ui->push<SelectMenu>();
-    menu->addOption(tr(Text::BACK_MENU), [ui](){ ui->pop(); });
+    auto menu = ui->push<SelectMenu>(tr(Text::CONN_LOSS_REBOOT));
+    menu->addBack(ui);
 
     menu->addOption(tr(Text::DAILY_REBOOT_MENU), [ui](){
       uint32_t current = rebootWatchdogDailyEnabled() ? 1 : 0;

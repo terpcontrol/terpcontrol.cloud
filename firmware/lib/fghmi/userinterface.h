@@ -28,10 +28,14 @@ namespace fg {
 
   class MenuItem {
   protected:
+    /** Asks to close this screen once the action at hand is done: the long
+     *  press means back everywhere, and a screen does not know its UserInterface. */
+    void requestBack() { back_requested = true; }
   public:
     bool visible = true;
     bool editing = false;
     bool changed = false;
+    bool back_requested = false;
     virtual void draw() = 0;
     virtual void prev() = 0;
     virtual void next() = 0;
@@ -42,6 +46,13 @@ namespace fg {
      *  knob. Half a minute suits a screen somebody is standing in front of;
      *  one that sends them off to do something elsewhere can ask for longer. */
     virtual unsigned int idleTicks() const { return MAX_IDLE_TICKS; }
+
+    /** Whether this screen may be closed when the display has been dark for a
+     *  while, so the next look shows Home and not a menu left open a day ago.
+     *  Only menus and editors say yes: closing them loses nothing but an edit
+     *  nobody saved. A screen that runs something until it is closed (a phone
+     *  form, a message whose callback restarts the device) keeps the default. */
+    virtual bool collapsible() const { return false; }
 
     virtual ~MenuItem();
   };
@@ -98,6 +109,14 @@ namespace fg {
     NONE, PREV, NEXT, ENTER, HOLD
   };
 
+  /** What the status icons at the top of a screen show, as bits. */
+  enum StatusBit : uint8_t {
+    STATUS_WIFI_CONFIGURED = 1,
+    STATUS_WIFI = 2,
+    STATUS_CLOUD = 4,
+    STATUS_MAINTENANCE = 8,
+  };
+
   class UserInterface {
 
     UiAction current_action = UiAction::NONE;
@@ -112,15 +131,23 @@ namespace fg {
     std::function<void(void)> change_listener;
 
     unsigned int idle_ticks = 0;
+    // Ticks the display has been dark, up to the collapse back to Home.
+    unsigned int dark_ticks = 0;
+    static constexpr unsigned int COLLAPSE_AFTER_DARK_TICKS = UI_TICKS_PER_SECOND * 120;
+
+    void collapseToHome();
 
   public:
     static Display display;
+    static uint8_t (*status_provider)();
 
     UserInterface();
 
     void init();
     void loop();
 
+    // The arguments are copied: hand a screen a pointer to anything it must
+    // not own a copy of.
     template<class T, class... Args>
     T* push(Args... args) {
       auto item = new T(args...);
@@ -176,4 +203,15 @@ namespace fg {
   };
 
   void printCentered(const char* text, uint8_t y);
+
+  /** The top line of a screen: its title on the left, the status icons on the
+   *  right (WiFi, cloud, maintenance), a rule beneath. Content starts at y = 12. */
+  void drawHeader(const char* title);
+  static constexpr uint8_t HEADER_HEIGHT = 12;
+
+  /** A line of help at the bottom of a screen, centred ("Halten: zurück"). */
+  void drawHint(const char* text, uint8_t y = 56);
+
+  /** A number as the display language writes it: a decimal comma in German. */
+  void formatNumber(char* buf, size_t size, float value, int precision);
 }

@@ -4,26 +4,51 @@
 #include "icons.h"
 namespace fg {
 
+  /** Writes the value a menu row shows beside its label ("25 °C"), or leaves
+   *  the buffer empty for none. Called on every frame the row is visible, so
+   *  it formats into the buffer and allocates nothing. */
+  using RowValue = std::function<void(char* buf, size_t size)>;
+
   struct SelectMenuOption {
     std::string name;
     std::function<void(void)> callback;
-    icon_t icon;
+    const uint8_t* icon;
+    RowValue value;
   };
 
+  /** A list under a title: five rows of 10 px, the selected one lit, a scroll
+   *  bar when there are more, the current value of a row at its right edge
+   *  where it fits. Turning moves, pressing opens, holding goes back. */
   class SelectMenu: public MenuItem {
+    std::string title;
     std::vector<SelectMenuOption> options;
-    std::function<void(unsigned int)> listener;
     unsigned int selected = 0;
+    unsigned int first = 0;
+    bool has_icons = false;
+    bool starts_with_back = false;
   public:
-    SelectMenu();
-    void addOption(std::string name, std::function<void(void)> cb);
-    void addOption(std::string name, icon_t icon, std::function<void(void)> cb);
+    static constexpr unsigned int VISIBLE_ROWS = 5;
+    static constexpr uint8_t ROW_HEIGHT = 10;
+    // The shortest a label is cut to, its full stop included, to make room for its value.
+    static constexpr size_t MIN_CUT_LABEL = 9;
+
+    SelectMenu(std::string title = "");
+    void setTitle(std::string title) { this->title = title; }
+    void addOption(std::string name, std::function<void(void)> cb, RowValue value = nullptr);
+    void addOption(std::string name, Icon8 icon, std::function<void(void)> cb, RowValue value = nullptr);
+    /** The first row, "back": it closes the menu as the long press does. The
+     *  cursor starts on the row after it, so a press goes straight to the first
+     *  entry and one turn to the left goes back. */
+    void addBack(UserInterface* ui);
+    void select(unsigned int index);
+    unsigned int selectedIndex() const { return selected; }
 
     void draw() override;
     void prev() override;
     void next() override;
     void enter() override;
     void hold() override;
+    bool collapsible() const override { return true; }
   };
 
 }

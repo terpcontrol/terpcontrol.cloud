@@ -1,0 +1,99 @@
+#include "devicetime.h"
+#include "settings.h"
+#include "wifi.h"
+
+namespace fg {
+
+  static constexpr const char* TIMEZONE_NVS_KEY = "ui_tz";
+  // Stored as quarter hours plus this bias, so 0 stays "never set".
+  static constexpr int TIMEZONE_BIAS = 100;
+  static constexpr int MIN_OFFSET_MINUTES = -12 * 60;
+  static constexpr int MAX_OFFSET_MINUTES = 14 * 60;
+  static constexpr uint32_t SECONDS_PER_DAY = 86400;
+
+  static bool loaded = false;
+  static bool is_set = false;
+  static int offset_minutes = 0;
+
+  void loadTimezone() {
+    if(loaded) return;
+    const uint8_t stored = settings().getU8(TIMEZONE_NVS_KEY);
+    if(stored) {
+      const int minutes = (stored - TIMEZONE_BIAS) * 15;
+      if(minutes >= MIN_OFFSET_MINUTES && minutes <= MAX_OFFSET_MINUTES) {
+        offset_minutes = minutes;
+        is_set = true;
+      }
+    }
+    loaded = true;
+  }
+
+  // Applies only while the device runs without WiFi: a connected device's
+  // times are kept on the wall clock by the cloud, which moves them for summer
+  // time - a fixed offset on top would be an hour off half the year.
+  bool timezoneIsSet() {
+    loadTimezone();
+    return is_set && !wifiIsConfigured();
+  }
+
+  int timezoneOffsetMinutes() {
+    return timezoneIsSet() ? offset_minutes : 0;
+  }
+
+  static uint32_t shift(uint32_t seconds_of_day, int minutes) {
+    const int32_t shifted = (int32_t)(seconds_of_day % SECONDS_PER_DAY) + minutes * 60;
+    return (uint32_t)((shifted % (int32_t)SECONDS_PER_DAY + (int32_t)SECONDS_PER_DAY) % (int32_t)SECONDS_PER_DAY);
+  }
+
+  uint32_t utcToLocal(uint32_t seconds_of_day) {
+    return shift(seconds_of_day, timezoneOffsetMinutes());
+  }
+
+  uint32_t localToUtc(uint32_t seconds_of_day) {
+    return shift(seconds_of_day, -timezoneOffsetMinutes());
+  }
+
+  const char* timeLabel(Text utc_label, Text local_label) {
+    return tr(timezoneIsSet() ? local_label : utc_label);
+  }
+
+  void formatTimeOfDay(char* buf, size_t size, uint32_t seconds_of_day) {
+    seconds_of_day %= SECONDS_PER_DAY;
+    snprintf(buf, size, "%02u:%02u", (unsigned)(seconds_of_day / 3600), (unsigned)(seconds_of_day % 3600 / 60));
+  }
+
+  void formatTimezone(float value, char* buf, size_t size) {
+    const int minutes = (int)roundf(value);
+    if(minutes == 0) {
+      snprintf(buf, size, "UTC");
+      return;
+    }
+    const int magnitude = minutes < 0 ? -minutes : minutes;
+    if(magnitude % 60) {
+      snprintf(buf, size, "UTC%c%d:%02d", minutes < 0 ? '-' : '+', magnitude / 60, magnitude % 60);
+    }
+    else {
+      snprintf(buf, size, "UTC%c%d", minutes < 0 ? '-' : '+', magnitude / 60);
+    }
+  }
+
+  void showTimezoneEditor(UserInterface* ui, std::function<void()> done) {
+    loadTimezone();
+    auto editor = ui->push<FloatInput>(tr(Text::TIMEZONE), offset_minutes, "", MIN_OFFSET_MINUTES, MAX_OFFSET_MINUTES, 15, 0, [ui, done](float value) {
+      const int minutes = (int)roundf(value / 15) * 15;
+      // A write to a full settings partition aborts inside the NVS driver; the
+      // offset then holds until the next reboot.
+      if(settings().freeEntries() >= 2) {
+        settings().setU8(TIMEZONE_NVS_KEY, (uint8_t)(minutes / 15 + TIMEZONE_BIAS));
+        settings().commit();
+      }
+      offset_minutes = minutes;
+      is_set = true;
+      loaded = true;
+      ui->pop();
+      done();
+    });
+    editor->setFormat(&formatTimezone);
+  }
+
+}

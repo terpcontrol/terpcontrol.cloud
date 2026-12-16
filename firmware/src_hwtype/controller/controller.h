@@ -188,6 +188,10 @@ namespace fg {
     void initStatusMenu(UserInterface* ui) override;
     void initSettingsMenu(UserInterface* ui) override;
     bool isLightOn() override { return state.out_light > 0; }
+    // isPaused() without clearing an expired pause: the busyui keeper asks too.
+    bool maintenanceActive() override {
+      return pause_duration_ticks != 0 && (xTaskGetTickCount() - pause_start_tick) < pause_duration_ticks;
+    }
     void loadSettings(const String& settings);
     std::string serializeSettings();
     void saveAndUploadSettings();

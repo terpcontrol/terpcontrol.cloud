@@ -27,15 +27,30 @@ namespace fg {
   }
 
   void showLanguagePrompt(UserInterface* ui) {
-    ui->push<SelectInput>("Language / Sprache", 0, LANGUAGE_OPTIONS, [ui](uint32_t selected) {
+    auto picker = ui->push<SelectInput>("Language/Sprache", 0, LANGUAGE_OPTIONS, [ui](uint32_t selected) {
       saveLanguage(selected);
       ui->pop();
+    });
+    // Asked before any language is chosen: nothing to tick yet.
+    picker->markCurrent(false);
+    picker->require();
+  }
+
+  const char* languageName() {
+    return LANGUAGE_OPTIONS[(size_t)language()].c_str();
+  }
+
+  void showLanguageEditor(UserInterface* ui, std::function<void()> done) {
+    ui->push<SelectInput>(tr(Text::LANGUAGE), (uint32_t)language(), LANGUAGE_OPTIONS, [ui, done](uint32_t selected) {
+      saveLanguage(selected);
+      ui->pop();
+      done();
     });
   }
 
   void showSettingsUi(UserInterface* ui, std::function<void()> reopenMainMenu) {
-    auto menu = ui->push<SelectMenu>();
-    menu->addOption(tr(Text::BACK_MENU), [ui](){ ui->pop(); });
+    auto menu = ui->push<SelectMenu>(tr(Text::SETTINGS));
+    menu->addBack(ui);
 
     menu->addOption(tr(Text::LANGUAGE), [ui, reopenMainMenu](){
       ui->push<SelectInput>(tr(Text::LANGUAGE), (uint32_t)language(), LANGUAGE_OPTIONS, [ui, reopenMainMenu](uint32_t selected) {

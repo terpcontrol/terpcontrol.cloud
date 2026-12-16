@@ -1075,11 +1075,11 @@ namespace fg {
   void ControllerController::initSettingsMenu(UserInterface* ui) {
 
 
-    auto menu = ui->push<SelectMenu>();
+    auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
-    menu->addOption("Dashboard", ICON_DASHBOARD, [ui, this](){ ui->pop(); });
+    menu->addBack(ui);
 
-    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON_SETTINGS, [ui, this](){
+    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_GEAR, [ui, this](){
       ui->push<FloatInput>(tr(Text::PAUSE_FRIDGE_FOR), 30, "min", 0, 120, 5, 0, [ui, this](float value) {
         char buf[64];
 
@@ -1103,7 +1103,7 @@ namespace fg {
     });
 
 
-      menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON_DAY, [ui, this](){
+      menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
         ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
           struct timeval time_now;
           time_now.tv_sec = value;
@@ -1118,7 +1118,7 @@ namespace fg {
         });
       });
 
-      menu->addOption(tr(Text::CONTROL_MODE), ICON_SETTINGS, [ui, this](){
+      menu->addOption(tr(Text::CONTROL_MODE), ICON8_GEAR, [ui, this](){
         int mode = 0;
         for(int i = 0; i < modes.size(); i++) {
           if(settings.workmode == modes[i]) {
@@ -1143,7 +1143,7 @@ namespace fg {
       });
 
       if(settings.workmode == ControllerControllerSettings::MODE_BREED || settings.workmode == ControllerControllerSettings::MODE_DRY) {
-        menu->addOption(tr(Text::TEMPERATURE), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::TEMPERATURE), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.night.temperature = value;
             saveAndUploadSettings();
@@ -1152,7 +1152,7 @@ namespace fg {
         });
       }
       if(settings.workmode == ControllerControllerSettings::MODE_TEMP || settings.workmode == ControllerControllerSettings::MODE_SMALL) {
-        menu->addOption(tr(Text::DAYRISE_UTC), ICON_DAY, [ui, this](){
+        menu->addOption(tr(Text::DAYRISE_UTC), ICON8_SUN, [ui, this](){
           ui->push<TimeEntry>(tr(Text::DAYRISE_UTC), settings.daynight.day, [ui, this](uint32_t value) {
             settings.daynight.day = value;
             saveAndUploadSettings();
@@ -1160,7 +1160,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::NIGHTFALL_UTC), ICON_NIGHT, [ui, this](){
+        menu->addOption(tr(Text::NIGHTFALL_UTC), ICON8_MOON, [ui, this](){
           ui->push<TimeEntry>(tr(Text::NIGHTFALL_UTC), settings.daynight.night, [ui, this](uint32_t value) {
             settings.daynight.night = value;
             saveAndUploadSettings();
@@ -1168,14 +1168,14 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::DAY_TEMPERATURE), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::DAY_TEMPERATURE), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::DAY_TEMPERATURE), settings.day.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.day.temperature = value;
             saveAndUploadSettings();
             ui->pop();
           });
         });
-        menu->addOption(tr(Text::NIGHT_TEMPERATURE), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::NIGHT_TEMPERATURE), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::NIGHT_TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.night.temperature = value;
             saveAndUploadSettings();
@@ -1185,14 +1185,14 @@ namespace fg {
       }
 
       if(settings.workmode == ControllerControllerSettings::MODE_SMALL || settings.workmode == ControllerControllerSettings::MODE_DRY) {
-        menu->addOption(tr(Text::DAY_HUMIDITY), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::DAY_HUMIDITY), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::DAY_HUMIDITY), settings.day.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.day.humidity = value;
             saveAndUploadSettings();
             ui->pop();
           });
         });
-        menu->addOption(tr(Text::NIGHT_HUMIDITY), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::NIGHT_HUMIDITY), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::NIGHT_HUMIDITY), settings.night.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.night.humidity = value;
             saveAndUploadSettings();
@@ -1205,7 +1205,7 @@ namespace fg {
         settings.workmode == ControllerControllerSettings::MODE_TEMP
         || settings.workmode == ControllerControllerSettings::MODE_SMALL
       )) {
-        menu->addOption("CO2", ICON_HUMIDITY, [ui, this](){
+        menu->addOption("CO2", ICON8_DROP, [ui, this](){
           ui->push<FloatInput>("CO2", settings.co2.target, "PPM", 100, 2000, 50, 0, [ui, this](float value) {
             settings.co2.target = value;
 			Serial.printf("CO2 TARGET SET: %.0f ppm\n", value);
@@ -1219,21 +1219,21 @@ namespace fg {
       }
 
       if(settings.workmode == ControllerControllerSettings::MODE_TEMP || settings.workmode == ControllerControllerSettings::MODE_SMALL) {
-        menu->addOption(tr(Text::SUNRISE), ICON_DAY, [ui, this](){
+        menu->addOption(tr(Text::SUNRISE), ICON8_SUN, [ui, this](){
           ui->push<FloatInput>(tr(Text::SUNRISE), settings.lights.sunrise, "min", 0, 60, 1, 0, [ui, this](float value) {
             settings.lights.sunrise = value;
             saveAndUploadSettings();
             ui->pop();
           });
         });
-        menu->addOption(tr(Text::SUNSET), ICON_NIGHT, [ui, this](){
+        menu->addOption(tr(Text::SUNSET), ICON8_MOON, [ui, this](){
           ui->push<FloatInput>(tr(Text::SUNSET), settings.lights.sunset, "min", 0, 60, 1, 0, [ui, this](float value) {
             settings.lights.sunset = value;
             saveAndUploadSettings();
             ui->pop();
           });
         });
-        menu->addOption(tr(Text::MAX_LIGHT), ICON_DAY, [ui, this](){
+        menu->addOption(tr(Text::MAX_LIGHT), ICON8_SUN, [ui, this](){
           ui->push<FloatInput>(tr(Text::MAX_LIGHT), settings.lights.limit, "%", 0, 100, 5, 0, [ui, this](float value) {
             settings.lights.limit = value;
             saveAndUploadSettings();
@@ -1242,19 +1242,19 @@ namespace fg {
         });
       }
 
-    menu->addOption(tr(Text::SMART_SOCKETS), ICON_SETTINGS, [ui, this](){
+    menu->addOption(tr(Text::SMART_SOCKETS), ICON8_GEAR, [ui, this](){
       showSmartSocketsUi(ui, &cloud);
     });
 
-    menu->addOption("Terp Cam", ICON_SETTINGS, [ui, this](){
+    menu->addOption("Terp Cam", ICON8_GEAR, [ui, this](){
       showTerpCamUi(ui, &cloud);
     });
 
-    menu->addOption(tr(Text::WIFI_CONNECTION), ICON_WIFI_FULL, [ui, this](){
+    menu->addOption(tr(Text::WIFI_CONNECTION), ICON8_WIFI, [ui, this](){
       showWifiUi(ui, &cloud);
     });
 
-    menu->addOption(tr(Text::SETTINGS), ICON_SETTINGS, [ui, this](){
+    menu->addOption(tr(Text::SETTINGS), ICON8_GEAR, [ui, this](){
       showSettingsUi(ui, [ui, this](){ initSettingsMenu(ui); });
     });
   }

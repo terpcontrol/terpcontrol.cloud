@@ -218,4 +218,42 @@ const PROGMEM uint8_t ICON_WIFI_NONE[] = {
 };
 
 
+
+// 8x8 icons for menu rows and the status line, one byte per row, leftmost pixel in the top bit.
+// A type of their own, so a 16x16 bitmap cannot be handed to a menu row by mistake.
+struct Icon8 { const uint8_t* bits; };
+
+const PROGMEM uint8_t ICON8_BACK_BITS[] = {0x10, 0x30, 0x7F, 0xFF, 0x7F, 0x30, 0x10, 0x00};
+constexpr Icon8 ICON8_BACK{ICON8_BACK_BITS};
+const PROGMEM uint8_t ICON8_WRENCH_BITS[] = {0x06, 0x09, 0x0A, 0x1C, 0x38, 0x70, 0xE0, 0xC0};
+constexpr Icon8 ICON8_WRENCH{ICON8_WRENCH_BITS};
+const PROGMEM uint8_t ICON8_THERMO_BITS[] = {0x18, 0x24, 0x24, 0x24, 0x3C, 0x7E, 0x7E, 0x3C};
+constexpr Icon8 ICON8_THERMO{ICON8_THERMO_BITS};
+const PROGMEM uint8_t ICON8_DROP_BITS[] = {0x10, 0x10, 0x38, 0x7C, 0x7C, 0xFE, 0x7C, 0x38};
+constexpr Icon8 ICON8_DROP{ICON8_DROP_BITS};
+const PROGMEM uint8_t ICON8_SUN_BITS[] = {0x92, 0x44, 0x38, 0xBA, 0x38, 0x44, 0x92, 0x00};
+constexpr Icon8 ICON8_SUN{ICON8_SUN_BITS};
+const PROGMEM uint8_t ICON8_MOON_BITS[] = {0x38, 0x60, 0xC0, 0xC0, 0xC0, 0x62, 0x3C, 0x00};
+constexpr Icon8 ICON8_MOON{ICON8_MOON_BITS};
+const PROGMEM uint8_t ICON8_FAN_BITS[] = {0x30, 0x32, 0x16, 0xD6, 0xD4, 0x08, 0x76, 0x26};
+constexpr Icon8 ICON8_FAN{ICON8_FAN_BITS};
+const PROGMEM uint8_t ICON8_GEAR_BITS[] = {0x18, 0x7E, 0x66, 0xC3, 0xC3, 0x66, 0x7E, 0x18};
+constexpr Icon8 ICON8_GEAR{ICON8_GEAR_BITS};
+const PROGMEM uint8_t ICON8_PLUG_BITS[] = {0x24, 0x24, 0xFF, 0x7E, 0x7E, 0x3C, 0x18, 0x18};
+constexpr Icon8 ICON8_PLUG{ICON8_PLUG_BITS};
+const PROGMEM uint8_t ICON8_WIFI_BITS[] = {0x7C, 0x82, 0x38, 0x44, 0x00, 0x10, 0x10, 0x00};
+constexpr Icon8 ICON8_WIFI{ICON8_WIFI_BITS};
+const PROGMEM uint8_t ICON8_WIFI_OFF_BITS[] = {0xF9, 0x82, 0x38, 0x54, 0x10, 0x30, 0x50, 0x80};
+constexpr Icon8 ICON8_WIFI_OFF{ICON8_WIFI_OFF_BITS};
+const PROGMEM uint8_t ICON8_CLOUD_BITS[] = {0x00, 0x38, 0x46, 0x81, 0x81, 0x7E, 0x00, 0x00};
+constexpr Icon8 ICON8_CLOUD{ICON8_CLOUD_BITS};
+const PROGMEM uint8_t ICON8_CLOUD_OFF_BITS[] = {0x80, 0x78, 0x66, 0x91, 0x89, 0x7C, 0x02, 0x01};
+constexpr Icon8 ICON8_CLOUD_OFF{ICON8_CLOUD_OFF_BITS};
+const PROGMEM uint8_t ICON8_CAMERA_BITS[] = {0x38, 0xFF, 0x99, 0xA5, 0xA5, 0x99, 0xFF, 0x00};
+constexpr Icon8 ICON8_CAMERA{ICON8_CAMERA_BITS};
+const PROGMEM uint8_t ICON8_CLOCK_BITS[] = {0x3C, 0x42, 0x89, 0x89, 0x99, 0x81, 0x42, 0x3C};
+constexpr Icon8 ICON8_CLOCK{ICON8_CLOCK_BITS};
+const PROGMEM uint8_t ICON8_LEAF_BITS[] = {0x0F, 0x3F, 0x73, 0x67, 0xEE, 0xDC, 0xB0, 0x80};
+constexpr Icon8 ICON8_LEAF{ICON8_LEAF_BITS};
+
 }

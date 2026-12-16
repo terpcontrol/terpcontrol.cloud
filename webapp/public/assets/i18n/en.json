@@ -2577,7 +2577,7 @@
           "text": "Within Wi-Fi reach of the device. The blue light blinks when it is ready to pair."
         },
         "two": {
-          "title": "{{at}}: press the knob, then Terp Cam › connect cam",
+          "title": "{{at}}: open “Terp Cam” in the device menu, then “connect cam”",
           "text": "No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device. On a guest Wi-Fi or with client isolation the device usually cannot reach the camera."
         },
         "three": {
@@ -4334,7 +4334,7 @@
     },
     "socketAddress": {
       "title": "Pairing by IP",
-      "text": "This pairs a Tasmota socket – NOUS, Athom or a Shelly you flashed yourself – on the same Wi-Fi as the device, by its IP address or its name on the local network. Switching happens on the local network, from the device: the socket only has to be reachable for the device, not from the internet. User and password are only needed if the socket has a web password; when a socket is changed, empty fields keep what it has. A Terp Control socket is paired on the device itself: press the button, then Smart Sockets."
+      "text": "This pairs a Tasmota socket – NOUS, Athom or a Shelly you flashed yourself – on the same Wi-Fi as the device, by its IP address or its name on the local network. Switching happens on the local network, from the device: the socket only has to be reachable for the device, not from the internet. User and password are only needed if the socket has a web password; when a socket is changed, empty fields keep what it has. A Terp Control socket is paired on the device itself, under “Smart Sockets” in the device menu."
     },
     "deviceName": {
       "title": "Name",

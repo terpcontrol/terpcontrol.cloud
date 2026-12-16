@@ -1,7 +1,7 @@
 ---
 summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, reading a device's screen and turning its knob over USB, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
-updated: 2026-12-13
-source: a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-12-12, dated inline); the serial console for screen and knob (2026-12-12), used while a menu action blocks (2026-12-13); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
+updated: 2026-12-16
+source: recovering the development fridge from a crash-looping test build over USB (the menu redesign, 2026-12-16); a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-12-12, dated inline); the serial console for screen and knob (2026-12-12), used while a menu action blocks (2026-12-13); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
 paths:
   - .claude/skills/firmware-check/**
   - build-fw.sh
@@ -159,6 +159,21 @@ must boot and stay silent, the one with it answer.
 - Opening the port does not reset the device (the DTR and RTS lines are left as the kernel raises them, together).
   Firmware before the console restarted on any `r` byte on the serial port, so nothing the console sends contains
   one; a lone `r` at the start of a line still restarts. Release builds keep the old restart on any `r`.
+- **A test build that crash-loops cannot be updated over the air:** the server tells a device about a pinned build
+  only after it has reported, and a device that panics seconds after connecting never does (2026-12-16). It has to
+  be flashed over USB, and the development fridge's USB adapter does not drive GPIO0, so esptool's auto-reset only
+  restarts it ("Wrong boot mode detected"). Someone at the device holds BOOT, taps EN/RST and lets BOOT go; then,
+  on the machine with the port, `device-console.sh stop` and esptool from the build container
+  (`docker run --rm --privileged -v /dev:/dev -v <bin>:/fw.bin:ro plantalytix-buildcontainer`, the tool under
+  `~/.platformio/packages/tool-esptoolpy/`), every step with `--before no_reset` and every step but the last with
+  `--after no_reset` - a reset in between leaves download mode: `erase_region 0xd000 0x2000` (otadata, so the
+  bootloader starts the factory app) and `write_flash 0x10000 <firmware.bin>` (the factory partition; NVS and its
+  identity stay). Fetch the bin with `GET /device/firmware/<id>/firmware.bin`. A wait loop that polls `chip_id`
+  every second and flashes as soon as it answers spares agreeing on the moment. The fridge then needed a press of
+  EN/RST to start; later OTA updates go to `ota_0`/`ota_1` as usual.
+- `device-console.sh start` can stop logging while still holding the port (seen after the device was reset under
+  it): `log` shows nothing new and `key` gets no answer though the device reports to the server. `stop` and `start`
+  again.
 - Development only, behind its own switch (Chris, 2026-12-12): the firmware is tight on flash, and a development tool
   must not change the release image. Without `FW_SERIAL_CONSOLE` the image is the size it was before (fridge
   1,486,496 bytes either way); with it about 2.3 KB larger. `DEVELOPMENT_BUILD` could not serve as the switch:

@@ -88,7 +88,9 @@ void resetCredentials();
 void wifiTick();
 bool wifiIsConnected();
 bool wifiIsConfigured();
-void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud);
+// with_system_entries: also lists reboot and the connection-loss reboot, for
+// the types whose menus have no system group of their own.
+void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud, bool with_system_entries = true);
 void showSmartSocketsUi(fg::UserInterface* ui, fg::Fridgecloud* cloud);
 void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud);
 

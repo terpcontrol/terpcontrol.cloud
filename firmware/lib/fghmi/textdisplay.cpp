@@ -44,6 +44,9 @@ namespace fg {
       callback();
     }
   }
-  void TextDisplay::hold() {}
+  // A long press means back here too: the same as a press.
+  void TextDisplay::hold() {
+    enter();
+  }
 
 }
