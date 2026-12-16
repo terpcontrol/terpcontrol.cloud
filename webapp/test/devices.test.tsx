@@ -15,6 +15,7 @@ import type {
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import type { Told } from '@/log/log-context';
+import { ModeCard } from '@/screens/control/ModeCard';
 import { cameraFreshness } from '@/screens/devices/cameras';
 import { DeviceActions, UpdateButton } from '@/screens/devices/DeviceActions';
 import { buildDay } from '@/screens/devices/firmware-builds';
@@ -686,11 +687,13 @@ describe('a device on its own page', () => {
       });
 
     it('asks before it switches control off, and pauses a running plan first', async () => {
+      // Off is a tile of Betriebsart, the card over a fridge's or a controller's climate on Steuerung.
       planState.status = 'running';
       wire.devices = [regulating()];
       vi.mocked(api.patch).mockResolvedValue(regulating({ running: false }) as never);
-      await draw('/devices/device-1', 'Fridge module');
-      fireEvent.click(screen.getByRole('button', { name: 'Switch control off' }));
+      drawAt(<ModeCard device={regulating()} mayManage onPreset={() => undefined} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Change, Standard' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Operating mode' })).getByRole('radio', { name: /^Off/ }));
 
       const asked = await screen.findByRole('dialog', { name: 'Switch control off?' });
       expect(within(asked).getByText(/Heater, compressor, light, CO₂ valve and fans go off/)).toBeInTheDocument();
@@ -720,10 +723,12 @@ describe('a device on its own page', () => {
     });
 
     it('says of a device that is not heard that the switch is saved and not with the device yet', async () => {
-      wire.devices = [{ ...regulating(), state: { ...regulating().state, lastSeenAt: NOW.minus({ minutes: 25 }).toISO()! } }];
+      const silent = { ...regulating(), state: { ...regulating().state, lastSeenAt: NOW.minus({ minutes: 25 }).toISO()! } };
+      wire.devices = [silent];
       vi.mocked(api.patch).mockResolvedValue(regulating({ running: false }) as never);
-      await draw('/devices/device-1', 'Fridge module');
-      fireEvent.click(screen.getByRole('button', { name: 'Switch control off' }));
+      drawAt(<ModeCard device={silent} mayManage onPreset={() => undefined} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Change, Standard' }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Operating mode' })).getByRole('radio', { name: /^Off/ }));
       fireEvent.click(within(await screen.findByRole('dialog', { name: 'Switch control off?' })).getByRole('button', { name: 'Switch off' }));
 
       await waitFor(() => expect(said()).toEqual(['Control off saved, not with the device yet']));
@@ -898,12 +903,11 @@ describe('a device on its own page', () => {
       await draw('/devices/device-1', 'Fridge module');
 
       const rows = within(screen.getByRole('navigation', { name: 'Under Control' }));
-      await waitFor(() => expect(rows.getAllByRole('link')).toHaveLength(5));
+      await waitFor(() => expect(rows.getAllByRole('link')).toHaveLength(4));
       for (const [name, page] of [
         [/^Alarms/, 'alarms'],
         [/^Grow plan/, 'plan'],
         [/^Outputs/, 'outputs'],
-        [/^Operating mode/, 'mode'],
       ] as const) {
         expect(rows.getByRole('link', { name })).toHaveAttribute('href', `/control/${page}?space=space-1&device=device-1`);
       }
@@ -921,7 +925,7 @@ describe('a device on its own page', () => {
       const rows = () => within(screen.getByRole('navigation', { name: 'Under Control' }));
 
       expect(await rows().findByRole('link', { name: /^Alarms/ })).toBeInTheDocument();
-      for (const name of [/^Grow plan/, /^Outputs/, /^Operating mode/]) expect(rows().queryByRole('link', { name })).not.toBeInTheDocument();
+      for (const name of [/^Grow plan/, /^Outputs/]) expect(rows().queryByRole('link', { name })).not.toBeInTheDocument();
       cleanup();
 
       wire.devices = [controller({ type: 'fan', control: null, configuration: { mode: 0, day: { speed: 70 }, night: { speed: 40 } } })];

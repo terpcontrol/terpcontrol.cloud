@@ -8,7 +8,7 @@ import { useSession } from '@/api/session';
 import { useSpaces } from '@/api/spaces';
 import { controlPath, devicePath, placePath, timelinePath, usePageOfPlace } from '@/app/places';
 import { pendingByPath } from '@/screens/control/climate/figures';
-import { ControlOff } from '@/screens/control/Mode';
+import { ControlOff } from '@/screens/control/ModeCard';
 import { OwnSettings } from '@/screens/control/OwnSettings';
 import { PageRows } from '@/screens/control/PageRows';
 import { useLeads } from '@/screens/control/lead';
@@ -32,7 +32,6 @@ import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
 import { useZone } from '@/ui/zone';
 import type { Translate } from '@/i18n/i18n';
-import { ControlRow } from './ControlSwitch';
 import { DeviceActions } from './DeviceActions';
 import { useDevice, useDeviceLiveness } from './device-read';
 import { DeviceSettingsSheet } from './DeviceSettingsSheet';
@@ -265,7 +264,6 @@ function DeviceScreen({ device, among, page }: { device: Device; among: Device[]
         ) : null}
         {advanced.length > 0 ? <Row title={t('advanced.title')} line={groups.join(', ') || null} to={devicePath(device.id, 'advanced')} /> : null}
         <Row title={t('devices.panel.technical')} line={t('device.details.line')} to={devicePath(device.id, 'details')} />
-        {mayManage ? <ControlRow device={device} /> : null}
         {mayOwn ? <Row title={t('release.label')} line={null} onOpen={() => setReleasing(true)} /> : null}
       </Rows>
 

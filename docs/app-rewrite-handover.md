@@ -736,8 +736,8 @@ fix round after it built all of it (where it is described now in brackets).
   [app-wording.md](knowledge/app-wording.md).
 - A device's card says how it is heard in the pill's words ("veraltet · vor 4 Min", "offline · seit 3 Std";
   `livenessWords`, `ui/age.ts`); the hour it fell silent is on the banner and its page, no longer on the card.
-- Regulation is switched back on by one block, Steuerung's, which a leading device's page mounts while it is
-  off; the page's row only switches off (`ControlOff`, `screens/control/Mode.tsx`).
+- Regulation is switched off and on by Betriebsart's card over the climate (Chris, 2026-12-16; `ModeCard`,
+  `screens/control/ModeCard.tsx`); a leading device's page mounts the switch-on block `ControlOff` while it is off.
 - Under Alarme a running maintenance is the shared control, never offering a start there: both ends named,
   with "Verlängern" and the undo it did not have (`MaintenanceControl`, `screens/devices/Maintenance.tsx`).
 

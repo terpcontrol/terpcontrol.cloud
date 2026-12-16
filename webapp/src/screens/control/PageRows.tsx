@@ -15,11 +15,11 @@ import { useZone } from '@/ui/zone';
 import { watchable } from './alarms/rules';
 import { pendingByPath } from './climate/figures';
 import { usePlanWords } from './plan-labels';
-import { alarmsLine, followsPlan, hasMode, hasOutputs, lineFacts, modeLine, outputsLine, outputsOf, planLine, standOf, type RowLine } from './rows';
+import { alarmsLine, followsPlan, hasOutputs, lineFacts, outputsLine, outputsOf, planLine, standOf, type RowLine } from './rows';
 
 /**
  * The rows that open the pages behind Steuerung - alarm rules, grow plan,
- * outputs, work mode - each saying its page's state, and none drawn whose page
+ * outputs - each saying its page's state, and none drawn whose page
  * would hold nothing or only repeat the card over the rows. Steuerung draws
  * them for a place, whose climate comes first in `devices`; a device's own
  * page for that device `alone`, its rows opening the pages with it unfolded.
@@ -52,7 +52,6 @@ export function PageRows({
   const outputs = devices
     .map(device => outputsOf(device, tables.tables.get(device.id), reads.levels.get(device.id) ?? null, device.id === first?.id))
     .filter(hasOutputs);
-  const moded = devices.find(hasMode) ?? null;
   const stand = first ? standOf(t, heardAt(first.state.lastSeenAt, reads.measuredAt.get(first.id) ?? null), now, zone) : null;
   const planned = devices.filter(followsPlan);
   // "Zielwerte stellst du von Hand ein" is said to whoever may set them, and to nobody else.
@@ -83,7 +82,6 @@ export function PageRows({
           plans.isPending ? null : planLine(t, plans.plans, now, steers && planned.some(device => device.control?.running !== false)),
         )}
         {row('outputs', outputs.length > 0, outputsLine(t, outputs, now, zone, stand, held, pending))}
-        {row('mode', moded !== null, moded ? modeLine(t, moded, now, zone, moded.id === first?.id ? pending : undefined) : null)}
       </Rows>
     </nav>
   );

@@ -49,6 +49,8 @@ export function PresetSheet({
   pauses,
   runs,
   switchesOn = false,
+  start = null,
+  startEnding = false,
   busy,
   error,
   onSave,
@@ -69,6 +71,9 @@ export function PresetSheet({
   runs: string | null;
   /** The control is switched off, and applying a preset switches it on. */
   switchesOn?: boolean;
+  /** The chip picked as the sheet opens - Betriebsart's germination or drying - or ending the spell that runs. */
+  start?: ClimateChoice | null;
+  startEnding?: boolean;
   busy: boolean;
   error: Error | null;
   /** `label` is what the toast says was saved. */
@@ -79,8 +84,8 @@ export function PresetSheet({
 }) {
   const { t, i18n } = useTranslation();
   const zone = useZone();
-  const [picked, setPicked] = useState<ClimateChoice | null>(null);
-  const [ending, setEnding] = useState(false);
+  const [picked, setPicked] = useState<ClimateChoice | null>(start);
+  const [ending, setEnding] = useState(startEnding);
   const [changes, setChanges] = useState<Partial<ChoiceValues> | null>(null);
   const [asked, setAsked] = useState(false);
   const running = shape.regime === 'drying' || shape.regime === 'germination' ? shape.regime : null;
