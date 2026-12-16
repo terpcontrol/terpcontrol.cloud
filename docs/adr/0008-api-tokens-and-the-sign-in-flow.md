@@ -38,7 +38,7 @@ password kept in the phone's widget settings, and it opened a new session on eve
   camera's stream and login, or hear what the account sends it). Where it is one
   part of a request a token may otherwise make, the route refuses that part (`refuseApiToken`): a grow made public
   or its cameras shown, a plan template published, an alarm rule or a plan with an address of its own (`delivery.custom`,
-  `notify.email`; the address already there may stay), a
+  `notify.email`; a token is told neither, and the null it sends back for a plan keeps the address there), a
   camera's stored login carried to a new address on another host (a session may: it is how an address is corrected
   after the router handed the camera a new IP). A token leaking out of a script
   must not be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation.
@@ -56,7 +56,7 @@ password kept in the phone's widget settings, and it opened a new session on eve
   judge a still by where its camera hangs now and where the grow stood when it was taken, so a token hangs no camera
   - added, moved, or carried along by its device, also the buried camera row a device's next report brings back - in
   a place a public grow with cameras shown ever stood in or an open share link with cameras reaches (on the place, a
-  grow that stood there, or the room it stands in), moves no place with cameras into a room such a link is on, and does not stretch where such a grow stood: no backdated move or split, no
+  grow that stood there, or the room it stands in), moves no place with cameras into a room such a link is on, and does not stretch where such a grow stood, nor move it, even now, into a place a camera is filed under: no backdated move or split, no
   correcting or undoing a stay, no earlier start, no later end or reopening. A cover and a grow's film are shown even
   where a grow's cameras are hidden, so a token makes no camera picture a cover and asks for no film of a whole grow
   (review rounds of 2026-12-16).
@@ -106,7 +106,9 @@ password kept in the phone's widget settings, and it opened a new session on eve
   pictures page can offer, on a week the grow moved, a still the cover rule then refuses (422): the list picks stills
   from every place of the week, the rule from the place of the moment. An alarm rule set to report delivery errors writes the error into the
   diary, and for a webhook that names the host it could not reach - a rule's own address, which a token is otherwise
-  not shown. A camera's stream address answers a login written into its query
+  not shown. A token may read a camera still and upload its bytes as a photo of the grow, which a public page and the
+  cover then take as any photo; it shows nothing the token could not already read, and no still taken later. A
+  camera's stored login name, unlike its password, follows a new address to another host. A camera's stream address answers a login written into its query
   string (`?user=…&password=…`, which some cameras take) to a token as to a session; only the address's own login
   part is kept back.
 - The API page keeps the token it was given in the browser (`persistAuthorization`) until **Logout** in its

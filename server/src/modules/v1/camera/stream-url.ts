@@ -68,6 +68,19 @@ export const keepsAPassword = (stored: string | null): boolean => {
   return read.password !== '' || [...read.searchParams.keys()].some(key => /^(pass(word)?|pwd)$/i.test(key));
 };
 
+/** Whether the address `change` leads to still holds the stored password - in its login part or in its query. */
+export const keepsTheStoredPassword = (stored: string | null, change: StreamChange): boolean => {
+  if (!keepsAPassword(stored)) return false;
+  const before = parsed(stored!);
+  const opened = streamUrl(stored, change);
+  const next = opened === null ? null : parsed(opened);
+  if (!before || !next) return opened === stored;
+  const inQuery = (url: URL): string[] =>
+    [...url.searchParams.entries()].filter(([key]) => /^(pass(word)?|pwd)$/i.test(key)).map(([, value]) => value);
+  const kept = inQuery(before).filter(value => value !== '' && inQuery(next).includes(value));
+  return (before.password !== '' && next.password === before.password) || kept.length > 0;
+};
+
 /**
  * Whether `change` would carry the stored password to another host or port. A session may - it is how an address
  * is corrected after the router handed the camera a new IP - but an API token may not, or a leaked one could send the camera's password to a host of its choosing (ADR 0008).

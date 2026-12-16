@@ -12,7 +12,7 @@ import {
   planTransition,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
-import { refuseApiToken } from '@common/auth/session-only.decorator';
+import { isApiToken, refuseApiToken } from '@common/auth/session-only.decorator';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
@@ -73,7 +73,8 @@ export class DevicePlanController {
       throw notFound('plan_not_found', 'This device is not running a plan.');
     }
 
-    return planOf(plan, await this.mayManage(ctx, deviceId));
+    // A plan's own address is answered to a session alone, as an alarm rule's is (ADR 0008).
+    return planOf(plan, !isApiToken(ctx) && (await this.mayManage(ctx, deviceId)));
   }
 
   /**
@@ -90,15 +91,13 @@ export class DevicePlanController {
   @V1Answer(planShape)
   public async write(@Caller() ctx: AccessContext, @Param('id') deviceId: string, @V1Body(planReplace) body: PlanReplace): Promise<Plan> {
     // An address of its own is a standing copy of the tent's steps, written by our mailer to whoever it names, long after
-    // the token is revoked - as an alarm rule's own address is (ADR 0008). The address already there may stay.
-    if (body.notify.email !== null) {
-      refuseApiToken(
-        ctx,
-        body.notify.email !== ((await this.plans.forDevice(deviceId))?.notify.email ?? null),
-        "Sending a plan's mails to an address",
-      );
+    // the token is revoked - as an alarm rule's own address is (ADR 0008). A token is never told the address, so the
+    // null it sends back keeps the one already there.
+    refuseApiToken(ctx, body.notify.email !== null, "Sending a plan's mails to an address of its own");
+    if (isApiToken(ctx)) {
+      body = { ...body, notify: { ...body.notify, email: (await this.plans.forDevice(deviceId))?.notify.email ?? null } };
     }
-    return planOf(await this.plans.replace(deviceId, body), true);
+    return planOf(await this.plans.replace(deviceId, body), !isApiToken(ctx));
   }
 
   /**
@@ -129,7 +128,7 @@ export class DevicePlanController {
   @ApiOperation({ summary: 'Confirm, skip, extend, pause or resume the running step' })
   @V1Answer(planShape, { status: HttpStatus.CREATED, description: 'The plan as the move left it.' })
   public async move(@Caller() ctx: AccessContext, @Param('id') deviceId: string, @V1Body(planTransition) body: PlanTransition): Promise<Plan> {
-    return planOf(await this.plans.transition(deviceId, body, ctx.userId), true);
+    return planOf(await this.plans.transition(deviceId, body, ctx.userId), !isApiToken(ctx));
   }
 
   /** Whether the caller may manage the device, which is what decides how much of the plan is serialised. */

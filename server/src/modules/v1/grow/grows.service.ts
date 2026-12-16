@@ -357,7 +357,16 @@ export class GrowsService {
     await this.keepCameraPast(ctx, grow, earlierStart || laterEnd);
   }
 
-  /** A token stretches no stay of a grow strangers see the cameras of: a still is served by where the grow stood when it was taken. */
+  /** Whether a camera is filed under the place a grow moves into: while it stands there, a public page serves its stills. */
+  private async watched(ctx: AccessContext, spaceId: string | null | undefined): Promise<boolean> {
+    if (!ctx.viaApiToken || !spaceId) return false;
+    return this.publication.anyCameraIn(spaceId);
+  }
+
+  /**
+   * A token stretches no stay of a grow strangers see the cameras of, nor moves it under a camera: a still is served by
+   * where the grow stood when it was taken.
+   */
   private async keepCameraPast(ctx: AccessContext, grow: GrowDocument, stretches: boolean): Promise<void> {
     if (!ctx.viaApiToken || !stretches) return;
     refuseApiToken(ctx, await this.publication.ofGrow(grow), 'Rewriting where a grow with published cameras stood');
@@ -770,7 +779,7 @@ export class GrowsService {
     requireStillRunning(grow, startedAt, 'startedAt');
     await this.scopeOf(grow, body.plantIds ?? null);
     await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId);
-    await this.keepCameraPast(ctx, grow, backdated(startedAt));
+    await this.keepCameraPast(ctx, grow, backdated(startedAt) || (await this.watched(ctx, body.spaceId)));
     if (standsThereAlready(grow, body.spaceId, body.plantIds ?? null)) {
       throw conflict('grow_already_there', 'The plants already stand in that place, and a move to where they stand moves nothing.');
     }
@@ -1077,7 +1086,7 @@ export class GrowsService {
     const startedAt = body.startedAt ? heldToNow(new Date(body.startedAt)) : new Date();
     requireStillRunning(grow, startedAt, 'startedAt');
     await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId);
-    await this.keepCameraPast(ctx, grow, body.spaceId !== undefined && backdated(startedAt));
+    await this.keepCameraPast(ctx, grow, body.spaceId !== undefined && (backdated(startedAt) || (await this.watched(ctx, body.spaceId))));
 
     const placement =
       body.spaceId === undefined ? null : await this.movePlants(grow, { spaceId: body.spaceId, startedAt, plantIds: body.plantIds }, authorId);

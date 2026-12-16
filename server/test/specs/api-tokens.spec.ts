@@ -351,6 +351,9 @@ describe('what a token does not open', () => {
       program.patch(`/v1/grows/${grow.id}`).send({ startedAt: weekAgo }),
     ];
     for (const answer of await Promise.all(rewrites)) expect([answer.status, answer.body.code]).toEqual([403, 'session_required']);
+    // Nor moves it, even now, under a camera nobody showed.
+    const underCamera = await program.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: bedroom });
+    expect([underCamera.status, underCamera.body.code]).toEqual([403, 'session_required']);
 
     // A cover and a grow's film are shown even where its cameras are hidden.
     await user.client.patch(`/v1/grows/${grow.id}`).send({ publicCameras: false }).expect(200);
@@ -405,7 +408,11 @@ describe('what a token does not open', () => {
     expect([mailed.status, mailed.body.code]).toEqual([403, 'session_required']);
     await program.put(`/v1/devices/${device.deviceId}/plan`).send(plan(null)).expect(200);
     await user.client.put(`/v1/devices/${device.deviceId}/plan`).send(plan('me@example.invalid')).expect(200);
-    await program.put(`/v1/devices/${device.deviceId}/plan`).send(plan('me@example.invalid')).expect(200);
+    // Nor is a token told the address; the null it sends back keeps it.
+    const kept = await program.put(`/v1/devices/${device.deviceId}/plan`).send(plan(null)).expect(200);
+    expect(kept.body.notify.email).toBeNull();
+    expect((await program.get(`/v1/devices/${device.deviceId}/plan`).expect(200)).body.notify.email).toBeNull();
+    expect((await user.client.get(`/v1/devices/${device.deviceId}/plan`).expect(200)).body.notify.email).toBe('me@example.invalid');
 
     // Through another device, or not through one, the stored login is opened on another network.
     const other = await provisionDevice(user);
@@ -420,6 +427,20 @@ describe('what a token does not open', () => {
       expect([body, answer.status, answer.body.code]).toEqual([body, 403, 'session_required']);
     }
     await program.patch(`/v1/cameras/${camera}`).send({ deviceId: other.deviceId, username: 'viewer', password: 'its-own' }).expect(200);
+    const queried = (
+      await program
+        .post('/v1/cameras')
+        .send({
+          kind: 'rtsp',
+          name: 'Query cam',
+          url: 'rtsp://10.0.0.62:554/s?user=viewer&password=hunter2',
+          deviceId: device.deviceId,
+          tunnel: false,
+        })
+        .expect(201)
+    ).body.id;
+    const viaQuery = await program.patch(`/v1/cameras/${queried}`).send({ deviceId: other.deviceId, password: 'other' });
+    expect([viaQuery.status, viaQuery.body.code]).toEqual([403, 'session_required']);
   });
 
   it('moves no place with cameras into a room shared with its cameras, nor a camera into a place in one', async () => {
