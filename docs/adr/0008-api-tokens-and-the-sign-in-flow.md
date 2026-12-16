@@ -1,7 +1,7 @@
 ---
 summary: Why a program calls the API with one long-lived, revocable API token rather than a session, what a token may not do, and how the API page and the Garmin widget get one through an OAuth sign-in - read before touching API tokens, `/oauth`, the guards' token handling or the widget's login
 updated: 2026-12-16
-source: Chris (2026-12-16, asked for a token page, one token instead of three, a public API page that explains and makes tokens, the Garmin widget on tokens only, and a login button where one is possible, and an API page that shows only what a token is for); built the same day
+source: Chris (2026-12-16, kept tokens on the whole API rather than an allowlist of writes; asked for a token page, one token instead of three, a public API page that explains and makes tokens, the Garmin widget on tokens only, and a login button where one is possible, and an API page that shows only what a token is for); built the same day
 paths:
   - server/src/modules/v1/api-tokens/**
   - server/src/common/auth/**
@@ -60,6 +60,11 @@ password kept in the phone's widget settings, and it opened a new session on eve
   correcting or undoing a stay, no earlier start, no later end or reopening. A cover and a grow's film are shown even
   where a grow's cameras are hidden, so a token makes no camera picture a cover and asks for no film of a whole grow
   (review rounds of 2026-12-16).
+- **A token may do what a session may, minus these exceptions - not only an allowlist of writes.** Review rounds kept
+  finding new ways for a token to leave lasting access, a secret or a public exposure behind, and limiting tokens to
+  reads plus a fixed list of writes was weighed as the way to end that. Chris chose to keep the full API for tokens
+  and close each way found (2026-12-16). So a route that writes something placing, publishing, sharing or reaching
+  outside the account has to decide what a token may do there, and a new such route needs that decision too.
 - **Taking the account back ends its tokens.** A password changed with `PUT /v1/me/password` ends every token and
   every other session. A password reset by the recovery mail, or set by an administrator, ends every token and every
   session - a session left alive could mint the next token at once; an administrator setting their own keeps the one
