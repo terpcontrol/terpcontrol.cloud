@@ -237,6 +237,11 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   download token asked for with an API token carries `api_token_id` and dies with that token. The sign-in flow is
   `modules/v1/api-tokens/` (`/oauth/authorize`, `/oauth/token`). It needs `API_URL_EXTERNAL` and `APP_URL_EXTERNAL`,
   and it answers 503 `sign_in_flow_unavailable` without them.
+- The API page's sign-in runs in a popup that hands its code back through `window.opener`. Helmet's
+  `Cross-Origin-Opener-Policy: same-origin` cuts that opener as soon as the popup reaches the app's origin, and
+  Chromium applies the policy on a redirect too. So `/api-docs` answers `same-origin-allow-popups`, and
+  `/api-docs/oauth2-redirect.html` and the `/oauth/authorize` redirect answer `unsafe-none` (`openapi.ts`,
+  `oauth.controller.ts`; found 2026-12-16 when `oauth2-redirect.js` threw on a null opener).
 - `DELETE /v1/sessions`, `PUT /v1/me/password` and a moved login address end every other session of the account.
 - `@RateLimited` (per address and route, in memory) guards only the doors without a session: sign-in, sign-up,
   activation, password reset, recovery and change, the demo and automation logins (each with its own budget, so demo visitors

@@ -54,7 +54,11 @@ export class OAuthController {
       codeChallengeMethod: method === 'S256' || method === 'plain' ? method : undefined,
     };
 
-    void reply.redirect(this.tokens.consentUrl(request), HttpStatus.FOUND);
+    // The API page opens this in a popup and waits for it to come back with a
+    // code, through `window.opener`. Chromium applies an opener policy on a
+    // redirect too, and helmet's `same-origin` here would cut the popup off
+    // from the page before it ever reached the consent screen.
+    void reply.header('Cross-Origin-Opener-Policy', 'unsafe-none').redirect(this.tokens.consentUrl(request), HttpStatus.FOUND);
   }
 
   @Post('token')

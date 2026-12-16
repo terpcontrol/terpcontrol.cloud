@@ -276,6 +276,21 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
         return;
       }
       done();
+    })
+    // Helmet answers every page with `Cross-Origin-Opener-Policy: same-origin`,
+    // which breaks the sign-in popup: it leaves for the app's consent screen on
+    // another origin, the browser puts it in a group of its own, and when it
+    // comes back to `oauth2-redirect.html` its `window.opener` is null - the
+    // page cannot hand the code to Swagger UI. So the page lets its popups
+    // keep their opener, and the redirect page sets no policy that would cut it.
+    .addHook('onSend', (request, reply, payload, done) => {
+      const path = routePath(request.url);
+      if (path === '/api-docs/oauth2-redirect.html') {
+        void reply.header('Cross-Origin-Opener-Policy', 'unsafe-none');
+      } else if (path === '/api-docs' || path === '/api-docs/' || path === '/api-docs/index.html') {
+        void reply.header('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+      }
+      done(null, payload);
     });
 
   SwaggerModule.setup('api-docs', app, document, {

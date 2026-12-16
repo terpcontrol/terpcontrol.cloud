@@ -52,6 +52,26 @@ describe('service endpoints', () => {
     expect(new URL(location, `https://example.invalid/api${path}`).pathname).toBe('/api/api-docs');
   });
 
+  it('lets the sign-in popup keep its opener on its way through the app and back', async () => {
+    // The popup goes to the app's consent screen on another origin and comes
+    // back to oauth2-redirect.html, which hands the code to `window.opener`.
+    // Helmet's `same-origin` would cut that opener on the first step.
+    for (const path of ['/api-docs', '/api-docs/']) {
+      expect((await anonymous().get(path).expect(200)).headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+    }
+    const redirect = await anonymous().get('/api-docs/oauth2-redirect.html').expect(200);
+    expect(redirect.headers['cross-origin-opener-policy']).toBe('unsafe-none');
+    expect(redirect.text).toContain('oauth2-redirect.js');
+    await anonymous().get('/api-docs/oauth2-redirect.js').expect(200);
+
+    // Nor may the redirect that starts it: Chromium applies the policy on a redirect too.
+    const start = await anonymous().get('/oauth/authorize?response_type=code&client_id=garmin');
+    expect(start.headers['cross-origin-opener-policy']).toBe('unsafe-none');
+
+    // Everything else keeps helmet's policy.
+    expect((await anonymous().get('/healthz').expect(200)).headers['cross-origin-opener-policy']).toBe('same-origin');
+  });
+
   it('documents the endpoints that need no token as needing none', async () => {
     const response = await anonymous().get('/swagger.json').expect(200);
 
