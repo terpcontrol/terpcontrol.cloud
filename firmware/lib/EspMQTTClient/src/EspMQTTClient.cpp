@@ -512,6 +512,8 @@ bool EspMQTTClient::setMaxPacketSize(const uint16_t size)
   return success;
 }
 
+EspMQTTClient::BlockingHook EspMQTTClient::_blockingHook = nullptr;
+
 bool EspMQTTClient::publish(const String &topic, const String &payload, bool retain)
 {
   // Do not try to publish if MQTT is not connected.
@@ -523,7 +525,9 @@ bool EspMQTTClient::publish(const String &topic, const String &payload, bool ret
     return false;
   }
 
+  if(_blockingHook) _blockingHook(true);
   bool success = _mqttClient.publish(topic.c_str(), payload.c_str(), retain);
+  if(_blockingHook) _blockingHook(false);
 
   if (_enableSerialLogs) 
   {
