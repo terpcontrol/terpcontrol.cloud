@@ -55,6 +55,7 @@ import { SessionOnly, refuseApiToken } from '@common/auth/session-only.decorator
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
+import { CameraPublicationService } from '@common/v1/camera-publication.service';
 import { readsFromOf } from '@common/v1/device-placements';
 import { badRequest, forbidden } from '@common/v1/problem';
 import { PageQuery, V1Query, inOrder, pageQuery, repeated } from '@common/v1/validation';
@@ -115,6 +116,7 @@ export class DevicesController {
     private readonly configuration: DeviceConfigurationService,
     private readonly access: AccessService,
     @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
+    private readonly publication: CameraPublicationService,
     @Optional() @InjectModel(MODEL_V1.targetChange) private readonly targetRecord: Model<StoredTargetChange> | null = null,
   ) {}
 
@@ -162,6 +164,10 @@ export class DevicesController {
     if (body.spaceId) await this.access.require(ctx, subjectRef('space', body.spaceId), 'manage');
     // Out of every place it is on nobody's screen but its owner's, so that is the owner's alone.
     if (body.spaceId === null) await this.access.require(ctx, subjectRef('device', id), 'own');
+    // Its cameras move with it, and a still is judged by where its camera hangs now (ADR 0008).
+    if (ctx.viaApiToken && body.spaceId && body.spaceId !== (await this.devices.require(id)).spaceId) {
+      refuseApiToken(ctx, await this.publication.deviceInPlace(id, body.spaceId), 'Moving a device with a camera where strangers see its stills');
+    }
     // A grower picks whether the device updates itself and from which channel,
     // and on the manual channel which version it installs - from what the
     // device's list of builds offers anybody but an administrator. Any other

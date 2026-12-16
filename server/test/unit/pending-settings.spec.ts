@@ -270,6 +270,7 @@ const live = (): Promise<DeviceLive> =>
     configuration,
     access,
     db.entries,
+    {} as never,
     db.targetChanges,
   ).live(DEVICE);
 

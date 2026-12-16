@@ -26,7 +26,9 @@ import type {
 } from '@fg2/shared-types/v1';
 import { nameKey } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
+import { refuseApiToken } from '@common/auth/session-only.decorator';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { CameraPublicationService } from '@common/v1/camera-publication.service';
 import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
@@ -98,6 +100,7 @@ export class GrowsService {
     @InjectModel(MODEL_V1.chartView) private readonly chartViews: Model<ChartViewDocument>,
     @InjectModel(MODEL_V1.plan) private readonly plans: Model<StoredPlan>,
     @InjectModel(MODEL_V1.camera) private readonly cameras: Model<CameraDocument>,
+    private readonly publication: CameraPublicationService,
     private readonly access: AccessService,
     private readonly phases: PhaseWriterService,
     private readonly entries: EntryWriterService,
@@ -329,6 +332,35 @@ export class GrowsService {
     if (body.endedAt !== undefined) await this.restReminders(id, changed.endedAt);
 
     return serialiseGrow(changed, await this.plantsOf(id), hide, await this.zoneOf(changed));
+  }
+
+  /**
+   * What an API token may not do to a grow because it would show strangers camera stills nobody chose to show them
+   * (ADR 0008): put a camera's picture in front of the grow - its cover is shown even where its cameras are hidden -
+   * or stretch the span a grow with published cameras stood somewhere, by which its stills are served.
+   */
+  public async keepStillsUnpublished(
+    ctx: AccessContext,
+    id: string,
+    body: Pick<GrowUpdate, 'coverMediaId' | 'startedAt' | 'endedAt'>,
+  ): Promise<void> {
+    if (!ctx.viaApiToken) return;
+    if (body.coverMediaId) {
+      const picture = await this.media.findOne({ id: body.coverMediaId }, { cameraId: 1 }).lean<Pick<MediaDocument, 'cameraId'> | null>();
+      refuseApiToken(ctx, (picture?.cameraId ?? null) !== null, "Putting a camera's picture in front of a grow");
+    }
+    if (body.startedAt === undefined && body.endedAt === undefined) return;
+
+    const grow = await this.require(id);
+    const earlierStart = body.startedAt !== undefined && new Date(body.startedAt) < grow.startedAt;
+    const laterEnd = grow.endedAt !== null && body.endedAt !== undefined && (body.endedAt === null || new Date(body.endedAt) > grow.endedAt);
+    await this.keepCameraPast(ctx, grow, earlierStart || laterEnd);
+  }
+
+  /** A token stretches no stay of a grow strangers see the cameras of: a still is served by where the grow stood when it was taken. */
+  private async keepCameraPast(ctx: AccessContext, grow: GrowDocument, stretches: boolean): Promise<void> {
+    if (!ctx.viaApiToken || !stretches) return;
+    refuseApiToken(ctx, await this.publication.ofGrow(grow), 'Rewriting where a grow with published cameras stood');
   }
 
   /** Whether an ended grow's last place - where reopening it would stand it again - is another account's. */
@@ -738,6 +770,7 @@ export class GrowsService {
     requireStillRunning(grow, startedAt, 'startedAt');
     await this.scopeOf(grow, body.plantIds ?? null);
     await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId);
+    await this.keepCameraPast(ctx, grow, backdated(startedAt));
     if (standsThereAlready(grow, body.spaceId, body.plantIds ?? null)) {
       throw conflict('grow_already_there', 'The plants already stand in that place, and a move to where they stand moves nothing.');
     }
@@ -842,6 +875,7 @@ export class GrowsService {
     };
     // Reopening or widening a stay is putting the grow back there, whether or not the place itself is named.
     if (ctx.viaApiToken) await this.keepToItsOwnersPlaces([corrected.spaceId], grow.ownerId);
+    await this.keepCameraPast(ctx, grow, true);
 
     if (corrected.endedAt !== null && corrected.endedAt < corrected.startedAt) {
       throw unprocessable('placement_ends_before_it_starts', 'Plants cannot leave a place before they arrived in it.', [
@@ -893,6 +927,7 @@ export class GrowsService {
         grow.placements.map(placement => placement.spaceId),
         grow.ownerId,
       );
+    await this.keepCameraPast(ctx, grow, true);
 
     // A running grow has to answer where it is now; one that has ended answers
     // where it last stood, which any row left behind can say.
@@ -1042,6 +1077,7 @@ export class GrowsService {
     const startedAt = body.startedAt ? heldToNow(new Date(body.startedAt)) : new Date();
     requireStillRunning(grow, startedAt, 'startedAt');
     await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId);
+    await this.keepCameraPast(ctx, grow, body.spaceId !== undefined && backdated(startedAt));
 
     const placement =
       body.spaceId === undefined ? null : await this.movePlants(grow, { spaceId: body.spaceId, startedAt, plantIds: body.plantIds }, authorId);
@@ -1244,3 +1280,7 @@ const undoneMove = (placements: readonly PlacementDocument[], gone: PlacementDoc
     .filter(one => !reopened.some(({ behind }) => behind === one))
     .map(one => (reopened.some(({ before }) => before === one) ? { ...one, endedAt: gone.endedAt } : one));
 };
+
+/** A move written into the past rather than happening now; a few minutes of a client's clock are now. */
+const backdated = (startedAt: Date): boolean => startedAt.getTime() < Date.now() - BACKDATING_MS;
+const BACKDATING_MS = 5 * 60_000;

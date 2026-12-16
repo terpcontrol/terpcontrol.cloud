@@ -5,6 +5,7 @@ source: Chris (2026-12-16, asked for a token page, one token instead of three, a
 paths:
   - server/src/modules/v1/api-tokens/**
   - server/src/common/auth/**
+  - server/src/common/v1/camera-publication.service.ts
 ---
 # 0008 API tokens and the sign-in flow
 
@@ -41,12 +42,18 @@ password kept in the phone's widget settings, and it opened a new session on eve
   must not be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation.
   Nor does a token read what the account keeps secret and what outlives it: the account's webhook is answered
   without its URL and headers, an alarm rule without its own address (`delivery.custom` is null), and the account
-  export, which carries both, is a session's to build and to read; a socket is added or re-addressed by a token
+  export, which carries both, is a session's to build, follow, cancel and read; a socket is added or re-addressed by a token
   only with its own login, because one sent none is reached with the login the device keeps - its broker password
   for a socket that never had one - in the query of a plain HTTP request to the new address.
   For the same reason accepting an invite is session-only, and a token puts a grow or a camera only in a place of
   its owner (`AccessContext.viaApiToken`): either one in another account's place is seen by everybody in it while it
-  stands there; nor does a token reopen a grow that ended in another account's place
+  stands there; nor does a token reopen a grow that ended in another account's place.
+  Nor does a token show strangers a camera still nobody chose to show them (`CameraPublicationService`). Public pages
+  judge a still by where its camera hangs now and where the grow stood when it was taken, so a token hangs no camera
+  - added, moved, or carried along by its device - in a place a public grow with cameras shown ever stood in or an
+  open share link with cameras reaches, and does not stretch where such a grow stood: no backdated move or split, no
+  correcting or undoing a stay, no earlier start, no later end or reopening. A cover and a grow's film are shown even
+  where a grow's cameras are hidden, so a token makes no camera picture a cover and asks for no film of a whole grow
   (review rounds of 2026-12-16).
 - **Taking the account back ends its tokens.** A password changed with `PUT /v1/me/password` ends every token and
   every other session. A password reset by the recovery mail, or set by an administrator, ends every token and every
@@ -92,7 +99,9 @@ password kept in the phone's widget settings, and it opened a new session on eve
   window of one request); the consent screen's **Allow** is clickable at once, with only a frame check against
   clickjacking; every sign-in on the API page makes another token named *Swagger*, which the token list ends. The grow's
   pictures page can offer, on a week the grow moved, a still the cover rule then refuses (422): the list picks stills
-  from every place of the week, the rule from the place of the moment.
+  from every place of the week, the rule from the place of the moment. A camera's stream address answers a login written into its query
+  string (`?user=…&password=…`, which some cameras take) to a token as to a session; only the address's own login
+  part is kept back.
 - The API page keeps the token it was given in the browser (`persistAuthorization`) until **Logout** in its
   Authorize dialog, and says so.
 - `POST /v1/sessions` stays for the app, so a widget from before this change keeps working until it is updated.

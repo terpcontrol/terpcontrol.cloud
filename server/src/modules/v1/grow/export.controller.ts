@@ -68,6 +68,8 @@ export class ExportController {
   }
 
   @Get('me/export')
+  // The account's zip is a session's to build, so it is a session's to follow and to cancel (ADR 0008).
+  @SessionOnly()
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'The zip of everything this account has, and how far it is' })
   @V1Answer(exportState, { description: STATE })
@@ -89,6 +91,7 @@ export class ExportController {
   }
 
   @Delete('me/export')
+  @SessionOnly()
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Cancel the zip of this account that is being built' })
   @V1Answer(exportState, { description: CANCELLED })

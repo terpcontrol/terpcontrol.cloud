@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { anonymous, context, createAccount, demoSession, loginAsAdmin } from '../support/api';
-import { A_PICTURE } from '../support/pictures';
+import { A_JPEG, A_PICTURE } from '../support/pictures';
+import { storeCameraStill } from '../support/fixtures';
 import { waitForMail } from '../support/control';
 import { provisionDevice } from '../support/device';
 import { databaseClient } from '../support/database-client';
@@ -239,8 +240,9 @@ describe('what a token does not open', () => {
     expect(rules.map((one: { delivery: { custom: unknown } }) => one.delivery.custom)).toEqual([null]);
 
     // The account export carries all of it, so it is a session's to build and to read.
-    const exporting = await program.post('/v1/me/export');
-    expect([exporting.status, exporting.body.code]).toEqual([403, 'session_required']);
+    for (const exporting of [await program.post('/v1/me/export'), await program.get('/v1/me/export'), await program.delete('/v1/me/export')]) {
+      expect([exporting.status, exporting.body.code]).toEqual([403, 'session_required']);
+    }
 
     // A socket sent no login is reached with the one the device keeps, in a plain HTTP request to its address.
     for (const [method, path, body] of [
@@ -295,6 +297,80 @@ describe('what a token does not open', () => {
     const later = await program.patch(`/v1/plan-templates/${kept.id}`).send({ isPublic: true });
     expect([later.status, later.body.code]).toEqual([403, 'session_required']);
     await user.client.patch(`/v1/plan-templates/${kept.id}`).send({ isPublic: true }).expect(200);
+  });
+
+  it('publishes no camera still: no camera, device or stay moved under a public page, no camera cover or grow film', async () => {
+    // Public pages judge a still by where its camera hangs now and where the grow stood when it was taken.
+    const user = await createAccount('api-token-stills');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    const shown = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Shown tent' }).expect(201)).body.id;
+    const linked = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Linked tent' }).expect(201)).body.id;
+    const bedroom = (await user.client.post('/v1/spaces').send({ kind: 'other', name: 'Bedroom' }).expect(201)).body.id;
+    const grow = (
+      await user.client
+        .post('/v1/grows')
+        .send({ name: 'On the internet', type: 'photoperiod', plants: [], spaceId: shown, visibility: 'public' })
+        .expect(201)
+    ).body;
+    await user.client
+      .post('/v1/share-links')
+      .send({ kind: 'view', subject: { type: 'space', id: linked }, includeCameras: true })
+      .expect(201);
+    const rtsp = { kind: 'rtsp', name: 'Bedroom cam', url: 'rtsp://10.0.0.50:554/s' };
+
+    const camera = (
+      await program
+        .post('/v1/cameras')
+        .send({ ...rtsp, spaceId: bedroom })
+        .expect(201)
+    ).body.id;
+    for (const spaceId of [shown, linked]) {
+      const added = await program.post('/v1/cameras').send({ ...rtsp, spaceId });
+      expect([spaceId, added.status, added.body.code]).toEqual([spaceId, 403, 'session_required']);
+      const moved = await program.patch(`/v1/cameras/${camera}`).send({ spaceId });
+      expect([spaceId, moved.status, moved.body.code]).toEqual([spaceId, 403, 'session_required']);
+    }
+
+    // A device carries its cameras along when it moves.
+    const device = await provisionDevice(user);
+    await user.client.patch(`/v1/devices/${device.deviceId}`).send({ spaceId: bedroom }).expect(200);
+    await program
+      .post('/v1/cameras')
+      .send({ ...rtsp, name: 'On the controller', deviceId: device.deviceId, tunnel: false })
+      .expect(201);
+    const carried = await program.patch(`/v1/devices/${device.deviceId}`).send({ spaceId: shown });
+    expect([carried.status, carried.body.code]).toEqual([403, 'session_required']);
+
+    // Nor does a token stretch where the public grow stood back over the bedroom camera's past.
+    const away = (await user.client.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: linked }).expect(201)).body;
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString();
+    const rewrites = [
+      program.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: bedroom, startedAt: new Date(Date.now() - 3_600_000).toISOString() }),
+      program.patch(`/v1/grows/${grow.id}/placements/${away.id}`).send({ spaceId: bedroom }),
+      program.delete(`/v1/grows/${grow.id}/placements/${away.id}`),
+      program.patch(`/v1/grows/${grow.id}`).send({ startedAt: weekAgo }),
+    ];
+    for (const answer of await Promise.all(rewrites)) expect([answer.status, answer.body.code]).toEqual([403, 'session_required']);
+
+    // A cover and a grow's film are shown even where its cameras are hidden.
+    await user.client.patch(`/v1/grows/${grow.id}`).send({ publicCameras: false }).expect(200);
+    const looking = (
+      await user.client
+        .post('/v1/cameras')
+        .send({ ...rtsp, name: 'Tent cam', spaceId: linked })
+        .expect(201)
+    ).body.id;
+    const still = await storeCameraStill(looking, A_JPEG, new Date());
+    const covered = await program.patch(`/v1/grows/${grow.id}`).send({ coverMediaId: still });
+    expect([covered.status, covered.body.code]).toEqual([403, 'session_required']);
+    const film = await program
+      .post(`/v1/cameras/${looking}/timelapses`)
+      .send({ window: 'grow', startsAt: weekAgo, endsAt: new Date().toISOString() });
+    expect([film.status, film.body.code]).toEqual([403, 'session_required']);
+
+    // The owner, signed in, decides all of it by looking.
+    await user.client.patch(`/v1/cameras/${camera}`).send({ spaceId: shown }).expect(200);
+    await user.client.patch(`/v1/grows/${grow.id}`).send({ coverMediaId: still }).expect(200);
   });
 
   it('may take a grow off the internet but not put one on it', async () => {

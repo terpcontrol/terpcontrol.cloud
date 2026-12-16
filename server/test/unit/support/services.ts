@@ -1,4 +1,5 @@
 import { AccessService } from '@common/v1/access.service';
+import { CameraPublicationService } from '@common/v1/camera-publication.service';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { HardwareReportService } from '@modules/device-protocol/hardware-report.service';
 import { DevicesService } from '@modules/v1/device/devices.service';
@@ -47,6 +48,7 @@ export const growsOn = (
     db.chartViews,
     db.plans,
     db.cameras,
+    new CameraPublicationService(db.grows, db.shareLinks, db.cameras),
     access,
     phases,
     writer,

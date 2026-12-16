@@ -165,6 +165,8 @@ export class GrowsController {
     if (body.endedAt === null)
       refuseApiToken(caller, await this.grows.endedInAnotherAccountsPlace(id), "Reopening a grow in another account's place");
 
+    await this.grows.keepStillsUnpublished(ctx, id, body);
+
     return this.grows.update(id, body, await this.grows.redaction(grant));
   }
 
