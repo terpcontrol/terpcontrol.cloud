@@ -19,11 +19,14 @@
 
 #include "soc/soc.h"
 #include "soc/rtc_cntl_reg.h"
+#include "soc/gpio_reg.h"
 
 #include "fghmi.h"
 #ifdef SERIAL_CONSOLE
 #include "serialconsole.h"
 #endif
+#include "busyui.h"
+#include <EspMQTTClient.h>
 
 void automationTick();
 
@@ -68,50 +71,56 @@ static constexpr TickType_t CONTROL_TICK_INTERVAL = 1 * configTICK_RATE_HZ;
 static constexpr TickType_t UI_TICK_INTERVAL = configTICK_RATE_HZ / 10;
 
 
-void IRAM_ATTR isr() {
-  int rota = digitalRead(ROTA);
-  int rotb = digitalRead(ROTB);
+// The knob, read by interrupt.
+//
+// It used to be sampled once per pass of loop(), so every pass that blocked -
+// an MQTT publish on a congested uplink, a smart socket that answers slowly -
+// froze the knob for as long, and the quadrature states it missed meanwhile
+// were steps lost. Now both pins interrupt on every edge and the decoder runs
+// in the interrupt: a blocked loop only delays when the steps are shown, never
+// loses them. loop() samples the pins as well, which recovers a state should
+// an edge interrupt ever be missed; a repeated state is ignored.
+//
+// The decoder is John Main's (best-microcontroller-projects.com): a transition
+// table that drops the invalid ones a bouncing contact makes, and a step only
+// on the whole sequence of one detent. It runs in IRAM with its table in DRAM,
+// because the GPIO interrupt also runs while the flash cache is off.
+static DRAM_ATTR const int8_t ROT_ENC_TABLE[16] = {0,1,1,0,1,0,0,1,1,0,0,1,0,1,1,0};
+static portMUX_TYPE encoder_mux = portMUX_INITIALIZER_UNLOCKED;
+static uint8_t encoder_code = 0;
+static uint16_t encoder_store = 0;
+static int32_t encoder_steps = 0;
 
-  if(rotb) {
-    if(rota) {
-      ui.next();
-    }
-    else {
-      ui.prev();
-    }
+static void IRAM_ATTR encoderSampleLocked() {
+  const uint32_t in = REG_READ(GPIO_IN_REG);
+  encoder_code <<= 2;
+  if(in & (1UL << ROTB)) encoder_code |= 0x02;
+  if(in & (1UL << ROTA)) encoder_code |= 0x01;
+  encoder_code &= 0x0f;
+
+  if(ROT_ENC_TABLE[encoder_code]) {
+    encoder_store <<= 4;
+    encoder_store |= encoder_code;
+    if((encoder_store & 0xff) == 0x2b) --encoder_steps;
+    else if((encoder_store & 0xff) == 0x17) ++encoder_steps;
   }
 }
 
-// Robust Rotary encoder reading
-//
-// Copyright John Main - best-microcontroller-projects.com
-//
-#define CLK 2
-#define DATA 7
+static void IRAM_ATTR encoderIsr() {
+  portENTER_CRITICAL_ISR(&encoder_mux);
+  encoderSampleLocked();
+  portEXIT_CRITICAL_ISR(&encoder_mux);
+}
 
-static uint8_t prevNextCode = 0;
-static uint16_t store=0;
-
-
-// A vald CW or  CCW move returns 1, invalid returns 0.
-int8_t read_rotary() {
-  static int8_t rot_enc_table[] = {0,1,1,0,1,0,0,1,1,0,0,1,0,1,1,0};
-
-  prevNextCode <<= 2;
-  if (digitalRead(ROTB)) prevNextCode |= 0x02;
-  if (digitalRead(ROTA)) prevNextCode |= 0x01;
-  prevNextCode &= 0x0f;
-
-   // If valid then store as 16 bit data.
-   if  (rot_enc_table[prevNextCode] ) {
-      store <<= 4;
-      store |= prevNextCode;
-      //if (store==0xd42b) return 1;
-      //if (store==0xe817) return -1;
-      if ((store&0xff)==0x2b) return -1;
-      if ((store&0xff)==0x17) return 1;
-   }
-   return 0;
+// Samples the pins once more and hands over the steps counted since the last
+// call, positive turning right.
+static int32_t encoderTakeSteps() {
+  portENTER_CRITICAL(&encoder_mux);
+  encoderSampleLocked();
+  const int32_t steps = encoder_steps;
+  encoder_steps = 0;
+  portEXIT_CRITICAL(&encoder_mux);
+  return steps;
 }
 
 // The button is read by an interrupt, and an interrupt may only use the
@@ -222,6 +231,13 @@ void setup()
 
   hold_timer = xTimerCreate("btnhold", HOLD_TIMEOUT, pdFALSE, nullptr, &holdTimeout);
   attachInterrupt(BTN, isr2, CHANGE);
+  attachInterrupt(ROTA, encoderIsr, CHANGE);
+  attachInterrupt(ROTB, encoderIsr, CHANGE);
+
+  // From here on the screens belong to this task, except while it waits on
+  // the network (busyui.h).
+  fg::busyui::begin(&ui, &encoderTakeSteps);
+  EspMQTTClient::setBlockingHook(&fg::busyui::mqttPublishHook);
 
   // Task watchdog. The 25s value used previously was too tight: on
   // Arduino-ESP32 the WiFiClient::write() retry loop is hardcoded to up to
@@ -300,18 +316,13 @@ void loop()
     control->loop();
   }
 
-  static int8_t c,val;
-  if( val=read_rotary() ) {
-    if(val == -1) {
-      ui.prev();
-    }
-    else {
-      ui.next();
-    }
+  if(const int32_t steps = encoderTakeSteps()) {
+    ui.step(steps);
   }
 
   if((xTaskGetTickCount() - last_ui_tick) > UI_TICK_INTERVAL) {
     last_ui_tick = xTaskGetTickCount();
+    fg::busyui::setInUiLoop(true);
 #ifdef SERIAL_CONSOLE
     fg::console::beforeUiLoop(ui);
 #endif
@@ -320,6 +331,7 @@ void loop()
     fg::console::afterUiLoop(ui);
 #endif
     ui.cleanup();
+    fg::busyui::setInUiLoop(false);
     //updateWifiUi(&ui);
   }
 

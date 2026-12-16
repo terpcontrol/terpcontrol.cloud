@@ -9,6 +9,7 @@
 #include "lwip/priv/tcpip_priv.h"
 
 #include "terpcam.h"
+#include "busyui.h"
 #include "settings.h"
 
 // Terp Cam (a VStarcam OEM) client on the camera's LAN.
@@ -1568,6 +1569,7 @@ namespace fg {
   }
 
   bool terpCamStreamAnswers(const IPAddress& ip, uint32_t connect_ms) {
+    fg::busyui::Blocking blocking;
     WiFiClient client;
     if(!client.connect(ip, TERP_CAM_STREAM_PORT, (int32_t)connect_ms)) return false;
     client.printf("OPTIONS rtsp://%s:%u%s RTSP/1.0\r\nCSeq: 1\r\n\r\n",

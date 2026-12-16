@@ -4247,7 +4247,7 @@
     "advanced": {
       "operatingMode": {
         "title": "Betriebsart",
-        "text": "Was das Gerät als Ganzes tut, solange die Regelung an ist. Standard regelt Temperatur, Luftfeuchte, Licht und CO₂ nach Tag und Nacht. Gewächshaus regelt nur die Temperatur: Licht und CO₂ laufen nach dem Lichtplan weiter, der Kompressor kühlt nur und entfeuchtet nicht gezielt. Keimung · dunkel und Trocknung wählst du nicht hier: Sie gehören zur Phase und kommen und gehen mit dem Klima-Preset unter Steuerung, mit dem Klima einer Phase im Grow oder mit einem Planschritt. Der Energiespar-Modus gilt nur im Standard."
+        "text": "Was das Gerät als Ganzes tut. Aus schaltet die ganze Regelung ab: Das Gerät misst weiter, hält aber keine Zielwerte. Standard regelt Temperatur, Luftfeuchte, Licht und CO₂ nach Tag und Nacht. Gewächshaus regelt nur die Temperatur: Licht und CO₂ laufen nach dem Lichtplan weiter, der Kompressor kühlt nur und entfeuchtet nicht gezielt. Keimung · dunkel und Trocknung gehören zur Phase: Hier öffnen sie das Klima-Preset, mit dem sie beginnen und enden – ebenso kommen und gehen sie mit dem Klima einer Phase im Grow oder mit einem Planschritt. Der Energiespar-Modus gilt nur im Standard."
       },
       "cameraTunnel": {
         "title": "Über das Gerät holen",
@@ -4656,7 +4656,6 @@
       "drying": "an · Trocknung",
       "germination": "an · Keimung · dunkel"
     },
-    "offAction": "Regelung ausschalten",
     "onAction": "Regelung einschalten",
     "switching": "Wird gesendet …",
     "title": "Regelung ausschalten?",
@@ -4684,14 +4683,18 @@
   },
   "operatingMode": {
     "label": "Betriebsart",
+    "off": "Aus",
     "standard": "Standard",
     "standardNote": "Regelt Temperatur, Luftfeuchte, Licht und CO₂ nach den Zielwerten.",
     "greenhouse": "Gewächshaus",
     "greenhouseNote": "Nur die Temperatur: Licht und CO₂ laufen, der Kompressor kühlt nur, die Luftfeuchte wird nicht geregelt.",
     "germination": "Keimung · dunkel",
+    "germinationNote": "Dunkel und feucht, ohne Licht: die Nachttemperatur rund um die Uhr, bis die Keimlinge da sind.",
     "drying": "Trocknung",
-    "byPreset": "vom Klima-Preset gesetzt",
-    "toPreset": "Klima-Preset ändern"
+    "dryingNote": "Kein Tag und keine Nacht, ohne Licht und CO₂: trocknet gleichmäßig nach den Nachtwerten.",
+    "change": "Wechseln",
+    "viaPreset": "Startet mit dem Klima-Preset",
+    "spellHolds": "{{mode}} endet mit dem Klima-Preset; bis dahin gibt es hier nur noch Aus."
   },
   "recover": {
     "title": "Passwort vergessen",
@@ -5505,8 +5508,7 @@
     "page": {
       "alarms": "Alarme",
       "plan": "Grow-Plan",
-      "outputs": "Ausgänge",
-      "mode": "Betriebsart"
+      "outputs": "Ausgänge"
     },
     "climateIn": "Klima · {{place}}",
     "devicesIn": "Geräte · {{place}}",
@@ -5636,15 +5638,11 @@
       "planAtRest": "„{{name}}“ · {{status}}",
       "light": "Licht",
       "allAuto": "alle Auto",
-      "mode": {
-        "energySaving": "Energiesparen"
-      },
       "planPaused": "{{step}} pausiert",
       "alarmsOnOf": "{{on}} von {{total}} Regeln an",
       "alarmOff": "„{{name}}“ aus",
       "byHand": "Zielwerte stellst du von Hand ein",
-      "fan": "Lüfter",
-      "also": "auch {{others}}"
+      "fan": "Lüfter"
     },
     "outputs": {
       "none": "Die Geräte hier haben keine eigenen Ausgänge."
@@ -5671,10 +5669,6 @@
     "devices": "Geräte",
     "plan": {
       "none": "Hier steht kein Gerät, für das ein Plan Zielwerte setzen kann."
-    },
-    "mode": {
-      "none": "Hier gibt es keine Betriebsart zu wählen.",
-      "byPreset": "Keimung und Trocknung kommen mit dem Klima-Preset."
     },
     "refused": {
       "range": "{{name}}: Das geht nur zwischen {{min}} und {{max}}.",

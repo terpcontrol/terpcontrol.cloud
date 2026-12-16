@@ -1,4 +1,5 @@
 #include "lanscan.h"
+#include "busyui.h"
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -137,26 +138,30 @@ namespace fg {
       ++probed;
 
       const IPAddress address(prefix[0], prefix[1], prefix[2], host);
-      WiFiClient client;
-      if(client.connect(address, 80, CONNECT_TIMEOUT_MS) != 1) {
-        esp_task_wdt_reset();
-        continue;
-      }
-
       Host found;
-      found.ip = address.toString().c_str();
-      bool identified = identify(client, found.ip, auth_queries[0], found.id);
-      client.stop();
-
-      // A socket with its own credentials answers the default ones with 401.
-      // Retrying the remaining sets costs another handshake, but only for the
-      // handful of hosts that answered at all.
-      for(size_t i = 1; !identified && i < auth_queries.size(); ++i) {
+      bool identified = false;
+      {
+        fg::busyui::Blocking blocking;
+        WiFiClient client;
         if(client.connect(address, 80, CONNECT_TIMEOUT_MS) != 1) {
-          break;
+          esp_task_wdt_reset();
+          continue;
         }
-        identified = identify(client, found.ip, auth_queries[i], found.id);
+
+        found.ip = address.toString().c_str();
+        identified = identify(client, found.ip, auth_queries[0], found.id);
         client.stop();
+
+        // A socket with its own credentials answers the default ones with 401.
+        // Retrying the remaining sets costs another handshake, but only for the
+        // handful of hosts that answered at all.
+        for(size_t i = 1; !identified && i < auth_queries.size(); ++i) {
+          if(client.connect(address, 80, CONNECT_TIMEOUT_MS) != 1) {
+            break;
+          }
+          identified = identify(client, found.ip, auth_queries[i], found.id);
+          client.stop();
+        }
       }
 
       if(identified) {

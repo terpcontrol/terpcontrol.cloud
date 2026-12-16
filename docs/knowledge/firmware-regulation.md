@@ -1,7 +1,7 @@
 ---
 summary: Changing how a fridge or tent controller regulates, or explaining it in the app - day and night by UTC, the work modes, ramps, CO2 dosing, heat dimming of the lamp, the dehumidifier and cooling rules, and the quirks left as they are
-updated: 2026-12-10
-source: Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
+updated: 2026-12-13
+source: the compressor rest read in fridge.cpp after the PR #281 review (2026-12-13); Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
 paths:
   - firmware/src_hwtype/fridge/**
   - firmware/src_hwtype/controller/**
@@ -77,6 +77,15 @@ rest of at least 240 s.
 - `minimalDehumidifierOffTime` is the least rest between runs, cooling included; it keeps the compressor from
   short-cycling. The firmware defaults to 240 s and clamps nothing; the cloud holds a fridge at 240 s or more
   (`MIN_COMPRESSOR_REST_SECONDS`).
+- On a fridge the rest counts from whatever stopped the compressor's pin - the regulation, maintenance, mode "Aus",
+  the sensor failsafe, test mode, direct control, or the loads switched off for pairing - so a mode that starts it
+  next waits too; only test mode and direct control switch it on by command, without waiting. It is kept on the
+  time since boot (`esp_timer_get_time()`), not on the time of day, so it holds across 00:00 UTC and a clock that
+  SNTP or the menu sets; `maxDehumidifySeconds` is measured the same way. After every boot the full rest runs
+  before the compressor's first start: the module cannot tell how long its power was gone, and a reset from a
+  supply dip under a running compressor (`POWERON`) must not be followed by the same inrush at once. The
+  controller still keeps both on the time of day, so there a stop shortly before 00:00 UTC lets the dehumidifier
+  start again at midnight.
 - Cooling (`temp`, `breed`): on above target + 0.8 °C, off below target + 0.3 °C, with the same rest; the
   back-wall fan runs at 100 %.
 - Every dehumidifying mode on a fridge (`full`, `small`, `dry`) sets the back-wall fan's speeds for compressor run
