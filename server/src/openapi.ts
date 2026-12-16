@@ -246,6 +246,12 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
   // And what each of them answers when it refuses.
   declareRefusals(document);
 
+  // The Authorize dialog lists the schemes in this order, and somebody opening
+  // it wants to sign in or paste a token, not a share link's.
+  const schemes = document.components?.securitySchemes ?? {};
+  const { bearerAuth, signIn, ...others } = schemes;
+  document.components = { ...document.components, securitySchemes: { signIn, bearerAuth, ...others } };
+
   // The page links its assets relative to the URL it was fetched from. Nest
   // serves both spellings itself: `./api-docs/…` from `/api-docs` and `./…`
   // from `/api-docs/`, and tells them apart by the URL ending in a slash. Two
