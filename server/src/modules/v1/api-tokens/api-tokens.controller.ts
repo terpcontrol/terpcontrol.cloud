@@ -19,6 +19,7 @@ import {
   apiTokenUpdate,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
+import { RateLimitGuard, RateLimited } from '@common/rate-limit.guard';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { SessionOnly } from '@common/auth/session-only.decorator';
 import { AuthContext } from '@common/auth/token.service';
@@ -34,7 +35,7 @@ import { ApiTokensService } from './api-tokens.service';
  */
 @ApiTags('api-tokens')
 @Controller('v1/api-tokens')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RateLimitGuard)
 @SessionOnly()
 export class ApiTokensController {
   constructor(private readonly tokens: ApiTokensService) {}
@@ -48,6 +49,7 @@ export class ApiTokensController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @RateLimited({ limit: 20, message: 'Too many API tokens made at once, please try again later.' })
   @ApiOperation({ summary: 'Make an API token; the answer carries its secret, which is not shown again' })
   @V1Answer(apiTokenCreated, { status: HttpStatus.CREATED })
   public create(@CurrentUser() caller: AuthContext, @V1Body(apiTokenCreate) body: ApiTokenCreate): Promise<ApiTokenCreated> {
@@ -60,6 +62,7 @@ export class ApiTokensController {
    */
   @Post('authorizations')
   @HttpCode(HttpStatus.OK)
+  @RateLimited({ limit: 20, message: 'Too many sign-in answers at once, please try again later.' })
   @ApiOperation({ summary: "Answer a client's sign-in request: where the browser goes next, with a code or the refusal" })
   @V1Answer(apiTokenAuthorizationResult)
   public async authorize(

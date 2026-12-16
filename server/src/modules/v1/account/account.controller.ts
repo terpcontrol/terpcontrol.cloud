@@ -1,4 +1,5 @@
 import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { ApiTokensService } from '@modules/v1/api-tokens/api-tokens.service';
 import { ApiAcceptedResponse, ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   EmailAlarmsCreate,
@@ -59,6 +60,7 @@ export class AccountController {
     private readonly resets: PasswordResetService,
     private readonly emailChanges: EmailChangeService,
     private readonly mails: AccountMailService,
+    private readonly apiTokens: ApiTokensService,
   ) {}
 
   @Post('users')
@@ -110,8 +112,11 @@ export class AccountController {
   @RateLimited({ limit: 10, message: 'Too many recovery attempts, please try again later.' })
   @ApiOperation({ summary: 'Set a new password with the token from a recovery mail', ...PUBLIC_OPERATION })
   @ApiNoContentResponse({ description: 'The password is changed; sign in with it.' })
-  public redeem(@Param('token') token: string, @V1Body(passwordResetRedemption) body: PasswordResetRedemption): Promise<void> {
-    return this.resets.redeem(token, body.password);
+  public async redeem(@Param('token') token: string, @V1Body(passwordResetRedemption) body: PasswordResetRedemption): Promise<void> {
+    const userId = await this.resets.redeem(token, body.password);
+    // A reset is how somebody takes back an account they lost; a token minted
+    // by whoever had it would otherwise carry on as if nothing happened.
+    await this.apiTokens.revokeAllOf(userId);
   }
 
   @Post('email-changes/:code/redemptions')
@@ -203,6 +208,10 @@ export class AccountController {
     // was not. This browser keeps its own session, because being signed out by
     // the act of securing the account is how people learn not to bother.
     await this.accounts.endOtherSessions(user.id, caller.sessionId);
+    // And every API token, for the same reason: a session that was seen could
+    // have made one, and a token outlives every session. A program signs in
+    // again, which is one tap in the Garmin widget.
+    await this.apiTokens.revokeAllOf(user.id);
   }
 
   /**

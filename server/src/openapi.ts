@@ -201,7 +201,8 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
         'the app under *Me → API tokens* and paste it into **Authorize** here, or press **Authorize** and sign in with ' +
         '`signIn` - the app asks whether this page may have a token and hands it one named *Swagger*. A token opens ' +
         "what your account opens, never expires and is revoked in the app. Signing in, the account's sessions and " +
-        'tokens, its password, its login address and deleting it stay with the app. Reading this page needs no account.' +
+        'tokens, its password, its login address and deleting it stay with the app, and so does handing anybody else a way in. ' +
+        'This page keeps the token in this browser until you press **Logout** under **Authorize**. Reading this page needs no account.' +
         (apiDocsAllRoutes
           ? "\n\n**Every route.** This server lists the apps' own routes too - the device protocol, signing in, " +
             'sessions, admin, public pages - marked `x-internal` where a token could call them but is not meant to.'

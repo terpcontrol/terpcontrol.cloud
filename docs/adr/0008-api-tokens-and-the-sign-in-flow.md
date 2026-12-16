@@ -30,9 +30,12 @@ password kept in the phone's widget settings, and it opened a new session on eve
   an administrator**: the admin routes read only the session credential.
 - **It does not open what keeps the account itself.** `@SessionOnly()` routes answer an API token with 403
   `session_required`: sessions, API tokens (including the consent answer), password, login address, the
-  address-change cancel, and deleting the account. A token leaking out of a script must not be able to lock the
-  owner out or make more tokens. Changing the password and "sign out everywhere" leave tokens alone, because the
-  token list is where they are ended.
+  address-change cancel, and deleting the account - and what hands somebody else lasting access: making an invite,
+  adding a member or changing their role, making or changing a share link. A token leaking out of a script must not
+  be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation.
+- **A new password ends every token**, changed (`PUT /v1/me/password`) or reset by the recovery mail: a session that
+  was seen could have made one, and a token outlives every session (review of 2026-12-16). "Sign out everywhere"
+  ends sessions only; the token list is where a token is ended on its own.
 - **The sign-in flow is OAuth 2.0's authorization code grant** (RFC 6749, PKCE from RFC 7636) at `/oauth`, beside
   `/v1` because its answers have the RFC's shapes. `GET /oauth/authorize` checks the request and sends the browser
   to the app's consent screen (`APP_URL_EXTERNAL` + `/connect`). The screen answers through
@@ -63,4 +66,9 @@ password kept in the phone's widget settings, and it opened a new session on eve
   `sign_in_flow_unavailable` rather than guessing where the app is.
 - A token in a picture URL is the whole token. That is accepted for the widget, whose URLs go only to the paired
   phone. Somebody sharing picture links should use the app, whose URLs carry the media token.
+- The Garmin client has no PKCE yet. A code caught on its way back (`connectiq://` can be registered by another
+  app on Android) could be traded for a token; the widget could send an S256 challenge with `Toybox.Cryptography`,
+  untried because no Connect IQ SDK was at hand. Its `state` is not cryptographically random either.
+- The API page keeps the token it was given in the browser (`persistAuthorization`) until **Logout** in its
+  Authorize dialog, and says so.
 - `POST /v1/sessions` stays for the app, so a widget from before this change keeps working until it is updated.

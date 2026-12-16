@@ -135,7 +135,11 @@ function TokenRow({ token, now, zone }: { token: ApiToken; now: DateTime; zone: 
               type="button"
               className={ui.chip}
               aria-label={t('me.apiTokens.renameOne', { name: token.name })}
-              onClick={() => setDoing('rename')}
+              onClick={() => {
+                // From the name it has now: a rename taken back from its toast left the field on the undone one.
+                setTyped(token.name);
+                setDoing('rename');
+              }}
             >
               {t('me.apiTokens.rename')}
             </button>

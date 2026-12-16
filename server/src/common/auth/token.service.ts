@@ -287,7 +287,12 @@ export class TokenService {
 
     const now = Date.now();
     if (used && (!row.lastUsedAt || now - row.lastUsedAt.getTime() >= LAST_USED_EVERY_MS)) {
-      await this.apiTokens.updateOne({ id: row.id }, { $set: { lastUsedAt: new Date(now) } });
+      // Not awaited: a request does not wait for, or fail on, the note of when it came. The age is in the filter, so
+      // a burst of requests around the minute writes once.
+      const cutoff = new Date(now - LAST_USED_EVERY_MS);
+      void this.apiTokens
+        .updateOne({ id: row.id, $or: [{ lastUsedAt: null }, { lastUsedAt: { $lte: cutoff } }] }, { $set: { lastUsedAt: new Date(now) } })
+        .catch(() => undefined);
     }
 
     return { userId: row.userId, isAdmin: false, isDemo: false, demoOwnerId: null, sessionId: null, apiTokenId: row.id };

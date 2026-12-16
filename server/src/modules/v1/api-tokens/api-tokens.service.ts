@@ -207,7 +207,7 @@ export class ApiTokensService {
     const code = text(body.code);
     const clientId = text(body.client_id);
     const redirectUri = text(body.redirect_uri);
-    const exact = clientId !== null && clientId in FLOW_CLIENTS ? FLOW_CLIENTS[clientId as FlowClient].exactExchange : true;
+    const exact = clientId !== null && Object.hasOwn(FLOW_CLIENTS, clientId) ? FLOW_CLIENTS[clientId as FlowClient].exactExchange : true;
     if (!code || !clientId || (exact && !redirectUri)) {
       throw new OAuthError('invalid_request', 'code, client_id and redirect_uri are required.');
     }
@@ -231,12 +231,20 @@ export class ApiTokensService {
   }
 
   private check(request: Omit<ApiTokenAuthorization, 'allow'>): void {
-    if (!(request.clientId in FLOW_CLIENTS)) throw badRequest('unknown_client', 'There is no such client.');
+    // Own keys only: `constructor` is in every object.
+    if (!Object.hasOwn(FLOW_CLIENTS, request.clientId)) throw badRequest('unknown_client', 'There is no such client.');
     if (request.redirectUri !== this.redirectUriOf(request.clientId)) {
       throw badRequest('redirect_uri_mismatch', 'That client is answered at another address.');
     }
     if (FLOW_CLIENTS[request.clientId].pkce && (!request.codeChallenge || request.codeChallengeMethod !== 'S256')) {
       throw badRequest('pkce_required', 'This client has to send a code_challenge with code_challenge_method S256.');
+    }
+    // What the consent answer accepts (`apiTokenAuthorization`), said before anybody is asked rather than after Allow.
+    if (request.codeChallenge !== undefined && (request.codeChallenge.length < 43 || request.codeChallenge.length > 128)) {
+      throw badRequest('pkce_required', 'A code_challenge is 43 to 128 characters long.');
+    }
+    if (request.codeChallengeMethod !== undefined && request.codeChallengeMethod !== 'S256' && request.codeChallengeMethod !== 'plain') {
+      throw badRequest('pkce_required', 'code_challenge_method is S256 or plain.');
     }
   }
 }

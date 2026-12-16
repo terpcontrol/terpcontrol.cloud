@@ -35,7 +35,9 @@ export function Connect() {
   // Answered, the browser is on its way to the client: nothing more is asked on this page.
   const busy = authorize.isPending || authorize.isSuccess;
 
-  if (!asked) {
+  // A page that hands out a key to the account is not answered inside another site's frame, where a click on
+  // "Allow" could be lured out of somebody (clickjacking). The worker serves the page, so no header would reach it.
+  if (!asked || window.top !== window.self) {
     return (
       <Frame title={t('connect.broken.title')}>
         <p className={ui.problem} role="alert">
