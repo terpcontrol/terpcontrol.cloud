@@ -31,7 +31,7 @@ import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
-import { badRequest, conflict, notFound, unprocessable } from '@common/v1/problem';
+import { badRequest, conflict, forbidden, notFound, unprocessable } from '@common/v1/problem';
 import { refuseEndedId } from '@common/v1/rooms';
 import { PageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
@@ -244,7 +244,7 @@ export class GrowsService {
   public async create(ctx: AccessContext, body: GrowCreate): Promise<GrowListItem> {
     const ownerId = accountOf(ctx, 'A grow belongs to somebody, and this session is nobody.');
 
-    await this.requireSpaceFor(ctx, body.spaceId);
+    await this.requireSpaceFor(ctx, body.spaceId, ownerId);
     requireDistinctKeys(body.measurements ?? []);
 
     const startedAt = body.startedAt ? notInTheFuture(new Date(body.startedAt), 'startedAt') : new Date();
@@ -307,6 +307,7 @@ export class GrowsService {
 
   public async update(id: string, body: GrowUpdate, hide: Redaction): Promise<GrowListItem> {
     if (body.measurements !== undefined) await this.checkMeasurements(id, body.measurements);
+    if (body.coverMediaId) await this.requireCover(id, body.coverMediaId);
     const span = body.startedAt !== undefined || body.endedAt !== undefined ? requireSpan(await this.require(id), body) : null;
 
     const changes: Record<string, unknown> = {};
@@ -723,7 +724,7 @@ export class GrowsService {
     const startedAt = body.startedAt ? heldToNow(new Date(body.startedAt)) : new Date();
     requireStillRunning(grow, startedAt, 'startedAt');
     await this.scopeOf(grow, body.plantIds ?? null);
-    await this.requireSpaceFor(ctx, body.spaceId);
+    await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId);
     if (standsThereAlready(grow, body.spaceId, body.plantIds ?? null)) {
       throw conflict('grow_already_there', 'The plants already stand in that place, and a move to where they stand moves nothing.');
     }
@@ -817,7 +818,7 @@ export class GrowsService {
     if (!standing) throw notFound('placement_not_found', 'There is no placement of that grow with that id.');
 
     if (body.plantIds !== undefined && body.plantIds !== null) await this.scopeOf(grow, body.plantIds);
-    if (body.spaceId !== undefined) await this.requireSpaceFor(ctx, body.spaceId);
+    if (body.spaceId !== undefined) await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId);
 
     const corrected: PlacementDocument = {
       ...standing,
@@ -890,10 +891,33 @@ export class GrowsService {
    * Putting plants into a space that exists is managing that space, which the guard on the route has not decided
    * about - and a place that has ended takes no plants: a grow started in it or moved there would stand on no screen.
    */
-  private async requireSpaceFor(ctx: AccessContext, spaceId: string | null | undefined): Promise<void> {
+  /**
+   * A cover is shown wherever the grow is, its public page included, so it is a picture of this grow or a camera's
+   * still - the two its pictures page offers - and never somebody's avatar or an export, which a public page would
+   * otherwise serve to anybody by being named here.
+   */
+  private async requireCover(growId: string, mediaId: string): Promise<void> {
+    const picture = await this.media.findOne({ id: mediaId }, { growId: 1, cameraId: 1, kind: 1 }).lean<MediaDocument | null>();
+    const usable = picture !== null && (picture.growId === growId || (picture.cameraId !== null && picture.kind === 'still'));
+    if (!usable) {
+      throw unprocessable('cover_not_of_grow', 'A cover is one of the pictures of this grow.', [
+        { field: 'coverMediaId', code: 'not_allowed', detail: "A picture of this grow, or a camera's still." },
+      ]);
+    }
+  }
+
+  private async requireSpaceFor(ctx: AccessContext, spaceId: string | null | undefined, growOwnerId: string): Promise<void> {
     if (!spaceId) return;
     await this.access.require(ctx, subjectRef('space', spaceId), 'manage');
     await refuseEndedId(this.spaces, spaceId);
+    // A grow standing in another account's place is seen by everybody in it, for as long as the placement is on
+    // record: a way in that would outlive the API token that made it, so a token keeps a grow to its owner's places.
+    if (ctx.viaApiToken) {
+      const space = await this.spaces.findOne({ id: spaceId }, { ownerId: 1 }).lean<{ ownerId: string } | null>();
+      if (space && space.ownerId !== growOwnerId) {
+        throw forbidden('session_required', "Putting a grow in another account's place needs a signed-in session; an API token cannot do it.");
+      }
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -983,7 +1007,7 @@ export class GrowsService {
 
     const startedAt = body.startedAt ? heldToNow(new Date(body.startedAt)) : new Date();
     requireStillRunning(grow, startedAt, 'startedAt');
-    await this.requireSpaceFor(ctx, body.spaceId);
+    await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId);
 
     const placement =
       body.spaceId === undefined ? null : await this.movePlants(grow, { spaceId: body.spaceId, startedAt, plantIds: body.plantIds }, authorId);

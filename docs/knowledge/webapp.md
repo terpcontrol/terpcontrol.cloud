@@ -570,7 +570,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   the API page and the Garmin widget send people, met "Seite nicht gefunden" on the first visit after a release and
   worked on a reload (2026-12-16) - so `NotFound` first asks the worker for an update (`useLookingForRelease`, same
   file) and stays empty while a new one installs; `followReleases` then reloads onto it. No newer release, a failed
-  one or ten seconds, and it says the address is nothing. The injected `registerSW.js` only
+  one or five seconds, and it says the address is nothing. The injected `registerSW.js` only
   registers the worker. Check it on two builds in a real browser (the browser pane refuses service workers):
   load one, build again with another `VITE_API_URL`, bring the page to the front, and it must reload once onto the
   new bundle.

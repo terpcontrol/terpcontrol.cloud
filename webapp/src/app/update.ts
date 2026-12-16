@@ -46,7 +46,7 @@ export const followReleases = (): void => {
 };
 
 /** How long an address the app does not know waits for a newer release before it is said to be nothing. */
-export const RELEASE_WAIT_MS = 10_000;
+export const RELEASE_WAIT_MS = 5_000;
 
 const controlled = (): boolean => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null;
 

@@ -6,6 +6,7 @@ import { TokenService } from '@common/auth/token.service';
 import { AccountsService } from '@modules/v1/account/accounts.service';
 import { AccountMailService, activationMail, emailChangedMail, emailConfirmationMail, recoveryMail } from '@modules/v1/account/account-mail.service';
 import { EmailChangeService } from '@modules/v1/account/email-change.service';
+import { ApiTokensService } from '@modules/v1/api-tokens/api-tokens.service';
 import { PasswordResetService } from '@modules/v1/account/password-reset.service';
 import { SessionsService } from '@modules/v1/sessions/sessions.service';
 import { ProblemException } from '@common/v1/problem';
@@ -919,10 +920,14 @@ describe('recovering a password', () => {
 
 describe('moving the login address', () => {
   const changesWith = (requireActivation: boolean): EmailChangeService =>
-    new EmailChangeService(database.emailChanges, accounts, resets, new AccountMailService(mail as never, app as never), {
-      ...auth,
-      requireActivation,
-    });
+    new EmailChangeService(
+      database.emailChanges,
+      accounts,
+      resets,
+      new AccountMailService(mail as never, app as never),
+      { ...auth, requireActivation },
+      new ApiTokensService(database.apiTokens, database.apiTokenCodes, { apiUrlExternal: undefined, appUrlExternal: null } as never),
+    );
 
   const codeIn = (text: string): string => text.match(/\/confirm-email\/([\w-]+)/)?.[1] as string;
 

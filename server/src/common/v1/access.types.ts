@@ -41,6 +41,8 @@ export interface AccessContext {
   demoOwnerId: string | null;
   /** The secret of a share link the request came in on, never an id. */
   shareToken: string | null;
+  /** Whether the caller is a program with an API token rather than a session (ADR 0008). Absent is a session. */
+  viaApiToken?: boolean;
 }
 
 /** A window a read is clamped to. A null end is open. */

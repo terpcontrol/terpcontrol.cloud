@@ -36,12 +36,15 @@ password kept in the phone's widget settings, and it opened a new session on eve
   changing their role, making, changing or listing share links, a Telegram link, a push subscription. Where it is one
   part of a request a token may otherwise make, the route refuses that part (`refuseApiToken`): a grow made public
   or its cameras shown, an alarm rule with an address of its own (`delivery.custom`). A token leaking out of a script
-  must not be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation
+  must not be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation.
+  For the same reason accepting an invite is session-only, and a token puts a grow only in a place of the grow's
+  owner: a grow in another account's place is seen by everybody in it while the placement is on record
   (review rounds of 2026-12-16).
 - **Taking the account back ends its tokens.** A password changed with `PUT /v1/me/password` ends every token and
   every other session. A password reset by the recovery mail, or set by an administrator, ends every token and every
   session - a session left alive could mint the next token at once; an administrator setting their own keeps the one
-  they do it with. "Sign out everywhere" ends sessions only; the token list is where a token is ended on its own. The
+  they do it with. A login address moved ends every token and every other session too. "Sign out everywhere" ends
+  sessions only; the token list is where a token is ended on its own. The
   boot-time reset of the configured admin account from `ADMINUSER_*` ends nothing; that account's tokens are never
   admin either.
 - **The sign-in flow is OAuth 2.0's authorization code grant** (RFC 6749, PKCE from RFC 7636) at `/oauth`, beside

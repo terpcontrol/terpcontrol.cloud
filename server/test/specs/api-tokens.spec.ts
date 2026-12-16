@@ -133,6 +133,29 @@ describe('what a token does not open', () => {
     }
   });
 
+  it('joins nobody else’s place, and keeps a grow to its owner’s places', async () => {
+    // A grow in another account's place is seen by everybody in it for as long as the placement is on record.
+    const user = await createAccount('api-token-places');
+    const host = await createAccount('api-token-host');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    const theirs = (await host.client.post('/v1/spaces').send({ kind: 'tent', name: 'Host tent' }).expect(201)).body.id;
+    const invite = (await host.client.post(`/v1/spaces/${theirs}/invites`).send({ role: 'can_manage' }).expect(201)).body;
+
+    const joining = await program.post(`/v1/invites/${invite.code}/acceptances`);
+    expect([joining.status, joining.body.code]).toEqual([403, 'session_required']);
+    await user.client.post(`/v1/invites/${invite.code}/acceptances`).expect(201);
+
+    const mine = (await program.post('/v1/spaces').send({ kind: 'tent', name: 'My tent' }).expect(201)).body.id;
+    const grow = (await program.post('/v1/grows').send({ name: 'Mine', type: 'photoperiod', plants: [], spaceId: mine }).expect(201)).body;
+    const started = await program.post('/v1/grows').send({ name: 'Theirs', type: 'photoperiod', plants: [], spaceId: theirs });
+    expect([started.status, started.body.code]).toEqual([403, 'session_required']);
+    const moved = await program.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: theirs });
+    expect([moved.status, moved.body.code]).toEqual([403, 'session_required']);
+
+    // The owner, signed in, may.
+    await user.client.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: theirs }).expect(201);
+  });
+
   it('may take a grow off the internet but not put one on it', async () => {
     const user = await createAccount('api-token-publish');
     const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
@@ -147,6 +170,16 @@ describe('what a token does not open', () => {
     }
     await user.client.patch(`/v1/grows/${grow.id}`).send({ visibility: 'public' }).expect(200);
     await program.patch(`/v1/grows/${grow.id}`).send({ visibility: 'private' }).expect(200);
+  });
+
+  it('dies when the login address moves', async () => {
+    const user = await createAccount('api-token-address');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    await user.client
+      .put('/v1/me/email')
+      .send({ currentPassword: user.password, email: `moved-${Date.now()}@test.invalid` })
+      .expect(200);
+    await program.get('/v1/me').expect(401);
   });
 
   it('dies with the sessions when an administrator sets the password', async () => {

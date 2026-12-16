@@ -88,6 +88,8 @@ export class InvitesController {
   }
 
   @Post(':code/acceptances')
+  // Joining another account's place is a tie that outlives the API token asking (ADR 0008).
+  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(AuthGuard)
   @RateLimited({ limit: ACCEPTANCES_PER_MINUTE, message: 'Too many attempts to join, please try again later.' })
