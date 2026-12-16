@@ -5,7 +5,7 @@ source: Chris (2026-12-16, kept tokens on the whole API rather than an allowlist
 paths:
   - server/src/modules/v1/api-tokens/**
   - server/src/common/auth/**
-  - server/src/common/v1/camera-publication.service.ts
+  - server/src/common/v1/reach.service.ts
 ---
 # 0008 API tokens and the sign-in flow
 
@@ -51,8 +51,12 @@ password kept in the phone's widget settings, and it opened a new session on eve
   device's tunnel, without a login of its own: the device relays the stream's bytes, login included.
   For the same reason accepting an invite is session-only, and a token puts a grow or a camera only in a place of
   its owner (`AccessContext.viaApiToken`): either one in another account's place is seen by everybody in it while it
-  stands there; nor does a token reopen a grow that ended in another account's place.
-  Nor does a token show strangers a camera still nobody chose to show them (`CameraPublicationService`). Public pages
+  stands there; nor does a token reopen a grow that ended in another account's place. Nor does a token move a grow,
+  a camera or a device into one of the owner's own places, or a place into a room, where a member or an open share
+  link it did not reach before is let in (`ReachService.widens`): a member keeps what they were let into after the
+  token is revoked, and one who may manage a camera or a device may send its stored login wherever they like. A grow
+  made in such a place has nothing yet to show, so making one there stays open.
+  Nor does a token show strangers a camera still nobody chose to show them (`ReachService`). Public pages
   judge a still by where its camera hangs now and where the grow stood when it was taken, so a token hangs no camera
   - added, moved, or carried along by its device, also the buried camera row a device's next report brings back - in
   a place a public grow with cameras shown ever stood in or an open share link with cameras reaches (on the place, a
@@ -111,7 +115,8 @@ password kept in the phone's widget settings, and it opened a new session on eve
   pictures page can offer, on a week the grow moved, a still the cover rule then refuses (422): the list picks stills
   from every place of the week, the rule from the place of the moment. An alarm rule set to report delivery errors writes the error into the
   diary, and for a webhook that names the host it could not reach - a rule's own address, which a token is otherwise
-  not shown. A token may read a camera still and upload its bytes as a photo of the grow, which a public page and the
+  not shown. A token may edit a plan template the owner already published, and retune an alarm rule that already
+  has its own address so that it mails that address more often (at most every five minutes, with fixed text). A token may read a camera still and upload its bytes as a photo of the grow, which a public page and the
   cover then take as any photo; it shows nothing the token could not already read, and no still taken later. A
   camera's stored login name, unlike its password, follows a new address to another host. A camera's stream address answers a login written into its query
   string (`?user=…&password=…`, which some cameras take) to a token as to a session; only the address's own login

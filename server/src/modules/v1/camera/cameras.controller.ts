@@ -33,7 +33,7 @@ import {
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard, OptionalSessionGuard } from '@common/auth/auth.guard';
 import { refuseApiToken } from '@common/auth/session-only.decorator';
-import { CameraPublicationService } from '@common/v1/camera-publication.service';
+import { ReachService } from '@common/v1/reach.service';
 import { RateLimitGuard, RateLimited } from '@common/rate-limit.guard';
 import { V1Body } from '@common/zod-validation.pipe';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
@@ -118,7 +118,7 @@ export class CamerasController {
     private readonly deletion: StillDeletionService,
     @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
-    private readonly publication: CameraPublicationService,
+    private readonly reach: ReachService,
   ) {}
 
   @Get()
@@ -205,7 +205,9 @@ export class CamerasController {
    */
   private async keepStillsUnpublished(ctx: AccessContext, from: string | null, to: string | null | undefined): Promise<void> {
     if (!ctx.viaApiToken || !to || to === from) return;
-    refuseApiToken(ctx, await this.publication.inPlace(to), 'Hanging a camera where strangers see its stills');
+    refuseApiToken(ctx, await this.reach.inPlace(to), 'Hanging a camera where strangers see its stills');
+    // Nor where members or links it did not reach before see its stills - and a member who may manage it its login.
+    refuseApiToken(ctx, await this.reach.widens([from], to), 'Hanging a camera where more people see it');
   }
 
   private async placeOfDevice(deviceId: string | null): Promise<string | null> {

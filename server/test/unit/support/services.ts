@@ -1,5 +1,5 @@
 import { AccessService } from '@common/v1/access.service';
-import { CameraPublicationService } from '@common/v1/camera-publication.service';
+import { ReachService } from '@common/v1/reach.service';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { HardwareReportService } from '@modules/device-protocol/hardware-report.service';
 import { DevicesService } from '@modules/v1/device/devices.service';
@@ -15,8 +15,8 @@ import { V1TestDatabase } from './v1-database';
  * here.
  */
 
-const publication = (db: V1TestDatabase): CameraPublicationService =>
-  new CameraPublicationService(db.grows, db.shareLinks, db.cameras, db.spaces, db.devices);
+const publication = (db: V1TestDatabase): ReachService =>
+  new ReachService(db.grows, db.shareLinks, db.cameras, db.spaces, db.devices, db.memberships);
 
 export const accessOn = (db: V1TestDatabase): AccessService =>
   new AccessService(db.spaces, db.grows, db.plants, db.devices, db.cameras, db.entries, db.media, db.memberships, db.shareLinks);

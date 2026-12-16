@@ -5,24 +5,57 @@ import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
+import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 
 /**
- * Whether strangers see the stills of the cameras in a place or around a grow: a public grow that shows its
- * cameras, or a share link that carries them. Public pages judge a still by where its camera hangs now and where
- * the grow stood when it was taken, so moving a camera into such a place, or rewriting where such a grow stood,
- * publishes stills that were never published - for an API token that is refused (ADR 0008).
+ * Who reaches what an API token moves, so that a token moves nothing where it reaches further than before (ADR 0008).
+ * Two questions: whether somebody beside the owner - a member, or the holder of an open share link - is let in by the
+ * new place; and whether strangers see the stills of the cameras in a place or around a grow, through a public grow
+ * that shows its cameras or a share link that carries them. Public pages judge a still by where its camera hangs now
+ * and where the grow stood when it was taken, so moving a camera into such a place, or rewriting where such a grow
+ * stood, publishes stills that were never published.
  */
 @Injectable()
-export class CameraPublicationService {
+export class ReachService {
   constructor(
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
     @InjectModel(MODEL_V1.shareLink) private readonly shareLinks: Model<ShareLinkDocument>,
     @InjectModel(MODEL_V1.camera) private readonly cameras: Model<CameraDocument>,
     @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
+    @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
   ) {}
+
+  /**
+   * Whether moving something from these places into that one lets in somebody who could not see it before: a member,
+   * or the holder of an open share link, of the new place or the room it stands in. A member keeps what they were let
+   * into after the token that let them in is revoked, and a member who may manage it may also send a camera's or a
+   * socket's stored login wherever they like - so a token moves nothing anywhere that widens who reaches it.
+   */
+  public async widens(from: readonly (string | null)[], to: string): Promise<boolean> {
+    const before = await this.reachOf(from.filter((id): id is string => id !== null));
+    const after = await this.reachOf([to]);
+    return [...after].some(who => !before.has(who));
+  }
+
+  /** Everybody a place lets in beside its owner: its members and its open links, and those of the room it stands in. */
+  private async reachOf(spaceIds: string[]): Promise<Set<string>> {
+    if (spaceIds.length === 0) return new Set();
+    const ids = await this.withRooms(spaceIds);
+    const now = new Date();
+    const [members, links] = await Promise.all([
+      this.memberships.find({ spaceId: { $in: ids } }, { userId: 1 }).lean<Pick<MembershipDocument, 'userId'>[]>(),
+      this.shareLinks
+        .find(
+          { 'subject.type': 'space', 'subject.id': { $in: ids }, revokedAt: null, $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
+          { id: 1 },
+        )
+        .lean<Pick<ShareLinkDocument, 'id'>[]>(),
+    ]);
+    return new Set([...members.map(row => `member:${row.userId}`), ...links.map(link => `link:${link.id}`)]);
+  }
 
   /**
    * Whether moving this device into the place shows strangers the stills of a camera it carries, which moves with it -

@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AccessNeed, ProblemError, Space, SpaceCreate, SpaceUpdate } from '@fg2/shared-types/v1';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
-import { CameraPublicationService } from '@common/v1/camera-publication.service';
+import { ReachService } from '@common/v1/reach.service';
 import { tourRows } from '@common/v1/owned-rows';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
@@ -70,7 +70,7 @@ export class SpacesService {
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
     private readonly devices: DevicesService,
     private readonly access: AccessService,
-    private readonly publication: CameraPublicationService,
+    private readonly reach: ReachService,
   ) {}
 
   public async require(id: string): Promise<SpaceDocument> {
@@ -189,8 +189,12 @@ export class SpacesService {
     const roomId = body.roomName === undefined ? body.roomId : (await this.roomNamed(space.ownerId, body.roomName)).id;
     // A share link with cameras on a room reaches every place in it, and a still is judged by where its camera hangs
     // now: moving a place with cameras into such a room shows their whole past, which a token may not (ADR 0008).
-    if (ctx.viaApiToken && roomId && roomId !== space.roomId && (await this.publication.anyCameraIn(id))) {
-      refuseApiToken(ctx, await this.publication.roomLinked(roomId), 'Moving a place with cameras into a room shared with its cameras');
+    if (ctx.viaApiToken && roomId && roomId !== space.roomId) {
+      if (await this.reach.anyCameraIn(id)) {
+        refuseApiToken(ctx, await this.reach.roomLinked(roomId), 'Moving a place with cameras into a room shared with its cameras');
+      }
+      // A room's members and links reach every place in it, and keep what they reach after the token is revoked.
+      refuseApiToken(ctx, await this.reach.widens([id], roomId), 'Moving a place into a room more people reach');
     }
 
     const changes = {

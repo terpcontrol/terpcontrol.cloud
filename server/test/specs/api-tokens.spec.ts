@@ -466,6 +466,46 @@ describe('what a token does not open', () => {
     await user.client.patch(`/v1/spaces/${apart}`).send({ roomId: room }).expect(200);
   });
 
+  it('moves nothing where members or links it did not reach before are let in', async () => {
+    // A member keeps what they were let into after the token is revoked, and one who may manage a camera or a device
+    // may send its stored login wherever they like.
+    const user = await createAccount('api-token-reach');
+    const friend = await createAccount('api-token-reach-friend');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    const club = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Club tent', roomName: 'Club' }).expect(201)).body;
+    const invite = (await user.client.post(`/v1/spaces/${club.roomId}/invites`).send({ role: 'can_manage' }).expect(201)).body;
+    await friend.client.post(`/v1/invites/${invite.code}/acceptances`).expect(201);
+    const shown = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Shown tent' }).expect(201)).body.id;
+    await user.client
+      .post('/v1/share-links')
+      .send({ kind: 'view', subject: { type: 'space', id: shown } })
+      .expect(201);
+    const home = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Home tent' }).expect(201)).body.id;
+
+    const grow = (await program.post('/v1/grows').send({ name: 'Private', type: 'photoperiod', plants: [], spaceId: home }).expect(201)).body;
+    const camera = (
+      await program.post('/v1/cameras').send({ kind: 'rtsp', name: 'Home cam', url: 'rtsp://u:p@10.0.0.70:554/s', spaceId: home }).expect(201)
+    ).body.id;
+    const device = await provisionDevice(user);
+    await user.client.patch(`/v1/devices/${device.deviceId}`).send({ spaceId: home }).expect(200);
+
+    for (const spaceId of [club.id, shown]) {
+      const moves = [
+        program.post(`/v1/grows/${grow.id}/placements`).send({ spaceId }),
+        program.patch(`/v1/cameras/${camera}`).send({ spaceId }),
+        program.patch(`/v1/devices/${device.deviceId}`).send({ spaceId }),
+      ];
+      for (const answer of await Promise.all(moves)) expect([spaceId, answer.status, answer.body.code]).toEqual([spaceId, 403, 'session_required']);
+    }
+    const grouped = await program.patch(`/v1/spaces/${home}`).send({ roomId: club.roomId });
+    expect([grouped.status, grouped.body.code]).toEqual([403, 'session_required']);
+
+    // Within what the same people already reach, a token moves things as before; the owner, signed in, anywhere.
+    const corner = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Corner tent' }).expect(201)).body.id;
+    await program.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: corner }).expect(201);
+    await user.client.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: club.id }).expect(201);
+  });
+
   it('may take a grow off the internet but not put one on it', async () => {
     const user = await createAccount('api-token-publish');
     const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
