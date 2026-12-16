@@ -1,5 +1,6 @@
 import { Controller, Delete, HttpCode, HttpStatus, UseGuards } from '@nestjs/common';
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { SessionOnly } from '@common/auth/session-only.decorator';
 import { AuthGuard } from '@common/auth/auth.guard';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AuthContext } from '@common/auth/token.service';
@@ -16,6 +17,7 @@ import { AccountDeletionService } from './account-deletion.service';
 @ApiTags('account')
 @Controller('v1')
 @UseGuards(AuthGuard)
+@SessionOnly()
 export class MeDeletionController {
   constructor(private readonly deletion: AccountDeletionService) {}
 

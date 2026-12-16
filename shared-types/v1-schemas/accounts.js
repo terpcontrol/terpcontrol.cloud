@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.pushPayload = exports.adminUserUpdate = exports.adminUserCreate = exports.adminUserPage = exports.notificationLogEntry = exports.notificationSubjectType = exports.telegramLink = exports.pushSubscriptionCreate = exports.pushSubscription = exports.pushSubscriptionKeys = exports.passwordResetRedemption = exports.passwordResetCreate = exports.automationSession = exports.automationSessionCreate = exports.sessionRefresh = exports.sessionResult = exports.sessionUser = exports.sessionCreate = exports.sessionPage = exports.session = exports.sessionTokens = exports.authToken = exports.termsAcceptanceCreate = exports.userActivation = exports.signupUser = exports.userCreate = exports.emailChange = exports.passwordChange = exports.emailAlarmsCreate = exports.meUpdate = exports.me = exports.meClimateRetention = exports.premium = exports.premiumFree = exports.user = exports.notificationSettings = exports.quietHours = exports.notificationRouting = exports.notificationChannels = exports.telegramChannel = exports.webhookChannel = exports.notificationCategory = exports.userRetention = exports.userPreferences = exports.layoutSeen = exports.userPrivacy = void 0;
+exports.apiTokenPage = exports.apiToken = exports.apiTokenFlowClient = exports.apiTokenClient = exports.pushPayload = exports.adminUserUpdate = exports.adminUserCreate = exports.adminUserPage = exports.notificationLogEntry = exports.notificationSubjectType = exports.telegramLink = exports.pushSubscriptionCreate = exports.pushSubscription = exports.pushSubscriptionKeys = exports.passwordResetRedemption = exports.passwordResetCreate = exports.automationSession = exports.automationSessionCreate = exports.sessionRefresh = exports.sessionResult = exports.sessionUser = exports.sessionCreate = exports.sessionPage = exports.session = exports.sessionTokens = exports.authToken = exports.termsAcceptanceCreate = exports.userActivation = exports.signupUser = exports.userCreate = exports.emailChange = exports.passwordChange = exports.emailAlarmsCreate = exports.meUpdate = exports.me = exports.meClimateRetention = exports.premium = exports.premiumFree = exports.user = exports.notificationSettings = exports.quietHours = exports.notificationRouting = exports.notificationChannels = exports.telegramChannel = exports.webhookChannel = exports.notificationCategory = exports.userRetention = exports.userPreferences = exports.layoutSeen = exports.userPrivacy = void 0;
+exports.apiTokenAuthorizationResult = exports.apiTokenAuthorization = exports.apiTokenCreated = exports.apiTokenUpdate = exports.apiTokenCreate = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 /**
@@ -515,3 +516,59 @@ exports.pushPayload = (0, common_js_1.named)('PushPayload', zod_1.z.object({
     // worker has nowhere to send a tap but Start.
     cameraId: (0, common_js_1.id)().nullable().describe('Where the subject is looked at, for a subject its own id cannot address.'),
 }));
+/**
+ * Which client an API token was handed to. `manual` is one a person made on the
+ * account screen and copied somewhere themselves; the others came out of the
+ * sign-in flow that client starts (`GET /oauth/authorize`), and the flow names
+ * no other.
+ */
+exports.apiTokenClient = zod_1.z.enum(['manual', 'swagger', 'garmin']);
+/** The clients the sign-in flow knows: `client_id` of `GET /oauth/authorize`. */
+exports.apiTokenFlowClient = exports.apiTokenClient.exclude(['manual']);
+/**
+ * An API token, as the account screen lists it.
+ *
+ * A session is a browser and lives as long as somebody keeps using it; a token
+ * is a key handed to a program - a script, the API page, the Garmin widget -
+ * that is meant to keep working until its owner revokes it. So it has a name,
+ * never expires and says when it was last used. Its secret is shown once, when
+ * it is made (`ApiTokenCreated`), and is not stored: `hint` is its first
+ * characters, enough to tell two tokens apart.
+ *
+ * A token opens what a session of its owner opens, minus what keeps the account
+ * itself: the sessions, the tokens, the password, the login address and deleting
+ * the account need a session. It is never an administrator.
+ */
+exports.apiToken = (0, common_js_1.named)('ApiToken', zod_1.z.object({
+    id: (0, common_js_1.id)(),
+    name: zod_1.z.string(),
+    hint: zod_1.z.string().describe('The first characters of the secret, for telling tokens apart.'),
+    client: exports.apiTokenClient,
+    createdAt: (0, common_js_1.instant)(),
+    lastUsedAt: (0, common_js_1.instant)().nullable().describe('Recorded at most once a minute.'),
+}));
+exports.apiTokenPage = (0, common_js_1.named)('ApiTokenPage', (0, common_js_1.page)(exports.apiToken));
+const apiTokenName = () => zod_1.z.string().trim().min(1).max(60);
+/** `POST /api-tokens`. */
+exports.apiTokenCreate = (0, common_js_1.named)('ApiTokenCreate', zod_1.z.object({ name: apiTokenName() }));
+/** `PATCH /api-tokens/{id}`: a token's name is all there is to change. */
+exports.apiTokenUpdate = (0, common_js_1.named)('ApiTokenUpdate', zod_1.z.object({ name: apiTokenName() }));
+/** What `POST /api-tokens` answers: the token and, this once, its secret. */
+exports.apiTokenCreated = (0, common_js_1.named)('ApiTokenCreated', exports.apiToken.extend({
+    token: zod_1.z.string().describe('The secret, sent as `Authorization: Bearer <token>`. It is not shown again.'),
+}));
+/**
+ * `POST /api-tokens/authorizations`: the answer of the person on the consent
+ * screen to a client's sign-in request. The fields are the request's own, as
+ * `GET /oauth/authorize` passed them on, and are checked again here.
+ */
+exports.apiTokenAuthorization = (0, common_js_1.named)('ApiTokenAuthorization', zod_1.z.object({
+    clientId: exports.apiTokenFlowClient,
+    redirectUri: zod_1.z.string().url(),
+    state: zod_1.z.string().max(500).optional(),
+    codeChallenge: zod_1.z.string().min(43).max(128).optional(),
+    codeChallengeMethod: zod_1.z.enum(['S256', 'plain']).optional(),
+    allow: zod_1.z.boolean().describe('false answers the client `access_denied`.'),
+}));
+/** Where the browser goes next: the client's address, with the code or the refusal. */
+exports.apiTokenAuthorizationResult = (0, common_js_1.named)('ApiTokenAuthorizationResult', zod_1.z.object({ redirectTo: zod_1.z.string() }));

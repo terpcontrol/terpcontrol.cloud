@@ -3,6 +3,7 @@ import { ModelsModule } from '@database/models.module';
 import { DataModule } from '@modules/data/data.module';
 import { AccountModule } from '../account/account.module';
 import { DeviceModule } from '../device/device.module';
+import { ApiTokensModule } from '../api-tokens/api-tokens.module';
 import { SessionsModule } from '../sessions/sessions.module';
 import { AccountDeletionService } from './account-deletion.service';
 import { MeDeletionController } from './me-deletion.controller';
@@ -25,7 +26,7 @@ import { MeDeletionController } from './me-deletion.controller';
  * right for one person ending one thing and wrong for an account that is going.
  */
 @Module({
-  imports: [ModelsModule, AccountModule, SessionsModule, DeviceModule, DataModule],
+  imports: [ModelsModule, AccountModule, SessionsModule, ApiTokensModule, DeviceModule, DataModule],
   controllers: [MeDeletionController],
   providers: [AccountDeletionService],
   exports: [AccountDeletionService],

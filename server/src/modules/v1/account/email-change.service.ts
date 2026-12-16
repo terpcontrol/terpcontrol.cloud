@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { ApiTokensService } from '@modules/v1/api-tokens/api-tokens.service';
 import { ConfigType } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -38,6 +39,7 @@ export class EmailChangeService {
     private readonly resets: PasswordResetService,
     private readonly mails: AccountMailService,
     @Inject(authConfig.KEY) private readonly auth: ConfigType<typeof authConfig>,
+    private readonly apiTokens: ApiTokensService,
   ) {}
 
   /** The account as it stands afterwards: with the new address, or with it pending. */
@@ -106,6 +108,8 @@ export class EmailChangeService {
     // was asked from stays, every other one ends, as on a new password.
     await this.resets.retire(user.id);
     await this.accounts.endOtherSessions(user.id, keepSessionId);
+    // And every API token: moving the login address is taking the account, and a token outlives every session.
+    await this.apiTokens.revokeAllOf(user.id);
     // The old address hears of it, so a change its owner did not make does not
     // go unnoticed. A mail that cannot go out is logged and changes nothing.
     await this.mails.emailChanged(user.email, email);

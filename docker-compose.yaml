@@ -136,8 +136,9 @@ services:
       PORT: 8081
       API_URL_EXTERNAL: ${API_URL_EXTERNAL}
       # Where the app is served, for the links a notification and the account
-      # mails carry. Unset, a message goes out without its link rather than with
-      # a broken one.
+      # mails carry, and for the consent screen of the API sign-in flow. Unset, a
+      # message goes out without its link rather than with a broken one, and the
+      # flow does not start.
       APP_URL_EXTERNAL: ${APP_URL_EXTERNAL:-}
       TERPCAM_RELAY_URL: ${TERPCAM_RELAY_URL-${API_URL_EXTERNAL}/terpcam/relay}
       # Unset, which is what these are here, gates nothing: an install that says
@@ -163,6 +164,9 @@ services:
       INFLUXDB_ORG: ${INFLUXDB_ORG}
       AUTOMATION_TOKEN: ${AUTOMATION_TOKEN}
       LOG_FORMAT: ${SERVER_LOG_FORMAT:-combined}
+      # The API page lists what an API token is for. `true` lists every route
+      # the server has, the apps' own included, for whoever works on them.
+      API_DOCS_ALL_ROUTES: ${API_DOCS_ALL_ROUTES:-false}
       ENABLE_SELF_REGISTRATION: ${ENABLE_SELF_REGISTRATION}
       SELF_REGISTRATION_PASSWORD: ${SELF_REGISTRATION_PASSWORD}
       ADMINUSER_USERNAME: ${ADMINUSER_USERNAME}

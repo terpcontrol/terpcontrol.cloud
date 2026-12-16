@@ -977,3 +977,105 @@ export declare const pushPayload: z.ZodObject<{
     }>;
     cameraId: z.ZodNullable<z.ZodString>;
 }, z.core.$strip>;
+/**
+ * Which client an API token was handed to. `manual` is one a person made on the
+ * account screen and copied somewhere themselves; the others came out of the
+ * sign-in flow that client starts (`GET /oauth/authorize`), and the flow names
+ * no other.
+ */
+export declare const apiTokenClient: z.ZodEnum<{
+    manual: "manual";
+    swagger: "swagger";
+    garmin: "garmin";
+}>;
+/** The clients the sign-in flow knows: `client_id` of `GET /oauth/authorize`. */
+export declare const apiTokenFlowClient: z.ZodEnum<{
+    swagger: "swagger";
+    garmin: "garmin";
+}>;
+/**
+ * An API token, as the account screen lists it.
+ *
+ * A session is a browser and lives as long as somebody keeps using it; a token
+ * is a key handed to a program - a script, the API page, the Garmin widget -
+ * that is meant to keep working until its owner revokes it. So it has a name,
+ * never expires and says when it was last used. Its secret is shown once, when
+ * it is made (`ApiTokenCreated`), and is not stored: `hint` is its first
+ * characters, enough to tell two tokens apart.
+ *
+ * A token opens what a session of its owner opens, minus what keeps the account
+ * itself: the sessions, the tokens, the password, the login address and deleting
+ * the account need a session. It is never an administrator.
+ */
+export declare const apiToken: z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    hint: z.ZodString;
+    client: z.ZodEnum<{
+        manual: "manual";
+        swagger: "swagger";
+        garmin: "garmin";
+    }>;
+    createdAt: z.ZodISODateTime;
+    lastUsedAt: z.ZodNullable<z.ZodISODateTime>;
+}, z.core.$strip>;
+export declare const apiTokenPage: z.ZodObject<{
+    items: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        name: z.ZodString;
+        hint: z.ZodString;
+        client: z.ZodEnum<{
+            manual: "manual";
+            swagger: "swagger";
+            garmin: "garmin";
+        }>;
+        createdAt: z.ZodISODateTime;
+        lastUsedAt: z.ZodNullable<z.ZodISODateTime>;
+    }, z.core.$strip>>;
+    nextCursor: z.ZodNullable<z.ZodString>;
+}, z.core.$strip>;
+/** `POST /api-tokens`. */
+export declare const apiTokenCreate: z.ZodObject<{
+    name: z.ZodString;
+}, z.core.$strip>;
+/** `PATCH /api-tokens/{id}`: a token's name is all there is to change. */
+export declare const apiTokenUpdate: z.ZodObject<{
+    name: z.ZodString;
+}, z.core.$strip>;
+/** What `POST /api-tokens` answers: the token and, this once, its secret. */
+export declare const apiTokenCreated: z.ZodObject<{
+    id: z.ZodString;
+    name: z.ZodString;
+    hint: z.ZodString;
+    client: z.ZodEnum<{
+        manual: "manual";
+        swagger: "swagger";
+        garmin: "garmin";
+    }>;
+    createdAt: z.ZodISODateTime;
+    lastUsedAt: z.ZodNullable<z.ZodISODateTime>;
+    token: z.ZodString;
+}, z.core.$strip>;
+/**
+ * `POST /api-tokens/authorizations`: the answer of the person on the consent
+ * screen to a client's sign-in request. The fields are the request's own, as
+ * `GET /oauth/authorize` passed them on, and are checked again here.
+ */
+export declare const apiTokenAuthorization: z.ZodObject<{
+    clientId: z.ZodEnum<{
+        swagger: "swagger";
+        garmin: "garmin";
+    }>;
+    redirectUri: z.ZodString;
+    state: z.ZodOptional<z.ZodString>;
+    codeChallenge: z.ZodOptional<z.ZodString>;
+    codeChallengeMethod: z.ZodOptional<z.ZodEnum<{
+        S256: "S256";
+        plain: "plain";
+    }>>;
+    allow: z.ZodBoolean;
+}, z.core.$strip>;
+/** Where the browser goes next: the client's address, with the code or the refusal. */
+export declare const apiTokenAuthorizationResult: z.ZodObject<{
+    redirectTo: z.ZodString;
+}, z.core.$strip>;

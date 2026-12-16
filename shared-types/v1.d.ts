@@ -866,6 +866,72 @@ export interface PushPayload {
   cameraId: string | null;
 }
 
+export interface ApiToken {
+  id: string;
+  name: string;
+  /**
+   * The first characters of the secret, for telling tokens apart.
+   */
+  hint: string;
+  client: 'manual' | 'swagger' | 'garmin';
+  createdAt: string;
+  /**
+   * Recorded at most once a minute.
+   */
+  lastUsedAt: string | null;
+}
+
+export interface ApiTokenPage {
+  items: ApiToken[];
+  /**
+   * Pass back as `cursor` for the next page; null on the last one.
+   */
+  nextCursor: string | null;
+}
+
+export interface ApiTokenCreate {
+  name: string;
+}
+
+export interface ApiTokenUpdate {
+  name: string;
+}
+
+export interface ApiTokenCreated {
+  id: string;
+  name: string;
+  /**
+   * The first characters of the secret, for telling tokens apart.
+   */
+  hint: string;
+  client: 'manual' | 'swagger' | 'garmin';
+  createdAt: string;
+  /**
+   * Recorded at most once a minute.
+   */
+  lastUsedAt: string | null;
+  /**
+   * The secret, sent as `Authorization: Bearer <token>`. It is not shown again.
+   */
+  token: string;
+}
+
+export interface ApiTokenAuthorization {
+  clientId: 'swagger' | 'garmin';
+  redirectUri: string;
+  state?: string;
+  codeChallenge?: string;
+  codeChallengeMethod?: 'S256' | 'plain';
+  /**
+   * false answers the client `access_denied`.
+   */
+  allow: boolean;
+}
+
+export interface ApiTokenAuthorizationResult {
+  redirectTo: string;
+}
+
 export interface DeviceConfiguration {
   [k: string]: any;
 }

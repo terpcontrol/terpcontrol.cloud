@@ -222,6 +222,38 @@ describe('the document', () => {
     expect(schemas.length).toBeGreaterThan(100);
   });
 
+  it('asks a session-only route for a session, not for the token the page signs in with', () => {
+    // GET /v1/sessions inherited `signIn` and the page sent its API token,
+    // which the route refuses with 403 session_required.
+    const sessionOnly = [
+      ['/v1/sessions', 'get'],
+      ['/v1/api-tokens', 'post'],
+      ['/v1/me/password', 'put'],
+      ['/v1/me', 'delete'],
+    ];
+    for (const [path, method] of sessionOnly) {
+      const operation = document.paths[path]?.[method] as Operation & { description?: string };
+      expect({ path, method, security: operation.security }).toEqual({ path, method, security: [{ bearerAuth: [] }] });
+      expect(operation.description).toContain('session_required');
+      expect(operation.responses?.['403']).toBeDefined();
+      expect(operation).not.toHaveProperty('x-session-only');
+    }
+    expect(document.paths['/v1/devices']?.get?.security).toBeUndefined();
+  });
+
+  it('marks every admin route internal, so the API page leaves it off', () => {
+    // The suite sees every route (API_DOCS_ALL_ROUTES); the page drops what
+    // carries `x-internal`, and an admin route an API token could reach but is
+    // not meant for would otherwise turn up there.
+    const admin = Object.entries(document.paths)
+      .filter(([path]) => path.startsWith('/v1/admin/'))
+      .flatMap(([path, item]) =>
+        Object.entries(item).map(([method, operation]) => ({ path, method, internal: (operation as Record<string, unknown>)['x-internal'] })),
+      );
+    expect(admin.length).toBeGreaterThan(10);
+    expect(admin.filter(operation => operation.internal !== true)).toEqual([]);
+  });
+
   it('leaves no reference dangling', () => {
     const names = Object.keys(document.components?.schemas ?? {});
     const referenced = [...new Set(JSON.stringify(document).match(/#\/components\/schemas\/[A-Za-z0-9_]+/g) ?? [])];
@@ -262,11 +294,13 @@ describe('the document', () => {
     // excuse for it. A shape where the route sends a body, and a sentence where
     // it deliberately sends none - Nest fills in a 200 with an empty
     // description for a route that said neither, which is what this catches.
+    // A redirect is an answer too: the start of the sign-in flow sends the
+    // browser on and nothing else.
     const unsaid: string[] = [];
 
     for (const [path, operations] of Object.entries(document.paths)) {
       for (const method of Object.keys(operations).filter(key => METHODS.includes(key as Method))) {
-        const answers = Object.entries(operations[method].responses ?? {}).filter(([status]) => status.startsWith('2'));
+        const answers = Object.entries(operations[method].responses ?? {}).filter(([status]) => /^[23]/.test(status));
         const said = answers.some(([, answer]) => Object.keys(answer.content ?? {}).length > 0 || !!(answer as { description?: string }).description);
         if (!said) unsaid.push(`${method.toUpperCase()} ${path}`);
       }

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ApiTokensModule } from '@modules/v1/api-tokens/api-tokens.module';
 import { AccountDeletionModule } from '../account-deletion/account-deletion.module';
 import { AccountModule } from '../account/account.module';
 import { AdminUsersController } from './admin-users.controller';
@@ -10,7 +11,7 @@ import { AdminUsersController } from './admin-users.controller';
  * answer, and only who may ask differs.
  */
 @Module({
-  imports: [AccountModule, AccountDeletionModule],
+  imports: [AccountModule, AccountDeletionModule, ApiTokensModule],
   controllers: [AdminUsersController],
 })
 export class AdminUsersModule {}

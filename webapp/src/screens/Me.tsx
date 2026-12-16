@@ -107,6 +107,7 @@ function AccountRows() {
     >
       <Row to="/me/notifications" title={t('notifications.title')} line={line([me], () => notificationsLine(t, me.data!, now, language))} />
       <Row to="/me/account" title={t('me.account.title')} line={t('me.door.account')} />
+      <Row to="/me/api-tokens" title={t('me.apiTokens.title')} line={t('me.door.apiTokens')} />
       <Row to="/me/appearance" title={t('me.appearance.title')} line={appearanceLine(t, choice, language)} />
       <Row to="/me/diary" title={t('me.diary.title')} line={line([me], () => diaryLine(t, me.data!))} />
       {!diary && (mine.data?.items.length ?? 0) > 0 ? <Row to={ALL_GROWS} title={t('grow.all.pill')} line={growsLine(t, mine.data!.items)} /> : null}

@@ -5,6 +5,7 @@ import { camera, cameraEntitlementUpdate } from '@fg2/shared-types/v1-schemas';
 import { AdminGuard } from '@common/auth/auth.guard';
 import { V1Body } from '@common/zod-validation.pipe';
 import { notFound } from '@common/v1/problem';
+import { ApiInternal } from '@common/api-internal.decorator';
 import { CamerasService } from './cameras.service';
 import { V1Answer } from '../answer-shape';
 
@@ -14,6 +15,7 @@ import { V1Answer } from '../answer-shape';
  * first paired or created, and everything after that is this route.
  */
 @ApiTags('admin')
+@ApiInternal()
 @Controller('v1/admin/cameras')
 export class AdminCamerasController {
   constructor(private readonly cameras: CamerasService) {}

@@ -1,7 +1,7 @@
 ---
 summary: How the server is put together and what every route obeys - process and boot, configuration and env variables, the /v1 contract and status codes, sessions and accounts, demo mode, share links, the broker side of MQTT, security decisions
-updated: 2026-12-12
-source: the docs page behind the /api prefix (2026-12-12); a demo account instead of demo devices (Chris, 2026-12-10); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
+updated: 2026-12-16
+source: API tokens and the sign-in flow (Chris, 2026-12-16); the docs page behind the /api prefix (2026-12-12); a demo account instead of demo devices (Chris, 2026-12-10); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/**
   - shared-types/**
@@ -99,7 +99,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   [webapp.md](webapp.md#the-shared-contract).
 - Routes declare `@V1Answer(schema, { status })`, validate with `@V1Body`/`@V1Query` and need a tag with a
   description in `TAGS` (`src/openapi.ts`); `test/specs/openapi.spec.ts` holds real answers, bodies and refusals to
-  `/swagger.json`.
+  `/swagger.json`. The page and `/swagger.json` list only what an API token is for (`src/openapi-public-routes.ts`,
+  [ADR 0008](../adr/0008-api-tokens-and-the-sign-in-flow.md)); the suite sets `API_DOCS_ALL_ROUTES=true` to see every
+  route. A new route a token can call that is not for somebody's own program gets `@ApiInternal()`.
 - Secrets are not in the contract, and their fields are `select: false` ([data.md](data.md)). Answers go through
   serialisers, never as a stored row - sign-up once answered the bcrypt hash and the activation code.
 - Bodies drop unknown fields. Query flags are `z.enum(['true','false'])` read as `=== 'true'` (`z.coerce.boolean()`
@@ -230,6 +232,20 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   30 days. Every authenticated request resolves its caller against session and account (`TokenService.resolve`), so
   revoking, deleting, deactivating or demoting acts at once, and a media token dies with its session.
 - The media token counts only on `GET /v1/media/...` (it once opened the whole account).
+- An API token (`tc_…`, [ADR 0008](../adr/0008-api-tokens-and-the-sign-in-flow.md)) is the credential for programs.
+  `TokenService.authenticate` recognises it by its prefix and resolves it against `api_tokens` and the account, and
+  `request.authTokenType` is `'api'`. `@SessionOnly()` (`common/auth/session-only.decorator.ts`) is what keeps it off
+  a route behind `AuthGuard`; a new route that changes how somebody gets into the account needs the decorator. It
+  also marks the route `x-session-only`, which `openapi.ts` turns into a `bearerAuth`-only requirement with a note, so
+  the route leaves the API page and, with every route listed, is not offered the page's token. A
+  download token asked for with an API token carries `api_token_id` and dies with that token. The sign-in flow is
+  `modules/v1/api-tokens/` (`/oauth/authorize`, `/oauth/token`). It needs `API_URL_EXTERNAL` and `APP_URL_EXTERNAL`,
+  and it answers 503 `sign_in_flow_unavailable` without them.
+- The API page's sign-in runs in a popup that hands its code back through `window.opener`. Helmet's
+  `Cross-Origin-Opener-Policy: same-origin` cuts that opener as soon as the popup reaches the app's origin, and
+  Chromium applies the policy on a redirect too. So `/api-docs` answers `same-origin-allow-popups`, and
+  `/api-docs/oauth2-redirect.html` and the `/oauth/authorize` redirect answer `unsafe-none` (`openapi.ts`,
+  `oauth.controller.ts`; found 2026-12-16 when `oauth2-redirect.js` threw on a null opener).
 - `DELETE /v1/sessions`, `PUT /v1/me/password` and a moved login address end every other session of the account.
 - `@RateLimited` (per address and route, in memory) guards only the doors without a session: sign-in, sign-up,
   activation, password reset, recovery and change, the demo and automation logins (each with its own budget, so demo visitors
@@ -308,7 +324,10 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   link or an invite still opens anything (`stillValid`); three private copies of the window had grown up and the grow
   report had none, which handed a fortnight's link the whole grow. Every route a link reaches clamps with it, applies
   the grant's `redacted` and `includeCameras`, and is tested outside the window. A film is served only when it lies
-  wholly inside the window (refused, not cut); a grow's cover and film are exempt.
+  wholly inside the window (refused, not cut); a grow's cover and film are exempt. So a cover is checked when it is
+  set (422 `cover_not_of_grow`): a picture of the grow, one a line of its diary shows, or a still of a camera standing
+  where the grow stood when it was taken - never another account's picture, an avatar or an export - and no public
+  page serves an export whatever names it (`belongsToGrow`; review of 2026-12-16).
 - Redacted readers get pictures re-encoded without metadata (migrated photos carried GPS), `null` device ids and
   camera owner, and only the diary kinds on the timeline. The share card is cached `public, max-age=300`, the Open
   Graph shell 120 s; a link's open counter is written at most once a minute.

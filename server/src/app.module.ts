@@ -35,6 +35,7 @@ import { PhaseModule } from './modules/v1/phase/phase.module';
 import { PlanModule } from './modules/v1/plan/plan.module';
 import { SchemeModule } from './modules/v1/scheme/scheme.module';
 import { SessionsModule } from './modules/v1/sessions/sessions.module';
+import { ApiTokensModule } from './modules/v1/api-tokens/api-tokens.module';
 import { SharingModule } from './modules/v1/sharing/sharing.module';
 import { MembersModule } from './modules/v1/members/members.module';
 import { SpaceModule } from './modules/v1/space/space.module';
@@ -86,6 +87,7 @@ import { WiringModule } from './wiring.module';
 
     // The routes of `/v1`.
     SessionsModule,
+    ApiTokensModule,
     AccountModule,
     AccountDeletionModule,
     AdminUsersModule,

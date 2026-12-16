@@ -66,14 +66,15 @@ export class PasswordResetService {
 
   /**
    * The token is spent here: the row goes, so a link that has been used once
-   * refuses the second time even inside its hour.
+   * refuses the second time even inside its hour. Answers whose password it was.
    */
-  public async redeem(token: string, password: string): Promise<void> {
+  public async redeem(token: string, password: string): Promise<string> {
     const reset = await this.outstanding(token);
     requireNewPassword(password, 'password');
 
     await this.accounts.setPassword(reset.userId, password);
     await this.retire(reset.userId);
+    return reset.userId;
   }
 
   private async outstanding(token: string): Promise<StoredPasswordReset> {

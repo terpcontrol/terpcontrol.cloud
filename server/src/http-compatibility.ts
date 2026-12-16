@@ -69,9 +69,10 @@ const registerBodyParsers = (app: NestFastifyApplication): void => {
 };
 
 /**
- * `hpp()` collapsed a repeated field to its last value. The one form-encoded
- * body this server takes is RabbitMQ's auth backend, every field of which is a
- * string, so a duplicated one has to arrive as one rather than as an array.
+ * `hpp()` collapsed a repeated field to its last value. The form-encoded bodies
+ * this server takes - RabbitMQ's auth backend, and `POST /oauth/token` as
+ * RFC 6749 has a client send it - are all strings, so a duplicated field has to
+ * arrive as one rather than as an array.
  */
 const collapseRepeatedValues = (values: Record<string, unknown>): void => {
   for (const [key, value] of Object.entries(values)) {

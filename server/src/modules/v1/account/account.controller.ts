@@ -1,4 +1,5 @@
 import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { ApiTokensService } from '@modules/v1/api-tokens/api-tokens.service';
 import { ApiAcceptedResponse, ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   EmailAlarmsCreate,
@@ -26,6 +27,7 @@ import {
   userActivation,
   userCreate,
 } from '@fg2/shared-types/v1-schemas';
+import { SessionOnly } from '@common/auth/session-only.decorator';
 import { AuthGuard } from '@common/auth/auth.guard';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AuthContext } from '@common/auth/token.service';
@@ -58,6 +60,7 @@ export class AccountController {
     private readonly resets: PasswordResetService,
     private readonly emailChanges: EmailChangeService,
     private readonly mails: AccountMailService,
+    private readonly apiTokens: ApiTokensService,
   ) {}
 
   @Post('users')
@@ -109,8 +112,13 @@ export class AccountController {
   @RateLimited({ limit: 10, message: 'Too many recovery attempts, please try again later.' })
   @ApiOperation({ summary: 'Set a new password with the token from a recovery mail', ...PUBLIC_OPERATION })
   @ApiNoContentResponse({ description: 'The password is changed; sign in with it.' })
-  public redeem(@Param('token') token: string, @V1Body(passwordResetRedemption) body: PasswordResetRedemption): Promise<void> {
-    return this.resets.redeem(token, body.password);
+  public async redeem(@Param('token') token: string, @V1Body(passwordResetRedemption) body: PasswordResetRedemption): Promise<void> {
+    const userId = await this.resets.redeem(token, body.password);
+    // A reset is how somebody takes back an account they lost. Whoever had it
+    // is signed out everywhere - a session left alive could mint a new token at
+    // once - and every token they may have minted goes with it.
+    await this.accounts.endAllSessions(userId);
+    await this.apiTokens.revokeAllOf(userId);
   }
 
   @Post('email-changes/:code/redemptions')
@@ -179,6 +187,7 @@ export class AccountController {
    */
   @Put('me/password')
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @RateLimited({ limit: 10, message: 'Too many password changes, please try again later.' })
   @ApiOperation({ summary: "Change this account's password" })
@@ -201,6 +210,10 @@ export class AccountController {
     // was not. This browser keeps its own session, because being signed out by
     // the act of securing the account is how people learn not to bother.
     await this.accounts.endOtherSessions(user.id, caller.sessionId);
+    // And every API token, for the same reason: a session that was seen could
+    // have made one, and a token outlives every session. A program signs in
+    // again, which is one tap in the Garmin widget.
+    await this.apiTokens.revokeAllOf(user.id);
   }
 
   /**
@@ -212,6 +225,7 @@ export class AccountController {
    */
   @Put('me/email')
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.OK)
   @RateLimited({ limit: 10, message: 'Too many address changes, please try again later.' })
   @ApiOperation({ summary: "Change this account's login address" })
@@ -222,6 +236,7 @@ export class AccountController {
 
   @Delete('me/email-change')
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Drop an address change that waits for its confirmation' })
   @ApiNoContentResponse({ description: 'The login address stays as it is; the code mailed for the change confirms nothing any more.' })

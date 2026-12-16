@@ -7,11 +7,12 @@ import { FastifyRequest } from 'fastify';
 // import breaks wherever this file is loaded as an ES module.
 import jwt from 'jsonwebtoken';
 import { Model } from 'mongoose';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { AuthToken } from '@fg2/shared-types/v1';
 import { DataStoredInToken } from '@common/auth/auth.interface';
 import { routePath } from '@common/route-path';
 import { MODEL_V1 } from '@database/models';
+import { StoredApiToken } from '@database/schemas/v1/api-tokens.schema';
 import { StoredSession } from '@database/schemas/v1/sessions.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { authConfig } from '../../config/configuration';
@@ -31,7 +32,23 @@ export interface AuthContext {
    * none, because it is a script rather than somebody signed in.
    */
   sessionId: string | null;
+  /** The API token this request came in with, instead of a session; absent or null for everything else. */
+  apiTokenId?: string | null;
 }
+
+/**
+ * How an API token starts: a secret a person pastes somewhere is easier to
+ * recognise, and a scanner can find one that was committed by mistake. A
+ * signed session token never starts like this, so the prefix also tells the
+ * two apart without trying to verify a signature.
+ */
+export const API_TOKEN_PREFIX = 'tc_';
+
+/** What `api_tokens` and `api_token_codes` keep instead of a secret. */
+export const hashSecret = (secret: string): string => createHash('sha256').update(secret).digest('hex');
+
+/** `lastUsedAt` is written at most this often, so that a busy script does not write on every read. */
+const LAST_USED_EVERY_MS = 60 * 1000;
 
 /**
  * Requests carrying an authenticated caller.
@@ -43,7 +60,7 @@ export interface AuthContext {
  */
 export interface AuthenticatedRequest extends FastifyRequest {
   auth?: AuthContext;
-  authTokenType?: TokenType;
+  authTokenType?: TokenType | 'api';
 }
 
 // A picture is fetched by <img>, which cannot set headers, so those URLs may
@@ -82,6 +99,7 @@ export class TokenService {
   constructor(
     @InjectModel(MODEL_V1.session) private readonly sessions: Model<StoredSession>,
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
+    @InjectModel(MODEL_V1.apiToken) private readonly apiTokens: Model<StoredApiToken>,
     @Inject(authConfig.KEY) private readonly auth: ConfigType<typeof authConfig>,
   ) {}
 
@@ -129,6 +147,7 @@ export class TokenService {
       media_id: mediaId,
       secret: randomUUID(),
       session_id: caller.sessionId ?? '',
+      ...(caller.apiTokenId ? { api_token_id: caller.apiTokenId } : {}),
     };
 
     return {
@@ -151,6 +170,20 @@ export class TokenService {
 
   /** Puts the caller behind the first token of that type on the request, and answers whether there was one. */
   public async authenticate(request: AuthenticatedRequest, type: TokenType): Promise<boolean> {
+    // An API token opens what a user token opens, the picture reads included,
+    // so it counts for either - and only for those: the admin routes read the
+    // session credential alone and never get here.
+    if (type === 'user' || type === 'image') {
+      for (const candidate of this.candidates(request)) {
+        if (!candidate.startsWith(API_TOKEN_PREFIX)) continue;
+        const caller = await this.resolveApiToken(candidate);
+        if (!caller) continue;
+        request.auth = caller;
+        request.authTokenType = 'api';
+        return true;
+      }
+    }
+
     const token = await this.verifyFirst(request, type);
     const caller = token && (await this.resolve(token));
     if (!token || !caller) return false;
@@ -190,6 +223,8 @@ export class TokenService {
     if (!token.session_id && !token.user_id) {
       return { userId: '', isAdmin: !!token.is_admin, isDemo: false, demoOwnerId: null, sessionId: null };
     }
+    // A download token a program asked for with its API token lives as long as that token.
+    if (token.api_token_id) return this.resolveApiTokenRow({ id: token.api_token_id, userId: token.user_id }, false);
     if (!token.session_id || !token.user_id) return null;
 
     const [caller] = await this.sessions.aggregate<CallerRow>([
@@ -219,5 +254,47 @@ export class TokenService {
     if (caller.isActive !== true || caller.deletionStartedAt != null) return null;
 
     return { userId: token.user_id, isAdmin: caller.isAdmin === true, isDemo: false, demoOwnerId: null, sessionId: token.session_id };
+  }
+
+  /** The caller behind an API token's secret, or `null` for one that is unknown, revoked or of an account that is gone. */
+  public resolveApiToken(secret: string): Promise<AuthContext | null> {
+    return this.resolveApiTokenRow({ secretHash: hashSecret(secret) }, true);
+  }
+
+  /**
+   * The same two rows a session is decided by - the token's and the account's -
+   * read in one round trip, so that revoking a token, deactivating or deleting
+   * the account acts on the next request. A token is never an administrator,
+   * whoever made it: the admin routes take a session and nothing else.
+   */
+  private async resolveApiTokenRow(match: Record<string, string>, used: boolean): Promise<AuthContext | null> {
+    const [row] = await this.apiTokens.aggregate<CallerRow & { id: string; userId: string; lastUsedAt: Date | null }>([
+      { $match: match },
+      { $limit: 1 },
+      { $lookup: { from: this.users.collection.name, localField: 'userId', foreignField: 'id', as: 'account' } },
+      {
+        $project: {
+          _id: 0,
+          id: 1,
+          userId: 1,
+          lastUsedAt: 1,
+          isActive: { $arrayElemAt: ['$account.isActive', 0] },
+          deletionStartedAt: { $arrayElemAt: ['$account.deletionStartedAt', 0] },
+        },
+      },
+    ]);
+    if (!row || row.isActive !== true || row.deletionStartedAt != null) return null;
+
+    const now = Date.now();
+    if (used && (!row.lastUsedAt || now - row.lastUsedAt.getTime() >= LAST_USED_EVERY_MS)) {
+      // Not awaited: a request does not wait for, or fail on, the note of when it came. The age is in the filter, so
+      // a burst of requests around the minute writes once.
+      const cutoff = new Date(now - LAST_USED_EVERY_MS);
+      void this.apiTokens
+        .updateOne({ id: row.id, $or: [{ lastUsedAt: null }, { lastUsedAt: { $lte: cutoff } }] }, { $set: { lastUsedAt: new Date(now) } })
+        .catch(() => undefined);
+    }
+
+    return { userId: row.userId, isAdmin: false, isDemo: false, demoOwnerId: null, sessionId: null, apiTokenId: row.id };
   }
 }

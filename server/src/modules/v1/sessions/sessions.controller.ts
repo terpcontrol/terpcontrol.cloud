@@ -12,6 +12,7 @@ import {
   sessionTokens,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
+import { SessionOnly } from '@common/auth/session-only.decorator';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AuthContext } from '@common/auth/token.service';
 import { RateLimited, RateLimitGuard } from '@common/rate-limit.guard';
@@ -87,6 +88,7 @@ export class SessionsController {
 
   @Get()
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @ApiOperation({ summary: 'The sessions this account is signed in with' })
   @V1Answer(sessionPage)
   public list(@CurrentUser() caller: AuthContext, @V1Query(pageQuery) query: PageQuery): Promise<SessionPage> {
@@ -95,6 +97,7 @@ export class SessionsController {
 
   @Delete()
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'End every other session of this account, keeping the one asking' })
   @ApiNoContentResponse({ description: 'The other sessions are gone.' })
@@ -104,6 +107,7 @@ export class SessionsController {
 
   @Delete(':id')
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'End one session, which is also how a client signs itself out' })
   @ApiNoContentResponse({ description: 'The session is gone.' })

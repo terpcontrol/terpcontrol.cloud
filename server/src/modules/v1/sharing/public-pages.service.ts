@@ -462,6 +462,8 @@ export const belongsToGrow = (
   avatarMediaId: string | null,
   cameraSpaceId: string | null,
 ): boolean => {
+  // An account's export is a zip of everything it has; no public page ever serves one, whatever names it.
+  if (picture.kind === 'export') return false;
   if (picture.id === grow.coverMediaId || picture.id === grow.filmMediaId) return true;
   // The author's own picture, which the page draws beside their handle. It
   // belongs to no grow and to no camera, so nothing else would ever let it out.
