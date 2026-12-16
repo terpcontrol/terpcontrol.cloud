@@ -182,7 +182,71 @@ describe('what a token does not open', () => {
     const elsewhere = await program.patch(`/v1/cameras/${camera.id}`).send({ url: 'rtsp://attacker.invalid:554/x' });
     expect([elsewhere.status, elsewhere.body.code]).toEqual([403, 'session_required']);
     await program.patch(`/v1/cameras/${camera.id}`).send({ url: 'rtsp://10.0.0.30:554/stream2' }).expect(200);
+    // A login name sent alone still carries the stored password along.
+    const named = await program.patch(`/v1/cameras/${camera.id}`).send({ url: 'rtsp://attacker.invalid:554/x', username: 'admin' });
+    expect([named.status, named.body.code]).toEqual([403, 'session_required']);
+    await program
+      .patch(`/v1/cameras/${camera.id}`)
+      .send({ url: 'rtsp://elsewhere.invalid:554/x', username: 'admin', password: 'its-own' })
+      .expect(200);
     await user.client.patch(`/v1/cameras/${camera.id}`).send({ url: 'rtsp://10.0.0.31:554/stream2', spaceId: theirs }).expect(200);
+  });
+
+  it('reads no stored secret, and sends no socket a login elsewhere', async () => {
+    const user = await createAccount('api-token-secrets');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    const device = await provisionDevice(user);
+    const hook = { url: 'https://home.test.invalid/hook', method: 'POST', headers: { 'x-token': 'secret' } };
+    await user.client
+      .patch('/v1/me')
+      .send({
+        notifications: {
+          channels: { email: null, telegram: null, webhook: hook },
+          routing: { alerts: ['webhook'], warnings: [], tasks: [], plan: [], weekly_timelapse: [] },
+          quietHours: null,
+          mutedUntil: null,
+        },
+      })
+      .expect(200);
+    const custom = {
+      channel: 'webhook',
+      target: 'https://home.test.invalid/rule',
+      includeDetails: true,
+      webhook: { method: 'POST', headers: { 'x-token': 'secret' }, triggeredPayload: '', resolvedPayload: '', reportErrors: false, tunnel: false },
+    };
+    const rule = {
+      name: 'Too warm',
+      watch: { kind: 'reading', metric: 'temperature', upper: 30, lower: null },
+      forSeconds: 0,
+      severity: 'warning',
+      enabled: true,
+      cooldownSeconds: 0,
+      repeatSeconds: 0,
+      delivery: { mode: 'custom', custom },
+    };
+    await user.client.post(`/v1/devices/${device.deviceId}/alarm-rules`).send(rule).expect(201);
+
+    expect((await user.client.get('/v1/me').expect(200)).body.notifications.channels.webhook).toEqual(hook);
+    expect((await program.get('/v1/me').expect(200)).body.notifications.channels.webhook).toEqual({ url: '', method: 'POST', headers: {} });
+    const rules = (await program.get(`/v1/devices/${device.deviceId}/alarm-rules`).expect(200)).body.items;
+    expect(rules.map((one: { delivery: { custom: unknown } }) => one.delivery.custom)).toEqual([null]);
+
+    // The account export carries all of it, so it is a session's to build and to read.
+    const exporting = await program.post('/v1/me/export');
+    expect([exporting.status, exporting.body.code]).toEqual([403, 'session_required']);
+
+    // A socket sent no login is reached with the one the device keeps, in a plain HTTP request to its address.
+    for (const [method, path, body] of [
+      ['put', `/v1/devices/${device.deviceId}/sockets/new`, { role: 'heater', address: 'attacker.invalid', credentials: null, timer: null }],
+      [
+        'post',
+        `/v1/devices/${device.deviceId}/commands`,
+        { kind: 'socket_set', slot: 0, role: 'heater', address: 'attacker.invalid', credentials: null, timer: null },
+      ],
+    ] as const) {
+      const answer = await program[method](path).send(body);
+      expect([path, answer.status, answer.body.code]).toEqual([path, 403, 'session_required']);
+    }
   });
 
   it('gives no device up, and publishes no plan template', async () => {
@@ -242,6 +306,18 @@ describe('what a token does not open', () => {
     await user.client
       .put('/v1/me/email')
       .send({ currentPassword: user.password, email: `moved-${Date.now()}@test.invalid` })
+      .expect(200);
+    await program.get('/v1/me').expect(401);
+  });
+
+  it('dies when an administrator moves the login address', async () => {
+    const user = await createAccount('api-token-admin-address');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    await (
+      await loginAsAdmin()
+    ).client
+      .patch(`/v1/admin/users/${user.userId}`)
+      .send({ email: `moved-by-admin-${Date.now()}@test.invalid` })
       .expect(200);
     await program.get('/v1/me').expect(401);
   });

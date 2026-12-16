@@ -3,6 +3,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ExportState } from '@fg2/shared-types/v1';
 import { exportState } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
+import { SessionOnly } from '@common/auth/session-only.decorator';
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
 import { AccessContext } from '@common/v1/access.types';
 import { forbidden } from '@common/v1/problem';
@@ -75,6 +76,8 @@ export class ExportController {
   }
 
   @Post('me/export')
+  // It carries the account's settings, webhook secrets included (ADR 0008).
+  @SessionOnly()
   @HttpCode(HttpStatus.ACCEPTED)
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Build a zip of everything this account has, in place of the last one' })

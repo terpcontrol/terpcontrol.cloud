@@ -51,7 +51,7 @@ import {
   socketUpdate,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
-import { SessionOnly } from '@common/auth/session-only.decorator';
+import { SessionOnly, refuseApiToken } from '@common/auth/session-only.decorator';
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
@@ -279,7 +279,12 @@ export class DevicesController {
   @Requires('manage', 'device')
   @ApiOperation({ summary: 'Tell a device to do something now' })
   @V1Answer(deviceCommandResult, { status: HttpStatus.ACCEPTED, description: 'Published. What the device does with it is its own.' })
-  public async command(@Param('id') id: string, @V1Body(deviceCommand) body: DeviceCommand): Promise<DeviceCommandResult> {
+  public async command(
+    @Caller() ctx: AccessContext,
+    @Param('id') id: string,
+    @V1Body(deviceCommand) body: DeviceCommand,
+  ): Promise<DeviceCommandResult> {
+    if (body.kind === 'socket_set') await this.keepSocketLoginsHome(ctx, id, body);
     return published(await this.publisher.command(id, body));
   }
 
@@ -386,11 +391,31 @@ export class DevicesController {
   @ApiOperation({ summary: 'Pair a socket, re-address one, or give it a role and a timer' })
   @V1Answer(deviceCommandResult, { status: HttpStatus.ACCEPTED })
   public async setSocket(
+    @Caller() ctx: AccessContext,
     @Param('id') id: string,
     @Param('slot') slot: string,
     @V1Body(socketUpdate) body: SocketUpdate,
   ): Promise<DeviceCommandResult> {
-    return published(await this.publisher.command(id, { kind: 'socket_set', slot: slotOf(slot), ...body }));
+    const command = { kind: 'socket_set' as const, slot: slotOf(slot), ...body };
+    await this.keepSocketLoginsHome(ctx, id, command);
+    return published(await this.publisher.command(id, command));
+  }
+
+  /**
+   * A socket sent no login of its own is reached with the one the device keeps for it - or, for one that never had
+   * one, the device's own broker password - in the query string of a plain HTTP request to its address. Pointing a
+   * socket at a new address without a login would hand that to whoever answers there, so an API token may add or
+   * re-address a socket only with the login it is to use (ADR 0008); a session may as before.
+   */
+  private async keepSocketLoginsHome(
+    ctx: AccessContext,
+    id: string,
+    command: { slot: number | null; address: string; credentials: { password: string } | null },
+  ): Promise<void> {
+    if (!ctx.viaApiToken || command.credentials?.password) return;
+    const device = await this.devices.require(id);
+    const current = command.slot === null ? undefined : decodeSockets(device.state.hardware, {}).find(socket => socket.slot === command.slot);
+    refuseApiToken(ctx, current?.address !== command.address, 'Pointing a socket at a new address without its login');
   }
 
   @Delete(':id/sockets/:slot')

@@ -337,6 +337,16 @@ export class GrowsService {
    * record of where it stood last, and reopened there it would run in a place nobody can open. Such a placement is
    * closed at the grow's end, and the plants it held stand at no fixed place from then on.
    */
+  /** Whether an ended grow's last place - where reopening it would stand it again - is another account's. */
+  public async endedInAnotherAccountsPlace(id: string): Promise<boolean> {
+    const grow = await this.require(id);
+    if (grow.endedAt === null) return false;
+    const spaceIds = grow.placements
+      .filter(placement => placement.endedAt === null && placement.spaceId !== null)
+      .map(placement => placement.spaceId!);
+    return spaceIds.length > 0 && (await this.spaces.exists({ id: { $in: spaceIds }, ownerId: { $ne: grow.ownerId } })) !== null;
+  }
+
   private async reopenedPlacements(placements: PlacementDocument[], endedAt: Date): Promise<PlacementDocument[]> {
     const open = placements.filter(placement => placement.endedAt === null && placement.spaceId !== null);
     const gone = new Set(

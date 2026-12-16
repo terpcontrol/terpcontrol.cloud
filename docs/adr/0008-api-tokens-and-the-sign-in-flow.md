@@ -24,7 +24,7 @@ password kept in the phone's widget settings, and it opened a new session on eve
   (`api_tokens`), so a request is matched by an index lookup. A token has a name, a hint (its first characters) and
   the client it was made for. It never expires, `lastUsedAt` is written at most once a minute, and it is revoked on
   the account screen (`/me/api-tokens`).
-- **It opens what a session of its owner opens**, including the picture reads with `?token=` and an account export.
+- **It opens what a session of its owner opens**, including the picture reads with `?token=` and a grow's export.
   It is resolved against its row and the account on every request, like a session (`TokenService`). It is **never
   an administrator**: the admin routes read only the session credential.
 - **It does not open what keeps the account itself.** `@SessionOnly()` routes answer an API token with 403
@@ -39,14 +39,19 @@ password kept in the phone's widget settings, and it opened a new session on eve
   camera's stored login carried to a new address on another host (a session may: it is how an address is corrected
   after the router handed the camera a new IP). A token leaking out of a script
   must not be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation.
+  Nor does a token read what the account keeps secret and what outlives it: the account's webhook is answered
+  without its URL and headers, an alarm rule without its own address (`delivery.custom` is null), and the account
+  export, which carries both, is a session's to build and to read; a socket is added or re-addressed by a token
+  only with its own login, because one sent none is reached with the login the device keeps - its broker password
+  for a socket that never had one - in the query of a plain HTTP request to the new address.
   For the same reason accepting an invite is session-only, and a token puts a grow or a camera only in a place of
   its owner (`AccessContext.viaApiToken`): either one in another account's place is seen by everybody in it while it
-  stands there
+  stands there; nor does a token reopen a grow that ended in another account's place
   (review rounds of 2026-12-16).
 - **Taking the account back ends its tokens.** A password changed with `PUT /v1/me/password` ends every token and
   every other session. A password reset by the recovery mail, or set by an administrator, ends every token and every
   session - a session left alive could mint the next token at once; an administrator setting their own keeps the one
-  they do it with. A login address moved ends every token and every other session too. "Sign out everywhere" ends
+  they do it with. A login address moved, by its owner or an administrator, ends every token and every other session too. "Sign out everywhere" ends
   sessions only; the token list is where a token is ended on its own. The
   boot-time reset of the configured admin account from `ADMINUSER_*` ends nothing; that account's tokens are never
   admin either.
@@ -85,7 +90,9 @@ password kept in the phone's widget settings, and it opened a new session on eve
   untried because no Connect IQ SDK was at hand. Its `state` is not cryptographically random either.
 - Left open, all minor: a code exchange already past its code when the tokens are revoked still makes its token (a
   window of one request); the consent screen's **Allow** is clickable at once, with only a frame check against
-  clickjacking; every sign-in on the API page makes another token named *Swagger*, which the token list ends.
+  clickjacking; every sign-in on the API page makes another token named *Swagger*, which the token list ends. The grow's
+  pictures page can offer, on a week the grow moved, a still the cover rule then refuses (422): the list picks stills
+  from every place of the week, the rule from the place of the moment.
 - The API page keeps the token it was given in the browser (`persistAuthorization`) until **Logout** in its
   Authorize dialog, and says so.
 - `POST /v1/sessions` stays for the app, so a widget from before this change keeps working until it is updated.

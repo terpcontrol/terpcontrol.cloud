@@ -161,6 +161,9 @@ export class GrowsController {
     // Taking a grow back off the internet is anybody's; putting it there, or its cameras, is a session's.
     refuseApiToken(caller, body.visibility === 'public' || body.publicCameras === true, 'Publishing a grow or its cameras');
     if (body.visibility !== undefined) await this.access.require(ctx, subjectRef('grow', id), 'own');
+    // Reopened, a grow stands again where it ended - in another account's place, seen by everybody in it.
+    if (body.endedAt === null)
+      refuseApiToken(caller, await this.grows.endedInAnotherAccountsPlace(id), "Reopening a grow in another account's place");
 
     return this.grows.update(id, body, await this.grows.redaction(grant));
   }

@@ -58,10 +58,10 @@ export class AdminUsersController {
   @V1Answer(userShape)
   public async update(@CurrentUser() caller: AuthContext, @Param('id') id: string, @V1Body(adminUserUpdate) body: AdminUserUpdate): Promise<User> {
     const updated = await this.accounts.updateAsAdmin(id, body);
-    // A password set here takes the account back in hand: as after a recovery
-    // link, its sessions and API tokens end - an administrator setting their own
-    // keeps the session they are doing it with.
-    if (body.password !== undefined) {
+    // A password or login address set here takes the account back in hand: as
+    // after a recovery link, its sessions and API tokens end - an administrator
+    // changing their own keeps the session they are doing it with.
+    if (body.password !== undefined || body.email !== undefined) {
       if (id === caller.userId) await this.accounts.endOtherSessions(id, caller.sessionId);
       else await this.accounts.endAllSessions(id);
       await this.apiTokens.revokeAllOf(id);

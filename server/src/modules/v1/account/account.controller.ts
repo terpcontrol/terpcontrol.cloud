@@ -27,7 +27,7 @@ import {
   userActivation,
   userCreate,
 } from '@fg2/shared-types/v1-schemas';
-import { SessionOnly } from '@common/auth/session-only.decorator';
+import { SessionOnly, isApiToken } from '@common/auth/session-only.decorator';
 import { AuthGuard } from '@common/auth/auth.guard';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AuthContext } from '@common/auth/token.service';
@@ -41,6 +41,16 @@ import { AccountMailService } from './account-mail.service';
 import { AccountsService, requireNewPassword } from './accounts.service';
 import { EmailChangeService } from './email-change.service';
 import { PasswordResetService } from './password-reset.service';
+
+/**
+ * The account's webhook target and headers are secrets that outlive any token - an authorisation header, an internal
+ * host - so a program with an API token is told only that one is set and how it is called (ADR 0008).
+ */
+const withoutSecretsFor = (caller: AuthContext, me: Me): Me => {
+  const webhook = me.notifications.channels.webhook;
+  if (!isApiToken(caller) || !webhook) return me;
+  return { ...me, notifications: { ...me.notifications, channels: { ...me.notifications.channels, webhook: { ...webhook, url: '', headers: {} } } } };
+};
 
 /**
  * The account, from signing up to the settings screens.
@@ -137,7 +147,7 @@ export class AccountController {
   @ApiOperation({ summary: 'The account this session belongs to' })
   @V1Answer(meShape)
   public async me(@CurrentUser() caller: AuthContext): Promise<Me> {
-    return this.accounts.serialiseMe(await this.accounts.require(accountOf(caller)));
+    return withoutSecretsFor(caller, await this.accounts.serialiseMe(await this.accounts.require(accountOf(caller))));
   }
 
   @Patch('me')
@@ -181,7 +191,7 @@ export class AccountController {
     @CurrentUser() caller: AuthContext,
     @V1Body(emailAlarmsCreate.optional()) body: EmailAlarmsCreate | undefined,
   ): Promise<Me> {
-    return this.accounts.serialiseMe(await this.accounts.mailAlarms(accountOf(caller), body?.categories));
+    return withoutSecretsFor(caller, await this.accounts.serialiseMe(await this.accounts.mailAlarms(accountOf(caller), body?.categories)));
   }
 
   /**

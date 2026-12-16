@@ -61,15 +61,17 @@ export const streamUrl = (stored: string | null, change: StreamChange): string |
 };
 
 /**
- * Whether `change` would carry the stored login to another host: a new address with no login of its own, on another
- * host or port. A session may - it is how an address is corrected after the router handed the camera a new IP - but an
- * API token may not, or a leaked one could send the camera's password to a host of its choosing (ADR 0008).
+ * Whether `change` would carry the stored password to another host or port. A session may - it is how an address
+ * is corrected after the router handed the camera a new IP - but an API token may not, or a leaked one could send the camera's password to a host of its choosing (ADR 0008).
  */
 export const carriesLoginElsewhere = (stored: string | null, change: StreamChange): boolean => {
-  if (change.url === undefined || change.username !== undefined || change.password !== undefined || stored === null) return false;
-  const next = parsed(change.url);
+  if (stored === null || change.url === undefined) return false;
   const before = parsed(stored);
-  return next !== null && before !== null && !hasLogin(next) && hasLogin(before) && next.host !== before.host;
+  const opened = streamUrl(stored, change);
+  const next = opened === null ? null : parsed(opened);
+  // Judged on the address it would be opened at, not on the request: a login name sent alone still carries the
+  // stored password along.
+  return before !== null && next !== null && next.host !== before.host && before.password !== '' && next.password === before.password;
 };
 
 /**

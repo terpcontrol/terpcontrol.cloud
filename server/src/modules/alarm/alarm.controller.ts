@@ -11,7 +11,7 @@ import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { AuthGuard } from '@common/auth/auth.guard';
-import { refuseApiToken } from '@common/auth/session-only.decorator';
+import { isApiToken, refuseApiToken } from '@common/auth/session-only.decorator';
 import type { AuthContext } from '@common/auth/token.service';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
@@ -68,7 +68,7 @@ export class DeviceAlarmRulesController {
     const mayManage = !!(await this.access.access(caller, { type: 'device', id: deviceId }, 'manage'));
 
     return {
-      ...mapPage(page, rule => alarmRuleOf(rule, mayManage)),
+      ...mapPage(page, rule => alarmRuleOf(rule, mayManage && !isApiToken(caller))),
       counts,
       germination: germination.workmode === 'breed' ? germinationChoicesOf(germination.choices) : null,
     };
@@ -85,7 +85,7 @@ export class DeviceAlarmRulesController {
     @CurrentUser() caller: AuthContext,
   ): Promise<AlarmRule> {
     refuseApiToken(caller, body.delivery?.custom != null, 'An alarm rule with an address of its own');
-    return alarmRuleOf(await this.rules.create(deviceId, body), true);
+    return alarmRuleOf(await this.rules.create(deviceId, body), !isApiToken(caller));
   }
 }
 
@@ -109,7 +109,7 @@ export class AlarmRulesController {
   ): Promise<AlarmRule> {
     refuseApiToken(user, body.delivery?.custom != null, 'An alarm rule with an address of its own');
     const rule = await this.manageable(caller, id);
-    return alarmRuleOf(await this.rules.update(rule, body), true);
+    return alarmRuleOf(await this.rules.update(rule, body), !isApiToken(caller));
   }
 
   @Delete()
@@ -125,14 +125,14 @@ export class AlarmRulesController {
   @V1Answer(alarmRule)
   public async silence(@Param('id') id: string, @V1Body(alarmSilence) body: AlarmSilence, @Caller() caller: AccessContext): Promise<AlarmRule> {
     const rule = await this.manageable(caller, id);
-    return alarmRuleOf(await this.rules.silence(rule, body.forSeconds), true);
+    return alarmRuleOf(await this.rules.silence(rule, body.forSeconds), !isApiToken(caller));
   }
 
   @Delete('silence')
   @ApiOperation({ summary: 'Say it again from now on' })
   @V1Answer(alarmRule)
   public async unsilence(@Param('id') id: string, @Caller() caller: AccessContext): Promise<AlarmRule> {
-    return alarmRuleOf(await this.rules.unsilence(await this.manageable(caller, id)), true);
+    return alarmRuleOf(await this.rules.unsilence(await this.manageable(caller, id)), !isApiToken(caller));
   }
 
   /** A rule belongs to its device, so what may be done to it is what may be done to that device. */

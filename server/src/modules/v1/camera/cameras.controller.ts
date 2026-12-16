@@ -291,11 +291,11 @@ export class CamerasController {
       throw unprocessable('not_a_stream', 'This camera is a Terp Cam, which the cloud reaches by its own id rather than at a stream address.');
     }
     if (body.url !== undefined) refuseNoStreamAddress(body.url);
-    await this.keepToItsOwnersPlaces(ctx, current.ownerId, body.spaceId ?? null, body.deviceId ?? null);
-    refuseApiToken(ctx, carriesLoginElsewhere(current.url, body), "Moving a camera's stored login to another address");
     // Naming somebody else's device would pull a stream through hardware they
     // never offered, so moving a camera onto one is managing that one too.
     if (body.deviceId) await this.access.require(ctx, subjectRef('device', body.deviceId), 'manage');
+    await this.keepToItsOwnersPlaces(ctx, current.ownerId, body.spaceId ?? null, body.deviceId ?? null);
+    refuseApiToken(ctx, carriesLoginElsewhere(current.url, body), "Moving a camera's stored login to another address");
     // Either half of the pair decides the other, so both are judged together,
     // and only when this request is what changes them: a camera stored before
     // the pair was checked is not made unrenameable by it.
