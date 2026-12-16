@@ -246,5 +246,8 @@ export class ApiTokensService {
     if (request.codeChallengeMethod !== undefined && request.codeChallengeMethod !== 'S256' && request.codeChallengeMethod !== 'plain') {
       throw badRequest('pkce_required', 'code_challenge_method is S256 or plain.');
     }
+    if (request.state !== undefined && request.state.length > 500) {
+      throw badRequest('invalid_request', 'state is at most 500 characters long.');
+    }
   }
 }

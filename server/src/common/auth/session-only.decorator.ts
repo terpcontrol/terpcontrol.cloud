@@ -1,5 +1,7 @@
 import { applyDecorators, SetMetadata } from '@nestjs/common';
 import { ApiExtension } from '@nestjs/swagger';
+import { forbidden } from '@common/v1/problem';
+import type { AuthContext } from './token.service';
 
 export const SESSION_ONLY = 'sessionOnly';
 
@@ -16,3 +18,13 @@ export const SESSION_ONLY_EXTENSION = 'x-session-only';
  */
 export const SessionOnly = (): MethodDecorator & ClassDecorator =>
   applyDecorators(SetMetadata(SESSION_ONLY, true), ApiExtension(SESSION_ONLY_EXTENSION, true));
+
+/**
+ * The same refusal for one part of a request a token may otherwise make: a
+ * grow made public, an alarm rule with its own address. What hands somebody
+ * outside the account a way in or a copy of its alerts outlives the token
+ * that set it up (ADR 0008).
+ */
+export const refuseApiToken = (caller: Pick<AuthContext, 'apiTokenId'>, asks: boolean, what: string): void => {
+  if (asks && caller.apiTokenId) throw forbidden('session_required', `${what} needs a signed-in session; an API token cannot do it.`);
+};

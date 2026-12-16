@@ -30,12 +30,20 @@ password kept in the phone's widget settings, and it opened a new session on eve
   an administrator**: the admin routes read only the session credential.
 - **It does not open what keeps the account itself.** `@SessionOnly()` routes answer an API token with 403
   `session_required`: sessions, API tokens (including the consent answer), password, login address, the
-  address-change cancel, and deleting the account - and what hands somebody else lasting access: making an invite,
-  adding a member or changing their role, making or changing a share link. A token leaking out of a script must not
-  be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation.
-- **A new password ends every token**, changed (`PUT /v1/me/password`) or reset by the recovery mail: a session that
-  was seen could have made one, and a token outlives every session (review of 2026-12-16). "Sign out everywhere"
-  ends sessions only; the token list is where a token is ended on its own.
+  address-change cancel, deleting the account, accepting the terms, and `PATCH /v1/me` (it carries the notification
+  channels and the public profile). Also session-only is what hands somebody else lasting access or a copy of the
+  alerts, or reads the ways in already out there: making an invite or listing a space's invites, adding a member or
+  changing their role, making, changing or listing share links, a Telegram link, a push subscription. Where it is one
+  part of a request a token may otherwise make, the route refuses that part (`refuseApiToken`): a grow made public
+  or its cameras shown, an alarm rule with an address of its own (`delivery.custom`). A token leaking out of a script
+  must not be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation
+  (review rounds of 2026-12-16).
+- **Taking the account back ends its tokens.** A password changed with `PUT /v1/me/password` ends every token and
+  every other session. A password reset by the recovery mail, or set by an administrator, ends every token and every
+  session - a session left alive could mint the next token at once; an administrator setting their own keeps the one
+  they do it with. "Sign out everywhere" ends sessions only; the token list is where a token is ended on its own. The
+  boot-time reset of the configured admin account from `ADMINUSER_*` ends nothing; that account's tokens are never
+  admin either.
 - **The sign-in flow is OAuth 2.0's authorization code grant** (RFC 6749, PKCE from RFC 7636) at `/oauth`, beside
   `/v1` because its answers have the RFC's shapes. `GET /oauth/authorize` checks the request and sends the browser
   to the app's consent screen (`APP_URL_EXTERNAL` + `/connect`). The screen answers through
@@ -69,6 +77,9 @@ password kept in the phone's widget settings, and it opened a new session on eve
 - The Garmin client has no PKCE yet. A code caught on its way back (`connectiq://` can be registered by another
   app on Android) could be traded for a token; the widget could send an S256 challenge with `Toybox.Cryptography`,
   untried because no Connect IQ SDK was at hand. Its `state` is not cryptographically random either.
+- Left open, all minor: a code exchange already past its code when the tokens are revoked still makes its token (a
+  window of one request); the consent screen's **Allow** is clickable at once, with only a frame check against
+  clickjacking; every sign-in on the API page makes another token named *Swagger*, which the token list ends.
 - The API page keeps the token it was given in the browser (`persistAuthorization`) until **Logout** in its
   Authorize dialog, and says so.
 - `POST /v1/sessions` stays for the app, so a widget from before this change keeps working until it is updated.

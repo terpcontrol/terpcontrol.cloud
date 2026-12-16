@@ -43,6 +43,9 @@ import {
   splitResult,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard, OptionalSessionGuard } from '@common/auth/auth.guard';
+import { refuseApiToken } from '@common/auth/session-only.decorator';
+import type { AuthContext } from '@common/auth/token.service';
+import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
@@ -119,7 +122,8 @@ export class GrowsController {
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Start a grow' })
   @V1Answer(growListItem, { status: HttpStatus.CREATED })
-  public create(@Caller() ctx: AccessContext, @V1Body(growCreate) body: GrowCreate): Promise<GrowListItem> {
+  public create(@Caller() ctx: AccessContext, @CurrentUser() caller: AuthContext, @V1Body(growCreate) body: GrowCreate): Promise<GrowListItem> {
+    refuseApiToken(caller, body.visibility === 'public', 'Publishing a grow');
     return this.grows.create(ctx, body);
   }
 
@@ -149,10 +153,13 @@ export class GrowsController {
   @V1Answer(growListItem)
   public async update(
     @Caller() ctx: AccessContext,
+    @CurrentUser() caller: AuthContext,
     @CurrentGrant() grant: Grant,
     @Param('id') id: string,
     @V1Body(growUpdate) body: GrowUpdate,
   ): Promise<GrowListItem> {
+    // Taking a grow back off the internet is anybody's; putting it there, or its cameras, is a session's.
+    refuseApiToken(caller, body.visibility === 'public' || body.publicCameras === true, 'Publishing a grow or its cameras');
     if (body.visibility !== undefined) await this.access.require(ctx, subjectRef('grow', id), 'own');
 
     return this.grows.update(id, body, await this.grows.redaction(grant));

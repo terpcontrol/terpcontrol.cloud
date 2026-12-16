@@ -11,6 +11,9 @@ import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { AuthGuard } from '@common/auth/auth.guard';
+import { refuseApiToken } from '@common/auth/session-only.decorator';
+import type { AuthContext } from '@common/auth/token.service';
+import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
 import { AccessService } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
@@ -76,7 +79,12 @@ export class DeviceAlarmRulesController {
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Watch one more thing about this device' })
   @V1Answer(alarmRule, { status: HttpStatus.CREATED })
-  public async create(@Param('id') deviceId: string, @V1Body(alarmRuleCreate) body: AlarmRuleCreate): Promise<AlarmRule> {
+  public async create(
+    @Param('id') deviceId: string,
+    @V1Body(alarmRuleCreate) body: AlarmRuleCreate,
+    @CurrentUser() caller: AuthContext,
+  ): Promise<AlarmRule> {
+    refuseApiToken(caller, body.delivery?.custom != null, 'An alarm rule with an address of its own');
     return alarmRuleOf(await this.rules.create(deviceId, body), true);
   }
 }
@@ -93,7 +101,13 @@ export class AlarmRulesController {
   @Patch()
   @ApiOperation({ summary: 'Change what a rule watches for' })
   @V1Answer(alarmRule)
-  public async update(@Param('id') id: string, @V1Body(alarmRuleUpdate) body: AlarmRuleUpdate, @Caller() caller: AccessContext): Promise<AlarmRule> {
+  public async update(
+    @Param('id') id: string,
+    @V1Body(alarmRuleUpdate) body: AlarmRuleUpdate,
+    @Caller() caller: AccessContext,
+    @CurrentUser() user: AuthContext,
+  ): Promise<AlarmRule> {
+    refuseApiToken(user, body.delivery?.custom != null, 'An alarm rule with an address of its own');
     const rule = await this.manageable(caller, id);
     return alarmRuleOf(await this.rules.update(rule, body), true);
   }

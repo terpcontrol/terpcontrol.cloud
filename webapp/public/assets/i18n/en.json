@@ -3556,7 +3556,7 @@
     "back": "Afterwards you go back to",
     "backToApp": "Afterwards you go back to the app on your phone that asked.",
     "token": "For this, an API token of its own is made. You find it under Me › API tokens and can revoke it there at any time.",
-    "opens": "The token can do everything you can do in the app. Only the sessions, the tokens, the password, the login address and deleting the account stay with you.",
+    "opens": "The token can do almost everything you can do in the app. Your account settings, your sessions and tokens, and letting anyone else in – invites, share links, making a grow public – stay with you.",
     "allow": "Allow",
     "cancel": "Cancel",
     "demo": "The demo has no account of its own that a token could belong to. Sign in with your own account to allow this.",
@@ -4442,7 +4442,7 @@
     },
     "apiTokens": {
       "title": "API tokens",
-      "text": "With a token a program can use your account the way the app does: read and change places, devices and grows. What protects the account itself needs a sign-in – the sessions, the tokens, the password, the login address and deleting the account. A token never runs out and is never an administrator. Revoke one you no longer need, or one that has got into other hands."
+      "text": "With a token a program can use your account the way the app does: read and change places, devices and grows. What protects the account needs a sign-in – your account settings, the sessions, the tokens, the password and the login address – and so does letting anyone else in: invites, members, share links, a public grow, where alerts are sent. A token never runs out and is never an administrator. A new password ends every token. Revoke one you no longer need, or one that has got into other hands."
     },
     "tasks": {
       "title": "Tasks",

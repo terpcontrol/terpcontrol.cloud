@@ -369,6 +369,15 @@ export class AccountsService implements OnModuleInit {
   }
 
   /**
+   * Every session of an account, for when it is taken back by somebody who is
+   * not signed in to it: a recovery link, an administrator. Whoever held it is
+   * signed out with everybody else, and cannot mint a token afterwards.
+   */
+  public async endAllSessions(userId: string): Promise<void> {
+    await this.sessions.deleteMany({ userId });
+  }
+
+  /**
    * The code is the whole proof, so it is looked up on its own and retired with
    * the account it activated: a code that has been spent activates nothing a
    * second time.

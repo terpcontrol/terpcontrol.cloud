@@ -119,10 +119,43 @@ describe('what a token does not open', () => {
       ['patch', `/v1/spaces/${space.id}/members/${user.userId}`],
       ['post', '/v1/share-links'],
       ['patch', '/v1/share-links/000000000000000000000000'],
+      // Reading them hands out the codes and tokens already out there.
+      ['get', `/v1/spaces/${space.id}/invites`],
+      ['get', '/v1/share-links'],
+      // Alerts sent somewhere new, the profile shown, the terms accepted for somebody.
+      ['post', '/v1/me/telegram-link'],
+      ['post', '/v1/me/push-subscriptions'],
+      ['patch', '/v1/me'],
+      ['post', '/v1/me/terms-acceptances'],
     ] as const) {
       const answer = await program[method](path).send({});
       expect([method, path, answer.status, answer.body.code]).toEqual([method, path, 403, 'session_required']);
     }
+  });
+
+  it('may take a grow off the internet but not put one on it', async () => {
+    const user = await createAccount('api-token-publish');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+
+    const refused = await program.post('/v1/grows').send({ name: 'Out there', type: 'photoperiod', plants: [], visibility: 'public' });
+    expect([refused.status, refused.body.code]).toEqual([403, 'session_required']);
+
+    const grow = (await program.post('/v1/grows').send({ name: 'Kept', type: 'photoperiod', plants: [] }).expect(201)).body;
+    for (const body of [{ visibility: 'public' }, { publicCameras: true }]) {
+      const answer = await program.patch(`/v1/grows/${grow.id}`).send(body);
+      expect([body, answer.status, answer.body.code]).toEqual([body, 403, 'session_required']);
+    }
+    await user.client.patch(`/v1/grows/${grow.id}`).send({ visibility: 'public' }).expect(200);
+    await program.patch(`/v1/grows/${grow.id}`).send({ visibility: 'private' }).expect(200);
+  });
+
+  it('dies with the sessions when an administrator sets the password', async () => {
+    const user = await createAccount('api-token-admin-password');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+
+    await (await loginAsAdmin()).client.patch(`/v1/admin/users/${user.userId}`).send({ password: 'Adm1n!set-password' }).expect(200);
+    await program.get('/v1/me').expect(401);
+    await user.client.get('/v1/me').expect(401);
   });
 
   it('stops working when the account is deactivated', async () => {
@@ -148,6 +181,8 @@ describe('what a token does not open', () => {
     const code = mail.body.match(/^([0-9a-f-]{36})$/m)?.[1];
     await anonymous().post(`/v1/password-resets/${code}/redemptions`).send({ password: 'Res3t!password' }).expect(204);
     await again.get('/v1/me').expect(401);
+    // And whoever held a session is signed out too, so none is left to mint the next token with.
+    await user.client.get('/v1/me').expect(401);
   });
 
   it('stops working when the account is deleted', async () => {
@@ -320,6 +355,15 @@ describe('the sign-in flow', () => {
   it('checks a sign-in request before sending anybody on to the consent screen', async () => {
     await anonymous().get(`/oauth/authorize?response_type=token&client_id=garmin`).expect(400);
     await anonymous().get(`/oauth/authorize?response_type=code&client_id=someone`).expect(400);
+    // A method it does not know is refused, not read as plain; a state the consent answer would refuse is refused here.
+    await anonymous()
+      .get(
+        `/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=${encodeURIComponent(GARMIN_REDIRECT)}&code_challenge=${'a'.repeat(43)}&code_challenge_method=S512`,
+      )
+      .expect(400);
+    await anonymous()
+      .get(`/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=${encodeURIComponent(GARMIN_REDIRECT)}&state=${'s'.repeat(501)}`)
+      .expect(400);
     // A name every object has is no client either.
     await anonymous().get(`/oauth/authorize?response_type=code&client_id=constructor`).expect(400);
     // A challenge the consent answer would refuse is refused here, before anybody is asked.

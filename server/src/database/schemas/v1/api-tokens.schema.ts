@@ -20,7 +20,8 @@ export const apiTokensSchema = new Schema<StoredApiToken>(
     name: { type: String, required: true },
     hint: { type: String, required: true },
     client: { type: String, required: true },
-    secretHash: { type: String, required: true, unique: true },
+    // Matched on, never read back (data.md: a comparable secret's hash is `select: false`).
+    secretHash: { type: String, required: true, unique: true, select: false },
     createdAt: { type: Date, required: true, default: () => new Date() },
     lastUsedAt: { type: Date, default: null },
   },
@@ -46,7 +47,7 @@ export interface StoredApiTokenCode {
 
 export const apiTokenCodesSchema = new Schema<StoredApiTokenCode>(
   {
-    codeHash: { type: String, required: true, unique: true },
+    codeHash: { type: String, required: true, unique: true, select: false },
     userId: { type: String, required: true },
     clientId: { type: String, required: true },
     redirectUri: { type: String, required: true },

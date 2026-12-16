@@ -51,7 +51,8 @@ export class OAuthController {
       redirectUri: optional(query.redirect_uri) ?? this.tokens.redirectUriOf(clientId.data),
       state: optional(query.state),
       codeChallenge: optional(query.code_challenge),
-      codeChallengeMethod: method === 'S256' || method === 'plain' ? method : undefined,
+      // As sent: `check()` refuses a method it does not know rather than this reading it as none, which would store plain.
+      codeChallengeMethod: method as ApiTokenAuthorization['codeChallengeMethod'],
     };
 
     // The API page opens this in a popup and waits for it to come back with a

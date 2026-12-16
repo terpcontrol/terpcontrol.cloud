@@ -114,8 +114,10 @@ export class AccountController {
   @ApiNoContentResponse({ description: 'The password is changed; sign in with it.' })
   public async redeem(@Param('token') token: string, @V1Body(passwordResetRedemption) body: PasswordResetRedemption): Promise<void> {
     const userId = await this.resets.redeem(token, body.password);
-    // A reset is how somebody takes back an account they lost; a token minted
-    // by whoever had it would otherwise carry on as if nothing happened.
+    // A reset is how somebody takes back an account they lost. Whoever had it
+    // is signed out everywhere - a session left alive could mint a new token at
+    // once - and every token they may have minted goes with it.
+    await this.accounts.endAllSessions(userId);
     await this.apiTokens.revokeAllOf(userId);
   }
 
@@ -140,6 +142,8 @@ export class AccountController {
 
   @Patch('me')
   @UseGuards(AuthGuard)
+  // Carries the notification channels and the public profile: where alerts go and who sees the account (ADR 0008).
+  @SessionOnly()
   @ApiOperation({ summary: 'Change what this account owns' })
   @V1Answer(meShape)
   public async update(@CurrentUser() caller: AuthContext, @V1Body(meUpdate) body: MeUpdate): Promise<Me> {
@@ -152,6 +156,7 @@ export class AccountController {
    */
   @Post('me/terms-acceptances')
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Accept the terms of use in force, by the address `Me.termsToAccept` named' })
   @V1Answer(meShape)

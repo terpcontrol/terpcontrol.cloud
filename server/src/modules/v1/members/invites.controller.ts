@@ -47,6 +47,8 @@ export class SpaceInvitesController {
   constructor(private readonly invites: InvitesService) {}
 
   @Get()
+  // Answers the open codes, each of them a way in.
+  @SessionOnly()
   @Requires('own', 'space')
   @ApiOperation({ summary: 'The invites out on this space' })
   @V1Answer(invitePage)

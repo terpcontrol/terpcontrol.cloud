@@ -30,6 +30,8 @@ export class ShareLinksController {
   constructor(private readonly links: ShareLinksService) {}
 
   @Get()
+  // Answers the links' tokens, each of them a way in.
+  @SessionOnly()
   @ApiOperation({ summary: 'The share links of this account' })
   @V1Answer(shareLinkPage)
   public list(@Caller() ctx: AccessContext, @V1Query(pageQuery) query: PageQuery): Promise<ShareLinkPage> {
