@@ -3,7 +3,7 @@ import { anonymous, context, createAccount, demoSession, loginAsAdmin } from '..
 import { A_JPEG, A_PICTURE } from '../support/pictures';
 import { storeCameraStill } from '../support/fixtures';
 import { waitForMail } from '../support/control';
-import { provisionDevice } from '../support/device';
+import { claimCodeOf, provisionDevice, registerDevice } from '../support/device';
 import { databaseClient } from '../support/database-client';
 
 /**
@@ -371,6 +371,78 @@ describe('what a token does not open', () => {
     // The owner, signed in, decides all of it by looking.
     await user.client.patch(`/v1/cameras/${camera}`).send({ spaceId: shown }).expect(200);
     await user.client.patch(`/v1/grows/${grow.id}`).send({ coverMediaId: still }).expect(200);
+  });
+
+  it('claims no device, mails no plan elsewhere, and pulls no stored login another way', async () => {
+    const user = await createAccount('api-token-hardware');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+
+    // Hardware taken into the account answers for it.
+    const stranger = await registerDevice();
+    const claimed = await program.post('/v1/devices/claims').send({ code: await claimCodeOf(stranger.deviceId) });
+    expect([claimed.status, claimed.body.code]).toEqual([403, 'session_required']);
+
+    // A plan's own address is a standing copy of the tent's steps; the one already there may stay.
+    const device = await provisionDevice(user);
+    const plan = (email: string | null) => ({
+      templateId: null,
+      name: 'Veg',
+      loop: false,
+      notify: { mode: 'on_step', email, writeEntries: true },
+      steps: [
+        {
+          name: 'Veg',
+          stage: null,
+          preset: null,
+          duration: { value: 1, unit: 'days' },
+          settings: {},
+          waitForConfirmation: false,
+          confirmationMessage: null,
+        },
+      ],
+    });
+    const mailed = await program.put(`/v1/devices/${device.deviceId}/plan`).send(plan('someone@example.invalid'));
+    expect([mailed.status, mailed.body.code]).toEqual([403, 'session_required']);
+    await program.put(`/v1/devices/${device.deviceId}/plan`).send(plan(null)).expect(200);
+    await user.client.put(`/v1/devices/${device.deviceId}/plan`).send(plan('me@example.invalid')).expect(200);
+    await program.put(`/v1/devices/${device.deviceId}/plan`).send(plan('me@example.invalid')).expect(200);
+
+    // Through another device, or not through one, the stored login is opened on another network.
+    const other = await provisionDevice(user);
+    const camera = (
+      await program
+        .post('/v1/cameras')
+        .send({ kind: 'rtsp', name: 'Tent cam', url: 'rtsp://viewer:hunter2@10.0.0.60:554/s', deviceId: device.deviceId, tunnel: false })
+        .expect(201)
+    ).body.id;
+    for (const body of [{ deviceId: other.deviceId }, { tunnel: true }]) {
+      const answer = await program.patch(`/v1/cameras/${camera}`).send(body);
+      expect([body, answer.status, answer.body.code]).toEqual([body, 403, 'session_required']);
+    }
+    await program.patch(`/v1/cameras/${camera}`).send({ deviceId: other.deviceId, username: 'viewer', password: 'its-own' }).expect(200);
+  });
+
+  it('moves no place with cameras into a room shared with its cameras, nor a camera into a place in one', async () => {
+    const user = await createAccount('api-token-rooms');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    const cellar = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Cellar tent', roomName: 'Cellar' }).expect(201)).body;
+    const [room, inside] = [cellar.roomId, cellar.id];
+    const apart = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Attic tent' }).expect(201)).body.id;
+    await user.client
+      .post('/v1/share-links')
+      .send({ kind: 'view', subject: { type: 'space', id: room }, includeCameras: true })
+      .expect(201);
+    const camera = (
+      await program.post('/v1/cameras').send({ kind: 'rtsp', name: 'Attic cam', url: 'rtsp://10.0.0.61:554/s', spaceId: apart }).expect(201)
+    ).body.id;
+
+    const moved = await program.patch(`/v1/cameras/${camera}`).send({ spaceId: inside });
+    expect([moved.status, moved.body.code]).toEqual([403, 'session_required']);
+    for (const body of [{ roomId: room }, { roomName: 'Cellar' }]) {
+      const grouped = await program.patch(`/v1/spaces/${apart}`).send(body);
+      expect([body, grouped.status, grouped.body.code]).toEqual([body, 403, 'session_required']);
+    }
+    await user.client.patch(`/v1/spaces/${apart}`).send({ roomId: room }).expect(200);
   });
 
   it('may take a grow off the internet but not put one on it', async () => {

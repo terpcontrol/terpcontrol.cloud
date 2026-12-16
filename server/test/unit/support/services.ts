@@ -15,6 +15,9 @@ import { V1TestDatabase } from './v1-database';
  * here.
  */
 
+const publication = (db: V1TestDatabase): CameraPublicationService =>
+  new CameraPublicationService(db.grows, db.shareLinks, db.cameras, db.spaces, db.devices);
+
 export const accessOn = (db: V1TestDatabase): AccessService =>
   new AccessService(db.spaces, db.grows, db.plants, db.devices, db.cameras, db.entries, db.media, db.memberships, db.shareLinks);
 
@@ -22,7 +25,19 @@ export const devicesOn = (db: V1TestDatabase, access: AccessService, hardware: H
   new DevicesService(db.devices, db.claimCodes, db.spaces, db.memberships, db.cameras, db.plans, db.alarmRules, db.alerts, access, null, hardware);
 
 export const spacesOn = (db: V1TestDatabase, access: AccessService, devices = devicesOn(db, access)): SpacesService =>
-  new SpacesService(db.spaces, db.memberships, db.invites, db.shareLinks, db.reminders, db.devices, db.cameras, db.grows, devices, access);
+  new SpacesService(
+    db.spaces,
+    db.memberships,
+    db.invites,
+    db.shareLinks,
+    db.reminders,
+    db.devices,
+    db.cameras,
+    db.grows,
+    devices,
+    access,
+    publication(db),
+  );
 
 export const growsOn = (
   db: V1TestDatabase,
@@ -48,7 +63,7 @@ export const growsOn = (
     db.chartViews,
     db.plans,
     db.cameras,
-    new CameraPublicationService(db.grows, db.shareLinks, db.cameras),
+    publication(db),
     access,
     phases,
     writer,

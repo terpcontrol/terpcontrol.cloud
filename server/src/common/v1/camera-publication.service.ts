@@ -3,8 +3,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
+import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 
 /**
  * Whether strangers see the stills of the cameras in a place or around a grow: a public grow that shows its
@@ -18,12 +20,37 @@ export class CameraPublicationService {
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
     @InjectModel(MODEL_V1.shareLink) private readonly shareLinks: Model<ShareLinkDocument>,
     @InjectModel(MODEL_V1.camera) private readonly cameras: Model<CameraDocument>,
+    @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
+    @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
   ) {}
 
-  /** Whether moving this device into the place shows strangers the stills of a camera it carries, which moves with it. */
+  /**
+   * Whether moving this device into the place shows strangers the stills of a camera it carries, which moves with it -
+   * and of the camera it reports, whose row this account buried: the next report brings that row back where the device
+   * stands, with every still it took (`HardwareReportService`).
+   */
   public async deviceInPlace(deviceId: string, spaceId: string): Promise<boolean> {
-    if ((await this.cameras.exists({ deviceId, removedAt: null })) === null) return false;
-    return this.inPlace(spaceId);
+    const device = await this.devices.findOne({ id: deviceId }, { ownerId: 1, 'state.hardware': 1 }).lean<StoredDevice | null>();
+    const reported = (device?.state?.hardware?.webcam_did ?? '').trim();
+    const carries = await this.cameras.exists({
+      $or: [
+        { deviceId, removedAt: null },
+        ...(reported && reported !== 'none' && device?.ownerId
+          ? [{ kind: 'terpcam_controller' as const, ownerId: device.ownerId, did: reported, removedAt: { $ne: null } }]
+          : []),
+      ],
+    });
+    return carries !== null && this.inPlace(spaceId);
+  }
+
+  /** Whether any camera, standing or removed, is filed under this place: a removed one's stills are still shown by it. */
+  public async anyCameraIn(spaceId: string): Promise<boolean> {
+    return (await this.cameras.exists({ spaceId })) !== null;
+  }
+
+  /** Whether an open share link with cameras is on this room, which reaches every place in it. */
+  public async roomLinked(roomId: string): Promise<boolean> {
+    return this.linked([{ 'subject.type': 'space', 'subject.id': roomId }]);
   }
 
   /** Whether a stranger is shown, now or later, the stills of a camera hanging in this place. */
@@ -33,8 +60,9 @@ export class CameraPublicationService {
       .lean<Pick<GrowDocument, 'id' | 'visibility' | 'publicCameras'>[]>();
     if (grows.some(showsItsCameras)) return true;
 
+    // A link on the room a place stands in reaches the place too (`AccessService`).
     return this.linked([
-      { 'subject.type': 'space', 'subject.id': spaceId },
+      { 'subject.type': 'space', 'subject.id': { $in: await this.withRooms([spaceId]) } },
       { 'subject.type': 'grow', 'subject.id': { $in: grows.map(grow => grow.id) } },
     ]);
   }
@@ -46,8 +74,14 @@ export class CameraPublicationService {
 
     return this.linked([
       { 'subject.type': 'grow', 'subject.id': grow.id },
-      { 'subject.type': 'space', 'subject.id': { $in: spaceIds } },
+      { 'subject.type': 'space', 'subject.id': { $in: await this.withRooms(spaceIds) } },
     ]);
+  }
+
+  /** These places and the rooms they stand in. */
+  private async withRooms(spaceIds: string[]): Promise<string[]> {
+    const rooms = await this.spaces.find({ id: { $in: spaceIds }, roomId: { $ne: null } }, { roomId: 1 }).lean<Pick<SpaceDocument, 'roomId'>[]>();
+    return [...spaceIds, ...rooms.map(space => space.roomId).filter((id): id is string => id !== null)];
   }
 
   /** A link that still opens and carries cameras, on any of these subjects. */

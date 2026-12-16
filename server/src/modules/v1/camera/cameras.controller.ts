@@ -53,7 +53,7 @@ import { TestCapturesService } from './test-captures.service';
 import { MediaService } from './media.service';
 import { StillDeletionService } from './still-deletion.service';
 import { TimelapseService } from './timelapse.service';
-import { carriesLoginElsewhere, changesTheStream, isStreamAddress } from './stream-url';
+import { keepsAPassword, carriesLoginElsewhere, changesTheStream, isStreamAddress } from './stream-url';
 import { V1Answer } from '../answer-shape';
 import { SHARED_READ_OPERATION } from '../../../openapi';
 import { accountOf } from '../caller';
@@ -315,6 +315,11 @@ export class CamerasController {
     await this.keepToItsOwnersPlaces(ctx, current.ownerId, body.spaceId ?? null, body.deviceId ?? null);
     await this.keepStillsUnpublished(ctx, current.spaceId, body.spaceId);
     refuseApiToken(ctx, carriesLoginElsewhere(current.url, body), "Moving a camera's stored login to another address");
+    // Through another device, or straight from the cloud instead of through one, the stored login is opened on another
+    // network just the same - and a device relays the stream's bytes, login included.
+    const rerouted =
+      (body.deviceId !== undefined && body.deviceId !== current.deviceId) || (body.tunnel !== undefined && body.tunnel !== current.tunnel);
+    refuseApiToken(ctx, rerouted && !body.password && keepsAPassword(current.url), "Pulling a camera's stored login through another way");
     // Either half of the pair decides the other, so both are judged together,
     // and only when this request is what changes them: a camera stored before
     // the pair was checked is not made unrenameable by it.

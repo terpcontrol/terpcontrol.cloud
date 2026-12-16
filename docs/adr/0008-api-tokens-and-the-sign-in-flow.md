@@ -34,9 +34,11 @@ password kept in the phone's widget settings, and it opened a new session on eve
   channels and the public profile). Also session-only is what hands somebody else lasting access or a copy of the
   alerts, or reads the ways in already out there: making an invite or listing a space's invites, adding a member or
   changing their role, making, changing or listing share links, a Telegram link, a push subscription, giving a device
-  up (old firmware lets anybody claim a released device). Where it is one
+  up (old firmware lets anybody claim a released device), or claiming one (a device its holder built could relay a
+  camera's stream and login, or hear what the account sends it). Where it is one
   part of a request a token may otherwise make, the route refuses that part (`refuseApiToken`): a grow made public
-  or its cameras shown, a plan template published, an alarm rule with an address of its own (`delivery.custom`), a
+  or its cameras shown, a plan template published, an alarm rule or a plan with an address of its own (`delivery.custom`,
+  `notify.email`; the address already there may stay), a
   camera's stored login carried to a new address on another host (a session may: it is how an address is corrected
   after the router handed the camera a new IP). A token leaking out of a script
   must not be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation.
@@ -45,13 +47,16 @@ password kept in the phone's widget settings, and it opened a new session on eve
   export, which carries both, is a session's to build, follow, cancel and read; a socket is added or re-addressed by a token
   only with its own login, because one sent none is reached with the login the device keeps - its broker password
   for a socket that never had one - in the query of a plain HTTP request to the new address.
+  Nor is a camera with a stored password pulled through another device, or switched between the cloud and a
+  device's tunnel, without a login of its own: the device relays the stream's bytes, login included.
   For the same reason accepting an invite is session-only, and a token puts a grow or a camera only in a place of
   its owner (`AccessContext.viaApiToken`): either one in another account's place is seen by everybody in it while it
   stands there; nor does a token reopen a grow that ended in another account's place.
   Nor does a token show strangers a camera still nobody chose to show them (`CameraPublicationService`). Public pages
   judge a still by where its camera hangs now and where the grow stood when it was taken, so a token hangs no camera
-  - added, moved, or carried along by its device - in a place a public grow with cameras shown ever stood in or an
-  open share link with cameras reaches, and does not stretch where such a grow stood: no backdated move or split, no
+  - added, moved, or carried along by its device, also the buried camera row a device's next report brings back - in
+  a place a public grow with cameras shown ever stood in or an open share link with cameras reaches (on the place, a
+  grow that stood there, or the room it stands in), moves no place with cameras into a room such a link is on, and does not stretch where such a grow stood: no backdated move or split, no
   correcting or undoing a stay, no earlier start, no later end or reopening. A cover and a grow's film are shown even
   where a grow's cameras are hidden, so a token makes no camera picture a cover and asks for no film of a whole grow
   (review rounds of 2026-12-16).
@@ -99,7 +104,9 @@ password kept in the phone's widget settings, and it opened a new session on eve
   window of one request); the consent screen's **Allow** is clickable at once, with only a frame check against
   clickjacking; every sign-in on the API page makes another token named *Swagger*, which the token list ends. The grow's
   pictures page can offer, on a week the grow moved, a still the cover rule then refuses (422): the list picks stills
-  from every place of the week, the rule from the place of the moment. A camera's stream address answers a login written into its query
+  from every place of the week, the rule from the place of the moment. An alarm rule set to report delivery errors writes the error into the
+  diary, and for a webhook that names the host it could not reach - a rule's own address, which a token is otherwise
+  not shown. A camera's stream address answers a login written into its query
   string (`?user=…&password=…`, which some cameras take) to a token as to a session; only the address's own login
   part is kept back.
 - The API page keeps the token it was given in the browser (`persistAuthorization`) until **Logout** in its

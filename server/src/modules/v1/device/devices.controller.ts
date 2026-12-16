@@ -136,6 +136,9 @@ export class DevicesController {
    * display shows is the whole proof.
    */
   @Post('claims')
+  // Hardware taken into the account answers for it: a device a token claimed could be one its holder built to relay
+  // a camera's stream and login, or to hear what the account sends it (ADR 0008).
+  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Claim a device with the code on its display' })

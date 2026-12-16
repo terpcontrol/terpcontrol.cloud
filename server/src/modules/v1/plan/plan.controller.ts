@@ -88,7 +88,16 @@ export class DevicePlanController {
   @Requires('manage', 'device')
   @ApiOperation({ summary: 'Set or replace the plan this device runs' })
   @V1Answer(planShape)
-  public async write(@Param('id') deviceId: string, @V1Body(planReplace) body: PlanReplace): Promise<Plan> {
+  public async write(@Caller() ctx: AccessContext, @Param('id') deviceId: string, @V1Body(planReplace) body: PlanReplace): Promise<Plan> {
+    // An address of its own is a standing copy of the tent's steps, written by our mailer to whoever it names, long after
+    // the token is revoked - as an alarm rule's own address is (ADR 0008). The address already there may stay.
+    if (body.notify.email !== null) {
+      refuseApiToken(
+        ctx,
+        body.notify.email !== ((await this.plans.forDevice(deviceId))?.notify.email ?? null),
+        "Sending a plan's mails to an address",
+      );
+    }
     return planOf(await this.plans.replace(deviceId, body), true);
   }
 
