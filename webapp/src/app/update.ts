@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { keepDraft } from '@/log/draft';
 
 /**
@@ -43,3 +44,52 @@ export const followReleases = (): void => {
       .catch(() => undefined);
   });
 };
+
+/** How long an address the app does not know waits for a newer release before it is said to be nothing. */
+export const RELEASE_WAIT_MS = 10_000;
+
+const controlled = (): boolean => typeof navigator !== 'undefined' && 'serviceWorker' in navigator && navigator.serviceWorker.controller !== null;
+
+/**
+ * True while the page looks for a newer release before it says an address is
+ * nothing. A browser runs the release it has cached until the next one is in,
+ * so an address that came with a newer release - `/connect`, which the API page
+ * and the Garmin widget send people to - first met "Seite nicht gefunden" and
+ * worked on a reload. If the worker finds a newer release, it installs and
+ * claims the page, and `followReleases` reloads it onto the new code; if there
+ * is none, if it fails, or after `RELEASE_WAIT_MS`, the answer is false and the
+ * page says what it would have said. Without a worker it is false at once.
+ */
+export function useLookingForRelease(): boolean {
+  const [looking, setLooking] = useState(controlled);
+
+  useEffect(() => {
+    if (!controlled()) return;
+    let over = false;
+    const stop = () => {
+      if (over) return;
+      over = true;
+      setLooking(false);
+    };
+    const timer = window.setTimeout(stop, RELEASE_WAIT_MS);
+    navigator.serviceWorker
+      .getRegistration()
+      .then(async registration => {
+        if (!registration) return stop();
+        await registration.update();
+        const incoming = registration.installing ?? registration.waiting;
+        if (!incoming) return stop();
+        // Installed and activated, it claims the page and the page reloads; a release that fails to install is none.
+        incoming.addEventListener('statechange', () => {
+          if (incoming.state === 'redundant') stop();
+        });
+      })
+      .catch(stop);
+    return () => {
+      over = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
+
+  return looking;
+}

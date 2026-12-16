@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { followReleases } from '@/app/update';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { followReleases, RELEASE_WAIT_MS, useLookingForRelease } from '@/app/update';
 import { holdDraft, keptDraft, type Draft } from '@/log/draft';
 
 /**
@@ -71,5 +72,49 @@ describe('followReleases', () => {
     followReleases();
     document.dispatchEvent(new Event('visibilitychange'));
     expect(worker.getRegistration).toHaveBeenCalled();
+  });
+});
+
+describe('useLookingForRelease', () => {
+  /** `/connect` came with a newer release than the one a browser had cached, and met "page not found" until a reload. */
+  const registrationWith = (installing: EventTarget | null) => {
+    const registration = { update: vi.fn(() => Promise.resolve()), installing, waiting: null };
+    const { worker } = fakeWorker({});
+    worker.getRegistration.mockReturnValue(Promise.resolve(registration) as never);
+    return registration;
+  };
+
+  it('answers at once when no worker runs the page', () => {
+    const { result } = renderHook(() => useLookingForRelease());
+    expect(result.current).toBe(false);
+  });
+
+  it('looks, and stops when there is no newer release', async () => {
+    const registration = registrationWith(null);
+    const { result } = renderHook(() => useLookingForRelease());
+    expect(result.current).toBe(true);
+    await waitFor(() => expect(result.current).toBe(false));
+    expect(registration.update).toHaveBeenCalled();
+  });
+
+  it('keeps looking while a newer release installs, and stops if it fails', async () => {
+    const incoming = Object.assign(new EventTarget(), { state: 'installing' });
+    registrationWith(incoming);
+    const { result } = renderHook(() => useLookingForRelease());
+    await act(() => Promise.resolve());
+    expect(result.current).toBe(true);
+
+    incoming.state = 'redundant';
+    act(() => void incoming.dispatchEvent(new Event('statechange')));
+    expect(result.current).toBe(false);
+  });
+
+  it('gives up after a while, so the page still says the address is nothing', async () => {
+    vi.useFakeTimers();
+    registrationWith(Object.assign(new EventTarget(), { state: 'installing' }));
+    const { result } = renderHook(() => useLookingForRelease());
+    await act(async () => void (await vi.advanceTimersByTimeAsync(RELEASE_WAIT_MS)));
+    expect(result.current).toBe(false);
+    vi.useRealTimers();
   });
 });

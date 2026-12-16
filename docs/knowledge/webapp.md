@@ -566,7 +566,11 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   comes back to the front, since a page that never navigates never looks - which is when a half-written entry is
   waiting, so before the reload it keeps the open entry view's draft for the tab (`keepDraft`, `log/draft.ts`:
   `holdDraft` is what the view registers, `keptDraft` what `LogProvider` opens again, in `sessionStorage` under
-  `terp.draft`). The injected `registerSW.js` only
+  `terp.draft`). An address the cached release does not know may be one a newer release brings - `/connect`, where
+  the API page and the Garmin widget send people, met "Seite nicht gefunden" on the first visit after a release and
+  worked on a reload (2026-12-16) - so `NotFound` first asks the worker for an update (`useLookingForRelease`, same
+  file) and stays empty while a new one installs; `followReleases` then reloads onto it. No newer release, a failed
+  one or ten seconds, and it says the address is nothing. The injected `registerSW.js` only
   registers the worker. Check it on two builds in a real browser (the browser pane refuses service workers):
   load one, build again with another `VITE_API_URL`, bring the page to the front, and it must reload once onto the
   new bundle.
