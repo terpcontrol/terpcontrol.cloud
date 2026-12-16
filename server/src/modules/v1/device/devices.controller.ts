@@ -412,7 +412,10 @@ export class DevicesController {
     id: string,
     command: { slot: number | null; address: string; credentials: { password: string } | null },
   ): Promise<void> {
-    if (!ctx.viaApiToken || command.credentials?.password) return;
+    if (!ctx.viaApiToken) return;
+    // An empty login sent explicitly is the device's own default - its broker password - wherever the socket points.
+    refuseApiToken(ctx, command.credentials !== null && !command.credentials.password, "Giving a socket the device's own login");
+    if (command.credentials?.password) return;
     const device = await this.devices.require(id);
     const current = command.slot === null ? undefined : decodeSockets(device.state.hardware, {}).find(socket => socket.slot === command.slot);
     refuseApiToken(ctx, current?.address !== command.address, 'Pointing a socket at a new address without its login');

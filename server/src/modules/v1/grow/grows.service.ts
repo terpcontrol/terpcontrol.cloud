@@ -331,12 +331,6 @@ export class GrowsService {
     return serialiseGrow(changed, await this.plantsOf(id), hide, await this.zoneOf(changed));
   }
 
-  /**
-   * A grow reopened (Chris, 2026-11-14) runs on where it stood when it ended - unless that place has been removed
-   * since, as "Ort entfernen" with "Grow beenden" does: an ended grow keeps the placement it ended in open as the
-   * record of where it stood last, and reopened there it would run in a place nobody can open. Such a placement is
-   * closed at the grow's end, and the plants it held stand at no fixed place from then on.
-   */
   /** Whether an ended grow's last place - where reopening it would stand it again - is another account's. */
   public async endedInAnotherAccountsPlace(id: string): Promise<boolean> {
     const grow = await this.require(id);
@@ -347,6 +341,12 @@ export class GrowsService {
     return spaceIds.length > 0 && (await this.spaces.exists({ id: { $in: spaceIds }, ownerId: { $ne: grow.ownerId } })) !== null;
   }
 
+  /**
+   * A grow reopened (Chris, 2026-11-14) runs on where it stood when it ended - unless that place has been removed
+   * since, as "Ort entfernen" with "Grow beenden" does: an ended grow keeps the placement it ended in open as the
+   * record of where it stood last, and reopened there it would run in a place nobody can open. Such a placement is
+   * closed at the grow's end, and the plants it held stand at no fixed place from then on.
+   */
   private async reopenedPlacements(placements: PlacementDocument[], endedAt: Date): Promise<PlacementDocument[]> {
     const open = placements.filter(placement => placement.endedAt === null && placement.spaceId !== null);
     const gone = new Set(
@@ -840,6 +840,8 @@ export class GrowsService {
       endedAt: body.endedAt === undefined ? standing.endedAt : body.endedAt === null ? null : new Date(body.endedAt),
       plantIds: body.plantIds === undefined ? standing.plantIds : body.plantIds,
     };
+    // Reopening or widening a stay is putting the grow back there, whether or not the place itself is named.
+    if (ctx.viaApiToken) await this.keepToItsOwnersPlaces([corrected.spaceId], grow.ownerId);
 
     if (corrected.endedAt !== null && corrected.endedAt < corrected.startedAt) {
       throw unprocessable('placement_ends_before_it_starts', 'Plants cannot leave a place before they arrived in it.', [
@@ -881,10 +883,16 @@ export class GrowsService {
    * grow's first. Saying "nowhere" is a move to a `spaceId` of null, which is a
    * place a grow can be in rather than the absence of one.
    */
-  public async removePlacement(growId: string, placementId: string): Promise<void> {
+  public async removePlacement(ctx: AccessContext, growId: string, placementId: string): Promise<void> {
     const grow = await this.require(growId);
     const gone = grow.placements.find(placement => placement.id === placementId);
     if (!gone) throw notFound('placement_not_found', 'There is no placement of that grow with that id.');
+    // Undoing a move reopens or widens the stay before it, so a token undoes none where a stay is another account's.
+    if (ctx.viaApiToken)
+      await this.keepToItsOwnersPlaces(
+        grow.placements.map(placement => placement.spaceId),
+        grow.ownerId,
+      );
 
     // A running grow has to answer where it is now; one that has ended answers
     // where it last stood, which any row left behind can say.
@@ -900,10 +908,6 @@ export class GrowsService {
     await this.entryRows.deleteMany({ growId, kind: 'move', 'values.placementId': placementId });
   }
 
-  /**
-   * Putting plants into a space that exists is managing that space, which the guard on the route has not decided
-   * about - and a place that has ended takes no plants: a grow started in it or moved there would stand on no screen.
-   */
   /**
    * A cover is shown wherever the grow is, its public page included, so it is one of this grow's pictures - its own,
    * one a line of its diary shows, or a still of a camera standing where the grow stood when it was taken, the rule a
@@ -928,17 +932,25 @@ export class GrowsService {
     return (await this.entryRows.exists({ growId: grow.id, mediaIds: picture.id })) !== null;
   }
 
+  /**
+   * Putting plants into a space that exists is managing that space, which the guard on the route has not decided
+   * about - and a place that has ended takes no plants: a grow started in it or moved there would stand on no screen.
+   */
   private async requireSpaceFor(ctx: AccessContext, spaceId: string | null | undefined, growOwnerId: string): Promise<void> {
     if (!spaceId) return;
     await this.access.require(ctx, subjectRef('space', spaceId), 'manage');
     await refuseEndedId(this.spaces, spaceId);
     // A grow standing in another account's place is seen by everybody in it, for as long as the placement is on
     // record: a way in that would outlive the API token that made it, so a token keeps a grow to its owner's places.
-    if (ctx.viaApiToken) {
-      const space = await this.spaces.findOne({ id: spaceId }, { ownerId: 1 }).lean<{ ownerId: string } | null>();
-      if (space && space.ownerId !== growOwnerId) {
-        throw forbidden('session_required', "Putting a grow in another account's place needs a signed-in session; an API token cannot do it.");
-      }
+    if (ctx.viaApiToken) await this.keepToItsOwnersPlaces([spaceId], growOwnerId);
+  }
+
+  /** Refuses an API token whatever would leave the grow standing, or reaching, in another account's place (ADR 0008). */
+  private async keepToItsOwnersPlaces(spaceIds: readonly (string | null)[], growOwnerId: string): Promise<void> {
+    const named = spaceIds.filter((id): id is string => id !== null);
+    if (named.length === 0) return;
+    if ((await this.spaces.exists({ id: { $in: named }, ownerId: { $ne: growOwnerId } })) !== null) {
+      throw forbidden('session_required', "Putting a grow in another account's place needs a signed-in session; an API token cannot do it.");
     }
   }
 

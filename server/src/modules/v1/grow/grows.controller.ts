@@ -299,8 +299,8 @@ export class GrowsController {
   @Requires('manage', 'grow')
   @ApiOperation({ summary: 'Take back a move that never happened' })
   @ApiNoContentResponse({ description: 'The placement is gone, and so is the line that announced it.' })
-  public removePlacement(@Param('id') id: string, @Param('placementId') placementId: string): Promise<void> {
-    return this.grows.removePlacement(id, placementId);
+  public removePlacement(@Caller() ctx: AccessContext, @Param('id') id: string, @Param('placementId') placementId: string): Promise<void> {
+    return this.grows.removePlacement(ctx, id, placementId);
   }
 
   /**

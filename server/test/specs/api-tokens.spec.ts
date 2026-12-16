@@ -154,7 +154,14 @@ describe('what a token does not open', () => {
     expect([moved.status, moved.body.code]).toEqual([403, 'session_required']);
 
     // The owner, signed in, may.
-    await user.client.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: theirs }).expect(201);
+    const there = (await user.client.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: theirs }).expect(201)).body;
+    const home = (await program.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: mine }).expect(201)).body;
+
+    // Nor does a token stand it there again by correcting the stay or undoing the move home.
+    const reopened = await program.patch(`/v1/grows/${grow.id}/placements/${there.id}`).send({ endedAt: null });
+    expect([reopened.status, reopened.body.code]).toEqual([403, 'session_required']);
+    const undone = await program.delete(`/v1/grows/${grow.id}/placements/${home.id}`);
+    expect([undone.status, undone.body.code]).toEqual([403, 'session_required']);
   });
 
   it('keeps a camera to its owner’s places, and its login to its host', async () => {
@@ -242,6 +249,12 @@ describe('what a token does not open', () => {
         'post',
         `/v1/devices/${device.deviceId}/commands`,
         { kind: 'socket_set', slot: 0, role: 'heater', address: 'attacker.invalid', credentials: null, timer: null },
+      ],
+      // An empty login sent explicitly is the device's own, wherever the socket points.
+      [
+        'put',
+        `/v1/devices/${device.deviceId}/sockets/0`,
+        { role: 'heater', address: 'attacker.invalid', credentials: { username: '', password: '' }, timer: null },
       ],
     ] as const) {
       const answer = await program[method](path).send(body);
