@@ -32,28 +32,25 @@ import {
   timelapseCreate,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard, OptionalSessionGuard } from '@common/auth/auth.guard';
-import { refuseApiToken } from '@common/auth/session-only.decorator';
-import { ReachService } from '@common/v1/reach.service';
 import { RateLimitGuard, RateLimited } from '@common/rate-limit.guard';
 import { V1Body } from '@common/zod-validation.pipe';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant, Grantee } from '@common/v1/access.types';
-import { badRequest, forbidden, notFound, unprocessable } from '@common/v1/problem';
+import { badRequest, notFound, unprocessable } from '@common/v1/problem';
 import { clampRange } from '@common/v1/range';
 import { refuseEndedId } from '@common/v1/rooms';
 import { V1Query, inOrder, instantQuery, pageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { CamerasService } from './cameras.service';
 import { CameraPollerService } from './camera-poller.service';
 import { TestCapturesService } from './test-captures.service';
 import { MediaService } from './media.service';
 import { StillDeletionService } from './still-deletion.service';
 import { TimelapseService } from './timelapse.service';
-import { keepsTheStoredPassword, carriesLoginElsewhere, changesTheStream, isStreamAddress } from './stream-url';
+import { changesTheStream, isStreamAddress } from './stream-url';
 import { V1Answer } from '../answer-shape';
 import { SHARED_READ_OPERATION } from '../../../openapi';
 import { accountOf } from '../caller';
@@ -117,8 +114,6 @@ export class CamerasController {
     private readonly tests: TestCapturesService,
     private readonly deletion: StillDeletionService,
     @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
-    @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
-    private readonly reach: ReachService,
   ) {}
 
   @Get()
@@ -173,8 +168,6 @@ export class CamerasController {
     // A controller pairs exactly one Terp Cam and reports it over MQTT, so this
     // body adopts the row that pairing already made rather than making a second.
     const paired = body.kind === 'terpcam_controller' ? await this.cameras.controllerCameraOf(body.deviceId) : null;
-    await this.keepToItsOwnersPlaces(ctx, paired?.ownerId ?? owner, body.spaceId ?? null, deviceId);
-    await this.keepStillsUnpublished(ctx, paired?.spaceId ?? null, body.spaceId ?? (await this.placeOfDevice(deviceId)));
     const camera = paired ? await this.cameras.update(paired.id, settingsOf(body)) : await this.cameras.create(owner, body);
     if (!camera) throw notFound('camera_not_found', 'There is no camera with that id.');
 
@@ -182,37 +175,6 @@ export class CamerasController {
     // own: a manager of somebody's tent may add a camera to it, and what comes
     // back is then still the host's.
     return this.cameras.serialise(camera, this.cameras.granteeOf(ctx, camera));
-  }
-
-  /**
-   * A camera in another account's place shows its stills to everybody in it, for as long as it hangs there: a way in
-   * that would outlive the API token that put it there, so a token keeps a camera to its owner's places and devices
-   * (ADR 0008). A session may hang one in a tent it manages, as before.
-   */
-  private async keepToItsOwnersPlaces(ctx: AccessContext, ownerId: string, spaceId: string | null, deviceId: string | null): Promise<void> {
-    if (!ctx.viaApiToken) return;
-    const space = spaceId ? await this.spaces.findOne({ id: spaceId }, { ownerId: 1 }).lean<{ ownerId: string } | null>() : null;
-    const device = deviceId ? await this.devices.findOne({ id: deviceId }, { ownerId: 1 }).lean<{ ownerId: string | null } | null>() : null;
-    if ((space && space.ownerId !== ownerId) || (device && device.ownerId !== ownerId)) {
-      throw forbidden('session_required', "Putting a camera in another account's place needs a signed-in session; an API token cannot do it.");
-    }
-  }
-
-  /**
-   * Public pages judge a still by where its camera hangs now, so hanging a camera in a place whose grow shows its
-   * cameras, or that a share link with cameras reaches, publishes every still it took elsewhere and every one it will
-   * take. A session decides that by looking; an API token is refused (ADR 0008).
-   */
-  private async keepStillsUnpublished(ctx: AccessContext, from: string | null, to: string | null | undefined): Promise<void> {
-    if (!ctx.viaApiToken || !to || to === from) return;
-    refuseApiToken(ctx, await this.reach.inPlace(to), 'Hanging a camera where strangers see its stills');
-    // Nor where members or links it did not reach before see its stills - and a member who may manage it its login.
-    refuseApiToken(ctx, await this.reach.widens([from], to), 'Hanging a camera where more people see it');
-  }
-
-  private async placeOfDevice(deviceId: string | null): Promise<string | null> {
-    if (!deviceId) return null;
-    return (await this.devices.findOne({ id: deviceId }, { spaceId: 1 }).lean<{ spaceId: string | null } | null>())?.spaceId ?? null;
   }
 
   /**
@@ -314,14 +276,6 @@ export class CamerasController {
     // Naming somebody else's device would pull a stream through hardware they
     // never offered, so moving a camera onto one is managing that one too.
     if (body.deviceId) await this.access.require(ctx, subjectRef('device', body.deviceId), 'manage');
-    await this.keepToItsOwnersPlaces(ctx, current.ownerId, body.spaceId ?? null, body.deviceId ?? null);
-    await this.keepStillsUnpublished(ctx, current.spaceId, body.spaceId);
-    refuseApiToken(ctx, carriesLoginElsewhere(current.url, body), "Moving a camera's stored login to another address");
-    // Through another device, or straight from the cloud instead of through one, the stored login is opened on another
-    // network just the same - and a device relays the stream's bytes, login included.
-    const rerouted =
-      (body.deviceId !== undefined && body.deviceId !== current.deviceId) || (body.tunnel !== undefined && body.tunnel !== current.tunnel);
-    refuseApiToken(ctx, rerouted && keepsTheStoredPassword(current.url, body), "Pulling a camera's stored login through another way");
     // Either half of the pair decides the other, so both are judged together,
     // and only when this request is what changes them: a camera stored before
     // the pair was checked is not made unrenameable by it.
@@ -449,8 +403,6 @@ export class CamerasController {
     @V1Body(timelapseCreate) body: TimelapseCreate,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<TimelapseAccepted> {
-    // A film of the whole grow becomes the grow's film, which its public page shows even where its cameras are hidden.
-    refuseApiToken(ctx, body.window === 'grow', 'A film of a whole grow');
     const camera = await this.require(id);
     const { film, queued } = await this.builder.request(camera, body, () => this.besideId(ctx, camera, body.secondCameraId));
 

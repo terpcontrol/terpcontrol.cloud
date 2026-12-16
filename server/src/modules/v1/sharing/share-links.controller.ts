@@ -3,7 +3,6 @@ import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ShareLink, ShareLinkCreate, ShareLinkPage, ShareLinkUpdate } from '@fg2/shared-types/v1';
 import { shareLink as shareLinkShape, shareLinkCreate, shareLinkPage, shareLinkUpdate } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
-import { SessionOnly } from '@common/auth/session-only.decorator';
 import { Caller } from '@common/v1/access.guard';
 import { AccessContext } from '@common/v1/access.types';
 import { PageQuery, V1Query, pageQuery } from '@common/v1/validation';
@@ -30,8 +29,6 @@ export class ShareLinksController {
   constructor(private readonly links: ShareLinksService) {}
 
   @Get()
-  // Answers the links' tokens, each of them a way in.
-  @SessionOnly()
   @ApiOperation({ summary: 'The share links of this account' })
   @V1Answer(shareLinkPage)
   public list(@Caller() ctx: AccessContext, @V1Query(pageQuery) query: PageQuery): Promise<ShareLinkPage> {
@@ -39,8 +36,6 @@ export class ShareLinksController {
   }
 
   @Post()
-  // Hands somebody lasting access that would outlive the API token asking, so a token may not (ADR 0008).
-  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Make a link onto a grow or a space' })
   @V1Answer(shareLinkShape, { status: HttpStatus.CREATED })
@@ -49,7 +44,6 @@ export class ShareLinksController {
   }
 
   @Patch(':id')
-  @SessionOnly()
   @ApiOperation({ summary: 'Change a link that is already out of the house' })
   @V1Answer(shareLinkShape)
   public update(@Caller() ctx: AccessContext, @Param('id') id: string, @V1Body(shareLinkUpdate) body: ShareLinkUpdate): Promise<ShareLink> {

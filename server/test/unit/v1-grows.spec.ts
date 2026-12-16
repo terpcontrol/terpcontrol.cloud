@@ -842,7 +842,7 @@ describe('taking a move back', () => {
       NOTHING_HIDDEN,
     );
 
-    await grows.removePlacement(session(OWNER), grow.id, moved.id);
+    await grows.removePlacement(grow.id, moved.id);
 
     expect((await grows.read(grow.id, NOTHING_HIDDEN)).placements.map(row => row.id)).not.toContain(moved.id);
     expect(await moveLineOf(grow.id, moved.id)).toBeNull();
@@ -852,7 +852,7 @@ describe('taking a move back', () => {
     const grow = await started();
     const open = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
 
-    await expect(grows.removePlacement(session(OWNER), grow.id, open.id)).rejects.toThrow(ProblemException);
+    await expect(grows.removePlacement(grow.id, open.id)).rejects.toThrow(ProblemException);
   });
 
   it('puts the grow back where it stood when its newest stay is taken back', async () => {
@@ -860,7 +860,7 @@ describe('taking a move back', () => {
     const first = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
     const moved = await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE }, OWNER, NOTHING_HIDDEN);
 
-    await grows.removePlacement(session(OWNER), grow.id, moved.id);
+    await grows.removePlacement(grow.id, moved.id);
 
     expect((await grows.read(grow.id, NOTHING_HIDDEN)).placements).toMatchObject([{ id: first.id, spaceId: TENT, endedAt: null, plantIds: null }]);
   });
@@ -871,7 +871,7 @@ describe('taking a move back', () => {
     const one = (await plantsOfGrow(grow.id)).slice(0, 1).map(plant => plant.id);
     const moved = await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE, plantIds: one }, OWNER, NOTHING_HIDDEN);
 
-    await grows.removePlacement(session(OWNER), grow.id, moved.id);
+    await grows.removePlacement(grow.id, moved.id);
 
     expect((await grows.read(grow.id, NOTHING_HIDDEN)).placements).toMatchObject([{ id: first.id, spaceId: TENT, endedAt: null, plantIds: null }]);
   });

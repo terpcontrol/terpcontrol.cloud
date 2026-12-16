@@ -3,7 +3,6 @@ import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Membership, MembershipCreate, MembershipPage, MembershipUpdate } from '@fg2/shared-types/v1';
 import { membership as membershipShape, membershipCreate, membershipPage, membershipUpdate } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
-import { SessionOnly } from '@common/auth/session-only.decorator';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { PageQuery, V1Query, pageQuery } from '@common/v1/validation';
@@ -45,8 +44,6 @@ export class MembersController {
   }
 
   @Post()
-  // Hands somebody lasting access that would outlive the API token asking, so a token may not (ADR 0008).
-  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @Requires('own', 'space')
   @ApiOperation({ summary: 'Put somebody you already grow with into this space' })
@@ -56,7 +53,6 @@ export class MembersController {
   }
 
   @Patch(':userId')
-  @SessionOnly()
   @Requires('own', 'space')
   @ApiOperation({ summary: 'Change what somebody may do here' })
   @V1Answer(membershipShape)

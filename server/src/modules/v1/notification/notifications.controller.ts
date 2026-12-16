@@ -3,7 +3,6 @@ import { ApiExcludeController, ApiNoContentResponse, ApiOperation, ApiTags } fro
 import type { PushSubscription, PushSubscriptionCreate, TelegramLink } from '@fg2/shared-types/v1';
 import { pushSubscription as pushSubscriptionShape, pushSubscriptionCreate, telegramLink } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
-import { SessionOnly } from '@common/auth/session-only.decorator';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AuthContext } from '@common/auth/token.service';
 import { sameSecret } from '@common/same-secret';
@@ -37,8 +36,6 @@ export class NotificationsController {
   ) {}
 
   @Post('push-subscriptions')
-  // Sends the account's alerts somewhere that outlives the API token asking, so a token may not (ADR 0008).
-  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Let this browser be pushed to' })
   @V1Answer(pushSubscriptionShape, { status: HttpStatus.CREATED })
@@ -60,8 +57,6 @@ export class NotificationsController {
    * asked for it and is over within the quarter of an hour.
    */
   @Post('telegram-link')
-  // Sends the account's alerts somewhere that outlives the API token asking, so a token may not (ADR 0008).
-  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'A link that connects a Telegram chat to this account' })
   @V1Answer(telegramLink, { status: HttpStatus.CREATED })

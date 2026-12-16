@@ -49,7 +49,6 @@ const accessContextOf = (request: AccessRequest): AccessContext => ({
   isDemo: request.auth?.isDemo === true,
   demoOwnerId: request.auth?.demoOwnerId ?? null,
   shareToken: shareTokenOf(request),
-  viaApiToken: Boolean(request.auth?.apiTokenId),
 });
 
 const shareTokenOf = (request: AccessRequest): string | null => {

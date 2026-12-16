@@ -26,14 +26,12 @@ import type {
 } from '@fg2/shared-types/v1';
 import { nameKey } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
-import { refuseApiToken } from '@common/auth/session-only.decorator';
 import { AccessContext, Grant } from '@common/v1/access.types';
-import { ReachService } from '@common/v1/reach.service';
 import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
-import { badRequest, conflict, forbidden, notFound, unprocessable } from '@common/v1/problem';
+import { badRequest, conflict, notFound, unprocessable } from '@common/v1/problem';
 import { refuseEndedId } from '@common/v1/rooms';
 import { PageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
@@ -100,7 +98,6 @@ export class GrowsService {
     @InjectModel(MODEL_V1.chartView) private readonly chartViews: Model<ChartViewDocument>,
     @InjectModel(MODEL_V1.plan) private readonly plans: Model<StoredPlan>,
     @InjectModel(MODEL_V1.camera) private readonly cameras: Model<CameraDocument>,
-    private readonly reach: ReachService,
     private readonly access: AccessService,
     private readonly phases: PhaseWriterService,
     private readonly entries: EntryWriterService,
@@ -250,8 +247,7 @@ export class GrowsService {
   public async create(ctx: AccessContext, body: GrowCreate): Promise<GrowListItem> {
     const ownerId = accountOf(ctx, 'A grow belongs to somebody, and this session is nobody.');
 
-    // A grow made there has nothing yet that anybody in the place could not be shown.
-    await this.requireSpaceFor(ctx, body.spaceId, ownerId, [body.spaceId ?? null]);
+    await this.requireSpaceFor(ctx, body.spaceId);
     requireDistinctKeys(body.measurements ?? []);
 
     const startedAt = body.startedAt ? notInTheFuture(new Date(body.startedAt), 'startedAt') : new Date();
@@ -333,54 +329,6 @@ export class GrowsService {
     if (body.endedAt !== undefined) await this.restReminders(id, changed.endedAt);
 
     return serialiseGrow(changed, await this.plantsOf(id), hide, await this.zoneOf(changed));
-  }
-
-  /**
-   * What an API token may not do to a grow because it would show strangers camera stills nobody chose to show them
-   * (ADR 0008): put a camera's picture in front of the grow - its cover is shown even where its cameras are hidden -
-   * or stretch the span a grow with published cameras stood somewhere, by which its stills are served.
-   */
-  public async keepStillsUnpublished(
-    ctx: AccessContext,
-    id: string,
-    body: Pick<GrowUpdate, 'coverMediaId' | 'startedAt' | 'endedAt'>,
-  ): Promise<void> {
-    if (!ctx.viaApiToken) return;
-    if (body.coverMediaId) {
-      const picture = await this.media.findOne({ id: body.coverMediaId }, { cameraId: 1 }).lean<Pick<MediaDocument, 'cameraId'> | null>();
-      refuseApiToken(ctx, (picture?.cameraId ?? null) !== null, "Putting a camera's picture in front of a grow");
-    }
-    if (body.startedAt === undefined && body.endedAt === undefined) return;
-
-    const grow = await this.require(id);
-    const earlierStart = body.startedAt !== undefined && new Date(body.startedAt) < grow.startedAt;
-    const laterEnd = grow.endedAt !== null && body.endedAt !== undefined && (body.endedAt === null || new Date(body.endedAt) > grow.endedAt);
-    await this.keepCameraPast(ctx, grow, earlierStart || laterEnd);
-  }
-
-  /** Whether a camera is filed under the place a grow moves into: while it stands there, a public page serves its stills. */
-  private async watched(ctx: AccessContext, spaceId: string | null | undefined): Promise<boolean> {
-    if (!ctx.viaApiToken || !spaceId) return false;
-    return this.reach.anyCameraIn(spaceId);
-  }
-
-  /**
-   * A token stretches no stay of a grow strangers see the cameras of, nor moves it under a camera: a still is served by
-   * where the grow stood when it was taken.
-   */
-  private async keepCameraPast(ctx: AccessContext, grow: GrowDocument, stretches: boolean): Promise<void> {
-    if (!ctx.viaApiToken || !stretches) return;
-    refuseApiToken(ctx, await this.reach.ofGrow(grow), 'Rewriting where a grow with published cameras stood');
-  }
-
-  /** Whether an ended grow's last place - where reopening it would stand it again - is another account's. */
-  public async endedInAnotherAccountsPlace(id: string): Promise<boolean> {
-    const grow = await this.require(id);
-    if (grow.endedAt === null) return false;
-    const spaceIds = grow.placements
-      .filter(placement => placement.endedAt === null && placement.spaceId !== null)
-      .map(placement => placement.spaceId!);
-    return spaceIds.length > 0 && (await this.spaces.exists({ id: { $in: spaceIds }, ownerId: { $ne: grow.ownerId } })) !== null;
   }
 
   /**
@@ -779,8 +727,7 @@ export class GrowsService {
     const startedAt = body.startedAt ? heldToNow(new Date(body.startedAt)) : new Date();
     requireStillRunning(grow, startedAt, 'startedAt');
     await this.scopeOf(grow, body.plantIds ?? null);
-    await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId, stoodIn(grow));
-    await this.keepCameraPast(ctx, grow, backdated(startedAt) || (await this.watched(ctx, body.spaceId)));
+    await this.requireSpaceFor(ctx, body.spaceId);
     if (standsThereAlready(grow, body.spaceId, body.plantIds ?? null)) {
       throw conflict('grow_already_there', 'The plants already stand in that place, and a move to where they stand moves nothing.');
     }
@@ -874,7 +821,7 @@ export class GrowsService {
     if (!standing) throw notFound('placement_not_found', 'There is no placement of that grow with that id.');
 
     if (body.plantIds !== undefined && body.plantIds !== null) await this.scopeOf(grow, body.plantIds);
-    if (body.spaceId !== undefined) await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId, stoodIn(grow));
+    if (body.spaceId !== undefined) await this.requireSpaceFor(ctx, body.spaceId);
 
     const corrected: PlacementDocument = {
       ...standing,
@@ -883,9 +830,6 @@ export class GrowsService {
       endedAt: body.endedAt === undefined ? standing.endedAt : body.endedAt === null ? null : new Date(body.endedAt),
       plantIds: body.plantIds === undefined ? standing.plantIds : body.plantIds,
     };
-    // Reopening or widening a stay is putting the grow back there, whether or not the place itself is named.
-    if (ctx.viaApiToken) await this.keepToItsOwnersPlaces([corrected.spaceId], grow.ownerId);
-    await this.keepCameraPast(ctx, grow, true);
 
     if (corrected.endedAt !== null && corrected.endedAt < corrected.startedAt) {
       throw unprocessable('placement_ends_before_it_starts', 'Plants cannot leave a place before they arrived in it.', [
@@ -927,17 +871,10 @@ export class GrowsService {
    * grow's first. Saying "nowhere" is a move to a `spaceId` of null, which is a
    * place a grow can be in rather than the absence of one.
    */
-  public async removePlacement(ctx: AccessContext, growId: string, placementId: string): Promise<void> {
+  public async removePlacement(growId: string, placementId: string): Promise<void> {
     const grow = await this.require(growId);
     const gone = grow.placements.find(placement => placement.id === placementId);
     if (!gone) throw notFound('placement_not_found', 'There is no placement of that grow with that id.');
-    // Undoing a move reopens or widens the stay before it, so a token undoes none where a stay is another account's.
-    if (ctx.viaApiToken)
-      await this.keepToItsOwnersPlaces(
-        grow.placements.map(placement => placement.spaceId),
-        grow.ownerId,
-      );
-    await this.keepCameraPast(ctx, grow, true);
 
     // A running grow has to answer where it is now; one that has ended answers
     // where it last stood, which any row left behind can say.
@@ -981,31 +918,10 @@ export class GrowsService {
    * Putting plants into a space that exists is managing that space, which the guard on the route has not decided
    * about - and a place that has ended takes no plants: a grow started in it or moved there would stand on no screen.
    */
-  private async requireSpaceFor(
-    ctx: AccessContext,
-    spaceId: string | null | undefined,
-    growOwnerId: string,
-    stoodIn: readonly (string | null)[] = [],
-  ): Promise<void> {
+  private async requireSpaceFor(ctx: AccessContext, spaceId: string | null | undefined): Promise<void> {
     if (!spaceId) return;
     await this.access.require(ctx, subjectRef('space', spaceId), 'manage');
     await refuseEndedId(this.spaces, spaceId);
-    // A grow standing in another account's place is seen by everybody in it, for as long as the placement is on
-    // record: a way in that would outlive the API token that made it, so a token keeps a grow to its owner's places -
-    // and lets nobody new in by moving it, the members and links of the place it goes to (ADR 0008).
-    if (ctx.viaApiToken) {
-      await this.keepToItsOwnersPlaces([spaceId], growOwnerId);
-      refuseApiToken(ctx, await this.reach.widens(stoodIn, spaceId), 'Moving a grow where more people see it');
-    }
-  }
-
-  /** Refuses an API token whatever would leave the grow standing, or reaching, in another account's place (ADR 0008). */
-  private async keepToItsOwnersPlaces(spaceIds: readonly (string | null)[], growOwnerId: string): Promise<void> {
-    const named = spaceIds.filter((id): id is string => id !== null);
-    if (named.length === 0) return;
-    if ((await this.spaces.exists({ id: { $in: named }, ownerId: { $ne: growOwnerId } })) !== null) {
-      throw forbidden('session_required', "Putting a grow in another account's place needs a signed-in session; an API token cannot do it.");
-    }
   }
 
   // -------------------------------------------------------------------------
@@ -1095,8 +1011,7 @@ export class GrowsService {
 
     const startedAt = body.startedAt ? heldToNow(new Date(body.startedAt)) : new Date();
     requireStillRunning(grow, startedAt, 'startedAt');
-    await this.requireSpaceFor(ctx, body.spaceId, grow.ownerId, stoodIn(grow));
-    await this.keepCameraPast(ctx, grow, body.spaceId !== undefined && (backdated(startedAt) || (await this.watched(ctx, body.spaceId))));
+    await this.requireSpaceFor(ctx, body.spaceId);
 
     const placement =
       body.spaceId === undefined ? null : await this.movePlants(grow, { spaceId: body.spaceId, startedAt, plantIds: body.plantIds }, authorId);
@@ -1299,10 +1214,3 @@ const undoneMove = (placements: readonly PlacementDocument[], gone: PlacementDoc
     .filter(one => !reopened.some(({ behind }) => behind === one))
     .map(one => (reopened.some(({ before }) => before === one) ? { ...one, endedAt: gone.endedAt } : one));
 };
-
-/** A move written into the past rather than happening now; a few minutes of a client's clock are now. */
-const backdated = (startedAt: Date): boolean => startedAt.getTime() < Date.now() - BACKDATING_MS;
-const BACKDATING_MS = 5 * 60_000;
-
-/** Every place a grow ever stood in: their members and links already reach all of it. */
-const stoodIn = (grow: GrowDocument): (string | null)[] => grow.placements.map(placement => placement.spaceId);

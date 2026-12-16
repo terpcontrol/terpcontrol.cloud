@@ -51,11 +51,9 @@ import {
   socketUpdate,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
-import { SessionOnly, refuseApiToken } from '@common/auth/session-only.decorator';
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
-import { ReachService } from '@common/v1/reach.service';
 import { readsFromOf } from '@common/v1/device-placements';
 import { badRequest, forbidden } from '@common/v1/problem';
 import { PageQuery, V1Query, inOrder, pageQuery, repeated } from '@common/v1/validation';
@@ -116,7 +114,6 @@ export class DevicesController {
     private readonly configuration: DeviceConfigurationService,
     private readonly access: AccessService,
     @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
-    private readonly reach: ReachService,
     @Optional() @InjectModel(MODEL_V1.targetChange) private readonly targetRecord: Model<StoredTargetChange> | null = null,
   ) {}
 
@@ -136,9 +133,6 @@ export class DevicesController {
    * display shows is the whole proof.
    */
   @Post('claims')
-  // Hardware taken into the account answers for it: a device a token claimed could be one its holder built to relay
-  // a camera's stream and login, or to hear what the account sends it (ADR 0008).
-  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(AuthGuard)
   @ApiOperation({ summary: 'Claim a device with the code on its display' })
@@ -167,14 +161,6 @@ export class DevicesController {
     if (body.spaceId) await this.access.require(ctx, subjectRef('space', body.spaceId), 'manage');
     // Out of every place it is on nobody's screen but its owner's, so that is the owner's alone.
     if (body.spaceId === null) await this.access.require(ctx, subjectRef('device', id), 'own');
-    // Its cameras move with it, and a still is judged by where its camera hangs now (ADR 0008).
-    // Nor where members or links it did not reach before are let in: one who may manage it may also send its sockets'
-    // login - the device's broker password - wherever they like (ADR 0008).
-    const from = ctx.viaApiToken && body.spaceId ? (await this.devices.require(id)).spaceId : undefined;
-    if (ctx.viaApiToken && body.spaceId && body.spaceId !== from) {
-      refuseApiToken(ctx, await this.reach.deviceInPlace(id, body.spaceId), 'Moving a device with a camera where strangers see its stills');
-      refuseApiToken(ctx, await this.reach.widens([from ?? null], body.spaceId), 'Moving a device where more people reach it');
-    }
     // A grower picks whether the device updates itself and from which channel,
     // and on the manual channel which version it installs - from what the
     // device's list of builds offers anybody but an administrator. Any other
@@ -193,11 +179,9 @@ export class DevicesController {
 
   /**
    * Giving a device up is not deleting it: the hardware is still out there and
-   * claimable by whoever stands in front of it next - which is why an API token cannot do it (ADR 0008): a token
-   * that leaked would hand the hardware to whoever claims it next.
+   * claimable by whoever stands in front of it next.
    */
   @Delete(':id/claim')
-  @SessionOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(AuthGuard, AccessGuard)
   @Requires('own', 'device')
@@ -292,12 +276,7 @@ export class DevicesController {
   @Requires('manage', 'device')
   @ApiOperation({ summary: 'Tell a device to do something now' })
   @V1Answer(deviceCommandResult, { status: HttpStatus.ACCEPTED, description: 'Published. What the device does with it is its own.' })
-  public async command(
-    @Caller() ctx: AccessContext,
-    @Param('id') id: string,
-    @V1Body(deviceCommand) body: DeviceCommand,
-  ): Promise<DeviceCommandResult> {
-    if (body.kind === 'socket_set') await this.keepSocketLoginsHome(ctx, id, body);
+  public async command(@Param('id') id: string, @V1Body(deviceCommand) body: DeviceCommand): Promise<DeviceCommandResult> {
     return published(await this.publisher.command(id, body));
   }
 
@@ -404,34 +383,11 @@ export class DevicesController {
   @ApiOperation({ summary: 'Pair a socket, re-address one, or give it a role and a timer' })
   @V1Answer(deviceCommandResult, { status: HttpStatus.ACCEPTED })
   public async setSocket(
-    @Caller() ctx: AccessContext,
     @Param('id') id: string,
     @Param('slot') slot: string,
     @V1Body(socketUpdate) body: SocketUpdate,
   ): Promise<DeviceCommandResult> {
-    const command = { kind: 'socket_set' as const, slot: slotOf(slot), ...body };
-    await this.keepSocketLoginsHome(ctx, id, command);
-    return published(await this.publisher.command(id, command));
-  }
-
-  /**
-   * A socket sent no login of its own is reached with the one the device keeps for it - or, for one that never had
-   * one, the device's own broker password - in the query string of a plain HTTP request to its address. Pointing a
-   * socket at a new address without a login would hand that to whoever answers there, so an API token may add or
-   * re-address a socket only with the login it is to use (ADR 0008); a session may as before.
-   */
-  private async keepSocketLoginsHome(
-    ctx: AccessContext,
-    id: string,
-    command: { slot: number | null; address: string; credentials: { password: string } | null },
-  ): Promise<void> {
-    if (!ctx.viaApiToken) return;
-    // An empty login sent explicitly is the device's own default - its broker password - wherever the socket points.
-    refuseApiToken(ctx, command.credentials !== null && !command.credentials.password, "Giving a socket the device's own login");
-    if (command.credentials?.password) return;
-    const device = await this.devices.require(id);
-    const current = command.slot === null ? undefined : decodeSockets(device.state.hardware, {}).find(socket => socket.slot === command.slot);
-    refuseApiToken(ctx, current?.address !== command.address, 'Pointing a socket at a new address without its login');
+    return published(await this.publisher.command(id, { kind: 'socket_set', slot: slotOf(slot), ...body }));
   }
 
   @Delete(':id/sockets/:slot')

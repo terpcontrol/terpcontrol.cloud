@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { ModelsModule } from '@database/models.module';
 import { AccessGuard } from './access.guard';
 import { AccessService } from './access.service';
-import { ReachService } from './reach.service';
 import { EntryWriterService } from './entry-writer.service';
 
 /**
@@ -16,7 +15,7 @@ import { EntryWriterService } from './entry-writer.service';
  */
 @Module({
   imports: [ModelsModule],
-  providers: [AccessService, AccessGuard, EntryWriterService, ReachService],
-  exports: [AccessService, AccessGuard, EntryWriterService, ReachService],
+  providers: [AccessService, AccessGuard, EntryWriterService],
+  exports: [AccessService, AccessGuard, EntryWriterService],
 })
 export class V1CommonModule {}

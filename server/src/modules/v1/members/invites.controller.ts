@@ -3,7 +3,6 @@ import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Invite, InviteAcceptance, InviteCreate, InvitePage, InvitePreview } from '@fg2/shared-types/v1';
 import { invite as inviteShape, inviteAcceptance, inviteCreate, invitePage, invitePreview } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
-import { SessionOnly } from '@common/auth/session-only.decorator';
 import { RateLimitGuard, RateLimited } from '@common/rate-limit.guard';
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
 import { AccessContext } from '@common/v1/access.types';
@@ -47,8 +46,6 @@ export class SpaceInvitesController {
   constructor(private readonly invites: InvitesService) {}
 
   @Get()
-  // Answers the open codes, each of them a way in.
-  @SessionOnly()
   @Requires('own', 'space')
   @ApiOperation({ summary: 'The invites out on this space' })
   @V1Answer(invitePage)
@@ -57,8 +54,6 @@ export class SpaceInvitesController {
   }
 
   @Post()
-  // Hands somebody lasting access that would outlive the API token asking, so a token may not (ADR 0008).
-  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @Requires('own', 'space')
   @ApiOperation({ summary: 'Make a link into this space' })
@@ -88,8 +83,6 @@ export class InvitesController {
   }
 
   @Post(':code/acceptances')
-  // Joining another account's place is a tie that outlives the API token asking (ADR 0008).
-  @SessionOnly()
   @HttpCode(HttpStatus.CREATED)
   @UseGuards(AuthGuard)
   @RateLimited({ limit: ACCEPTANCES_PER_MINUTE, message: 'Too many attempts to join, please try again later.' })

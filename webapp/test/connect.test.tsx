@@ -76,7 +76,7 @@ describe('a program asking for a token', () => {
     expect(screen.getByText('The Garmin widget would like to work with your account.')).toBeInTheDocument();
     expect(screen.getByText('widget.example.test')).toBeInTheDocument();
     expect(screen.getByText(/revoke it there at any time/)).toBeInTheDocument();
-    expect(screen.getByText(/letting anyone else in/)).toBeInTheDocument();
+    expect(screen.getByText(/what keeps your account yours/)).toBeInTheDocument();
   });
 
   it('names the API page by its own name', () => {

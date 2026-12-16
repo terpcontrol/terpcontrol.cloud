@@ -7,7 +7,6 @@ import { z } from 'zod';
 import { AuthToken, Media, MediaUpload } from '@fg2/shared-types/v1';
 import { authToken, media as mediaShape, mediaUpload, uploadMediaKind } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard, OptionalSessionGuard } from '@common/auth/auth.guard';
-import { refuseApiToken } from '@common/auth/session-only.decorator';
 import { AuthenticatedRequest, TokenService } from '@common/auth/token.service';
 import { AccessGuard, AccessRequest, Caller, Requires } from '@common/v1/access.guard';
 import { AccessService, needToEditEntry, subjectRef } from '@common/v1/access.service';
@@ -159,8 +158,7 @@ export class MediaController {
   @Requires('own', 'media')
   @ApiOperation({ summary: 'A short-lived token to download one file with, as `token` in the query of its content' })
   @V1Answer(authToken, { status: HttpStatus.CREATED })
-  public async download(@Param('id') id: string, @Req() request: AuthenticatedRequest): Promise<AuthToken> {
-    refuseApiToken(request.auth!, isAccountExport(await this.media.byId(id)), 'Reading an account export');
+  public download(@Param('id') id: string, @Req() request: AuthenticatedRequest): AuthToken {
     return this.tokens.downloadToken(request.auth!, id);
   }
 
@@ -217,7 +215,6 @@ export class MediaController {
     if (media.kind === 'export' && authTokenType !== 'user' && authTokenType !== 'api' && authTokenType !== 'download') {
       throw notFound('media_not_found', 'There is no picture with that id.');
     }
-    refuseApiToken((request as AuthenticatedRequest).auth ?? {}, isAccountExport(media), 'Reading an account export');
 
     if (await this.takenOutsideTheirWindow((request as AccessRequest).grant, media)) {
       throw notFound('media_not_found', 'There is no picture with that id.');
@@ -279,9 +276,3 @@ const parseUpload = (body: Record<string, unknown>): MediaUpload => {
 
   return parsed.data;
 };
-
-/**
- * The account export carries the account's settings, webhook targets and headers included, which outlive any token:
- * a session builds and reads it, an API token does not (ADR 0008). A grow's export carries none of them.
- */
-const isAccountExport = (media: MediaDocument | null): boolean => media?.kind === 'export' && media.exportJob?.scope === 'account';

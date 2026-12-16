@@ -1,5 +1,4 @@
 import { AccessService } from '@common/v1/access.service';
-import { ReachService } from '@common/v1/reach.service';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { HardwareReportService } from '@modules/device-protocol/hardware-report.service';
 import { DevicesService } from '@modules/v1/device/devices.service';
@@ -15,9 +14,6 @@ import { V1TestDatabase } from './v1-database';
  * here.
  */
 
-const publication = (db: V1TestDatabase): ReachService =>
-  new ReachService(db.grows, db.shareLinks, db.cameras, db.spaces, db.devices, db.memberships);
-
 export const accessOn = (db: V1TestDatabase): AccessService =>
   new AccessService(db.spaces, db.grows, db.plants, db.devices, db.cameras, db.entries, db.media, db.memberships, db.shareLinks);
 
@@ -25,19 +21,7 @@ export const devicesOn = (db: V1TestDatabase, access: AccessService, hardware: H
   new DevicesService(db.devices, db.claimCodes, db.spaces, db.memberships, db.cameras, db.plans, db.alarmRules, db.alerts, access, null, hardware);
 
 export const spacesOn = (db: V1TestDatabase, access: AccessService, devices = devicesOn(db, access)): SpacesService =>
-  new SpacesService(
-    db.spaces,
-    db.memberships,
-    db.invites,
-    db.shareLinks,
-    db.reminders,
-    db.devices,
-    db.cameras,
-    db.grows,
-    devices,
-    access,
-    publication(db),
-  );
+  new SpacesService(db.spaces, db.memberships, db.invites, db.shareLinks, db.reminders, db.devices, db.cameras, db.grows, devices, access);
 
 export const growsOn = (
   db: V1TestDatabase,
@@ -63,7 +47,6 @@ export const growsOn = (
     db.chartViews,
     db.plans,
     db.cameras,
-    publication(db),
     access,
     phases,
     writer,
