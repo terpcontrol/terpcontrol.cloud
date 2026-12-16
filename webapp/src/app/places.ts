@@ -73,8 +73,8 @@ export const membersPath = (spaceId: string): string => `/spaces/${spaceId}/memb
 export const editPath = (spaceId: string): string => `${placePath(spaceId)}/edit`;
 export const removePath = (spaceId: string): string => `${placePath(spaceId)}/remove`;
 
-/** The pages below Steuerung, each behind a row under the climate: the alarm rules, the grow plan, the outputs, the work mode. */
-export const CONTROL_PAGES = ['alarms', 'plan', 'outputs', 'mode'] as const;
+/** The pages below Steuerung, each behind a row under the climate: the alarm rules, the grow plan, the outputs. */
+export const CONTROL_PAGES = ['alarms', 'plan', 'outputs'] as const;
 export type ControlPage = (typeof CONTROL_PAGES)[number];
 
 export const controlPath = (

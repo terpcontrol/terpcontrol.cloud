@@ -4173,7 +4173,7 @@
     "advanced": {
       "operatingMode": {
         "title": "Operating mode",
-        "text": "What the device does as a whole while control is on. Standard holds temperature, humidity, light and CO₂ by day and night. Greenhouse holds the temperature only: light and CO₂ keep running by the light plan, the compressor only cools and does not dehumidify on purpose. Germination · dark and Drying are not chosen here: they belong to the phase and come and go with the climate preset under Control, with the climate of a phase of the grow or with a plan step. Energy saving applies to standard only."
+        "text": "What the device does as a whole. Off switches the whole control off: the device keeps measuring but holds no targets. Standard holds temperature, humidity, light and CO₂ by day and night. Greenhouse holds the temperature only: light and CO₂ keep running by the light plan, the compressor only cools and does not dehumidify on purpose. Germination · dark and Drying belong to the phase: here they open the climate preset they start and end with – they also come and go with the climate of a phase of the grow or with a plan step. Energy saving applies to standard only."
       },
       "cameraTunnel": {
         "title": "Pull through the device",
@@ -4578,7 +4578,6 @@
       "drying": "on · drying",
       "germination": "on · germination · dark"
     },
-    "offAction": "Switch control off",
     "onAction": "Switch control on",
     "switching": "Sending …",
     "title": "Switch control off?",
@@ -4606,14 +4605,18 @@
   },
   "operatingMode": {
     "label": "Operating mode",
+    "off": "Off",
     "standard": "Standard",
     "standardNote": "Holds temperature, humidity, light and CO₂ to the targets.",
     "greenhouse": "Greenhouse",
     "greenhouseNote": "Temperature only: light and CO₂ run, the compressor only cools, humidity is not controlled.",
     "germination": "Germination · dark",
+    "germinationNote": "Dark and humid, without light: the night’s temperature round the clock until the seedlings are up.",
     "drying": "Drying",
-    "byPreset": "set by the climate preset",
-    "toPreset": "Change the climate preset"
+    "dryingNote": "No day and no night, no light and no CO₂: dries evenly at the night’s figures.",
+    "change": "Change",
+    "viaPreset": "Starts with the climate preset",
+    "spellHolds": "{{mode}} ends with the climate preset; until then, off is the only other choice here."
   },
   "recover": {
     "title": "Forgot your password",
@@ -5427,8 +5430,7 @@
     "page": {
       "alarms": "Alarms",
       "plan": "Grow plan",
-      "outputs": "Outputs",
-      "mode": "Operating mode"
+      "outputs": "Outputs"
     },
     "climateIn": "Climate · {{place}}",
     "devicesIn": "Devices · {{place}}",
@@ -5558,15 +5560,11 @@
       "planAtRest": "“{{name}}” · {{status}}",
       "light": "Light",
       "allAuto": "all on auto",
-      "mode": {
-        "energySaving": "Energy saving"
-      },
       "planPaused": "{{step}} paused",
       "alarmsOnOf": "{{on}} of {{total}} rules on",
       "alarmOff": "“{{name}}” off",
       "byHand": "you set the targets by hand",
-      "fan": "Fan",
-      "also": "also {{others}}"
+      "fan": "Fan"
     },
     "outputs": {
       "none": "Nothing here has outputs of its own."
@@ -5593,10 +5591,6 @@
     "devices": "Devices",
     "plan": {
       "none": "No device here takes targets from a plan."
-    },
-    "mode": {
-      "none": "There is no operating mode to choose here.",
-      "byPreset": "Germination and drying come with the climate preset."
     },
     "refused": {
       "range": "{{name}}: that has to be between {{min}} and {{max}}.",

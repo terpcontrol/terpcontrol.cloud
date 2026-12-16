@@ -1,19 +1,19 @@
 import type { DateTime } from 'luxon';
 import type { AlarmRule, AlarmRulePage, Device, PendingSetting, Plan, SocketPage } from '@fg2/shared-types/v1';
 import type { OutputLevel } from '@/api/devices';
-import { configurationFieldsOf, workModesOf, type WorkMode } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import type { Translate } from '@/i18n/i18n';
 import type { Held } from '@/screens/devices/HandHold';
 import { isLightRole, lightOutputOf, percentLabel } from '@/screens/devices/lights';
 import { forcedOf, socketName, socketState } from '@/screens/devices/socket-words';
 import { rowsOf, type SocketRowModel } from '@/screens/devices/sockets';
 import { planLineOf } from '@/screens/start/plan-line';
+import { workModesOf } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { fieldValue } from '@/ui/advanced/field-values';
 import { deviceLiveness, sinceLabel } from '@/ui/age';
 import { climateLanding, darkSpellOf } from '@/ui/climate-hardware';
 import { deviceName } from '@/ui/naming';
 import { ruleTitle } from './alarms/rules';
-import { MODE_PATHS, pendingField, pendingMode, savedWords } from './climate/figures';
+import { MODE_PATHS, pendingField, savedWords } from './climate/figures';
 import { fanFactsOf } from './devices/own-summary';
 import { heldWords, lampName, litInTheDark } from './held-light';
 import { activeStep, isWaiting, readingAt } from './plan-clock';
@@ -56,12 +56,8 @@ export const onNotTaken = (device: Device, pending: ReadonlyMap<string, PendingS
   return device.control?.running === true && held?.held === 'off' ? held : null;
 };
 
-/** The work modes a person picks on Betriebsart: the ones no climate preset sets. Germination and drying follow the stage. */
-export const modesOf = (device: Device): readonly WorkMode[] => workModesOf(device.type).filter(mode => mode !== 'germination' && mode !== 'drying');
-
-/** Whether Betriebsart has anything to choose for a device: a second mode, or a fridge's energy saving. */
-export const hasMode = (device: Device): boolean =>
-  Boolean(device.control) && (modesOf(device).length > 1 || configurationFieldsOf(device.type).energySaving !== undefined);
+/** Whether a device is offered the card: it has work modes, and a control to switch. */
+export const hasModeCard = (device: Device): boolean => Boolean(device.control) && workModesOf(device.type).length > 0;
 
 /** "Standard", "Trocknung", "Keimung · dunkel": the mode the device runs, by the one name it has on Start, in Steuerung's head and on Betriebsart. */
 export const modeWord = (t: Translate, device: Device): string =>
@@ -218,43 +214,4 @@ export const outputsLine = (
 
   const said = [...facts, ...(allAuto ? [t('control.rows.allAuto')] : [])];
   return { text: said.join(' · '), facts: said, warn: byHand || waits || burns };
-};
-
-/**
- * "Standard · auch Gewächshaus, Energiesparen": the mode that runs and what else the page offers, or that the
- * climate preset set it; what is stored for a silent device that still runs another is said as stored (`notTaken`).
- */
-export const modeLine = (
-  t: Translate,
-  device: Device,
-  now: DateTime,
-  zone: string | null,
-  pending: ReadonlyMap<string, PendingSetting> = new Map(),
-): RowLine => {
-  const running = device.control?.drying ? 'drying' : (device.control?.mode ?? 'standard');
-  const mode = modeWord(t, device);
-  const held = pendingMode(t, device, pending);
-  const what = held
-    ? held.name === t('operatingMode.label')
-      ? held.value
-      : held.switchedOn
-        ? t('control.state.on')
-        : `${held.name} ${held.value}`
-    : null;
-  const waits = held && what ? notTaken(t, what, held.savedAt, now, zone) : null;
-  const others = modesOf(device)
-    .filter(one => one !== running)
-    .map(one => t(`operatingMode.${one}`));
-  if (configurationFieldsOf(device.type).energySaving) others.push(t('control.rows.mode.energySaving'));
-  const beside =
-    running === 'drying' || running === 'germination'
-      ? t('operatingMode.byPreset')
-      : others.length > 0
-        ? t('control.rows.also', { others: others.join(', ') })
-        : null;
-
-  return {
-    text: (what === mode ? [waits, beside] : [mode, beside, waits]).filter(Boolean).join(' · '),
-    warn: held !== null || running !== 'standard',
-  };
 };

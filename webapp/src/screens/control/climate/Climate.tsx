@@ -31,7 +31,8 @@ import {
   type Regime,
   type Shape,
 } from '../targets/day-night';
-import { ControlOff } from '../Mode';
+import { ControlOff, ModeCard } from '../ModeCard';
+import { hasModeCard } from '../rows';
 import { offNotTaken } from '../rows';
 import { scheduleTitle } from '../targets/schedule-words';
 import { draftOf, leafOffset, vpdOf, withDraft, type LightSchedule, type TargetsDraft } from '../targets/targets-draft';
@@ -81,7 +82,7 @@ interface ClimateWrite {
   says: (draft: TargetsDraft) => string;
 }
 
-type Open = { kind: 'figure'; field: FigureField } | { kind: 'preset' } | null;
+type Open = { kind: 'figure'; field: FigureField } | { kind: 'preset'; start?: ClimateChoice | null; ending?: boolean } | null;
 
 export function Climate({
   device: read,
@@ -297,8 +298,21 @@ export function Climate({
   return (
     <>
       <RefreshFailed failedAt={plan.isError && plan.data ? plan.dataUpdatedAt : null} now={now} />
-      {off ? <ControlOff device={read} mayManage={mayManage} storedAt={off.savedAt} /> : null}
-      {switchedOff ? <ControlOff device={read} mayManage={mayManage} /> : null}
+      {hasModeCard(read) ? (
+        <ModeCard
+          device={read}
+          mayManage={mayManage}
+          storedAt={off ? off.savedAt : null}
+          onPreset={(stage, ending) =>
+            setOpen({ kind: 'preset', start: ending ? null : (CLIMATE_CHOICES.find(chip => chip.stage === stage) ?? null), ending })
+          }
+        />
+      ) : (
+        <>
+          {off ? <ControlOff device={read} mayManage={mayManage} storedAt={off.savedAt} /> : null}
+          {switchedOff ? <ControlOff device={read} mayManage={mayManage} /> : null}
+        </>
+      )}
       {/* Said once for both cards: what they hold is what holds once it is on again. */}
       {switchedOff ? <p className={styles.note}>{t('climateControl.cardsWhenOn')}</p> : null}
 
@@ -435,6 +449,8 @@ export function Climate({
           pauses={(next, chip, choices) => (pausesFor(next, chip, choices) ? planName : null)}
           runs={status === 'running' ? planName : null}
           switchesOn={switchedOff}
+          start={open.start ?? null}
+          startEnding={open.ending ?? false}
           busy={busy}
           error={refused}
           onSave={(next, chip, choices, label) => write({ next, chip, choices, says: () => label })}
