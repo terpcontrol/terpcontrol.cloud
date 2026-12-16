@@ -27,6 +27,7 @@ import { pushSubscriptionsSchema } from '@database/schemas/v1/push-subscriptions
 import { remindersSchema } from '@database/schemas/v1/reminders.schema';
 import { schemesSchema } from '@database/schemas/v1/schemes.schema';
 import { sessionsSchema } from '@database/schemas/v1/sessions.schema';
+import { apiTokenCodesSchema, apiTokensSchema } from '@database/schemas/v1/api-tokens.schema';
 import { shareLinksSchema } from '@database/schemas/v1/share-links.schema';
 import { spacesSchema } from '@database/schemas/v1/spaces.schema';
 import { targetChangesSchema } from '@database/schemas/v1/target-changes.schema';
@@ -62,6 +63,8 @@ const features = [
   { name: MODEL_V1.reminder, schema: remindersSchema },
   { name: MODEL_V1.scheme, schema: schemesSchema },
   { name: MODEL_V1.session, schema: sessionsSchema },
+  { name: MODEL_V1.apiToken, schema: apiTokensSchema },
+  { name: MODEL_V1.apiTokenCode, schema: apiTokenCodesSchema },
   { name: MODEL_V1.shareLink, schema: shareLinksSchema },
   { name: MODEL_V1.space, schema: spacesSchema },
   { name: MODEL_V1.targetChange, schema: targetChangesSchema },

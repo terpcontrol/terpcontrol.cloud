@@ -1,7 +1,7 @@
 ---
 summary: The Garmin Connect IQ widget in garmin/ - which API routes it calls, the watch platform's limits, releasing it, build pitfalls beyond AGENTS.md and the README, and what is still open
-updated: 2026-10-28
-source: Chris (2026-09-17, the widget moves with the API, publishing is his); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
+updated: 2026-12-16
+source: API tokens and the sign-in flow (Chris, 2026-12-16); Chris (2026-09-17, the widget moves with the API, publishing is his); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
 paths:
   - garmin/**
   - garmin-buildcontainer/**
@@ -25,6 +25,10 @@ and the comments in the workflows, `build-garmin.sh` and `garmin-buildcontainer/
 - **Publish the widget before the server it calls changes.** Watches run the store version, and the server keeps
   no route for an older one: ADR 0001 moved the widget to `/v1` together with the API and dropped the old routes
   (decided 2026-09-17). A widget built before the app rewrite (#104) cannot talk to a server that runs it.
+- The other way round for an addition: the widget that signs in with an API token
+  ([ADR 0008](../adr/0008-api-tokens-and-the-sign-in-flow.md)) needs a server with `/oauth` and `APP_URL_EXTERNAL`
+  set, so it is published after that server is deployed. `POST /v1/sessions` stays, so the widget before it keeps
+  working meanwhile.
 
 ## What it calls
 
@@ -33,11 +37,11 @@ device-protocol routes are never used.
 
 | Call | For |
 | --- | --- |
-| `POST /v1/sessions` with `email`, `password` | `userToken` (bearer for everything else) and `mediaToken` (pictures) |
+| `GET /oauth/authorize` (opened on the phone), `POST /oauth/token` (form-encoded) | the API token, by the sign-in flow below |
 | `GET /v1/devices`, `GET /v1/cameras` | the device list and which camera hangs where; cached in `Storage` |
 | `GET /v1/devices/{id}/live` | the values page and the glance |
 | `GET /v1/devices/{id}/series` | charts, one series per request and at most 25 points; the outputs' latest state |
-| `GET /v1/cameras/{id}/frames?limit=1`, then `GET /v1/media/{id}/content?token=<mediaToken>&width=&height=` | the webcam page |
+| `GET /v1/cameras/{id}/frames?limit=1`, then `GET /v1/media/{id}/content?token=<API token>&width=&height=` | the webcam page |
 | `POST /v1/devices/{id}/commands` with `{"kind": "maintenance", "forSeconds": n}` | start a maintenance window, or end it with 0 |
 
 Check the status code each route answers, not only 200: the commands route answers 202. The widget took 200 and 201
@@ -47,14 +51,37 @@ sent the command (reported by Chris 2026-10-28).
 A server change to any of these routes or shapes changes the widget in the same pull request (ADR 0001, "Clients in
 this repository that move with the API").
 
+Every call carries the API token as `Authorization: Bearer`. A 401 means it was revoked: a token the widget stored
+is dropped and it goes back to signing in, and a token from the settings is kept and reported as invalid.
+
+## Signing in
+
+[ADR 0008](../adr/0008-api-tokens-and-the-sign-in-flow.md) has the why; this is how the widget does it
+(`TerpControlSignIn.mc`).
+
+- Which token is used: `api_token_prop` (pasted into the widget's settings in the Connect IQ app) wins over the one
+  stored by the flow (`apiToken` in `Storage`). With neither, the widget shows its sign-in page and the glance says
+  "Open to sign in".
+- Start calls `Authentication.makeOAuthRequest(<base>/oauth/authorize, {response_type, client_id: garmin,
+  redirect_uri, state}, "connectiq://oauth", OAUTH_RESULT_TYPE_URL, {code, state, error})`. The phone opens the
+  app's consent screen. `connectiq://oauth` is both the redirect and the result URL: it is the one address the
+  Connect IQ app catches for this API. The older `Communications.makeOAuthRequest` used `http://localhost`.
+- The answer comes through `Authentication.registerForOAuthMessages`, which the widget calls at every start: an
+  answer that arrives while the widget is closed is held until the next registration. `message.responseCode` is not
+  reliable, so only `message.data` is read.
+- The code is traded at `POST <base>/oauth/token`. The server does not compare its `redirect_uri` for this client,
+  because Connect IQ has been seen rewriting it to `gcm://oauth` in the request after an OAuth request.
+- The device list in `Storage` is keyed by the token it was read with (`devicesToken`), so another account's token
+  never shows the old list.
+
 ## Platform limits
 
 - The watch does not fetch pictures itself: it hands the URL to the paired phone, which fetches and transcodes the
   image. An image request carries no headers of ours, so the token travels in the query.
 - A long picture URL (about 400 characters with a JWT in the query) failed on a real watch with 404 in 2026-08,
   while the same URL worked in the simulator and a browser; its length was the suspected cause. A short URL with an
-  HMAC token and no query (PR #59) was closed without merging. The `/v1` media URL still carries a JWT, so whether
-  the webcam page works on a real watch is unverified.
+  HMAC token and no query (PR #59) was closed without merging. The URL now carries the 43-character API token
+  instead, and whether the webcam page works on a real watch with it is unverified.
 - The Connect IQ JSON parser cannot represent a millisecond epoch exactly. Hand the watch ISO 8601 instants, which
   it parses with `TerpControlUtils.parseISODate()`, or seconds: it counts the maintenance window down from
   `state.maintenanceUntil`.
@@ -73,10 +100,8 @@ handles MFA) and seed the cache from there.
 
 ## Open
 
-- The token is never reused across launches: `doObtainToken()` stores `tokenUsername` from `params["username"]`,
-  a key the login parameters do not have, so `initialize()` never matches it. Every start of the widget or the
-  glance logs in again, and every login opens a new session on the server. Found reading the code on
-  2026-10-08, not tried on a watch.
+- The token sign-in (2026-12-16) has not run on a real watch or in the simulator: this machine had no Connect IQ
+  SDK, so CI's build is its first compile. Try the flow on a phone and a watch before publishing.
 - Chris asked on 2026-10-04 to remove the warnings from the CI logs; the Garmin ones were only deduplicated. 81
   distinct ones remain: 42 untyped `Dictionary`/`Array` accesses, most in `TerpControlApi.mc` (type them, e.g.
   `as Dictionary<String, Object?>`), 3 unreachable statements, 15 launcher-icon scalings, the glance entry point

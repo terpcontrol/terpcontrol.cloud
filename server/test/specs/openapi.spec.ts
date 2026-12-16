@@ -262,11 +262,13 @@ describe('the document', () => {
     // excuse for it. A shape where the route sends a body, and a sentence where
     // it deliberately sends none - Nest fills in a 200 with an empty
     // description for a route that said neither, which is what this catches.
+    // A redirect is an answer too: the start of the sign-in flow sends the
+    // browser on and nothing else.
     const unsaid: string[] = [];
 
     for (const [path, operations] of Object.entries(document.paths)) {
       for (const method of Object.keys(operations).filter(key => METHODS.includes(key as Method))) {
-        const answers = Object.entries(operations[method].responses ?? {}).filter(([status]) => status.startsWith('2'));
+        const answers = Object.entries(operations[method].responses ?? {}).filter(([status]) => /^[23]/.test(status));
         const said = answers.some(([, answer]) => Object.keys(answer.content ?? {}).length > 0 || !!(answer as { description?: string }).description);
         if (!said) unsaid.push(`${method.toUpperCase()} ${path}`);
       }

@@ -26,6 +26,7 @@ import {
   userActivation,
   userCreate,
 } from '@fg2/shared-types/v1-schemas';
+import { SessionOnly } from '@common/auth/session-only.decorator';
 import { AuthGuard } from '@common/auth/auth.guard';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { AuthContext } from '@common/auth/token.service';
@@ -179,6 +180,7 @@ export class AccountController {
    */
   @Put('me/password')
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @RateLimited({ limit: 10, message: 'Too many password changes, please try again later.' })
   @ApiOperation({ summary: "Change this account's password" })
@@ -212,6 +214,7 @@ export class AccountController {
    */
   @Put('me/email')
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.OK)
   @RateLimited({ limit: 10, message: 'Too many address changes, please try again later.' })
   @ApiOperation({ summary: "Change this account's login address" })
@@ -222,6 +225,7 @@ export class AccountController {
 
   @Delete('me/email-change')
   @UseGuards(AuthGuard)
+  @SessionOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Drop an address change that waits for its confirmation' })
   @ApiNoContentResponse({ description: 'The login address stays as it is; the code mailed for the change confirms nothing any more.' })

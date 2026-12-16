@@ -23,6 +23,7 @@ import { PlantDocument, plantsSchema } from '@database/schemas/v1/plants.schema'
 import { StoredPushSubscription, pushSubscriptionsSchema } from '@database/schemas/v1/push-subscriptions.schema';
 import { ReminderDocument, remindersSchema } from '@database/schemas/v1/reminders.schema';
 import { StoredSession, sessionsSchema } from '@database/schemas/v1/sessions.schema';
+import { StoredApiToken, StoredApiTokenCode, apiTokenCodesSchema, apiTokensSchema } from '@database/schemas/v1/api-tokens.schema';
 import { SchemeDocument, schemesSchema } from '@database/schemas/v1/schemes.schema';
 import { ShareLinkDocument, shareLinksSchema } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument, spacesSchema } from '@database/schemas/v1/spaces.schema';
@@ -64,6 +65,8 @@ export interface V1TestDatabase {
   targetChanges: Model<StoredTargetChange>;
   users: Model<StoredUser>;
   sessions: Model<StoredSession>;
+  apiTokens: Model<StoredApiToken>;
+  apiTokenCodes: Model<StoredApiTokenCode>;
   passwordResets: Model<StoredPasswordReset>;
   emailChanges: Model<StoredEmailChange>;
   reset(): Promise<void>;
@@ -103,6 +106,8 @@ const startV1TestDatabase = async (): Promise<V1TestDatabase> => {
     targetChanges: connection.model<StoredTargetChange>(MODEL_V1.targetChange, targetChangesSchema),
     users: connection.model<StoredUser>(MODEL_V1.user, usersSchema),
     sessions: connection.model<StoredSession>(MODEL_V1.session, sessionsSchema),
+    apiTokens: connection.model<StoredApiToken>(MODEL_V1.apiToken, apiTokensSchema),
+    apiTokenCodes: connection.model<StoredApiTokenCode>(MODEL_V1.apiTokenCode, apiTokenCodesSchema),
     passwordResets: connection.model<StoredPasswordReset>(MODEL_V1.passwordReset, passwordResetsSchema),
     emailChanges: connection.model<StoredEmailChange>(MODEL_V1.emailChange, emailChangesSchema),
     reset: async () => {

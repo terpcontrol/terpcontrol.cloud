@@ -1205,7 +1205,7 @@ describe('who a token still answers for', () => {
   const claimsOf = (token: string): DataStoredInToken => jwt.verify(token, auth.secretKey) as unknown as DataStoredInToken;
 
   beforeEach(() => {
-    tokens = new TokenService(database.sessions, database.users, { ...auth });
+    tokens = new TokenService(database.sessions, database.users, database.apiTokens, { ...auth });
   });
 
   it('answers for the account behind a live session, with the privilege the row carries now', async () => {

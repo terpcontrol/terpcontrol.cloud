@@ -1,11 +1,17 @@
 import { CanActivate, ExecutionContext, HttpException, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { forbidden } from '@common/v1/problem';
+import { SESSION_ONLY } from './session-only.decorator';
 import { FastifyRequest } from 'fastify';
 import { AuthContext, AuthenticatedRequest, TokenService, isMediaRead, sessionCredential } from './token.service';
 
-/** Requires a valid user session and puts it on the request. */
+/** Requires a valid user session, or an API token where the route is not `@SessionOnly`, and puts it on the request. */
 @Injectable()
 export class AuthGuard implements CanActivate {
-  constructor(private readonly tokens: TokenService) {}
+  constructor(
+    private readonly tokens: TokenService,
+    private readonly reflector: Reflector,
+  ) {}
 
   public async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -16,6 +22,10 @@ export class AuthGuard implements CanActivate {
 
     if (!(await this.tokens.authenticate(request, 'user'))) {
       throw new HttpException('Wrong authentication token', 401);
+    }
+
+    if (request.authTokenType === 'api' && this.reflector.getAllAndOverride<boolean>(SESSION_ONLY, [context.getHandler(), context.getClass()])) {
+      throw forbidden('session_required', 'This needs a signed-in session; an API token cannot do it.');
     }
 
     return true;

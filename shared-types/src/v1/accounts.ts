@@ -670,3 +670,78 @@ export const pushPayload = named(
     cameraId: id().nullable().describe('Where the subject is looked at, for a subject its own id cannot address.'),
   }),
 );
+
+/**
+ * Which client an API token was handed to. `manual` is one a person made on the
+ * account screen and copied somewhere themselves; the others came out of the
+ * sign-in flow that client starts (`GET /oauth/authorize`), and the flow names
+ * no other.
+ */
+export const apiTokenClient = z.enum(['manual', 'swagger', 'garmin']);
+
+/** The clients the sign-in flow knows: `client_id` of `GET /oauth/authorize`. */
+export const apiTokenFlowClient = apiTokenClient.exclude(['manual']);
+
+/**
+ * An API token, as the account screen lists it.
+ *
+ * A session is a browser and lives as long as somebody keeps using it; a token
+ * is a key handed to a program - a script, the API page, the Garmin widget -
+ * that is meant to keep working until its owner revokes it. So it has a name,
+ * never expires and says when it was last used. Its secret is shown once, when
+ * it is made (`ApiTokenCreated`), and is not stored: `hint` is its first
+ * characters, enough to tell two tokens apart.
+ *
+ * A token opens what a session of its owner opens, minus what keeps the account
+ * itself: the sessions, the tokens, the password, the login address and deleting
+ * the account need a session. It is never an administrator.
+ */
+export const apiToken = named(
+  'ApiToken',
+  z.object({
+    id: id(),
+    name: z.string(),
+    hint: z.string().describe('The first characters of the secret, for telling tokens apart.'),
+    client: apiTokenClient,
+    createdAt: instant(),
+    lastUsedAt: instant().nullable().describe('Recorded at most once a minute.'),
+  }),
+);
+
+export const apiTokenPage = named('ApiTokenPage', page(apiToken));
+
+const apiTokenName = () => z.string().trim().min(1).max(60);
+
+/** `POST /api-tokens`. */
+export const apiTokenCreate = named('ApiTokenCreate', z.object({ name: apiTokenName() }));
+
+/** `PATCH /api-tokens/{id}`: a token's name is all there is to change. */
+export const apiTokenUpdate = named('ApiTokenUpdate', z.object({ name: apiTokenName() }));
+
+/** What `POST /api-tokens` answers: the token and, this once, its secret. */
+export const apiTokenCreated = named(
+  'ApiTokenCreated',
+  apiToken.extend({
+    token: z.string().describe('The secret, sent as `Authorization: Bearer <token>`. It is not shown again.'),
+  }),
+);
+
+/**
+ * `POST /api-tokens/authorizations`: the answer of the person on the consent
+ * screen to a client's sign-in request. The fields are the request's own, as
+ * `GET /oauth/authorize` passed them on, and are checked again here.
+ */
+export const apiTokenAuthorization = named(
+  'ApiTokenAuthorization',
+  z.object({
+    clientId: apiTokenFlowClient,
+    redirectUri: z.string().url(),
+    state: z.string().max(500).optional(),
+    codeChallenge: z.string().min(43).max(128).optional(),
+    codeChallengeMethod: z.enum(['S256', 'plain']).optional(),
+    allow: z.boolean().describe('false answers the client `access_denied`.'),
+  }),
+);
+
+/** Where the browser goes next: the client's address, with the code or the refusal. */
+export const apiTokenAuthorizationResult = named('ApiTokenAuthorizationResult', z.object({ redirectTo: z.string() }));

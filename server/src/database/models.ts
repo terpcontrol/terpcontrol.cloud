@@ -13,6 +13,8 @@
 export const MODEL_V1 = {
   alarmRule: 'V1AlarmRule',
   alert: 'V1Alert',
+  apiToken: 'V1ApiToken',
+  apiTokenCode: 'V1ApiTokenCode',
   camera: 'V1Camera',
   chartView: 'V1ChartView',
   claimCode: 'V1ClaimCode',

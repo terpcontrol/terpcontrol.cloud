@@ -273,7 +273,16 @@ describe('the rows', () => {
     draw();
 
     await screen.findByRole('link', { name: 'Premium' });
-    expect(doors()).toEqual(['/me/notifications', '/me/account', '/me/appearance', '/me/diary', '/me/privacy', '/me/premium', '/me/about']);
+    expect(doors()).toEqual([
+      '/me/notifications',
+      '/me/account',
+      '/me/api-tokens',
+      '/me/appearance',
+      '/me/diary',
+      '/me/privacy',
+      '/me/premium',
+      '/me/about',
+    ]);
     // Premium and About say what they are and nothing under it.
     expect(screen.getByRole('link', { name: 'About' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
@@ -484,7 +493,7 @@ describe('what is empty', () => {
     const off = draw();
     expect(await lineUnder('All grows')).toBe('2 running · 1 finished');
     expect(screen.getByRole('link', { name: /^All grows/ })).toHaveAttribute('href', '/grows');
-    expect(doors().slice(3, 6)).toEqual(['/me/diary', '/grows', '/me/privacy']);
+    expect(doors().slice(4, 7)).toEqual(['/me/diary', '/grows', '/me/privacy']);
     off.unmount();
 
     server.mine = [];

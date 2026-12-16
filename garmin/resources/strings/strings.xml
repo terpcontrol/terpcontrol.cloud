@@ -1,3 +1,18 @@
 <strings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
     <string id="AppName">Terp Control Viewer</string>
+
+    <!-- The sign-in page, shown while there is no API token or the one there is was refused. -->
+    <string id="SignInNeeded">Sign in on your phone</string>
+    <string id="SignInRevoked">Access was revoked. Sign in on your phone</string>
+    <string id="SignInWaiting">Continue on your phone</string>
+    <string id="SignInExchanging">Signing in...</string>
+    <string id="SignInFailed">Sign-in failed</string>
+    <string id="SignInDenied">Sign-in declined</string>
+    <string id="SignInHintStart">Start to sign in</string>
+    <string id="SignInHintRetry">Start to try again</string>
+    <string id="ApiTokenInvalidHint">Change it in the app settings</string>
+
+    <!-- Also on the glance, which can only point at the app. -->
+    <string id="ApiTokenInvalid" scope="glance">API token invalid</string>
+    <string id="GlanceSignIn" scope="glance">Open to sign in</string>
 </strings>

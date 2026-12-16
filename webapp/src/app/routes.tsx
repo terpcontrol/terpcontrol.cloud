@@ -13,6 +13,7 @@ import { Alerts } from '@/screens/Alerts';
 import { CameraPage } from '@/screens/camera/CameraPage';
 import { CameraPictures } from '@/screens/camera/pictures/CameraPictures';
 import { Claim } from '@/screens/claim/Claim';
+import { Connect } from '@/screens/connect/Connect';
 import { Demo } from '@/screens/admin/Demo';
 import { DeviceDiagnosis } from '@/screens/admin/DeviceDiagnosis';
 import { DevicePage, SocketPage } from '@/screens/devices/DevicePage';
@@ -25,6 +26,7 @@ import { JoinRoute } from '@/screens/join/JoinRoute';
 import { LogRoute } from '@/log/LogRoute';
 import { Me } from '@/screens/Me';
 import { About } from '@/screens/me/about/About';
+import { ApiTokens } from '@/screens/me/api-tokens/ApiTokens';
 import { Account } from '@/screens/me/account/Account';
 import { Appearance } from '@/screens/me/appearance/Appearance';
 import { DiarySetting } from '@/screens/me/diary/DiarySetting';
@@ -71,6 +73,8 @@ export const screens: RouteObject[] = [
   { path: 'devices/:deviceId/:page?', element: <DevicePage /> },
   // One task each, with one way on and one way out: drawn without the bar.
   { path: 'claim', element: <Claim />, handle: BARE },
+  // A program asking for a key to the account (`GET /oauth/authorize` sends the browser here); the query is the request.
+  { path: 'connect', element: <Connect />, handle: BARE },
   { path: 'cameras/add', element: <AddCamera /> },
   { path: 'cameras/:cameraId', element: <CameraPage /> },
   { path: 'cameras/:cameraId/pictures', element: <CameraPictures /> },
@@ -82,6 +86,7 @@ export const screens: RouteObject[] = [
   { path: 'me/appearance', element: <Appearance /> },
   { path: 'me/diary', element: <DiarySetting /> },
   { path: 'me/account', element: <Account /> },
+  { path: 'me/api-tokens', element: <ApiTokens /> },
   { path: 'me/about', element: <About /> },
   {
     path: 'admin',

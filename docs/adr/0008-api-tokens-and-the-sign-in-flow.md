@@ -1,0 +1,59 @@
+---
+summary: Why a program calls the API with one long-lived, revocable API token rather than a session, what a token may not do, and how the API page and the Garmin widget get one through an OAuth sign-in - read before touching API tokens, `/oauth`, the guards' token handling or the widget's login
+updated: 2026-12-16
+source: Chris (2026-12-16, asked for a token page, one token instead of three, a public API page that explains and makes tokens, the Garmin widget on tokens only, and a login button where one is possible); built the same day
+paths:
+  - server/src/modules/v1/api-tokens/**
+  - server/src/common/auth/**
+  - garmin/source/TerpControlSignIn.mc
+---
+# 0008 API tokens and the sign-in flow
+
+Status: accepted
+
+## Context
+
+A session is made for the app: three signed tokens (user, refresh, media), a five-minute user token, and a renewal
+loop. The media token is separate because it sits in picture URLs, which get copied and shared, and a leaked one
+must not open the whole account. A program has none of those needs. It wants one key that keeps working, and its
+owner wants to see that key, name it and revoke it. The Garmin widget used to sign in with an e-mail address and
+password kept in the phone's widget settings, and it opened a new session on every start.
+
+## Decision
+
+- **An API token is one opaque secret**, `tc_` plus 240 random bits in base64url. Only its SHA-256 is stored
+  (`api_tokens`), so a request is matched by an index lookup. A token has a name, a hint (its first characters) and
+  the client it was made for. It never expires, `lastUsedAt` is written at most once a minute, and it is revoked on
+  the account screen (`/me/api-tokens`).
+- **It opens what a session of its owner opens**, including the picture reads with `?token=` and an account export.
+  It is resolved against its row and the account on every request, like a session (`TokenService`). It is **never
+  an administrator**: the admin routes read only the session credential.
+- **It does not open what keeps the account itself.** `@SessionOnly()` routes answer an API token with 403
+  `session_required`: sessions, API tokens (including the consent answer), password, login address, the
+  address-change cancel, and deleting the account. A token leaking out of a script must not be able to lock the
+  owner out or make more tokens. Changing the password and "sign out everywhere" leave tokens alone, because the
+  token list is where they are ended.
+- **The sign-in flow is OAuth 2.0's authorization code grant** (RFC 6749, PKCE from RFC 7636) at `/oauth`, beside
+  `/v1` because its answers have the RFC's shapes. `GET /oauth/authorize` checks the request and sends the browser
+  to the app's consent screen (`APP_URL_EXTERNAL` + `/connect`). The screen answers through
+  `POST /v1/api-tokens/authorizations`, which redirects back with a five-minute single-use code
+  (`api_token_codes`). `POST /oauth/token` trades the code for a token named after the client.
+- **The clients and their addresses are fixed in the server**, never taken from a link: `swagger` gets
+  `API_URL_EXTERNAL` + `/api-docs/oauth2-redirect.html` with PKCE S256 required, and `garmin` gets
+  `connectiq://oauth`, the one result address Garmin documents for `Authentication.makeOAuthRequest`. A flow that
+  sent its code to any address a link named would hand a token to whoever wrote the link, behind a consent screen
+  that names a client the person trusts. The Garmin exchange does not compare `redirect_uri`, because Connect IQ has
+  been seen rewriting it to `gcm://oauth` in the widget's next request. A code is bound to its client, so the
+  comparison would add nothing.
+- **The API page is public**, as it already was, and explains tokens in its description. Its **Authorize** dialog
+  takes a pasted token (`bearerAuth`) or runs the flow (`signIn`).
+- **The Garmin widget uses tokens only.** It gets one by the flow on the phone, or one pasted into its settings
+  (`api_token_prop`), and keeps it.
+
+## Consequences
+
+- The flow needs both `API_URL_EXTERNAL` and `APP_URL_EXTERNAL`. Without them `/oauth/authorize` answers 503
+  `sign_in_flow_unavailable` rather than guessing where the app is.
+- A token in a picture URL is the whole token. That is accepted for the widget, whose URLs go only to the paired
+  phone. Somebody sharing picture links should use the app, whose URLs carry the media token.
+- `POST /v1/sessions` stays for the app, so a widget from before this change keeps working until it is updated.

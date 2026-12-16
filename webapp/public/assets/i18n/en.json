@@ -708,6 +708,7 @@
         "noOwn": "none of your own yet"
       },
       "account": "E-mail, password, time zone",
+      "apiTokens": "For scripts, the API page and the Garmin widget",
       "about": "v{{version}} · {{build}}",
       "aboutCommit": "v{{version}} · {{commit}} · {{build}}",
       "grows": {
@@ -1015,6 +1016,42 @@
       "timezone": "Time zone",
       "timezoneLine": "clock times and quiet hours follow it",
       "timezoneHere": "This device is in {{zone}}."
+    },
+    "apiTokens": {
+      "title": "API tokens",
+      "demo": "The demo has no account of its own, so there are no API tokens here.",
+      "intro": "With an API token a program works with your account – a script of your own, the API page or the Garmin widget. A token does not run out: it works until you revoke it here.",
+      "docs": "Open the API page",
+      "list": "Your tokens",
+      "none": "No API tokens yet.",
+      "name": "Name",
+      "client": {
+        "manual": "made here",
+        "swagger": "for the API page",
+        "garmin": "for the Garmin widget"
+      },
+      "created": "since {{date}}",
+      "lastUsed": "last used {{ago}}",
+      "neverUsed": "never used",
+      "rename": "Rename",
+      "renameOne": "Rename “{{name}}”",
+      "revoke": "Revoke",
+      "revokeOne": "Revoke “{{name}}”",
+      "revokeAsk": "Revoke “{{name}}” now? A program using it no longer gets into your account, and the token cannot be started again.",
+      "revoked": "“{{name}}” revoked",
+      "new": {
+        "title": "New token",
+        "line": "For a script or a program of your own",
+        "create": "Create",
+        "creating": "Creating …",
+        "placeholder": "Home Assistant, backup script …"
+      },
+      "secret": {
+        "once": "Copy the token “{{name}}” now – it is not shown again.",
+        "copy": "Copy the token",
+        "use": "A program sends it with every request, in this header:",
+        "done": "Done"
+      }
     },
     "about": {
       "title": "About",
@@ -3510,6 +3547,26 @@
       "light": "Add lamp module"
     }
   },
+  "connect": {
+    "title": "Allow access?",
+    "asks": {
+      "swagger": "The API page (Swagger) would like to work with your account.",
+      "garmin": "The Garmin widget would like to work with your account."
+    },
+    "back": "Afterwards you go back to",
+    "backToApp": "Afterwards you go back to the app on your phone that asked.",
+    "token": "For this, an API token of its own is made. You find it under Me › API tokens and can revoke it there at any time.",
+    "opens": "The token can do everything you can do in the app. Only the sessions, the tokens, the password, the login address and deleting the account stay with you.",
+    "allow": "Allow",
+    "cancel": "Cancel",
+    "demo": "The demo has no account of its own that a token could belong to. Sign in with your own account to allow this.",
+    "signIn": "Sign in with your own account",
+    "broken": {
+      "title": "This request cannot be answered",
+      "why": "The link that led here is incomplete, or it names a program Terp Control does not know. Start the sign-in again from the program."
+    },
+    "toStart": "To Home"
+  },
   "admin": {
     "section": "Admin",
     "count": {
@@ -3818,6 +3875,7 @@
       "entry_not_found": "That line is not there any more.",
       "task_not_found": "That task is not there any more.",
       "demo_is_read_only": "The demo saves nothing. Sign in with your own account to keep a change.",
+      "no_account": "The demo has no account of its own. Sign in with your own account.",
       "insufficient_access": "You may read this but not change it.",
       "claim_code_unknown": "No device is showing that code. Read it off the display again.",
       "device_already_yours": "You have already added this device. You find it under Control.",
@@ -3851,7 +3909,13 @@
       "grow_already_there": "The grow already stands there. Pick another place.",
       "password_too_short": "A new password needs at least 8 characters.",
       "terms_not_accepted": "Please confirm that you are at least 18 and accept the terms of use.",
-      "terms_changed": "The terms of use have just changed again. Read them once more before you accept them."
+      "terms_changed": "The terms of use have just changed again. Read them once more before you accept them.",
+      "session_required": "This needs you signed in to the app, not an API token.",
+      "unknown_client": "Terp Control does not know this program.",
+      "redirect_uri_mismatch": "This program may not go back to that address. Start the sign-in again from the program.",
+      "pkce_required": "The request is incomplete. Start the sign-in again from the program.",
+      "sign_in_flow_unavailable": "Signing in programs is not set up on this server.",
+      "api_token_not_found": "That token is not there any more."
     }
   },
   "alarmLine": {
@@ -4375,6 +4439,10 @@
     "sessions": {
       "title": "Sessions",
       "text": "Every browser and script signed in as you. A session that was ended has to sign in again."
+    },
+    "apiTokens": {
+      "title": "API tokens",
+      "text": "With a token a program can use your account the way the app does: read and change places, devices and grows. What protects the account itself needs a sign-in – the sessions, the tokens, the password, the login address and deleting the account. A token never runs out and is never an administrator. Revoke one you no longer need, or one that has got into other hands."
     },
     "tasks": {
       "title": "Tasks",
