@@ -1496,6 +1496,15 @@ bool provisionTerpCam(const std::string& home_ssid, const std::string& home_pass
   // ignores it only keeps its timestamp.
   httpGet((std::string(TERP_CAM_AP_BASE) + "/camera_control.cgi?" + auth + "&param=10&value=0&").c_str());
 
+  // The camera announces itself out loud ("connecting to wireless", "WiFi
+  // connected") after every power cut and Wi-Fi drop - nobody wants that in a
+  // grow tent. Muted here for the same reason and in the same way as the OSD:
+  // the speaker's output volume, and the cue-tone volume some firmwares keep
+  // apart from it. Both fire and forget; a camera that has only one of them
+  // answers the other with an error, and one that has neither keeps talking.
+  httpGet((std::string(TERP_CAM_AP_BASE) + "/camera_control.cgi?" + auth + "&param=25&value=0&").c_str());
+  httpGet((std::string(TERP_CAM_AP_BASE) + "/trans_cmd_string.cgi?" + auth + "&cmd=2106&command=6&cueToneVolume=0&").c_str());
+
   emit_status(tr(Text::SCAN_CAM_WIFI));
   std::string scan_url = std::string(TERP_CAM_AP_BASE) + "/wifi_scan.cgi?" + auth;
   httpGet(scan_url.c_str());
