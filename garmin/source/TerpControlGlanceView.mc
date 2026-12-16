@@ -14,8 +14,6 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
     private var _latestValues as Dictionary?;
     private var _deviceType as String?;
     private var _error as String?;
-    // Why there is nothing to show: no API token, or one that was refused.
-    private var _signInReason as Symbol?;
 
     function initialize() {
         GlanceView.initialize();
@@ -39,11 +37,7 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
 
         var message = "Terp Control";
 
-        if (_signInReason != null) {
-            // Signing in needs the app's page and the phone; the glance only
-            // points there - or, for a token in the settings, at those.
-            message += "\n" + WatchUi.loadResource(_signInReason == :invalidSetting ? Rez.Strings.ApiTokenInvalid : Rez.Strings.GlanceSignIn);
-        } else if (_error != null) {
+        if (_error != null) {
             message += "\nError: " + _error;
         } else if (_latestValues == null) {
             message += "\nLoading...\n";
@@ -97,12 +91,6 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
 
     function onError(error as String) as Void {
         _error = error;
-        WatchUi.requestUpdate();
-    }
-
-    // reason is :missing, :revoked or :invalidSetting.
-    function onSignInRequired(reason as Symbol) as Void {
-        _signInReason = reason;
         WatchUi.requestUpdate();
     }
 

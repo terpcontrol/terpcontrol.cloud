@@ -16,19 +16,12 @@ class TerpControlApi {
     // Sentinel identifier of the "reload devices" entry in the device menu.
     public static var REFRESH_DEVICES_ID = "__refresh__";
 
-    // The token the requests in flight were made with, and whether it came
-    // from the app settings rather than the phone sign-in.
     private var _token as String?;
-    private var _tokenFromSettings as Boolean = false;
+    private var _imageToken as String?;
+    private var _tokenValidUntil as Time.Moment?;
     private var _devices as Array?;
-    // The token the device list was read with. The list is one account's, so
-    // a token of another account must not see it.
-    private var _devicesToken as String?;
     private var _device as Dictionary?;
     private var _view;
-    // Set by the app, which shows a page of its own to sign in on. The glance
-    // has none and is told through its view instead.
-    private var _onSignInRequired as Method?;
 
     private static var MAX_DATAPOINTS = 25;
     private static var INTERVAL_SECONDS = 20;
@@ -39,40 +32,21 @@ class TerpControlApi {
     public function initialize(view) {
         _view = view;
 
-        var token = currentToken();
-        var devicesToken = Storage.getValue("devicesToken") as String?;
-        if (token != null && token.equals(devicesToken)) {
-            _devices = Storage.getValue("devices") as Array?;
-            _devicesToken = devicesToken;
-        }
-    }
-
-    // The API token every call is made with. One pasted into the app settings
-    // wins over the one the phone sign-in stored, so a person can always
-    // override what the watch holds. The token does not expire; it stops
-    // working only when it is revoked.
-    public static function currentToken() as String? {
-        var setting = Properties.getValue("api_token_prop") as String?;
-        if (setting != null) {
-            setting = TerpControlUtils.trim(setting);
-            if (setting.length() > 0) {
-                return setting;
+        var username = Properties.getValue("username_prop");
+        if (username != null) {
+            if (username.equals(Storage.getValue("tokenUsername")) && Storage.getValue("tokenValidUntil") != null) {
+                _token = Storage.getValue("token");
+                _imageToken = Storage.getValue("imageToken");
+                _tokenValidUntil = new Time.Moment(Storage.getValue("tokenValidUntil"));
+            }
+            if (username.equals(Storage.getValue("devicesUsername"))) {
+                _devices = Storage.getValue("devices");
             }
         }
-        return Storage.getValue("apiToken") as String?;
-    }
-
-    public static function isTokenFromSettings() as Boolean {
-        var setting = Properties.getValue("api_token_prop") as String?;
-        return setting != null && TerpControlUtils.trim(setting).length() > 0;
     }
 
     public function setView(view) as Void {
         _view = view;
-    }
-
-    public function setSignInHandler(handler as Method?) as Void {
-        _onSignInRequired = handler;
     }
 
     public function getDevices() as Array? {
@@ -101,32 +75,31 @@ class TerpControlApi {
     // added, renamed or removed since the list was last fetched.
     public function refreshDevices() as Void {
         _devices = null;
-        _devicesToken = null;
         _device = null;
         Storage.setValue("devices", null);
-        Storage.setValue("devicesToken", null);
+        Storage.setValue("devicesUsername", null);
     }
 
     public function loadLatestValues(glance as Boolean) as Void {
-        withToken(method(:onTokenForValues), [glance, _view]);
+        doObtainToken(method(:onTokenForValues), [glance, _view]);
     }
 
     public function loadSeries(timePeriodSeconds as Number) as Void {
-        withToken(method(:onTokenForSeries), [timePeriodSeconds, _view]);
+        doObtainToken(method(:onTokenForSeries), [timePeriodSeconds, _view]);
     }
 
     public function loadWebcamImage() as Void {
         if (_view instanceof TerpControlWebcamView) {
             _view.onImageLoading();
         }
-        withToken(method(:onTokenForWebcam), _view);
+        doObtainToken(method(:onTokenForWebcam), _view);
     }
 
     public function loadMaintenance() as Void {
         if (_view instanceof TerpControlMaintenanceView) {
             _view.onMaintenanceLoading();
         }
-        withToken(method(:onTokenForMaintenance), _view);
+        doObtainToken(method(:onTokenForMaintenance), _view);
     }
 
     // durationMinutes of 0 ends a running maintenance window.
@@ -134,7 +107,7 @@ class TerpControlApi {
         if (_view instanceof TerpControlMaintenanceView) {
             _view.onMaintenanceLoading();
         }
-        withToken(method(:onTokenForSetMaintenance), [durationMinutes, _view]);
+        doObtainToken(method(:onTokenForSetMaintenance), [durationMinutes, _view]);
     }
 
     function onTokenForValues(context as Array) as Void {
@@ -434,10 +407,10 @@ class TerpControlApi {
             return;
         }
 
-        // The picture carries the API token in its URL, because an image
-        // request is fetched by the phone and sends no headers of ours.
+        // Pictures carry their own token in the URL, because an image request
+        // sends no headers of ours.
         var url = apiUrl("/media/" + items[0]["id"] + "/content")
-            + "?token=" + _token
+            + "?token=" + _imageToken
             + "&width=" + Toybox.System.getDeviceSettings().screenWidth
             + "&height=" + Toybox.System.getDeviceSettings().screenHeight;
 
@@ -458,53 +431,66 @@ class TerpControlApi {
         }
     }
 
-    // Runs the request with the API token, or asks for a sign-in if there is
-    // none. The token is read again for every request, so a token pasted into
-    // the settings or stored by a sign-in takes effect at the next load.
-    function withToken(onTokenReceived as Method, onTokenReceivedArg) as Void {
-        var token = currentToken();
-        if (token == null) {
-            _token = null;
-            signInRequired(:missing);
+    function doObtainToken(onTokenReceived as Method, onTokenReceivedArg) as Void {
+        if (_token != null && _tokenValidUntil != null && Time.now().value() < _tokenValidUntil.value()) {
+            onTokenReceived.invoke(onTokenReceivedArg);
             return;
         }
 
-        _token = token;
-        _tokenFromSettings = isTokenFromSettings();
-        if (_devices != null && !token.equals(_devicesToken)) {
-            // Another token may be another account - its devices are not ours.
-            refreshDevices();
-        }
-        onTokenReceived.invoke(onTokenReceivedArg);
-    }
+        var url = apiUrl("/sessions");
 
-    // A 401 on any call means the token was revoked; it never expires. A
-    // stored one is dropped, so the app offers the sign-in again. One from the
-    // settings is the person's to change - dropping it is not ours to do.
-    private function onUnauthorized() as Void {
-        if (_tokenFromSettings) {
-            signInRequired(:invalidSetting);
+        var options = {
+            :method => Communications.HTTP_REQUEST_METHOD_POST,
+            :headers => {
+                "Content-Type" => Communications.REQUEST_CONTENT_TYPE_JSON,
+            },
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_JSON,
+        };
+
+        // The login identity is the e-mail address; the setting is still called
+        // "username" because that is what the watch's settings screen shows.
+        var params = {
+            "email" => Properties.getValue("username_prop"),
+            "password" => Properties.getValue("password_prop"),
+        };
+
+        if (params["email"] == null || params["password"] == null) {
+            onError(null, "Please set login in settings");
             return;
         }
-        // Only the token the request was made with; a sign-in that finished
-        // in the meantime stored a new one that still works.
-        var stored = Storage.getValue("apiToken") as String?;
-        if (stored != null && _token != null && stored.equals(_token)) {
-            Storage.deleteValue("apiToken");
-        }
-        _token = null;
-        refreshDevices();
-        signInRequired(:revoked);
+
+        Storage.setValue("token", null);
+        Storage.setValue("imageToken", null);
+        Storage.setValue("tokenValidUntil", null);
+        Storage.setValue("tokenUsername", params["username"]);
+
+        new WebRequestWithContext(url, params, options, method(:onReceiveToken), [onTokenReceived, onTokenReceivedArg]);
     }
 
-    // reason is :missing (no token yet), :revoked (the stored token stopped
-    // working) or :invalidSetting (the one in the settings is refused).
-    private function signInRequired(reason as Symbol) as Void {
-        var handler = _onSignInRequired;
-        if (handler != null) {
-            handler.invoke(reason);
+    function onReceiveToken(responseCode as Number, data as Dictionary or String or Null, context as [Method, Object]) as Void {
+        if (responseCode == 200 || responseCode == 201) {
+            _token = data["userToken"]["token"];
+            // Pictures are fetched with a token of their own, because their URL
+            // carries it rather than a header.
+            _imageToken = data["mediaToken"]["token"];
+            // The answer names the instant the token stops working; a few
+            // seconds are kept back so a request never starts on an expired one.
+            // An instant that cannot be read counts as expired, which costs a
+            // login per request rather than a session that never renews.
+            var validUntil = TerpControlUtils.parseISODate(data["userToken"]["validUntil"]);
+            _tokenValidUntil = validUntil != null ? validUntil.subtract(new Time.Duration(5)) : Time.now();
+            Storage.setValue("token", _token);
+            Storage.setValue("imageToken", _imageToken);
+            Storage.setValue("tokenValidUntil", _tokenValidUntil.value());
+            context[0].invoke(context[1]);
         } else {
-            _view.onSignInRequired(reason);
+            onError(responseCode, "Failed authenticating");
+            _token = null;
+            _imageToken = null;
+            _tokenValidUntil = null;
+            Storage.setValue("token", null);
+            Storage.setValue("imageToken", null);
+            Storage.setValue("tokenValidUntil", null);
         }
     }
 
@@ -556,6 +542,8 @@ class TerpControlApi {
             loadCameras(context);
         } else {
             onError(responseCode, "Failed loading device data");
+            _token = null;
+            _tokenValidUntil = null;
         }
     }
 
@@ -583,9 +571,8 @@ class TerpControlApi {
 
         // A fleet without cameras is not an error - the rest of the app works
         // without one, and only the webcam page has nothing to show.
-        _devicesToken = _token;
         Storage.setValue("devices", _devices);
-        Storage.setValue("devicesToken", _token);
+        Storage.setValue("devicesUsername", Properties.getValue("username_prop"));
 
         resolveDevice();
         context[0].invoke(context[1]);
@@ -677,11 +664,6 @@ class TerpControlApi {
     }
 
     function onError(responseCode as Number or Null, fallbackError as String) as Void {
-        if (responseCode == 401) {
-            onUnauthorized();
-            return;
-        }
-
         var message;
         if (responseCode == Communications.NETWORK_REQUEST_TIMED_OUT || responseCode == Communications.REQUEST_CANCELLED || responseCode == Communications.REQUEST_CONNECTION_DROPPED) {
             message = "Request timeout";

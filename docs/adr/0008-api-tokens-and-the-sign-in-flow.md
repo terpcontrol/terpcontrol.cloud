@@ -57,8 +57,8 @@ password kept in the phone's widget settings, and it opened a new session on eve
   could call but is not meant for - the admin controllers). `API_DOCS_ALL_ROUTES=true` turns the filter off; the
   integration suite runs with it, so `openapi.spec.ts` still holds every route's answers against the document, and
   `test/unit/openapi-public-routes.spec.ts` holds the filter.
-- **The Garmin widget uses tokens only.** It gets one by the flow on the phone, or one pasted into its settings
-  (`api_token_prop`), and keeps it.
+- **The Garmin widget uses tokens only** (built in a pull request of its own, after this server change). It gets
+  one by the flow on the phone, or one pasted into its settings (`api_token_prop`), and keeps it.
 
 ## Consequences
 
