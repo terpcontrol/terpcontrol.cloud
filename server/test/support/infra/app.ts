@@ -48,6 +48,8 @@ export const buildEnv = (environment: AppEnvironment): NodeJS.ProcessEnv => {
     NODE_ENV: 'production',
     PORT: String(environment.port),
     API_URL_EXTERNAL: `http://127.0.0.1:${environment.port}`,
+    // The whole document rather than the API page's, so openapi.spec.ts holds every route's answers against it.
+    API_DOCS_ALL_ROUTES: 'true',
 
     DB_HOST: mongo.hostname,
     DB_PORT: mongo.port,

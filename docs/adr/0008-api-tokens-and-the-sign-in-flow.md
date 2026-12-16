@@ -1,7 +1,7 @@
 ---
 summary: Why a program calls the API with one long-lived, revocable API token rather than a session, what a token may not do, and how the API page and the Garmin widget get one through an OAuth sign-in - read before touching API tokens, `/oauth`, the guards' token handling or the widget's login
 updated: 2026-12-16
-source: Chris (2026-12-16, asked for a token page, one token instead of three, a public API page that explains and makes tokens, the Garmin widget on tokens only, and a login button where one is possible); built the same day
+source: Chris (2026-12-16, asked for a token page, one token instead of three, a public API page that explains and makes tokens, the Garmin widget on tokens only, and a login button where one is possible, and an API page that shows only what a token is for); built the same day
 paths:
   - server/src/modules/v1/api-tokens/**
   - server/src/common/auth/**
@@ -47,6 +47,13 @@ password kept in the phone's widget settings, and it opened a new session on eve
   comparison would add nothing.
 - **The API page is public**, as it already was, and explains tokens in its description. Its **Authorize** dialog
   takes a pasted token (`bearerAuth`) or runs the flow (`signIn`).
+- **The API page shows only what a token is for** (Chris, 2026-12-16): the routes an API token opens, with the token
+  as the only scheme - no device protocol, sign-in, sessions, admin, public pages, share, picture or cookie
+  credentials. One document, narrowed by a filter rather than kept twice: a route drops out by its security (it
+  takes no credential or another one) or by `@ApiInternal()` (`common/api-internal.decorator.ts`, on what a token
+  could call but is not meant for - the admin controllers). `API_DOCS_ALL_ROUTES=true` turns the filter off; the
+  integration suite runs with it, so `openapi.spec.ts` still holds every route's answers against the document, and
+  `test/unit/openapi-public-routes.spec.ts` holds the filter.
 - **The Garmin widget uses tokens only.** It gets one by the flow on the phone, or one pasted into its settings
   (`api_token_prop`), and keeps it.
 

@@ -99,7 +99,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   [webapp.md](webapp.md#the-shared-contract).
 - Routes declare `@V1Answer(schema, { status })`, validate with `@V1Body`/`@V1Query` and need a tag with a
   description in `TAGS` (`src/openapi.ts`); `test/specs/openapi.spec.ts` holds real answers, bodies and refusals to
-  `/swagger.json`.
+  `/swagger.json`. The page and `/swagger.json` list only what an API token is for (`src/openapi-public-routes.ts`,
+  [ADR 0008](../adr/0008-api-tokens-and-the-sign-in-flow.md)); the suite sets `API_DOCS_ALL_ROUTES=true` to see every
+  route. A new route a token can call that is not for somebody's own program gets `@ApiInternal()`.
 - Secrets are not in the contract, and their fields are `select: false` ([data.md](data.md)). Answers go through
   serialisers, never as a stored row - sign-up once answered the bcrypt hash and the activation code.
 - Bodies drop unknown fields. Query flags are `z.enum(['true','false'])` read as `=== 'true'` (`z.coerce.boolean()`
@@ -234,8 +236,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `TokenService.authenticate` recognises it by its prefix and resolves it against `api_tokens` and the account, and
   `request.authTokenType` is `'api'`. `@SessionOnly()` (`common/auth/session-only.decorator.ts`) is what keeps it off
   a route behind `AuthGuard`; a new route that changes how somebody gets into the account needs the decorator. It
-  also marks the route `x-session-only`, which `openapi.ts` turns into a `bearerAuth`-only requirement with a note: the
-  API page signs in with an API token, and a route that inherited `signIn` sent it and got 403. A
+  also marks the route `x-session-only`, which `openapi.ts` turns into a `bearerAuth`-only requirement with a note, so
+  the route leaves the API page and, with every route listed, is not offered the page's token. A
   download token asked for with an API token carries `api_token_id` and dies with that token. The sign-in flow is
   `modules/v1/api-tokens/` (`/oauth/authorize`, `/oauth/token`). It needs `API_URL_EXTERNAL` and `APP_URL_EXTERNAL`,
   and it answers 503 `sign_in_flow_unavailable` without them.

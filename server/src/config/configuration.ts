@@ -33,6 +33,12 @@ export const appConfig = registerAs('app', () => ({
    */
   appUrlExternal: (process.env.APP_URL_EXTERNAL ?? '').trim().replace(/\/+$/, '') || null,
   logFormat: process.env.LOG_FORMAT,
+  /**
+   * The API page lists every route, the apps' own included, rather than what
+   * an API token is for. The integration suite turns it on to hold every
+   * route's answers against the document.
+   */
+  apiDocsAllRoutes: flag(process.env.API_DOCS_ALL_ROUTES),
 }));
 
 export const databaseConfig = registerAs('database', () => ({

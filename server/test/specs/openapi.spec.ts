@@ -241,6 +241,19 @@ describe('the document', () => {
     expect(document.paths['/v1/devices']?.get?.security).toBeUndefined();
   });
 
+  it('marks every admin route internal, so the API page leaves it off', () => {
+    // The suite sees every route (API_DOCS_ALL_ROUTES); the page drops what
+    // carries `x-internal`, and an admin route an API token could reach but is
+    // not meant for would otherwise turn up there.
+    const admin = Object.entries(document.paths)
+      .filter(([path]) => path.startsWith('/v1/admin/'))
+      .flatMap(([path, item]) =>
+        Object.entries(item).map(([method, operation]) => ({ path, method, internal: (operation as Record<string, unknown>)['x-internal'] })),
+      );
+    expect(admin.length).toBeGreaterThan(10);
+    expect(admin.filter(operation => operation.internal !== true)).toEqual([]);
+  });
+
   it('leaves no reference dangling', () => {
     const names = Object.keys(document.components?.schemas ?? {});
     const referenced = [...new Set(JSON.stringify(document).match(/#\/components\/schemas\/[A-Za-z0-9_]+/g) ?? [])];

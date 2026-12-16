@@ -5,6 +5,7 @@ import { adminUserCreate, adminUserPage, adminUserUpdate, user as userShape } fr
 import { AdminGuard } from '@common/auth/auth.guard';
 import { PageQuery, V1Query, pageQuery } from '@common/v1/validation';
 import { V1Body } from '@common/zod-validation.pipe';
+import { ApiInternal } from '@common/api-internal.decorator';
 import { V1Answer } from '../answer-shape';
 import { AccountDeletionService } from '../account-deletion/account-deletion.service';
 import { AccountsService } from '../account/accounts.service';
@@ -17,6 +18,7 @@ import { AccountsService } from '../account/accounts.service';
  * there is no narrower admin shape, and these routes answer the resource itself.
  */
 @ApiTags('admin')
+@ApiInternal()
 @Controller('v1/admin/users')
 @UseGuards(AdminGuard)
 export class AdminUsersController {

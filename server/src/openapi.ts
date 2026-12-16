@@ -11,6 +11,7 @@ import v1Schemas from '@fg2/shared-types/openapi-schemas.json';
 import { appConfig } from './config/configuration';
 import { isV1Path, routePath } from './common/route-path';
 import { SESSION_ONLY_EXTENSION } from './common/auth/session-only.decorator';
+import { keepPublicRoutes } from './openapi-public-routes';
 
 /**
  * Spread into the `@ApiOperation` of a route that needs no token: the document
@@ -187,26 +188,32 @@ const markSessionOnly = (document: OpenAPIObject): void => {
  * comments kept alongside them, so it cannot drift from what the server serves.
  */
 export const setupOpenApi = (app: NestFastifyApplication): void => {
-  const { apiUrlExternal } = app.get(appConfig.KEY);
+  const { apiUrlExternal, apiDocsAllRoutes } = app.get(appConfig.KEY);
   const apiBase = (apiUrlExternal ?? '').trim().replace(/\/+$/, '');
 
   const builder = new DocumentBuilder()
     .setTitle('Terp Control API')
     .setVersion('1.0.0')
     .setDescription(
-      'The Terp Control cloud server. Everything an app calls is under `/v1`; the `device-protocol` routes sit beside it ' +
-        'because the base URL is compiled into firmware that has already shipped. Errors are `application/problem+json`.\n\n' +
-        '**Calling it.** A program calls with an API token, sent as `Authorization: Bearer tc_…`. There are two ways to ' +
-        'get one: make one in the app under *Me → API tokens* and paste it into **Authorize** here, or press ' +
-        '**Authorize** and sign in with `signIn` - the app asks whether this page may have a token and hands it one ' +
-        'named *Swagger*. A token opens what the account opens, except its sessions, its tokens, its password, its ' +
-        'login address and deleting it; it never expires and is revoked in the app. Reading this page needs no account.',
+      'The Terp Control API for your own programs: everything under `/v1` an API token opens. Errors are ' +
+        '`application/problem+json`.\n\n' +
+        '**Calling it.** Send an API token as `Authorization: Bearer tc_…`. There are two ways to get one: make one in ' +
+        'the app under *Me → API tokens* and paste it into **Authorize** here, or press **Authorize** and sign in with ' +
+        '`signIn` - the app asks whether this page may have a token and hands it one named *Swagger*. A token opens ' +
+        "what your account opens, never expires and is revoked in the app. Signing in, the account's sessions and " +
+        'tokens, its password, its login address and deleting it stay with the app. Reading this page needs no account.' +
+        (apiDocsAllRoutes
+          ? "\n\n**Every route.** This server lists the apps' own routes too - the device protocol, signing in, " +
+            'sessions, admin, public pages - marked `x-internal` where a token could call them but is not meant to.'
+          : ''),
     )
     .addBearerAuth(
       {
         type: 'http',
         scheme: 'bearer',
-        description: 'An API token (`tc_…`, made in the app under Me → API tokens), or the user token of a session from `POST /v1/sessions`.',
+        description: apiDocsAllRoutes
+          ? 'An API token (`tc_…`, made in the app under Me → API tokens), or the user token of a session from `POST /v1/sessions`.'
+          : 'An API token (`tc_…`), made in the app under Me → API tokens.',
       },
       'bearerAuth',
     )
@@ -271,6 +278,9 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
   // And what each of them answers when it refuses.
   markSessionOnly(document);
   declareRefusals(document);
+
+  // The page is for somebody's own program; the apps' routes stay off it unless this server is told otherwise.
+  if (!apiDocsAllRoutes) keepPublicRoutes(document);
 
   // The Authorize dialog lists the schemes in this order, and somebody opening
   // it wants to sign in or paste a token, not a share link's.
