@@ -1,6 +1,10 @@
-import { SetMetadata } from '@nestjs/common';
+import { applyDecorators, SetMetadata } from '@nestjs/common';
+import { ApiExtension } from '@nestjs/swagger';
 
 export const SESSION_ONLY = 'sessionOnly';
+
+/** The mark `openapi.ts` turns into a session-only security requirement on the API page. */
+export const SESSION_ONLY_EXTENSION = 'x-session-only';
 
 /**
  * On a route or a controller behind `AuthGuard`: an API token is refused here
@@ -10,4 +14,5 @@ export const SESSION_ONLY = 'sessionOnly';
  * company. A refusal rather than 401, because the token is valid and a client
  * that renews on 401 would only be sent round in a circle.
  */
-export const SessionOnly = (): MethodDecorator & ClassDecorator => SetMetadata(SESSION_ONLY, true);
+export const SessionOnly = (): MethodDecorator & ClassDecorator =>
+  applyDecorators(SetMetadata(SESSION_ONLY, true), ApiExtension(SESSION_ONLY_EXTENSION, true));

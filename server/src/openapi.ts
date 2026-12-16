@@ -10,6 +10,7 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import v1Schemas from '@fg2/shared-types/openapi-schemas.json';
 import { appConfig } from './config/configuration';
 import { isV1Path, routePath } from './common/route-path';
+import { SESSION_ONLY_EXTENSION } from './common/auth/session-only.decorator';
 
 /**
  * Spread into the `@ApiOperation` of a route that needs no token: the document
@@ -158,6 +159,30 @@ const declareRefusals = (document: OpenAPIObject): void => {
 };
 
 /**
+ * A `@SessionOnly()` route refuses an API token, and the Swagger page signs in
+ * with one: left with the document's requirement it showed the lock closed and
+ * sent the token, and the route answered 403. It asks for `bearerAuth` alone -
+ * a session's user token pasted there - and says so on the route.
+ */
+const markSessionOnly = (document: OpenAPIObject): void => {
+  for (const item of Object.values(document.paths)) {
+    for (const operation of Object.values(item) as (OperationObject & Record<string, unknown>)[]) {
+      if (typeof operation !== 'object' || operation === null || operation[SESSION_ONLY_EXTENSION] !== true) continue;
+      delete operation[SESSION_ONLY_EXTENSION];
+      operation.security = [{ bearerAuth: [] }];
+      operation.description = [
+        operation.description,
+        '**Needs a session.** Paste the user token of `POST /v1/sessions` into `bearerAuth`; an API token - the one ' +
+          '`signIn` gets this page too - is refused with 403 `session_required`.',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      operation.responses['403'] ??= refusal('An API token asked: `session_required`.');
+    }
+  }
+};
+
+/**
  * The API description, built from the controllers themselves rather than from
  * comments kept alongside them, so it cannot drift from what the server serves.
  */
@@ -244,6 +269,7 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
   document.components = { ...document.components, schemas: { ...V1_SCHEMAS, ...document.components?.schemas } };
 
   // And what each of them answers when it refuses.
+  markSessionOnly(document);
   declareRefusals(document);
 
   // The Authorize dialog lists the schemes in this order, and somebody opening

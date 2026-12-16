@@ -222,6 +222,25 @@ describe('the document', () => {
     expect(schemas.length).toBeGreaterThan(100);
   });
 
+  it('asks a session-only route for a session, not for the token the page signs in with', () => {
+    // GET /v1/sessions inherited `signIn` and the page sent its API token,
+    // which the route refuses with 403 session_required.
+    const sessionOnly = [
+      ['/v1/sessions', 'get'],
+      ['/v1/api-tokens', 'post'],
+      ['/v1/me/password', 'put'],
+      ['/v1/me', 'delete'],
+    ];
+    for (const [path, method] of sessionOnly) {
+      const operation = document.paths[path]?.[method] as Operation & { description?: string };
+      expect({ path, method, security: operation.security }).toEqual({ path, method, security: [{ bearerAuth: [] }] });
+      expect(operation.description).toContain('session_required');
+      expect(operation.responses?.['403']).toBeDefined();
+      expect(operation).not.toHaveProperty('x-session-only');
+    }
+    expect(document.paths['/v1/devices']?.get?.security).toBeUndefined();
+  });
+
   it('leaves no reference dangling', () => {
     const names = Object.keys(document.components?.schemas ?? {});
     const referenced = [...new Set(JSON.stringify(document).match(/#\/components\/schemas\/[A-Za-z0-9_]+/g) ?? [])];

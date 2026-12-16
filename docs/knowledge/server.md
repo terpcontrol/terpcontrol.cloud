@@ -233,7 +233,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
 - An API token (`tc_…`, [ADR 0008](../adr/0008-api-tokens-and-the-sign-in-flow.md)) is the credential for programs.
   `TokenService.authenticate` recognises it by its prefix and resolves it against `api_tokens` and the account, and
   `request.authTokenType` is `'api'`. `@SessionOnly()` (`common/auth/session-only.decorator.ts`) is what keeps it off
-  a route behind `AuthGuard`; a new route that changes how somebody gets into the account needs the decorator. A
+  a route behind `AuthGuard`; a new route that changes how somebody gets into the account needs the decorator. It
+  also marks the route `x-session-only`, which `openapi.ts` turns into a `bearerAuth`-only requirement with a note: the
+  API page signs in with an API token, and a route that inherited `signIn` sent it and got 403. A
   download token asked for with an API token carries `api_token_id` and dies with that token. The sign-in flow is
   `modules/v1/api-tokens/` (`/oauth/authorize`, `/oauth/token`). It needs `API_URL_EXTERNAL` and `APP_URL_EXTERNAL`,
   and it answers 503 `sign_in_flow_unavailable` without them.
