@@ -46,6 +46,7 @@ export const growsOn = (
     db.follows,
     db.chartViews,
     db.plans,
+    db.cameras,
     access,
     phases,
     writer,

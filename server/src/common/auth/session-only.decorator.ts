@@ -25,6 +25,7 @@ export const SessionOnly = (): MethodDecorator & ClassDecorator =>
  * outside the account a way in or a copy of its alerts outlives the token
  * that set it up (ADR 0008).
  */
-export const refuseApiToken = (caller: Pick<AuthContext, 'apiTokenId'>, asks: boolean, what: string): void => {
-  if (asks && caller.apiTokenId) throw forbidden('session_required', `${what} needs a signed-in session; an API token cannot do it.`);
+export const refuseApiToken = (caller: Partial<Pick<AuthContext, 'apiTokenId'>> & { viaApiToken?: boolean }, asks: boolean, what: string): void => {
+  if (asks && (caller.apiTokenId || caller.viaApiToken))
+    throw forbidden('session_required', `${what} needs a signed-in session; an API token cannot do it.`);
 };

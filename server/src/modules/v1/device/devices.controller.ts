@@ -51,6 +51,7 @@ import {
   socketUpdate,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
+import { SessionOnly } from '@common/auth/session-only.decorator';
 import { AccessGuard, Caller, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
@@ -179,9 +180,11 @@ export class DevicesController {
 
   /**
    * Giving a device up is not deleting it: the hardware is still out there and
-   * claimable by whoever stands in front of it next.
+   * claimable by whoever stands in front of it next - which is why an API token cannot do it (ADR 0008): a token
+   * that leaked would hand the hardware to whoever claims it next.
    */
   @Delete(':id/claim')
+  @SessionOnly()
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(AuthGuard, AccessGuard)
   @Requires('own', 'device')

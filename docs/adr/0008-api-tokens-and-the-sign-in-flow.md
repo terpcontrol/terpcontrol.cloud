@@ -5,7 +5,6 @@ source: Chris (2026-12-16, asked for a token page, one token instead of three, a
 paths:
   - server/src/modules/v1/api-tokens/**
   - server/src/common/auth/**
-  - garmin/source/TerpControlSignIn.mc
 ---
 # 0008 API tokens and the sign-in flow
 
@@ -33,12 +32,16 @@ password kept in the phone's widget settings, and it opened a new session on eve
   address-change cancel, deleting the account, accepting the terms, and `PATCH /v1/me` (it carries the notification
   channels and the public profile). Also session-only is what hands somebody else lasting access or a copy of the
   alerts, or reads the ways in already out there: making an invite or listing a space's invites, adding a member or
-  changing their role, making, changing or listing share links, a Telegram link, a push subscription. Where it is one
+  changing their role, making, changing or listing share links, a Telegram link, a push subscription, giving a device
+  up (old firmware lets anybody claim a released device). Where it is one
   part of a request a token may otherwise make, the route refuses that part (`refuseApiToken`): a grow made public
-  or its cameras shown, an alarm rule with an address of its own (`delivery.custom`). A token leaking out of a script
+  or its cameras shown, a plan template published, an alarm rule with an address of its own (`delivery.custom`), a
+  camera's stored login carried to a new address on another host (a session may: it is how an address is corrected
+  after the router handed the camera a new IP). A token leaking out of a script
   must not be able to lock the owner out, make more tokens, or leave a second way in that outlives its revocation.
-  For the same reason accepting an invite is session-only, and a token puts a grow only in a place of the grow's
-  owner: a grow in another account's place is seen by everybody in it while the placement is on record
+  For the same reason accepting an invite is session-only, and a token puts a grow or a camera only in a place of
+  its owner (`AccessContext.viaApiToken`): either one in another account's place is seen by everybody in it while it
+  stands there
   (review rounds of 2026-12-16).
 - **Taking the account back ends its tokens.** A password changed with `PUT /v1/me/password` ends every token and
   every other session. A password reset by the recovery mail, or set by an administrator, ends every token and every

@@ -61,6 +61,18 @@ export const streamUrl = (stored: string | null, change: StreamChange): string |
 };
 
 /**
+ * Whether `change` would carry the stored login to another host: a new address with no login of its own, on another
+ * host or port. A session may - it is how an address is corrected after the router handed the camera a new IP - but an
+ * API token may not, or a leaked one could send the camera's password to a host of its choosing (ADR 0008).
+ */
+export const carriesLoginElsewhere = (stored: string | null, change: StreamChange): boolean => {
+  if (change.url === undefined || change.username !== undefined || change.password !== undefined || stored === null) return false;
+  const next = parsed(change.url);
+  const before = parsed(stored);
+  return next !== null && before !== null && !hasLogin(next) && hasLogin(before) && next.host !== before.host;
+};
+
+/**
  * The stream URL as it is answered: the credentials it is opened with are the
  * server's to keep, and the owner is no more entitled to read them back than
  * anybody else. A value that is not a URL at all is redacted by pattern, so a

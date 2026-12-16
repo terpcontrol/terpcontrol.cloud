@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { anonymous, context, createAccount, demoSession, loginAsAdmin } from '../support/api';
 import { A_PICTURE } from '../support/pictures';
 import { waitForMail } from '../support/control';
+import { provisionDevice } from '../support/device';
 import { databaseClient } from '../support/database-client';
 
 /**
@@ -154,6 +155,69 @@ describe('what a token does not open', () => {
 
     // The owner, signed in, may.
     await user.client.post(`/v1/grows/${grow.id}/placements`).send({ spaceId: theirs }).expect(201);
+  });
+
+  it('keeps a camera to its owner’s places, and its login to its host', async () => {
+    const user = await createAccount('api-token-camera');
+    const host = await createAccount('api-token-camera-host');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    const theirs = (await host.client.post('/v1/spaces').send({ kind: 'tent', name: 'Host tent' }).expect(201)).body.id;
+    const invite = (await host.client.post(`/v1/spaces/${theirs}/invites`).send({ role: 'can_manage' }).expect(201)).body;
+    await user.client.post(`/v1/invites/${invite.code}/acceptances`).expect(201);
+    const mine = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'My tent' }).expect(201)).body.id;
+    const rtsp = { kind: 'rtsp', name: 'Tent cam', url: 'rtsp://viewer:hunter2@10.0.0.30:554/stream1' };
+
+    const added = await program.post('/v1/cameras').send({ ...rtsp, spaceId: theirs });
+    expect([added.status, added.body.code]).toEqual([403, 'session_required']);
+    const camera = (
+      await program
+        .post('/v1/cameras')
+        .send({ ...rtsp, spaceId: mine })
+        .expect(201)
+    ).body;
+    const moved = await program.patch(`/v1/cameras/${camera.id}`).send({ spaceId: theirs });
+    expect([moved.status, moved.body.code]).toEqual([403, 'session_required']);
+
+    // The stored login follows a new address only to the same host, or with a session.
+    const elsewhere = await program.patch(`/v1/cameras/${camera.id}`).send({ url: 'rtsp://attacker.invalid:554/x' });
+    expect([elsewhere.status, elsewhere.body.code]).toEqual([403, 'session_required']);
+    await program.patch(`/v1/cameras/${camera.id}`).send({ url: 'rtsp://10.0.0.30:554/stream2' }).expect(200);
+    await user.client.patch(`/v1/cameras/${camera.id}`).send({ url: 'rtsp://10.0.0.31:554/stream2', spaceId: theirs }).expect(200);
+  });
+
+  it('gives no device up, and publishes no plan template', async () => {
+    const user = await createAccount('api-token-device');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    const device = await provisionDevice(user);
+
+    const released = await program.delete(`/v1/devices/${device.deviceId}/claim`);
+    expect([released.status, released.body.code]).toEqual([403, 'session_required']);
+
+    const template = {
+      name: 'Recipe',
+      steps: [
+        {
+          name: 'Veg',
+          stage: null,
+          preset: null,
+          duration: { value: 1, unit: 'days' },
+          settings: {},
+          waitForConfirmation: false,
+          confirmationMessage: null,
+        },
+      ],
+    };
+    const published = await program.post('/v1/plan-templates').send({ ...template, isPublic: true });
+    expect([published.status, published.body.code]).toEqual([403, 'session_required']);
+    const kept = (
+      await program
+        .post('/v1/plan-templates')
+        .send({ ...template, isPublic: false })
+        .expect(201)
+    ).body;
+    const later = await program.patch(`/v1/plan-templates/${kept.id}`).send({ isPublic: true });
+    expect([later.status, later.body.code]).toEqual([403, 'session_required']);
+    await user.client.patch(`/v1/plan-templates/${kept.id}`).send({ isPublic: true }).expect(200);
   });
 
   it('may take a grow off the internet but not put one on it', async () => {

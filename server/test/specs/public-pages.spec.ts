@@ -587,6 +587,14 @@ describe('one still of a shared camera', () => {
 
     const refused = await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: elsewhere }).expect(422);
     expect(refused.body.code).toBe('cover_not_of_grow');
+
+    // A still of a camera that never looked at the grow is no picture of it.
+    const shed = (await owner.client.post('/v1/spaces').send({ kind: 'tent', name: 'Shed' }).expect(201)).body.id;
+    const otherCam = (
+      await owner.client.post('/v1/cameras').send({ kind: 'rtsp', spaceId: shed, name: 'Shed cam', url: 'rtsp://10.0.0.40:554/s' }).expect(201)
+    ).body.id;
+    const notLooking = await storeCameraStill(otherCam, A_JPEG, daysAgo(0));
+    await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: notLooking }).expect(422);
   });
 });
 

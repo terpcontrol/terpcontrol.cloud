@@ -12,6 +12,7 @@ import {
   planTransition,
 } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
+import { refuseApiToken } from '@common/auth/session-only.decorator';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
@@ -154,6 +155,7 @@ export class PlanTemplatesController {
   @ApiOperation({ summary: 'Keep a plan to start others from' })
   @V1Answer(planTemplateShape, { status: HttpStatus.CREATED })
   public create(@Caller() ctx: AccessContext, @V1Body(planTemplateCreate) body: PlanTemplateCreate): Promise<PlanTemplate> {
+    refuseApiToken(ctx, body.isPublic === true, 'Publishing a plan template');
     return this.templates.create(ctx, body);
   }
 
@@ -168,6 +170,7 @@ export class PlanTemplatesController {
   @ApiOperation({ summary: 'Rename a template, publish it, or change its steps' })
   @V1Answer(planTemplateShape)
   public update(@Caller() ctx: AccessContext, @Param('id') id: string, @V1Body(planTemplateUpdate) body: PlanTemplateUpdate): Promise<PlanTemplate> {
+    refuseApiToken(ctx, body.isPublic === true, 'Publishing a plan template');
     return this.templates.update(ctx, id, body);
   }
 
