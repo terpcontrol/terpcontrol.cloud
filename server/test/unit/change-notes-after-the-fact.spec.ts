@@ -15,6 +15,8 @@ let news: NewsService;
 
 const LIVE = '2026-12-10T12:00:00.000Z';
 const NOW = new Date('2026-12-18T09:00:00.000Z');
+/** Where the reader's hold of the device begins: bought second-hand on the 12th. */
+const HELD_FROM = '2026-12-12T00:00:00.000Z';
 
 const note = (id: string, over: Partial<BundledNote> = {}): BundledNote => ({
   id,
@@ -42,7 +44,12 @@ beforeEach(async () => {
   notes = db.connection.models[MODEL_V1.changeNote] ?? db.connection.model<StoredChangeNote>(MODEL_V1.changeNote, changeNotesSchema);
   await notes.deleteMany({});
   fleet = new FleetService(db.devices, db.deviceClasses, db.firmwares, db.firmwares as never);
-  news = new NewsService(notes, db.entries, { visibleIds: async () => ['fridge-1'] } as unknown as DevicesService, fleet);
+  news = new NewsService(
+    notes,
+    db.entries,
+    { heldLines: async () => ({ $or: [{ deviceId: 'fridge-1', occurredAt: { $gte: new Date(HELD_FROM) } }] }) } as unknown as DevicesService,
+    fleet,
+  );
   await db.deviceClasses.create([
     { id: 'class-fridge', name: 'fridge', maxFailures: 3, concurrentUpdates: 10 },
     { id: 'class-plug', name: 'plug', maxFailures: 3, concurrentUpdates: 10 },
@@ -56,56 +63,43 @@ beforeEach(async () => {
 });
 
 describe('a firmware note written after the fact', () => {
-  it('goes to the first build of each of its device types made from when it went live, once', async () => {
-    const compressor = note('compressor-rest', { area: ['firmware'], devices: ['fridge', 'plug'], date: LIVE });
-
-    expect(await fleet.attachAfterTheFact([compressor])).toBe(2);
-    expect(await changesOf('fridge-before')).toEqual([]);
-    expect(await changesOf('fridge-first')).toEqual(['compressor-rest']);
-    expect(await changesOf('fridge-later')).toEqual([]);
-    expect(await changesOf('plug-later')).toEqual(['compressor-rest']);
-
-    // Every boot reads the bundle again.
-    expect(await fleet.attachAfterTheFact([compressor])).toBe(0);
-    expect(await changesOf('fridge-first')).toEqual(['compressor-rest']);
-  });
-
-  it('waits for a build where none was made since', async () => {
-    const late = note('late', { area: ['firmware'], devices: ['fridge'], date: '2026-12-15T00:00:00Z' });
-
-    expect(await fleet.attachAfterTheFact([late])).toBe(0);
-    await db.firmwares.create(build('fridge-next', 'class-fridge', '2026-12-16T00:00:00Z'));
-    expect(await fleet.attachAfterTheFact([late])).toBe(1);
-    expect(await changesOf('fridge-next')).toEqual(['late']);
-  });
-
-  it('leaves a class that already has it on a build, the release´s or an earlier boot´s', async () => {
-    await db.firmwares.updateOne({ id: 'fridge-later' }, { $set: { changes: [note('carried')] } });
-
-    expect(await fleet.attachAfterTheFact([note('carried', { area: ['firmware'], devices: ['fridge'], date: LIVE })])).toBe(0);
-    expect(await changesOf('fridge-first')).toEqual([]);
-  });
-});
-
-describe('a firmware note naming its commit', () => {
   const COMMIT = '04a20f50c0ffee0000000000000000000000beef';
+  const compressor = note('compressor-rest', { area: ['firmware'], devices: ['fridge', 'plug'], date: LIVE, commit: COMMIT });
 
-  it('goes to the build made from that commit, though an earlier merge´s build was made after it went live', async () => {
+  beforeEach(async () => {
     await db.firmwares.create([
       // A queued release of an earlier merge, finished after this change went live: it does not hold the change.
       build('0aaaaaa-earlier-merge', 'class-fridge', '2026-12-10T12:01:00Z'),
       build('04a20f5-compressor', 'class-fridge', '2026-12-10T12:09:00Z'),
+      build('04a20f5-compressor-plug', 'class-plug', '2026-12-10T12:10:00Z'),
     ]);
+  });
 
-    expect(await fleet.attachAfterTheFact([note('compressor', { area: ['firmware'], devices: ['fridge'], date: LIVE, commit: COMMIT })])).toBe(1);
-    expect(await changesOf('04a20f5-compressor')).toEqual(['compressor']);
+  it('goes to the build of each of its device types made from its commit, once', async () => {
+    expect(await fleet.attachAfterTheFact([compressor])).toBe(2);
+    expect(await changesOf('04a20f5-compressor')).toEqual(['compressor-rest']);
+    expect(await changesOf('04a20f5-compressor-plug')).toEqual(['compressor-rest']);
     expect(await changesOf('0aaaaaa-earlier-merge')).toEqual([]);
+    expect(await changesOf('fridge-first')).toEqual([]);
+
+    // Every boot reads the bundle again.
+    expect(await fleet.attachAfterTheFact([compressor])).toBe(0);
+    expect(await changesOf('04a20f5-compressor')).toEqual(['compressor-rest']);
+  });
+
+  it('stays unattached where its commit made no build of the class, rather than land on one without the change', async () => {
+    const other = note('elsewhere', { area: ['firmware'], devices: ['fridge'], date: LIVE, commit: 'ffffffff00000000000000000000000000000000' });
+
+    expect(await fleet.attachAfterTheFact([other])).toBe(0);
     expect(await changesOf('fridge-first')).toEqual([]);
   });
 
-  it('goes to the first build since it went live where its commit made none of the class', async () => {
-    expect(await fleet.attachAfterTheFact([note('elsewhere', { area: ['firmware'], devices: ['fridge'], date: LIVE, commit: COMMIT })])).toBe(1);
-    expect(await changesOf('fridge-first')).toEqual(['elsewhere']);
+  it('leaves a class that already has it on a build, the release´s or an earlier boot´s', async () => {
+    await db.firmwares.updateOne({ id: 'fridge-later' }, { $set: { changes: [note('compressor-rest')] } });
+
+    expect(await fleet.attachAfterTheFact([compressor])).toBe(1);
+    expect(await changesOf('04a20f5-compressor')).toEqual([]);
+    expect(await changesOf('04a20f5-compressor-plug')).toEqual(['compressor-rest']);
   });
 });
 
@@ -125,6 +119,12 @@ describe('What´s new about a device´s updates', () => {
 
   beforeEach(async () => {
     await db.firmwares.updateOne({ id: 'fridge-later' }, { $set: { changes: [note('knob')] } });
+  });
+
+  it('leaves out what the device´s last owner saw', async () => {
+    await updated('before-the-sale', 'fridge-first', 'fridge-later', '2026-12-11T08:00:00Z');
+
+    expect((await news.news({} as never, NOW)).items).toEqual([]);
   });
 
   it('lists a step forward with the notes it brought, and leaves a step back out', async () => {

@@ -2,6 +2,8 @@
 area: firmware
 devices: fridge, controller
 type: changed
+important: true
+action: If your "Abluft" socket kept the tent from getting too warm, watch the tent temperature after the update.
 date: 2026-12-10T17:34:29+01:00
 commit: 6cbf80282beef1f58b03a0def333372781071245
 ---

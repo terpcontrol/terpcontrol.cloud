@@ -208,12 +208,13 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
    * Firmware notes written after the fact (`changelog/README.md`): no release
    * carried them, so each goes to the first build of each of its device types -
    * the class of that name - made from the commit its change went live with: a
-   * build's version starts with the sha it was made from. Where that commit
-   * made no build of the class, the note goes to the first build made from the
-   * moment it went live, which is the next release's. A class that has the
-   * note on any build already is left as it is, so this runs at every boot and
-   * a note is attached once; a class with no build since then gets it at a boot
-   * after one. Says how many builds took a note.
+   * build's version starts with the sha it was made from. Not the first build
+   * made since the change went live: firmware jobs queue, and a build of an
+   * earlier merge can be made after a later one went live. Where the commit
+   * made no build of the class, the note stays unattached - it says nothing
+   * wrong that way. A class that has the note on any build already is left as
+   * it is, so this runs at every boot and a note is attached once. Says how
+   * many builds took a note.
    */
   public async attachAfterTheFact(
     notes: readonly (ChangeNote & { devices?: string[]; date?: string | null; commit?: string | null })[],
@@ -225,7 +226,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     for (const note of notes) {
       for (const deviceClass of classes.filter(one => note.devices?.includes(one.name))) {
         if (await this.firmwares.exists({ classId: deviceClass.id, 'changes.id': note.id })) continue;
-        const first = (await this.madeFrom(deviceClass.id, note.commit)) ?? (await this.firstSince(deviceClass.id, new Date(note.date!)));
+        const first = await this.madeFrom(deviceClass.id, note.commit);
         if (!first) continue;
         const { id, type, important, action, text } = note;
         await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text } } });
@@ -243,14 +244,6 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
       .sort({ createdAt: 1 })
       .lean<Pick<StoredFirmware, 'id' | 'version'>[]>();
     return builds.find(build => commit.startsWith(/^[0-9a-f]+/.exec(build.version)![0])) ?? null;
-  }
-
-  private firstSince(classId: string, since: Date): Promise<Pick<StoredFirmware, 'id'> | null> {
-    return this.firmwares
-      .findOne({ classId, createdAt: { $gte: since } }, { id: 1 })
-      .sort({ createdAt: 1 })
-      .lean<Pick<StoredFirmware, 'id'> | null>()
-      .exec();
   }
 
   /** Several builds by id, in one read. */

@@ -69,9 +69,14 @@ A pull request with two things a grower would tell apart gets two notes.
 
 ## Notes written after the fact
 
-A change that went live without a note gets one later with `date` set to when it went live. The app's note
-appears under What's new at that date. A firmware note also names that commit (`commit`) and is not carried by the next release: the server
-attaches it to the first build of each of its device types made from that commit (a build's version starts with
-its sha), or, where that commit made none, to the first one made from that moment on, where the version picker and What's
-new find it like any other. A later pull request that continues such a feature edits the note **and removes
-`date`**, so the next release carries the new text.
+A change that went live without a note gets one later with `date` set to when it went live, as `git log
+--format=%cI` prints its merge commit. The app's note appears under What's new at that date.
+
+A firmware note also names that merge commit (`commit`), which has to be one that built firmware for the note's
+device types. No release carries it: the server attaches it to the first build of each of its device types made
+from that commit (a build's version starts with its sha), where the version picker and What's new find it like
+any other note.
+
+A later pull request that continues such a feature edits the note **and removes `date` and `commit`**, so the
+next release carries the new text. `changelog.mjs require` refuses a branch that edits a dated firmware note and
+keeps them.

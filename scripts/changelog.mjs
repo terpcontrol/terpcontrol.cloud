@@ -21,10 +21,19 @@ const TYPES = ['new', 'changed', 'fixed', 'removed', 'security', 'internal'];
 export const DEVICES = ['fridge', 'controller', 'plug', 'fan', 'light'];
 const MAX_TEXT = 400;
 
-// What a grower meets: the firmware's sources and the app with the server behind it. Tests, docs, CI, scripts
-// and the simulator change nothing they see.
-const FIRMWARE_PATHS = /^firmware\/(src|src_hwtype|include|lib|boards)\/|^firmware\/(platformio\.ini|default_)/;
+// What a grower meets: what a firmware release builds from (deploy.yml's filters) and the app with the server
+// behind it. Tests, docs, CI, the repository's scripts and the simulator change nothing they see.
+const FIRMWARE_PATHS = /^firmware\/(src|src_hwtype|include|lib|boards|scripts)\/|^firmware\/(platformio\.ini|default_|fg_partitions\.csv$|pioenv\.py$)/;
 const APP_PATHS = /^(webapp\/src|webapp\/public|server\/src|shared-types\/src)\//;
+
+const existsAt = (ref, path) => {
+  try {
+    git('cat-file', '-e', `${ref}:${path}`);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -119,6 +128,18 @@ function requireNote(args) {
   const changed = new Set(
     [git('diff', '--name-only', fork), git('ls-files', '--others', '--exclude-standard')].join('\n').split('\n').filter(Boolean),
   );
+  // A firmware note written after the fact went out with the build of its commit and no release carries it: an edit
+  // that keeps `date` would never reach a device.
+  const stale = noteFiles([...changed])
+    .filter((path) => existsSync(join(ROOT, path)) && existsAt(fork, path))
+    .map((path) => parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')))
+    .filter((note) => note.date !== null && note.area.includes('firmware') && note.type !== 'internal');
+  if (stale.length) {
+    console.error(
+      `This branch edits firmware notes written after the fact (${stale.map((note) => note.id).join(', ')}): drop their \`date\` and \`commit\`, so the next release carries the new text (${DIR}/README.md).`,
+    );
+    process.exit(1);
+  }
   const touches = [...changed].filter((path) => FIRMWARE_PATHS.test(path) || APP_PATHS.test(path));
   const notes = noteFiles([...changed]).filter((path) => existsSync(join(ROOT, path)));
   if (!touches.length || notes.length) {

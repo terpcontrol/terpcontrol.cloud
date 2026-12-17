@@ -55,14 +55,19 @@ export class NewsService implements OnModuleInit {
       logger.info('No change notes bundled with this server; What’s new lists firmware updates only');
       return;
     }
-    // Older bundles carried only the app's notes, without an area.
-    const published = await this.publish(
-      bundled.filter(note => !note.area || note.area.includes('app')),
-      new Date(),
-    );
-    if (published) logger.info(`Published ${published} change notes of the app`);
-    const attached = await this.fleet.attachAfterTheFact(bundled.filter(note => note.area?.includes('firmware') && note.date));
-    if (attached) logger.info(`Attached ${attached} firmware change notes written after the fact to their builds`);
+    // What's new is no reason not to start: a failed step is said and tried again at the next boot.
+    try {
+      // Older bundles carried only the app's notes, without an area.
+      const published = await this.publish(
+        bundled.filter(note => !note.area || note.area.includes('app')),
+        new Date(),
+      );
+      if (published) logger.info(`Published ${published} change notes of the app`);
+      const attached = await this.fleet.attachAfterTheFact(bundled.filter(note => note.area?.includes('firmware') && note.date));
+      if (attached) logger.info(`Attached ${attached} firmware change notes written after the fact to their builds`);
+    } catch (error) {
+      logger.error(`The change notes could not be taken in: ${(error as Error).message}`);
+    }
   }
 
   /**
@@ -140,11 +145,12 @@ export class NewsService implements OnModuleInit {
    * when the build was chosen.
    */
   private async firmwareUpdates(ctx: AccessContext, since: Date): Promise<NewsItem[]> {
-    const devices = await this.devices.visibleIds(ctx);
-    if (devices.length === 0) return [];
+    // A device bought second-hand brings no update its last owner saw.
+    const held = await this.devices.heldLines(ctx);
+    if (!held) return [];
 
     const lines = await this.entries
-      .find({ deviceId: { $in: devices }, 'message.key': FIRMWARE_UPDATE_LINE, 'firmware.previousId': { $ne: null }, occurredAt: { $gte: since } })
+      .find({ $and: [held, { 'message.key': FIRMWARE_UPDATE_LINE, 'firmware.previousId': { $ne: null }, occurredAt: { $gte: since } }] })
       .sort({ occurredAt: -1 })
       .limit(MOST)
       .lean<EntryDocument[]>();

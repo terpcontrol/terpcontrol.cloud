@@ -55,9 +55,11 @@ compared, and builds are not ordered by anything but when they were made.
   `date` - when the change went live - and, for firmware, `commit`, the merge commit it went live with. An app note
   goes live in What's new at its `date`. A firmware note is never carried by a release (`changelog.mjs firmware`
   skips dated notes): at every boot the server attaches it once to the first build of each of its device types
-  whose version starts with that commit's sha, or, where the commit made none of the type, to the first build made
-  since its `date` (`FleetService.attachAfterTheFact`). Matching by commit and not by time, because firmware jobs
-  queue: a build of an earlier merge can be made after a later one went live.
+  whose version starts with that commit's sha (`FleetService.attachAfterTheFact`); where the commit made none of
+  the type, the note stays unattached. Matching by commit and not by time, because firmware jobs queue: a build of
+  an earlier merge can be made after a later one went live. A pull request that edits a dated firmware note must
+  drop `date` and `commit` (`changelog.mjs require` refuses it otherwise), so the next release carries the new
+  text.
 
 ## Consequences
 

@@ -3210,6 +3210,7 @@ describe('the builds named on past update lines', () => {
     await collection('devices').insertMany([
       { id: 'fridge-1', classId: 'fridge' },
       { id: 'plug-1', classId: 'plug' },
+      { id: 'unclassed', classId: null },
     ]);
     await collection('firmwares').insertMany([
       { id: 'fw-old', classId: 'fridge', version: '3b7a9d1-old' },
@@ -3223,12 +3224,17 @@ describe('the builds named on past update lines', () => {
       line('by-id', 'fridge-1', 'fw-old -> fw-new'),
       line('gone', 'fridge-1', '3b7a9d1-old -> deleted-build'),
       line('already', 'fridge-1', '3b7a9d1-old -> 9c1e2f4-new', { id: 'fw-new', version: '9c1e2f4-new', previousId: null }),
+      // A device with no class - or one deleted since - is looked up across the classes: a version only one has is
+      // named, one two classes share is not.
+      line('unclassed-one', 'unclassed', 'unknown -> 3b7a9d1-old'),
+      line('unclassed-shared', 'unclassed', 'unknown -> 9c1e2f4-new'),
+      line('deleted-device', 'gone-device', '3b7a9d1-old -> 9c1e2f4-new'),
     ]);
 
     const rehearsal = new MigrationContext(db(), true, new Date(AT));
     await buildsOfPastUpdates.run(rehearsal);
     expect(await firmwareOf('updated')).toBeNull();
-    expect(rehearsal.stats).toEqual({ 'entries.updateBuildsNamed': 3, 'entries.updateBuildsUnknown': 1, rejected: 0 });
+    expect(rehearsal.stats).toEqual({ 'entries.updateBuildsNamed': 4, 'entries.updateBuildsUnknown': 3, rejected: 0 });
 
     const context = new MigrationContext(db(), false, new Date(AT));
     await buildsOfPastUpdates.run(context);
@@ -3236,10 +3242,13 @@ describe('the builds named on past update lines', () => {
     expect(await firmwareOf('plug-updated')).toEqual({ id: 'plug-new', version: '9c1e2f4-new', previousId: null });
     expect(await firmwareOf('by-id')).toEqual({ id: 'fw-new', version: '9c1e2f4-new', previousId: 'fw-old' });
     expect(await firmwareOf('gone')).toBeNull();
+    expect(await firmwareOf('unclassed-one')).toEqual({ id: 'fw-old', version: '3b7a9d1-old', previousId: null });
+    expect(await firmwareOf('unclassed-shared')).toBeNull();
+    expect(await firmwareOf('deleted-device')).toBeNull();
     expect(await firmwareOf('already')).toEqual({ id: 'fw-new', version: '9c1e2f4-new', previousId: null });
 
     const again = new MigrationContext(db(), false, new Date(AT + DAY));
     await buildsOfPastUpdates.run(again);
-    expect(again.stats).toEqual({ 'entries.updateBuildsNamed': 0, 'entries.updateBuildsUnknown': 1, rejected: 0 });
+    expect(again.stats).toEqual({ 'entries.updateBuildsNamed': 0, 'entries.updateBuildsUnknown': 3, rejected: 0 });
   });
 });
