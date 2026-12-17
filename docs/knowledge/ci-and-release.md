@@ -63,8 +63,9 @@ document holds what those comments cannot: the rules behind them, the settings t
 
 - `detect` decides which jobs run (comment there). Editing `build.yml` runs all of them, the firmware and Garmin
   builds included.
-- **Required for merging** (branch protection on `master`): `server`, `docker-server`, `docker-webapp`, `webapp` and
-  `firmware`, and one approving review. A job that `detect` skipped counts as passed; a new job is required only once
+- **Required for merging** (branch protection on `master`): `server`, `docker-server`, `docker-webapp`, `webapp`,
+  `firmware`, `docs`, `audit`, `garmin`, `shared-types` and `changelog` (since 2026-12-17), and one approving review.
+  A branch from before `changelog` existed waits for that check until it merges `master` in. A job that `detect` skipped counts as passed; a new job is required only once
   it is added to the branch protection.
 - **Generated contract.** `shared-types` regenerates and fails on any diff, so a commit that runs `npm run generate`
   carries everything it writes, including drift from earlier edits to doc comments in `src/`. A merge conflict in
