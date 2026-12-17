@@ -23,8 +23,9 @@ compared, and builds are not ordered by anything but when they were made.
 - **The pull request writes the note.** `changelog/<slug>.md`: front matter (`area`, `devices`, `type`,
   `important`, `action`) and one or two English sentences from the grower's side. How to write one:
   [changelog/README.md](../../changelog/README.md). `scripts/changelog.mjs` is the only parser. The Stop hook
-  `.claude/hooks/changelog.mjs` and the `changelog` job in `build.yml` refuse a branch that touches the firmware's
-  sources, `webapp/`, `server/src/` or `shared-types/src/` without a note; `type: internal` is the way to say
+  `.claude/hooks/changelog.mjs` and the `changelog` job in `build.yml` refuse a branch that touches what a firmware
+  release builds from (deploy.yml's shared and per-type filters, the build container included), `webapp/src/`,
+  `webapp/public/`, `server/src/` or `shared-types/src/` without a note; `type: internal` is the way to say
   nothing changes for a grower.
 - **One feature, one note.** A later pull request on the same feature edits its note. A release collects the notes
   added **or modified** in its commit range, and every reader keeps one line per note id with the newest text.
@@ -41,7 +42,7 @@ compared, and builds are not ordered by anything but when they were made.
   `changelog.json`; a boot publishes the notes it has not run before, or whose words changed (`changeNotes`,
   `publishedAt`). Notes published by one boot are one release.
 - **What's new** (`GET /news`): the app's releases and the firmware updates the reader's devices finished
-  (the update-complete entry), with the notes between the two builds; 90 days, 50 items. A step back to an older
+  (the update-complete entry), with the notes between the two builds; 90 days, 100 items, and the unread count counts what they list. A step back to an older
   build is left out: what it took away is no news, and the version picker said it when the build was chosen.
   `preferences.newsSeenAt` is when the page was last read; the notice above Start counts what came after it, and
   an account that never read it counts from 2026-12-01 (`NEWS_SINCE`), or from when it was made where that is later.
@@ -58,9 +59,10 @@ compared, and builds are not ordered by anything but when they were made.
   whose version starts with that commit's sha and whose files were uploaded (`FleetService.attachAfterTheFact`). A
   note lists several commits where a release failed for some types and a later one brought the change; where none
   made a build of the type, the note stays unattached and the boot logs it. Matching by commit and not by time, because firmware jobs queue: a build of
-  an earlier merge can be made after a later one went live. A pull request that edits a dated firmware note must
-  drop `date` and `commit` (`changelog.mjs require` refuses it otherwise), so the next release carries the new
-  text.
+  an earlier merge can be made after a later one went live. A pull request that changes the words of a dated
+  firmware note must drop `date` (`changelog.mjs require` refuses it otherwise; `commit` goes with it), so the next
+  release carries the new text. A note two builds carry in the same words - releases that overlap, or one that
+  catches up on a failed one - is told once: between two builds, what the earlier holds already is left out.
 
 ## Consequences
 

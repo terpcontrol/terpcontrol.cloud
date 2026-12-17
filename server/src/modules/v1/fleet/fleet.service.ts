@@ -194,14 +194,27 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     return this.notesBetween(running, target);
   }
 
-  /** The notes between two builds of one class, either way round; see `changesBetween`. */
+  /**
+   * The notes between two builds of one class, either way round; see
+   * `changesBetween`. A note the earlier of the two holds already - on itself
+   * or a build before it, in the same words - is left out: releases that
+   * overlap, or one that catches up on a failed one, attach it twice, and it
+   * is no change between these two. Edited words are.
+   */
   public async notesBetween(from: StoredFirmware, to: StoredFirmware): Promise<FirmwareChanges> {
     const newer = to.createdAt > from.createdAt;
     const [after, upTo] = newer ? [from.createdAt, to.createdAt] : [to.createdAt, from.createdAt];
     const builds = await this.firmwares
       .find({ classId: to.classId, createdAt: { $gt: after, $lte: upTo } }, { createdAt: 1, changes: 1 })
       .lean<Pick<StoredFirmware, 'createdAt' | 'changes'>[]>();
-    return { direction: newer ? 'newer' : 'older', notes: mergeNotes(builds) };
+    const notes = mergeNotes(builds);
+    if (notes.length === 0) return { direction: newer ? 'newer' : 'older', notes };
+
+    const before = await this.firmwares
+      .find({ classId: to.classId, createdAt: { $lte: after }, 'changes.id': { $in: notes.map(note => note.id) } }, { changes: 1 })
+      .lean<Pick<StoredFirmware, 'changes'>[]>();
+    const held = new Set(before.flatMap(build => (build.changes ?? []).map(note => `${note.id}\n${note.text}`)));
+    return { direction: newer ? 'newer' : 'older', notes: notes.filter(note => !held.has(`${note.id}\n${note.text}`)) };
   }
 
   /**

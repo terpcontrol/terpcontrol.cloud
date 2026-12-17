@@ -103,6 +103,21 @@ describe('a firmware note written after the fact', () => {
     expect(await changesOf('fridge-first')).toEqual([]);
   });
 
+  it('between two builds, leaves out a note the earlier holds already in the same words, not one in new words', async () => {
+    const twice = note('twice');
+    await db.firmwares.create([
+      build('aaaaaaa-one', 'class-plug', '2026-12-11T10:00:00Z', [twice]),
+      build('bbbbbbb-two', 'class-plug', '2026-12-11T11:00:00Z', [twice, note('new')]),
+      build('ccccccc-three', 'class-plug', '2026-12-11T12:00:00Z', [{ ...twice, text: 'twice, said better' }]),
+    ]);
+    const [one, two, three] = await Promise.all(
+      ['aaaaaaa-one', 'bbbbbbb-two', 'ccccccc-three'].map(id => db.firmwares.findOne({ id }).lean() as never),
+    );
+    expect((await fleet.notesBetween(one, two)).notes.map(n => n.id)).toEqual(['new']);
+    expect((await fleet.notesBetween(two, one)).notes.map(n => n.id)).toEqual(['new']);
+    expect((await fleet.notesBetween(one, three)).notes.map(n => n.text)).toEqual(['twice, said better', 'new text']);
+  });
+
   it('passes over a build whose release failed before its files were up, for the later release that brought the change', async () => {
     await db.firmwares.create([
       build('04a20f5-compressor-light', 'class-light', '2026-12-10T12:11:00Z'),

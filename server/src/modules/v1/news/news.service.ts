@@ -25,7 +25,7 @@ import { logger } from '@utils/logger';
  */
 const BUNDLE = join(process.cwd(), 'changelog.json');
 const KEPT_DAYS = 90;
-const MOST = 50;
+const MOST = 100;
 /** How many update lines are read for each item What's new can show. */
 const READ_PER_ITEM = 4;
 

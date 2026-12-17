@@ -40,6 +40,8 @@ export const serialiseDiaryEntry = (entry: EntryDocument, hide: Redaction, grant
     // happened rather than which corner of somebody's flat it happened in.
     spaceId: hide.authors ? null : told.spaceId,
     deviceId: hide.authors ? null : told.deviceId,
+    // The build a device ran is the device's, not the grow's.
+    firmware: hide.authors ? null : told.firmware,
     // The plants a line is about are named whatever the counts switch says: it
     // hides how many there are, and a line about B2 says B2.
     plantIds: told.plantIds,

@@ -6,7 +6,8 @@ on the log line of an update and under What's new. Nobody rewrites them later, s
 the text growers read.
 
 `scripts/changelog.mjs` reads them. An agent hook (`.claude/hooks/changelog.mjs`) and CI (`build.yml`) refuse a
-branch that touches `firmware/`, `webapp/`, `server/src/` or `shared-types/src/` without one.
+branch that touches what a firmware release builds from (`firmware/src/`, `firmware/lib/`, `platformio.ini`, the
+build container and the like), `webapp/src/`, `webapp/public/`, `server/src/` or `shared-types/src/` without one.
 
 ## Format
 
@@ -81,5 +82,5 @@ from that commit (a build's version starts with its sha), where the version pick
 any other note.
 
 A later pull request that continues such a feature edits the note **and removes `date` and `commit`**, so the
-next release carries the new text. `changelog.mjs require` refuses a branch that edits a dated firmware note and
-keeps them.
+next release carries the new text. `changelog.mjs require` refuses a branch that changes a dated firmware note's
+words and keeps `date`; correcting only `commit` or `devices` may keep both.

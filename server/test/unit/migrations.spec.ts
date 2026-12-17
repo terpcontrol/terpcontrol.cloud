@@ -3251,4 +3251,27 @@ describe('the builds named on past update lines', () => {
     await buildsOfPastUpdates.run(again);
     expect(again.stats).toEqual({ 'entries.updateBuildsNamed': 0, 'entries.updateBuildsUnknown': 3, rejected: 0 });
   });
+  it('of a release that ran twice, names the build whose files were uploaded, and of two the last before the line', async () => {
+    await collection('devices').insertMany([{ id: 'fridge-1', classId: 'fridge' }]);
+    await collection('firmwares').insertMany([
+      { id: 'fw-old', classId: 'fridge', version: '3b7a9d1-old', createdAt: new Date(AT - 3 * DAY) },
+      // The first attempt failed before its files were up.
+      { id: 'rerun-failed', classId: 'fridge', version: '5d5d5d5-rerun', createdAt: new Date(AT - 2 * DAY) },
+      { id: 'rerun-done', classId: 'fridge', version: '5d5d5d5-rerun', createdAt: new Date(AT - DAY) },
+      // Two that both went up: the one there when the line was written.
+      { id: 'twice-first', classId: 'fridge', version: '6e6e6e6-twice', createdAt: new Date(AT - DAY) },
+      { id: 'twice-after', classId: 'fridge', version: '6e6e6e6-twice', createdAt: new Date(AT + DAY) },
+    ]);
+    await collection('firmwareBinaries').insertMany(
+      ['fw-old', 'rerun-done', 'twice-first', 'twice-after'].map(firmwareId => ({ id: `bin-${firmwareId}`, firmwareId, name: 'firmware.bin' })),
+    );
+    await collection('entries').insertMany([
+      line('rerun', 'fridge-1', '3b7a9d1-old -> 5d5d5d5-rerun'),
+      line('twice', 'fridge-1', '5d5d5d5-rerun -> 6e6e6e6-twice'),
+    ]);
+
+    await buildsOfPastUpdates.run(new MigrationContext(db(), false, new Date(AT)));
+    expect(await firmwareOf('rerun')).toEqual({ id: 'rerun-done', version: '5d5d5d5-rerun', previousId: 'fw-old' });
+    expect(await firmwareOf('twice')).toEqual({ id: 'twice-first', version: '6e6e6e6-twice', previousId: 'rerun-done' });
+  });
 });
