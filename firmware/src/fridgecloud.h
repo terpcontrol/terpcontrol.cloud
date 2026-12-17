@@ -44,6 +44,10 @@ namespace fg {
 
     static constexpr unsigned int MAX_LOG_QUEUE_LEN = 32;
     static constexpr unsigned int MAX_INBOX_LEN = 6;
+    static constexpr size_t MAX_INBOX_BYTES = 8192;
+    // How long readings and log lines wait after a connect for the fetch the
+    // loop task builds, so that the fetch goes out first.
+    static constexpr uint32_t FETCH_FIRST_MS = 5000;
 
     static constexpr unsigned int MAX_PACKET_SIZE = 4096;
     static constexpr unsigned int FETCH_DOCUMENT_SIZE = 4096;
@@ -65,6 +69,7 @@ namespace fg {
       String payload;
     };
     std::deque<Inbound> inbox;
+    size_t inbox_bytes = 0;
     String inbound_config;
     String inbound_firmware;
     bool inbound_config_set = false;
@@ -74,6 +79,13 @@ namespace fg {
     std::string pending_fetch;
     std::string pending_config;
     std::vector<std::pair<String, String>> pending_direct;
+    // The network task's own: whether this connection's fetch went out yet.
+    bool fetch_sent = false;
+    uint32_t connected_since = 0;
+    // A menu flow that takes the radio to a setup network, or a firmware
+    // download, is running: no connection attempts and no tunnels meanwhile -
+    // a second TLS handshake beside it does not fit the heap.
+    static std::atomic<bool> radio_work;
 
     String topic_configuration;
     String topic_fetch;
@@ -161,7 +173,7 @@ namespace fg {
     void receive(Inbound::Kind kind, const String& payload, std::string output = "");
     void handle(Inbound& message);
     std::string fetchMessage();
-    void publishPending(std::string& pending, const String& topic);
+    bool publishPending(std::string& pending, const String& topic);
     void publishLogs();
     void publishDirectStatus();
     void uploadStatus();
@@ -192,6 +204,9 @@ namespace fg {
     template<class F> void onControl(F&& callback) {
       control_subject.subscribe(callback);
     }
+
+    // Set by the loop task when radio work starts; its next dispatch() ends it.
+    static void beginRadioWork() { radio_work = true; }
 
     std::string requestPairingCode();
     void init();

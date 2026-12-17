@@ -86,13 +86,20 @@ static TaskHandle_t net_task = nullptr;
 static void netTask(void*) {
   esp_task_wdt_add(NULL);
   fg::busyui::beginNetTask();
-  TickType_t last_socket_tick = 0;
+  TickType_t next_socket_tick = 0;
   for(;;) {
     fgc.netLoop();
-    if(xTaskGetTickCount() - last_socket_tick >= SOCKET_TICK_INTERVAL && wifiNetTickWanted()) {
-      last_socket_tick = xTaskGetTickCount();
+    if((int32_t)(xTaskGetTickCount() - next_socket_tick) >= 0 && wifiNetTickWanted()) {
+      next_socket_tick = xTaskGetTickCount() + SOCKET_TICK_INTERVAL;
+      // Each try waits up to 200 ms for the lock. While the loop task keeps it
+      // (a menu flow, a download) trying every 50 ms would leave the MQTT
+      // client a few passes a second, so the next try waits a second.
+      bool done = false;
       if(fg::busyui::Hold hold{}) {
-        wifiNetTick();
+        done = wifiNetTick();
+      }
+      if(!done) {
+        next_socket_tick = xTaskGetTickCount() + pdMS_TO_TICKS(1000);
       }
     }
     esp_task_wdt_reset();

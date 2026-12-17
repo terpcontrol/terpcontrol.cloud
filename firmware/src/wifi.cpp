@@ -357,6 +357,9 @@ static bool smart_sockets_forced_off = false;
 // A socket test pulses a socket by hand; the sync leaves the table alone while
 // it runs, or it would cut the pulse short.
 static bool smart_socket_test_running = false;
+// The row the network task has a power request out for, -1 for none. Written
+// by the network task only; the OTA flush waits for it.
+static volatile int smart_socket_in_flight = -1;
 static SmartSocketOutputStates smart_socket_output_states;
 static bool smart_socket_outputs_reported = false;
 static fg::Fridgecloud* smart_socket_cloud_handle = nullptr;
@@ -515,14 +518,16 @@ bool wifiNetTickWanted() {
   return smart_socket_outputs_reported && !smart_sockets.empty();
 }
 
-void wifiNetTick() {
+bool wifiNetTick() {
   if(smart_socket_outputs_reported && !smart_socket_test_running) {
     syncSmartSockets();
   }
+  return fg::busyui::netHolds();
 }
 
+// A socket test started meanwhile also bumps nothing: it is checked here.
 static bool syncStillValid(uint32_t epoch) {
-  return epoch == smart_sockets_epoch && fg::busyui::netHolds();
+  return epoch == smart_sockets_epoch && fg::busyui::netHolds() && !smart_socket_test_running;
 }
 
 void wifiReportSmartSocketOutputs(const SmartSocketOutputStates& states) {
@@ -554,6 +559,10 @@ void wifiForceAllSmartSocketsOff() {
   for(auto& socket : smart_sockets) {
     socket.override_active = false;
   }
+  // A request the sync has out right now was decided before: its result is
+  // dropped, and its row gets another OFF once it is through.
+  ++smart_sockets_epoch;
+  const int in_flight = smart_socket_in_flight;
 
   // Bounded like the regular control pass: a table full of unreachable sockets
   // would otherwise hold the update up for minutes. Whatever is not reached
@@ -574,6 +583,14 @@ void wifiForceAllSmartSocketsOff() {
     if((int32_t)(deadline - xTaskGetTickCount()) <= 0) {
       break;
     }
+  }
+  if(in_flight >= 0 && (size_t)in_flight < smart_sockets.size()) {
+    // Its request may land after the OFF above. Two connect and read timeouts
+    // are as long as it can take.
+    for(int waited = 0; smart_socket_in_flight == in_flight && waited < 7000; waited += 100) {
+      delayWithWatchdog(100);
+    }
+    smart_sockets[(size_t)in_flight].state_known = sendSocketPower(smart_sockets[(size_t)in_flight], false);
   }
   esp_task_wdt_reset();
 }
@@ -697,7 +714,9 @@ static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
   }
 
   const uint32_t epoch = smart_sockets_epoch;
+  smart_socket_in_flight = (int)(&socket - smart_sockets.data());
   const bool ok = sendSocketPower(socket, target_on);
+  smart_socket_in_flight = -1;
   if(!syncStillValid(epoch)) {
     return false;
   }
@@ -2549,7 +2568,7 @@ bool httpGet(const char* url, std::string* response) {
   }
 
   // Bound both the TCP connect and the read so an unreachable smart-socket
-  // can never block the main loop long enough to trip the task watchdog.
+  // can never block a task long enough to trip the task watchdog.
   http.setConnectTimeout(3000);
   http.setTimeout(3000);
   int code = http.GET();
@@ -3194,6 +3213,7 @@ void wifiSetLoadsOffHook(std::function<void()> hook) {
 // helps, so the device switches its big loads off itself, and the loop's next
 // pass switches back on what the regulation wants.
 static void switchLoadsOffForRadioWork() {
+  fg::Fridgecloud::beginRadioWork();
   if(loads_off_hook) loads_off_hook();
 }
 

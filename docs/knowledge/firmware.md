@@ -178,20 +178,26 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
     configuration and fetch message. Nothing that waits on the network runs under it. The fetch message is built by
     the loop task, because the settings it carries are that task's; one per connection. The inbox can wait minutes
     for the loop task (a menu flow, a download) while the connection stays up, so the latest configuration and
-    firmware id are kept in slots of their own and never dropped; commands and control values queue (6 at most, the
-    oldest goes - `cam_relay` repeats every 30 s).
+    firmware id are kept in slots of their own and never dropped; commands and control values queue (6 and 8 KB at
+    most, the oldest goes - `cam_relay` repeats every 30 s). A remote reboot is taken on arrival, not queued: it is
+    what helps when the loop task is stuck.
   - the `busyui` lock for everything else - screens, controller, settings, the socket table. The loop task holds it
     except inside a marked call outside `ui.loop()` and once a pass when the network task waits (`letNetRun()`). The
     network task takes it for a socket pass (`fg::busyui::Hold`) and lets go inside each of its own marked calls; it
     waits at most 200 ms for it, also to get it back after a request, so a menu flow or a download that holds the
     lock for minutes stops the socket sync but not the MQTT client. After a request the sync writes a row only if it
     holds the lock again and `smart_sockets_epoch` has not moved: the loop task bumps it for every change it makes
-    to the table (rows added, removed, re-addressed, commanded by hand, overridden). A socket test keeps the sync out
-    while it pulses, and from the start of an OTA (`wifiForceAllSmartSocketsOff()`) every socket's target is off,
-    timers and overrides included, until the hardware type reports outputs again - otherwise the sync, let in by
-    the flush's own requests, switched back on what the flush switched off.
-  - Leaving the Wi-Fi it was on (a socket's or a camera's setup network while pairing, and back) resets the MQTT
-    backoff, so the failed attempts made from there do not delay the reconnect at home.
+    to the table (rows added, removed, re-addressed, commanded by hand, overridden), and a running socket test
+    makes it drop its result too. From the start of an OTA (`wifiForceAllSmartSocketsOff()`) every socket's target
+    is off, timers and overrides included, until the hardware type reports outputs again - otherwise the sync, let
+    in by the flush's own requests, switched back on what the flush switched off. A request the sync already had
+    out when the flush began may land after the flush's OFF, so the flush waits for it and sends that row OFF again.
+    A socket pass that cannot get the lock tries again after a second, not every 50 ms, so that a long hold of the
+    loop task does not leave the MQTT client a few passes a second.
+  - Radio work (`Fridgecloud::beginRadioWork()`: a pairing flow from `switchLoadsOffForRadioWork()` on, and the
+    firmware download) stops new MQTT connection attempts and new tunnels until the loop task's next `dispatch()`:
+    a second TLS handshake beside it does not fit the heap. A connection that is up stays up. Leaving the Wi-Fi it
+    was on resets the MQTT backoff, so the reconnect at home is not delayed by what failed on a setup network.
   - The `EspMQTTClient` belongs to the network task alone; nothing on the loop task may publish directly.
 - Task watchdog 60 s (`main.cpp`), both tasks subscribed: one MQTT publish can block ~10 s in `WiFiClient` retries.
   Feed it between blocking calls.

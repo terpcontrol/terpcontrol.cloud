@@ -370,7 +370,9 @@ recording the sample at server time. No firmware build publishes that; the simul
 
 **device → server**, once per (re)connect, after the subscriptions are in place: the network task asks for it, the
 loop task builds it on its next pass (`fetchMessage()`, since the settings it carries are that task's), and the
-network task publishes it before the queued log lines and readings (`netLoop()`, `fridgecloud.cpp`):
+network task publishes it before the queued log lines and readings, which wait up to 5 s for it (`netLoop()`,
+`fridgecloud.cpp`). A configuration the device queued before the connection dropped is not sent after it: the
+fetch carries the current one.
 
 ```json
 { "firmware_id": "<FIRMWARE_VERSION>",

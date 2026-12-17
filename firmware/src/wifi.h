@@ -89,7 +89,8 @@ void wifiTick();
 // The smart sockets' HTTP, on the network task under fg::busyui::Hold; the
 // first says, without the lock, whether there is anything to do.
 bool wifiNetTickWanted();
-void wifiNetTick();
+// False when the pass lost the lock to the loop task midway.
+bool wifiNetTick();
 bool wifiIsConnected();
 bool wifiIsConfigured();
 void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud);

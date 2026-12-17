@@ -52,7 +52,18 @@ static constexpr uint32_t REMOTE_REBOOT_ASKED = 0x5245424fUL;
 namespace fg {
   namespace base64 = fg_base64;
 
+  std::atomic<bool> Fridgecloud::radio_work{false};
+
   namespace {
+    // Reads only the action, so a large command costs no large document.
+    bool isRebootCommand(const String& payload) {
+      StaticJsonDocument<16> filter;
+      filter["action"] = true;
+      StaticJsonDocument<64> doc;
+      return !deserializeJson(doc, payload, DeserializationOption::Filter(filter))
+             && doc["action"] == "reboot";
+    }
+
     class BoxLock {
       SemaphoreHandle_t m;
     public:
@@ -327,6 +338,9 @@ namespace fg {
 
       // A host that does not answer holds this for the 3 s connect timeout.
       if (!tunnel.client.connected()) {
+        if (radio_work) {
+          return;
+        }
         // ensure host pointer is stable and port uses full 16-bit range
         if (!tunnel.client.connect(host, port)) {
           return;
@@ -345,10 +359,16 @@ namespace fg {
     });
 
     // One fetch per connection: one built for an earlier one has not gone out.
+    // Its reply carries the configuration, so one queued before the drop
+    // would only repeat an older state after it.
     {
       BoxLock lock(box);
       pending_fetch.clear();
+      pending_config.clear();
+      pending_direct.clear();
     }
+    fetch_sent = false;
+    connected_since = millis();
     fetch_due = true;
 
     Serial.println("Connected to mqtt server");
@@ -366,16 +386,27 @@ namespace fg {
       inbound_firmware_set = true;
       return;
     }
-    if(inbox.size() >= MAX_INBOX_LEN) {
+    if(kind == Inbound::COMMAND && isRebootCommand(payload)) {
+      // Not left waiting for the loop task: a reboot is what helps when it is
+      // stuck.
+      g_remote_reboot = REMOTE_REBOOT_ASKED;
+      reboot_requested = true;
+      return;
+    }
+    while(!inbox.empty() && (inbox.size() >= MAX_INBOX_LEN || inbox_bytes + payload.length() > MAX_INBOX_BYTES)) {
       Serial.println("inbox full, oldest message dropped");
+      inbox_bytes -= inbox.front().payload.length();
       inbox.pop_front();
     }
+    inbox_bytes += payload.length();
     inbox.push_back({kind, std::move(output), payload});
   }
 
   // The configuration first and the firmware last: a download keeps the loop
   // task until the reboot.
   void Fridgecloud::dispatch() {
+    // A menu flow's radio work is over once the loop task gets here again.
+    radio_work = false;
     if(fetch_due.exchange(false)) {
       std::string message = fetchMessage();
       BoxLock lock(box);
@@ -390,6 +421,7 @@ namespace fg {
           inbound_config_set = false;
         }
         else if(!inbox.empty()) {
+          inbox_bytes -= inbox.front().payload.length();
           message = std::move(inbox.front());
           inbox.pop_front();
         }
@@ -417,8 +449,10 @@ namespace fg {
         Serial.println("loading firmware: " + firmwareVersion);
 #ifndef NO_FIRMWARE_UPDATE
         if(firmwareVersion.length() > 0 && firmwareVersion != FIRMWARE_VERSION) {
+          beginRadioWork();
           update_subject.next(true);
           updateFirmware(firmwareVersion.c_str());
+          radio_work = false;
           // Only an attempt that did not end in a reboot gets here, so the
           // diary shows the updates that did not land.
           log("message-device-firmware-update");
@@ -431,11 +465,6 @@ namespace fg {
         StaticJsonDocument<1024> doc;
         if(deserializeJson(doc, message.payload)) {
           Serial.println("error parsing received command");
-          break;
-        }
-        if(doc["action"] == "reboot") {
-          g_remote_reboot = REMOTE_REBOOT_ASKED;
-          reboot_requested = true;
           break;
         }
         command_subject.next(doc);
@@ -476,21 +505,22 @@ namespace fg {
   // Sends what the loop task left for one topic. A message that fails is not
   // sent again: the fetch is built anew on the next connection, and a
   // configuration goes along with it.
-  void Fridgecloud::publishPending(std::string& pending, const String& topic) {
+  bool Fridgecloud::publishPending(std::string& pending, const String& topic) {
     std::string payload;
     {
       BoxLock lock(box);
       payload.swap(pending);
     }
     if(payload.empty()) {
-      return;
+      return false;
     }
     if(!client->publish(topic.c_str(), payload.c_str())) {
       Serial.printf("failed to publish to %s\n", topic.c_str());
       notePublishFailure();
-      return;
+      return false;
     }
     publish_failure_count = 0;
+    return true;
   }
 
   void Fridgecloud::log(std::string message, unsigned int severity) {
@@ -513,7 +543,11 @@ namespace fg {
       resetConnection();
     }
 
-    client->loop();
+    // While the radio is busy elsewhere, an existing connection is kept up,
+    // but no new one is attempted.
+    if(!radio_work || client->isMqttConnected()) {
+      client->loop();
+    }
     esp_task_wdt_reset();
 
     if(connected != client->isMqttConnected()) {
@@ -535,9 +569,15 @@ namespace fg {
     handleTunnelReads();
     esp_task_wdt_reset();
 
-    publishPending(pending_fetch, topic_fetch);
-    publishLogs();
-    uploadStatus();
+    if(publishPending(pending_fetch, topic_fetch)) {
+      fetch_sent = true;
+    }
+    // The fetch first: the server answers it with the configuration and
+    // repeats maintenance, and only waits for it a few seconds.
+    if(fetch_sent || millis() - connected_since >= FETCH_FIRST_MS) {
+      publishLogs();
+      uploadStatus();
+    }
     publishPending(pending_config, topic_configuration);
     publishDirectStatus();
 
