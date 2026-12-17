@@ -21,8 +21,10 @@ and the comments in the workflows, `build-garmin.sh` and `garmin-buildcontainer/
 ## Trying it in the simulator
 
 `/garmin-run [<pr-number>|<branch>]` builds the app for a Fenix 8 Solar 47 mm (Chris's choice, 2026-12-17) and
-starts it in the Connect IQ simulator on a Mac, signed in to a local stack; its script installs SDK and simulator on
-first use. What it works around:
+starts it in the Connect IQ simulator on a Mac against a local stack; its script installs SDK and simulator on first
+use. The app starts signed out and signs in through the server's sign-in flow, as on a watch; `--make-token` or
+`--token` compiles an API token into its settings instead. The widget's old login settings (`username_prop`,
+`password_prop`) need no support any more (Chris, 2026-12-17). What it works around:
 
 - The SDK manager CLI keeps SDKs and device definitions in `~/.Garmin/ConnectIQ`, but monkeyc and the simulator on
   macOS look in `~/Library/Application Support/Garmin/ConnectIQ`; without a link between the two, monkeyc answers
@@ -35,7 +37,15 @@ first use. What it works around:
 - Keys reach the simulator's watch only as real key events of the frontmost window, held for about 0.3 s: a plain
   key press from computer use is dropped, and so is everything sent in the background. M is the menu key; a long Up
   is not.
-- The app's glance is not selected when the simulator starts the glance loop: Down first, then Return opens the app.
+- The app's glance is not selected when the simulator starts the glance loop: Down first, then Start opens the app.
+  *Settings > Glance Launch Mode > Launch in Normal Mode* starts the app itself instead; the simulator keeps that
+  setting, and a launch after it opens the app's first page (2026-12-17).
+- Computer use (2026-12-17): a background `app_screenshot` of the simulator holds its window, and every full-screen
+  key and click is swallowed until `app_release`; take only full-screen screenshots while driving it. Down as a held
+  arrow key arrived; Return held for 0.3 s did not act as Start, nor did a 0.3 s mouse press on the Start button of
+  the watch picture, while Chris's own presses worked. The window also moves between runs, so locate it from a fresh
+  screenshot before every click. A process posting key events to the simulator (`CGEvent.postToPid`) needs an
+  Accessibility grant: a shell command is charged to the app that runs it, so it is refused without one.
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).

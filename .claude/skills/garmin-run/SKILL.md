@@ -1,13 +1,14 @@
 ---
 name: garmin-run
-description: Starts the Garmin app (garmin/) in the Connect IQ simulator on this Mac, as a Fenix 8 Solar 47 mm, signed in to a local stack - from the current checkout, a pull request or a branch. Installs the SDK, the device definition and the simulator on first use. Trigger via `/garmin-run [<pr-number>|<branch>]`.
+description: Starts the Garmin app (garmin/) in the Connect IQ simulator on this Mac, as a Fenix 8 Solar 47 mm, against a local stack, signing in with an API token - from the current checkout, a pull request or a branch. Installs the SDK, the device definition and the simulator on first use. Trigger via `/garmin-run [<pr-number>|<branch>]`.
 when_to_use: Someone wants to see or try the Garmin app, check a change to garmin/ or to a /v1 route the app calls, or calls /garmin-run.
 ---
 
 # Run the Garmin app in the simulator
 
-Goal: the app of the requested source runs in the Connect IQ simulator as a `fenix8solar47mm`, signed in to an
-account that has devices, and the person is told what they are looking at.
+Goal: the app of the requested source runs in the Connect IQ simulator as a `fenix8solar47mm` against a stack with
+an account that has devices, signed in through the API-token sign-in or with a token, and the person is told what
+they are looking at.
 
 ## 1. What to run
 
@@ -22,10 +23,17 @@ tree stays as it is. It runs the PR's head as it is, not merged with master.
 
 ## 2. A stack to talk to
 
-The app signs in to `API_URL_EXTERNAL` of this checkout's `.env` with `AGENT_TESTING_USERNAME` /
-`AGENT_TESTING_PASSWORD`; `--api`, `--user` and `--password` override them. Before starting, check that this API
-answers a login (`POST <api>/v1/sessions` with `email`, `password` gives 201). If it does not, bring up a local stack
-with demo data as `CLAUDE.md` and your local instructions say, so the app has devices to show.
+The app talks to `API_URL_EXTERNAL` of this checkout's `.env` (`--api` overrides it) and signs in as on a watch, with
+an API token ([ADR 0008](../../../docs/adr/0008-api-tokens-and-the-sign-in-flow.md)): it starts signed out, and
+*Start to sign in* opens the server's consent page in the simulator. That needs a server with the sign-in flow and
+`APP_URL_EXTERNAL` set: `GET <api>/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=connectiq://oauth&state=abcdefgh12345678`
+answers 302, not 503. If it does not, bring up a local stack with demo data as `CLAUDE.md` and your local
+instructions say, so the app has devices to show; in a worktree without a `.env`, pass the stack's API with `--api`.
+
+To skip the sign-in - when the change is about the pages, not about signing in - `--make-token` makes an API token
+named *Garmin simulator* for `AGENT_TESTING_USERNAME` / `AGENT_TESTING_PASSWORD` (or `--user` / `--password`) and
+compiles it into the app's settings; `--token <tc_...>` takes one made in the web app. A token so made stays on the
+account's API tokens page until it is revoked there.
 
 The app calls the server of the source it was built from, so for a PR that also changes a `/v1` route the app
 uses, the stack has to run that PR's server too.
@@ -37,7 +45,7 @@ Requirements* in the simulator, and say that this hides what a real watch would 
 ## 3. Start it
 
 ```sh
-.claude/skills/garmin-run/scripts/garmin-run.sh [<pr-number>|<branch>] [--api <url>] [--user <email>] [--password <pw>]
+.claude/skills/garmin-run/scripts/garmin-run.sh [<pr-number>|<branch>] [--api <url>] [--token <tc_...>|--make-token]
 ```
 
 Run it in the background: it ends in the simulator's console (the app's `System.println` output) and keeps
@@ -74,10 +82,17 @@ When the skill is run to test a requirement or a change rather than for a person
 yourself:
 
 1. **Input needs full-screen control.** Keys and clicks sent in the background never reach the watch; ask for
-   full-screen control once, say it is for the simulator, and release it when done. Click the simulator's title bar
+   full-screen control once, say it is for the simulator, and release it when done. Take no background screenshot
+   (`app_screenshot`) of the simulator first: it holds the window, and every full-screen key and click is then
+   swallowed until `app_release`. Click the simulator's title bar
    to give it the keyboard, then send every key with `hold_key` for about 0.3 s - the simulator drops a plain key
    press, which is too short for it. A hold of a second or more is still a short press, so the menu is M, not a
    long Up.
+   The glance is not selected at first: press Down, then Start opens the app - or set *Settings > Glance Launch
+   Mode > Launch in Normal Mode* (with `app_menu`, then `app_release`) and run the script again: the app then starts
+   on its first page. Locate the window from a fresh full-screen screenshot before each click; it moves between runs.
+   Return and a click on the Start button of the watch picture did not always arrive as Start (2026-12-17); if a
+   press shows no effect, ask the person to press it and watch the server's log instead.
 2. **Look with a zoom on the simulator window** after each key, and wait for loads: a page shows `Loading...` until
    the API answered, a few seconds on a local stack. Take a screenshot of each state you report on.
 3. **Walk what the change touches**, and for a whole check every page:
@@ -89,8 +104,8 @@ yourself:
      simulated device; the page then counts down, and `./simulate-device.sh -d <id> info` shows the window on the
      server. End it again with *End now*;
    - device menu (M): every device of the account; choosing one shows that device; Escape closes the menu;
-   - error states: stop the device's `run` and wait ten minutes for offline, or sign in with a wrong password
-     (`--password`), and look at what the app says.
+   - error states: stop the device's `run` and wait ten minutes for offline, or revoke the app's token on the
+     account's API tokens page, which sends it back to *Start to sign in*, and look at what the app says.
 4. **The webcam page cannot show a picture against a local stack.** The watch has pictures fetched through
    Garmin's servers, and the simulator asks for the person's Garmin Connect account the first time. Never enter
    it: press *Cancel*, after which the page shows `Failed to load webcam image (401)`. Signed in, it shows `(404)`:

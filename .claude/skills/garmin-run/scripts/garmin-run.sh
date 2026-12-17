@@ -1,11 +1,15 @@
 #!/bin/bash
 # Builds the Garmin app (garmin/) for one watch and starts it in the Connect IQ simulator on this Mac.
 #
-#   garmin-run.sh [<pr-number>|<branch>] [-d <device>] [--api <url>] [--user <email>] [--password <pw>]
+#   garmin-run.sh [<pr-number>|<branch>] [-d <device>] [--api <url>] [--token <tc_...>|--make-token]
+#                 [--user <email>] [--password <pw>]
 #
 # Without a source it runs the working tree of this checkout, uncommitted changes included; a PR number runs that
-# PR's head, a branch name that branch as origin has it (or the local one). The account defaults to API_URL_EXTERNAL
-# and AGENT_TESTING_* from .env and is compiled into the app's settings, so the simulator needs no setup.
+# PR's head, a branch name that branch as origin has it (or the local one). The API defaults to API_URL_EXTERNAL from
+# .env and is compiled into the app's settings. The app then signs in as on a watch: it asks for the sign-in, and the
+# simulator opens the server's consent page. --token compiles an API token into the settings instead, and
+# --make-token makes one for the account (AGENT_TESTING_* from .env, or --user/--password), so the app starts signed
+# in.
 #
 # The first run installs what the simulator needs into ~/.Garmin/ConnectIQ - the SDK release the CI build pins, the
 # device definition with its fonts - using the GARMIN_* variables. A worktree whose .env lacks them takes them from
@@ -17,9 +21,9 @@ set -euo pipefail
 
 ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 DEVICE=fenix8solar47mm
-SOURCE="" API="" USER_EMAIL="" USER_PASSWORD=""
+SOURCE="" API="" USER_EMAIL="" USER_PASSWORD="" TOKEN="" MAKE_TOKEN=""
 
-usage() { sed -n '2,15s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit "${1:-0}"; }
+usage() { sed -n '2,18s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit "${1:-0}"; }
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -28,6 +32,8 @@ while [ $# -gt 0 ]; do
         --api) API="$2"; shift 2 ;;
         --user) USER_EMAIL="$2"; shift 2 ;;
         --password) USER_PASSWORD="$2"; shift 2 ;;
+        --token) TOKEN="$2"; shift 2 ;;
+        --make-token) MAKE_TOKEN=1; shift ;;
         -h|--help) usage ;;
         -*) usage 1 ;;
         *) [ -z "$SOURCE" ] || usage 1; SOURCE="$1"; shift ;;
@@ -37,7 +43,7 @@ done
 [ "$(uname)" = Darwin ] || fail "the Connect IQ simulator is started as a macOS app; this script runs on a Mac only."
 
 # --- Environment -----------------------------------------------------------------------------------------------
-env_value() { [ -f "$2" ] && sed -n "s/^$1=//p" "$2" | tail -1 | sed 's/^"\(.*\)"$/\1/'; }
+env_value() { [ -f "$2" ] || return 0; sed -n "s/^$1=//p" "$2" | tail -1 | sed 's/^"\(.*\)"$/\1/'; }
 MAIN_ENV="$(git -C "$ROOT" worktree list --porcelain | awk 'NR==1 {print $2}')/.env"
 for var in GARMIN_USERNAME GARMIN_PASSWORD GARMIN_SDK_AGREEMENT_ACCEPTED GARMIN_SDK_AGREEMENT_HASH \
            GARMIN_DEVELOPER_KEY_B64 API_URL_EXTERNAL AGENT_TESTING_USERNAME AGENT_TESTING_PASSWORD; do
@@ -141,9 +147,21 @@ set_property() {
         "$WORK/app/resources/properties.xml"
 }
 [ -z "$API" ] || set_property api_base_url_prop "$API"
-[ -z "$USER_EMAIL" ] || set_property username_prop "$USER_EMAIL"
-[ -z "$USER_PASSWORD" ] || set_property password_prop "$USER_PASSWORD"
-echo "Account: ${USER_EMAIL:-<none>} on ${API:-the default API}"
+# The app signs in with an API token (ADR 0008). Without one it asks for the sign-in, which is what a person
+# gets on a fresh watch; a token compiled in skips that.
+if [ -n "$MAKE_TOKEN" ]; then
+    [ -n "$API" ] && [ -n "$USER_EMAIL" ] && [ -n "$USER_PASSWORD" ] || fail "--make-token needs the API and an account (AGENT_TESTING_* in .env, or --user/--password)."
+    SESSION="$(jq -n --arg e "$USER_EMAIL" --arg p "$USER_PASSWORD" '{email: $e, password: $p}' \
+        | curl -fsS -H 'Content-Type: application/json' --data @- "$API/v1/sessions" | jq -r '.userToken // empty')" \
+        || fail "could not sign in as $USER_EMAIL at $API."
+    [ -n "$SESSION" ] || fail "the sign-in at $API answered without a token."
+    TOKEN="$(curl -fsS -H "Authorization: Bearer $SESSION" -H 'Content-Type: application/json' \
+        --data '{"name":"Garmin simulator"}' "$API/v1/api-tokens" | jq -r '.token // empty')" \
+        || fail "could not make an API token for $USER_EMAIL at $API."
+    echo "Made the API token 'Garmin simulator' for $USER_EMAIL; it is revoked on the account's API tokens page."
+fi
+[ -z "$TOKEN" ] || set_property api_token_prop "$TOKEN"
+echo "API: ${API:-the default} - $([ -n "$TOKEN" ] && echo "signed in with an API token" || echo "the app asks for the sign-in")"
 # Like a watch, the simulator refuses plain HTTP unless "Use Device HTTPS Requirements" is switched off in its
 # Settings menu; the app then shows "Failed authentication (-1001)".
 [[ "$API" != http://* ]] || echo "WARNING: $API is plain HTTP; the simulator refuses it (error -1001) unless 'Settings > Use Device HTTPS Requirements' is off."
