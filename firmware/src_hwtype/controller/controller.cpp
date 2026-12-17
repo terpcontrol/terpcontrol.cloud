@@ -1,7 +1,11 @@
 #include "controller.h"
 #include "dashboard.h"
+#include "grow.h"
+#include "growui.h"
 #include "wifi.h"
 #include "language.h"
+#include "devicetime.h"
+#include "devicemenu.h"
 #include <MCP7940.h>
 #include <Adafruit_MLX90632.h>
 #include <Adafruit_VEML7700.h>
@@ -608,11 +612,15 @@ namespace fg {
         snprintf(buf, sizeof(buf), "message-maintenance-mode-activated-remote:%d", (int)roundf(durationMinutes));
         cloud.log(buf);
       }
+      else if(grow::handleCommand(command)) {
+        // The grow standing in the place, for the grow screens.
+      }
       else if(wifiHandleAuxCommand(command, &cloud)) {
         // Shared socket_remove / socket_set / socket_test handling.
       }
     });
 
+    wifiAddCapability(grow::CAP);
     wifiInitAuxCloudReporting(&cloud);
 
     cloud.onUpdate([&](bool updating) {
@@ -809,6 +817,7 @@ namespace fg {
   }
 
   void ControllerController::loop() {
+    grow::loop(cloud);
     updateSensors();
     checkDayCycle();
 
@@ -1081,225 +1090,221 @@ namespace fg {
     ControllerControllerSettings::MODE_DRY,
   };
 
+  static const std::array<Text, 5> MODE_NAMES = {
+    Text::MODE_OFF, Text::GERMINATION, Text::GREENHOUSE, Text::SMALL_PLANT, Text::DRYING,
+  };
+
+  // Germination and drying keep no day: checkDayCycle() holds them at night,
+  // so only the night's targets are in force there.
+  bool ControllerController::modeUsesLight() const {
+    return settings.workmode == ControllerControllerSettings::MODE_TEMP || settings.workmode == ControllerControllerSettings::MODE_SMALL;
+  }
+
+  bool ControllerController::modeUsesHumidity() const {
+    return settings.workmode == ControllerControllerSettings::MODE_SMALL || settings.workmode == ControllerControllerSettings::MODE_DRY;
+  }
+
+  // day and night are structs of two types, so ?: cannot pick between them.
+  float& ControllerController::targetTemperature(bool day) {
+    return day ? settings.day.temperature : settings.night.temperature;
+  }
+
+  float& ControllerController::targetHumidity(bool day) {
+    return day ? settings.day.humidity : settings.night.humidity;
+  }
+
+  uint32_t ControllerController::maintenanceSecondsLeft() const {
+    if(pause_duration_ticks == 0) return 0;
+    const TickType_t elapsed = xTaskGetTickCount() - pause_start_tick;
+    if(elapsed >= pause_duration_ticks) return 0;
+    return (pause_duration_ticks - elapsed + configTICK_RATE_HZ - 1) / configTICK_RATE_HZ;
+  }
+
+  unsigned int ControllerController::maintenanceMinutesLeft() const {
+    return (maintenanceSecondsLeft() + 59) / 60;
+  }
+
+  // Started and ended alike: the cloud reads 0 minutes as the end.
+  void ControllerController::setMaintenance(unsigned int minutes) {
+    char buf[64];
+    pause_start_tick = xTaskGetTickCount();
+    pause_duration_ticks = (TickType_t)(configTICK_RATE_HZ * minutes * 60);
+    snprintf(buf, sizeof(buf), "message-maintenance-mode-activated:%u", minutes);
+    cloud.log(buf);
+  }
+
+  void ControllerController::showMaintenance(UserInterface* ui) {
+    ui->push<MaintenanceSheet>(ui, [this]() { return maintenanceMinutesLeft(); }, [this](unsigned int minutes) { setMaintenance(minutes); });
+  }
+
+  // Wartung / Klima und Licht / Zubehör / System, as the fridge's menu, with
+  // the Grow row on top once the cloud pushed a grow; its cursor on "zurück".
   void ControllerController::initSettingsMenu(UserInterface* ui) {
-
-
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
-
     menu->addBack(ui);
 
-    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_GEAR, [ui, this](){
-      ui->push<FloatInput>(tr(Text::PAUSE_FRIDGE_FOR), 30, "min", 0, 120, 5, 0, [ui, this](float value) {
-        char buf[64];
+    addGrowRow(menu, ui);
 
-        pause_start_tick = xTaskGetTickCount();
-        pause_duration_ticks = (TickType_t)(configTICK_RATE_HZ * value * 60);
-        snprintf(buf, sizeof(buf), "message-maintenance-mode-activated:%d", (int)roundf(value));
-        cloud.log(buf);
-        ui->pop();
-        ui->pop();
-
-        if (value > 0) {
-          snprintf(buf, sizeof(buf), tr(Text::MAINTENANCE_PAUSED), (int)roundf(value));
-        }
-        else {
-          snprintf(buf, sizeof(buf), "%s", tr(Text::MAINTENANCE_ENDED));
-        }
-        ui->push<TextDisplay>(buf, 1, [ui, this](){
-          ui->pop();
-        }, 5000);
-      });
+    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this]() {
+      showMaintenance(ui);
+    }, [this](char* buf, size_t size) {
+      const unsigned int left = maintenanceMinutesLeft();
+      if(left) formatWithUnit(buf, size, left, 0, "min");
+      else snprintf(buf, size, "%s", tr(Text::OFF));
     });
 
-
-      menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-        ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
-          // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
-          if(value / 60 == shown) {
-            ui->pop();
-            return;
-          }
-          struct timeval time_now;
-          time_now.tv_sec = value;
-          time_now.tv_usec = 0;
-          settimeofday(&time_now, NULL);
-
-          int hours = value / 3600;
-          int minutes = (value - hours * 3600) / 60;
-          DateTime now(2000, 1, 1, hours, minutes);
-          MCP7940.adjust(now);
-          ui->pop();
-        });
-      });
-
-      menu->addOption(tr(Text::CONTROL_MODE), ICON8_GEAR, [ui, this](){
-        int mode = 0;
-        bool known = false;
-        for(int i = 0; i < modes.size(); i++) {
-          if(settings.workmode == modes[i]) {
-            mode = i;
-            known = true;
-            break;
-          }
-        }
-
-        // Its own pointer for the callback: only a press without a turn keeps the mode.
-        auto picker = std::make_shared<SelectInput*>(nullptr);
-        *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), mode, std::vector<std::string>{tr(Text::MODE_OFF), tr(Text::GERMINATION), tr(Text::GREENHOUSE), tr(Text::SMALL_PLANT), tr(Text::DRYING)}, [ui, this, known, picker](uint32_t mode) {
-          // A mode this firmware does not know opens on the first, "aus":
-          // pressed through, it would switch the controller off.
-          if(!known && !(*picker)->changed) {
-            ui->pop();
-            return;
-          }
-
-          settings.workmode = modes[mode];
-          Serial.print("MODE:");
-          Serial.println(settings.workmode);
-          ui->pop();
-          ui->pop();
-          initSettingsMenu(ui);
-		  if(!hasCo2Sensor()) {
-            settings.co2.target = 0;
-          }
-          saveAndUploadSettings();
-        });
-        // The mode in force is not among the choices: none is ticked.
-        if(!known) (*picker)->markCurrent(false);
-      });
-
-      if(settings.workmode == ControllerControllerSettings::MODE_BREED || settings.workmode == ControllerControllerSettings::MODE_DRY) {
-        menu->addOption(tr(Text::TEMPERATURE), ICON8_THERMO, [ui, this](){
-          ui->push<FloatInput>(tr(Text::TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.night.temperature = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-      }
-      if(settings.workmode == ControllerControllerSettings::MODE_TEMP || settings.workmode == ControllerControllerSettings::MODE_SMALL) {
-        menu->addOption(tr(Text::DAYRISE_UTC), ICON8_SUN, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::DAYRISE_UTC), settings.daynight.day, [ui, this](uint32_t value) {
-            settings.daynight.day = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-
-        menu->addOption(tr(Text::NIGHTFALL_UTC), ICON8_MOON, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::NIGHTFALL_UTC), settings.daynight.night, [ui, this](uint32_t value) {
-            settings.daynight.night = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-
-        menu->addOption(tr(Text::DAY_TEMPERATURE), ICON8_THERMO, [ui, this](){
-          ui->push<FloatInput>(tr(Text::DAY_TEMPERATURE), settings.day.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.day.temperature = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-        menu->addOption(tr(Text::NIGHT_TEMPERATURE), ICON8_THERMO, [ui, this](){
-          ui->push<FloatInput>(tr(Text::NIGHT_TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.night.temperature = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-      }
-
-      if(settings.workmode == ControllerControllerSettings::MODE_SMALL || settings.workmode == ControllerControllerSettings::MODE_DRY) {
-        menu->addOption(tr(Text::DAY_HUMIDITY), ICON8_DROP, [ui, this](){
-          ui->push<FloatInput>(tr(Text::DAY_HUMIDITY), settings.day.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
-            settings.day.humidity = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-        menu->addOption(tr(Text::NIGHT_HUMIDITY), ICON8_DROP, [ui, this](){
-          ui->push<FloatInput>(tr(Text::NIGHT_HUMIDITY), settings.night.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
-            settings.night.humidity = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-      }
-
-      if(hasCo2Sensor() && (
-        settings.workmode == ControllerControllerSettings::MODE_TEMP
-        || settings.workmode == ControllerControllerSettings::MODE_SMALL
-      )) {
-        menu->addOption("CO2", ICON8_DROP, [ui, this](){
-          ui->push<FloatInput>("CO2", settings.co2.target, "PPM", 100, 2000, 50, 0, [ui, this](float value) {
-            settings.co2.target = value;
-			Serial.printf("CO2 TARGET SET: %.0f ppm\n", value);
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-      }
-	  else {
-        Serial.println("SettingsMenu: CO2 hidden (no CO2 sensor)"); //SHT oder SCD
-      }
-
-      if(settings.workmode == ControllerControllerSettings::MODE_TEMP || settings.workmode == ControllerControllerSettings::MODE_SMALL) {
-        menu->addOption(tr(Text::SUNRISE), ICON8_SUN, [ui, this](){
-          ui->push<FloatInput>(tr(Text::SUNRISE), settings.lights.sunrise, "min", 0, 60, 1, 0, [ui, this](float value) {
-            settings.lights.sunrise = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-        menu->addOption(tr(Text::SUNSET), ICON8_MOON, [ui, this](){
-          ui->push<FloatInput>(tr(Text::SUNSET), settings.lights.sunset, "min", 0, 60, 1, 0, [ui, this](float value) {
-            settings.lights.sunset = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-        menu->addOption(tr(Text::MAX_LIGHT), ICON8_SUN, [ui, this](){
-          ui->push<FloatInput>(tr(Text::MAX_LIGHT), settings.lights.limit, "%", 0, 100, 5, 0, [ui, this](float value) {
-            settings.lights.limit = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-      }
-
-    menu->addOption(tr(Text::SMART_SOCKETS), ICON8_GEAR, [ui, this](){
-      showSmartSocketsUi(ui, &cloud);
+    menu->addOption(tr(Text::CLIMATE_AND_LIGHT), ICON8_THERMO, [ui, this]() {
+      showClimateMenu(ui);
     });
 
-    menu->addOption("Terp Cam", ICON8_GEAR, [ui, this](){
-      showTerpCamUi(ui, &cloud);
+    menu->addOption(tr(Text::SOCKETS_AND_CAMERA), ICON8_PLUG, [ui, this]() {
+      auto devices = ui->push<SelectMenu>(tr(Text::SOCKETS_AND_CAMERA));
+      devices->addBack(ui);
+      devices->addOption(tr(Text::SMART_SOCKETS), [ui, this]() { showSmartSocketsUi(ui, &cloud); });
+      devices->addOption("Terp Cam", [ui, this]() { showTerpCamUi(ui, &cloud); });
     });
 
-    menu->addOption(tr(Text::WIFI_CONNECTION), ICON8_WIFI, [ui, this](){
-      showWifiUi(ui, &cloud);
-    });
-
-    menu->addOption(tr(Text::SETTINGS), ICON8_GEAR, [ui, this](){
-      showSettingsUi(ui, [ui, this](){ initSettingsMenu(ui); });
+    menu->addOption(tr(Text::SYSTEM), ICON8_GEAR, [ui, this]() {
+      showSystemMenu(ui);
     });
   }
 
-  void ControllerController::initStatusMenu(UserInterface* ui) {
-	float dummy_co2 = 0.0f;  
-    ui->push<Dashboard>(
-	  &state.temperature,
-	  &state.humidity,
-	  state.sensor_type == SENSOR_TYPE_SCD ? &state.co2 : &dummy_co2,
-	  &state.out_heater,
-	  &state.out_dehumidifier,
-	  &state.out_light,
-	  &state.out_co2,
-	  &state.is_day,
-	  &state.sensor_type
-    )->onEnter([ui, this](){
-      initSettingsMenu(ui);
+  void ControllerController::showClimateMenu(UserInterface* ui) {
+    auto menu = ui->push<SelectMenu>(tr(Text::CLIMATE_AND_LIGHT));
+    menu->addBack(ui);
+    const String& mode = settings.workmode;
+
+    // "Modus" rather than "Betriebsart" here: the short label leaves room for the mode beside it.
+    menu->addOption(tr(Text::MODE), [ui, this]() {
+      uint32_t current = 0;
+      bool known = false;
+      std::vector<std::string> names;
+      for(size_t i = 0; i < modes.size(); i++) {
+        if(settings.workmode == modes[i]) {
+          current = i;
+          known = true;
+        }
+        names.push_back(tr(MODE_NAMES[i]));
+      }
+      // Its own pointer for the callback: only a press without a turn keeps the mode.
+      auto picker = std::make_shared<SelectInput*>(nullptr);
+      *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), current, names, [ui, this, known, picker](uint32_t selected) {
+        // A mode this firmware does not know opens on the first, "aus":
+        // pressed through, it would switch the controller off.
+        if(!known && !(*picker)->changed) {
+          ui->pop();
+          return;
+        }
+        settings.workmode = modes[selected];
+        if(!hasCo2Sensor()) {
+          settings.co2.target = 0;
+        }
+        saveAndUploadSettings();
+        // Which settings there are depends on the mode: the list is built anew.
+        ui->pop();
+        ui->pop();
+        showClimateMenu(ui);
+      });
+      // The mode in force is not among the choices: none is ticked.
+      if(!known) (*picker)->markCurrent(false);
+    }, [this](char* buf, size_t size) {
+      for(size_t i = 0; i < modes.size(); i++) {
+        if(settings.workmode == modes[i]) snprintf(buf, size, "%s", tr(MODE_NAMES[i]));
+      }
     });
+
+    // Germination and drying hold the night's targets the whole time.
+    if(mode == ControllerControllerSettings::MODE_BREED || mode == ControllerControllerSettings::MODE_DRY) {
+      menu->addOption(tr(Text::TEMPERATURE), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
+          settings.night.temperature = value;
+          saveAndUploadSettings();
+          ui->pop();
+        });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.night.temperature, 0, "C"); });
+    }
+    if(mode == ControllerControllerSettings::MODE_DRY) {
+      menu->addOption(tr(Text::HUMIDITY), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::HUMIDITY), settings.night.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
+          settings.night.humidity = value;
+          saveAndUploadSettings();
+          ui->pop();
+        });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.night.humidity, 0, "%"); });
+    }
+
+    if(modeUsesLight()) {
+      for(const bool day : {true, false}) {
+        menu->addOption(tr(day ? Text::DAY : Text::NIGHT), [ui, this, day]() {
+          editDayNight(ui, day);
+        }, [this, day](char* buf, size_t size) { formatDayNight(day, buf, size); });
+      }
+
+      // CO2 only with a sensor that measures it; without one the target is held at 0.
+      if(hasCo2Sensor()) {
+        menu->addOption("CO2", [ui, this]() {
+          ui->push<FloatInput>("CO2", settings.co2.target, "PPM", 100, 2000, 50, 0, [ui, this](float value) {
+            settings.co2.target = value;
+            saveAndUploadSettings();
+            ui->pop();
+          });
+        }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.co2.target, 0, "PPM"); });
+      }
+
+      menu->addOption(tr(Text::LIGHT), [ui, this]() {
+        editLightTimes(ui);
+      }, [this](char* buf, size_t size) { formatLightTimes(buf, size); });
+
+      menu->addOption(tr(Text::SUNRISE), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::SUNRISE), settings.lights.sunrise, "min", 0, 60, 1, 0, [ui, this](float value) {
+          settings.lights.sunrise = value;
+          saveAndUploadSettings();
+          ui->pop();
+        });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.lights.sunrise, 0, "min"); });
+      menu->addOption(tr(Text::SUNSET), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::SUNSET), settings.lights.sunset, "min", 0, 60, 1, 0, [ui, this](float value) {
+          settings.lights.sunset = value;
+          saveAndUploadSettings();
+          ui->pop();
+        });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.lights.sunset, 0, "min"); });
+      menu->addOption(tr(Text::MAX_LIGHT), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::MAX_LIGHT), settings.lights.limit, "%", 0, 100, 5, 0, [ui, this](float value) {
+          settings.lights.limit = value;
+          saveAndUploadSettings();
+          ui->pop();
+        });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.lights.limit, 0, "%"); });
+    }
+  }
+
+  void ControllerController::formatDayNight(bool day, char* buf, size_t size) {
+    formatDayNightTargets(buf, size, modeUsesLight() ? &targetTemperature(day) : nullptr,
+                          modeUsesLight() && modeUsesHumidity() ? &targetHumidity(day) : nullptr);
+  }
+
+  void ControllerController::editDayNight(UserInterface* ui, bool day) {
+    editDayNightTargets(ui, day, modeUsesLight() ? &targetTemperature(day) : nullptr,
+                        modeUsesLight() && modeUsesHumidity() ? &targetHumidity(day) : nullptr,
+                        [this]() { saveAndUploadSettings(); });
+  }
+
+  void ControllerController::formatLightTimes(char* buf, size_t size) {
+    formatLightWindow(settings.daynight.day, settings.daynight.night, buf, size);
+  }
+
+  void ControllerController::editLightTimes(UserInterface* ui) {
+    editLightWindow(ui, &settings.daynight.day, &settings.daynight.night, [this]() { saveAndUploadSettings(); });
+  }
+
+  void ControllerController::showSystemMenu(UserInterface* ui) {
+    showDeviceSystemMenu(ui, &cloud, &state.timeofday, [](time_t changed) { MCP7940.adjust(DateTime((uint32_t)changed)); },
+                         [ui, this]() { initSettingsMenu(ui); });
+  }
+
+  void ControllerController::initStatusMenu(UserInterface* ui) {
+    ui->push<Dashboard>(this, ui);
   }
 
 }

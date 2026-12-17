@@ -3,6 +3,7 @@
 #include "wifi.h"
 #include "language.h"
 #include "devicetime.h"
+#include "devicemenu.h"
 #include "rebootwatchdog.h"
 #include "grow.h"
 #include "growui.h"
@@ -1266,13 +1267,7 @@ namespace fg {
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
     menu->addBack(ui);
 
-    // Only once the cloud has pushed a grow: without one the menu is the one
-    // every server and a device without the cloud get.
-    if(grow::available()) {
-      menu->addOption(tr(Text::GROW), ICON8_LEAF, [ui]() {
-        showGrowMenu(ui);
-      }, [](char* buf, size_t size) { growRowValue(buf, size); });
-    }
+    addGrowRow(menu, ui);
 
     menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this]() {
       showMaintenance(ui);
@@ -1410,189 +1405,27 @@ namespace fg {
 
   }
 
-  // "24 °C · 70 %", as far as the mode regulates them.
   void FridgeController::formatDayNight(bool day, char* buf, size_t size) {
-    char part[16];
-    buf[0] = 0;
-    if(modeUsesLight()) {
-      formatWithUnit(buf, size, targetTemperature(day), 0, "C");
-    }
-    if(modeUsesHumidity()) {
-      formatWithUnit(part, sizeof(part), targetHumidity(day), 0, "%");
-      const size_t length = strlen(buf);
-      snprintf(buf + length, size - length, "%s%s", length ? " " L_dot " " : "", part);
-    }
+    formatDayNightTargets(buf, size, modeUsesLight() ? &targetTemperature(day) : nullptr,
+                          modeUsesHumidity() ? &targetHumidity(day) : nullptr);
   }
 
-  // How many whole seconds of a day the comparisons in loop() call day; the
-  // same reading as daySecondsOf in shared-types (v1/day-night.ts).
-  static uint32_t litSecondsOf(uint32_t day, uint32_t night) {
-    const uint32_t DAY = 24 * 60 * 60;
-    if(day == night) return 0;
-    if(day < night) {
-      const uint32_t end = night - 1 < DAY - 1 ? night - 1 : DAY - 1;
-      return end > day ? end - day : 0;
-    }
-    return (day < DAY - 1 ? DAY - 1 - day : 0) + (night < DAY ? night : DAY);
-  }
-
-  // "06–24 Uhr"; with minutes the times alone, as the suffix would not fit
-  // beside the label. Light out at midnight reads as the end of the day. A
-  // light that never goes out - the cloud writes both times past a day for
-  // it - or never comes on reads as "24 h" or "0 h" (Chris, 2026-12-17).
   void FridgeController::formatLightTimes(char* buf, size_t size) {
-    const uint32_t lit = litSecondsOf(settings.daynight.day, settings.daynight.night);
-    if(lit >= 24 * 60 * 60 - 2 || lit == 0) {
-      snprintf(buf, size, "%s h", lit ? "24" : "0");
-      return;
-    }
-    const uint32_t on = utcToLocal(settings.daynight.day);
-    // The cloud writes a light out at midnight UTC as 23:59:59 (lightWindowTimes).
-    uint32_t off = utcToLocal(settings.daynight.night == 86399 ? 0 : settings.daynight.night);
-    if(off == 0) off = 86400;
-    if(on % 3600 == 0 && off % 3600 == 0) {
-      snprintf(buf, size, "%02u" L_dash "%02u%s", (unsigned)(on / 3600), (unsigned)(off / 3600),
-               tr(timezoneIsSet() ? Text::CLOCK_SUFFIX : Text::UTC_SUFFIX));
-    }
-    else {
-      snprintf(buf, size, "%02u:%02u" L_dash "%02u:%02u", (unsigned)(on / 3600), (unsigned)(on % 3600 / 60),
-               (unsigned)(off / 3600), (unsigned)(off % 3600 / 60));
-    }
+    formatLightWindow(settings.daynight.day, settings.daynight.night, buf, size);
   }
 
-  // Day or night in one go: the temperature, then the humidity, as far as the
-  // mode regulates them. Each is saved as it is pressed.
   void FridgeController::editDayNight(UserInterface* ui, bool day) {
-    auto humidity = [ui, this, day]() {
-      ui->push<FloatInput>(tr(day ? Text::DAY_HUMIDITY : Text::NIGHT_HUMIDITY), targetHumidity(day), "%", 0, 100, 1, 0, [ui, this, day](float value) {
-        targetHumidity(day) = value;
-        saveAndUploadSettings();
-        ui->pop();
-      });
-    };
-
-    if(modeUsesLight()) {
-      ui->push<FloatInput>(tr(day ? Text::DAY_TEMPERATURE : Text::NIGHT_TEMPERATURE), targetTemperature(day), "C", 0, 40, 1, 0, [ui, this, day, humidity](float value) {
-        targetTemperature(day) = value;
-        saveAndUploadSettings();
-        ui->pop();
-        if(modeUsesHumidity()) humidity();
-      });
-    }
-    else if(modeUsesHumidity()) {
-      humidity();
-    }
+    editDayNightTargets(ui, day, modeUsesLight() ? &targetTemperature(day) : nullptr,
+                        modeUsesHumidity() ? &targetHumidity(day) : nullptr, [this]() { saveAndUploadSettings(); });
   }
 
-  // Light on, then light off, on the display's wall clock; kept in UTC.
-  // Both times first, then one save: a long press on the second cancels
-  // the first too. Unchanged, nothing is written - the cloud writes some
-  // windows in forms the editor cannot show (lightWindowTimes in
-  // shared-types): a light that never goes out as both times past a day, one
-  // out at midnight UTC as 23:59:59. Saved back as shown, the one would turn
-  // into a light that never comes on, the other go out a minute early.
   void FridgeController::editLightTimes(UserInterface* ui) {
-    const uint32_t DAY = 24 * 60 * 60;
-    const uint32_t day = settings.daynight.day, night = settings.daynight.night;
-    uint32_t on, off;
-    if(day >= DAY && night >= DAY) {
-      on = night % DAY;
-      off = on;
-    }
-    else {
-      on = day % DAY;
-      off = night == DAY - 1 ? 0 : night % DAY;
-    }
-    const uint32_t shown_on = utcToLocal(on) / 60, shown_off = utcToLocal(off) / 60;
-    ui->push<TimeEntry>(timeLabel(Text::DAYRISE_UTC, Text::DAYRISE), utcToLocal(on), [ui, this, off, shown_on, shown_off](uint32_t first) {
-      ui->pop();
-      ui->push<TimeEntry>(timeLabel(Text::NIGHTFALL_UTC, Text::NIGHTFALL), utcToLocal(off), [ui, this, first, shown_on, shown_off](uint32_t second) {
-        ui->pop();
-        if(first / 60 == shown_on && second / 60 == shown_off) {
-          return;
-        }
-        settings.daynight.day = localToUtc(first);
-        // Out at midnight UTC is 23:59:59, as the cloud writes it: at 0 the
-        // evening ramp would run all day (lightWindowTimes in shared-types).
-        const uint32_t night = localToUtc(second);
-        settings.daynight.night = night == 0 && settings.daynight.day != 0 ? DAY - 1 : night;
-        saveAndUploadSettings();
-      });
-    });
+    editLightWindow(ui, &settings.daynight.day, &settings.daynight.night, [this]() { saveAndUploadSettings(); });
   }
 
   void FridgeController::showSystemMenu(UserInterface* ui) {
-    auto menu = ui->push<SelectMenu>(tr(Text::SYSTEM));
-    menu->addBack(ui);
-
-    menu->addOption(tr(Text::WIFI), [ui, this]() {
-      showWifiUi(ui, &cloud, false);
-    }, [](char* buf, size_t size) {
-      snprintf(buf, size, "%s", tr(!wifiIsConfigured() ? Text::OFF : wifiIsConnected() ? Text::CONNECTED : Text::OFFLINE));
-    });
-
-    menu->addOption(timeLabel(Text::SYSTEM_TIME_UTC, Text::SYSTEM_TIME), [ui, this]() {
-      const uint32_t shown = utcToLocal(state.timeofday) / 60;
-      ui->push<TimeEntry>(timeLabel(Text::SYSTEM_TIME_UTC, Text::SYSTEM_TIME), utcToLocal(state.timeofday), [ui, this, shown](uint32_t value) {
-        // Unchanged, the clock keeps its seconds: set again and again by
-        // presses alone it would stand still at the minute.
-        if(value / 60 == shown) {
-          ui->pop();
-          return;
-        }
-        // The date stays as it is; only the time of day changes. A clock from
-        // before 2000 is no date to keep, and the RTC counts from 2000.
-        time_t now = time(nullptr);
-        if(now < 946684800) now = 946684800;
-        // The new time nearest to the clock's, so a clock a minute slow at
-        // midnight is not set back a whole day.
-        time_t changed = now - now % 86400 + localToUtc(value);
-        if(changed - now > 43200) changed -= 86400;
-        else if(now - changed > 43200) changed += 86400;
-        struct timeval time_now = {changed, 0};
-        settimeofday(&time_now, NULL);
-        MCP7940.adjust(DateTime((uint32_t)changed));
-        state.timeofday = localToUtc(value);
-        ui->pop();
-      });
-    }, [this](char* buf, size_t size) { formatTimeOfDay(buf, size, utcToLocal(state.timeofday)); });
-
-    // Only for a device run without WiFi: a connected one has the cloud keep its
-    // times on the wall clock, summer time included (docs/adr/0005).
-    if(!wifiIsConfigured()) menu->addOption(tr(Text::TIMEZONE), [ui, this]() {
-      // WiFi set up from this menu since: the row no longer applies.
-      if(wifiIsConfigured()) {
-        ui->pop();
-        showSystemMenu(ui);
-        return;
-      }
-      // The labels of every time change with it ("Uhrzeit (UTC)" becomes "Uhrzeit").
-      showTimezoneEditor(ui, [ui, this]() {
-        ui->pop();
-        showSystemMenu(ui);
-      });
-    }, [](char* buf, size_t size) { formatTimezone(timezoneOffsetMinutes(), buf, size); });
-
-    menu->addOption(tr(Text::LANGUAGE), [ui, this]() {
-      // Menus copy their labels: the ones underneath are built anew.
-      showLanguageEditor(ui, [ui, this]() {
-        ui->pop();
-        ui->pop();
-        initSettingsMenu(ui);
-        showSystemMenu(ui);
-      });
-    }, [](char* buf, size_t size) { snprintf(buf, size, "%s", languageName()); });
-
-    menu->addOption(tr(Text::REBOOT), [ui]() {
-      ui->push<TextDisplay>(tr(Text::REBOOTING), 1, []() {
-        ESP.restart();
-      }, 1500);
-    });
-
-    menu->addOption(tr(Text::CONN_LOSS_REBOOT), [ui]() {
-      showRebootWatchdogUi(ui);
-    });
-
+    showDeviceSystemMenu(ui, &cloud, &state.timeofday, [](time_t changed) { MCP7940.adjust(DateTime((uint32_t)changed)); },
+                         [ui, this]() { initSettingsMenu(ui); });
   }
 
   void FridgeController::initStatusMenu(UserInterface* ui) {

@@ -1,5 +1,7 @@
 #include "plug.h"
 #include "dashboard.h"
+#include "grow.h"
+#include "growui.h"
 #include "wifi.h"
 #include "language.h"
 #include <MCP7940.h>
@@ -613,9 +615,13 @@ namespace fg {
     });
 
     cloud.onCommand([&](const JsonDocument& command) {
-      wifiHandleTerpCamCommand(command);
+      // The grow standing in the place, for the grow screens.
+      if(!grow::handleCommand(command)) {
+        wifiHandleTerpCamCommand(command);
+      }
     });
 
+    wifiAddCapability(grow::CAP);
     wifiInitTerpCamCloudReporting(&cloud);
 
     cloud.onControl([&](std::pair<std::string, std::string> output) {
@@ -768,6 +774,7 @@ namespace fg {
   }
 
   void PlugController::loop() {
+    grow::loop(cloud);
     updateSensors();
     checkDayCycle();
 
@@ -886,6 +893,7 @@ namespace fg {
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
     menu->addBack(ui);
+    addGrowRow(menu, ui);
 
     menu->addOption(tr(Text::CONTROL_MODE), ICON8_GEAR, [ui, this](){
       int mode = 0;
@@ -1468,7 +1476,7 @@ namespace fg {
   }
 
   void PlugController::initStatusMenu(UserInterface* ui) {
-    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.co2, &state.out, &state.sensor_type, &state.is_day, &settings.usedaynight)
+    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.co2, &state.out, &state.sensor_type, &state.is_day, &settings.usedaynight, ui)
     ->onEnter([ui, this](){
       initSettingsMenu(ui);
     });

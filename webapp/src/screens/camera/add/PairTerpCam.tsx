@@ -50,6 +50,17 @@ const atWhich = (pairers: Device[]): string => {
 };
 
 /**
+ * Where the Terp Cam entry stands in the display's menu: under Zubehör on a
+ * fridge module and a controller, which share the redesigned menu, on top on
+ * the others. An account with both kinds is told both.
+ */
+const UNDER_ACCESSORIES: readonly Device['type'][] = ['fridge', 'controller'];
+const entryOf = (pairers: Device[]): 'accessories' | 'top' | 'either' => {
+  const under = pairers.filter(device => UNDER_ACCESSORIES.includes(device.type)).length;
+  return under === pairers.length ? 'accessories' : under === 0 ? 'top' : 'either';
+};
+
+/**
  * The steps to take at the device, and what turns up because of them.
  *
  * The watching is the ordinary camera read on its ordinary beat rather than a
@@ -60,6 +71,7 @@ const atWhich = (pairers: Device[]): string => {
 function Watching({ pairers, opened }: { pairers: Device[]; opened: UseQueryResult<CameraPage> }) {
   const { t } = useTranslation();
   const at = t(`cameras.add.terpcam.at.${atWhich(pairers)}`);
+  const entry = t(`cameras.add.terpcam.entry.${entryOf(pairers)}`);
   const now = useNow();
   const cameras = useCameras();
   const devices = useDevices();
@@ -101,7 +113,7 @@ function Watching({ pairers, opened }: { pairers: Device[]; opened: UseQueryResu
               {index + 1}
             </span>
             <div>
-              <p className={styles.stepTitle}>{t(`cameras.add.terpcam.${step}.title`, { at })}</p>
+              <p className={styles.stepTitle}>{t(`cameras.add.terpcam.${step}.title`, { at, entry })}</p>
               <p className={styles.stepText}>{t(`cameras.add.terpcam.${step}.text`)}</p>
             </div>
           </li>

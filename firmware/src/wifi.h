@@ -114,11 +114,12 @@ void wifiForceAllSmartSocketsOff();
 // cloud via hardware-info logs. Log messages are queued, so this is safe to
 // call before the cloud connection is up (and without any network at all).
 void wifiInitAuxCloudReporting(fg::Fridgecloud* cloud);
-/** A word for `hardware-info:caps` beyond the socket ones, for what only this
- *  hardware type takes (the fridge's `grow`); before wifiInitAuxCloudReporting. */
+/** A word for `hardware-info:caps` beyond the socket ones (`grow`); before
+ *  wifiInitAuxCloudReporting or wifiInitTerpCamCloudReporting. */
 void wifiAddCapability(const char* capability);
 
-// The Terp Cam part of the above, for hwtypes that drive no smart sockets.
+// The Terp Cam part of the above, for hwtypes that drive no smart sockets; it
+// reports `caps` too when wifiAddCapability gave it a word.
 void wifiInitTerpCamCloudReporting(fg::Fridgecloud* cloud);
 
 // A `slot` of -1 in the calls below means "the sockets of this role" — every

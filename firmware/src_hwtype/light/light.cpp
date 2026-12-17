@@ -1,5 +1,7 @@
 #include "light.h"
 #include "dashboard.h"
+#include "grow.h"
+#include "growui.h"
 #include "wifi.h"
 #include "language.h"
 #include <MCP7940.h>
@@ -90,6 +92,7 @@ namespace fg {
 
   void LightController::loop() {
 
+  grow::loop(cloud);
   updateSensors();
   checkDayCycle();
 
@@ -237,7 +240,7 @@ void LightController::saveAndUploadSettings() {
   }
 
   void LightController::initStatusMenu(UserInterface* ui) {
-    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.out_light, &state.is_day)
+    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.out_light, &state.is_day, ui)
     ->onEnter([ui, this](){
       initSettingsMenu(ui);
     });
@@ -248,6 +251,7 @@ void LightController::saveAndUploadSettings() {
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
     menu->addBack(ui);
+    addGrowRow(menu, ui);
 
     menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
       ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
@@ -427,9 +431,13 @@ void LightController::saveAndUploadSettings() {
       // else if(command["action"] && command["action"] == std::string("stoptest")) {
       //   testmode_duration = 0;
       // }
-      wifiHandleTerpCamCommand(command);
+      // The grow standing in the place, for the grow screens.
+      if(!grow::handleCommand(command)) {
+        wifiHandleTerpCamCommand(command);
+      }
     });
 
+    wifiAddCapability(grow::CAP);
     wifiInitTerpCamCloudReporting(&cloud);
   }
 

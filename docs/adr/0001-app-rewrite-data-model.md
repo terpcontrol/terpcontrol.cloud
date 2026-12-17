@@ -586,7 +586,7 @@ test stack, a self-hosted one on master - are what the second and third are for)
   none closes the one of its kind due on its grow or place; one written from a task's "Eintragen" names that
   task, and where somebody closed it meanwhile the line is still written, without it (`entry-writes.service.ts`).
 - **A line entered at a device is nobody's** (amended 2026-12-17, Chris's decision of 2026-12-16): a watering, a
-  feed, a training, a note or a ticked task from a fridge's display is written with `source: device`, the device's
+  feed, a training, a note or a ticked task from a device's display is written with `source: device`, the device's
   `deviceId` and **no author** - nobody can tell who stood at the knob. A quick entry is about the one grow standing in
   the device's place, or about the place (`spaceId`) where several stand there, as one about a room is in the app; a
   ticked task is about what the task is about. The access rule is
