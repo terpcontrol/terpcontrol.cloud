@@ -1,7 +1,7 @@
 ---
 summary: The Garmin Connect IQ widget in garmin/ - trying it in the simulator, which API routes it calls, the watch platform's limits, releasing it, build pitfalls beyond AGENTS.md and the README, and what is still open
 updated: 2026-12-17
-source: Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
+source: Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm, the webcam picture works in production and its 404 in a test setup is expected); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
 paths:
   - garmin/**
   - garmin-buildcontainer/**
@@ -37,7 +37,8 @@ first use. What it works around:
   is not.
 - The app's glance is not selected when the simulator starts the glance loop: Down first, then Return opens the app.
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
-  Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`.
+  Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
+  against a local stack (see Platform limits).
 
 ## Releasing
 
@@ -72,12 +73,11 @@ this repository that move with the API").
 
 - The watch does not fetch pictures itself: it hands the URL to the paired phone, which fetches and transcodes the
   image. An image request carries no headers of ours, so the token travels in the query.
-- A long picture URL (about 400 characters with a JWT in the query) failed on a real watch with 404 in 2026-08,
-  while the same URL worked in the simulator and a browser; its length was the suspected cause. A short URL with an
-  HMAC token and no query (PR #59) was closed without merging. The `/v1` media URL still carries a JWT. The
-  simulator, signed in to Garmin Connect, answers it with the same 404, and no request for the picture reaches our
-  server (2026-12-17): Garmin's servers stop it. The webcam page most likely fails on a watch too, and `/garmin-run`
-  is where a fix can be tried.
+- **The webcam picture works in production; leave its URL and token as they are** (Chris, 2026-12-17, after a long
+  fight to get it working there). Garmin's servers fetch the picture only from an address they accept: a
+  development setup's port or certificate is not, so there the page shows `Failed to load webcam image (404)` and no
+  request for the picture reaches the server. That 404 is how a test setup behaves, not a bug. (A 404 on a real watch
+  in 2026-08 was first blamed on the URL's length; a short HMAC URL, PR #59, was closed without merging.)
 - The Connect IQ JSON parser cannot represent a millisecond epoch exactly. Hand the watch ISO 8601 instants, which
   it parses with `TerpControlUtils.parseISODate()`, or seconds: it counts the maintenance window down from
   `state.maintenanceUntil`.

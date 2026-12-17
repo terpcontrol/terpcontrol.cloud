@@ -91,13 +91,13 @@ yourself:
    - device menu (M): every device of the account; choosing one shows that device; Escape closes the menu;
    - error states: stop the device's `run` and wait ten minutes for offline, or sign in with a wrong password
      (`--password`), and look at what the app says.
-4. **The webcam page needs a Garmin Connect login in the simulator.** The watch has pictures fetched through
+4. **The webcam page cannot show a picture against a local stack.** The watch has pictures fetched through
    Garmin's servers, and the simulator asks for the person's Garmin Connect account the first time. Never enter
-   it: press *Cancel* and leave the login to the person if the page matters; cancelled, it shows
-   `Failed to load webcam image (401)`. Signed in, it showed `(404)` in December 2026 while no request for the
-   picture reached the server - Garmin's servers stopped it, as they do for a real watch
-   ([garmin.md](../../../docs/knowledge/garmin.md), Platform limits). A change to the picture URL is checked here:
-   the page shows the picture, and the server's log has the `GET /v1/media/...` request.
+   it: press *Cancel*, after which the page shows `Failed to load webcam image (401)`. Signed in, it shows `(404)`:
+   Garmin's servers do not fetch from a development setup's port or certificate. Both are how the test setup
+   behaves, not bugs - the picture works in production, and its URL is not to be changed for the simulator's sake.
+   What is checkable here: the page finds the device's camera (`GET /v1/cameras/{id}/frames` in the server's log)
+   and a device without one says so.
 
 ## 6. Report
 
