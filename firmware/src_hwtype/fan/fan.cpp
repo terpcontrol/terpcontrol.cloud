@@ -221,20 +221,41 @@ void FanController::loop() {
   }
 }
 
+// A setting saved unchanged writes nothing: an editor saves on a press,
+// and a button that presses itself must not wear the flash out or upload
+// the same document over and over.
 void FanController::saveAnduploadSettings() {
-  Serial.print("this: ");
-  Serial.println(reinterpret_cast<uint32_t>(this));
-  fg::settings().setFloat("d_t", settings.day.temperature);
-  fg::settings().setFloat("d_h", settings.day.humidity);
-  fg::settings().setFloat("d_fs", settings.day.fixed_speed);
-  fg::settings().setFloat("d_ms", settings.day.max_speed);
-  fg::settings().setFloat("n_t", settings.night.temperature);
-  fg::settings().setFloat("n_h", settings.night.humidity);
-  fg::settings().setFloat("n_fs", settings.night.fixed_speed);
-  fg::settings().setFloat("n_ms", settings.night.max_speed);
-  fg::settings().setU8("m", settings.mode);
-  fg::settings().setU8("ms", settings.min_speed);
-  fg::settings().commit();
+  {
+    const std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
+  }
+  // The menu's fields go into the stored document, which keeps what only the
+  // cloud sets (day and night, the period). The keys written here before were
+  // read by nothing: an edit made while the fan was offline was lost on the
+  // next boot (online, the cloud's echo of the upload stored it).
+  {
+    DynamicJsonDocument stored(2048);
+    if(deserializeJson(stored, fg::settings().getStr("config")) || !stored.is<JsonObject>()) {
+      stored.to<JsonObject>();
+    }
+    stored["day"]["temperature"] = settings.day.temperature;
+    stored["day"]["humidity"] = settings.day.humidity;
+    stored["day"]["fixed_speed"] = settings.day.fixed_speed;
+    stored["day"]["max_speed"] = settings.day.max_speed;
+    stored["night"]["temperature"] = settings.night.temperature;
+    stored["night"]["humidity"] = settings.night.humidity;
+    stored["night"]["fixed_speed"] = settings.night.fixed_speed;
+    stored["night"]["max_speed"] = settings.night.max_speed;
+    stored["mode"] = settings.mode;
+    stored["min_speed"] = settings.min_speed;
+    std::stringstream merged;
+    serializeJson(stored, merged);
+    fg::settings().setStr("config", merged.str().c_str());
+    fg::settings().commit();
+  }
 
   std::string config = serializeSettings();
   Serial.println(config.c_str());
@@ -268,12 +289,21 @@ std::string FanController::serializeSettings() {
   }
 
   void FanController::initSettingsMenu(UserInterface* ui) {
-    auto menu = ui->push<SelectMenu>();
+    auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
-    menu->addOption("Dashboard", ICON_DASHBOARD, [ui, this](){ ui->pop(); });
+    menu->addBack(ui);
 
-    menu->addOption(tr(Text::CONTROL_MODE), ICON_SETTINGS, [ui, this](){
-      ui->push<SelectInput>(tr(Text::CONTROL_MODE), settings.mode, std::vector<std::string>{tr(Text::FIXED), tr(Text::FAN_MODE_T), tr(Text::FAN_MODE_RH), tr(Text::FAN_MODE_T_RH)}, [ui, this](uint32_t mode) {
+    menu->addOption(tr(Text::CONTROL_MODE), ICON8_GEAR, [ui, this](){
+      // A mode the list does not show opens on the first: pressed through it
+      // would be set to that one.
+      const bool shown = settings.mode < 4;
+      // Its own pointer for the callback: only a press without a turn keeps the mode.
+      auto picker = std::make_shared<SelectInput*>(nullptr);
+      *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown ? settings.mode : 0, std::vector<std::string>{tr(Text::FIXED), tr(Text::FAN_MODE_T), tr(Text::FAN_MODE_RH), tr(Text::FAN_MODE_T_RH)}, [ui, this, shown, picker](uint32_t mode) {
+        if(!shown && !(*picker)->changed) {
+          ui->pop();
+          return;
+        }
         settings.mode = mode;
         Serial.print("MODE:");
         Serial.println(mode);
@@ -282,17 +312,19 @@ std::string FanController::serializeSettings() {
         initSettingsMenu(ui);
         saveAnduploadSettings();
       });
+      // The mode in force is not among the choices: none is ticked.
+      if(!shown) (*picker)->markCurrent(false);
     });
 
     if(settings.mode == 0) {
-      menu->addOption(tr(Text::DAY_SPEED), ICON_DAY, [ui, this](){
+      menu->addOption(tr(Text::DAY_SPEED), ICON8_SUN, [ui, this](){
         ui->push<FloatInput>(tr(Text::DAY_SPEED), settings.day.fixed_speed, "%", 0, 100, 1, 0, [ui, this](float value) {
           settings.day.fixed_speed = value;
           saveAnduploadSettings();
           ui->pop();
         });
       });
-      menu->addOption(tr(Text::NIGHT_SPEED), ICON_NIGHT, [ui, this](){
+      menu->addOption(tr(Text::NIGHT_SPEED), ICON8_MOON, [ui, this](){
         ui->push<FloatInput>(tr(Text::NIGHT_SPEED), settings.night.fixed_speed, "%", 0, 100, 1, 0, [ui, this](float value) {
           settings.night.fixed_speed = value;
           saveAnduploadSettings();
@@ -301,14 +333,14 @@ std::string FanController::serializeSettings() {
       });
     }
     if(settings.mode == 1 || settings.mode == 3) {
-      menu->addOption(tr(Text::DAY_TEMPERATURE), ICON_TEMPERATURE, [ui, this](){
+      menu->addOption(tr(Text::DAY_TEMPERATURE), ICON8_THERMO, [ui, this](){
         ui->push<FloatInput>(tr(Text::DAY_TEMPERATURE), settings.day.temperature, "C", 0, 50, 1, 0, [ui, this](float value) {
           settings.day.temperature = value;
           saveAnduploadSettings();
           ui->pop();
         });
       });
-      menu->addOption(tr(Text::NIGHT_TEMPERATURE), ICON_TEMPERATURE, [ui, this](){
+      menu->addOption(tr(Text::NIGHT_TEMPERATURE), ICON8_THERMO, [ui, this](){
         ui->push<FloatInput>(tr(Text::NIGHT_TEMPERATURE), settings.night.temperature, "C", 0, 50, 1, 0, [ui, this](float value) {
           settings.night.temperature = value;
           saveAnduploadSettings();
@@ -317,14 +349,14 @@ std::string FanController::serializeSettings() {
       });
     }
     if(settings.mode == 2 || settings.mode == 3) {
-      menu->addOption(tr(Text::DAY_HUMIDITY), ICON_HUMIDITY, [ui, this](){
+      menu->addOption(tr(Text::DAY_HUMIDITY), ICON8_DROP, [ui, this](){
         ui->push<FloatInput>(tr(Text::DAY_HUMIDITY), settings.day.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
           settings.day.humidity = value;
           saveAnduploadSettings();
           ui->pop();
         });
       });
-      menu->addOption(tr(Text::NIGHT_HUMIDITY), ICON_HUMIDITY, [ui, this](){
+      menu->addOption(tr(Text::NIGHT_HUMIDITY), ICON8_DROP, [ui, this](){
         ui->push<FloatInput>(tr(Text::NIGHT_HUMIDITY), settings.night.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
           settings.night.humidity = value;
           saveAnduploadSettings();
@@ -333,21 +365,21 @@ std::string FanController::serializeSettings() {
       });
     }
     if(settings.mode != 0) {
-      menu->addOption(tr(Text::MIN_SPEED), ICON_FAN, [ui, this](){
+      menu->addOption(tr(Text::MIN_SPEED), ICON8_FAN, [ui, this](){
         ui->push<FloatInput>(tr(Text::MIN_SPEED), settings.min_speed, "%", 0, 100, 1, 0, [ui, this](float value) {
           settings.min_speed = value;
           saveAnduploadSettings();
           ui->pop();
         });
       });
-      menu->addOption(tr(Text::MAX_SPEED_DAY), ICON_DAY, [ui, this](){
+      menu->addOption(tr(Text::MAX_SPEED_DAY), ICON8_SUN, [ui, this](){
         ui->push<FloatInput>(tr(Text::MAX_SPEED_DAY), settings.day.max_speed, "%", 0, 100, 1, 0, [ui, this](float value) {
           settings.day.max_speed = value;
           saveAnduploadSettings();
           ui->pop();
         });
       });
-      menu->addOption(tr(Text::MAX_SPEED_NIGHT), ICON_NIGHT, [ui, this](){
+      menu->addOption(tr(Text::MAX_SPEED_NIGHT), ICON8_MOON, [ui, this](){
         ui->push<FloatInput>(tr(Text::MAX_SPEED_NIGHT), settings.night.max_speed, "%", 0, 100, 1, 0, [ui, this](float value) {
           settings.night.max_speed = value;
           saveAnduploadSettings();
@@ -355,15 +387,15 @@ std::string FanController::serializeSettings() {
         });
       });
     }
-    menu->addOption("Terp Cam", ICON_SETTINGS, [ui, this](){
+    menu->addOption("Terp Cam", ICON8_GEAR, [ui, this](){
       showTerpCamUi(ui, &cloud);
     });
 
-    menu->addOption(tr(Text::WIFI_CONNECTION), ICON_WIFI_FULL, [ui, this](){
+    menu->addOption(tr(Text::WIFI_CONNECTION), ICON8_WIFI, [ui, this](){
       showWifiUi(ui, &cloud);
     });
 
-    menu->addOption(tr(Text::SETTINGS), ICON_SETTINGS, [ui, this](){
+    menu->addOption(tr(Text::SETTINGS), ICON8_GEAR, [ui, this](){
       showSettingsUi(ui, [ui, this](){ initSettingsMenu(ui); });
     });
   }
@@ -390,6 +422,15 @@ std::string FanController::serializeSettings() {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
+
+    // Values older firmware wrote under keys of their own, read by nothing.
+    if(fg::settings().has("d_t")) {
+      for(const char* key : {"d_t", "d_h", "d_fs", "d_ms", "n_t", "n_h", "n_fs", "n_ms", "m", "ms"}) {
+        fg::settings().erase(key);
+      }
+      fg::settings().commit();
+    }
 
     cloud.reportConfigWith([this]() { return serializeSettings(); });
 
@@ -404,6 +445,7 @@ std::string FanController::serializeSettings() {
       else {
         fg::settings().setStr("config", payload.c_str());
         fg::settings().commit();
+        saved_config = serializeSettings();
       }
 
       loop();

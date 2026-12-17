@@ -1050,7 +1050,7 @@ static void showSmartSocketTestSelection(unsigned preselected_index) {
     preselected_index = 0;
   }
 
-  ui_handle->push<fg::SelectInput>(tr(Text::TEST_SOCKET), preselected_index, options, [](unsigned selected) {
+  auto picker = ui_handle->push<fg::SelectInput>(tr(Text::TEST_SOCKET), preselected_index, options, [](unsigned selected) {
     ui_handle->pop();
 
     if(selected == 0 || selected > smart_sockets.size()) {
@@ -1061,7 +1061,7 @@ static void showSmartSocketTestSelection(unsigned preselected_index) {
     const unsigned index_for_return = selected;
 
     std::vector<std::string> actions = {tr(Text::BACK), tr(Text::TURN_ON), tr(Text::TURN_OFF)};
-    ui_handle->push<fg::SelectInput>(smartSocketLabel(socket_index), 0, actions, [socket_index, index_for_return](unsigned action_selected) {
+    auto picker = ui_handle->push<fg::SelectInput>(smartSocketLabel(socket_index), 0, actions, [socket_index, index_for_return](unsigned action_selected) {
       ui_handle->pop();
 
       if(action_selected == 0) {
@@ -1082,7 +1082,9 @@ static void showSmartSocketTestSelection(unsigned preselected_index) {
         showSmartSocketTestSelection(index_for_return);
       });
     });
+    picker->markCurrent(false);
   });
+  picker->markCurrent(false);
 }
 
 // Manual counterpart to the background search. It blocks for as long as the
@@ -1153,7 +1155,7 @@ static void runConnectSocketFlow() {
     return;
   }
 
-  ui_handle->push<fg::SelectInput>(tr(Text::SELECT_SOCKET), 0, socket_options, [=](unsigned selected) {
+  auto picker = ui_handle->push<fg::SelectInput>(tr(Text::SELECT_SOCKET), 0, socket_options, [=](unsigned selected) {
     ui_handle->pop();
 
     if(selected == 0) {
@@ -1169,7 +1171,7 @@ static void runConnectSocketFlow() {
     }
 
     std::vector<std::string> role_options = getSocketRoleOptions();
-    ui_handle->push<fg::SelectInput>(tr(Text::SELECT_ROLE), 0, role_options, [=](unsigned role_selected) {
+    auto picker = ui_handle->push<fg::SelectInput>(tr(Text::SELECT_ROLE), 0, role_options, [=](unsigned role_selected) {
       ui_handle->pop();
 
       if(role_selected == 0) {
@@ -1227,7 +1229,9 @@ static void runConnectSocketFlow() {
         });
       }
     });
+    picker->markCurrent(false);
   });
+  picker->markCurrent(false);
 }
 
 void showSmartSocketsUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
@@ -1236,8 +1240,8 @@ void showSmartSocketsUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
   smart_socket_cloud_handle = cloud;
   ensureSmartSocketsLoaded();
 
-  auto menu = ui->push<SelectMenu>();
-  menu->addOption(tr(Text::BACK_MENU), [ui]() { ui->pop(); });
+  auto menu = ui->push<SelectMenu>(tr(Text::SMART_SOCKETS));
+  menu->addBack(ui);
 
   menu->addOption(tr(Text::TEST_SOCKET), []() {
     showSmartSocketTestSelection(0);
@@ -1271,7 +1275,7 @@ void showSmartSocketsUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
       disconnect_options.push_back(smartSocketLabel(i));
     }
 
-    ui_handle->push<SelectInput>(tr(Text::DISCONNECT_SOCKET), 0, disconnect_options, [](unsigned selected) {
+    auto picker = ui_handle->push<SelectInput>(tr(Text::DISCONNECT_SOCKET), 0, disconnect_options, [](unsigned selected) {
       ui_handle->pop();
 
       if(selected == 0 || selected > smart_sockets.size()) {
@@ -1284,6 +1288,7 @@ void showSmartSocketsUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
         ui_handle->pop();
       });
     });
+    picker->markCurrent(false);
   });
 }
 
@@ -1612,8 +1617,8 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
   ui_handle = ui;
   smart_socket_cloud_handle = cloud;
 
-  auto menu = ui->push<SelectMenu>();
-  menu->addOption(tr(Text::BACK_MENU), [ui]() { ui->pop(); });
+  auto menu = ui->push<SelectMenu>("Terp Cam");
+  menu->addBack(ui);
 
   menu->addOption(tr(Text::CONNECT_CAM), []() {
     if(!wifi_configured) {
@@ -1715,7 +1720,7 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
     // Disconnecting loses the camera pairing (it has to be re-provisioned from
     // its AP), so confirm first — same idiom as the "sockets will be cleared" flow.
     std::vector<std::string> confirm_options = {tr(Text::CANCEL), tr(Text::DISCONNECT)};
-    ui_handle->push<fg::SelectInput>(tr(Text::CONFIRM_DISCONNECT_CAM), 0, confirm_options, [](unsigned selected) {
+    auto picker = ui_handle->push<fg::SelectInput>(tr(Text::CONFIRM_DISCONNECT_CAM), 0, confirm_options, [](unsigned selected) {
       ui_handle->pop();
       if(selected == 0) {
         return;
@@ -1748,6 +1753,7 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
                                             : tr(Text::CAM_RESET_BY_HAND),
                                    1, []() { ui_handle->pop(); });
     });
+    picker->markCurrent(false);
   });
 
   menu->addOption(tr(Text::SHOW_ID), []() {
@@ -1761,14 +1767,14 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
   });
 }
 
-void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
+void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud, bool with_system_entries) {
   using namespace fg;
 
   ui_handle = ui;
 
-  auto menu = ui->push<SelectMenu>();
+  auto menu = ui->push<SelectMenu>(tr(Text::WIFI_CONNECTION));
 
-  menu->addOption(tr(Text::BACK_MENU), [ui](){ ui->pop(); });
+  menu->addBack(ui);
 
   if(wifi_configured) {
 
@@ -1803,12 +1809,13 @@ void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
       }
 
       std::vector<std::string> confirm_options = {tr(Text::CANCEL), tr(Text::CLEAR_ANYWAY)};
-      ui_handle->push<fg::SelectInput>(tr(Text::SOCKETS_WILL_BE_CLEARED), 0, confirm_options, [perform_clear](unsigned selected) {
+      auto picker = ui_handle->push<fg::SelectInput>(tr(Text::SOCKETS_WILL_BE_CLEARED), 0, confirm_options, [perform_clear](unsigned selected) {
         ui_handle->pop();
         if(selected == 1) {
           perform_clear();
         }
       });
+      picker->markCurrent(false);
     });
 
 #ifdef ENABLE_CUSTOM_MQTT
@@ -1827,8 +1834,8 @@ void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
         custom_mqtt_id = "plantalytix";
       }
 
-      auto mqttmenu = ui_handle->push<SelectMenu>();
-      mqttmenu->addOption(tr(Text::BACK_MENU), [ui](){ ui->pop(); });
+      auto mqttmenu = ui_handle->push<SelectMenu>(tr(Text::CUSTOM_CONNECTION));
+      mqttmenu->addBack(ui);
 
       if(custom_mqtt_enabled) {
         mqttmenu->addOption(tr(Text::DISCONNECT), [ui](){
@@ -1906,8 +1913,8 @@ void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
   if(!custom_mqtt_enabled) {
 
       menu->addOption(tr(Text::CHANGE_SERVER), [=](){
-        auto servermenu = ui_handle->push<SelectMenu>();
-        servermenu->addOption(tr(Text::BACK_MENU), [ui](){ ui->pop(); });
+        auto servermenu = ui_handle->push<SelectMenu>(tr(Text::CHANGE_SERVER));
+        servermenu->addBack(ui);
 
         servermenu->addOption(tr(Text::USE_MOBILE_PHONE), [=](){
           if(!wifiIsConnected()) {
@@ -2001,10 +2008,11 @@ void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
       scanned_ssids = scanWifiNetworks();
       scanned_ssids.insert(scanned_ssids.begin(), tr(Text::BACK));
       ui_handle->pop();
-      ui_handle->push<fg::SelectInput>(tr(Text::SELECT_NETWORK), 0, scanned_ssids, [=](unsigned selected) {
-        primary_ssid = scanned_ssids[selected].c_str();
+      auto picker = ui_handle->push<fg::SelectInput>(tr(Text::SELECT_NETWORK), 0, scanned_ssids, [=](unsigned selected) {
         ui_handle->pop();
+        // Row 0 is "back", not a network.
         if(selected != 0) {
+          primary_ssid = scanned_ssids[selected].c_str();
           ui_handle->push<TextEntry>(tr(Text::ENTER_PASSWORD), [=](std::string password) {
             primary_password = password.c_str();
             Serial.println(primary_ssid.c_str());
@@ -2032,19 +2040,22 @@ void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
 
         }
       });
+      picker->markCurrent(false);
     });
 
   }
 
-  menu->addOption(tr(Text::REBOOT), [ui](){
-    ui_handle->push<TextDisplay>(tr(Text::REBOOTING), 1, []() {
-      ESP.restart();
-    }, 1500);
-  });
+  if(with_system_entries) {
+    menu->addOption(tr(Text::REBOOT), [ui](){
+      ui_handle->push<TextDisplay>(tr(Text::REBOOTING), 1, []() {
+        ESP.restart();
+      }, 1500);
+    });
 
-  menu->addOption(tr(Text::CONN_LOSS_REBOOT), [ui](){
-    showRebootWatchdogUi(ui);
-  });
+    menu->addOption(tr(Text::CONN_LOSS_REBOOT), [ui](){
+      showRebootWatchdogUi(ui);
+    });
+  }
 
 }
 
@@ -3099,6 +3110,13 @@ static void reportSocketStateChanges() {
 // firmware version as a number - it is the build's uuid - and a command a build
 // does not know is dropped without a word, so anything added since the builds
 // in the field has to be announced by name to be sent at all.
+// Words only some hardware types add (wifiAddCapability), each with its comma.
+static std::string extra_capabilities;
+
+void wifiAddCapability(const char* capability) {
+  extra_capabilities += std::string(",") + capability;
+}
+
 static void reportSocketCapabilities() {
   if(smart_socket_cloud_handle == nullptr) {
     return;
@@ -3118,7 +3136,7 @@ static void reportSocketCapabilities() {
   }
 
   smart_socket_cloud_handle->log("hardware-info:socket_roles=" + roles, 0);
-  smart_socket_cloud_handle->log("hardware-info:caps=socket_override,socket_timer,light_override,light_hold", 0);
+  smart_socket_cloud_handle->log("hardware-info:caps=socket_override,socket_timer,light_override,light_hold" + extra_capabilities, 0);
   smart_socket_cloud_handle->log("hardware-info:socket_pulse=" + pulses, 0);
 }
 

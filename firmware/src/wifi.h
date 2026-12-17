@@ -88,7 +88,9 @@ void resetCredentials();
 void wifiTick();
 bool wifiIsConnected();
 bool wifiIsConfigured();
-void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud);
+// with_system_entries: also lists reboot and the connection-loss reboot, for
+// the types whose menus have no system group of their own.
+void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud, bool with_system_entries = true);
 void showSmartSocketsUi(fg::UserInterface* ui, fg::Fridgecloud* cloud);
 void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud);
 
@@ -112,6 +114,9 @@ void wifiForceAllSmartSocketsOff();
 // cloud via hardware-info logs. Log messages are queued, so this is safe to
 // call before the cloud connection is up (and without any network at all).
 void wifiInitAuxCloudReporting(fg::Fridgecloud* cloud);
+/** A word for `hardware-info:caps` beyond the socket ones, for what only this
+ *  hardware type takes (the fridge's `grow`); before wifiInitAuxCloudReporting. */
+void wifiAddCapability(const char* capability);
 
 // The Terp Cam part of the above, for hwtypes that drive no smart sockets.
 void wifiInitTerpCamCloudReporting(fg::Fridgecloud* cloud);

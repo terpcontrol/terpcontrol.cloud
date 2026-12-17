@@ -57,6 +57,21 @@ const Words = (props: Omit<ComponentProps<typeof EntryWords>, 'zone'>) => (
 beforeAll(() => translate());
 
 describe('what a diary line says', () => {
+  it('names a line entered at a device’s display by where it was entered, and keeps its words', () => {
+    render(
+      <ul>
+        <Words
+          byline
+          entry={entryOf({ source: 'device', authorId: null, deviceId: 'device-1', kind: 'training', text: 'Topped', values: { kind: 'training' } })}
+          people={[]}
+        />
+      </ul>,
+    );
+
+    expect(screen.getByText('At the device')).toBeInTheDocument();
+    expect(screen.getByText('Topped')).toBeInTheDocument();
+  });
+
   it('draws the words a grower typed, not the migration label that came with them', () => {
     render(
       <ul>

@@ -4,6 +4,7 @@ import { useGrows } from '@/api/grows';
 import { useSession } from '@/api/session';
 import { enough, useMayWith } from '@/ui/session-access';
 import { useLog, type LogTarget, type TileKind } from './log-context';
+import { byTheGrower } from '@/ui/grower-entry';
 
 /**
  * Correcting a line that is already written.
@@ -32,11 +33,12 @@ const CORRECTABLE: TileKind[] = ['water', 'feed', 'photo', 'note', 'measurement'
 /**
  * Which sheet this line would be corrected in, or null where it is not a
  * person's line to correct. A harvest is somebody's line, its weights the
- * part of it that is put right later. What a device, the plan or an alarm recorded is not
- * ours to rewrite.
+ * part of it that is put right later, and a line entered at a device's display is the
+ * grower's too - a knob turned one detent too far is put right here. What a device, the plan
+ * or an alarm recorded by itself is not ours to rewrite.
  */
 const correctableKind = (entry: Entry): TileKind | 'harvest' | null =>
-  entry.source !== 'human' ? null : entry.kind === 'harvest' ? 'harvest' : (CORRECTABLE.find(kind => kind === entry.kind) ?? null);
+  !byTheGrower(entry) ? null : entry.kind === 'harvest' ? 'harvest' : (CORRECTABLE.find(kind => kind === entry.kind) ?? null);
 
 /**
  * What the correction is about, taken from the line rather than from the screen

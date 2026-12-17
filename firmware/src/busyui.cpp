@@ -17,9 +17,10 @@ namespace fg {
       constexpr int64_t GRACE_US = 100 * 1000;
       constexpr int64_t FRAME_US = 100 * 1000;
       constexpr TickType_t POLL_TICKS = pdMS_TO_TICKS(20);
-      // On the development fridge, drawing its screens left ~1.6 KB of this
-      // untouched (uxTaskGetStackHighWaterMark, 2026-12-12).
-      constexpr uint32_t STACK_BYTES = 4096;
+      // Every screen draws on it, menu row values and the header's status
+      // included; development builds log the lowest headroom
+      // (docs/knowledge/firmware.md, "The knob and the loop task").
+      constexpr uint32_t STACK_BYTES = 6144;
 
       UserInterface* g_ui = nullptr;
       int32_t (*g_take_steps)() = nullptr;
@@ -53,6 +54,15 @@ namespace fg {
             }
           }
           xSemaphoreGive(g_screens);
+#ifdef SERIAL_CONSOLE
+          // Development builds say how close the keeper came to its limit.
+          static UBaseType_t lowest = UINT32_MAX;
+          const UBaseType_t left = uxTaskGetStackHighWaterMark(nullptr);
+          if(left < lowest) {
+            lowest = left;
+            Serial.printf("[busyui] stack left: %u bytes\n", (unsigned)left);
+          }
+#endif
         }
       }
     }

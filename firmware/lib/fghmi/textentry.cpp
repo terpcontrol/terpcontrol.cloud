@@ -93,7 +93,7 @@ namespace fg {
       state = state == 1 ? 2 : 1;
     }
     else {
-      current_index = current_index < strlen(allowed_chars) ? current_index + 1 : current_index;
+      current_index = current_index + 1 < strlen(allowed_chars) ? current_index + 1 : current_index;
       Serial.println(strlen(allowed_chars));
       Serial.println(current_index);
     }

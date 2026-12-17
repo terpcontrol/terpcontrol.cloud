@@ -14,6 +14,7 @@ import { DATED_CLOCK, zoned } from './zone';
 import { looseFigure } from './figures';
 import ui from './ui.module.css';
 import styles from './EntryWords.module.css';
+import { atTheDevice } from './grower-entry';
 
 /**
  * What a line of a diary says: who did what and how much of it, how often a
@@ -85,7 +86,8 @@ export function EntryWords({
   const detail = entryDetail(i18n, entry, { zone, at: entry.occurredAt });
   const byYou = entry.authorId === user?.id;
   const doneBy = byline && entry.source === 'human' ? doneByOf(t, i18n, entry, byYou) : null;
-  const named = byline && entry.source === 'human' && (doneBy !== null || !byYou);
+  // A line entered at a device's display is named by where it was entered, "Am Gerät: Gegossen".
+  const named = byline && ((entry.source === 'human' && (doneBy !== null || !byYou)) || atTheDevice(entry));
   const amount = amountOf(t, entry);
   const about = plantsOf(entry, plants);
   const ofGrow = plants.filter(plant => plant.growId === entry.growId).length;

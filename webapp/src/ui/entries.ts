@@ -20,6 +20,7 @@ import { growDayAt, growOriginOf } from '@fg2/shared-types/v1-schemas/feeding.js
 import type { Translate } from '@/i18n/i18n';
 import { looseFigure } from '@/ui/figures';
 import { CONFIGURATION_CHANGE, entryHeadline, machineLineParts } from '@/i18n/device-message';
+import { atTheDevice, byTheGrower } from './grower-entry';
 
 /**
  * What the grow a line belongs to calls its measurements, keyed by the line's
@@ -71,7 +72,13 @@ export const KIND_ICON: Record<EntryKind, LucideIcon> = {
  * because a plan move somebody pressed carries that person; "auto" is a line
  * with no author.
  */
-export const authorOf = (t: Translate, entry: Pick<Entry, 'source' | 'authorId'>, people: Person[], userId: string | undefined): string => {
+export const authorOf = (
+  t: Translate,
+  entry: Pick<Entry, 'source' | 'authorId'> & Partial<Pick<Entry, 'kind'>>,
+  people: Person[],
+  userId: string | undefined,
+): string => {
+  if (atTheDevice(entry)) return t('home.author.atDevice');
   if (entry.source !== 'human' && entry.authorId === null) return t(`home.author.${entry.source}`);
   if (entry.authorId === userId) return t('home.author.you');
   return people.find(person => person.id === entry.authorId)?.handle ?? t('home.author.someone');
@@ -206,7 +213,8 @@ export const foldRepeats = (entries: Entry[], brief = false): FoldedEntry[] => {
 };
 
 const sameMachineLine = (one: Entry, other: Entry): boolean =>
-  one.source !== 'human' &&
+  // A watering entered at a device's display is a person's line like one written in the app: never folded.
+  !byTheGrower(one) &&
   one.source === other.source &&
   one.kind === other.kind &&
   one.deviceId === other.deviceId &&

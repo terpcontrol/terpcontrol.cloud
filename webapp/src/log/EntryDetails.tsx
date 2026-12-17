@@ -72,6 +72,7 @@ import { useLog, type LogTarget, type TileKind } from './log-context';
 import { Moment } from './Moment';
 import { Sheet } from '@/ui/Sheet';
 import styles from './Log.module.css';
+import { byTheGrower } from '@/ui/grower-entry';
 
 /**
  * The details behind a tile: the water, the doses that follow from it, the
@@ -597,9 +598,10 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         </p>
       ) : null}
 
-      {/* Only a line somebody wrote: what a device or the server recorded is
-          not theirs to take back, and the server refuses it. */}
-      {entry && entry.source === 'human' ? (
+      {/* Only a line somebody wrote, in the app or at a device's display: what a
+          device or the server recorded by itself is not theirs to take back, and
+          the server refuses it. */}
+      {entry && byTheGrower(entry) ? (
         <div className={styles.takingBack}>
           {askingBack ? (
             <Asking
