@@ -443,7 +443,10 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   its mode regulates and draws the top of Home), `src/devicemenu.*` the light window, the day/night editors and the
   System menu. The controller's germination and drying keep no day (`checkDayCycle` holds them at night), so they
   have no Tag/Nacht cards and their menu edits the night's targets as "Temperatur" and, in drying, "Luftfeuchte" -
-  the old list offered a day humidity in drying that nothing read. CO2 appears only with a CO2 sensor, as before.
+  the old list offered a day humidity in drying that nothing read. Home shows a humidity target only where the mode
+  dehumidifies (`small`, `dry`), as the fridge's does: in `temp` and `breed` only a humidifier socket holds one, and
+  in germination the server writes a night humidity of 0 while the humidifier rests (ADR 0007), so "Ziel 0%" would
+  mislead (independent review of #302, 2026-12-17). CO2 appears only with a CO2 sensor, as before.
   The old Home kept a pointer to a local `dummy_co2` for a controller without a CO2 sensor; the new one reads the
   controller itself.
 - **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): the fridge's Home - and

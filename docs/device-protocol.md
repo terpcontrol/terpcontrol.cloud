@@ -971,7 +971,7 @@ own handler (`:233-239`).
 | `socket_override` | `slot` **or** `output`, `state: on \| off \| auto`, `seconds` | controller, fridge announcing `socket_override` |
 | `cam_relay` | `url`, `token`, `key` | controller, fridge, fan, light, plug |
 | `stream_relay` | `url`, `token`, `key`, `host`, `port` | every type announcing `stream_relay=on` |
-| `grow` | `rev`, `off`, `g`, `t`, `tn` | fridge announcing `grow` |
+| `grow` | `rev`, `off`, `g`, `t`, `tn` | every type announcing `grow` |
 
 `socket_set`'s `timer` and `socket_override` are the two additions since the builds in the field. They are sent
 only to a device that announced `socket_timer` and `socket_override` in `caps`, and a role outside `socket_roles`

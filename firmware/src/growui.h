@@ -30,8 +30,8 @@ namespace fg {
   void drawGrowCard();
 
   /** The grow's cards right of a Home that has no cards of its own (the
-   *  controller, the plug, the fan and the light; the fridge's Home places
-   *  them itself): Aufgaben while any is open, Eintragen, and Grow while one
+   *  plug, the fan and the light; the fridge's and the controller's Home,
+   *  CardHome, places them itself): Aufgaben while any is open, Eintragen, and Grow while one
    *  stands in the place, all only once the cloud has pushed a grow. They
    *  follow the fridge's rules: the row ends at its last card and nothing
    *  wraps around, a press opens the card's screen, which closes onto Home,
