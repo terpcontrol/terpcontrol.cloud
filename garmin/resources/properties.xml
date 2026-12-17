@@ -12,7 +12,8 @@
 
     <strings>
        <string id="api_base_url_title">API Base URL</string>
-       <string id="api_token_title">API token</string>
+       <string id="api_token_title">API token (optional)</string>
+       <string id="api_token_prompt">Only needed if you cannot sign in on your phone. Paste an API token made in the Terp Control web app under Me &gt; API tokens; it takes the place of the sign-in. Leave it empty to sign in on your phone.</string>
        <string id="theshold_temp_min_title">Min Temperature Threshold (°C)</string>
        <string id="theshold_temp_max_title">Max Temperature Threshold (°C)</string>
        <string id="theshold_humidity_min_title">Min Humidity Threshold (%)</string>
@@ -26,9 +27,8 @@
             <settingConfig type="alphaNumeric" />
         </setting>
 
-        <!-- Only needed when the sign-in on the phone is not an option: a token made in the web app,
-             pasted here, wins over the one the sign-in stored. Empty by default. -->
-        <setting propertyKey="@Properties.api_token_prop" title="@Strings.api_token_title">
+        <!-- The prompt is what Garmin Connect shows the person with the field, so the explanation lives there. -->
+        <setting propertyKey="@Properties.api_token_prop" title="@Strings.api_token_title" prompt="@Strings.api_token_prompt">
             <settingConfig type="password" />
         </setting>
 
