@@ -151,7 +151,7 @@ TEXT(MAINTENANCE_RUNNING,      "Maintenance on",              "Wartung l" L_ae "
 TEXT(MAINTENANCE_PAUSES_1,     "Regulation and alarms",       "Regelung und Alarme")
 TEXT(MAINTENANCE_PAUSES_2,     "pause",                       "pausieren")
 TEXT(MAINTENANCE_PAUSED_2,     "paused",                      "pausiert")
-TEXT(MAINTENANCE_LEFT,         "Maintenance " L_dot " %s",   "Wartung " L_dot " noch %s")
+TEXT(MAINTENANCE_LEFT,         "Maintenance " L_dot " %s",   "Wartung " L_dot " %s")
 TEXT(MAINTENANCE_LEFT_SHORT,   "Maint. " L_dot " %s",        "Wartung " L_dot " %s")
 TEXT(MENU,                     "Menu",                        "Men" L_ue)
 TEXT(MODE,                     "Mode",                        "Modus")

@@ -434,7 +434,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   starts a window of that length from now (a running one untouched stays as it is, the figure following it and the
   hint saying "Drehen: ändern") or at "aus" ends the running one, logging exactly as before (Chris, 2026-12-17: the
   same from the Wartung card and the menu row). The fridge's Home has the readings large, the targets in force, CO2
-  and the light, and a lit "Wartung · noch n Min" bar while maintenance runs; the menu is Wartung / Klima und Licht /
+  and the light, and a lit "Wartung · n Min" bar (arrows at its ends) while maintenance runs; the menu is Wartung / Klima und Licht /
   Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep their lists and
   got the new widgets, icons and back rows; the controller's regrouping is a later phase.
 - **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): the fridge's Home stands
@@ -462,6 +462,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
     Wartung add Aufgaben (while any is open), Eintragen and Grow, and the menu gets a Grow row on top (Übersicht,
     Aufgaben, Eintragen). Without a push - an older server, no cloud, no place - nothing of it exists, after a reboot too; a
     device taken out of its place or released is told `none` and drops it at once.
+  - Aufgaben and Eintragen open on "zurück" and stand there again after a task or an entry, so presses alone never
+    log one after another (review of the Home cards, 2026-12-17). The Licht editor writes nothing when both times
+    stay as shown: a 24 h light or one out at midnight UTC would otherwise be rewritten wrongly.
   - Aufgaben lists up to five; a watering or a feed asks the amount (the task's, else the last one entered), a chore
     is confirmed; the task leaves the list at once and the server's answer confirms it. Eintragen offers Gegossen,
     Gedüngt (amount in 0.5 L steps), Training and Notiz (four canned words each). A two-second toast says

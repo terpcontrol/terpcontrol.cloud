@@ -47,6 +47,7 @@ namespace fg {
     // Untouched, the figure follows the window - one the cloud starts or
     // ends meanwhile, and the minutes running down.
     if(!turned) minutes = startingMinutes(left);
+    shown_running = left > 0;
     drawBody(left, minutes, true);
     Text hint;
     if(minutes == 0) hint = left ? Text::HINT_PRESS_END : Text::HINT_HOLD_CANCEL;
@@ -79,8 +80,8 @@ namespace fg {
       if(left > 0) set_minutes(0);
     }
     // A running window untouched stays as it is; a press without a turn starts
-    // the default one where none runs.
-    else if(turned || left == 0) {
+    // the default one where none was shown running.
+    else if(turned || !shown_running) {
       set_minutes(minutes);
     }
     ui->pop();

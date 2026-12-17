@@ -17,6 +17,9 @@ namespace fg {
     std::function<void(unsigned int)> set_minutes;
     unsigned int minutes;
     bool turned = false;
+    // Whether the last frame showed a window running: a press decides by what
+    // was seen, not by a window that ended or began in the same tick.
+    bool shown_running = false;
 
   public:
     static constexpr unsigned int DEFAULT_MINUTES = 30;

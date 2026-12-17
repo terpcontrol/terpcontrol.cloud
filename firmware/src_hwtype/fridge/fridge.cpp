@@ -1467,15 +1467,35 @@ namespace fg {
   }
 
   // Light on, then light off, on the display's wall clock; kept in UTC.
+  // Both times first, then one save: a long press on the second cancels
+  // the first too. Unchanged, nothing is written - the cloud writes some
+  // windows in forms the editor cannot show (lightWindowTimes in
+  // shared-types): a light that never goes out as both times past a day, one
+  // out at midnight UTC as 23:59:59. Saved back as shown, the one would turn
+  // into a light that never comes on, the other go out a minute early.
   void FridgeController::editLightTimes(UserInterface* ui) {
-    ui->push<TimeEntry>(timeLabel(Text::DAYRISE_UTC, Text::DAYRISE), utcToLocal(settings.daynight.day), [ui, this](uint32_t value) {
-      settings.daynight.day = localToUtc(value);
-      saveAndUploadSettings();
+    const uint32_t DAY = 24 * 60 * 60;
+    const uint32_t day = settings.daynight.day, night = settings.daynight.night;
+    uint32_t on, off;
+    if(day >= DAY && night >= DAY) {
+      on = night % DAY;
+      off = on;
+    }
+    else {
+      on = day % DAY;
+      off = night == DAY - 1 ? 0 : night % DAY;
+    }
+    const uint32_t shown_on = utcToLocal(on) / 60, shown_off = utcToLocal(off) / 60;
+    ui->push<TimeEntry>(timeLabel(Text::DAYRISE_UTC, Text::DAYRISE), utcToLocal(on), [ui, this, off, shown_on, shown_off](uint32_t first) {
       ui->pop();
-      ui->push<TimeEntry>(timeLabel(Text::NIGHTFALL_UTC, Text::NIGHTFALL), utcToLocal(settings.daynight.night), [ui, this](uint32_t value) {
-        settings.daynight.night = localToUtc(value);
-        saveAndUploadSettings();
+      ui->push<TimeEntry>(timeLabel(Text::NIGHTFALL_UTC, Text::NIGHTFALL), utcToLocal(off), [ui, this, first, shown_on, shown_off](uint32_t second) {
         ui->pop();
+        if(first / 60 == shown_on && second / 60 == shown_off) {
+          return;
+        }
+        settings.daynight.day = localToUtc(first);
+        settings.daynight.night = localToUtc(second);
+        saveAndUploadSettings();
       });
     });
   }
