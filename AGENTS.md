@@ -31,6 +31,7 @@
 - The build needs the `GARMIN_*` variables from `.env`. Without a Garmin developer login the device definitions cannot be
   downloaded, so the build cannot run at all on a machine that has never built it before.
 - Publishing is manual — never try to upload the `.iq` to the Connect IQ store.
+- To see it running, `/garmin-run [<pr-number>|<branch>]` starts it in the Connect IQ simulator on a Mac.
 
 ## Screenshots in pull requests
 A pull request that changes what a person sees in the webapp shows it with screenshots before and after in its

@@ -1,7 +1,7 @@
 ---
-summary: The Garmin Connect IQ widget in garmin/ - which API routes it calls, the watch platform's limits, releasing it, build pitfalls beyond AGENTS.md and the README, and what is still open
-updated: 2026-10-28
-source: Chris (2026-09-17, the widget moves with the API, publishing is his); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
+summary: The Garmin Connect IQ widget in garmin/ - trying it in the simulator, which API routes it calls, the watch platform's limits, releasing it, build pitfalls beyond AGENTS.md and the README, and what is still open
+updated: 2026-12-17
+source: Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
 paths:
   - garmin/**
   - garmin-buildcontainer/**
@@ -17,6 +17,21 @@ monkeyc builds as 92 device targets.
 Building it, the `GARMIN_*` variables and the signing key are covered by `AGENTS.md` and `README.md` (both under
 "Garmin viewer app") and `.env.sample`; how CI and the deploy build it, by [ci-and-release.md](ci-and-release.md)
 and the comments in the workflows, `build-garmin.sh` and `garmin-buildcontainer/`. Not repeated here.
+
+## Trying it in the simulator
+
+`/garmin-run [<pr-number>|<branch>]` builds the widget for a Fenix 8 Solar 47 mm (Chris's choice, 2026-12-17) and
+starts it in the Connect IQ simulator on a Mac, signed in to a local stack; its script installs SDK and simulator on
+first use. What it works around:
+
+- The SDK manager CLI keeps SDKs and device definitions in `~/.Garmin/ConnectIQ`, but monkeyc and the simulator on
+  macOS look in `~/Library/Application Support/Garmin/ConnectIQ`; without a link between the two, monkeyc answers
+  `Invalid device id specified`.
+- The simulator holds the widget to a watch's HTTPS rule: an `http://` API ends in `Failed authentication (-1001)`
+  unless *Settings > Use Device HTTPS Requirements* is off.
+- The simulator keeps an app's settings (`APPS/SETTINGS/<PRG>.SET` under `$TMPDIR/com.garmin.connectiq/GARMIN`) and
+  its storage between runs, and kept settings win over the defaults compiled from `properties.xml`, so a changed
+  account or URL does not arrive until they are deleted.
 
 ## Releasing
 
