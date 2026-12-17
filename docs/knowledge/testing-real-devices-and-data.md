@@ -41,7 +41,9 @@ Everyday testing - suites, simulator, own stacks, browser checks - is in [testin
   - `verify.py` waits for every device of a type in the test account: one that has been silent for weeks times its
     type out. Leave it out only on Chris's word (2026-11-14: a second fridge silent for two months) and name it in
     the PR comment. The simulated `demo-*` devices a `./simulate-device.sh demo-seed` left in the account count too
-    (`firmwareId` `simulated-firmware`, they never update); the same rule holds for them.
+    (`firmwareId` `simulated-firmware`, they never update); the same rule holds for them. Chris left both out again
+    for #302 (2026-12-17): three `demo-*` devices and that fridge, all silent for weeks. `verify.py` has no switch
+    for it, so a copy that skips their ids ran.
   - **One check or firmware build at a time per machine.** `build-fw.sh` copies the tree into the shared Docker
     volume `fg2_firmware` and every build reads it from there, so a second session's build swaps the sources under a
     running cycle; and two rollouts to one class fight over the same devices. Chris had a check running in another
