@@ -240,8 +240,8 @@ namespace fg {
     unsigned int maintenanceMinutesLeft() const;
     void setMaintenance(unsigned int minutes);
     void showMaintenance(UserInterface* ui);
-    void showClimateMenu(UserInterface* ui, unsigned int select = 1);
-    void showSystemMenu(UserInterface* ui, unsigned int select = 1);
+    void showClimateMenu(UserInterface* ui);
+    void showSystemMenu(UserInterface* ui);
     void editDayNight(UserInterface* ui, bool day);
     void formatDayNight(bool day, char* buf, size_t size);
     void formatLightTimes(char* buf, size_t size);

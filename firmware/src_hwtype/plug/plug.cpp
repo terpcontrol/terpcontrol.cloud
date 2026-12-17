@@ -564,8 +564,15 @@ namespace fg {
     return stream.str();
   }
 
+  // A setting saved unchanged writes nothing: an editor saves on a press,
+  // and a button that presses itself must not wear the flash out or upload
+  // the same document over and over.
   void PlugController::saveAndUploadSettings() {
     std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
 
     Serial.println(config.c_str());
     fg::settings().setStr("config", config.c_str());
@@ -581,6 +588,7 @@ namespace fg {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
 
     // The cloud offers the protections only to a build that keeps to them.
     cloud.log("hardware-info:protections=on");
@@ -597,6 +605,7 @@ namespace fg {
       else {
         fg::settings().setStr("config", payload.c_str());
         fg::settings().commit();
+        saved_config = serializeSettings();
       }
 
       loop();
@@ -886,8 +895,17 @@ namespace fg {
           break;
         }
       }
+      const std::vector<std::string> names{tr(Text::PLUG_MODE_OFF), tr(Text::HEATER), tr(Text::COOLER), tr(Text::HUMIDIFIER), tr(Text::DEHUMIDIFIER), tr(Text::PLUG_MODE_CO2), tr(Text::PLUG_MODE_TIMER)};
+      // A mode the list does not show (watering, or one this firmware does
+      // not know) opens on the first, "aus": pressed through it would switch
+      // the socket off.
+      const bool shown = settings.workmode == modes[mode] && (size_t)mode < names.size();
 
-      ui->push<SelectInput>(tr(Text::CONTROL_MODE), mode, std::vector<std::string>{tr(Text::PLUG_MODE_OFF), tr(Text::HEATER), tr(Text::COOLER), tr(Text::HUMIDIFIER), tr(Text::DEHUMIDIFIER), tr(Text::PLUG_MODE_CO2), tr(Text::PLUG_MODE_TIMER)}, [ui, this](uint32_t mode) {
+      ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown ? mode : 0, names, [ui, this, shown](uint32_t mode) {
+        if(!shown && mode == 0) {
+          ui->pop();
+          return;
+        }
 
         settings.workmode = modes[mode];
         Serial.print("MODE:");
@@ -913,7 +931,12 @@ namespace fg {
 
       if(settings.usedaynight) {
         menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
+          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
+            // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
+            if(value / 60 == shown) {
+              ui->pop();
+              return;
+            }
             struct timeval time_now;
             time_now.tv_sec = value;
             time_now.tv_usec = 0;
@@ -1220,7 +1243,12 @@ namespace fg {
 
     if(settings.workmode == PlugControllerSettings::MODE_TIMER) {
       menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
+          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
+            // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
+            if(value / 60 == shown) {
+              ui->pop();
+              return;
+            }
             struct timeval time_now;
             time_now.tv_sec = value;
             time_now.tv_usec = 0;

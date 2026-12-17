@@ -1274,10 +1274,7 @@ namespace fg {
       }, [](char* buf, size_t size) { growRowValue(buf, size); });
     }
 
-    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this, menu]() {
-      // Back on "zurück" once the sheet closes: presses alone would start the
-      // next window whenever one ends.
-      menu->select(0);
+    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this]() {
       showMaintenance(ui);
     }, [this](char* buf, size_t size) {
       const unsigned int left = maintenanceMinutesLeft();
@@ -1299,13 +1296,10 @@ namespace fg {
     menu->addOption(tr(Text::SYSTEM), ICON8_GEAR, [ui, this]() {
       showSystemMenu(ui);
     });
-    // On "zurück", wherever it is built (from Home, after a language change):
-    // presses alone go back, they never reach a row's action.
-    menu->select(0);
     return menu;
   }
 
-  void FridgeController::showClimateMenu(UserInterface* ui, unsigned int select) {
+  void FridgeController::showClimateMenu(UserInterface* ui) {
     auto menu = ui->push<SelectMenu>(tr(Text::CLIMATE_AND_LIGHT));
     menu->addBack(ui);
     const String& mode = settings.workmode;
@@ -1334,7 +1328,7 @@ namespace fg {
         // Which settings there are depends on the mode: the list is built anew.
         ui->pop();
         ui->pop();
-        showClimateMenu(ui, 1);
+        showClimateMenu(ui);
       });
     }, [this](char* buf, size_t size) {
       for(size_t i = 0; i < modes.size(); i++) {
@@ -1414,7 +1408,6 @@ namespace fg {
       }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.fans.internal, 0, "%"); });
     }
 
-    menu->select(select);
   }
 
   // "24 °C · 70 %", as far as the mode regulates them.
@@ -1528,7 +1521,7 @@ namespace fg {
     });
   }
 
-  void FridgeController::showSystemMenu(UserInterface* ui, unsigned int select) {
+  void FridgeController::showSystemMenu(UserInterface* ui) {
     auto menu = ui->push<SelectMenu>(tr(Text::SYSTEM));
     menu->addBack(ui);
 
@@ -1576,7 +1569,7 @@ namespace fg {
       // The labels of every time change with it ("Uhrzeit (UTC)" becomes "Uhrzeit").
       showTimezoneEditor(ui, [ui, this]() {
         ui->pop();
-        showSystemMenu(ui, 3);
+        showSystemMenu(ui);
       });
     }, [](char* buf, size_t size) { formatTimezone(timezoneOffsetMinutes(), buf, size); });
 
@@ -1586,7 +1579,7 @@ namespace fg {
         ui->pop();
         ui->pop();
         initSettingsMenu(ui);
-        showSystemMenu(ui, wifiIsConfigured() ? 3 : 4);
+        showSystemMenu(ui);
       });
     }, [](char* buf, size_t size) { snprintf(buf, size, "%s", languageName()); });
 
@@ -1600,7 +1593,6 @@ namespace fg {
       showRebootWatchdogUi(ui);
     });
 
-    menu->select(select);
   }
 
   void FridgeController::initStatusMenu(UserInterface* ui) {

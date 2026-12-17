@@ -81,6 +81,12 @@ namespace fg {
     loadTimezone();
     auto editor = ui->push<FloatInput>(tr(Text::TIMEZONE), offset_minutes, "", MIN_OFFSET_MINUTES, MAX_OFFSET_MINUTES, 15, 0, [ui, done](float value) {
       const int minutes = (int)roundf(value / 15) * 15;
+      // Unchanged, nothing is written and no menu rebuilt: a button that
+      // presses itself would otherwise do it again and again.
+      if(is_set && minutes == offset_minutes) {
+        ui->pop();
+        return;
+      }
       // A write to a full settings partition aborts inside the NVS driver; the
       // offset then holds until the next reboot.
       if(settings().freeEntries() >= 2) {

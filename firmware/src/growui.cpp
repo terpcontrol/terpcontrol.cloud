@@ -168,17 +168,14 @@ namespace fg {
       ui->push<Toast>(std::string(label), std::string(queuedText(result, Text::TASK_DONE)));
     }
 
-    // After an entry the list stands on "zurück" again, as it opens: a button
-    // that presses itself must not log one entry after another.
-    void amountEntry(UserInterface* ui, SelectMenu* list, Text title, grow::Quick kind, float* last) {
-      auto input = ui->push<FloatInput>(tr(title), *last, "", 0.5f, 50.0f, 0.5f, 1, [ui, list, title, kind, last](float litres) {
+    void amountEntry(UserInterface* ui, Text title, grow::Quick kind, float* last) {
+      auto input = ui->push<FloatInput>(tr(title), *last, "", 0.5f, 50.0f, 0.5f, 1, [ui, title, kind, last](float litres) {
         *last = litres;
         const grow::Queued result = grow::queueEntry(kind, litres);
         char shown[32], amount[12];
         formatLitres(amount, sizeof(amount), litres);
         snprintf(shown, sizeof(shown), "%s " L_dot " %s", tr(title), amount);
         ui->pop();
-        list->select(0);
         ui->push<Toast>(std::string(shown), std::string(queuedText(result, Text::LOGGED)));
       });
       input->setFormat([](float value, char* buf, size_t size) { formatLitres(buf, size, value); });
@@ -186,17 +183,16 @@ namespace fg {
       input->setNote("");
     }
 
-    void cannedEntry(UserInterface* ui, SelectMenu* list, Text title, grow::Quick kind, Text first) {
+    void cannedEntry(UserInterface* ui, Text title, grow::Quick kind, Text first) {
       std::vector<std::string> options;
       for(int i = 0; i < 4; ++i) {
         options.push_back(tr(static_cast<Text>(static_cast<uint16_t>(first) + i)));
       }
-      auto picker = ui->push<SelectInput>(tr(title), 0, options, [ui, list, title, kind, first](uint32_t chosen) {
+      auto picker = ui->push<SelectInput>(tr(title), 0, options, [ui, title, kind, first](uint32_t chosen) {
         const grow::Queued result = grow::queueEntry(kind, chosen + 1);
         char shown[32];
         snprintf(shown, sizeof(shown), "%s", tr(static_cast<Text>(static_cast<uint16_t>(first) + chosen)));
         ui->pop();
-        list->select(0);
         ui->push<Toast>(std::string(shown), std::string(queuedText(result, Text::LOGGED)));
       });
       picker->markCurrent(false);
@@ -287,29 +283,23 @@ namespace fg {
       snprintf(more, sizeof(more), tr(Text::MORE_TASKS), (unsigned)(state.open_total - state.task_count));
       menu->addOption(more, []() {});
     }
-    // On "zurück", as the menu from Home: presses alone never tick a task off,
-    // and after one the list is built again standing there.
-    menu->select(0);
   }
 
   void showEntries(UserInterface* ui) {
     auto menu = ui->push<SelectMenu>(tr(Text::LOG_ENTRY));
     menu->addBack(ui);
-    SelectMenu* list = menu;
-    menu->addOption(tr(Text::WATERED), ICON8_DROP, [ui, list]() {
-      amountEntry(ui, list, Text::WATERED, grow::Quick::WATER, &g_last_water);
+    menu->addOption(tr(Text::WATERED), ICON8_DROP, [ui]() {
+      amountEntry(ui, Text::WATERED, grow::Quick::WATER, &g_last_water);
     });
-    menu->addOption(tr(Text::FED), ICON8_LEAF, [ui, list]() {
-      amountEntry(ui, list, Text::FED, grow::Quick::FEED, &g_last_feed);
+    menu->addOption(tr(Text::FED), ICON8_LEAF, [ui]() {
+      amountEntry(ui, Text::FED, grow::Quick::FEED, &g_last_feed);
     });
-    menu->addOption(tr(Text::TRAINING), ICON8_CUT, [ui, list]() {
-      cannedEntry(ui, list, Text::TRAINING, grow::Quick::TRAINING, Text::TRAINING_1);
+    menu->addOption(tr(Text::TRAINING), ICON8_CUT, [ui]() {
+      cannedEntry(ui, Text::TRAINING, grow::Quick::TRAINING, Text::TRAINING_1);
     });
-    menu->addOption(tr(Text::NOTE), ICON8_PEN, [ui, list]() {
-      cannedEntry(ui, list, Text::NOTE, grow::Quick::NOTE, Text::NOTE_1);
+    menu->addOption(tr(Text::NOTE), ICON8_PEN, [ui]() {
+      cannedEntry(ui, Text::NOTE, grow::Quick::NOTE, Text::NOTE_1);
     });
-    // On "zurück", as the menu from Home: presses alone never log an entry.
-    menu->select(0);
   }
 
 }

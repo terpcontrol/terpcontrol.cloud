@@ -37,8 +37,8 @@ namespace fg {
     void addOption(std::string name, std::function<void(void)> cb, RowValue value = nullptr);
     void addOption(std::string name, Icon8 icon, std::function<void(void)> cb, RowValue value = nullptr);
     /** The first row, "back": it closes the menu as the long press does. The
-     *  cursor starts on the row after it, so a press goes straight to the first
-     *  entry and one turn to the left goes back. */
+     *  cursor starts on it and comes back to it once a row was used, so a
+     *  press alone only ever goes back; every row takes a turn. */
     void addBack(UserInterface* ui);
     void select(unsigned int index);
     unsigned int selectedIndex() const { return selected; }

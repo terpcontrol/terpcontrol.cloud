@@ -167,8 +167,15 @@ std::string LightController::serializeSettings() {
     return stream.str();
 }
 
+// A setting saved unchanged writes nothing: an editor saves on a press,
+// and a button that presses itself must not wear the flash out or upload
+// the same document over and over.
 void LightController::saveAndUploadSettings() {
     std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
 
     Serial.println(config.c_str());
     fg::settings().setStr("config", config.c_str());
@@ -243,7 +250,12 @@ void LightController::saveAndUploadSettings() {
     menu->addBack(ui);
 
     menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-      ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
+      ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
+        // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
+        if(value / 60 == shown) {
+          ui->pop();
+          return;
+        }
         struct timeval time_now;
         time_now.tv_sec = value;
         time_now.tv_usec = 0;
@@ -376,6 +388,7 @@ void LightController::saveAndUploadSettings() {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
 
     cloud.reportConfigWith([this]() { return serializeSettings(); });
 
@@ -391,6 +404,7 @@ void LightController::saveAndUploadSettings() {
       else {
         fg::settings().setStr("config", payload.c_str());
         fg::settings().commit();
+        saved_config = serializeSettings();
       }
 
       loop();

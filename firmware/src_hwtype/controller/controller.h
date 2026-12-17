@@ -195,6 +195,9 @@ namespace fg {
     void loadSettings(const String& settings);
     std::string serializeSettings();
     void saveAndUploadSettings();
+    // The settings as stored, in this device's own form: what the save wrote
+    // last, or what was loaded and stored.
+    std::string saved_config;
 
   };
 

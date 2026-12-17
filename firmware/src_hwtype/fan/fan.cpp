@@ -221,7 +221,17 @@ void FanController::loop() {
   }
 }
 
+// A setting saved unchanged writes nothing: an editor saves on a press,
+// and a button that presses itself must not wear the flash out or upload
+// the same document over and over.
 void FanController::saveAnduploadSettings() {
+  {
+    const std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
+  }
   Serial.print("this: ");
   Serial.println(reinterpret_cast<uint32_t>(this));
   fg::settings().setFloat("d_t", settings.day.temperature);
@@ -273,7 +283,14 @@ std::string FanController::serializeSettings() {
     menu->addBack(ui);
 
     menu->addOption(tr(Text::CONTROL_MODE), ICON8_GEAR, [ui, this](){
-      ui->push<SelectInput>(tr(Text::CONTROL_MODE), settings.mode, std::vector<std::string>{tr(Text::FIXED), tr(Text::FAN_MODE_T), tr(Text::FAN_MODE_RH), tr(Text::FAN_MODE_T_RH)}, [ui, this](uint32_t mode) {
+      // A mode the list does not show opens on the first: pressed through it
+      // would be set to that one.
+      const bool shown = settings.mode < 4;
+      ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown ? settings.mode : 0, std::vector<std::string>{tr(Text::FIXED), tr(Text::FAN_MODE_T), tr(Text::FAN_MODE_RH), tr(Text::FAN_MODE_T_RH)}, [ui, this, shown](uint32_t mode) {
+        if(!shown && mode == 0) {
+          ui->pop();
+          return;
+        }
         settings.mode = mode;
         Serial.print("MODE:");
         Serial.println(mode);
@@ -390,6 +407,7 @@ std::string FanController::serializeSettings() {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
 
     cloud.reportConfigWith([this]() { return serializeSettings(); });
 
@@ -404,6 +422,7 @@ std::string FanController::serializeSettings() {
       else {
         fg::settings().setStr("config", payload.c_str());
         fg::settings().commit();
+        saved_config = serializeSettings();
       }
 
       loop();

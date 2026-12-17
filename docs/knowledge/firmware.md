@@ -452,14 +452,15 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   The Licht card and the menu's Licht row read "24 h" for a light that never goes out - the cloud writes both times
   past a day for it (`ALWAYS_LIT_FROM`), which the times would show as "07:00-07:00" - and "0 h" for one that never
   comes on, counted as `daySecondsOf` in `shared-types/src/v1/day-night.ts` does (Chris, 2026-12-17).
-  The same rule holds every menu a press can reach (reviews of the Home cards, 2026-12-17): the fridge's main menu
-  (however it is built), the WLAN menu of every type and the controller's menu open on "zurück"; the Wartung row and
-  the rows that scan or pair (Steckdose verbinden, Steckdosen suchen, Kamera verbinden) go back there once used; a
-  fridge setting saved unchanged writes nothing (no NVS commit, no upload - so saving the same value no longer
-  pushes it to the cloud again either); the clock set unchanged keeps its seconds; a work mode the firmware does not
-  know is not turned into "aus" by a press. Still open: Sprache, Zeitzone and the daily restart rows still write
-  their value again on presses alone, and on the plug, fan and light an editor saves on a press without a turn and
-  its list keeps the cursor on the row.
+  The same rule holds every menu, on every type (Chris, 2026-12-17: "fix the open points too"): a `SelectMenu` with
+  a back row stands on "zurück" when it opens and goes back there once a row was used (`SelectMenu::enter`), so a
+  press alone only ever goes back and every row - a setting, a pairing, a scan, the setup hotspot, the restart -
+  takes a turn of its own; no caller positions a cursor after a rebuild any more. Behind that, a press that changes
+  nothing writes nothing: each type's `saveAndUploadSettings` (the fan's `saveAnduploadSettings`) skips a document
+  equal to the stored one (`saved_config`, set at boot and on each stored cloud config - so saving the same value
+  no longer pushes it to the cloud again either), Sprache, Zeitzone and the daily restart write only a changed
+  value, a clock set unchanged keeps its seconds, and a mode picker that cannot show the mode in force (the plug's
+  watering, a mode the firmware does not know) does not turn it into the first one, "aus".
 - **Phase 2: the grow cards** (fridge, built 2026-12-17 in the same PR). Chris decided (2026-12-16): showing *and*
   acting in one go, the photo and the other types later; an entry made at the device is **nobody's**, read as "Am
   Gerät" in the diary; with several grows in the place the display shows the one with **the most plants there** and

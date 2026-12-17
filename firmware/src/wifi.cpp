@@ -1247,10 +1247,7 @@ void showSmartSocketsUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
     showSmartSocketTestSelection(0);
   });
 
-  // The rows that scan or pair go back to "zurück": presses alone would run
-  // them again and again, each scan taking the station off the network.
-  menu->addOption(tr(Text::CONNECT_SOCKET), [menu]() {
-    menu->select(0);
+  menu->addOption(tr(Text::CONNECT_SOCKET), []() {
     if(!wifi_configured) {
       ui_handle->push<TextDisplay>(tr(Text::WIFI_NOT_CONFIGURED), 1, []() {
         ui_handle->pop();
@@ -1260,8 +1257,7 @@ void showSmartSocketsUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
     runConnectSocketFlow();
   });
 
-  menu->addOption(tr(Text::FIND_SOCKETS), [menu]() {
-    menu->select(0);
+  menu->addOption(tr(Text::FIND_SOCKETS), []() {
     runSocketSearchNow();
   });
 
@@ -1615,9 +1611,7 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
   auto menu = ui->push<SelectMenu>("Terp Cam");
   menu->addBack(ui);
 
-  // Back to "zurück", as the socket rows: presses alone would scan and pair again and again.
-  menu->addOption(tr(Text::CONNECT_CAM), [menu]() {
-    menu->select(0);
+  menu->addOption(tr(Text::CONNECT_CAM), []() {
     if(!wifi_configured) {
       ui_handle->push<TextDisplay>(tr(Text::WIFI_NOT_CONFIGURED), 1, []() {
         ui_handle->pop();
@@ -2054,8 +2048,6 @@ void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud, bool with_system_
     });
   }
 
-  // On "zurück": presses alone never open the setup hotspot or reach another row's action.
-  menu->select(0);
 }
 
 

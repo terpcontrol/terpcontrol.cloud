@@ -556,8 +556,15 @@ namespace fg {
     return stream.str();
   }
 
+  // A setting saved unchanged writes nothing: an editor saves on a press,
+  // and a button that presses itself must not wear the flash out or upload
+  // the same document over and over.
   void ControllerController::saveAndUploadSettings() {
     std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
 
     Serial.println(config.c_str());
     fg::settings().setStr("config", config.c_str());
@@ -576,6 +583,7 @@ namespace fg {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
 
     cloud.reportConfigWith([this]() { return serializeSettings(); });
 
@@ -585,6 +593,7 @@ namespace fg {
 
       fg::settings().setStr("config", payload.c_str());
       fg::settings().commit();
+      saved_config = serializeSettings();
 
       loop();
 
@@ -1104,7 +1113,12 @@ namespace fg {
 
 
       menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-        ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
+        ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
+          // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
+          if(value / 60 == shown) {
+            ui->pop();
+            return;
+          }
           struct timeval time_now;
           time_now.tv_sec = value;
           time_now.tv_usec = 0;
@@ -1120,14 +1134,22 @@ namespace fg {
 
       menu->addOption(tr(Text::CONTROL_MODE), ICON8_GEAR, [ui, this](){
         int mode = 0;
+        bool known = false;
         for(int i = 0; i < modes.size(); i++) {
           if(settings.workmode == modes[i]) {
             mode = i;
+            known = true;
             break;
           }
         }
 
-        ui->push<SelectInput>(tr(Text::CONTROL_MODE), mode, std::vector<std::string>{tr(Text::MODE_OFF), tr(Text::GERMINATION), tr(Text::GREENHOUSE), tr(Text::SMALL_PLANT), tr(Text::DRYING)}, [ui, this](uint32_t mode) {
+        ui->push<SelectInput>(tr(Text::CONTROL_MODE), mode, std::vector<std::string>{tr(Text::MODE_OFF), tr(Text::GERMINATION), tr(Text::GREENHOUSE), tr(Text::SMALL_PLANT), tr(Text::DRYING)}, [ui, this, known](uint32_t mode) {
+          // A mode this firmware does not know opens on the first, "aus":
+          // pressed through, it would switch the controller off.
+          if(!known && mode == 0) {
+            ui->pop();
+            return;
+          }
 
           settings.workmode = modes[mode];
           Serial.print("MODE:");
@@ -1257,8 +1279,6 @@ namespace fg {
     menu->addOption(tr(Text::SETTINGS), ICON8_GEAR, [ui, this](){
       showSettingsUi(ui, [ui, this](){ initSettingsMenu(ui); });
     });
-    // On "zurück": presses alone from Home never start maintenance.
-    menu->select(0);
   }
 
   void ControllerController::initStatusMenu(UserInterface* ui) {

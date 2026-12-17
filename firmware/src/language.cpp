@@ -15,6 +15,13 @@ namespace fg {
     return settings().has(LANGUAGE_NVS_KEY);
   }
 
+  // Whether a choice differs from the language in force: one picked
+  // unchanged writes nothing and rebuilds no menu, as a button that presses
+  // itself would otherwise do it again and again.
+  static bool languageChanged(uint32_t selected) {
+    return (selected == 1 ? Lang::DE : Lang::EN) != language();
+  }
+
   static void saveLanguage(uint32_t selected) {
     Lang lang = selected == 1 ? Lang::DE : Lang::EN;
     setLanguage(lang);
@@ -42,6 +49,10 @@ namespace fg {
 
   void showLanguageEditor(UserInterface* ui, std::function<void()> done) {
     ui->push<SelectInput>(tr(Text::LANGUAGE), (uint32_t)language(), LANGUAGE_OPTIONS, [ui, done](uint32_t selected) {
+      if(!languageChanged(selected)) {
+        ui->pop();
+        return;
+      }
       saveLanguage(selected);
       ui->pop();
       done();
@@ -54,6 +65,10 @@ namespace fg {
 
     menu->addOption(tr(Text::LANGUAGE), [ui, reopenMainMenu](){
       ui->push<SelectInput>(tr(Text::LANGUAGE), (uint32_t)language(), LANGUAGE_OPTIONS, [ui, reopenMainMenu](uint32_t selected) {
+        if(!languageChanged(selected)) {
+          ui->pop();
+          return;
+        }
         saveLanguage(selected);
         ui->pop();
         ui->pop();

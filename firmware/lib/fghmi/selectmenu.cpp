@@ -6,8 +6,6 @@ namespace fg {
 
   void SelectMenu::addOption(std::string name, std::function<void(void)> cb, RowValue value) {
     options.push_back({name, cb, nullptr, value});
-    // The cursor starts on the first entry behind a leading back row.
-    if(starts_with_back && options.size() == 2) selected = 1;
   }
 
   void SelectMenu::addOption(std::string name, Icon8 icon, std::function<void(void)> cb, RowValue value) {
@@ -121,9 +119,16 @@ namespace fg {
     }
   }
 
+  // A menu with a back row stands on it when it opens and again once a row
+  // was used (Chris, 2026-12-17): the device may press its own button, so
+  // presses alone must never reach an action, nor repeat one - every action
+  // takes a turn of its own. The row's callback may pop this menu; a popped
+  // screen is only freed after the tick, so the cursor can still be set.
   void SelectMenu::enter() {
     if(selected < options.size()) {
-      options[selected].callback();
+      const unsigned int used = selected;
+      options[used].callback();
+      if(starts_with_back) selected = 0;
     }
   }
 
