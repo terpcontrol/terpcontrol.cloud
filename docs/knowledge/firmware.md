@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
 updated: 2026-12-17
-source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -498,8 +498,17 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
       are the grower's and must never be folded (`sameMachineLine`), or a second watering hides the first.
     - `grow.cpp` formats an `act:` line outside the spinlock: `taskENTER_CRITICAL` disables interrupts on the core,
       so only the counter and the copy into the ring happen under it.
-  - Cost: the fridge build grows by about 10.5 KB over Phase 1; the other types carry only the new texts of the
-    shared catalogue (`texts.def`), about 1.5 KB.
+  - Cost: the fridge build grows by about 10.5 KB over Phase 1.
+  - **On every type with a display** (Chris, 2026-12-17: "it should be available to all devices"): the controller,
+    the plug, the fan and the light take the push, announce `grow` and send `act:` lines as the fridge does, and
+    their menu gets the same Grow row on top. Their Home is still the old one without cards (the regrouping into C
+    is a later phase), so `GrowCards` (`src/growui.*`) puts the grow's cards to its right - Aufgaben, Eintragen,
+    Grow, drawn by the same functions as the fridge's - with an arrow at Home's bottom right while there are any;
+    the fridge's rules hold (a turn first, a screen closes onto Home, long press home, nothing wraps). Without a push
+    turning on Home does nothing, as before. Plug, fan and light report no socket table and so sent no `caps`
+    until now: `wifiInitTerpCamCloudReporting` sends `caps=grow` for them, without any socket word, so they are
+    still never sent a socket command. Each of the four builds grows by about 10.5 KB (69-71 % of the OTA slot,
+    December 2026).
 - **Time zone only without WiFi.** A connected device's light times are kept on the wall clock by the cloud, which
   moves them for summer time (ADR 0005); a fixed offset of the device's own on top would be an hour off half the
   year. So System > Zeitzone appears, and applies, only while no WiFi is configured; stored times stay UTC either way.

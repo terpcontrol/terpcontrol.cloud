@@ -181,44 +181,9 @@ namespace fg {
         drawHint(tr(Text::HINT_PRESS_CHANGE), 56);
         return;
       }
-      case Card::TASKS: {
-        drawHeader(tr(Text::TASKS));
-        tasksRowValue(value, sizeof(value));
-        display.setTextSize(strlen(value) * 12 <= SCREEN_WIDTH ? 2 : 1);
-        printCentered(value, 17);
-        display.setTextSize(1);
-        const grow::State state = grow::snapshot();
-        if(state.task_count > 0) {
-          printCentered(state.tasks[0].label, 40);
-        }
-        drawHint(tr(Text::HINT_PRESS_OPEN), 56);
-        return;
-      }
-      case Card::ENTRY:
-        drawHeader(tr(Text::LOG_ENTRY));
-        display.setTextSize(1);
-        snprintf(line, sizeof(line), "%s " L_dot " %s", tr(Text::WATERED), tr(Text::FED));
-        printCentered(line, 20);
-        snprintf(line, sizeof(line), "%s " L_dot " %s", tr(Text::TRAINING), tr(Text::NOTE));
-        printCentered(line, 32);
-        drawHint(tr(Text::HINT_PRESS_OPEN), 56);
-        return;
-      case Card::GROW: {
-        const grow::State state = grow::snapshot();
-        drawHeader(state.name);
-        snprintf(line, sizeof(line), tr(Text::GROW_DAY), (unsigned)state.day);
-        display.setTextSize(2);
-        printCentered(line, 17);
-        display.setTextSize(1);
-        const char* stage = grow::stageName(state.stage);
-        if(stage[0]) {
-          if(state.week > 0) snprintf(line, sizeof(line), tr(Text::GROW_STAGE_WEEK), stage, (unsigned)state.week);
-          else snprintf(line, sizeof(line), "%s", stage);
-          printCentered(line, 40);
-        }
-        drawHint(tr(Text::HINT_PRESS_OPEN), 56);
-        return;
-      }
+      case Card::TASKS: drawTasksCard(); return;
+      case Card::ENTRY: drawEntryCard(); return;
+      case Card::GROW: drawGrowCard(); return;
     }
   }
 

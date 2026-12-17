@@ -1,6 +1,7 @@
 #pragma once
 
 #include "userinterface.h"
+#include "growui.h"
 
 namespace fg {
 
@@ -16,6 +17,10 @@ namespace fg {
 	uint8_t* sensor_type; //plug
 
     std::function<void(void)> callback = nullptr;
+
+    // Right of Home the grow's cards, once the cloud has pushed a grow.
+    UserInterface* ui;
+    GrowCards cards;
 	
 	
 	static constexpr uint8_t SENSOR_TYPE_NONE = 0;
@@ -23,13 +28,14 @@ namespace fg {
     static constexpr uint8_t SENSOR_TYPE_SCD = 2;
 
   public:
-    Dashboard(float* temperature, float* humidity, float* co2, float* out_heater, float* out_dehumidifier, float* out_light, uint32_t* out_co2, bool* day, uint8_t* sensor_type);
+    Dashboard(float* temperature, float* humidity, float* co2, float* out_heater, float* out_dehumidifier, float* out_light, uint32_t* out_co2, bool* day, uint8_t* sensor_type, UserInterface* ui);
 
     void draw() override;
     void prev() override;
     void next() override;
     void enter() override;
     void hold() override;
+    void backToStart() override { cards.home(); }
 
     template<class T>
     void onEnter(T&& cb) {

@@ -3160,16 +3160,27 @@ static void switchLoadsOffForRadioWork() {
   if(loads_off_hook) loads_off_hook();
 }
 
+static void reportTerpCamHardwareInfo(fg::Fridgecloud* cloud);
+
 void wifiInitAuxCloudReporting(fg::Fridgecloud* cloud) {
   smart_socket_cloud_handle = cloud;
   ensureSmartSocketsLoaded();
   reportSocketCapabilities();
   reportSocketsHardwareInfo();
-  wifiInitTerpCamCloudReporting(cloud);
+  reportTerpCamHardwareInfo(cloud);
 }
 
 void wifiInitTerpCamCloudReporting(fg::Fridgecloud* cloud) {
   smart_socket_cloud_handle = cloud;
+  // A type without sockets announces only its own words (the grow screens):
+  // no socket word, so the cloud never sends it a socket command.
+  if(cloud != nullptr && !extra_capabilities.empty()) {
+    cloud->log("hardware-info:caps=" + extra_capabilities.substr(1), 0);
+  }
+  reportTerpCamHardwareInfo(cloud);
+}
+
+static void reportTerpCamHardwareInfo(fg::Fridgecloud* cloud) {
 
   if(cloud != nullptr) {
     // Report the camera state on every boot, INCLUDING when there is none.

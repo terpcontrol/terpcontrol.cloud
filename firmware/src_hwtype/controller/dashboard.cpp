@@ -7,11 +7,14 @@
 
 
 namespace fg {
-  Dashboard::Dashboard(float* temperature, float* humidity, float* co2, float* out_heater, float* out_dehumidifier, float* out_light, uint32_t* out_co2, bool* day, uint8_t* sensor_type) :
-    temperature(temperature), humidity(humidity), co2(co2), out_heater(out_heater), out_dehumidifier(out_dehumidifier), out_light(out_light), out_co2(out_co2), day(day), sensor_type(sensor_type) {}
+  Dashboard::Dashboard(float* temperature, float* humidity, float* co2, float* out_heater, float* out_dehumidifier, float* out_light, uint32_t* out_co2, bool* day, uint8_t* sensor_type, UserInterface* ui) :
+    temperature(temperature), humidity(humidity), co2(co2), out_heater(out_heater), out_dehumidifier(out_dehumidifier), out_light(out_light), out_co2(out_co2), day(day), sensor_type(sensor_type), ui(ui) {}
 
 
   void Dashboard::draw() {
+    if(cards.draw()) {
+      return;
+    }
     UserInterface::display.setTextColor(SSD1306_WHITE); // Draw white text
     UserInterface::display.setTextSize(1);
     // std::string temp_display = "T: " + name + " >";
@@ -103,15 +106,22 @@ namespace fg {
       UserInterface::display.drawBitmap(110, 21, ICON_NIGHT, 16, 16, SSD1306_WHITE);
     }
 		
+    cards.drawHomeArrow();
   }
 
-  void Dashboard::prev() {}
-  void Dashboard::next() {}
+  // Turning walks the grow's cards right of Home; without a grow nothing moves.
+  void Dashboard::prev() { cards.prev(); }
+  void Dashboard::next() { cards.next(); }
   void Dashboard::enter() {
+    // A card opens its screen; Home opens the menu, as it always did.
+    if(cards.enter(ui)) {
+      return;
+    }
     if(callback) {
       callback();
     }
   }
-  void Dashboard::hold() {}
+  // Back home from a card; on Home itself nothing, as the device may press its own button.
+  void Dashboard::hold() { cards.home(); }
 
 }

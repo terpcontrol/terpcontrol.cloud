@@ -1266,13 +1266,7 @@ namespace fg {
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
     menu->addBack(ui);
 
-    // Only once the cloud has pushed a grow: without one the menu is the one
-    // every server and a device without the cloud get.
-    if(grow::available()) {
-      menu->addOption(tr(Text::GROW), ICON8_LEAF, [ui]() {
-        showGrowMenu(ui);
-      }, [](char* buf, size_t size) { growRowValue(buf, size); });
-    }
+    addGrowRow(menu, ui);
 
     menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this]() {
       showMaintenance(ui);

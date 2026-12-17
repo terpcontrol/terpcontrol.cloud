@@ -1,5 +1,7 @@
 #include "controller.h"
 #include "dashboard.h"
+#include "grow.h"
+#include "growui.h"
 #include "wifi.h"
 #include "language.h"
 #include <MCP7940.h>
@@ -608,11 +610,15 @@ namespace fg {
         snprintf(buf, sizeof(buf), "message-maintenance-mode-activated-remote:%d", (int)roundf(durationMinutes));
         cloud.log(buf);
       }
+      else if(grow::handleCommand(command)) {
+        // The grow standing in the place, for the grow screens.
+      }
       else if(wifiHandleAuxCommand(command, &cloud)) {
         // Shared socket_remove / socket_set / socket_test handling.
       }
     });
 
+    wifiAddCapability(grow::CAP);
     wifiInitAuxCloudReporting(&cloud);
 
     cloud.onUpdate([&](bool updating) {
@@ -809,6 +815,7 @@ namespace fg {
   }
 
   void ControllerController::loop() {
+    grow::loop(cloud);
     updateSensors();
     checkDayCycle();
 
@@ -1087,6 +1094,7 @@ namespace fg {
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
     menu->addBack(ui);
+    addGrowRow(menu, ui);
 
     menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_GEAR, [ui, this](){
       ui->push<FloatInput>(tr(Text::PAUSE_FRIDGE_FOR), 30, "min", 0, 120, 5, 0, [ui, this](float value) {
@@ -1296,7 +1304,8 @@ namespace fg {
 	  &state.out_light,
 	  &state.out_co2,
 	  &state.is_day,
-	  &state.sensor_type
+	  &state.sensor_type,
+	  ui
     )->onEnter([ui, this](){
       initSettingsMenu(ui);
     });
