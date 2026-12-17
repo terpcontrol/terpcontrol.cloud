@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+// The change notes in changelog/: what a change does for a grower, one file per pull request. This script is
+// their one reader - the agent hook and CI check them with it, the firmware release collects them per build with
+// it, and the server image bundles the app's with it. The format and how to write a note: changelog/README.md.
+//
+//   changelog.mjs check                        every note parses
+//   changelog.mjs require [--base <ref>]       a branch that changes what a grower meets brings a note
+//   changelog.mjs firmware --from <sha> --to <sha>
+//                                              the firmware notes added between two commits, per device type, as JSON
+//   changelog.mjs bundle                       every app note in the working tree, as JSON (no git needed)
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const DIR = 'changelog';
+const AREAS = ['firmware', 'app'];
+const TYPES = ['new', 'changed', 'fixed', 'removed', 'security', 'internal'];
+export const DEVICES = ['fridge', 'controller', 'plug', 'fan', 'light'];
+const MAX_TEXT = 400;
+
+// What a grower meets: the firmware's sources and the app with the server behind it. Tests, docs, CI, scripts
+// and the simulator change nothing they see.
+const FIRMWARE_PATHS = /^firmware\/(src|src_hwtype|include|lib|boards)\/|^firmware\/(platformio\.ini|default_)/;
+const APP_PATHS = /^(webapp\/src|webapp\/public|server\/src|shared-types\/src)\//;
+
+const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+/** A note's id is its file name; the text is everything after the front matter. */
+export function parseNote(id, source) {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n([\s\S]*)$/.exec(source);
+  if (!match) throw new Error(`${id}: starts with a front matter block between two --- lines`);
+  const fields = {};
+  for (const line of match[1].split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const kv = /^([a-z]+):\s*(.*)$/.exec(line);
+    if (!kv) throw new Error(`${id}: "${line}" is not a "key: value" line`);
+    fields[kv[1]] = kv[2].trim();
+  }
+  const list = (value) => (value ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+  const area = list(fields.area);
+  const devices = list(fields.devices);
+  const text = match[2].trim().replace(/\s*\n\s*/g, ' ');
+  const errors = [];
+
+  for (const key of Object.keys(fields))
+    if (!['area', 'devices', 'type', 'important', 'action'].includes(key)) errors.push(`unknown field "${key}"`);
+  if (!area.length || area.some((a) => !AREAS.includes(a))) errors.push(`area is ${AREAS.join(' and/or ')}`);
+  if (!TYPES.includes(fields.type)) errors.push(`type is one of ${TYPES.join(', ')}`);
+  if (fields.important !== undefined && !['true', 'false'].includes(fields.important)) errors.push('important is true or false');
+  if (area.includes('firmware') && fields.type !== 'internal') {
+    if (!devices.length) errors.push(`a firmware note names its devices: all, or some of ${DEVICES.join(', ')}`);
+    if (devices.some((d) => d !== 'all' && !DEVICES.includes(d))) errors.push(`devices are all, or some of ${DEVICES.join(', ')}`);
+  }
+  if (!text) errors.push('the text below the front matter says what changes for a grower');
+  if (text.length > MAX_TEXT) errors.push(`the text is at most ${MAX_TEXT} characters - one or two sentences`);
+  if (errors.length) throw new Error(`${id}: ${errors.join('; ')}`);
+
+  return {
+    id,
+    area,
+    devices: devices.includes('all') ? [...DEVICES] : devices,
+    type: fields.type,
+    important: fields.important === 'true',
+    action: fields.action || null,
+    text,
+  };
+}
+
+/** What a client is given: the fields of the ChangeNote contract. */
+const published = ({ id, type, important, action, text }) => ({ id, type, important, action, text });
+
+const noteFiles = (names) => names.filter((name) => name.startsWith(`${DIR}/`) && name.endsWith('.md') && !name.endsWith('/README.md'));
+const idOf = (path) => path.slice(DIR.length + 1, -3);
+const flag = (args, name) => {
+  const at = args.indexOf(name);
+  return at >= 0 ? args[at + 1] : undefined;
+};
+
+function check() {
+  const names = existsSync(join(ROOT, DIR)) ? readdirSync(join(ROOT, DIR)).map((name) => `${DIR}/${name}`) : [];
+  const errors = [];
+  for (const path of noteFiles(names)) {
+    try {
+      parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8'));
+    } catch (error) {
+      errors.push(error.message);
+    }
+  }
+  if (errors.length) {
+    console.error(`Change notes that do not parse (format: ${DIR}/README.md):\n- ${errors.join('\n- ')}`);
+    process.exit(1);
+  }
+  console.log(`${noteFiles(names).length} change notes parse.`);
+}
+
+/**
+ * The files the branch changes against its base, committed or not: the hook runs before anything is committed,
+ * CI after. A note the branch only edits counts - a follow-up to a change that already has one.
+ */
+function requireNote(args) {
+  const base = flag(args, '--base') ?? 'origin/master';
+  const fork = git('merge-base', base, 'HEAD').trim();
+  const changed = new Set(
+    [git('diff', '--name-only', fork), git('ls-files', '--others', '--exclude-standard')].join('\n').split('\n').filter(Boolean),
+  );
+  const touches = [...changed].filter((path) => FIRMWARE_PATHS.test(path) || APP_PATHS.test(path));
+  const notes = noteFiles([...changed]).filter((path) => existsSync(join(ROOT, path)));
+  if (!touches.length || notes.length) {
+    if (notes.length) check();
+    return;
+  }
+  console.error(
+    [
+      `This branch changes what a grower meets (${touches.slice(0, 5).join(', ')}${touches.length > 5 ? ', ...' : ''}) and adds no change note.`,
+      `Add one file ${DIR}/<short-slug>.md as ${DIR}/README.md describes: English, one or two sentences from the grower's side.`,
+      'A change nobody using the app or a device notices gets a note with "type: internal".',
+    ].join('\n'),
+  );
+  process.exit(1);
+}
+
+/**
+ * The notes added or changed between two commits, for each device type: a build's sha finds its notes this way.
+ * One feature is one note, so a later pull request on the same feature edits that note rather than adding one;
+ * the edited note comes with the new build as well, as it stands at `to`, and every reader keeps the newest text
+ * of a note id once.
+ */
+function firmware(args) {
+  const from = flag(args, '--from');
+  const to = flag(args, '--to') ?? 'HEAD';
+  const added = from
+    ? git('diff', '--name-only', '--diff-filter=AM', `${from}..${to}`, '--', DIR).split('\n')
+    : git('ls-tree', '-r', '--name-only', to, '--', DIR).split('\n');
+  const notes = noteFiles(added.filter(Boolean))
+    .map((path) => parseNote(idOf(path), git('show', `${to}:${path}`)))
+    .filter((note) => note.area.includes('firmware') && note.type !== 'internal');
+  const byDevice = Object.fromEntries(DEVICES.map((device) => [device, notes.filter((note) => note.devices.includes(device)).map(published)]));
+  process.stdout.write(JSON.stringify(byDevice));
+}
+
+function bundle() {
+  const names = existsSync(join(ROOT, DIR)) ? readdirSync(join(ROOT, DIR)).map((name) => `${DIR}/${name}`) : [];
+  const notes = noteFiles(names)
+    .map((path) => parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')))
+    .filter((note) => note.area.includes('app') && note.type !== 'internal');
+  process.stdout.write(JSON.stringify(notes.map(published)));
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [command, ...args] = process.argv.slice(2);
+  const commands = { check, require: requireNote, firmware, bundle };
+  if (!commands[command]) {
+    console.error('usage: changelog.mjs check | require [--base <ref>] | firmware --from <sha> --to <sha> | bundle');
+    process.exit(2);
+  }
+  commands[command](args);
+}

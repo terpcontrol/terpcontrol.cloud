@@ -1,0 +1,66 @@
+# Change notes
+
+One file per pull request that changes what a grower meets: the firmware, the app or the server behind it. The
+firmware release attaches the notes to every build they came with, the app shows them when a version is chosen,
+on the log line of an update and under What's new. Nobody rewrites them later, so the note in the pull request is
+the text growers read.
+
+`scripts/changelog.mjs` reads them. An agent hook (`.claude/hooks/changelog.mjs`) and CI (`build.yml`) refuse a
+branch that touches `firmware/`, `webapp/`, `server/src/` or `shared-types/src/` without one.
+
+## Format
+
+`changelog/<short-slug>.md`, for example `changelog/drying-fan-after-restart.md`:
+
+```markdown
+---
+area: firmware
+devices: fridge
+type: fixed
+important: true
+---
+While drying, humidity could rise well above target after the fridge restarted: the back wall fan kept running
+during compressor pauses.
+```
+
+| Field | Values |
+| --- | --- |
+| `area` | `firmware`, `app`, or both (`firmware, app`) |
+| `devices` | firmware only: `all`, or some of `fridge`, `controller`, `plug`, `fan`, `light` |
+| `type` | `new`, `changed`, `fixed`, `removed`, `security`, or `internal` - never shown |
+| `important` | `true` for a safety-relevant fault, a security fix, anything a grower should update for |
+| `action` | what a grower has to do once, e.g. `Unpair your Tasmota sockets once and pair them again.` |
+
+The text is English, one or two sentences, at most 400 characters.
+
+## One feature, one note
+
+A release collects the notes added **or changed** since the release before, and every place that shows notes
+keeps one per file, with its newest text. So the file is the feature:
+
+- **A pull request that continues a feature** - extends it, fixes it, changes how it is handled - **edits that
+  feature's note** instead of adding one: `grep -ril <word> changelog/` finds it. Rewrite the text so it says
+  what the feature does now, not what the pull request did. Growers who move past both see one line; growers who
+  already had the first version see the note again, because it changed for them.
+- A note that is changed shows up again as news, so change one for what growers notice, not for a comma.
+- A new feature gets a new file, also when it sits next to an older one.
+
+## Writing one
+
+Write it for the person at the tent, the way it would be said in the community channel:
+
+- **What they notice or can now do, and where**: in the device's menu, on its display, in the app. Not what the
+  code does. "The display keeps reacting while the device waits for the network", not "knob read by interrupt".
+- **A fix is said as its symptom.** "With a poor internet connection the heater could stay on permanently." Add
+  since when it was there if that helps somebody judge whether it hit them.
+- **Handling counts.** A menu entry moved, a confirmation dropped, the light going off during an update, sockets
+  switching off during an update: each is a `changed` note even when nothing new came with it.
+- **Say plainly what goes away** (`removed`), and what a grower has to do once (`action`).
+- **Mark what matters** with `important: true`: a fault that can harm the plants or the hardware, a security fix.
+  Those are said first.
+- **Internals get no note of their own.** Several stability fixes are one line ("Fewer restarts on weak Wi-Fi").
+  A refactor, a test, a log message only developers read: `type: internal`.
+- **No names** - not of the person who reported it, not of anybody. This repository is public.
+- No hype words, no emoji, no "we".
+
+A pull request with two things a grower would tell apart gets two notes.

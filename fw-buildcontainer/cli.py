@@ -3,6 +3,7 @@
 import typer
 import requests
 import base64
+import json
 import os
 import sys
 from pathlib import Path
@@ -317,6 +318,22 @@ def create_fw(name:str, version:str):
   if not response.ok:
     fail("Failed to register the build: " + problem(response))
   print(response.json()["id"])
+
+@app.command()
+def set_notes(firmware_id:str, device_type:str):
+  """Attach the release's change notes for one device type (FW_NOTES_B64) to a build.
+
+  A server from before change notes refuses the field. The build is uploaded and
+  works without them, so that is said and not failed on."""
+  notes = json.loads(base64.b64decode(os.environ.get("FW_NOTES_B64", "") or "e30=")).get(device_type, [])
+  if is_legacy():
+    print("This server keeps no change notes; " + str(len(notes)) + " left out", file=sys.stderr)
+    return
+  response = api_patch("/admin/firmwares/" + firmware_id, json={ "changes": notes })
+  if not response.ok:
+    print("The server did not take the change notes (" + problem(response) + "); the build has none", file=sys.stderr)
+    return
+  print(str(len(notes)) + " change notes on " + firmware_id)
 
 @app.command()
 def upload_fw(firmware_id:str, name:str, file:Path):

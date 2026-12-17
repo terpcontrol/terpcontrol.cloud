@@ -18,6 +18,7 @@ import {
   DeviceSeries,
   DeviceUpdate,
   DeviceFirmwarePage,
+  FirmwareChanges,
   PendingSettings,
   SocketPage,
   SocketRole,
@@ -40,6 +41,7 @@ import {
   deviceSeries,
   deviceUpdate,
   deviceFirmwarePage,
+  firmwareChanges,
   heardAt,
   metric,
   outputMetric,
@@ -289,6 +291,15 @@ export class DevicesController {
     // A device with no class yet has no builds of its own rather than every
     // build this cloud holds.
     return this.fleet.listDeviceFirmwares(query, await this.devices.require(id), ctx.isAdmin);
+  }
+
+  @Get(':id/firmwares/:firmwareId/changes')
+  @UseGuards(AuthGuard, AccessGuard)
+  @Requires('view', 'device')
+  @ApiOperation({ summary: 'What moving this device to that build changes, from the change notes the builds in between brought' })
+  @V1Answer(firmwareChanges)
+  public async firmwareChanges(@Param('id') id: string, @Param('firmwareId') firmwareId: string): Promise<FirmwareChanges> {
+    return this.fleet.changesBetween(await this.devices.require(id), firmwareId);
   }
 
   @Get(':id/live')

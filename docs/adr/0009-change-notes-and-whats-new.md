@@ -1,0 +1,59 @@
+---
+summary: Why every pull request that changes what a grower meets brings an English change note in changelog/, how a release finds a build's notes by commit, and where the app shows them (version picker, log lines, What's new) - read before touching changelog/, scripts/changelog.mjs, the notes in the deploy, /news or the firmware on entries
+updated: 2026-12-17
+source: Chris (2026-12-17: changelog generated at build or deployment and found by commit sha, recorded by an agent hook in readable form, English, firmware versions and the selection logic unchanged, changes shown for alpha and beta builds too, app changes included, What's new as a notice and a page, one line per feature when several pull requests change it, the firmware back on log lines); built the same day
+paths:
+  - changelog/**
+  - scripts/changelog.mjs
+  - server/src/modules/v1/news/**
+---
+# 0009 Change notes and What's new
+
+Status: accepted
+
+## Context
+
+Release notes were written by hand after the fact. With the factory turning issues into pull requests, there are
+too many changes for that. A grower choosing a firmware version saw only version names, and since the app rewrite
+the log no longer said which firmware wrote a line. Firmware versions are `<sha>-<slug>` labels that cannot be
+compared, and builds are not ordered by anything but when they were made.
+
+## Decision
+
+- **The pull request writes the note.** `changelog/<slug>.md`: front matter (`area`, `devices`, `type`,
+  `important`, `action`) and one or two English sentences from the grower's side. How to write one:
+  [changelog/README.md](../../changelog/README.md). `scripts/changelog.mjs` is the only parser. The Stop hook
+  `.claude/hooks/changelog.mjs` and the `changelog` job in `build.yml` refuse a branch that touches the firmware's
+  sources, `webapp/`, `server/src/` or `shared-types/src/` without a note; `type: internal` is the way to say
+  nothing changes for a grower.
+- **One feature, one note.** A later pull request on the same feature edits its note. A release collects the notes
+  added **or modified** in its commit range, and every reader keeps one line per note id with the newest text.
+- **Firmware notes travel with the build.** `deploy.yml`'s `detect` collects the notes changed between the last
+  release that went through and this commit, per device type (`changelog.mjs firmware`), and hands them base64 to
+  both firmware jobs. `dev-build.sh` attaches each type's notes to its build with `fgcli.py set-notes`
+  (`PATCH /admin/firmwares/{id}` `changes`). A server that refuses the field gets a build without notes, not a
+  failed release. The version name and which builds a device is offered are unchanged.
+- **Changes between builds** (`GET /devices/{id}/firmwares/{firmwareId}/changes`): the merged notes of every build
+  of the class made after the running one up to the chosen one (`newer`), or the other way round (`older`, what is
+  lost). The app shows it in the version picker, for any build it offers, alpha and beta included.
+- **App notes travel with the server image.** `server/Dockerfile` bundles `area: app` notes into
+  `changelog.json`; a boot publishes the notes it has not run before, or whose words changed (`changeNotes`,
+  `publishedAt`). Notes published by one boot are one release.
+- **What's new** (`GET /news`): the app's releases and the firmware updates the reader's devices finished
+  (the update-complete entry), with the notes between the two builds; 90 days, 50 items. `preferences.newsSeenAt`
+  is when the page was last read; the notice above Start counts what came after it.
+- **Device lines name their build.** `entries.firmware` is `{ id, version, previousId }`, written by
+  `EntryWriterService.writeDeviceLine` from the device's last reported build; the update-complete line carries the
+  new build and the one before. Lines from before this have none.
+
+## Consequences
+
+- Touching `build-fw.sh` and `fw-buildcontainer/` released every firmware variant with this change, as any change
+  to them does.
+- A note's file name is its id for good: renaming one makes it a new note.
+- A wording fix to a released note shows again in What's new and with the next build: notes are changed for what
+  growers notice.
+- Notes are matched to builds by commit range, not by per-type history: a note naming a device type whose build was
+  not made in that release is not shown for it. The paths a release builds and the `devices` a note names agree
+  when the note is right.
+- A server started outside its image (`npm start`) has no bundle and lists firmware updates only.

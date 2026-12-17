@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
-import { EntryMessage, EntrySource, EntryValues, Severity } from '@fg2/shared-types/v1';
+import { EntryFirmware, EntryMessage, EntrySource, EntryValues, Severity } from '@fg2/shared-types/v1';
 import { MODEL_V1 } from '@database/models';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { StoredFirmware } from '@database/schemas/v1/firmwares.schema';
 import { withoutCredentials } from '@common/log-path';
 import { deviceEntryValues, deviceMessageFact, isHardwareInfo, parseDeviceMessage, severityOf } from './device-messages';
 
@@ -52,6 +54,8 @@ interface EntryDraft extends EntrySubject {
   /** What a person wrote. A device's line is `message` instead. */
   text?: string | null;
   message?: EntryMessage | null;
+  /** The build a device ran when it wrote the line. */
+  firmware?: EntryFirmware | null;
   mediaIds?: string[];
 }
 
@@ -63,11 +67,18 @@ interface DeviceLogLine extends EntrySubject {
   /** The `severity` of the log payload, as the firmware counts it. */
   severity?: number | null;
   occurredAt?: Date;
+  /** The build to name on the line; left out, it is the one the device last reported. */
+  firmware?: EntryFirmware | null;
 }
 
 @Injectable()
 export class EntryWriterService {
-  constructor(@InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>) {}
+  constructor(
+    @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
+    // Optional so a writer can be built over the entries alone; it then names no build on a device line.
+    @Optional() @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice> | null = null,
+    @Optional() @InjectModel(MODEL_V1.firmware) private readonly firmwares: Model<StoredFirmware> | null = null,
+  ) {}
 
   public async write(draft: EntryDraft): Promise<EntryDocument> {
     const createdAt = new Date();
@@ -89,6 +100,7 @@ export class EntryWriterService {
       text: draft.text === null || draft.text === undefined ? null : withoutCredentials(draft.text),
       message: saidWithoutCredentials(draft.message ?? null),
       values: draft.values,
+      firmware: draft.firmware ?? null,
       mediaIds: draft.mediaIds ?? [],
       undoUntil: undoUntil(draft, createdAt),
     };
@@ -125,7 +137,22 @@ export class EntryWriterService {
       severity: severityOf(log.severity),
       text,
       message,
+      firmware: log.firmware !== undefined ? log.firmware : await this.runningBuild(log.deviceId),
     });
+  }
+
+  /**
+   * What the device last reported running, which is what wrote a line it sends
+   * now. A build the cloud does not hold - flashed by hand, or from another
+   * install - is named by its id.
+   */
+  private async runningBuild(deviceId: string): Promise<EntryFirmware | null> {
+    if (!this.devices || !this.firmwares) return null;
+    const device = await this.devices.findOne({ id: deviceId }, { 'state.firmwareId': 1 }).lean<Pick<StoredDevice, 'state'> | null>();
+    const id = device?.state?.firmwareId;
+    if (!id) return null;
+    const build = await this.firmwares.findOne({ id }, { version: 1 }).lean<Pick<StoredFirmware, 'version'> | null>();
+    return { id, version: build?.version || id, previousId: null };
   }
 }
 

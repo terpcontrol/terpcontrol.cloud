@@ -26,6 +26,11 @@ on:
         required: false
         type: string
         default: ''
+      notes:
+        description: 'Change notes per device type, base64 JSON from scripts/changelog.mjs firmware'
+        required: false
+        type: string
+        default: ''
       set_alpha:
         description: 'Put the fresh build on the alpha channel of its device class'
         required: false
@@ -76,12 +81,13 @@ jobs:
           FW_UPLOAD_VERSION: ${{ inputs.description }}
           HARDWARES: ${{ inputs.hardwares }}
           FW_SET_ALPHA: ${{ inputs.set_alpha && '1' || '' }}
+          FW_NOTES_B64: ${{ inputs.notes }}
         run: |
           set -euo pipefail
           echo "Building firmware variants on ${DEPLOY_HOST}: ${HARDWARES}"
           echo "FW_UPLOAD_VERSION=${FW_UPLOAD_VERSION}"
           ssh "${DEPLOY_USER}@${DEPLOY_HOST}" \
-            "cd '${DEPLOY_PATH}' && TERPCONTROL_ENV_FILE='${TERPCONTROL_ENV_FILE}' FW_UPLOAD_VERSION='${FW_UPLOAD_VERSION}' FW_SET_ALPHA='${FW_SET_ALPHA}' ./build-fw.sh ${HARDWARES}"
+            "cd '${DEPLOY_PATH}' && TERPCONTROL_ENV_FILE='${TERPCONTROL_ENV_FILE}' FW_UPLOAD_VERSION='${FW_UPLOAD_VERSION}' FW_SET_ALPHA='${FW_SET_ALPHA}' FW_NOTES_B64='${FW_NOTES_B64}' ./build-fw.sh ${HARDWARES}"
 
       - name: Firmware summary
         env:

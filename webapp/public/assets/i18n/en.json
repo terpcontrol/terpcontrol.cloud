@@ -4875,7 +4875,15 @@
     "restart": "While it updates the device switches its outputs off for a moment and restarts. Whether it worked shows under Firmware afterwards.",
     "yes": "Install",
     "sent": "Update to {{build}} asked for · {{name}} restarts with it",
-    "current": "current {{channels}}"
+    "current": "current {{channels}}",
+    "changes": {
+      "newer": "What changes compared to your version",
+      "older": "What goes away compared to your version",
+      "same": "This is the version it runs",
+      "unknown": "What this version brought",
+      "none": "No changes noted for growers.",
+      "unread": "What this version changes could not be read."
+    }
   },
   "socketForm": {
     "pair": {
@@ -5711,5 +5719,22 @@
     "anew": "Build a new one",
     "cancel": "Cancel the export",
     "kept": "The file is deleted 24 hours after it was built."
+  },
+  "news": {
+    "title": "What's new",
+    "notice_one": "1 change since your last visit: what's new in the app and on your devices.",
+    "notice_other": "{{count}} changes since your last visit: what's new in the app and on your devices.",
+    "open": "See what's new",
+    "dismiss": "Hide",
+    "unread_one": "1 new",
+    "unread_other": "{{count}} new",
+    "empty": "Nothing new in the last 90 days.",
+    "app": "App",
+    "device": "A device",
+    "fromTo": "Firmware {{from}} → {{to}}",
+    "to": "Firmware {{to}}",
+    "important": "Important",
+    "build": "Firmware {{build}}",
+    "whatChanged": "What changed"
   }
 }

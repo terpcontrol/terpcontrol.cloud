@@ -6,8 +6,10 @@ import {
   DeviceClass,
   DeviceClassCreate,
   DeviceClassUpdate,
+  ChangeNote,
   DeviceFirmware,
   Firmware,
+  FirmwareChanges,
   FirmwareCreate,
   FirmwareUpdate,
   Fleet,
@@ -175,6 +177,37 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     return mapPage(page, row => ({ ...serialiseFirmware(row), channels: channels(row.id) }));
   }
 
+  /**
+   * What moving the device from the build it runs to `firmwareId` changes: the
+   * notes of every build of the class after the one and up to the other, by
+   * when they were made - builds carry no version that orders them, and a
+   * class's builds are made in the order of the commits they come from. Going
+   * back lists the notes of the builds left behind, which is what is lost.
+   */
+  public async changesBetween(device: Pick<StoredDevice, 'classId' | 'state'>, firmwareId: string): Promise<FirmwareChanges> {
+    const target = await this.requireFirmware(firmwareId);
+    if (target.classId !== device.classId) throw notFound('firmware_not_found', 'There is no build of this device’s class with that id.');
+    const running = device.state.firmwareId ? await this.firmwares.findOne({ id: device.state.firmwareId }).lean<StoredFirmware | null>() : null;
+
+    if (!running || running.classId !== target.classId) return { direction: 'unknown', notes: mergeNotes([target]) };
+    if (running.id === target.id) return { direction: 'same', notes: [] };
+    return this.notesBetween(running, target);
+  }
+
+  /** The notes between two builds of one class, either way round; see `changesBetween`. */
+  public async notesBetween(from: StoredFirmware, to: StoredFirmware): Promise<FirmwareChanges> {
+    const newer = to.createdAt > from.createdAt;
+    const [after, upTo] = newer ? [from.createdAt, to.createdAt] : [to.createdAt, from.createdAt];
+    const builds = await this.firmwares
+      .find({ classId: to.classId, createdAt: { $gt: after, $lte: upTo } }, { createdAt: 1, changes: 1 })
+      .lean<Pick<StoredFirmware, 'createdAt' | 'changes'>[]>();
+    return { direction: newer ? 'newer' : 'older', notes: mergeNotes(builds) };
+  }
+
+  public async firmwareById(id: string): Promise<StoredFirmware | null> {
+    return this.firmwares.findOne({ id }).lean<StoredFirmware | null>();
+  }
+
   /** Whether a grower may put this device on the build: whether `listDeviceFirmwares` offers it to anybody but an administrator. */
   public async offers(device: Pick<StoredDevice, 'classId' | 'firmware' | 'state'>, firmwareId: string): Promise<boolean> {
     if (!device.classId) return false;
@@ -203,7 +236,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
   public async createFirmware(body: FirmwareCreate): Promise<Firmware> {
     await this.requireClass(body.classId);
 
-    const firmware: StoredFirmware = { ...body, id: uuidv4(), createdAt: new Date(), wasStable: false };
+    const firmware: StoredFirmware = { ...body, id: uuidv4(), createdAt: new Date(), wasStable: false, changes: [] };
     await this.firmwares.create(firmware);
 
     return serialiseFirmware(firmware);
@@ -341,4 +374,26 @@ const serialiseFirmware = (row: StoredFirmware): Firmware => ({
   name: row.name,
   version: row.version,
   wasStable: row.wasStable,
+  changes: (row.changes ?? []).map(serialiseNote),
 });
+
+const serialiseNote = (note: ChangeNote): ChangeNote => ({
+  id: note.id,
+  type: note.type,
+  important: note.important,
+  action: note.action ?? null,
+  text: note.text,
+});
+
+/**
+ * One line per note across several builds: a feature continued by a later pull
+ * request edits its note, which then comes with each build, and the newest text
+ * is the one that is true. Important ones first, then newest first.
+ */
+export const mergeNotes = (builds: readonly Pick<StoredFirmware, 'createdAt' | 'changes'>[]): ChangeNote[] => {
+  const newestFirst = [...builds].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const seen = new Map<string, ChangeNote>();
+  for (const build of newestFirst) for (const note of build.changes ?? []) if (!seen.has(note.id)) seen.set(note.id, serialiseNote(note));
+  const notes = [...seen.values()];
+  return [...notes.filter(note => note.important), ...notes.filter(note => !note.important)];
+};

@@ -1,6 +1,6 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-13
+updated: 2026-12-17
 source: the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
@@ -205,6 +205,11 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   on alpha, beta and stable. `FW_SERIAL_CONSOLE=1` adds the development serial console to any row
   ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)); no workflow sets
   it, so no release carries it.
+- **Change notes** ride along: `detect` collects them per device type for the release's commit range, both firmware
+  jobs get them as `notes`, and `dev-build.sh` attaches them with `fgcli.py set-notes` after the upload, before
+  any channel moves ([ADR 0009](../adr/0009-change-notes-and-whats-new.md)). A manual run collects them too, from
+  the last push release. The server image bundles the app's notes at build time, so a note that does not parse
+  fails the `docker-server` job.
 - **Which variants** a push builds is decided in `detect` (changes since the last push run whose production firmware
   release went through). A manual run takes `hardwares` (`none` skips firmware), `description`, `skip_deploy` and
   `build_garmin`.

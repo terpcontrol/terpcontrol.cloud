@@ -1,0 +1,140 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Model } from 'mongoose';
+import type { ChangeNote, News, NewsItem } from '@fg2/shared-types/v1';
+import { AccessContext } from '@common/v1/access.types';
+import { MODEL_V1 } from '@database/models';
+import { StoredChangeNote } from '@database/schemas/v1/change-notes.schema';
+import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { DevicesService } from '@modules/v1/device/devices.service';
+import { FleetService } from '@modules/v1/fleet/fleet.service';
+import { logger } from '@utils/logger';
+
+/**
+ * What's new: the app's releases and the firmware updates a reader's devices
+ * installed, each with the change notes growers read (`changelog/`).
+ *
+ * The app's notes come with the server image: its build bundles them into
+ * `changelog.json` (server/Dockerfile), and a boot takes in what it has not run
+ * before. A server started outside the image has no bundle and no app notes.
+ * Firmware notes travel with each build instead, because a build reaches this
+ * server before or after the image that knows its notes.
+ */
+const BUNDLE = join(process.cwd(), 'changelog.json');
+const KEPT_DAYS = 90;
+const MOST = 50;
+export const FIRMWARE_UPDATE_LINE = 'message-firmware-update-complete-with-ids';
+
+@Injectable()
+export class NewsService implements OnModuleInit {
+  constructor(
+    @InjectModel(MODEL_V1.changeNote) private readonly notes: Model<StoredChangeNote>,
+    @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
+    private readonly devices: DevicesService,
+    private readonly fleet: FleetService,
+  ) {}
+
+  public async onModuleInit(): Promise<void> {
+    let bundled: ChangeNote[];
+    try {
+      bundled = JSON.parse(await readFile(BUNDLE, 'utf8')) as ChangeNote[];
+    } catch {
+      logger.info('No change notes bundled with this server; What’s new lists firmware updates only');
+      return;
+    }
+    const published = await this.publish(bundled, new Date());
+    if (published) logger.info(`Published ${published} change notes of the app`);
+  }
+
+  /**
+   * A note not seen before, or whose words changed, goes live now; one that is
+   * as stored stays in the release it went live with. A note no longer bundled
+   * stays where it was: it was true when it went live.
+   */
+  public async publish(bundled: readonly ChangeNote[], now: Date): Promise<number> {
+    const stored = new Map((await this.notes.find({}).lean<StoredChangeNote[]>()).map(note => [note.id, note]));
+    const changed = bundled.filter(note => {
+      const was = stored.get(note.id);
+      return !was || was.text !== note.text || was.type !== note.type || was.important !== note.important || (was.action ?? null) !== note.action;
+    });
+    if (changed.length === 0) return 0;
+
+    await this.notes.bulkWrite(
+      changed.map(note => ({
+        updateOne: {
+          filter: { id: note.id },
+          update: { $set: { type: note.type, important: note.important, action: note.action, text: note.text, publishedAt: now } },
+          upsert: true,
+        },
+      })),
+    );
+    return changed.length;
+  }
+
+  public async news(ctx: AccessContext, now: Date): Promise<News> {
+    const since = new Date(now.getTime() - KEPT_DAYS * 24 * 3600 * 1000);
+    const [app, firmware] = await Promise.all([this.appReleases(since), this.firmwareUpdates(ctx, since)]);
+    const items = [...app, ...firmware].sort((a, b) => b.at.localeCompare(a.at)).slice(0, MOST);
+    return { items };
+  }
+
+  /** Notes that went live in the same boot are one release. */
+  private async appReleases(since: Date): Promise<NewsItem[]> {
+    const rows = await this.notes
+      .find({ publishedAt: { $gte: since } })
+      .sort({ publishedAt: -1 })
+      .limit(500)
+      .lean<StoredChangeNote[]>();
+    const releases = new Map<number, StoredChangeNote[]>();
+    for (const row of rows) releases.set(row.publishedAt.getTime(), [...(releases.get(row.publishedAt.getTime()) ?? []), row]);
+
+    return [...releases.entries()].map(([at, notes]) => ({
+      id: `app-${new Date(at).toISOString()}`,
+      kind: 'app' as const,
+      at: new Date(at).toISOString(),
+      deviceId: null,
+      fromVersion: null,
+      toVersion: null,
+      notes: [...notes.filter(note => note.important), ...notes.filter(note => !note.important)].map(note => ({
+        id: note.id,
+        type: note.type,
+        important: note.important,
+        action: note.action ?? null,
+        text: note.text,
+      })),
+    }));
+  }
+
+  /** The updates the reader's devices finished, each with what changed between the two builds; one without notes is left out. */
+  private async firmwareUpdates(ctx: AccessContext, since: Date): Promise<NewsItem[]> {
+    const devices = await this.devices.visibleIds(ctx);
+    if (devices.length === 0) return [];
+
+    const lines = await this.entries
+      .find({ deviceId: { $in: devices }, 'message.key': FIRMWARE_UPDATE_LINE, 'firmware.previousId': { $ne: null }, occurredAt: { $gte: since } })
+      .sort({ occurredAt: -1 })
+      .limit(MOST)
+      .lean<EntryDocument[]>();
+
+    const items = await Promise.all(
+      lines.map(async (line): Promise<NewsItem | null> => {
+        const [from, to] = await Promise.all([this.fleet.firmwareById(line.firmware!.previousId!), this.fleet.firmwareById(line.firmware!.id)]);
+        if (!from || !to || from.classId !== to.classId) return null;
+        const { notes } = await this.fleet.notesBetween(from, to);
+        if (notes.length === 0) return null;
+        return {
+          id: line.id,
+          kind: 'firmware',
+          at: line.occurredAt.toISOString(),
+          deviceId: line.deviceId,
+          fromVersion: from.version,
+          toVersion: to.version,
+          notes,
+        };
+      }),
+    );
+    return items.filter((item): item is NewsItem => item !== null);
+  }
+}

@@ -1,5 +1,5 @@
 import { Schema } from 'mongoose';
-import { Entry, EntryMessage } from '@fg2/shared-types/v1';
+import { Entry, EntryFirmware, EntryMessage } from '@fg2/shared-types/v1';
 import { entryKind, entrySource, severity } from '@fg2/shared-types/v1-schemas';
 
 /**
@@ -27,6 +27,16 @@ const messageSchema = new Schema<EntryMessage>(
   { _id: false },
 );
 
+/** The build a device line was written under, named as it was then: a build renamed later does not rename the past. */
+const firmwareSchema = new Schema<EntryFirmware>(
+  {
+    id: { type: String, required: true },
+    version: { type: String, required: true },
+    previousId: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 export const entriesSchema = new Schema<EntryDocument>(
   {
     id: { type: String, required: true, unique: true },
@@ -48,6 +58,7 @@ export const entriesSchema = new Schema<EntryDocument>(
     // One shape per kind, discriminated by the kind it repeats; the contract
     // validates the pair at the boundary and it is stored as it arrives.
     values: { type: Schema.Types.Mixed, required: true },
+    firmware: { type: firmwareSchema, default: null },
     mediaIds: { type: [String], required: true, default: [] },
     undoUntil: { type: Date, default: null },
   },

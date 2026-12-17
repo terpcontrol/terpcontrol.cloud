@@ -172,6 +172,7 @@ const overview: SpaceOverview = {
       values: { kind: 'training' },
       mediaIds: [],
       undoUntil: null,
+      firmware: null,
     },
   ],
   openAlerts: [],

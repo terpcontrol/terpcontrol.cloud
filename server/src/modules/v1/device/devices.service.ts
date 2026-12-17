@@ -102,6 +102,11 @@ export class DevicesService {
    * `access()`, which stays admin-wide so that an operator can open the device
    * a grower has just complained about.
    */
+  /** The ids of every device `list` would answer the caller with. */
+  public async visibleIds(ctx: AccessContext): Promise<string[]> {
+    return (await this.devices.find(await this.visibleTo(ctx), { id: 1 }).lean<Pick<StoredDevice, 'id'>[]>()).map(row => row.id);
+  }
+
   private async visibleTo(ctx: AccessContext): Promise<QueryFilter<StoredDevice>> {
     if (ctx.isDemo || ctx.userId === null) return tourRows(ctx);
 

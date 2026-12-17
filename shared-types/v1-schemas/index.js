@@ -29,6 +29,7 @@ __exportStar(require("./accounts.js"), exports);
 __exportStar(require("./devices.js"), exports);
 __exportStar(require("./growing.js"), exports);
 __exportStar(require("./diary.js"), exports);
+__exportStar(require("./changes.js"), exports);
 // No schema, so nothing of these reaches `v1.d.ts` or the API document: the
 // figures and the arithmetic the server, the screens and the simulator have to
 // agree on.

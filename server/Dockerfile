@@ -22,6 +22,13 @@ RUN npm ci
 COPY server/ .
 RUN npm run build
 
+# The app's change notes, which What's new publishes at the first boot that runs
+# them (modules/v1/news). Parsed here, so a note that does not parse fails the
+# build rather than the boot.
+COPY changelog /app/changelog
+COPY scripts/changelog.mjs /app/scripts/changelog.mjs
+RUN node /app/scripts/changelog.mjs bundle > /app/server/changelog.json
+
 # What runs: the production dependencies, the compiled server and nothing that
 # builds or tests it. `npm audit --omit=dev` in server/ and shared-types/ reads
 # exactly what this stage installs.
@@ -60,6 +67,7 @@ RUN node scripts/install-fonts.mjs /app/fonts && FONTCONFIG_FILE=/app/fonts/font
 ENV FONTCONFIG_FILE=/app/fonts/fonts.conf
 
 COPY --from=build /app/server/dist ./dist
+COPY --from=build /app/server/changelog.json ./changelog.json
 
 EXPOSE 3000
 

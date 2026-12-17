@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { Device, DeviceFirmware, FirmwareChannel } from '@fg2/shared-types/v1';
 import { RELEASE_CHANNELS } from '@fg2/shared-types/v1-schemas/firmware-channels.js';
 import { useUpdateDevice } from '@/api/devices';
+import { useFirmwareChanges } from '@/api/news';
+import { ChangeNotes } from '@/ui/ChangeNotes';
 import { useLog } from '@/log/log-context';
 import { ageLabel } from '@/ui/age';
 import { Named } from '@/ui/Help';
@@ -196,7 +198,30 @@ function VersionPick({ device, offline, firmware }: { device: Device; offline: b
         </span>
       </div>
       {firmware.isError ? <p className={ui.note}>{t('devices.buildUnread')}</p> : null}
+      {build && build.id !== device.state.firmwareId ? <BuildChanges deviceId={device.id} buildId={build.id} /> : null}
       {asking && build ? <PinSheet device={device} build={build} onClose={() => setAsking(false)} /> : null}
     </>
+  );
+}
+
+/**
+ * What the chosen build changes against the one the device runs, from the
+ * change notes of the builds in between: what comes with it, or - going back -
+ * what goes away. A device whose running build the cloud does not hold is told
+ * the chosen build's own notes.
+ */
+function BuildChanges({ deviceId, buildId }: { deviceId: string; buildId: string }) {
+  const { t } = useTranslation();
+  const changes = useFirmwareChanges(deviceId, buildId);
+
+  if (changes.isPending) return <p className={ui.note}>{t('home.waiting')}</p>;
+  if (!changes.data) return <p className={ui.note}>{t('firmwarePin.changes.unread')}</p>;
+
+  const { direction, notes } = changes.data;
+  return (
+    <section className={ui.stack2} aria-label={t(`firmwarePin.changes.${direction}`)}>
+      <span className="label">{t(`firmwarePin.changes.${direction}`)}</span>
+      {notes.length > 0 ? <ChangeNotes notes={notes} /> : <p className={ui.note}>{t('firmwarePin.changes.none')}</p>}
+    </section>
   );
 }

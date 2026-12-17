@@ -13,6 +13,7 @@ matters are not kept here - is [ADR 0003](adr/0003-knowledge-base.md).
 - [0006 Day and night by the device clock](adr/0006-day-and-night-by-the-device-clock.md) - before deciding day/night anywhere outside the firmware, a plug's and a fan's VPD included
 - [0007 Germination in the dark](adr/0007-germination-in-the-dark.md) - before touching germination, `breed`, the humidifier rules or what a lamp does in the dark
 - [0008 API tokens and the sign-in flow](adr/0008-api-tokens-and-the-sign-in-flow.md) - before touching API tokens, `/oauth`, the guards' token handling or the Garmin widget's login
+- [0009 Change notes and What's new](adr/0009-change-notes-and-whats-new.md) - before touching `changelog/`, `scripts/changelog.mjs`, the notes in the deploy, `/news` or the firmware on entries
 
 ## Contracts
 - [Device protocol](device-protocol.md) - before changing anything a device and the cloud say to each other; what is frozen and how to extend it

@@ -75,6 +75,7 @@ const BUILD: Firmware = {
   name: 'controller',
   version: 'Spring build',
   wasStable: true,
+  changes: [],
 };
 
 const device = (over: Partial<Device> & { id: string }): Device =>

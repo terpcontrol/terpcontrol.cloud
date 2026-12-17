@@ -23,6 +23,7 @@ import {
 } from './common.js';
 import { DEVICE_SETTING_RANGES, OPERATING_MODES } from './configuration-fields.js';
 import { RELEASE_CHANNELS } from './firmware-channels.js';
+import { changeNote } from './changes.js';
 import { SOCKET_ADDRESS_MAX_LEN, SOCKET_CREDENTIAL_MAX_LEN, SOCKET_HOLD_MAX_SECONDS } from './socket-report.js';
 
 /**
@@ -455,6 +456,9 @@ export const firmware = named(
       .string()
       .describe('What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.'),
     wasStable: z.boolean().describe('Once true it stays true, so a build can be rolled back to knowingly.'),
+    changes: z
+      .array(changeNote)
+      .describe('The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand.'),
   }),
 );
 
@@ -486,7 +490,7 @@ export const firmwareCreate = named('FirmwareCreate', firmware.pick({ classId: t
  * version is the uuid its build container stamped it with, and a human name is
  * how it is told apart in a list.
  */
-export const firmwareUpdate = named('FirmwareUpdate', firmwareCreate.partial());
+export const firmwareUpdate = named('FirmwareUpdate', firmwareCreate.partial().extend({ changes: firmware.shape.changes.optional() }));
 
 /** One file of a build. The bytes are what OTA streams; no listing carries them. */
 export const firmwareBinary = named(

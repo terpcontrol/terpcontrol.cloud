@@ -1,10 +1,23 @@
 import { Schema } from 'mongoose';
-import type { Firmware } from '@fg2/shared-types/v1';
+import type { ChangeNote, Firmware } from '@fg2/shared-types/v1';
+import { changeType } from '@fg2/shared-types/v1-schemas';
 
 /** One build of one device class. Builds are not ordered: a version is the uuid the build container stamped. */
 export interface StoredFirmware extends Omit<Firmware, 'createdAt'> {
   createdAt: Date;
 }
+
+/** A change note as the release attached it (`changelog/`), kept as it came: a later edit arrives with a later build. */
+export const changeNoteSchema = new Schema<ChangeNote>(
+  {
+    id: { type: String, required: true },
+    type: { type: String, enum: changeType.options, required: true },
+    important: { type: Boolean, required: true, default: false },
+    action: { type: String, default: null },
+    text: { type: String, required: true },
+  },
+  { _id: false },
+);
 
 export const firmwaresSchema = new Schema<StoredFirmware>(
   {
@@ -15,6 +28,7 @@ export const firmwaresSchema = new Schema<StoredFirmware>(
     version: { type: String, required: true },
     // Once true it stays true, so a build can be rolled back to knowingly.
     wasStable: { type: Boolean, required: true, default: false },
+    changes: { type: [changeNoteSchema], required: true, default: [] },
   },
   { collection: 'firmwares', versionKey: false },
 );

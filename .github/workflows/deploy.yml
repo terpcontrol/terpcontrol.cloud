@@ -64,6 +64,7 @@ jobs:
       firmware_needed: ${{ steps.resolve.outputs.firmware_needed }}
       garmin_needed: ${{ steps.resolve.outputs.garmin_needed }}
       description: ${{ steps.resolve.outputs.description }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,10 +78,10 @@ jobs:
       # Only push runs count: a manual run may have built a hand-picked subset.
       # A run whose production release is going or waiting for its turn counts
       # too - should it fail, the run after this one catches up on it. Finding
-      # none, every variant is built.
+      # none, every variant is built. A manual run looks too, for the change
+      # notes below; which variants it builds is its own input.
       - name: Find the last firmware release
         id: released
-        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -134,6 +135,24 @@ jobs:
               - 'firmware/src_hwtype/fan/**'
             light:
               - 'firmware/src_hwtype/light/**'
+
+      # The change notes added or edited since that release, per device type
+      # (changelog/README.md): the release attaches each type's to its build.
+      # Without an earlier release, every note there is. Base64, so the JSON
+      # crosses the ssh command line to the host unquoted.
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Collect the firmware change notes
+        id: notes
+        env:
+          BASE: ${{ steps.released.outputs.base }}
+        run: |
+          set -euo pipefail
+          NOTES="$(node scripts/changelog.mjs firmware ${BASE:+--from "$BASE"} --to "$GITHUB_SHA" | base64 -w0)"
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
 
       # The Garmin app is always built whole, so this push's changes are enough.
       - name: Detect changed Garmin paths
@@ -254,6 +273,7 @@ jobs:
       environment: staging-firmware
       description: ${{ needs.detect.outputs.description }}
       hardwares: ${{ needs.detect.outputs.hardwares }}
+      notes: ${{ needs.detect.outputs.notes }}
       # Staging runs what it just built: the upload goes straight onto the alpha
       # channel of its device class. Production keeps the build on the shelf.
       set_alpha: true
@@ -274,6 +294,7 @@ jobs:
       environment: production-firmware
       description: ${{ needs.detect.outputs.description }}
       hardwares: ${{ needs.detect.outputs.hardwares }}
+      notes: ${{ needs.detect.outputs.notes }}
     secrets: inherit
 
   production-cloud:

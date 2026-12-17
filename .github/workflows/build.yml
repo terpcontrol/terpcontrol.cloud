@@ -42,7 +42,7 @@ jobs:
             echo "server=$(touches "server/|$fmt|$shared")"
             echo "shared_types=$(touches "$shared")"
             echo "docker_webapp=$(touches "webapp/|$shared|$compose")"
-            echo "docker_server=$(touches "server/|$shared|$compose")"
+            echo "docker_server=$(touches "server/|changelog/|scripts/changelog\.mjs$|$shared|$compose")"
             echo "firmware=$(touches "firmware/|fw-buildcontainer/|build-fw\.sh$|$helpers|$ci")"
             echo "garmin=$(touches "garmin/|garmin-buildcontainer/|build-garmin\.sh$|$helpers|$ci")"
             echo "docs=$(touches "docs/|scripts/check-docs\.mjs$|$ci")"
@@ -73,6 +73,22 @@ jobs:
             fi
           done
           exit "$status"
+
+  # A pull request that changes what a grower meets brings a change note, and
+  # every note parses (changelog/README.md). The agent hook asks for the same
+  # before a turn ends; this catches a pull request no agent made. Against
+  # HEAD^1, the base branch's tip, as in detect.
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node scripts/changelog.mjs check && node scripts/changelog.mjs require --base HEAD^1
 
   # Every document in docs/ carries frontmatter and a line in docs/index.md,
   # which is loaded into every agent session (docs/adr/0003-knowledge-base.md).
