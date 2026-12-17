@@ -445,6 +445,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   own button by accident, so no press or long press alone, however often repeated, may reach an action - every
   action needs a turn first. Hence the menu opened from Home starts on "zurück" (repeated presses go Home - menu -
   Home), and a dark display takes every key only as a wake-up.
+  The Licht card and the menu's Licht row read "24 h" for a light that never goes out - the cloud writes both times
+  past a day for it (`ALWAYS_LIT_FROM`), which the times would show as "07:00-07:00" - and "0 h" for one that never
+  comes on, counted as `daySecondsOf` in `shared-types/src/v1/day-night.ts` does (Chris, 2026-12-17).
 - **Phase 2: the grow cards** (fridge, built 2026-12-17 in the same PR). Chris decided (2026-12-16): showing *and*
   acting in one go, the photo and the other types later; an entry made at the device is **nobody's**, read as "Am
   Gerät" in the diary; with several grows in the place the display shows the one with **the most plants there** and

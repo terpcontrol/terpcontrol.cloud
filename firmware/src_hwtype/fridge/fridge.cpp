@@ -1406,9 +1406,28 @@ namespace fg {
     }
   }
 
+  // How many whole seconds of a day the comparisons in loop() call day; the
+  // same reading as daySecondsOf in shared-types (v1/day-night.ts).
+  static uint32_t litSecondsOf(uint32_t day, uint32_t night) {
+    const uint32_t DAY = 24 * 60 * 60;
+    if(day == night) return 0;
+    if(day < night) {
+      const uint32_t end = night - 1 < DAY - 1 ? night - 1 : DAY - 1;
+      return end > day ? end - day : 0;
+    }
+    return (day < DAY - 1 ? DAY - 1 - day : 0) + (night < DAY ? night : DAY);
+  }
+
   // "06–24 Uhr"; with minutes the times alone, as the suffix would not fit
-  // beside the label. Light out at midnight reads as the end of the day.
+  // beside the label. Light out at midnight reads as the end of the day. A
+  // light that never goes out - the cloud writes both times past a day for
+  // it - or never comes on reads as "24 h" or "0 h" (Chris, 2026-12-17).
   void FridgeController::formatLightTimes(char* buf, size_t size) {
+    const uint32_t lit = litSecondsOf(settings.daynight.day, settings.daynight.night);
+    if(lit >= 24 * 60 * 60 - 2 || lit == 0) {
+      snprintf(buf, size, "%s h", lit ? "24" : "0");
+      return;
+    }
     const uint32_t on = utcToLocal(settings.daynight.day);
     uint32_t off = utcToLocal(settings.daynight.night);
     if(off == 0) off = 86400;
