@@ -28,13 +28,23 @@ class TerpControlSignInView extends WatchUi.View {
         var offset = dc.getHeight() / 5;
 
         // Wrapped, because a sentence in a readable font is wider than a
-        // round screen.
-        var message = Graphics.fitTextToArea(WatchUi.loadResource(messageId()) as String, Graphics.FONT_TINY, dc.getWidth() * 4 / 5, offset * 8 / 5, true);
+        // round screen. The longer ones (access revoked) do not fit two lines
+        // of FONT_TINY on every watch, so they take the smaller font rather
+        // than lose their end.
+        var text = WatchUi.loadResource(messageId()) as String;
+        var width = dc.getWidth() * 4 / 5;
+        var height = offset * 8 / 5;
+        var font = Graphics.FONT_TINY;
+        var message = Graphics.fitTextToArea(text, font, width, height, false);
+        if (message == null) {
+            font = Graphics.FONT_XTINY;
+            message = Graphics.fitTextToArea(text, font, width, height, true);
+        }
         var hintId = hintIdOrNull();
         var hint = hintId != null ? (WatchUi.loadResource(hintId) as String) : "";
 
         dc.drawText(centerX, centerY - offset, Graphics.FONT_XTINY, "Terp Control", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        dc.drawText(centerX, centerY, Graphics.FONT_TINY, message, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(centerX, centerY, font, message, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.drawText(centerX, centerY + offset, Graphics.FONT_XTINY, hint, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
