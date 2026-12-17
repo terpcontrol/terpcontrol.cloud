@@ -86,7 +86,9 @@ static constexpr size_t MAX_SMART_SOCKETS = 32;
 bool initializeWifi();
 void resetCredentials();
 void wifiTick();
-// The smart sockets' HTTP, on the network task under fg::busyui::Hold.
+// The smart sockets' HTTP, on the network task under fg::busyui::Hold; the
+// first says, without the lock, whether there is anything to do.
+bool wifiNetTickWanted();
 void wifiNetTick();
 bool wifiIsConnected();
 bool wifiIsConfigured();

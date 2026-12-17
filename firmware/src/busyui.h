@@ -15,6 +15,10 @@ namespace fg {
   // task asks for it (letNetRun). The network task takes it with a Hold for the
   // smart sockets and gives it up inside every marked call of its own, so a
   // socket that answers slowly holds up neither regulation nor the display.
+  // It waits 200 ms for it at most, also to get it back after a marked call:
+  // a menu flow keeps the lock for minutes, and the MQTT client has to go on.
+  // So after a marked call the network task checks netHolds() before it
+  // touches anything shared again.
   //
   // While the loop task is inside a marked call - a socket command from a menu,
   // a camera probe - a task of its own takes the knob's steps, applies them to
@@ -56,6 +60,9 @@ namespace fg {
     // The network task's hold on the lock; false while a menu flow keeps it.
     bool holdBegin();
     void holdEnd();
+    // Whether the calling task holds the lock - after a marked call on the
+    // network task, whether it got it back.
+    bool netHolds();
 
     class Hold {
       bool held;

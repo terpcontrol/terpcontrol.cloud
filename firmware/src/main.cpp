@@ -89,7 +89,7 @@ static void netTask(void*) {
   TickType_t last_socket_tick = 0;
   for(;;) {
     fgc.netLoop();
-    if(xTaskGetTickCount() - last_socket_tick >= SOCKET_TICK_INTERVAL) {
+    if(xTaskGetTickCount() - last_socket_tick >= SOCKET_TICK_INTERVAL && wifiNetTickWanted()) {
       last_socket_tick = xTaskGetTickCount();
       if(fg::busyui::Hold hold{}) {
         wifiNetTick();

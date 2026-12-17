@@ -27,7 +27,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `rebootwatchdog.cpp`. `src_hwtype/<type>/` holds a type's regulation, menu and settings.
 - `lib/EspMQTTClient` is vendored with local fixes - `subscribe()` with a topic callback finds its slot by topic
   instead of overwriting the last one, which after a reconnect sent messages to the wrong handler; TLS; connection
-  attempts in a task of their own with backoff ([Connection and recovery](#connection-and-recovery)). So is
+  attempts in a task of their own with backoff, and `resetReconnectBackoff()` for a new Wi-Fi link
+  ([Connection and recovery](#connection-and-recovery)). The publish hook the display keeper used is gone again: no
+  publish runs on the loop task since the network task. So is
   `lib/PubSubClient`, whose wait for CONNACK sleeps between polls instead of spinning. Keep them.
 - Released types: `controller`, `fridge`, `plug`, `fan` (AIR), `light`. `light` and `fan` stay in every build and
   release, because devices in the field keep getting updates (Chris, 2026-08-23). `cam` (board `esp32cam`) and `dummy`
@@ -174,13 +176,22 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   what arrived (`Fridgecloud::dispatch()`): configuration, control, commands, the OTA download. Between them:
   - `Fridgecloud`'s queues under its own mutex (`box`) - the inbox, the log queue, the reading buffer, the pending
     configuration and fetch message. Nothing that waits on the network runs under it. The fetch message is built by
-    the loop task, because the settings it carries are that task's.
+    the loop task, because the settings it carries are that task's; one per connection. The inbox can wait minutes
+    for the loop task (a menu flow, a download) while the connection stays up, so the latest configuration and
+    firmware id are kept in slots of their own and never dropped; commands and control values queue (6 at most, the
+    oldest goes - `cam_relay` repeats every 30 s).
   - the `busyui` lock for everything else - screens, controller, settings, the socket table. The loop task holds it
-    except inside a marked call outside `ui.loop()` and once a pass when the network task waits (`letNetRun()`); the
-    network task takes it for a socket pass (`fg::busyui::Hold`, giving up after 200 ms, so a menu flow that holds the
-    lock for minutes only skips sockets) and lets go inside each of its own marked calls. A row it holds on to across
-    a request may have been removed meanwhile: `smart_sockets_epoch` counts every change that adds, removes or moves a
-    row, and the sync drops its pass when it moved. Waiting to get the lock back, the network task feeds its watchdog.
+    except inside a marked call outside `ui.loop()` and once a pass when the network task waits (`letNetRun()`). The
+    network task takes it for a socket pass (`fg::busyui::Hold`) and lets go inside each of its own marked calls; it
+    waits at most 200 ms for it, also to get it back after a request, so a menu flow or a download that holds the
+    lock for minutes stops the socket sync but not the MQTT client. After a request the sync writes a row only if it
+    holds the lock again and `smart_sockets_epoch` has not moved: the loop task bumps it for every change it makes
+    to the table (rows added, removed, re-addressed, commanded by hand, overridden). A socket test keeps the sync out
+    while it pulses, and from the start of an OTA (`wifiForceAllSmartSocketsOff()`) every socket's target is off,
+    timers and overrides included, until the hardware type reports outputs again - otherwise the sync, let in by
+    the flush's own requests, switched back on what the flush switched off.
+  - Leaving the Wi-Fi it was on (a socket's or a camera's setup network while pairing, and back) resets the MQTT
+    backoff, so the failed attempts made from there do not delay the reconnect at home.
   - The `EspMQTTClient` belongs to the network task alone; nothing on the loop task may publish directly.
 - Task watchdog 60 s (`main.cpp`), both tasks subscribed: one MQTT publish can block ~10 s in `WiFiClient` retries.
   Feed it between blocking calls.

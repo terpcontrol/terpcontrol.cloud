@@ -43,7 +43,7 @@ namespace fg {
     static constexpr unsigned int SAMPLE_INTERVAL = 5;
 
     static constexpr unsigned int MAX_LOG_QUEUE_LEN = 32;
-    static constexpr unsigned int MAX_INBOX_LEN = 8;
+    static constexpr unsigned int MAX_INBOX_LEN = 6;
 
     static constexpr unsigned int MAX_PACKET_SIZE = 4096;
     static constexpr unsigned int FETCH_DOCUMENT_SIZE = 4096;
@@ -54,13 +54,21 @@ namespace fg {
     SemaphoreHandle_t box;
     std::queue<std::pair<std::string, unsigned int>> log_queue;
 
-    // What arrived for the hardware type, until the loop task takes it.
+    // What arrived for the hardware type, until the loop task takes it. That
+    // can take minutes - a menu flow, a firmware download - while the
+    // connection stays up. A configuration and a firmware id are kept, the
+    // latest of each; commands and control values queue, and the oldest go
+    // when there are too many (cam_relay repeats every 30 s).
     struct Inbound {
       enum Kind : uint8_t { CONFIG, FIRMWARE, COMMAND, CONTROL } kind;
       std::string output;   // the control topic's output
       String payload;
     };
     std::deque<Inbound> inbox;
+    String inbound_config;
+    String inbound_firmware;
+    bool inbound_config_set = false;
+    bool inbound_firmware_set = false;
 
     // Waiting for the network task: latest wins.
     std::string pending_fetch;

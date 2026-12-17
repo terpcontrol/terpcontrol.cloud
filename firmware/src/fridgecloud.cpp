@@ -344,6 +344,11 @@ namespace fg {
       }
     });
 
+    // One fetch per connection: one built for an earlier one has not gone out.
+    {
+      BoxLock lock(box);
+      pending_fetch.clear();
+    }
     fetch_due = true;
 
     Serial.println("Connected to mqtt server");
@@ -351,13 +356,25 @@ namespace fg {
 
   void Fridgecloud::receive(Inbound::Kind kind, const String& payload, std::string output) {
     BoxLock lock(box);
-    if(inbox.size() >= MAX_INBOX_LEN) {
-      Serial.println("inbox full, message dropped");
+    if(kind == Inbound::CONFIG) {
+      inbound_config = payload;
+      inbound_config_set = true;
       return;
+    }
+    if(kind == Inbound::FIRMWARE) {
+      inbound_firmware = payload;
+      inbound_firmware_set = true;
+      return;
+    }
+    if(inbox.size() >= MAX_INBOX_LEN) {
+      Serial.println("inbox full, oldest message dropped");
+      inbox.pop_front();
     }
     inbox.push_back({kind, std::move(output), payload});
   }
 
+  // The configuration first and the firmware last: a download keeps the loop
+  // task until the reboot.
   void Fridgecloud::dispatch() {
     if(fetch_due.exchange(false)) {
       std::string message = fetchMessage();
@@ -368,11 +385,21 @@ namespace fg {
       Inbound message;
       {
         BoxLock lock(box);
-        if(inbox.empty()) {
+        if(inbound_config_set) {
+          message = {Inbound::CONFIG, "", std::move(inbound_config)};
+          inbound_config_set = false;
+        }
+        else if(!inbox.empty()) {
+          message = std::move(inbox.front());
+          inbox.pop_front();
+        }
+        else if(inbound_firmware_set) {
+          message = {Inbound::FIRMWARE, "", std::move(inbound_firmware)};
+          inbound_firmware_set = false;
+        }
+        else {
           return;
         }
-        message = std::move(inbox.front());
-        inbox.pop_front();
       }
       handle(message);
     }
@@ -605,6 +632,10 @@ namespace fg {
     }
 
     if(client) {
+      // A new Wi-Fi link starts the backoff afresh: attempts made from a
+      // socket's or a camera's setup network while one was paired say nothing
+      // about the home network.
+      client->resetReconnectBackoff();
       client->forceDisconnect();
     }
   }

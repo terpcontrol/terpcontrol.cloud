@@ -5,7 +5,6 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
-#include <esp_task_wdt.h>
 
 #include "fghmi.h"
 
@@ -61,17 +60,14 @@ namespace fg {
         }
       }
 
-      // Up to `timeout`, or for good. A menu flow holds the lock for as long
-      // as it runs, minutes when a socket is paired, so waiting for good feeds
-      // the network task's watchdog.
-      bool netTake(TickType_t timeout) {
-        const bool forever = timeout == portMAX_DELAY;
+      // Longer than a pass of the loop task. A menu flow or a firmware
+      // download keeps the lock for minutes, and the network task does not
+      // wait that long: the MQTT client and the tunnels have to go on.
+      constexpr TickType_t NET_WAIT = pdMS_TO_TICKS(200);
+
+      bool netTake() {
         g_net_waiting = true;
-        bool taken = xSemaphoreTake(g_lock, forever ? pdMS_TO_TICKS(1000) : timeout) == pdTRUE;
-        while(!taken && forever) {
-          esp_task_wdt_reset();
-          taken = xSemaphoreTake(g_lock, pdMS_TO_TICKS(1000)) == pdTRUE;
-        }
+        const bool taken = xSemaphoreTake(g_lock, NET_WAIT) == pdTRUE;
         g_net_waiting = false;
         return taken;
       }
@@ -142,7 +138,7 @@ namespace fg {
 
     void blockingEnd() {
       if(onNetTask()) {
-        netTake(portMAX_DELAY);
+        netTake();   // netHolds() says whether it got it back
         return;
       }
       if(--g_depth == 0) {
@@ -152,12 +148,17 @@ namespace fg {
     }
 
     bool holdBegin() {
-      // A pass of the loop task is shorter; a menu flow is not worth waiting for.
-      return g_lock != nullptr && netTake(pdMS_TO_TICKS(200));
+      return g_lock != nullptr && netTake();
     }
 
     void holdEnd() {
-      xSemaphoreGive(g_lock);
+      if(netHolds()) {
+        xSemaphoreGive(g_lock);
+      }
+    }
+
+    bool netHolds() {
+      return g_lock != nullptr && xSemaphoreGetMutexHolder(g_lock) == xTaskGetCurrentTaskHandle();
     }
   }
 }

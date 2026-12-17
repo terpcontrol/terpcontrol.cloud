@@ -328,12 +328,12 @@ keeps nothing for a device that is not connected.
 Cadence and buffering (`fridgecloud.cpp:503-586`, constants in `fridgecloud.h:33-35`): `updateStatus()` is
 called once per control tick, and `main.cpp:284-287` runs the control tick every second. One sample in
 `SAMPLE_INTERVAL = 5` is kept, so a document is produced every 5 s. It is serialised into a 512-byte buffer
-(`fridgecloud.cpp:535-536`) and pushed onto a deque of at most `MAX_BUFFER_LEN = 120` entries; because
-`UPLOAD_INTERVAL = 1`, the buffer is drained immediately, so the wire sees **one `bulk` message every five
+(`fridgecloud.cpp:535-536`) and pushed onto a deque of at most `MAX_BUFFER_LEN = 120` entries; the network task
+drains it on its next pass (`uploadStatus()`, since 2026-12-17), so the wire sees **one `bulk` message every five
 seconds**. When the buffer is full the sample is dropped and `message-buffer-overflow` is logged once at severity 1;
-a full buffer is still drained as soon as the device is connected again (`fridgecloud.cpp:511-525`). Builds before
-2026-10-12 returned before the drain, so a device offline for ten minutes sent no reading again until it rebooted.
-The drain stops on the first failed publish and keeps the rest for the next attempt (`fridgecloud.cpp:571-583`).
+a full buffer is drained as soon as the device is connected again. Builds before 2026-10-12 did not drain a full
+buffer, so a device offline for ten minutes sent no reading again until it rebooted. The drain stops on the first
+failed publish and keeps the rest for the next attempt.
 
 Server side (`device-ingest.service.ts`): the ingest stamps `devices.state.lastSeenAt`, then hands the document
 on with the instant the device dated it. Readings are written to InfluxDB, measurement `status`, tagged
@@ -368,8 +368,9 @@ recording the sample at server time. No firmware build publishes that; the simul
 
 ### 5.3 `fetch` — what a device asks for when it connects
 
-**device → server**, published synchronously at the end of every (re)connect, after the subscriptions are in
-place (`publishFetchMessage`, `fridgecloud.cpp:364,370-404`):
+**device → server**, once per (re)connect, after the subscriptions are in place: the network task asks for it, the
+loop task builds it on its next pass (`fetchMessage()`, since the settings it carries are that task's), and the
+network task publishes it before the queued log lines and readings (`netLoop()`, `fridgecloud.cpp`):
 
 ```json
 { "firmware_id": "<FIRMWARE_VERSION>",
@@ -1331,12 +1332,14 @@ The `stream_relay` key is never cleared by older firmware: a device taken back t
    the device reports it.
 3. The server publishes the pending firmware id on `firmware` as a **bare string, not JSON**
    (`firmware-rollout.service.ts`).
-4. The device trims it and compares it against `FIRMWARE_VERSION` (`fridgecloud.cpp:192-202`). An empty or
-   identical id is ignored. Otherwise it queues `message-device-firmware-update`, fires its update subject, and
-   downloads `<API_URL>/device/firmware/<id>/firmware.bin` - all inside the `firmware` handler, so the line is
-   published only when the download returns without a reboot ([6.1](#61-the-log-topic)). In the diary it marks an
-   attempt that failed, and the rollout calls the update failed ten minutes after the first such line
-   (`closeFailedUpdates` in `firmware-rollout.service.ts`, whose comment assumes the line precedes every download).
+4. The device trims it and compares it against `FIRMWARE_VERSION` (`Fridgecloud::handle()`, on the loop task; the
+   latest id received is kept until then, handled after any configuration and command). An empty or identical id
+   is ignored. Otherwise it fires its update subject, downloads `<API_URL>/device/firmware/<id>/firmware.bin`, and
+   queues `message-device-firmware-update` only once the download returns without a reboot
+   ([6.1](#61-the-log-topic)). Builds before 2026-12-17 queued it before the download, but its publish could only
+   follow the download, so the diary shows the same either way: the line marks an attempt that failed, and the
+   rollout calls the update failed ten minutes after the first such line (`closeFailedUpdates` in
+   `firmware-rollout.service.ts`, whose comment assumes the line precedes every download).
 5. The update subject is what makes the OTA safe: the controller and the fridge zero every output, drop every
    socket override and flush every smart socket OFF **synchronously**, because the download holds the lock the socket
    sync needs until the reboot and nothing else would push the OFF command out (`controller.cpp:596-615`,

@@ -344,11 +344,19 @@ struct SmartSocket {
 
 static std::vector<SmartSocket> smart_sockets;
 static bool smart_sockets_loaded = false;
-// Counts every change that adds, removes or moves a row. The network task syncs
-// the table under the lock but lets go of it for each request, and the loop task
-// may restructure it meanwhile: a row it held on to is only still its own when
-// this has not moved.
+// Counts every change the loop task makes to the table: rows added, removed or
+// moved, a row re-addressed or commanded by hand. The network task syncs the
+// table under the lock but lets go of it for each request; what it learnt from
+// a request is only still true of the row when this has not moved meanwhile,
+// and it may only write it while it holds the lock again (syncStillValid).
 static uint32_t smart_sockets_epoch = 0;
+// Every socket is driven off, whatever its role, timer or override says, from
+// the moment a firmware update starts until the hardware type reports its
+// outputs again - only after an update that did not land.
+static bool smart_sockets_forced_off = false;
+// A socket test pulses a socket by hand; the sync leaves the table alone while
+// it runs, or it would cut the pulse short.
+static bool smart_socket_test_running = false;
 static SmartSocketOutputStates smart_socket_output_states;
 static bool smart_socket_outputs_reported = false;
 static fg::Fridgecloud* smart_socket_cloud_handle = nullptr;
@@ -501,15 +509,26 @@ void wifiTick() {
   tickAuxDeviceSearch();
 }
 
+bool wifiNetTickWanted() {
+  // Read without the lock, as a hint: a device without sockets need not ask
+  // for it every 50 ms.
+  return smart_socket_outputs_reported && !smart_sockets.empty();
+}
+
 void wifiNetTick() {
-  if(smart_socket_outputs_reported) {
+  if(smart_socket_outputs_reported && !smart_socket_test_running) {
     syncSmartSockets();
   }
+}
+
+static bool syncStillValid(uint32_t epoch) {
+  return epoch == smart_sockets_epoch && fg::busyui::netHolds();
 }
 
 void wifiReportSmartSocketOutputs(const SmartSocketOutputStates& states) {
   smart_socket_output_states = states;
   smart_socket_outputs_reported = true;
+  smart_sockets_forced_off = false;
 }
 
 void wifiForceAllSmartSocketsOff() {
@@ -529,6 +548,12 @@ void wifiForceAllSmartSocketsOff() {
   SmartSocketOutputStates off;  // all fields default to false
   smart_socket_output_states = off;
   smart_socket_outputs_reported = true;
+  // Each request below lets the network task in, and its sync must not switch
+  // back on what this switches off: a pump on its timer, an override.
+  smart_sockets_forced_off = true;
+  for(auto& socket : smart_sockets) {
+    socket.override_active = false;
+  }
 
   // Bounded like the regular control pass: a table full of unreachable sockets
   // would otherwise hold the update up for minutes. Whatever is not reached
@@ -537,9 +562,6 @@ void wifiForceAllSmartSocketsOff() {
   const TickType_t deadline = xTaskGetTickCount() + SMART_SOCKET_FLUSH_BUDGET;
   for(auto& socket : smart_sockets) {
     esp_task_wdt_reset();
-    // An override does not survive the reboot an update ends in, and it must
-    // not hold a socket on through the download either.
-    socket.override_active = false;
     socket.state_known = sendSocketPower(socket, false);
     socket.last_target = false;
     socket.last_send_tick = xTaskGetTickCount();
@@ -620,7 +642,7 @@ static void verifySocketIdentity(SmartSocket& socket) {
 
   const uint32_t epoch = smart_sockets_epoch;
   const std::string id = readSocketId(socket.ip, socketAuthQuery(socket));
-  if(epoch != smart_sockets_epoch || id.empty() || id == socket.id) {
+  if(!syncStillValid(epoch) || id.empty() || id == socket.id) {
     return;
   }
 
@@ -676,7 +698,7 @@ static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
 
   const uint32_t epoch = smart_sockets_epoch;
   const bool ok = sendSocketPower(socket, target_on);
-  if(epoch != smart_sockets_epoch) {
+  if(!syncStillValid(epoch)) {
     return false;
   }
   socket.state_known = ok;
@@ -685,7 +707,7 @@ static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
     socket.failures_since_seen = 0;
     socket.failure_told = false;
     verifySocketIdentity(socket);
-    if(epoch != smart_sockets_epoch) {
+    if(!syncStillValid(epoch)) {
       return false;
     }
   }
@@ -772,6 +794,9 @@ static bool socketTimerTarget(SmartSocket& socket) {
 // and its own watchdog decides what happens to it.
 static bool socketTarget(SmartSocket& socket, bool& drive) {
   drive = true;
+  if(smart_sockets_forced_off) {
+    return false;
+  }
   // The heater is cut once the air is well above its target, however the
   // control loop ends up, and an override is one more way a heater socket
   // could be held on - for up to a day, whatever the temperature does. So it
@@ -1013,6 +1038,7 @@ bool sendSmartSocketPower(const std::string& role, bool turn_on) {
 // is stale. `last_target` deliberately stays untouched, so the control loop
 // still sees a pending change and re-asserts what it actually wants.
 static void noteSocketCommandSent(SmartSocket& socket) {
+  ++smart_sockets_epoch;
   socket.last_send_tick = xTaskGetTickCount();
   socket.initialized = true;
   socket.consecutive_failures = 0;
@@ -2796,6 +2822,7 @@ static bool applyDiscoveredSocketHost(const fg::LanScan::Host& host) {
         smart_socket_cloud_handle->log(std::string("message-smart-socket-readdressed:") + socket.role, 0);
       }
       socket.ip = host.ip;
+      ++smart_sockets_epoch;
       socket_search_changed = true;
       // Re-assert the target on the new address rather than waiting out the
       // resend period.
@@ -2808,6 +2835,7 @@ static bool applyDiscoveredSocketHost(const fg::LanScan::Host& host) {
     socket.failures_since_seen = 0;
     socket.consecutive_failures = 0;
     socket.disabled_until_tick = 0;
+    ++smart_sockets_epoch;
   }
 
   return matched;
@@ -3295,6 +3323,7 @@ bool wifiRemoveSmartSocket(const std::string& role, int slot) {
 
 bool wifiSetSmartSocket(const std::string& role, const std::string& ip, const std::string& user, const std::string& password, int slot, bool append, bool set_credentials, uint32_t timer_on_s, uint32_t timer_every_s) {
   ensureSmartSocketsLoaded();
+  ++smart_sockets_epoch;
 
   if(!isKnownSocketRole(role)) {
     return false;
@@ -3414,6 +3443,7 @@ bool wifiTestSmartSocket(const std::string& role, int slot) {
   }
 
   bool ok = true;
+  smart_socket_test_running = true;
   for(size_t index : targets) {
     // Short ON pulse ending OFF; the control loop re-asserts the desired state
     // within its regular resend window afterwards.
@@ -3422,6 +3452,7 @@ bool wifiTestSmartSocket(const std::string& role, int slot) {
     ok = sendSocketPower(smart_sockets[index], false) && ok;
     noteSocketCommandSent(smart_sockets[index]);
   }
+  smart_socket_test_running = false;
   return ok;
 }
 
@@ -3486,6 +3517,7 @@ bool wifiOverrideSmartSocket(int slot, const std::string& state, uint32_t second
   // Somebody is waiting with a finger on a switch, so the socket is re-asserted
   // on the next pass rather than at the end of the role's send interval.
   socket.initialized = false;
+  ++smart_sockets_epoch;
   return true;
 }
 

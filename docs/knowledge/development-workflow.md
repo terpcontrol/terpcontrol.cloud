@@ -1,7 +1,7 @@
 ---
 summary: How agents and people work here - branches and pushing, PR review comments, long runs and rounds, what needs Chris's word, commit and PR texts, worktrees and parallel agents
-updated: 2026-11-27
-source: no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
+updated: 2026-12-17
+source: review rounds and a hardware walk for a firmware change (Chris, 2026-12-17); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
 paths:
   - .claude/**
   - .worktreeinclude
@@ -101,6 +101,12 @@ A round is one pass of building or fixing with its checks, ending in a short rep
   The code ends lean - nothing built twice, one concern per module - with the tests changed along with it. Any
   number of sub-agents is allowed for this, kept in proportion to the size of the app so that they do not cost more
   than they help.
+- **A firmware change is reviewed in rounds, then tried on the hardware** (Chris, 2026-12-17, on the network task):
+  squash the branch to one commit, rebase it on `origin/master` and push; a fresh sub-agent then reviews the code
+  critically, without the session's own conclusions; every finding is fixed, and another review round follows unless
+  the last one found only minors. Then `/firmware-check`, and then the device itself is driven through its display
+  and knob ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)), error
+  conditions included (broker away, a socket that does not answer), to find what the review could not.
 - **One writer per checkout, the critic beside the next round** (how the navigation redesign ran, 2026-11-12): a
   round that is committed is built into the stack's image, and the critic walks that image while the next round is
   built in the working tree - so a critic never judges an app that moves under it. The session decides each
