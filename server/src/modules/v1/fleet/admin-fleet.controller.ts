@@ -32,6 +32,7 @@ import { BodyLimit } from '@common/body-limit';
 import { badRequest } from '@common/v1/problem';
 import { PageQuery, V1Query, pageQuery } from '@common/v1/validation';
 import { V1Body } from '@common/zod-validation.pipe';
+import { ApiInternal } from '@common/api-internal.decorator';
 import { V1Answer } from '../answer-shape';
 import { AdminStatsService } from './admin-stats.service';
 import { FleetService } from './fleet.service';
@@ -56,6 +57,7 @@ const firmwareListQuery = pageQuery.extend({ classId: z.string().optional() });
 const FIRMWARE_FILE_BODY_BYTES = 16 * 1024 * 1024;
 
 @ApiTags('admin')
+@ApiInternal()
 @Controller('v1/admin')
 @UseGuards(AdminGuard)
 export class AdminFleetController {

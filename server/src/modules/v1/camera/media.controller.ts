@@ -200,8 +200,9 @@ export class MediaController {
    * file holding the account's address, every diary line it ever wrote, the
    * handles of everybody it shares with, and every device's whole climate.
    *
-   * So an export is handed over to a session, and to the token a session asks
-   * for to download this one file within minutes (`downloads`). It is refused
+   * So an export is handed over to a session, to an API token - which reads
+   * all of that anyway -, and to the token either asks for to download this one
+   * file within minutes (`downloads`). It is refused
    * as missing rather than as forbidden, in the same words an unknown id gets,
    * because a refusal that said "that one exists but not like this" would tell
    * a stranger holding a leaked URL that there is something there to go after.
@@ -211,7 +212,7 @@ export class MediaController {
     if (!media) throw notFound('media_not_found', 'There is no picture with that id.');
 
     const { authTokenType } = request as AuthenticatedRequest;
-    if (media.kind === 'export' && authTokenType !== 'user' && authTokenType !== 'download') {
+    if (media.kind === 'export' && authTokenType !== 'user' && authTokenType !== 'api' && authTokenType !== 'download') {
       throw notFound('media_not_found', 'There is no picture with that id.');
     }
 

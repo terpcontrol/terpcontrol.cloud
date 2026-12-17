@@ -721,6 +721,7 @@
         "noOwn": "noch kein eigenes"
       },
       "account": "E-Mail, Passwort, Zeitzone",
+      "apiTokens": "Für Skripte, die API-Seite und das Garmin-Widget",
       "about": "v{{version}} · {{build}}",
       "aboutCommit": "v{{version}} · {{commit}} · {{build}}",
       "grows": {
@@ -1028,6 +1029,42 @@
       "timezone": "Zeitzone",
       "timezoneLine": "Uhrzeiten und Ruhezeiten richten sich danach",
       "timezoneHere": "Dieses Gerät ist auf {{zone}} eingestellt."
+    },
+    "apiTokens": {
+      "title": "API-Tokens",
+      "demo": "Die Demo hat kein eigenes Konto, darum gibt es hier keine API-Tokens.",
+      "intro": "Mit einem API-Token arbeitet ein Programm mit deinem Konto – ein eigenes Skript, die API-Seite oder das Garmin-Widget. Ein Token läuft nicht ab: Es gilt, bis du es hier zurückziehst.",
+      "docs": "API-Seite öffnen",
+      "list": "Deine Tokens",
+      "none": "Noch keine API-Tokens.",
+      "name": "Name",
+      "client": {
+        "manual": "hier erstellt",
+        "swagger": "für die API-Seite",
+        "garmin": "für das Garmin-Widget"
+      },
+      "created": "seit {{date}}",
+      "lastUsed": "zuletzt benutzt {{ago}}",
+      "neverUsed": "noch nie benutzt",
+      "rename": "Umbenennen",
+      "renameOne": "„{{name}}“ umbenennen",
+      "revoke": "Zurückziehen",
+      "revokeOne": "„{{name}}“ zurückziehen",
+      "revokeAsk": "„{{name}}“ jetzt zurückziehen? Ein Programm, das es benutzt, kommt ab dann nicht mehr an dein Konto, und das Token lässt sich nicht wieder aktivieren.",
+      "revoked": "„{{name}}“ zurückgezogen",
+      "new": {
+        "title": "Neues Token",
+        "line": "Für ein Skript oder ein eigenes Programm",
+        "create": "Erstellen",
+        "creating": "Wird erstellt …",
+        "placeholder": "Home Assistant, Backup-Skript …"
+      },
+      "secret": {
+        "once": "Kopiere das Token „{{name}}“ jetzt – es wird nicht noch einmal angezeigt.",
+        "copy": "Token kopieren",
+        "use": "Ein Programm schickt es bei jeder Anfrage in diesem Header mit:",
+        "done": "Fertig"
+      }
     },
     "about": {
       "title": "Über",
@@ -3521,6 +3558,26 @@
       "light": "Lampenmodul hinzufügen"
     }
   },
+  "connect": {
+    "title": "Zugriff erlauben?",
+    "asks": {
+      "swagger": "Die API-Seite (Swagger) möchte mit deinem Konto arbeiten.",
+      "garmin": "Das Garmin-Widget möchte mit deinem Konto arbeiten."
+    },
+    "back": "Danach geht es zurück zu",
+    "backToApp": "Danach geht es zurück in die App auf deinem Handy, die gefragt hat.",
+    "token": "Dafür entsteht ein eigenes API-Token. Du findest es unter Ich › API-Tokens und kannst es dort jederzeit zurückziehen.",
+    "opens": "Mit dem Token geht alles, was du in der App kannst – außer dem, was dein Konto deins bleiben lässt: Passwort, Anmeldeadresse, deine Sitzungen und Tokens und das Löschen des Kontos bleiben dir vorbehalten.",
+    "allow": "Erlauben",
+    "cancel": "Abbrechen",
+    "demo": "Die Demo hat kein eigenes Konto, dem ein Token gehören könnte. Melde dich mit deinem eigenen Konto an, um das zu erlauben.",
+    "signIn": "Mit eigenem Konto anmelden",
+    "broken": {
+      "title": "Diese Anfrage lässt sich nicht beantworten",
+      "why": "Der Link, der hierher geführt hat, ist unvollständig oder nennt ein Programm, das Terp Control nicht kennt. Starte die Anmeldung noch einmal aus dem Programm."
+    },
+    "toStart": "Zu Start"
+  },
   "admin": {
     "section": "Verwaltung",
     "count": {
@@ -3829,6 +3886,7 @@
       "entry_not_found": "Diesen Eintrag gibt es nicht mehr.",
       "task_not_found": "Diese Aufgabe gibt es nicht mehr.",
       "demo_is_read_only": "Die Demo speichert nichts. Melde dich mit deinem eigenen Konto an, um Änderungen zu behalten.",
+      "no_account": "Die Demo hat kein eigenes Konto. Melde dich mit deinem eigenen Konto an.",
       "insufficient_access": "Du darfst das lesen, aber nicht ändern.",
       "claim_code_unknown": "Kein Gerät zeigt gerade diesen Code. Lies ihn noch einmal vom Display ab.",
       "device_already_yours": "Dieses Gerät hast du schon hinzugefügt. Du findest es unter Steuerung.",
@@ -3862,7 +3920,13 @@
       "grow_already_there": "Dort steht der Grow schon. Wähle einen anderen Ort.",
       "password_too_short": "Ein neues Passwort braucht mindestens 8 Zeichen.",
       "terms_not_accepted": "Bestätige bitte, dass du mindestens 18 bist, und akzeptiere die Nutzungsbedingungen.",
-      "terms_changed": "Die Nutzungsbedingungen haben sich eben noch einmal geändert. Lies sie bitte erneut, bevor du sie akzeptierst."
+      "terms_changed": "Die Nutzungsbedingungen haben sich eben noch einmal geändert. Lies sie bitte erneut, bevor du sie akzeptierst.",
+      "session_required": "Das geht nur angemeldet in der App, nicht mit einem API-Token.",
+      "unknown_client": "Dieses Programm kennt Terp Control nicht.",
+      "redirect_uri_mismatch": "Dieses Programm darf nicht an diese Adresse zurück. Starte die Anmeldung noch einmal aus dem Programm.",
+      "pkce_required": "Die Anfrage ist unvollständig. Starte die Anmeldung noch einmal aus dem Programm.",
+      "sign_in_flow_unavailable": "Auf diesem Server ist die Anmeldung für Programme nicht eingerichtet.",
+      "api_token_not_found": "Dieses Token gibt es nicht mehr."
     }
   },
   "alarmLine": {
@@ -4184,7 +4248,7 @@
     "advanced": {
       "operatingMode": {
         "title": "Betriebsart",
-        "text": "Was das Gerät als Ganzes tut, solange die Regelung an ist. Standard regelt Temperatur, Luftfeuchte, Licht und CO₂ nach Tag und Nacht. Gewächshaus regelt nur die Temperatur: Licht und CO₂ laufen nach dem Lichtplan weiter, der Kompressor kühlt nur und entfeuchtet nicht gezielt. Keimung · dunkel und Trocknung wählst du nicht hier: Sie gehören zur Phase und kommen und gehen mit dem Klima-Preset unter Steuerung, mit dem Klima einer Phase im Grow oder mit einem Planschritt. Der Energiespar-Modus gilt nur im Standard."
+        "text": "Was das Gerät als Ganzes tut. Aus schaltet die ganze Regelung ab: Das Gerät misst weiter, hält aber keine Zielwerte. Standard regelt Temperatur, Luftfeuchte, Licht und CO₂ nach Tag und Nacht. Gewächshaus regelt nur die Temperatur: Licht und CO₂ laufen nach dem Lichtplan weiter, der Kompressor kühlt nur und entfeuchtet nicht gezielt. Keimung · dunkel und Trocknung gehören zur Phase: Hier öffnen sie das Klima-Preset, mit dem sie beginnen und enden – ebenso kommen und gehen sie mit dem Klima einer Phase im Grow oder mit einem Planschritt. Der Energiespar-Modus gilt nur im Standard."
       },
       "cameraTunnel": {
         "title": "Über das Gerät holen",
@@ -4386,6 +4450,10 @@
     "sessions": {
       "title": "Sitzungen",
       "text": "Jeder Browser und jedes Skript, die mit deinem Konto angemeldet sind. Nach dem Beenden einer Sitzung muss man sich dort neu anmelden."
+    },
+    "apiTokens": {
+      "title": "API-Tokens",
+      "text": "Mit einem Token kann ein Programm dein Konto so nutzen wie die App – alles, was du dort kannst, Einladen und Teilen eingeschlossen. Was dein Konto deins bleiben lässt, braucht eine Anmeldung: das Passwort, die Anmeldeadresse, die Sitzungen, die Tokens und das Löschen des Kontos. Ein Token läuft nie ab und hat nie Admin-Rechte. Ein neues Passwort beendet alle Tokens. Zieh eines zurück, das du nicht mehr brauchst oder das in fremde Hände geraten ist."
     },
     "tasks": {
       "title": "Aufgaben",
@@ -4589,7 +4657,6 @@
       "drying": "an · Trocknung",
       "germination": "an · Keimung · dunkel"
     },
-    "offAction": "Regelung ausschalten",
     "onAction": "Regelung einschalten",
     "switching": "Wird gesendet …",
     "title": "Regelung ausschalten?",
@@ -4617,14 +4684,18 @@
   },
   "operatingMode": {
     "label": "Betriebsart",
+    "off": "Aus",
     "standard": "Standard",
     "standardNote": "Regelt Temperatur, Luftfeuchte, Licht und CO₂ nach den Zielwerten.",
     "greenhouse": "Gewächshaus",
     "greenhouseNote": "Nur die Temperatur: Licht und CO₂ laufen, der Kompressor kühlt nur, die Luftfeuchte wird nicht geregelt.",
     "germination": "Keimung · dunkel",
+    "germinationNote": "Dunkel und feucht, ohne Licht: die Nachttemperatur rund um die Uhr, bis die Keimlinge da sind.",
     "drying": "Trocknung",
-    "byPreset": "vom Klima-Preset gesetzt",
-    "toPreset": "Klima-Preset ändern"
+    "dryingNote": "Kein Tag und keine Nacht, ohne Licht und CO₂: trocknet gleichmäßig nach den Nachtwerten.",
+    "change": "Wechseln",
+    "viaPreset": "Startet mit dem Klima-Preset",
+    "spellHolds": "{{mode}} endet mit dem Klima-Preset; bis dahin gibt es hier nur noch Aus."
   },
   "recover": {
     "title": "Passwort vergessen",
@@ -5438,8 +5509,7 @@
     "page": {
       "alarms": "Alarme",
       "plan": "Grow-Plan",
-      "outputs": "Ausgänge",
-      "mode": "Betriebsart"
+      "outputs": "Ausgänge"
     },
     "climateIn": "Klima · {{place}}",
     "devicesIn": "Geräte · {{place}}",
@@ -5569,15 +5639,11 @@
       "planAtRest": "„{{name}}“ · {{status}}",
       "light": "Licht",
       "allAuto": "alle Auto",
-      "mode": {
-        "energySaving": "Energiesparen"
-      },
       "planPaused": "{{step}} pausiert",
       "alarmsOnOf": "{{on}} von {{total}} Regeln an",
       "alarmOff": "„{{name}}“ aus",
       "byHand": "Zielwerte stellst du von Hand ein",
-      "fan": "Lüfter",
-      "also": "auch {{others}}"
+      "fan": "Lüfter"
     },
     "outputs": {
       "none": "Die Geräte hier haben keine eigenen Ausgänge."
@@ -5604,10 +5670,6 @@
     "devices": "Geräte",
     "plan": {
       "none": "Hier steht kein Gerät, für das ein Plan Zielwerte setzen kann."
-    },
-    "mode": {
-      "none": "Hier gibt es keine Betriebsart zu wählen.",
-      "byPreset": "Keimung und Trocknung kommen mit dem Klima-Preset."
     },
     "refused": {
       "range": "{{name}}: Das geht nur zwischen {{min}} und {{max}}.",

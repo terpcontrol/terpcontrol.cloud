@@ -534,7 +534,7 @@ function ModeLine({
         <Help topic={kind === 'greenhouse' ? 'advanced.operatingMode' : kind} />
       </span>
       {mayManage ? (
-        <Link to={controlPath(spaceId, kind === 'greenhouse' ? 'mode' : null)} className={styles.modeChange}>
+        <Link to={controlPath(spaceId)} className={styles.modeChange}>
           {t('start.change')} ›
         </Link>
       ) : null}

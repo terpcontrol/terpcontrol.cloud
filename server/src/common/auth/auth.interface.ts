@@ -14,4 +14,6 @@ export interface DataStoredInToken {
    * token, which belongs to a script and has no session and no account.
    */
   session_id?: string;
+  /** On a `download` token asked for with an API token: that token, which the download lives no longer than. */
+  api_token_id?: string;
 }

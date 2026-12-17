@@ -32,6 +32,7 @@ import { PasswordResetService } from '../account/password-reset.service';
 import { DevicesService } from '../device/devices.service';
 import { DataService } from '@modules/data/data.service';
 import { linesHeldOf, readsFromOf } from '@common/v1/device-placements';
+import { ApiTokensService } from '../api-tokens/api-tokens.service';
 import { SessionsService } from '../sessions/sessions.service';
 
 /**
@@ -53,7 +54,7 @@ import { SessionsService } from '../sessions/sessions.service';
  * deletes children before their parent, which is what makes a second pass
  * finish the work rather than trip over it.
  *
- * The sessions are ended before anything else and nothing re-opens one, because
+ * The sessions and API tokens are ended before anything else and nothing re-opens one, because
  * every authenticated request resolves its caller against the session row: a
  * deleted account stops being able to ask for anything the moment the run
  * begins, rather than for as long as the token it was holding has left. What
@@ -149,6 +150,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
     private readonly accounts: AccountsService,
     private readonly sessions: SessionsService,
+    private readonly apiTokens: ApiTokensService,
     private readonly resets: PasswordResetService,
     private readonly devices: DevicesService,
     private readonly data: DataService,
@@ -258,6 +260,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
    */
   private async stopBeingReachable(userId: string): Promise<void> {
     await this.sessions.revokeAllOf(userId);
+    await this.apiTokens.revokeAllOf(userId);
     await this.resets.retire(userId);
     await this.accounts.discardEmailChange(userId);
     await this.grows.updateMany({ ownerId: userId }, { $set: { visibility: 'private' } });

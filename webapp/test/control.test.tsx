@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { DateTime } from 'luxon';
+import { useLocation } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccessNeed, AlarmRule, Device, Plan, PlanStep, PlanTransition, Socket, SocketPage } from '@fg2/shared-types/v1';
 import { ApiError } from '@/api/problem';
@@ -9,7 +10,7 @@ import type { Told } from '@/log/log-context';
 import { Control } from '@/screens/control/Control';
 import { PlanEditor } from '@/screens/control/PlanEditor';
 import { PlanPanel } from '@/screens/control/PlanPanel';
-import { alarmsLine, followsPlan, modeLine, notTaken, offNotTaken, onNotTaken, outputsLine, outputsOf, planLine } from '@/screens/control/rows';
+import { alarmsLine, followsPlan, notTaken, offNotTaken, onNotTaken, outputsLine, outputsOf, planLine } from '@/screens/control/rows';
 import { elapsedMs, leftMs, movesOf, throughStep } from '@/screens/control/plan-clock';
 import { leftWords, servedWords } from '@/screens/control/plan-labels';
 import { HOUR_MS as HOUR } from '@/ui/days';
@@ -892,23 +893,19 @@ describe('Steuerung of a place with several devices', () => {
     expect(await screen.findByRole('button', { name: /Second controller/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('says what is missing on a page with nothing for the place, with the way back', async () => {
-    // A tent controller has no mode to choose: germination and drying come with the climate preset.
+  /** Betriebsart is the card over the climate now: a link to the page it was, kept from before, lands on Steuerung. */
+  it('leads the address of the former mode page to Steuerung, where the card is', async () => {
     state.devices = [{ ...device(), control: regulating }];
-    drawTab('mode');
+    const At = () => <span data-testid="at">{useLocation().pathname + useLocation().search}</span>;
+    drawAt(
+      <Toast told={told}>
+        <Control spaceId="space-1" sub="mode" here={null} />
+        <At />
+      </Toast>,
+      { at: '/control/mode?space=space-1' },
+    );
 
-    expect(
-      await screen.findByText(/There is no operating mode to choose here\. Germination and drying come with the climate preset\./),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: 'Back to Control' }).at(-1)).toHaveAttribute('href', '/control?space=space-1');
-  });
-
-  it('says nothing of germination on the empty mode page of a place whose hardware has no work mode', async () => {
-    state.devices = [plug()];
-    drawTab('mode');
-
-    expect(await screen.findByText(/There is no operating mode to choose here\./)).toBeInTheDocument();
-    expect(screen.queryByText(/Germination/)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('at')).toHaveTextContent('/control?space=space-1'));
   });
 
   /** A fan's card is everything it has: no plan while it follows no target, and no row to a page that says the card again. */
@@ -1249,39 +1246,17 @@ describe('what a row says about the page behind it', () => {
     ).toMatchObject({ text: 'Light · Blue Dream tent off · Light · Lamp module off', warn: false });
   });
 
-  it('says the mode that runs and what else its page offers', () => {
-    const fridge = { ...device(), type: 'fridge', control: { running: true, drying: false, mode: 'standard', energySaving: false } } as Device;
-    expect(modeLine(t, fridge, NOW, null)).toEqual({ text: 'Standard · also Greenhouse, Energy saving', warn: false });
-    expect(modeLine(t, { ...fridge, control: { ...fridge.control!, drying: true } }, NOW, null)).toEqual({
-      text: 'Drying · set by the climate preset',
-      warn: true,
-    });
-  });
-
-  /** A mode, the energy saving and control off are one key of the document: each is said as what was stored. */
-  it('says a mode a silent device has not been handed as stored, in the row it lives behind', () => {
+  /** Control off is one key of the document with the work mode: off stored for a silent device is told apart from off it took. */
+  it('says off a silent device has not been handed as stored', () => {
     const control = { running: true, drying: false, mode: 'greenhouse', energySaving: false };
     const fridge = { ...device(), type: 'fridge', control } as unknown as Device;
     const held = (was: string) => new Map([['workmode', { field: 'workmode', held: was, savedAt: NOW.minus({ minutes: 20 }).toISO()! }]]);
 
-    expect(modeLine(t, fridge, NOW, null, held('small'))).toEqual({
-      text: 'Greenhouse saved at 11:40, not with the device yet · also Standard, Energy saving',
-      warn: true,
-    });
-    expect(modeLine(t, { ...fridge, control: { ...control, mode: 'standard', running: false } } as Device, NOW, null, held('small')).text).toBe(
-      'Standard · also Greenhouse, Energy saving · Control off saved at 11:40, not with the device yet',
-    );
-    expect(modeLine(t, { ...fridge, control: { ...control, mode: 'standard', energySaving: true } } as Device, NOW, null, held('small')).text).toBe(
-      'Standard · also Greenhouse, Energy saving · Energy saving on saved at 11:40, not with the device yet',
-    );
     expect(offNotTaken({ ...fridge, control: { ...control, running: false } } as Device, held('small'))?.held).toBe('small');
     expect(offNotTaken({ ...fridge, control: { ...control, running: false } } as Device, held('off'))).toBeNull();
     expect(offNotTaken(fridge, held('small'))).toBeNull();
     // Switched on while it held none, it is "Control on" that waits, not the mode it comes back to.
     const on = { ...fridge, control: { ...control, mode: 'standard' } } as Device;
-    expect(modeLine(t, on, NOW, null, held('off')).text).toBe(
-      'Standard · also Greenhouse, Energy saving · Control on saved at 11:40, not with the device yet',
-    );
     expect(onNotTaken(on, held('off'))?.savedAt).toBe(NOW.minus({ minutes: 20 }).toISO());
     expect(onNotTaken(on, held('small'))).toBeNull();
   });

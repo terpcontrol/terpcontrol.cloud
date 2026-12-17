@@ -91,6 +91,7 @@ export const HELP_TOPICS = [
   'publicGrow',
   'timezone',
   'sessions',
+  'apiTokens',
   'accountExport',
   'deleteAccount',
   'passwordChange',

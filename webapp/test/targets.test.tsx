@@ -1188,7 +1188,8 @@ describe('the climate under Steuerung', () => {
     it('is the sentence and the way to switch on while control is off', async () => {
       draw(device({ type: 'fridge', control: { ...CONTROL, running: false } }));
 
-      expect(await screen.findByText('Control off.')).toBeInTheDocument();
+      // Off is Betriebsart's first state, said by the card over the climate with the one tap that switches it on.
+      expect(within(await screen.findByRole('region', { name: 'Operating mode' })).getByText('Off')).toBeInTheDocument();
       tap('Switch control on');
       await waitFor(() => expect(sent('PATCH')[0]?.body).toEqual({ set: { control: true } }));
       await waitFor(() => expect(said()).toBe('Control on'));
@@ -1202,7 +1203,9 @@ describe('the climate under Steuerung', () => {
     it('keeps the light and the targets while control is off, and a save switches it on and says so', async () => {
       await drawn(device({ type: 'fridge', control: { ...CONTROL, running: false } }));
 
-      expect(screen.getByText('Control off.').closest('p')).toHaveTextContent(/Any change to the light or the targets switches control back on\.$/);
+      expect(screen.getByRole('region', { name: 'Operating mode' })).toHaveTextContent(
+        /Any change to the light or the targets switches control back on\.Switch control on$/,
+      );
       expect(screen.getByRole('region', { name: 'Light' })).toBeInTheDocument();
       expect(screen.getAllByText('The light and the targets apply once control is on again.')).toHaveLength(1);
       // Nothing holds while it is off, so no column is marked as the one in effect.

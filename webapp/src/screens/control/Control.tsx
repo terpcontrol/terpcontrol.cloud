@@ -28,7 +28,6 @@ import { Alarms } from './alarms/Alarms';
 import { ByDevice } from './ByDevice';
 import { DevicesHere } from './DevicesHere';
 import { inOrder, leadOf, useLead } from './lead';
-import { ModePage } from './Mode';
 import { OutputsPage } from './Outputs';
 import { OwnSettings } from './OwnSettings';
 import { PageRows } from './PageRows';
@@ -131,7 +130,6 @@ export function Control({
     );
   }
   if (sub === 'outputs') return framed(<OutputsPage spaceId={spaceId} devices={ordered} mayManage={mayManage} />);
-  if (sub === 'mode') return framed(<ModePage spaceId={spaceId} devices={ordered} mayManage={mayManage} />);
 
   // A place with nothing to steer says so, with the way to add a device; a camera standing there is still listed.
   if (!lead) {

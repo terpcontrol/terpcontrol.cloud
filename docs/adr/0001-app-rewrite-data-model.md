@@ -216,6 +216,7 @@ schemas in `server/src/database/schemas/v1/` are the field-level truth.
 | --- | --- |
 | `users` | `email` (unique), `passwordHash`, `isAdmin`, `isActive`, `isDemo` (*added 2026-12-10, Chris:* the one account the demo shows; unique where true), `activationCode`, `handle` (unique, the only name others ever see), `bio`, `avatarMediaId`, `publicProfile`, `privacy { hideWeights, hideCounts }`, `preferences { units, locale, timezone, timezoneChosen, diary, layoutSeen, notifyLaterUntil, deviceOfferDeclined }`, `retention { climateDays }`, `notifications { channels, routing, quietHours, mutedUntil }`, `deletionStartedAt` |
 | `sessions` | `userId`, `userAgent`, `lastSeenAt`, `expiresAt` (TTL). A session can be listed and revoked |
+| `api_tokens`, `api_token_codes` | A program's key to an account and the sign-in codes that make one (`expiresAt` TTL); only hashes are stored ([ADR 0008](0008-api-tokens-and-the-sign-in-flow.md)) |
 | `passwordResets` | `userId`, `tokenHash`, `expiresAt` (TTL) |
 | `emailChanges` | `userId`, `email` (the new address), `sessionId` (the session that asked, kept signed in), `tokenHash`, `expiresAt` (TTL, 24 h). At most one per account; `GET /me` shows its address as `pendingEmail`, never the code |
 | `pushSubscriptions` | `userId`, `endpoint` (unique), `keys`, `userAgent` |
@@ -677,6 +678,7 @@ removed together with the Angular app.
 | Area | Routes |
 | --- | --- |
 | Sessions | `POST /sessions` (log in), `POST /sessions/demo`, `POST /sessions/automation`, `POST /sessions/refresh`, `GET /sessions`, `DELETE /sessions` (every other session), `DELETE /sessions/{id}` |
+| API tokens | `GET /api-tokens`, `POST /api-tokens`, `PATCH /api-tokens/{id}`, `DELETE /api-tokens/{id}`, `POST /api-tokens/authorizations`; beside `/v1`, `GET /oauth/authorize` and `POST /oauth/token` ([ADR 0008](0008-api-tokens-and-the-sign-in-flow.md)) |
 | Account | `POST /users` (sign up), `POST /users/activations`, `POST /password-resets`, `GET /password-resets/{token}` (whether it can still set a password), `POST /password-resets/{token}/redemptions`, `GET/PATCH/DELETE /me`, `PUT /me/password`, `PUT /me/email` (the current password and the new address), `DELETE /me/email-change`, `POST /email-changes/{code}/redemptions`, `GET /me/export`, `POST/DELETE /me/push-subscriptions[/{id}]`, `POST /me/telegram-link`, `POST /me/email-alarms` |
 | Home | `GET /home` (one card per space, and one per grow that stands in no place: live values with age, setpoints, the 24-hour trend, the grow with its newest entries, latest still, open alerts; followed grows; `layers`), `GET /home/grows` (every grow the account can see, in one read) |
 | Spaces | `GET/POST /spaces`, `GET/PATCH/DELETE /spaces/{id}`, `GET /spaces/{id}/overview` (with the 24 h climate verdict), `GET /spaces/{id}/live`, `GET /spaces/{id}/timeline` (one answer per range chip: panels with their bands, night, alarms, output lanes, the event rail and the camera frames), `GET /spaces/{id}/co2-report`, `DELETE /spaces/{id}/devices/{deviceId}`, `POST /spaces/{id}/preset-applications` |

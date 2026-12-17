@@ -1,0 +1,16 @@
+/* The consent page: who asks, in the body's size, and the rest as the facts under it. */
+.asks {
+  font-size: var(--text-md);
+  line-height: var(--line-body);
+}
+
+.said {
+  font-size: var(--text-sm);
+  line-height: var(--line-body);
+}
+
+/* Where the browser goes back to, which is what a person checks before allowing: set apart, and broken anywhere rather than overflowing. */
+.host {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}

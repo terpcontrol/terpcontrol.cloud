@@ -1,0 +1,406 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { anonymous, context, createAccount, demoSession, loginAsAdmin } from '../support/api';
+import { A_PICTURE } from '../support/pictures';
+import { waitForMail } from '../support/control';
+import { databaseClient } from '../support/database-client';
+
+/**
+ * API tokens: one long-lived key a program calls with, made on the account
+ * screen or handed out by the sign-in flow, and revoked there.
+ *
+ * What matters beyond "it works": a token opens the account like a session but
+ * never what keeps the account itself, so a leaked one cannot lock its owner
+ * out or mint itself company; it is never an administrator; and the flow sends
+ * its code to one fixed address per client and nowhere a link asks.
+ */
+
+const api = context.baseUrl.replace(/\/+$/, '');
+const SWAGGER_REDIRECT = `${api}/api-docs/oauth2-redirect.html`;
+const GARMIN_REDIRECT = 'connectiq://oauth';
+
+const pkce = (): { verifier: string; challenge: string } => {
+  const verifier = randomBytes(32).toString('base64url');
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
+};
+
+const codeOf = (redirectTo: string): string | null => new URL(redirectTo).searchParams.get('code');
+
+describe('making, listing, renaming and revoking a token', () => {
+  it('shows the secret once and opens the account with it until it is revoked', async () => {
+    const user = await createAccount('api-token');
+
+    const made = (await user.client.post('/v1/api-tokens').send({ name: '  Home Assistant ' }).expect(201)).body;
+    expect(made.token).toMatch(/^tc_[A-Za-z0-9_-]{40}$/);
+    expect(made).toMatchObject({ name: 'Home Assistant', client: 'manual', lastUsedAt: null, hint: made.token.slice(0, 7) });
+
+    const listed = (await user.client.get('/v1/api-tokens').expect(200)).body;
+    expect(listed.items).toHaveLength(1);
+    expect(listed.items[0]).not.toHaveProperty('token');
+    expect(JSON.stringify(listed)).not.toContain(made.token);
+
+    const program = anonymous().as(made.token);
+    expect((await program.get('/v1/me').expect(200)).body.id).toBe(user.userId);
+    await program.post('/v1/grows').send({ name: 'By script', type: 'photoperiod', plants: [] }).expect(201);
+
+    const used = (await user.client.get('/v1/api-tokens').expect(200)).body.items[0];
+    expect(used.lastUsedAt).not.toBeNull();
+
+    const renamed = (await user.client.patch(`/v1/api-tokens/${made.id}`).send({ name: 'Garage' }).expect(200)).body;
+    expect(renamed.name).toBe('Garage');
+
+    await user.client.delete(`/v1/api-tokens/${made.id}`).expect(204);
+    await program.get('/v1/me').expect(401);
+    await user.client.delete(`/v1/api-tokens/${made.id}`).expect(404);
+  });
+
+  it("does not touch another account's tokens", async () => {
+    const owner = await createAccount('api-token-owner');
+    const stranger = await createAccount('api-token-stranger');
+    const made = (await owner.client.post('/v1/api-tokens').send({ name: 'Mine' }).expect(201)).body;
+
+    await stranger.client.patch(`/v1/api-tokens/${made.id}`).send({ name: 'Taken' }).expect(404);
+    await stranger.client.delete(`/v1/api-tokens/${made.id}`).expect(404);
+    expect((await stranger.client.get('/v1/api-tokens').expect(200)).body.items).toHaveLength(0);
+  });
+
+  it('refuses a name that is empty or too long', async () => {
+    const user = await createAccount('api-token-name');
+    await user.client.post('/v1/api-tokens').send({ name: '   ' }).expect(400);
+    await user.client
+      .post('/v1/api-tokens')
+      .send({ name: 'x'.repeat(61) })
+      .expect(400);
+  });
+});
+
+describe('what a token does not open', () => {
+  it('keeps the account itself to a session', async () => {
+    const user = await createAccount('api-token-limits');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+
+    for (const [method, path, body] of [
+      ['get', '/v1/api-tokens', undefined],
+      ['post', '/v1/api-tokens', { name: 'Another' }],
+      ['get', '/v1/sessions', undefined],
+      ['delete', '/v1/sessions', undefined],
+      ['put', '/v1/me/password', { currentPassword: user.password, password: 'An0ther!password' }],
+      ['put', '/v1/me/email', { email: 'taken@test.invalid', password: user.password }],
+      ['delete', '/v1/me', undefined],
+    ] as const) {
+      const answer = await program[method](path).send(body ?? {});
+      expect([method, path, answer.status, answer.body.code]).toEqual([method, path, 403, 'session_required']);
+    }
+
+    // Still signed in, and still the only way in.
+    await user.client.get('/v1/me').expect(200);
+  });
+
+  it('is never an administrator, even one made by an administrator', async () => {
+    const admin = await loginAsAdmin();
+    const made = (await admin.client.post('/v1/api-tokens').send({ name: 'Admin script' }).expect(201)).body;
+    await anonymous().as(made.token).get('/v1/admin/users').expect(401);
+    await admin.client.delete(`/v1/api-tokens/${made.id}`).expect(204);
+  });
+
+  it('is not for the demo, which has no account to make one for', async () => {
+    const demo = await demoSession();
+    await demo.client.post('/v1/api-tokens').send({ name: 'Demo' }).expect(403);
+  });
+
+  it('opens everything else a session opens, since a stolen session does it all the same', async () => {
+    const user = await createAccount('api-token-everything-else');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    const tent = (await program.post('/v1/spaces').send({ kind: 'tent', name: 'Tent' }).expect(201)).body.id;
+
+    await program.post(`/v1/spaces/${tent}/invites`).send({ role: 'can_log' }).expect(201);
+    await program
+      .post('/v1/share-links')
+      .send({ kind: 'view', subject: { type: 'space', id: tent } })
+      .expect(201);
+    await program.post('/v1/grows').send({ name: 'Out there', type: 'photoperiod', plants: [], spaceId: tent, visibility: 'public' }).expect(201);
+    await program.post('/v1/me/export').expect(202);
+  });
+
+  it('dies when the login address moves', async () => {
+    const user = await createAccount('api-token-address');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    await user.client
+      .put('/v1/me/email')
+      .send({ currentPassword: user.password, email: `moved-${Date.now()}@test.invalid` })
+      .expect(200);
+    await program.get('/v1/me').expect(401);
+  });
+
+  it('dies when an administrator moves the login address', async () => {
+    const user = await createAccount('api-token-admin-address');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    await (
+      await loginAsAdmin()
+    ).client
+      .patch(`/v1/admin/users/${user.userId}`)
+      .send({ email: `moved-by-admin-${Date.now()}@test.invalid` })
+      .expect(200);
+    await program.get('/v1/me').expect(401);
+  });
+
+  it('dies with the sessions when an administrator sets the password', async () => {
+    const user = await createAccount('api-token-admin-password');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+
+    await (await loginAsAdmin()).client.patch(`/v1/admin/users/${user.userId}`).send({ password: 'Adm1n!set-password' }).expect(200);
+    await program.get('/v1/me').expect(401);
+    await user.client.get('/v1/me').expect(401);
+  });
+
+  it('stops working when the account is deactivated', async () => {
+    const user = await createAccount('api-token-deactivated');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    await program.get('/v1/me').expect(200);
+
+    await (await loginAsAdmin()).client.patch(`/v1/admin/users/${user.userId}`).send({ isActive: false }).expect(200);
+    await program.get('/v1/me').expect(401);
+  });
+
+  it('dies with a new password, changed or reset, as a session seen by somebody else may have made it', async () => {
+    const user = await createAccount('api-token-password');
+    const made = async () => anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+
+    const before = await made();
+    await user.client.put('/v1/me/password').send({ currentPassword: user.password, newPassword: 'Chang3d!password' }).expect(204);
+    await before.get('/v1/me').expect(401);
+
+    const again = await made();
+    await anonymous().post('/v1/password-resets').send({ email: user.username }).expect(202);
+    const mail = await waitForMail(one => one.to.includes(user.username));
+    const code = mail.body.match(/^([0-9a-f-]{36})$/m)?.[1];
+    await anonymous().post(`/v1/password-resets/${code}/redemptions`).send({ password: 'Res3t!password' }).expect(204);
+    await again.get('/v1/me').expect(401);
+    // And whoever held a session is signed out too, so none is left to mint the next token with.
+    await user.client.get('/v1/me').expect(401);
+  });
+
+  it('stops working when the account is deleted', async () => {
+    const user = await createAccount('api-token-deleted');
+    const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
+    await program.get('/v1/me').expect(200);
+
+    await user.client.delete('/v1/me').expect(204);
+    await program.get('/v1/me').expect(401);
+  });
+});
+
+describe('pictures and downloads with a token', () => {
+  it('serves a picture to the token in the query, as the Garmin widget asks for one', async () => {
+    const user = await createAccount('api-token-picture');
+    const token = (await user.client.post('/v1/api-tokens').send({ name: 'Watch' }).expect(201)).body.token;
+    const grow = (await user.client.post('/v1/grows').send({ name: 'Photographed', type: 'photoperiod', plants: [] }).expect(201)).body;
+    const picture = (
+      await user.client.post('/v1/media').field('kind', 'photo').field('growId', grow.id).attach('file', A_PICTURE, 'a.png').expect(201)
+    ).body;
+
+    await anonymous().get(`/v1/media/${picture.id}/content?token=${token}`).expect(200);
+    // Only the picture reads take one in the query, as for every other token.
+    await anonymous().get(`/v1/me?token=${token}`).expect(401);
+
+    const download = (await anonymous().as(token).post(`/v1/media/${picture.id}/downloads`).expect(201)).body;
+    await anonymous().get(`/v1/media/${picture.id}/content?token=${download.token}`).expect(200);
+  });
+
+  it('ends a download asked for with a token when that token is revoked', async () => {
+    const user = await createAccount('api-token-download');
+    const made = (await user.client.post('/v1/api-tokens').send({ name: 'Watch' }).expect(201)).body;
+    const grow = (await user.client.post('/v1/grows').send({ name: 'Downloaded', type: 'photoperiod', plants: [] }).expect(201)).body;
+    const picture = (
+      await user.client.post('/v1/media').field('kind', 'photo').field('growId', grow.id).attach('file', A_PICTURE, 'a.png').expect(201)
+    ).body;
+    const download = (await anonymous().as(made.token).post(`/v1/media/${picture.id}/downloads`).expect(201)).body;
+    await anonymous().get(`/v1/media/${picture.id}/content?token=${download.token}`).expect(200);
+
+    await user.client.delete(`/v1/api-tokens/${made.id}`).expect(204);
+    // A dead token in the query is no credential, and to nobody the picture is not there.
+    await anonymous().get(`/v1/media/${picture.id}/content?token=${download.token}`).expect(404);
+  });
+});
+
+describe('the sign-in flow', () => {
+  it('hands the API page a token for a code and its PKCE verifier, once', async () => {
+    const user = await createAccount('api-token-swagger');
+    const { verifier, challenge } = pkce();
+
+    const { redirectTo } = (
+      await user.client
+        .post('/v1/api-tokens/authorizations')
+        .send({
+          clientId: 'swagger',
+          redirectUri: SWAGGER_REDIRECT,
+          state: 'xyz',
+          codeChallenge: challenge,
+          codeChallengeMethod: 'S256',
+          allow: true,
+        })
+        .expect(200)
+    ).body;
+    expect(redirectTo.startsWith(`${SWAGGER_REDIRECT}?`)).toBe(true);
+    expect(new URL(redirectTo).searchParams.get('state')).toBe('xyz');
+    const code = codeOf(redirectTo);
+
+    const form = { grant_type: 'authorization_code', code, client_id: 'swagger', redirect_uri: SWAGGER_REDIRECT, code_verifier: verifier };
+    const answer = await anonymous().post('/oauth/token').type('form').send(form).expect(200);
+    expect(answer.headers['cache-control']).toBe('no-store');
+    expect(answer.body).toEqual({ access_token: expect.stringMatching(/^tc_/), token_type: 'Bearer' });
+    expect((await anonymous().as(answer.body.access_token).get('/v1/me').expect(200)).body.id).toBe(user.userId);
+
+    const listed = (await user.client.get('/v1/api-tokens').expect(200)).body.items;
+    expect(listed).toEqual([expect.objectContaining({ name: 'Swagger', client: 'swagger' })]);
+
+    // Spent.
+    expect((await anonymous().post('/oauth/token').type('form').send(form).expect(400)).body.error).toBe('invalid_grant');
+  });
+
+  it('spends a code that comes with the wrong verifier', async () => {
+    const user = await createAccount('api-token-pkce');
+    const { challenge, verifier } = pkce();
+    const { redirectTo } = (
+      await user.client
+        .post('/v1/api-tokens/authorizations')
+        .send({ clientId: 'swagger', redirectUri: SWAGGER_REDIRECT, codeChallenge: challenge, codeChallengeMethod: 'S256', allow: true })
+        .expect(200)
+    ).body;
+    const form = { grant_type: 'authorization_code', code: codeOf(redirectTo), client_id: 'swagger', redirect_uri: SWAGGER_REDIRECT };
+
+    expect(
+      (
+        await anonymous()
+          .post('/oauth/token')
+          .send({ ...form, code_verifier: 'wrong'.repeat(10) })
+          .expect(400)
+      ).body.error,
+    ).toBe('invalid_grant');
+    await anonymous()
+      .post('/oauth/token')
+      .send({ ...form, code_verifier: verifier })
+      .expect(400);
+  });
+
+  it('gives the Garmin widget its token without PKCE, at its own address', async () => {
+    const user = await createAccount('api-token-garmin');
+    const { redirectTo } = (
+      await user.client
+        .post('/v1/api-tokens/authorizations')
+        .send({ clientId: 'garmin', redirectUri: GARMIN_REDIRECT, state: 's', allow: true })
+        .expect(200)
+    ).body;
+
+    const answer = await anonymous()
+      .post('/oauth/token')
+      .type('form')
+      .send({ grant_type: 'authorization_code', code: codeOf(redirectTo), client_id: 'garmin', redirect_uri: GARMIN_REDIRECT })
+      .expect(200);
+    expect(answer.body.access_token).toMatch(/^tc_/);
+    expect((await user.client.get('/v1/api-tokens').expect(200)).body.items[0]).toMatchObject({ name: 'Garmin', client: 'garmin' });
+  });
+
+  it('takes the Garmin code whatever redirect_uri Connect IQ sends with the exchange', async () => {
+    const user = await createAccount('api-token-garmin-gcm');
+    const { redirectTo } = (
+      await user.client.post('/v1/api-tokens/authorizations').send({ clientId: 'garmin', redirectUri: GARMIN_REDIRECT, allow: true }).expect(200)
+    ).body;
+
+    await anonymous()
+      .post('/oauth/token')
+      .type('form')
+      .send({ grant_type: 'authorization_code', code: codeOf(redirectTo), client_id: 'garmin', redirect_uri: 'gcm://oauth' })
+      .expect(200);
+  });
+
+  it('sends a refusal back as access_denied, with no code', async () => {
+    const user = await createAccount('api-token-denied');
+    const { redirectTo } = (
+      await user.client
+        .post('/v1/api-tokens/authorizations')
+        .send({ clientId: 'garmin', redirectUri: GARMIN_REDIRECT, state: 's', allow: false })
+        .expect(200)
+    ).body;
+    const answer = new URL(redirectTo).searchParams;
+    expect([answer.get('error'), answer.get('state'), answer.get('code')]).toEqual(['access_denied', 's', null]);
+  });
+
+  it('sends a code to no address but the client’s own', async () => {
+    const user = await createAccount('api-token-redirect');
+    const { challenge } = pkce();
+    const ask = (body: object) => user.client.post('/v1/api-tokens/authorizations').send({ allow: true, ...body });
+
+    expect((await ask({ clientId: 'garmin', redirectUri: 'https://attacker.example/oauth' }).expect(400)).body.code).toBe('redirect_uri_mismatch');
+    expect(
+      (await ask({ clientId: 'swagger', redirectUri: GARMIN_REDIRECT, codeChallenge: challenge, codeChallengeMethod: 'S256' }).expect(400)).body.code,
+    ).toBe('redirect_uri_mismatch');
+    expect((await ask({ clientId: 'swagger', redirectUri: SWAGGER_REDIRECT }).expect(400)).body.code).toBe('pkce_required');
+    await ask({ clientId: 'someone', redirectUri: GARMIN_REDIRECT }).expect(400);
+
+    // And a code is the client's it was issued to.
+    const { redirectTo } = (await ask({ clientId: 'garmin', redirectUri: GARMIN_REDIRECT }).expect(200)).body;
+    await anonymous()
+      .post('/oauth/token')
+      .type('form')
+      .send({ grant_type: 'authorization_code', code: codeOf(redirectTo), client_id: 'swagger', redirect_uri: SWAGGER_REDIRECT })
+      .expect(400);
+  });
+
+  it('checks a sign-in request before sending anybody on to the consent screen', async () => {
+    await anonymous().get(`/oauth/authorize?response_type=token&client_id=garmin`).expect(400);
+    await anonymous().get(`/oauth/authorize?response_type=code&client_id=someone`).expect(400);
+    // A method it does not know is refused, not read as plain; a state the consent answer would refuse is refused here.
+    await anonymous()
+      .get(
+        `/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=${encodeURIComponent(GARMIN_REDIRECT)}&code_challenge=${'a'.repeat(43)}&code_challenge_method=S512`,
+      )
+      .expect(400);
+    await anonymous()
+      .get(`/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=${encodeURIComponent(GARMIN_REDIRECT)}&state=${'s'.repeat(501)}`)
+      .expect(400);
+    // A name every object has is no client either.
+    await anonymous().get(`/oauth/authorize?response_type=code&client_id=constructor`).expect(400);
+    // A challenge the consent answer would refuse is refused here, before anybody is asked.
+    await anonymous()
+      .get(
+        `/oauth/authorize?response_type=code&client_id=swagger&redirect_uri=${encodeURIComponent(SWAGGER_REDIRECT)}&code_challenge=short&code_challenge_method=S256`,
+      )
+      .expect(400);
+    await anonymous()
+      .get(`/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=${encodeURIComponent('https://attacker.example/')}`)
+      .expect(400);
+    // This suite's install names no app address, so there is no consent screen to send anybody to.
+    await anonymous()
+      .get(`/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=${encodeURIComponent(GARMIN_REDIRECT)}`)
+      .expect(503);
+  });
+
+  it('takes no code past its five minutes', async () => {
+    const user = await createAccount('api-token-expired');
+    const { redirectTo } = (
+      await user.client.post('/v1/api-tokens/authorizations').send({ clientId: 'garmin', redirectUri: GARMIN_REDIRECT, allow: true }).expect(200)
+    ).body;
+    const code = codeOf(redirectTo) as string;
+    const client = databaseClient();
+    try {
+      await client
+        .db('terpcontrol_test')
+        .collection('api_token_codes')
+        .updateOne({ codeHash: createHash('sha256').update(code).digest('hex') }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+    } finally {
+      await client.close();
+    }
+
+    const form = { grant_type: 'authorization_code', code, client_id: 'garmin', redirect_uri: GARMIN_REDIRECT };
+    expect((await anonymous().post('/oauth/token').type('form').send(form).expect(400)).body.error).toBe('invalid_grant');
+  });
+
+  it('answers the RFC’s errors for a request it cannot read', async () => {
+    expect((await anonymous().post('/oauth/token').type('form').send({ grant_type: 'password' }).expect(400)).body.error).toBe(
+      'unsupported_grant_type',
+    );
+    expect((await anonymous().post('/oauth/token').type('form').send({ grant_type: 'authorization_code' }).expect(400)).body.error).toBe(
+      'invalid_request',
+    );
+  });
+});

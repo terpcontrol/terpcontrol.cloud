@@ -40,6 +40,8 @@ import { ChartViewDocument } from '@database/schemas/v1/chart-views.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { FollowDocument } from '@database/schemas/v1/follows.schema';
 import { GrowDocument, PhaseDocument, PlacementDocument } from '@database/schemas/v1/grows.schema';
+import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { spacesDuring } from './grow-places';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
@@ -95,6 +97,7 @@ export class GrowsService {
     @InjectModel(MODEL_V1.follow) private readonly follows: Model<FollowDocument>,
     @InjectModel(MODEL_V1.chartView) private readonly chartViews: Model<ChartViewDocument>,
     @InjectModel(MODEL_V1.plan) private readonly plans: Model<StoredPlan>,
+    @InjectModel(MODEL_V1.camera) private readonly cameras: Model<CameraDocument>,
     private readonly access: AccessService,
     private readonly phases: PhaseWriterService,
     private readonly entries: EntryWriterService,
@@ -307,6 +310,7 @@ export class GrowsService {
 
   public async update(id: string, body: GrowUpdate, hide: Redaction): Promise<GrowListItem> {
     if (body.measurements !== undefined) await this.checkMeasurements(id, body.measurements);
+    if (body.coverMediaId) await this.requireCover(await this.require(id), body.coverMediaId);
     const span = body.startedAt !== undefined || body.endedAt !== undefined ? requireSpan(await this.require(id), body) : null;
 
     const changes: Record<string, unknown> = {};
@@ -884,6 +888,30 @@ export class GrowsService {
 
     await this.grows.updateOne({ id: growId }, { $set: { placements: kept } });
     await this.entryRows.deleteMany({ growId, kind: 'move', 'values.placementId': placementId });
+  }
+
+  /**
+   * A cover is shown wherever the grow is, its public page included, so it is one of this grow's pictures - its own,
+   * one a line of its diary shows, or a still of a camera standing where the grow stood when it was taken, the rule a
+   * public page serves stills by - and never another account's picture, an avatar or an export, which a public page
+   * would otherwise serve to anybody by being named here.
+   */
+  private async requireCover(grow: GrowDocument, mediaId: string): Promise<void> {
+    const picture = await this.media.findOne({ id: mediaId }, { growId: 1, cameraId: 1, kind: 1, capturedAt: 1 }).lean<MediaDocument | null>();
+    if (picture && picture.kind !== 'export' && picture.kind !== 'avatar' && (await this.showsTheGrow(grow, picture))) return;
+    throw unprocessable('cover_not_of_grow', 'A cover is one of the pictures of this grow.', [
+      { field: 'coverMediaId', code: 'not_allowed', detail: 'A picture of this grow, or a still of a camera where it stood.' },
+    ]);
+  }
+
+  private async showsTheGrow(grow: GrowDocument, picture: MediaDocument): Promise<boolean> {
+    if (picture.growId === grow.id) return true;
+    if (picture.cameraId !== null && picture.kind === 'still') {
+      const camera = await this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<{ spaceId: string | null } | null>();
+      const takenAt = new Date(picture.capturedAt);
+      if (camera?.spaceId && spacesDuring(grow, takenAt, new Date(takenAt.getTime() + 1)).includes(camera.spaceId)) return true;
+    }
+    return (await this.entryRows.exists({ growId: grow.id, mediaIds: picture.id })) !== null;
   }
 
   /**

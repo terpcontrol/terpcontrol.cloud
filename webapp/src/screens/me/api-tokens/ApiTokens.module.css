@@ -1,0 +1,103 @@
+/* Ich › API-Tokens: a sentence on what they are for, the list, and the row that makes one. */
+
+.intro {
+  line-height: var(--line-body);
+}
+
+.docs {
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+/* The chips under the list are the size of their words, not the card's. */
+.tokens > button {
+  align-self: flex-start;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* One token a rule apart from the next, as a session is on Konto. */
+.token {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: var(--rule-solid);
+}
+
+.token:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.token:last-child {
+  padding-bottom: 0;
+}
+
+/* The name and its facts on the left, the two chips on the right; on a phone the chips drop under the words. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.head > :first-child {
+  flex: 1 1 14rem;
+}
+
+.name {
+  font-weight: var(--weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.controls {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+/* That the secret is shown this once: the amber of something to act on now, not the red of a refusal. */
+.caution {
+  padding: var(--space-3);
+  border: var(--rule-width) solid var(--warning-edge);
+  border-radius: var(--radius);
+  background: var(--warning-wash);
+  font-size: var(--text-sm);
+}
+
+.secretRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The secret in full and selectable, since a browser that refuses the clipboard leaves reading it off as the only way. */
+.secret {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--rule-solid);
+  border-radius: var(--radius);
+  background: var(--card-2);
+  font-family: var(--font-figure);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.header {
+  font-family: var(--font-figure);
+  overflow-wrap: anywhere;
+}

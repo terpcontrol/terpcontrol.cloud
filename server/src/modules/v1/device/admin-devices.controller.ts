@@ -8,6 +8,7 @@ import { Caller } from '@common/v1/access.guard';
 import { notFound } from '@common/v1/problem';
 import { PageQuery, V1Query, pageQuery } from '@common/v1/validation';
 import { V1Body } from '@common/zod-validation.pipe';
+import { ApiInternal } from '@common/api-internal.decorator';
 import { DeviceRegistrationService } from '@modules/device-protocol/device-registration.service';
 import { V1Answer } from '../answer-shape';
 import { DevicesService } from './devices.service';
@@ -18,6 +19,7 @@ import { DevicesService } from './devices.service';
  * credentials the provisioning tool flashes into it.
  */
 @ApiTags('admin')
+@ApiInternal()
 @Controller('v1/admin/devices')
 @UseGuards(AdminGuard)
 export class AdminDevicesController {

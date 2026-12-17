@@ -1874,6 +1874,211 @@
       "cameraId"
     ]
   },
+  "ApiToken": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "name": {
+        "type": "string"
+      },
+      "hint": {
+        "type": "string",
+        "description": "The first characters of the secret, for telling tokens apart."
+      },
+      "client": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "swagger",
+          "garmin"
+        ]
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+      },
+      "lastUsedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Recorded at most once a minute."
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "hint",
+      "client",
+      "createdAt",
+      "lastUsedAt"
+    ]
+  },
+  "ApiTokenPage": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ApiToken"
+        }
+      },
+      "nextCursor": {
+        "description": "Pass back as `cursor` for the next page; null on the last one.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "items",
+      "nextCursor"
+    ]
+  },
+  "ApiTokenCreate": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      }
+    },
+    "required": [
+      "name"
+    ]
+  },
+  "ApiTokenUpdate": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 60
+      }
+    },
+    "required": [
+      "name"
+    ]
+  },
+  "ApiTokenCreated": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "name": {
+        "type": "string"
+      },
+      "hint": {
+        "type": "string",
+        "description": "The first characters of the secret, for telling tokens apart."
+      },
+      "client": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "swagger",
+          "garmin"
+        ]
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+      },
+      "lastUsedAt": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Recorded at most once a minute."
+      },
+      "token": {
+        "type": "string",
+        "description": "The secret, sent as `Authorization: Bearer <token>`. It is not shown again."
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "hint",
+      "client",
+      "createdAt",
+      "lastUsedAt",
+      "token"
+    ]
+  },
+  "ApiTokenAuthorization": {
+    "type": "object",
+    "properties": {
+      "clientId": {
+        "type": "string",
+        "enum": [
+          "swagger",
+          "garmin"
+        ]
+      },
+      "redirectUri": {
+        "type": "string",
+        "format": "uri"
+      },
+      "state": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "codeChallenge": {
+        "type": "string",
+        "minLength": 43,
+        "maxLength": 128
+      },
+      "codeChallengeMethod": {
+        "type": "string",
+        "enum": [
+          "S256",
+          "plain"
+        ]
+      },
+      "allow": {
+        "type": "boolean",
+        "description": "false answers the client `access_denied`."
+      }
+    },
+    "required": [
+      "clientId",
+      "redirectUri",
+      "allow"
+    ]
+  },
+  "ApiTokenAuthorizationResult": {
+    "type": "object",
+    "properties": {
+      "redirectTo": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "redirectTo"
+    ]
+  },
   "FirmwareChannel": {
     "type": "string",
     "enum": [

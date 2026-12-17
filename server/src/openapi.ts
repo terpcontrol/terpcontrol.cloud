@@ -10,6 +10,8 @@ import { NestFastifyApplication } from '@nestjs/platform-fastify';
 import v1Schemas from '@fg2/shared-types/openapi-schemas.json';
 import { appConfig } from './config/configuration';
 import { isV1Path, routePath } from './common/route-path';
+import { SESSION_ONLY_EXTENSION } from './common/auth/session-only.decorator';
+import { keepPublicRoutes } from './openapi-public-routes';
 
 /**
  * Spread into the `@ApiOperation` of a route that needs no token: the document
@@ -27,7 +29,7 @@ export const PUBLIC_OPERATION = { security: [] };
  * them as member-only, and a client generated from the document could not
  * read a shared diary or know that it may.
  */
-const SHARED_READ: SecurityRequirementObject[] = [{ bearerAuth: [] }, { shareToken: [] }, { shareQuery: [] }, {}];
+const SHARED_READ: SecurityRequirementObject[] = [{ bearerAuth: [] }, { signIn: [] }, { shareToken: [] }, { shareQuery: [] }, {}];
 export const SHARED_READ_OPERATION: Pick<OperationObject, 'security'> = { security: SHARED_READ };
 
 /** The same for a picture's own two routes, which also take the picture token a picture URL carries. */
@@ -48,6 +50,11 @@ export const V1_SCHEMAS: Record<string, object> = v1Schemas;
  */
 const TAGS: readonly { name: string; description: string }[] = [
   { name: 'sessions', description: 'Signing in, renewing, listing and revoking a session.' },
+  {
+    name: 'api-tokens',
+    description:
+      'The keys a program calls with: made, renamed and revoked by a signed-in person, or handed to a client by the sign-in flow under `/oauth`.',
+  },
   { name: 'account', description: 'The account this session belongs to, and the recovery links that lead back into one.' },
   { name: 'home', description: 'What the app opens on: one card per space, with everything the home screen shows.' },
   { name: 'spaces', description: 'The places a person grows in, the rooms that group them, and what stands in one.' },
@@ -95,7 +102,7 @@ const REFUSALS: Record<string, ResponseObject> = {
   BadRequest: refusal(
     'The body or the query is not what this route accepts. `validation_failed` with the offending fields in `errors`, unless the route names a reason of its own.',
   ),
-  Unauthenticated: refusal('No credential, or one this route does not take. The bearer is the user token from `POST /v1/sessions`.'),
+  Unauthenticated: refusal('No credential, or one this route does not take. The bearer is an API token, or the user token of a session.'),
   NotFound: refusal(
     'There is nothing with that id, or nothing this caller may see: a refusal that said "that one exists but not like this" would tell a stranger there was something there.',
   ),
@@ -153,20 +160,64 @@ const declareRefusals = (document: OpenAPIObject): void => {
 };
 
 /**
+ * A `@SessionOnly()` route refuses an API token, and the Swagger page signs in
+ * with one: left with the document's requirement it showed the lock closed and
+ * sent the token, and the route answered 403. It asks for `bearerAuth` alone -
+ * a session's user token pasted there - and says so on the route.
+ */
+const markSessionOnly = (document: OpenAPIObject): void => {
+  for (const item of Object.values(document.paths)) {
+    for (const operation of Object.values(item) as (OperationObject & Record<string, unknown>)[]) {
+      if (typeof operation !== 'object' || operation === null || operation[SESSION_ONLY_EXTENSION] !== true) continue;
+      delete operation[SESSION_ONLY_EXTENSION];
+      operation.security = [{ bearerAuth: [] }];
+      operation.description = [
+        operation.description,
+        '**Needs a session.** Paste the user token of `POST /v1/sessions` into `bearerAuth`; an API token - the one ' +
+          '`signIn` gets this page too - is refused with 403 `session_required`.',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      operation.responses['403'] ??= refusal('An API token asked: `session_required`.');
+    }
+  }
+};
+
+/**
  * The API description, built from the controllers themselves rather than from
  * comments kept alongside them, so it cannot drift from what the server serves.
  */
 export const setupOpenApi = (app: NestFastifyApplication): void => {
-  const { apiUrlExternal } = app.get(appConfig.KEY);
+  const { apiUrlExternal, apiDocsAllRoutes } = app.get(appConfig.KEY);
+  const apiBase = (apiUrlExternal ?? '').trim().replace(/\/+$/, '');
 
   const builder = new DocumentBuilder()
     .setTitle('Terp Control API')
     .setVersion('1.0.0')
     .setDescription(
-      'The Terp Control cloud server. Everything an app calls is under `/v1`; the `device-protocol` routes sit beside it ' +
-        'because the base URL is compiled into firmware that has already shipped. Errors are `application/problem+json`.',
+      'The Terp Control API for your own programs: everything under `/v1` an API token opens. Errors are ' +
+        '`application/problem+json`.\n\n' +
+        '**Calling it.** Send an API token as `Authorization: Bearer tc_…`. There are two ways to get one: make one in ' +
+        'the app under *Me → API tokens* and paste it into **Authorize** here, or press **Authorize** and sign in with ' +
+        '`signIn` - the app asks whether this page may have a token and hands it one named *Swagger*. A token opens ' +
+        "what your account opens, never expires and is revoked in the app. Signing in, the account's sessions and " +
+        'tokens, its password, its login address and deleting it stay with the app, and so does handing anybody else a way in. ' +
+        'This page keeps the token in this browser until you press **Logout** under **Authorize**. Reading this page needs no account.' +
+        (apiDocsAllRoutes
+          ? "\n\n**Every route.** This server lists the apps' own routes too - the device protocol, signing in, " +
+            'sessions, admin, public pages - marked `x-internal` where a token could call them but is not meant to.'
+          : ''),
     )
-    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT', description: 'The user token from `POST /v1/sessions`.' }, 'bearerAuth')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        description: apiDocsAllRoutes
+          ? 'An API token (`tc_…`, made in the app under Me → API tokens), or the user token of a session from `POST /v1/sessions`.'
+          : 'An API token (`tc_…`), made in the app under Me → API tokens.',
+      },
+      'bearerAuth',
+    )
     .addCookieAuth('Authorization', { type: 'apiKey', description: 'The session cookie the browser gets from `POST /v1/sessions`.' })
     .addApiKey(
       {
@@ -192,11 +243,25 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
         in: 'query',
         name: 'token',
         description:
-          'The picture token (`imageToken` from `POST /v1/sessions`), for an `<img>` that cannot set a header. It opens `GET /v1/media/{id}` and its content and nothing else.',
+          'The picture token (`mediaToken` from `POST /v1/sessions`), for an `<img>` that cannot set a header. It opens `GET /v1/media/{id}` and its content and nothing else. An API token is taken here too.',
       },
       'pictureToken',
     )
     .addSecurityRequirements('bearerAuth');
+
+  // The sign-in flow. Its code goes back to the page at a fixed address under
+  // this server's public one, so without `API_URL_EXTERNAL` the scheme is still
+  // documented but the flow refuses to start.
+  builder
+    .addOAuth2(
+      {
+        type: 'oauth2',
+        description: 'Sign in with your Terp Control account; this page gets an API token named Swagger, which the app lists and revokes.',
+        flows: { authorizationCode: { authorizationUrl: `${apiBase}/oauth/authorize`, tokenUrl: `${apiBase}/oauth/token`, scopes: {} } },
+      },
+      'signIn',
+    )
+    .addSecurityRequirements('signIn');
 
   for (const tag of TAGS) builder.addTag(tag.name, tag.description);
 
@@ -212,7 +277,17 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
   document.components = { ...document.components, schemas: { ...V1_SCHEMAS, ...document.components?.schemas } };
 
   // And what each of them answers when it refuses.
+  markSessionOnly(document);
   declareRefusals(document);
+
+  // The page is for somebody's own program; the apps' routes stay off it unless this server is told otherwise.
+  if (!apiDocsAllRoutes) keepPublicRoutes(document);
+
+  // The Authorize dialog lists the schemes in this order, and somebody opening
+  // it wants to sign in or paste a token, not a share link's.
+  const schemes = document.components?.securitySchemes ?? {};
+  const { bearerAuth, signIn, ...others } = schemes;
+  document.components = { ...document.components, securitySchemes: { signIn, bearerAuth, ...others } };
 
   // The page links its assets relative to the URL it was fetched from. Nest
   // serves both spellings itself: `./api-docs/…` from `/api-docs` and `./…`
@@ -238,7 +313,36 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
         return;
       }
       done();
+    })
+    // Helmet answers every page with `Cross-Origin-Opener-Policy: same-origin`,
+    // which breaks the sign-in popup: it leaves for the app's consent screen on
+    // another origin, the browser puts it in a group of its own, and when it
+    // comes back to `oauth2-redirect.html` its `window.opener` is null - the
+    // page cannot hand the code to Swagger UI. So the page lets its popups
+    // keep their opener, and the redirect page sets no policy that would cut it.
+    .addHook('onSend', (request, reply, payload, done) => {
+      const path = routePath(request.url);
+      if (path === '/api-docs/oauth2-redirect.html') {
+        void reply.header('Cross-Origin-Opener-Policy', 'unsafe-none');
+      } else if (path === '/api-docs' || path === '/api-docs/' || path === '/api-docs/index.html') {
+        void reply.header('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+      }
+      done(null, payload);
     });
 
-  SwaggerModule.setup('api-docs', app, document, { jsonDocumentUrl: 'swagger.json', explorer: true });
+  SwaggerModule.setup('api-docs', app, document, {
+    jsonDocumentUrl: 'swagger.json',
+    explorer: true,
+    swaggerOptions: {
+      // A token survives a reload of the page, which is what somebody trying
+      // routes out does all the time.
+      persistAuthorization: true,
+      ...(apiBase && {
+        // Swagger UI works the address out from the page's own, which differs
+        // between `/api-docs` and `/api-docs/`; the flow takes exactly one.
+        oauth2RedirectUrl: `${apiBase}/api-docs/oauth2-redirect.html`,
+        initOAuth: { clientId: 'swagger', usePkceWithAuthorizationCodeGrant: true },
+      }),
+    },
+  });
 };
