@@ -778,6 +778,7 @@ export declare const firmware: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const firmwarePage: z.ZodObject<{
@@ -800,6 +801,7 @@ export declare const firmwarePage: z.ZodObject<{
             important: z.ZodBoolean;
             action: z.ZodNullable<z.ZodString>;
             text: z.ZodString;
+            devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
     nextCursor: z.ZodNullable<z.ZodString>;
@@ -828,6 +830,7 @@ export declare const deviceFirmware: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
     channels: z.ZodArray<z.ZodEnum<{
         alpha: "alpha";
@@ -855,6 +858,7 @@ export declare const deviceFirmwarePage: z.ZodObject<{
             important: z.ZodBoolean;
             action: z.ZodNullable<z.ZodString>;
             text: z.ZodString;
+            devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
         channels: z.ZodArray<z.ZodEnum<{
             alpha: "alpha";
@@ -895,6 +899,7 @@ export declare const firmwareUpdate: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>>;
 }, z.core.$strip>;
 /** One file of a build. The bytes are what OTA streams; no listing carries them. */

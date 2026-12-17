@@ -72,6 +72,14 @@ export function parseNote(id, source) {
   if (area.includes('firmware') && fields.type !== 'internal') {
     if (!devices.length) errors.push(`a firmware note names its devices: all, or some of ${DEVICES.join(', ')}`);
     if (devices.some((d) => d !== 'all' && !DEVICES.includes(d))) errors.push(`devices are all, or some of ${DEVICES.join(', ')}`);
+    // `plug` is the Plantalytix Socket, a device of its own no longer sold. Smart sockets are Tasmota plugs a
+    // fridge or controller switches over Wi-Fi; they run no firmware of this repository.
+    const some = !devices.includes('all');
+    const sockets = /smart[- ]?(socket|plug)s?|tasmota|wi-?fi socket|"?\b(exhaust|humidifier|dehumidifier)"? socket/i;
+    if (some && devices.includes('plug') && devices.length < DEVICES.length && sockets.test(text))
+      errors.push('smart sockets are the Tasmota plugs a fridge or controller switches: name those devices, not plug (the Plantalytix Socket)');
+    if (/plantalytix/i.test(text) && !(devices.length === 1 && devices[0] === 'plug'))
+      errors.push('only a note for the Plantalytix Socket alone (devices: plug) names it');
   }
   if (fields.date !== undefined && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/.test(fields.date) || Number.isNaN(Date.parse(fields.date))))
     errors.push('date is the moment the change went live, as git log --format=%cI prints it');
@@ -167,7 +175,7 @@ function requireNote(args) {
     [
       `This branch changes what a grower meets (${touches.slice(0, 5).join(', ')}${touches.length > 5 ? ', ...' : ''}) and adds no change note.`,
       `Add one file ${DIR}/<short-slug>.md as ${DIR}/README.md describes: English, one or two sentences from the grower's side.`,
-      'A change nobody using the app or a device notices gets a note with "type: internal".',
+      'Only what is notable is told: a change that is small, cosmetic or rare gets a note with "type: internal".',
     ].join('\n'),
   );
   process.exit(1);
@@ -189,15 +197,15 @@ function firmware(args) {
     .map((path) => parseNote(idOf(path), git('show', `${to}:${path}`)))
     // A note written after the fact went out with the build of its date, which the server attaches it to.
     .filter((note) => note.area.includes('firmware') && note.type !== 'internal' && note.date === null);
-  const byDevice = Object.fromEntries(DEVICES.map((device) => [device, notes.filter((note) => note.devices.includes(device)).map(published)]));
+  const byDevice = Object.fromEntries(DEVICES.map((device) => [device, notes.filter((note) => note.devices.includes(device)).map((note) => ({ ...published(note), devices: note.devices }))]));
   process.stdout.write(JSON.stringify(byDevice));
 }
 
 function bundle() {
   const names = existsSync(join(ROOT, DIR)) ? readdirSync(join(ROOT, DIR)).map((name) => `${DIR}/${name}`) : [];
-  const notes = noteFiles(names)
-    .map((path) => parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')))
-    .filter((note) => note.type !== 'internal' && (note.area.includes('app') || note.date !== null));
+  // Every note rides along: an internal one is taken back from What's new and the builds, and a firmware note
+  // gives its device types to builds that took it from a server that did not keep them.
+  const notes = noteFiles(names).map((path) => parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')));
   process.stdout.write(JSON.stringify(notes.map(bundled)));
 }
 

@@ -350,6 +350,9 @@ def set_notes(firmware_id:str, device_type:str):
     if kept is None or len(kept) != len(notes):
       print("::warning::The server did not keep the change notes; the build has none", file=sys.stderr)
       return
+    # The next server image gives them back, from its own notes; until then What's new names devices, not types.
+    if any(note.get("devices") and not one.get("devices") for note, one in zip(notes, kept)):
+      print("::warning::The server kept the change notes without their device types", file=sys.stderr)
     print(str(len(notes)) + " change notes on " + firmware_id)
   except Exception as error:
     print("::warning::The change notes could not be attached (" + str(error) + "); the build has none", file=sys.stderr)

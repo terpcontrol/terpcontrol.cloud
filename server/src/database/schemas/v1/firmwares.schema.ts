@@ -15,6 +15,7 @@ export const changeNoteSchema = new Schema<ChangeNote>(
     important: { type: Boolean, required: true, default: false },
     action: { type: String, default: null },
     text: { type: String, required: true },
+    devices: { type: [String], default: undefined },
   },
   { _id: false },
 );

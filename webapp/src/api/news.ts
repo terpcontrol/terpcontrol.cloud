@@ -4,9 +4,9 @@ import { api } from './client';
 import { FOLLOWED, useRead } from './read';
 
 /**
- * What's new: the app's releases and the firmware updates the reader's devices
- * installed, each with its change notes. The shell's notice and Ich's row read
- * it as well as the page, so the three share one cache entry and agree.
+ * What's new: the app's releases, each with its change notes. The shell's
+ * notice and Ich's row read it as well as the page, so the three share one
+ * cache entry and agree.
  */
 export const newsQuery = () =>
   queryOptions({
@@ -20,10 +20,25 @@ export const useNews = (enabled = true) => useRead({ ...newsQuery(), enabled });
 /** The shell's read, followed rather than beaten like its other shape reads: a release comes once a few days. */
 export const useNewsFollowed = (enabled = true) => useRead({ ...newsQuery(), ...FOLLOWED, enabled });
 
-/** What moving a device from the build it runs to `firmwareId` changes, as the notes of the builds between say it. */
-export const useFirmwareChanges = (deviceId: string, firmwareId: string | null) =>
+/** What the changes that lead to a build are counted from; see `FirmwareChangesQuery`. */
+export interface ChangesSince {
+  since: 'running' | 'stable' | 'own';
+  /** With `stable`: the build the device ran before, for a class that had no stable build yet. */
+  previous?: string | null;
+}
+
+/**
+ * The change notes that lead to the build `firmwareId`: against the build the
+ * device runs, since its class's last stable build, or the build's own.
+ */
+export const useFirmwareChanges = (deviceId: string, firmwareId: string | null, { since, previous }: ChangesSince = { since: 'running' }) =>
   useRead({
-    queryKey: ['devices', deviceId, 'firmwares', firmwareId, 'changes'],
-    queryFn: ({ signal }) => api.get<FirmwareChanges>(`/devices/${deviceId}/firmwares/${firmwareId}/changes`, undefined, signal),
+    queryKey: ['devices', deviceId, 'firmwares', firmwareId, 'changes', since, previous ?? null],
+    queryFn: ({ signal }) =>
+      api.get<FirmwareChanges>(
+        `/devices/${deviceId}/firmwares/${firmwareId}/changes`,
+        since === 'running' ? undefined : { since, ...(since === 'stable' && previous ? { previous } : {}) },
+        signal,
+      ),
     enabled: firmwareId !== null,
   });

@@ -4,8 +4,8 @@ import { rowsIn, setRow } from '../support/fixtures';
 
 /**
  * The change notes a release attaches to its builds (`changelog/`), read back
- * the three ways a grower meets them: choosing a build, the log line of an
- * update, and What's new.
+ * the ways a grower meets them: choosing a build, and from the log line of an
+ * update. What's new is the app's own notes.
  */
 
 let owner: Session;
@@ -56,8 +56,11 @@ describe('the changes between two builds', () => {
     await setRow('devices', { id: device.deviceId }, { 'state.firmwareId': running.id });
 
     const forward = (await owner.client.get(`/v1/devices/${device.deviceId}/firmwares/${target.id}/changes`).expect(200)).body;
-    expect(forward).toEqual({
+    expect(forward).toMatchObject({
       direction: 'newer',
+      since: 'running',
+      from: { id: running.id, version: running.version },
+      to: { id: target.id, version: target.version },
       notes: [
         note(safety, 'The heater no longer stays on with a poor connection.', { important: true, action: 'Restart the device once.' }),
         note(feature, 'The fan stops during compressor pauses, also after a restart.'),
@@ -71,7 +74,7 @@ describe('the changes between two builds', () => {
     expect(back.notes.map((one: { id: string }) => one.id)).toEqual([safety, feature]);
 
     const same = (await owner.client.get(`/v1/devices/${device.deviceId}/firmwares/${target.id}/changes`).expect(200)).body;
-    expect(same).toEqual({ direction: 'same', notes: [] });
+    expect(same).toMatchObject({ direction: 'same', notes: [] });
   });
 
   it('says only the chosen build’s notes for a device whose running build the cloud does not hold', async () => {
@@ -80,8 +83,31 @@ describe('the changes between two builds', () => {
     await setRow('devices', { id: device.deviceId }, { 'state.firmwareId': 'flashed-by-hand' });
 
     const changes = (await owner.client.get(`/v1/devices/${device.deviceId}/firmwares/${target.id}/changes`).expect(200)).body;
-    expect(changes.direction).toBe('unknown');
+    expect(changes).toMatchObject({ direction: 'unknown', since: 'own', from: null });
     expect(changes.notes).toHaveLength(1);
+  });
+
+  it('lists, for an update, everything since the last stable build before it, and a build’s own notes when asked', async () => {
+    const device = await provisionDevice(owner, 'plug');
+    const stable = await build([note(unique('shipped'), 'Shipped with the stable build.')]);
+    await setRow('firmwares', { id: stable.id }, { wasStable: true });
+    const first = unique('first-test');
+    const test = await build([note(first, 'Came with the first test build.')]);
+    const second = unique('second-test');
+    const installed = await build([note(second, 'Came with the second test build.')]);
+
+    const url = `/v1/devices/${device.deviceId}/firmwares/${installed.id}/changes`;
+    const since = (await owner.client.get(url).query({ since: 'stable', previous: test.id }).expect(200)).body;
+    expect(since).toMatchObject({ direction: 'newer', since: 'stable', from: { id: stable.id }, to: { id: installed.id } });
+    expect(since.notes.map((one: { id: string }) => one.id)).toEqual([second, first]);
+
+    const own = (await owner.client.get(url).query({ since: 'own' }).expect(200)).body;
+    expect(own).toMatchObject({ direction: 'unknown', since: 'own', from: null, to: { id: installed.id } });
+    expect(own.notes.map((one: { id: string }) => one.id)).toEqual([second]);
+
+    await owner.client.get(url).query({ since: 'yesterday' }).expect(400);
+    const stranger = await createAccount('changelog-range-stranger');
+    await stranger.client.get(url).query({ since: 'stable' }).expect(404);
   });
 
   it('is not answered to a stranger, nor for a build of another class', async () => {
@@ -97,7 +123,7 @@ describe('the changes between two builds', () => {
 });
 
 describe('a device line names its build', () => {
-  it('on what the device logs, and on a finished update with the build before it, which What’s new then lists', async () => {
+  it('on what the device logs, and on a finished update with the build before it; What’s new lists no update', async () => {
     const device = await provisionDevice(owner, 'plug');
     const before = await build([]);
     const after = await build([note(unique('news'), 'Shows in What’s new.')]);
@@ -121,20 +147,7 @@ describe('a device line names its build', () => {
     expect(finished.firmware).toEqual({ id: after.id, version: after.version, previousId: before.id });
 
     const news = (await owner.client.get('/v1/news').expect(200)).body.items;
-    const item = news.find((one: { id: string }) => one.id === finished.id);
-    expect(item).toMatchObject({ kind: 'firmware', deviceId: device.deviceId, fromVersion: before.version, toVersion: after.version });
-    expect(item.notes.map((one: { text: string }) => one.text)).toEqual(['Shows in What’s new.']);
-
-    // Somebody with devices of their own is not told of this one's update.
-    const stranger = await createAccount('changelog-news-stranger');
-    await provisionDevice(stranger, 'plug');
-    const theirs = (await stranger.client.get('/v1/news').expect(200)).body.items;
-    expect(theirs.find((one: { id: string }) => one.id === finished.id)).toBeUndefined();
-
-    // Held from a moment after the update - bought second-hand, say - the device brings no update from before.
-    await setRow('devices', { id: device.deviceId }, { 'state.readsFrom': new Date(new Date(finished.occurredAt as Date).getTime() + 1000) });
-    const later = (await owner.client.get('/v1/news').expect(200)).body.items;
-    expect(later.find((one: { id: string }) => one.id === finished.id)).toBeUndefined();
+    expect(news.find((one: { id: string }) => one.id === finished.id)).toBeUndefined();
   });
 });
 

@@ -211,7 +211,8 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   any channel moves ([ADR 0009](../adr/0009-change-notes-and-whats-new.md)). A manual run of master collects them too,
   from the last push release; one of another branch attaches none. A production server older than change notes
   drops them with a warning, and the next release counts from that one: approve the production cloud deploy that
-  brings change notes before the next firmware change merges. The server image bundles the app's notes at build time, so a note that does not parse
+  brings change notes before the next firmware change merges. A server that keeps notes but not their device types
+  (`devices`) drops those with a warning; the next server image gives them back from its own notes at boot. The server image bundles the app's notes at build time, so a note that does not parse
   fails the `docker-server` job.
 - **Which variants** a push builds is decided in `detect` (changes since the last push run whose production firmware
   release went through). A manual run takes `hardwares` (`none` skips firmware), `description`, `skip_deploy` and

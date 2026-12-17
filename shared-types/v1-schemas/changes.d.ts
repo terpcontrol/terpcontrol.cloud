@@ -25,12 +25,34 @@ export declare const changeNote: z.ZodObject<{
     important: z.ZodBoolean;
     action: z.ZodNullable<z.ZodString>;
     text: z.ZodString;
+    devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
+}, z.core.$strip>;
+/** A build as a range of changes names it. */
+export declare const firmwareRef: z.ZodObject<{
+    id: z.ZodString;
+    version: z.ZodString;
+    createdAt: z.ZodISODateTime;
 }, z.core.$strip>;
 /**
- * `GET /devices/{id}/firmwares/{firmwareId}/changes`: what moving the device
- * from the build it runs to this one changes. `newer` lists what comes with it,
- * `older` what going back takes away; `unknown` is a device whose running build
- * the cloud does not hold, and then only the chosen build's own notes are said.
+ * What the changes of `GET /devices/{id}/firmwares/{firmwareId}/changes` are
+ * counted from: the build the device runs (what installing it would change),
+ * the class's last stable build made before it (what an update brought, every
+ * test build in between combined), or nothing - the build's own notes.
+ */
+export declare const firmwareChangesQuery: z.ZodObject<{
+    since: z.ZodDefault<z.ZodEnum<{
+        running: "running";
+        stable: "stable";
+        own: "own";
+    }>>;
+    previous: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+/**
+ * The answer: the notes between `from` and `to`. `newer` lists what comes with
+ * `to`, `older` what going back to it takes away. `since` says what was counted
+ * from - `previous` and `own` also where what was asked for was not there: a
+ * class without an earlier stable build, a device whose running build the cloud
+ * does not hold. `own` has no `from`, and its direction is `unknown`.
  */
 export declare const firmwareChanges: z.ZodObject<{
     direction: z.ZodEnum<{
@@ -39,6 +61,22 @@ export declare const firmwareChanges: z.ZodObject<{
         older: "older";
         same: "same";
     }>;
+    since: z.ZodEnum<{
+        running: "running";
+        stable: "stable";
+        own: "own";
+        previous: "previous";
+    }>;
+    from: z.ZodNullable<z.ZodObject<{
+        id: z.ZodString;
+        version: z.ZodString;
+        createdAt: z.ZodISODateTime;
+    }, z.core.$strip>>;
+    to: z.ZodObject<{
+        id: z.ZodString;
+        version: z.ZodString;
+        createdAt: z.ZodISODateTime;
+    }, z.core.$strip>;
     notes: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         type: z.ZodEnum<{
@@ -51,23 +89,13 @@ export declare const firmwareChanges: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
-/**
- * One item of What's new: a release of the app, or a firmware update one of the
- * reader's devices installed. Both carry the notes a grower reads; a firmware
- * item says which device and between which builds.
- */
+/** One release of the app on What's new: the notes one server start published. */
 export declare const newsItem: z.ZodObject<{
     id: z.ZodString;
-    kind: z.ZodEnum<{
-        app: "app";
-        firmware: "firmware";
-    }>;
     at: z.ZodISODateTime;
-    deviceId: z.ZodNullable<z.ZodString>;
-    fromVersion: z.ZodNullable<z.ZodString>;
-    toVersion: z.ZodNullable<z.ZodString>;
     notes: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         type: z.ZodEnum<{
@@ -80,19 +108,13 @@ export declare const newsItem: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const news: z.ZodObject<{
     items: z.ZodArray<z.ZodObject<{
         id: z.ZodString;
-        kind: z.ZodEnum<{
-            app: "app";
-            firmware: "firmware";
-        }>;
         at: z.ZodISODateTime;
-        deviceId: z.ZodNullable<z.ZodString>;
-        fromVersion: z.ZodNullable<z.ZodString>;
-        toVersion: z.ZodNullable<z.ZodString>;
         notes: z.ZodArray<z.ZodObject<{
             id: z.ZodString;
             type: z.ZodEnum<{
@@ -105,6 +127,7 @@ export declare const news: z.ZodObject<{
             important: z.ZodBoolean;
             action: z.ZodNullable<z.ZodString>;
             text: z.ZodString;
+            devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;

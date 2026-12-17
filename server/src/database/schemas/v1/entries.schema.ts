@@ -1,5 +1,4 @@
 import { Schema } from 'mongoose';
-import { FIRMWARE_UPDATE_LINE } from '@common/v1/device-messages';
 import { Entry, EntryFirmware, EntryMessage } from '@fg2/shared-types/v1';
 import { entryKind, entrySource, severity } from '@fg2/shared-types/v1-schemas';
 
@@ -72,12 +71,6 @@ entriesSchema.index({ growId: 1, occurredAt: -1 });
 // The same timeline for a space, and for one device's own log.
 entriesSchema.index({ spaceId: 1, occurredAt: -1 });
 entriesSchema.index({ deviceId: 1, occurredAt: -1 });
-// What's new reads a reader's devices' finished updates, a few lines among all a device writes.
-// A key of its own, not the one above's: MongoDB before 5.0 refuses two indexes on one key.
-entriesSchema.index(
-  { 'message.key': 1, deviceId: 1, occurredAt: -1 },
-  { name: 'firmwareUpdates', partialFilterExpression: { 'message.key': FIRMWARE_UPDATE_LINE } },
-);
 // Tasks are derived rather than stored, so the entry carrying a task's id is the
 // only record that it was done - which is also what makes it the only thing that
 // can stop a task being done twice. Two ticks in the same moment both pass a read

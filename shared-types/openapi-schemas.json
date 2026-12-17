@@ -2139,6 +2139,20 @@
       "text": {
         "type": "string",
         "description": "One or two sentences, English, from the grower’s side."
+      },
+      "devices": {
+        "description": "The device types a firmware note is for, every type where it is for all; null for an app note and a note attached before notes said it.",
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "required": [
@@ -2147,6 +2161,51 @@
       "important",
       "action",
       "text"
+    ]
+  },
+  "FirmwareRef": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "version": {
+        "type": "string",
+        "description": "What the build container stamped it with, `<sha>-<slug>`; empty on a build carried over without one."
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+      }
+    },
+    "required": [
+      "id",
+      "version",
+      "createdAt"
+    ]
+  },
+  "FirmwareChangesQuery": {
+    "type": "object",
+    "properties": {
+      "since": {
+        "default": "running",
+        "type": "string",
+        "enum": [
+          "running",
+          "stable",
+          "own"
+        ]
+      },
+      "previous": {
+        "description": "With `stable`: the build the device ran before, counted from where the class has no stable build made before this one.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "since"
     ]
   },
   "FirmwareChanges": {
@@ -2161,6 +2220,28 @@
           "unknown"
         ]
       },
+      "since": {
+        "type": "string",
+        "enum": [
+          "running",
+          "stable",
+          "previous",
+          "own"
+        ]
+      },
+      "from": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FirmwareRef"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "to": {
+        "$ref": "#/components/schemas/FirmwareRef"
+      },
       "notes": {
         "type": "array",
         "items": {
@@ -2171,6 +2252,9 @@
     },
     "required": [
       "direction",
+      "since",
+      "from",
+      "to",
       "notes"
     ]
   },
@@ -2179,44 +2263,13 @@
     "properties": {
       "id": {
         "type": "string",
-        "description": "`app-<instant>` for a release of the app, the update line’s entry id for a firmware update."
-      },
-      "kind": {
-        "type": "string",
-        "enum": [
-          "app",
-          "firmware"
-        ]
+        "description": "`app-<instant>`."
       },
       "at": {
         "type": "string",
         "format": "date-time",
         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-        "description": "When the release went live or the device reported the new build."
-      },
-      "deviceId": {
-        "anyOf": [
-          {
-            "type": "string",
-            "minLength": 1
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "fromVersion": {
-        "description": "The build the device ran before; null for the app and where it is not known.",
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "toVersion": {
-        "type": [
-          "string",
-          "null"
-        ]
+        "description": "When the release went live."
       },
       "notes": {
         "type": "array",
@@ -2227,11 +2280,7 @@
     },
     "required": [
       "id",
-      "kind",
       "at",
-      "deviceId",
-      "fromVersion",
-      "toVersion",
       "notes"
     ]
   },
@@ -2243,7 +2292,7 @@
         "items": {
           "$ref": "#/components/schemas/NewsItem"
         },
-        "description": "Newest first, at most the last 90 days and 100 items. Items with no notes are left out."
+        "description": "Newest first, at most the last 90 days and 100 releases."
       }
     },
     "required": [

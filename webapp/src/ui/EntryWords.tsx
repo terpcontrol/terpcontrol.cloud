@@ -1,15 +1,16 @@
 import type { DateTime } from 'luxon';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
 import type { Entry, Person, Plant, ReadingName } from '@fg2/shared-types/v1';
 import { useSession } from '@/api/session';
 import { entryDetail } from '@/i18n/device-message';
 import { sinceLabel } from './age';
-import { shortBuild } from '@/screens/me/news/news-rules';
+import type { ChangesSince } from '@/api/news';
+import { shortBuild } from './builds';
 import { amountOf, authorOf, doneByOf, headlineOf, ownReading } from './entries';
 import { factsOf, unbroken } from './fact-text';
 import { Facts } from './Facts';
+import { FirmwareChangesSheet } from './FirmwareChanges';
 import { DATED_CLOCK, zoned } from './zone';
 import { looseFigure } from './figures';
 import ui from './ui.module.css';
@@ -37,7 +38,7 @@ export function EntryWords({
   grow = null,
   device = null,
   moment = instant => sinceOf(instant, now, zone),
-  newsLink = false,
+  buildLinks = false,
 }: {
   entry: Entry;
   people: Person[];
@@ -75,13 +76,17 @@ export function EntryWords({
   /** How the list says a moment, where it has a form of its own: a folded run's other end is said in it. */
   moment?: (instant: string) => string;
   /**
-   * Whether a finished update's line leads to what it changed on What's new. Only where the line is no link or
-   * button of its own, and only for somebody signed in: a share link's reader has no What's new.
+   * Whether the build a device's line names opens that build's change notes, and a finished update's line what the
+   * update brought. Only where the line is no link or button of its own, and only for somebody signed in: a share
+   * link's reader is not answered a device's builds.
    */
-  newsLink?: boolean;
+  buildLinks?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { user } = useSession();
+  // The changes a tap on the line asked for: one build's own, or what the update brought.
+  const [changes, setChanges] = useState<ChangesSince | null>(null);
+  const build = buildLinks && user && entry.deviceId ? entry.firmware : null;
   const readings = 'readings' in entry.values ? entry.values.readings : [];
   const detail = entryDetail(i18n, entry, { zone, at: entry.occurredAt });
   const byYou = entry.authorId === user?.id;
@@ -145,14 +150,20 @@ export function EntryWords({
     pictures && entry.mediaIds.length > 0 ? t('start.latest.pictures', { count: entry.mediaIds.length }) : null,
     // The build a device wrote the line under, quiet: what support asks first when a line looks wrong.
     entry.source === 'device' && entry.firmware ? (
-      <span key="build" className={styles.build} title={entry.firmware.version}>
-        {t('news.build', { build: shortBuild(entry.firmware.version) })}
-      </span>
+      build ? (
+        <button key="build" type="button" className={styles.buildLink} title={entry.firmware.version} onClick={() => setChanges({ since: 'own' })}>
+          {t('news.build', { build: shortBuild(entry.firmware.version) })}
+        </button>
+      ) : (
+        <span key="build" className={styles.build} title={entry.firmware.version}>
+          {t('news.build', { build: shortBuild(entry.firmware.version) })}
+        </span>
+      )
     ) : null,
-    newsLink && user && !user.isDemo && entry.firmware?.previousId ? (
-      <Link key="news" to={`/me/news#${entry.id}`} className={styles.newsLink}>
+    build?.previousId ? (
+      <button key="changed" type="button" className={styles.changed} onClick={() => setChanges({ since: 'stable', previous: build.previousId })}>
         {t('news.whatChanged')}
-      </Link>
+      </button>
     ) : null,
   ];
 
@@ -165,6 +176,9 @@ export function EntryWords({
           reading an alarm tripped on, the settings a save changed, the reason
           a device rebooted. */}
       {detail === null || (brief && entry.kind !== 'alarm') ? null : <small className={styles.detail}>{detail}</small>}
+      {changes && build && entry.deviceId ? (
+        <FirmwareChangesSheet key={changes.since} deviceId={entry.deviceId} firmwareId={build.id} range={changes} onClose={() => setChanges(null)} />
+      ) : null}
     </>
   );
 }

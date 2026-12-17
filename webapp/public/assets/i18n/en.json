@@ -4881,15 +4881,7 @@
     "restart": "While it updates the device switches its outputs off for a moment and restarts. Whether it worked shows under Firmware afterwards.",
     "yes": "Install",
     "sent": "Update to {{build}} asked for · {{name}} restarts with it",
-    "current": "current {{channels}}",
-    "changes": {
-      "newer": "What changes compared to your version",
-      "older": "What goes away compared to your version",
-      "same": "This is the version it runs",
-      "unknown": "What this version brought",
-      "none": "No changes noted for growers.",
-      "unread": "What this version changes could not be read."
-    }
+    "current": "current {{channels}}"
   },
   "socketForm": {
     "pair": {
@@ -5728,20 +5720,44 @@
   },
   "news": {
     "title": "What's new",
-    "notice_one": "1 change since your last visit: what's new in the app and on your devices.",
-    "notice_other": "{{count}} changes since your last visit: what's new in the app and on your devices.",
+    "notice_one": "1 change in the app since your last visit.",
+    "notice_other": "{{count}} changes in the app since your last visit.",
     "open": "See what's new",
     "dismiss": "Hide",
     "unread_one": "1 new",
     "unread_other": "{{count}} new",
-    "empty": "Nothing new in the last 90 days.",
-    "app": "App",
-    "device": "A device",
-    "fromTo": "Firmware {{from}} → {{to}}",
-    "to": "Firmware {{to}}",
+    "empty": "Nothing new in the app in the last 90 days.",
     "important": "Important",
     "build": "Firmware {{build}}",
     "whatChanged": "What changed",
-    "noNotes": "There are no notes here for this update: it brought none, went back to an older version, or is more than 90 days ago."
+    "earlier": "Show earlier changes",
+    "action": "To do once",
+    "type": {
+      "new": "New",
+      "changed": "Changed",
+      "fixed": "Fixed",
+      "removed": "Removed",
+      "security": "Security"
+    }
+  },
+  "firmware": {
+    "changes": {
+      "title": "Firmware changes",
+      "firmware": "Firmware",
+      "openBuild": "this version's own changes",
+      "made": "made on {{day}}",
+      "none": "No changes noted for growers.",
+      "unread": "The changes could not be read.",
+      "kicker": {
+        "get": "What you get",
+        "lose": "What you lose",
+        "same": "The device runs this version",
+        "stable": "Everything since the last stable version",
+        "previous": "Since the version the device ran before",
+        "wentBack": "Went back to an older version: what went away",
+        "own": "This version's own changes",
+        "onlyOwn": "No earlier version to compare with: what this one brought"
+      }
+    }
   }
 }
