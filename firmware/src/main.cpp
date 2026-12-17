@@ -26,7 +26,6 @@
 #include "serialconsole.h"
 #endif
 #include "busyui.h"
-#include <EspMQTTClient.h>
 
 void automationTick();
 
@@ -69,6 +68,44 @@ static esp_reset_reason_t g_last_reset_reason = ESP_RST_UNKNOWN;
 
 static constexpr TickType_t CONTROL_TICK_INTERVAL = 1 * configTICK_RATE_HZ;
 static constexpr TickType_t UI_TICK_INTERVAL = configTICK_RATE_HZ / 10;
+
+
+// Everything that waits on the network in the normal run of things - the MQTT
+// client, every publish, the tunnels, the smart sockets' HTTP - runs on this
+// task, so a broker or a socket that does not answer holds up neither the
+// regulation nor the display. Menu flows and cloud commands still run on the
+// loop task (busyui.h).
+//
+// Not pinned, like the MQTT connection attempt: a task pinned to the loop's
+// core is freed only by that core's idle task, which the never-blocking loop
+// task rarely lets run.
+static constexpr uint32_t NET_TASK_STACK = 6144;
+static constexpr TickType_t SOCKET_TICK_INTERVAL = pdMS_TO_TICKS(50);
+static TaskHandle_t net_task = nullptr;
+
+static void netTask(void*) {
+  esp_task_wdt_add(NULL);
+  fg::busyui::beginNetTask();
+  TickType_t next_socket_tick = 0;
+  for(;;) {
+    fgc.netLoop();
+    if((int32_t)(xTaskGetTickCount() - next_socket_tick) >= 0 && wifiNetTickWanted()) {
+      next_socket_tick = xTaskGetTickCount() + SOCKET_TICK_INTERVAL;
+      // Each try waits up to 200 ms for the lock. While the loop task keeps it
+      // (a menu flow, a download) trying every 50 ms would leave the MQTT
+      // client a few passes a second, so the next try waits a second.
+      bool done = false;
+      if(fg::busyui::Hold hold{}) {
+        done = wifiNetTick();
+      }
+      if(!done) {
+        next_socket_tick = xTaskGetTickCount() + pdMS_TO_TICKS(1000);
+      }
+    }
+    esp_task_wdt_reset();
+    vTaskDelay(1);
+  }
+}
 
 
 // The knob, read by interrupt.
@@ -237,7 +274,6 @@ void setup()
   // From here on the screens belong to this task, except while it waits on
   // the network (busyui.h).
   fg::busyui::begin(&ui, &encoderTakeSteps);
-  EspMQTTClient::setBlockingHook(&fg::busyui::mqttPublishHook);
 
   // Task watchdog. The 25s value used previously was too tight: on
   // Arduino-ESP32 the WiFiClient::write() retry loop is hardcoded to up to
@@ -249,6 +285,11 @@ void setup()
   esp_task_wdt_init(60, true); //enable panic so ESP32 restarts
   esp_task_wdt_add(NULL); //add current thread to WDT watch
 
+  if(xTaskCreate(netTask, "net", NET_TASK_STACK, nullptr, 1, &net_task) != pdPASS) {
+    Serial.println("[boot] network task not started, restarting");
+    Serial.flush();
+    ESP.restart();
+  }
 
 }
 
@@ -264,14 +305,6 @@ void loop()
   static TickType_t last_controll_tick = 0;
   static TickType_t last_ui_tick = 0;
   static TickType_t last_health_tick = 0;
-  static bool last_wifi_connected = wifiIsConnected();
-
-  bool wifi_connected = wifiIsConnected();
-  if(wifi_connected != last_wifi_connected) {
-    Serial.printf("[wifi] state changed: %s\n", wifi_connected ? "connected" : "disconnected");
-    fgc.resetConnection();
-    last_wifi_connected = wifi_connected;
-  }
 
   static constexpr TickType_t HEALTH_TICK_INTERVAL = 60 * configTICK_RATE_HZ;
   static constexpr uint32_t LOW_LARGEST_BLOCK_THRESHOLD = 25000;
@@ -287,13 +320,14 @@ void loop()
     int8_t rssi = WiFi.isConnected() ? WiFi.RSSI() : 0;
     uint32_t free = ESP.getFreeHeap();
     uint32_t largest = ESP.getMaxAllocHeap();
-    Serial.printf("[health] uptime=%lus free=%u largest=%u min_free=%u rssi=%d reset=%s\n",
+    Serial.printf("[health] uptime=%lus free=%u largest=%u min_free=%u rssi=%d reset=%s net_stack_free=%u\n",
                   (unsigned long)(millis() / 1000),
                   (unsigned)free,
                   (unsigned)largest,
                   (unsigned)ESP.getMinFreeHeap(),
                   (int)rssi,
-                  resetReasonStr(g_last_reset_reason));
+                  resetReasonStr(g_last_reset_reason),
+                  (unsigned)uxTaskGetStackHighWaterMark(net_task));
 
     if(free < LOW_FREE_HEAP_THRESHOLD || largest < LOW_LARGEST_BLOCK_THRESHOLD) {
       ++low_heap_ticks;
@@ -337,7 +371,7 @@ void loop()
 
   control->fastloop();
   wifiTick();
-  fgc.loop();
+  fgc.dispatch();
 
   // Daily recovery reboot. The MQTT client retries for as long as the cloud
   // stays away, so this is only the backstop for what a retry cannot mend.
@@ -362,6 +396,7 @@ void loop()
     }
   }
 
+  fg::busyui::letNetRun();
   esp_task_wdt_reset();
 
 #ifdef SERIAL_CONSOLE

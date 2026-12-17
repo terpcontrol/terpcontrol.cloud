@@ -806,10 +806,11 @@ namespace fg {
         state.out_co2 = 0;
         state.out_light = 0;
 
-        // The OTA download blocks the loop task until reboot, so loop() and
-        // wifiTick() will not run again to push the OFF command to the smart
-        // sockets. Flush it synchronously here, otherwise a socket-controlled
-        // output (e.g. the heater) stays on through the whole update.
+        // The OTA download keeps the loop task until reboot, so loop() will
+        // not report outputs again, and it holds the lock the socket sync
+        // needs. Flush the OFF command synchronously here, otherwise a
+        // socket-controlled output (e.g. the heater) stays on through the
+        // whole update.
         wifiForceAllSmartSocketsOff();
       }
     });
