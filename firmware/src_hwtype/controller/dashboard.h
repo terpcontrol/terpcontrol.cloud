@@ -1,46 +1,36 @@
 #pragma once
 
-#include "userinterface.h"
-#include "growui.h"
+#include "cardhome.h"
 
 namespace fg {
 
-  class Dashboard: public MenuItem {
-    float* temperature;
-    float* humidity;
-    float* co2;
-    float* out_heater;
-    float* out_dehumidifier;
-    float* out_light;
-    uint32_t* out_co2;
-    bool* day;
-	uint8_t* sensor_type; //plug
+  class ControllerController;
 
-    std::function<void(void)> callback = nullptr;
+  /** The controller's Home (cardhome.h), as the fridge's: temperature and
+   *  humidity large with their targets, CO2 and the light beneath, the cards
+   *  round it. */
+  class Dashboard: public CardHome {
+    ControllerController& controller;
 
-    // Right of Home the grow's cards, once the cloud has pushed a grow.
-    UserInterface* ui;
-    GrowCards cards;
-	
-	
-	static constexpr uint8_t SENSOR_TYPE_NONE = 0;
-    static constexpr uint8_t SENSOR_TYPE_SHT = 1;
-    static constexpr uint8_t SENSOR_TYPE_SCD = 2;
+  protected:
+    bool dayNightTemperature() override;
+    bool dayNightHumidity() override;
+    float targetTemperature(bool day) override;
+    float targetHumidity(bool day) override;
+    bool hasLight() override;
+    void formatLightTimes(char* buf, size_t size) override;
+    float lightOutput() override;
+    bool isDay() override;
+    unsigned int maintenanceMinutesLeft() override;
+    void drawHome() override;
+    void openMenu() override;
+    void openMaintenance() override;
+    void openDayNight(bool day) override;
+    void openLightTimes() override;
 
   public:
-    Dashboard(float* temperature, float* humidity, float* co2, float* out_heater, float* out_dehumidifier, float* out_light, uint32_t* out_co2, bool* day, uint8_t* sensor_type, UserInterface* ui);
-
-    void draw() override;
-    void prev() override;
-    void next() override;
-    void enter() override;
-    void hold() override;
-    void backToStart() override { cards.home(); }
-
-    template<class T>
-    void onEnter(T&& cb) {
-      callback = cb;
-    }
+    // A pointer, not a reference: UserInterface::push copies its arguments.
+    Dashboard(ControllerController* controller, UserInterface* ui);
   };
 
 }

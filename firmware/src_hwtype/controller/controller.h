@@ -180,6 +180,23 @@ namespace fg {
 	bool hasCo2Sensor();
 	void checkLimits(uint8_t output);
 
+    bool modeUsesLight() const;
+    bool modeUsesHumidity() const;
+    float& targetTemperature(bool day);
+    float& targetHumidity(bool day);
+    uint32_t maintenanceSecondsLeft() const;
+    unsigned int maintenanceMinutesLeft() const;
+    void setMaintenance(unsigned int minutes);
+    void showMaintenance(UserInterface* ui);
+    void showClimateMenu(UserInterface* ui);
+    void showSystemMenu(UserInterface* ui);
+    void editDayNight(UserInterface* ui, bool day);
+    void formatDayNight(bool day, char* buf, size_t size);
+    void formatLightTimes(char* buf, size_t size);
+    void editLightTimes(UserInterface* ui);
+
+    friend class Dashboard;
+
   public:
     ControllerController(Fridgecloud& cloud);
     void init() override;
@@ -189,9 +206,7 @@ namespace fg {
     void initSettingsMenu(UserInterface* ui) override;
     bool isLightOn() override { return state.out_light > 0; }
     // isPaused() without clearing an expired pause: the busyui keeper asks too.
-    bool maintenanceActive() override {
-      return pause_duration_ticks != 0 && (xTaskGetTickCount() - pause_start_tick) < pause_duration_ticks;
-    }
+    bool maintenanceActive() override { return maintenanceSecondsLeft() > 0; }
     void loadSettings(const String& settings);
     std::string serializeSettings();
     void saveAndUploadSettings();

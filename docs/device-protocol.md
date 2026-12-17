@@ -498,7 +498,7 @@ The messages current firmware sends:
 | `message-co2-low` | 0 | controller, fridge: CO2 under 200 ppm for 60 passes; once per low episode, re-armed by a reading at or above it (before #145 the latch was never cleared, so it practically never fired) | `controller.cpp:984-997`, `fridge.cpp:1107-1118` |
 | `message-ext-sensor-deviate`, `message-ext-sensor-fail` | 0 | fridge, when the fault appears and **at most once per 15 min** each (`SENSOR_FAULT_LOG_INTERVAL`, `fridge.cpp:19,90-104`) | `fridge.cpp:206,220` |
 | `message-ext-sensor-fail` | 1 | light, when its failsafe darkens the lamp after ten passes without a reading; **at most once per 15 min** (`SENSOR_FAIL_LOG_INTERVAL`, `light.h`) | `light.cpp:49-55` |
-| `message-maintenance-mode-activated:<min>` | 0 | controller, fridge, from the device's menu | `controller.cpp:1118`, `fridge.cpp:1184` |
+| `message-maintenance-mode-activated:<min>` | 0 | controller, fridge, from the device's maintenance sheet (`0` ends a window) | `setMaintenance` in `controller.cpp` and `fridge.cpp` |
 | `message-maintenance-mode-activated-remote:<min>` | 0 | controller, fridge, on the `maintenance` command | `controller.cpp:586`, `fridge.cpp:731` |
 | `message-smart-socket-connected:<role>` | 0 | pairing or `socket_set` | `wifi.cpp:3073,3408` |
 | `message-smart-socket-disconnected:<role>` | 0 | removal | `wifi.cpp:2951` |
@@ -916,7 +916,7 @@ reloaded (`DIRECTMODE_TIMEOUT`, `fridge.h:124`, `fridge.cpp:974-978`; `plug.cpp:
 Every firmware keeps a time of day as seconds past midnight UTC and knows no zone: the controller's, the fridge's
 and the plug's `daynight.day` and `daynight.night`, the light's `day` and `night`, the plug's
 `timer.timeframes[].ontime` and the fan's `co2inject.day` / `co2inject.night` (`gmtime` in each type's
-`checkDayCycle`; the controller's menu says "Dayrise (UTC)", `controller.cpp:1186`). `day` is when the light comes
+`checkDayCycle`; the plug's menu says "Dayrise (UTC)", the fridge's and the controller's show the times in the zone set on the device, UTC without one, `formatLightWindow` in `devicemenu.cpp`). `day` is when the light comes
 on and `night` when it goes off, and the comparison is strict: with `day < night` it is day between the two, with
 `day > night` the window runs across midnight UTC, and with `day == night` it is never day
 (`controller.cpp:196-205`, `fridge.cpp:245-254`, `light.cpp:76-84`, `plug.cpp:151-159`). A controller has a day
@@ -933,7 +933,7 @@ right in every controller and fridge document it stores, the device's own upload
   second is day, the evening ramp never begins and the morning ramp's factor overflows to full, and the hour the
   light came on survives in the times. Two equal times would be always night, and the one-second-short window
   written before (`night = day - 1`) left two seconds of night a day with both ramps dimming the lamp around them.
-  The controller's menu then shows the times as hours from 48.
+  The fridge's and the controller's menu read such a window as "24 h" (`formatLightWindow`).
 - **Off at 00:00 UTC** (`night = 0`) makes the evening ramp run all day, clamp to full and vanish, so the lamp
   goes out hard and a fridge stops gliding into the night. It is written as `86399`.
 - **0 hours** is `day == night`.

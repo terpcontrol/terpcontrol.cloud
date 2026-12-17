@@ -1,127 +1,86 @@
 #include "dashboard.h"
+#include "controller.h"
 #include "icons.h"
-
-#include <sstream>
-#include <iomanip>
-#include <wifi.h>
-
+#include "growui.h"
 
 namespace fg {
-  Dashboard::Dashboard(float* temperature, float* humidity, float* co2, float* out_heater, float* out_dehumidifier, float* out_light, uint32_t* out_co2, bool* day, uint8_t* sensor_type, UserInterface* ui) :
-    temperature(temperature), humidity(humidity), co2(co2), out_heater(out_heater), out_dehumidifier(out_dehumidifier), out_light(out_light), out_co2(out_co2), day(day), sensor_type(sensor_type), ui(ui) {}
 
+  Dashboard::Dashboard(ControllerController* controller, UserInterface* ui) : CardHome(ui), controller(*controller) {}
 
-  void Dashboard::draw() {
-    if(cards.draw()) {
-      return;
-    }
-    UserInterface::display.setTextColor(SSD1306_WHITE); // Draw white text
-    UserInterface::display.setTextSize(1);
-    // std::string temp_display = "T: " + name + " >";
-    // printCentered(display_name.c_str(), 10);
+  // Tag and Nacht exist in the modes with a light; drying and germination
+  // hold the night's targets throughout.
+  bool Dashboard::dayNightTemperature() { return controller.modeUsesLight(); }
+  bool Dashboard::dayNightHumidity() { return controller.modeUsesLight() && controller.modeUsesHumidity(); }
+  float Dashboard::targetTemperature(bool day) { return controller.targetTemperature(day); }
+  float Dashboard::targetHumidity(bool day) { return controller.targetHumidity(day); }
+  bool Dashboard::hasLight() { return controller.modeUsesLight(); }
+  void Dashboard::formatLightTimes(char* buf, size_t size) { controller.formatLightTimes(buf, size); }
+  float Dashboard::lightOutput() { return controller.state.out_light; }
+  bool Dashboard::isDay() { return controller.state.is_day; }
+  unsigned int Dashboard::maintenanceMinutesLeft() { return controller.maintenanceMinutesLeft(); }
+  void Dashboard::openMenu() { controller.initSettingsMenu(ui); }
+  void Dashboard::openMaintenance() { controller.showMaintenance(ui); }
+  void Dashboard::openDayNight(bool day) { controller.editDayNight(ui, day); }
+  void Dashboard::openLightTimes() { controller.editLightTimes(ui); }
 
-    //     int16_t  x1, y1;
-    // uint16_t w, h;
+  void Dashboard::drawHome() {
+    auto& display = UserInterface::display;
+    const auto& state = controller.state;
+    const auto& settings = controller.settings;
+    // While a grow stands in the place, Home says where it is: "Tag 29 · Blüte".
+    char title[32];
+    drawHeader(growTitle(title, sizeof(title)) ? title : tr(Text::CONTROLLER));
+    display.setTextColor(SSD1306_WHITE);
 
-    // UserInterface::display.getTextBounds(text, 0, y, &x1, &y1, &w, &h);
-    //
-
-    // // display.setFont(&FONT_VALUE);
-    // UserInterface::display.setTextSize(scale);
-
-
-    //UserInterface::display.drawBitmap(35, 1, ICON_SETTINGS, 16, 16, SSD1306_WHITE);
-
-    //
-    if(*sensor_type == SENSOR_TYPE_NONE) {
-      UserInterface::display.setCursor(18, 4);
-      UserInterface::display.write(tr(Text::NO_SENSOR));
-    }
-    else {
-    std::stringstream value_print;
-    UserInterface::display.drawBitmap(1, 1, ICON_TEMPERATURE, 16, 16, SSD1306_WHITE);
-    value_print << std::fixed << std::setprecision(1) << *temperature << "C";
-    UserInterface::display.setCursor(18, 4);
-    UserInterface::display.write(value_print.str().c_str());
-
-    value_print.str(std::string());
-    UserInterface::display.drawBitmap(60, 1, ICON_HUMIDITY, 16, 16, SSD1306_WHITE);
-    value_print << std::fixed << std::setprecision(1) << *humidity << "%";
-    UserInterface::display.setCursor(78, 4);
-    UserInterface::display.write(value_print.str().c_str());
-
-    value_print.str(std::string());
-	if(*sensor_type == SENSOR_TYPE_SCD) {											// SHT oder SCD
-      UserInterface::display.drawBitmap(1, 21, ICON_HUMIDITY, 16, 16, SSD1306_WHITE);
-      value_print << std::fixed << std::setprecision(0) << *co2 << "ppm";
-      UserInterface::display.setCursor(18, 25);
-      UserInterface::display.write(value_print.str().c_str());
-    }																				// SHT oder SCD
-    // value_print.str(std::string());
-    // UserInterface::display.drawBitmap(1, 48, ICON_FAN, 16, 16, SSD1306_WHITE);
-    // UserInterface::display.setCursor(18, 52);
-    // value_print << std::fixed << std::setprecision(0) << *out_heater << "%";
-    // UserInterface::display.write(value_print.str().c_str());
-
-    // value_print.str(std::string());
-    // UserInterface::display.drawBitmap(65, 48, ICON_FAN, 16, 16, SSD1306_WHITE);
-    // UserInterface::display.setCursor(83, 75);
-    // value_print << std::fixed << std::setprecision(0) << *out_dehumidifier << "%";
-    // UserInterface::display.write(value_print.str().c_str());
-
-    // value_print.str(std::string());
-    // UserInterface::display.drawBitmap(1, 48, ICON_FAN, 16, 16, SSD1306_WHITE);
-    // UserInterface::display.setCursor(18, 100);
-    // value_print << std::fixed << std::setprecision(0) << *out_light << "%";
-    // UserInterface::display.write(value_print.str().c_str());
-
-    // value_print.str(std::string());
-    // UserInterface::display.drawBitmap(1, 48, ICON_FAN, 16, 16, SSD1306_WHITE);
-    // UserInterface::display.setCursor(50, 52);
-    // value_print << std::fixed << std::setprecision(0) << *out_co2 << "%";
-    // UserInterface::display.write(value_print.str().c_str());
-	 }
-    
-
-    auto rssi = WiFi.RSSI();
-
-    if(rssi == 0) {
-      UserInterface::display.drawBitmap(110, 1, ICON_WIFI_NONE, 16, 16, SSD1306_WHITE);
-    }
-    else if(rssi > -60) {
-      UserInterface::display.drawBitmap(110, 1, ICON_WIFI_FULL, 16, 16, SSD1306_WHITE);
-    }
-    else if (rssi > -80) {
-      UserInterface::display.drawBitmap(110, 1, ICON_WIFI_MED, 16, 16, SSD1306_WHITE);
+    char value[16], line[24];
+    int16_t humidity_x = 74;
+    if(state.sensor_type == ControllerController::SENSOR_TYPE_NONE) {
+      display.setTextSize(1);
+      printCentered(tr(Text::NO_SENSOR), 17);
     }
     else {
-      UserInterface::display.drawBitmap(110, 1, ICON_WIFI_LOW, 16, 16, SSD1306_WHITE);
+      formatNumber(value, sizeof(value), state.temperature, 1);
+      const int16_t end = drawLarge(0, 13, value, L_deg "C");
+      formatNumber(value, sizeof(value), state.humidity, 0);
+      if(end + 6 > humidity_x) humidity_x = end + 6;
+      drawLarge(humidity_x, 13, value, "%");
     }
 
-
-    if(*day) {
-      UserInterface::display.drawBitmap(110, 21, ICON_DAY, 16, 16, SSD1306_WHITE);
+    display.setTextSize(1);
+    if(settings.workmode == ControllerControllerSettings::MODE_OFF) {
+      display.setCursor(0, 32);
+      display.write(tr(Text::REGULATION_OFF));
     }
     else {
-      UserInterface::display.drawBitmap(110, 21, ICON_NIGHT, 16, 16, SSD1306_WHITE);
+      // The targets in force now: the day's by day, else the night's - which
+      // germination and drying hold all the time.
+      const float temperature = state.is_day ? settings.day.temperature : settings.night.temperature;
+      formatCompact(value, sizeof(value), temperature, roundf(temperature) == temperature ? 0 : 1, L_deg "C");
+      snprintf(line, sizeof(line), tr(Text::TARGET_VALUE), value);
+      display.setCursor(0, 32);
+      display.write(line);
+      if(controller.modeUsesHumidity()) {
+        formatCompact(value, sizeof(value), state.is_day ? settings.day.humidity : settings.night.humidity, 0, "%");
+        snprintf(line, sizeof(line), tr(Text::TARGET_VALUE), value);
+        display.setCursor(humidity_x, 32);
+        display.write(line);
+      }
     }
-		
-    cards.drawHomeArrow();
+
+    // CO2 only with a sensor that measures it.
+    if(controller.hasCo2Sensor()) {
+      if(controller.sensors_valid) formatCompact(value, sizeof(value), state.co2, 0, "ppm");
+      else snprintf(value, sizeof(value), "--");
+      snprintf(line, sizeof(line), "CO2 %s", value);
+      display.setCursor(0, 43);
+      display.write(line);
+    }
+
+    display.drawBitmap(humidity_x, 43, state.is_day ? ICON8_SUN.bits : ICON8_MOON.bits, 8, 8, SSD1306_WHITE);
+    if(state.out_light > 0) formatCompact(value, sizeof(value), state.out_light, 0, "%");
+    else snprintf(value, sizeof(value), "%s", tr(Text::OFF));
+    display.setCursor(humidity_x + 11, 43);
+    display.write(value);
   }
-
-  // Turning walks the grow's cards right of Home; without a grow nothing moves.
-  void Dashboard::prev() { cards.prev(); }
-  void Dashboard::next() { cards.next(); }
-  void Dashboard::enter() {
-    // A card opens its screen; Home opens the menu, as it always did.
-    if(cards.enter(ui)) {
-      return;
-    }
-    if(callback) {
-      callback();
-    }
-  }
-  // Back home from a card; on Home itself nothing, as the device may press its own button.
-  void Dashboard::hold() { cards.home(); }
 
 }

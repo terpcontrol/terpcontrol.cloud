@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
 updated: 2026-12-17
-source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -435,9 +435,18 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   hint saying "Drehen: ändern") or at "aus" ends the running one, logging exactly as before (Chris, 2026-12-17: the
   same from the Wartung card and the menu row). The fridge's Home has the readings large, the targets in force, CO2
   and the light, and a lit "Wartung · n Min" bar (arrows at its ends) while maintenance runs; the menu is Wartung / Klima und Licht /
-  Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep their lists and
-  got the new widgets, icons and back rows; the controller's regrouping is a later phase.
-- **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): the fridge's Home stands
+  Zubehör / System, with the settings the work mode has and their values in the rows. Plug, fan and light keep their
+  lists and got the new widgets, icons and back rows; they have no maintenance mode at all.
+- **The controller as the fridge** (Chris, 2026-12-17, in #302): the same menu, maintenance sheet and Home with
+  cards. What both share lives outside the types: `src/cardhome.*` is Home with its row of cards (each type says what
+  its mode regulates and draws the top of Home), `src/devicemenu.*` the light window, the day/night editors and the
+  System menu. The controller's germination and drying keep no day (`checkDayCycle` holds them at night), so they
+  have no Tag/Nacht cards and their menu edits the night's targets as "Temperatur" and, in drying, "Luftfeuchte" -
+  the old list offered a day humidity in drying that nothing read. CO2 appears only with a CO2 sensor, as before.
+  The old Home kept a pointer to a local `dummy_co2` for a controller without a CO2 sensor; the new one reads the
+  controller itself.
+- **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): the fridge's Home - and
+  the controller's, the same code - stands
   in the middle of a row of full-screen cards for the everyday jobs. To its left Tag, Nacht, Licht as far as the mode
   has them; to its right Wartung (one turn away, always), then Aufgaben (while any is open), Eintragen and Grow once a
   grow is pushed. Each side ends at its last card, where turning on does nothing, and nothing wraps around - neither a
@@ -501,14 +510,14 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   - Cost: the fridge build grows by about 10.5 KB over Phase 1.
   - **On every type with a display** (Chris, 2026-12-17: "it should be available to all devices"): the controller,
     the plug, the fan and the light take the push, announce `grow` and send `act:` lines as the fridge does, and
-    their menu gets the same Grow row on top. Their Home is still the old one without cards (the regrouping into C
-    is a later phase), so `GrowCards` (`src/growui.*`) puts the grow's cards to its right - Aufgaben, Eintragen,
-    Grow, drawn by the same functions as the fridge's - with an arrow at Home's bottom right while there are any;
+    their menu gets the same Grow row on top. The controller has the fridge's Home with cards. Plug, fan and light
+    keep the old Home without cards, so `GrowCards` (`src/growui.*`) puts the grow's cards to its right - Aufgaben,
+    Eintragen, Grow, drawn by the same functions as the fridge's - with an arrow at Home's bottom right while there are any;
     the fridge's rules hold (a turn first, a screen closes onto Home, long press home, nothing wraps). Without a push
     turning on Home does nothing, as before. Plug, fan and light report no socket table and so sent no `caps`
     until now: `wifiInitTerpCamCloudReporting` sends `caps=grow` for them, without any socket word, so they are
-    still never sent a socket command. Each of the four builds grows by about 10.5 KB (69-71 % of the OTA slot,
-    December 2026).
+    still never sent a socket command. Each of the four builds grows by about 10.5 KB, the controller's by 17 KB
+    with its new menu and Home (69-72 % of the OTA slot, December 2026).
 - **Time zone only without WiFi.** A connected device's light times are kept on the wall clock by the cloud, which
   moves them for summer time (ADR 0005); a fixed offset of the device's own on top would be an hour off half the
   year. So System > Zeitzone appears, and applies, only while no WiFi is configured; stored times stay UTC either way.

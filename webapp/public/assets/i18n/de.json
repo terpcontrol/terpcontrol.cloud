@@ -2625,12 +2625,17 @@
           "text": "In WLAN-Reichweite des Geräts. Das blaue Licht blinkt, sobald sie bereit zum Koppeln ist."
         },
         "two": {
-          "title": "{{at}}: im Gerätemenü „Terp Cam“ öffnen, dann „Cam verbinden“",
+          "title": "{{at}}: im Gerätemenü {{entry}} öffnen, dann „Cam verbinden“",
           "text": "Keine App, kein WLAN-Passwort: Das Gerät gibt der Kamera sein WLAN. Eine Kamera pro Gerät. In einem Gast-WLAN oder mit Client-Isolation erreicht das Gerät die Kamera meist nicht."
         },
         "three": {
           "title": "Sie taucht hier auf",
           "text": "Das Display zeigt „cam ready“, das erste Bild kommt nach etwa einer Minute. Gib ihr einen Namen und sag, worauf sie zeigt."
+        },
+        "entry": {
+          "accessories": "„Zubehör“ › „Terp Cam“",
+          "top": "„Terp Cam“",
+          "either": "„Terp Cam“ (am Kühlschrank­modul und am Controller unter „Zubehör“)"
         },
         "watching": "Noch nichts Neues. Diese Liste füllt sich von selbst, solange sie offen ist.",
         "at": {
@@ -4409,7 +4414,7 @@
     },
     "socketAddress": {
       "title": "Per IP koppeln",
-      "text": "Hier koppelst du eine Tasmota-Steckdose – etwa von NOUS, Athom oder eine selbst geflashte Shelly – im selben WLAN wie das Gerät, über ihre IP-Adresse oder ihren Namen im lokalen Netz. Geschaltet wird im lokalen Netz, vom Gerät aus: Die Steckdose muss nur für das Gerät erreichbar sein, nicht aus dem Internet. Benutzer und Passwort braucht es nur, wenn die Steckdose ein Web-Passwort hat; beim Ändern behält sie ihre Zugangsdaten, wenn die Felder leer bleiben. Eine Steckdose von Terp Control koppelst du am Gerät selbst, im Gerätemenü unter „Smarte Steckdosen“."
+      "text": "Hier koppelst du eine Tasmota-Steckdose – etwa von NOUS, Athom oder eine selbst geflashte Shelly – im selben WLAN wie das Gerät, über ihre IP-Adresse oder ihren Namen im lokalen Netz. Geschaltet wird im lokalen Netz, vom Gerät aus: Die Steckdose muss nur für das Gerät erreichbar sein, nicht aus dem Internet. Benutzer und Passwort braucht es nur, wenn die Steckdose ein Web-Passwort hat; beim Ändern behält sie ihre Zugangsdaten, wenn die Felder leer bleiben. Eine Steckdose von Terp Control koppelst du am Gerät selbst, im Gerätemenü unter „Zubehör“ › „Smarte Steckdosen“."
     },
     "deviceName": {
       "title": "Name",

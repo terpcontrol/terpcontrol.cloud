@@ -521,7 +521,7 @@ describe('adding a device', () => {
 
     expect(await screen.findByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add');
     expect(screen.getByRole('button', { name: 'About Pairing by IP' })).toHaveAccessibleDescription(
-      /a Tasmota socket .* A Terp Control socket is paired on the device itself, under “Smart Sockets” in the device menu\.$/,
+      /a Tasmota socket .* A Terp Control socket is paired on the device itself, under “Accessories” › “Smart Sockets” in the device menu\.$/,
     );
     expect(screen.queryByRole('link', { name: /Devices tab/ })).not.toBeInTheDocument();
   });
