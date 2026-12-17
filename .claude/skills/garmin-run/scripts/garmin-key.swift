@@ -1,5 +1,6 @@
-// Presses watch keys in the Connect IQ simulator without taking the screen: the key events go straight to the
-// simulator's process (CGEvent.postToPid), so neither its window nor the keyboard focus is needed.
+// Presses watch keys in the Connect IQ simulator without full-screen control: the key events go straight to the
+// simulator's process (CGEvent.postToPid). The simulator reads keys only while it is the active app, so it is
+// activated for the presses and the app that was active before gets the focus back afterwards.
 //
 // Runs as an app of its own (garmin-key.sh builds and starts it), because macOS charges posting events to the app
 // that started a process: as a plain command it would need the Accessibility right for the whole Claude app, as an
@@ -7,6 +8,7 @@
 //
 //   garmin-key <key>...    down, up, start, back, menu, or code:<n> for any other virtual key code
 //   garmin-key --check     whether the Accessibility right is granted; asks macOS to list the app if it is not
+import AppKit
 import ApplicationServices
 import Foundation
 
@@ -48,6 +50,10 @@ let codes: [CGKeyCode] = args.map { arg in
     guard let code = keys[arg.lowercased()] else { fail("unknown key \(arg)", 2) }
     return code
 }
+let previous = NSWorkspace.shared.frontmostApplication
+let simulator = NSRunningApplication(processIdentifier: pid)
+simulator?.activate()
+for _ in 0..<20 where simulator?.isActive != true { usleep(50_000) }
 let source = CGEventSource(stateID: .hidSystemState)
 for code in codes {
     CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)!.postToPid(pid)
@@ -55,3 +61,4 @@ for code in codes {
     CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)!.postToPid(pid)
     usleep(pause)
 }
+if let previous, previous.processIdentifier != pid { previous.activate() }

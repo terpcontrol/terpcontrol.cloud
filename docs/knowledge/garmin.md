@@ -49,7 +49,12 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
   builds `garmin-key.app` into `~/.Garmin/ConnectIQ` and posts held keys straight to the simulator's process
   (`CGEvent.postToPid`), with no focus and no full-screen control. Posting events needs the Accessibility right, and
   macOS charges it to the app that starts a process: a plain command from an agent's shell would need it for the
-  whole Claude app, the helper started with `open` needs it for itself alone. Its ad-hoc signature makes macOS know
+  whole Claude app, the helper started with `open` needs it for itself alone. The simulator reads keys only while it is the
+  active app: posted to it in the background they are dropped, so the helper activates it for the presses and gives
+  the focus back afterwards (2026-12-17).
+- The sign-in opens an *OAuth Window* of the simulator with the web app's login. Computer use fills the e-mail
+  field there but types nothing into the password field (macOS secure input), so the person types the password, or
+  the run skips the sign-in with `--make-token`. Its ad-hoc signature makes macOS know
   it by the exact build, so it is rebuilt only when its source changes, and a rebuild has to be allowed again.
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`

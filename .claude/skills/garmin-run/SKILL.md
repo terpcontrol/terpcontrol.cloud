@@ -94,6 +94,11 @@ yourself:
    The glance is not selected at first: press Down, then Start opens the app - or set *Settings > Glance Launch
    Mode > Launch in Normal Mode* (with `app_menu`, then `app_release`) and run the script again: the app then starts
    on its first page.
+   To walk the sign-in, press Start on *Start to sign in*: the watch says *Continue on your phone*, the server logs
+   `GET /oauth/authorize`, and the simulator opens an *OAuth Window* with the web app's login (`app_list_windows`).
+   Computer use cannot type into its password field (macOS secure input): fill the e-mail, ask the person to type
+   the password and sign in, then allow the widget on the consent screen. The server then logs `POST /oauth/token`
+   and the watch shows the first device's values.
 2. **Look with a zoom on the simulator window** after each key, and wait for loads: a page shows `Loading...` until
    the API answered, a few seconds on a local stack. Take a screenshot of each state you report on.
 3. **Walk what the change touches**, and for a whole check every page:
