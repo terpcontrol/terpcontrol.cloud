@@ -56,7 +56,7 @@ compared, and builds are not ordered by anything but when they were made.
   `publishedAt`). Notes published by one boot are one release.
 - **What's new** (`GET /news`) is the app's changes only (Chris, 2026-12-17: the page grouped by release and
   audience read as too much): the app's releases of the last 90 days, at most 100, and the unread count counts
-  their notes. The page lists them by day, a short row per note, the newest five or so first. What firmware
+  their notes. The page lists them by day, a short row per note, the newest eight or so first. What firmware
   brought is read where the firmware is - on the update's line and in the version picker -, so no reader is told
   a build's notes as news. `preferences.newsSeenAt` is when the page was last read; the notice above Start counts
   what came after it, and an account that never read it counts from 2026-12-01 (`NEWS_SINCE`), or from when it

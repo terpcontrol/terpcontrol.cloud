@@ -158,7 +158,7 @@ describe("the What's new page", () => {
       at: `${date}T08:00:00.000Z`,
       notes: Array.from({ length: count }, (_, index) => note(`${date}-${index}`)),
     });
-    const news = { items: [day('2026-12-16', 3), day('2026-12-12', 2), day('2026-12-05', 2)] };
+    const news = { items: [day('2026-12-16', 3), day('2026-12-12', 4), day('2026-12-05', 2)] };
     expect(firstDays(daysOf(news.items, null))).toBe(2);
     // The newest day is whole, however long it is.
     expect(firstDays(daysOf([day('2026-12-16', 12), day('2026-12-12', 1)], null))).toBe(1);

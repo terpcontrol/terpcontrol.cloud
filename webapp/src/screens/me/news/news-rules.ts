@@ -42,7 +42,7 @@ export const daysOf = (items: readonly NewsItem[], zone: string | null): NewsDay
 };
 
 /** How many changes the page shows before it asks: a day is never cut in two, and the newest day is always whole. */
-export const SHOWN_FIRST = 5;
+export const SHOWN_FIRST = 8;
 
 /** The days shown before "earlier" is asked for: as many as hold `SHOWN_FIRST` changes, at least one. */
 export const firstDays = (days: readonly NewsDay[]): number => {
