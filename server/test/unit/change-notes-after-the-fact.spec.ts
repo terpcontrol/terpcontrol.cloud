@@ -1,6 +1,7 @@
 import type { Model } from 'mongoose';
 import { MODEL_V1 } from '@database/models';
 import { StoredChangeNote, changeNotesSchema } from '@database/schemas/v1/change-notes.schema';
+import { StoredFirmwareBinary, firmwareBinariesSchema } from '@database/schemas/v1/firmware-binaries.schema';
 import { DevicesService } from '@modules/v1/device/devices.service';
 import { FleetService } from '@modules/v1/fleet/fleet.service';
 import { BundledNote, NewsService } from '@modules/v1/news/news.service';
@@ -10,6 +11,7 @@ import { useV1TestDatabase } from './support/v1-database';
 
 const db = useV1TestDatabase();
 let notes: Model<StoredChangeNote>;
+let binaries: Model<StoredFirmwareBinary>;
 let fleet: FleetService;
 let news: NewsService;
 
@@ -43,7 +45,10 @@ beforeEach(async () => {
   await db.reset();
   notes = db.connection.models[MODEL_V1.changeNote] ?? db.connection.model<StoredChangeNote>(MODEL_V1.changeNote, changeNotesSchema);
   await notes.deleteMany({});
-  fleet = new FleetService(db.devices, db.deviceClasses, db.firmwares, db.firmwares as never);
+  binaries =
+    db.connection.models[MODEL_V1.firmwareBinary] ?? db.connection.model<StoredFirmwareBinary>(MODEL_V1.firmwareBinary, firmwareBinariesSchema);
+  await binaries.deleteMany({});
+  fleet = new FleetService(db.devices, db.deviceClasses, db.firmwares, binaries);
   news = new NewsService(
     notes,
     db.entries,
@@ -64,7 +69,10 @@ beforeEach(async () => {
 
 describe('a firmware note written after the fact', () => {
   const COMMIT = '04a20f50c0ffee0000000000000000000000beef';
-  const compressor = note('compressor-rest', { area: ['firmware'], devices: ['fridge', 'plug'], date: LIVE, commit: COMMIT });
+  const LATER = '1bbbbbb0c0ffee0000000000000000000000beef';
+  const compressor = note('compressor-rest', { area: ['firmware'], devices: ['fridge', 'plug'], date: LIVE, commits: [COMMIT] });
+  const uploaded = (...ids: string[]) =>
+    binaries.create(ids.map(firmwareId => ({ id: `bin-${firmwareId}`, firmwareId, name: 'firmware.bin', data: Buffer.from('x') })));
 
   beforeEach(async () => {
     await db.firmwares.create([
@@ -73,6 +81,7 @@ describe('a firmware note written after the fact', () => {
       build('04a20f5-compressor', 'class-fridge', '2026-12-10T12:09:00Z'),
       build('04a20f5-compressor-plug', 'class-plug', '2026-12-10T12:10:00Z'),
     ]);
+    await uploaded('0aaaaaa-earlier-merge', '04a20f5-compressor', '04a20f5-compressor-plug');
   });
 
   it('goes to the build of each of its device types made from its commit, once', async () => {
@@ -88,10 +97,23 @@ describe('a firmware note written after the fact', () => {
   });
 
   it('stays unattached where its commit made no build of the class, rather than land on one without the change', async () => {
-    const other = note('elsewhere', { area: ['firmware'], devices: ['fridge'], date: LIVE, commit: 'ffffffff00000000000000000000000000000000' });
+    const other = note('elsewhere', { area: ['firmware'], devices: ['fridge'], date: LIVE, commits: ['ffffffff00000000000000000000000000000000'] });
 
     expect(await fleet.attachAfterTheFact([other])).toBe(0);
     expect(await changesOf('fridge-first')).toEqual([]);
+  });
+
+  it('passes over a build whose release failed before its files were up, for the later release that brought the change', async () => {
+    await db.firmwares.create([
+      build('04a20f5-compressor-light', 'class-light', '2026-12-10T12:11:00Z'),
+      build('1bbbbbb-next-light', 'class-light', '2026-12-10T13:00:00Z'),
+    ]);
+    await db.deviceClasses.create({ id: 'class-light', name: 'light', maxFailures: 3, concurrentUpdates: 10 });
+    await uploaded('1bbbbbb-next-light');
+
+    expect(await fleet.attachAfterTheFact([note('relay', { area: ['firmware'], devices: ['light'], date: LIVE, commits: [COMMIT, LATER] })])).toBe(1);
+    expect(await changesOf('04a20f5-compressor-light')).toEqual([]);
+    expect(await changesOf('1bbbbbb-next-light')).toEqual(['relay']);
   });
 
   it('leaves a class that already has it on a build, the release´s or an earlier boot´s', async () => {

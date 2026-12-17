@@ -26,6 +26,8 @@ import { logger } from '@utils/logger';
 const BUNDLE = join(process.cwd(), 'changelog.json');
 const KEPT_DAYS = 90;
 const MOST = 50;
+/** How many update lines are read for each item What's new can show. */
+const READ_PER_ITEM = 4;
 
 /**
  * A note as `scripts/changelog.mjs bundle` writes it: the app's, and the
@@ -35,7 +37,8 @@ export interface BundledNote extends ChangeNote {
   area?: ('app' | 'firmware')[];
   devices?: string[];
   date?: string | null;
-  commit?: string | null;
+  /** The merge commits a firmware note written after the fact went live with: a release that failed on one is made up by a later one. */
+  commits?: string[];
 }
 
 @Injectable()
@@ -152,15 +155,20 @@ export class NewsService implements OnModuleInit {
     const lines = await this.entries
       .find({ $and: [held, { 'message.key': FIRMWARE_UPDATE_LINE, 'firmware.previousId': { $ne: null }, occurredAt: { $gte: since } }] })
       .sort({ occurredAt: -1 })
-      .limit(MOST)
+      // Read past the items shown: a step back or an update without notes is dropped after the read.
+      .limit(MOST * READ_PER_ITEM)
       .lean<EntryDocument[]>();
 
     const builds = await this.fleet.firmwaresById(lines.flatMap(line => [line.firmware!.id, line.firmware!.previousId!]));
+    // Devices that took the same build share what changed with it: one read per pair of builds.
+    const between = new Map<string, ReturnType<FleetService['notesBetween']>>();
     const items = await Promise.all(
       lines.map(async (line): Promise<NewsItem | null> => {
         const [from, to] = [builds.get(line.firmware!.previousId!), builds.get(line.firmware!.id)];
         if (!from || !to || from.classId !== to.classId) return null;
-        const { direction, notes } = await this.fleet.notesBetween(from, to);
+        const pair = `${from.id} ${to.id}`;
+        if (!between.has(pair)) between.set(pair, this.fleet.notesBetween(from, to));
+        const { direction, notes } = await between.get(pair)!;
         if (direction !== 'newer' || notes.length === 0) return null;
         return {
           id: line.id,
@@ -173,6 +181,6 @@ export class NewsService implements OnModuleInit {
         };
       }),
     );
-    return items.filter((item): item is NewsItem => item !== null);
+    return items.filter((item): item is NewsItem => item !== null).slice(0, MOST);
   }
 }

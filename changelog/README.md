@@ -31,7 +31,7 @@ during compressor pauses.
 | `important` | `true` for a safety-relevant fault, a security fix, anything a grower should update for |
 | `action` | what a grower has to do once, e.g. `Unpair your Tasmota sockets once and pair them again.` |
 | `date` | only for a note written after its change went live: that moment, as `git log --format=%cI` prints the merge commit |
-| `commit` | with `date` on a firmware note: the sha of the merge commit the change went live with |
+| `commit` | with `date` on a firmware note: the sha of the merge commit the change went live with, or several |
 
 The text is English, one or two sentences, at most 400 characters.
 
@@ -75,7 +75,8 @@ A change that went live without a note gets one later with `date` set to when it
 --format=%cI` prints its merge commit. The app's note appears under What's new at that date.
 
 A firmware note also names that merge commit (`commit`), which has to be one that built firmware for the note's
-device types. No release carries it: the server attaches it to the first build of each of its device types made
+device types. Where that release failed for some types and a later one brought the change to them, `commit` lists
+both, comma-separated. No release carries it: the server attaches it to the first build of each of its device types made
 from that commit (a build's version starts with its sha), where the version picker and What's new find it like
 any other note.
 

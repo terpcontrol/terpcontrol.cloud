@@ -65,7 +65,9 @@ export function parseNote(id, source) {
   }
   if (fields.date !== undefined && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/.test(fields.date) || Number.isNaN(Date.parse(fields.date))))
     errors.push('date is the moment the change went live, as git log --format=%cI prints it');
-  if (fields.commit !== undefined && !/^[0-9a-f]{7,40}$/.test(fields.commit)) errors.push('commit is the sha of the merge commit the change went live with');
+  const commits = list(fields.commit);
+  if (fields.commit !== undefined && (!commits.length || commits.some((sha) => !/^[0-9a-f]{7,40}$/.test(sha))))
+    errors.push('commit is the sha of the merge commit the change went live with, or several, comma-separated');
   if (fields.date && area.includes('firmware') && fields.type !== 'internal' && !fields.commit)
     errors.push('a firmware note written after the fact names the commit it went live with, which its build is found by');
   if (!text) errors.push('the text below the front matter says what changes for a grower');
@@ -81,7 +83,7 @@ export function parseNote(id, source) {
     action: fields.action || null,
     text,
     date: fields.date ? new Date(fields.date).toISOString() : null,
-    commit: fields.commit || null,
+    commits,
   };
 }
 
@@ -92,7 +94,7 @@ const published = ({ id, type, important, action, text }) => ({ id, type, import
  * What the server is given: the app's notes, and the firmware notes written after the fact (`date`), which no
  * release carried and the server attaches to the first build of their device types from that moment on.
  */
-const bundled = ({ area, devices, date, commit, ...note }) => ({ ...published(note), area, devices, date, commit });
+const bundled = ({ area, devices, date, commits, ...note }) => ({ ...published(note), area, devices, date, commits });
 
 const noteFiles = (names) => names.filter((name) => name.startsWith(`${DIR}/`) && name.endsWith('.md') && !name.endsWith('/README.md'));
 const idOf = (path) => path.slice(DIR.length + 1, -3);

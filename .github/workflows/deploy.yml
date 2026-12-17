@@ -161,6 +161,11 @@ jobs:
             JSON='{}'
           fi
           NOTES="$(printf '%s' "$JSON" | base64 -w0)"
+          # The notes cross ssh and docker as one argument, which Linux caps at 128 KiB.
+          if [ "${#NOTES}" -gt 96000 ]; then
+            echo "::warning::The change notes since the last release are too many to pass on (${#NOTES} bytes); this release attaches none"
+            NOTES="$(printf '{}' | base64 -w0)"
+          fi
           echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
 
       # The Garmin app is always built whole, so this push's changes are enough.

@@ -207,17 +207,19 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
   /**
    * Firmware notes written after the fact (`changelog/README.md`): no release
    * carried them, so each goes to the first build of each of its device types -
-   * the class of that name - made from the commit its change went live with: a
-   * build's version starts with the sha it was made from. Not the first build
+   * the class of that name - made from a commit its change went live with,
+   * with its files uploaded: a build's version starts with the sha it was made
+   * from. A note names several commits where a release failed for some types
+   * and a later one brought the change to them. Not the first build
    * made since the change went live: firmware jobs queue, and a build of an
    * earlier merge can be made after a later one went live. Where the commit
    * made no build of the class, the note stays unattached - it says nothing
-   * wrong that way. A class that has the note on any build already is left as
-   * it is, so this runs at every boot and a note is attached once. Says how
-   * many builds took a note.
+   * wrong that way, and is logged. A class that has the note on any build
+   * already is left as it is, so this runs at every boot and a note is
+   * attached once. Says how many builds took a note.
    */
   public async attachAfterTheFact(
-    notes: readonly (ChangeNote & { devices?: string[]; date?: string | null; commit?: string | null })[],
+    notes: readonly (ChangeNote & { devices?: string[]; date?: string | null; commits?: string[] })[],
   ): Promise<number> {
     if (notes.length === 0) return 0;
     const classes = await this.classes.find({}, { id: 1, name: 1 }).lean<Pick<StoredDeviceClass, 'id' | 'name'>[]>();
@@ -226,8 +228,11 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     for (const note of notes) {
       for (const deviceClass of classes.filter(one => note.devices?.includes(one.name))) {
         if (await this.firmwares.exists({ classId: deviceClass.id, 'changes.id': note.id })) continue;
-        const first = await this.madeFrom(deviceClass.id, note.commit);
-        if (!first) continue;
+        const first = await this.madeFrom(deviceClass.id, note.commits ?? []);
+        if (!first) {
+          logger.info(`Change note ${note.id} has no build of ${deviceClass.name} made from ${(note.commits ?? []).join(', ') || 'no commit'}`);
+          continue;
+        }
         const { id, type, important, action, text } = note;
         await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text } } });
         attached += 1;
@@ -236,14 +241,22 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     return attached;
   }
 
-  /** The first build of a class made from a commit: its version starts with the commit's sha, shortened as git shortens it. */
-  private async madeFrom(classId: string, commit: string | null | undefined): Promise<Pick<StoredFirmware, 'id'> | null> {
-    if (!commit || commit.length < 7) return null;
+  /**
+   * The first build of a class made from one of these commits - its version
+   * starts with the commit's sha, shortened as git shortens it - whose files
+   * were uploaded: a release that failed after creating the build left one
+   * that no device ever ran.
+   */
+  private async madeFrom(classId: string, commits: readonly string[]): Promise<Pick<StoredFirmware, 'id'> | null> {
+    const shas = commits.filter(sha => /^[0-9a-f]{7,40}$/.test(sha));
+    if (shas.length === 0) return null;
     const builds = await this.firmwares
-      .find({ classId, version: { $regex: `^${commit.slice(0, 7)}` } }, { id: 1, version: 1 })
+      .find({ classId, version: { $regex: `^(${shas.map(sha => sha.slice(0, 7)).join('|')})` } }, { id: 1, version: 1 })
       .sort({ createdAt: 1 })
       .lean<Pick<StoredFirmware, 'id' | 'version'>[]>();
-    return builds.find(build => commit.startsWith(/^[0-9a-f]+/.exec(build.version)![0])) ?? null;
+    const made = builds.filter(build => shas.some(sha => sha.startsWith(/^[0-9a-f]+/.exec(build.version)![0])));
+    const uploaded = new Set(await this.binaries.distinct('firmwareId', { firmwareId: { $in: made.map(build => build.id) } }));
+    return made.find(build => uploaded.has(build.id)) ?? null;
   }
 
   /** Several builds by id, in one read. */
