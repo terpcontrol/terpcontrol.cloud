@@ -1250,6 +1250,10 @@ namespace fg {
   }
 
   void FridgeController::initSettingsMenu(UserInterface* ui) {
+    buildSettingsMenu(ui);
+  }
+
+  SelectMenu* FridgeController::buildSettingsMenu(UserInterface* ui) {
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
     menu->addBack(ui);
 
@@ -1283,6 +1287,7 @@ namespace fg {
     menu->addOption(tr(Text::SYSTEM), ICON8_GEAR, [ui, this]() {
       showSystemMenu(ui);
     });
+    return menu;
   }
 
   void FridgeController::showClimateMenu(UserInterface* ui, unsigned int select) {

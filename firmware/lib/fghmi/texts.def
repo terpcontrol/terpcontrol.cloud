@@ -19,7 +19,11 @@ TEXT(HINT_PRESS_START,         "Press: start",                "Dr" L_ue "cken: s
 TEXT(HINT_PRESS_END,           "Press: end",                  "Dr" L_ue "cken: beenden")
 TEXT(HINT_HOLD_CANCEL,         "Hold: cancel",                "Halten: abbrechen")
 TEXT(HINT_HOLD_BACK,           "Hold: back",                  "Halten: zur" L_ue "ck")
-TEXT(HINT_HOLD_MAINTENANCE,    "Hold: maintenance",           "Halten: Wartung")
+TEXT(HINT_PRESS_MENU,          "Press: menu",                 "Dr" L_ue "cken: Men" L_ue)
+TEXT(HINT_PRESS_OPEN,          "Press: open",                 "Dr" L_ue "cken: " L_oe "ffnen")
+TEXT(HINT_PRESS_CHANGE,        "Press: change",               "Dr" L_ue "cken: " L_ae "ndern")
+TEXT(NOW_VALUE,                "now %s",                      "jetzt %s")
+TEXT(IN_FORCE_NOW,             "in force now",                "gilt jetzt")
 
 // Settings
 TEXT(LANGUAGE,                 "Language",                    "Sprache")

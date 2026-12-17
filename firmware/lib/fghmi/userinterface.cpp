@@ -90,27 +90,20 @@ namespace fg {
     auto max_idle_ticks = items.size() ? (*items.rbegin())->idleTicks() : MAX_IDLE_TICKS;
 
     if(idle_ticks >= max_idle_ticks) {
-      if(current_action == UiAction::HOLD) {
-        // A long press is never an accident, and it is the way to
-        // maintenance: it wakes the display and acts at once.
+      // A dark display takes whatever woke it - a long press too - only as the
+      // knock that woke it: the device may press its own button by accident
+      // (Chris, 2026-12-17).
+      if(current_action != UiAction::NONE || pending_steps != 0) {
         idle_ticks = 0;
         dark_ticks = 0;
+        current_action = UiAction::NONE;
         pending_steps = 0;
       }
-      else {
-        // A dark display takes whatever else woke it only as the knock that woke it.
-        if(current_action != UiAction::NONE || pending_steps != 0) {
-          idle_ticks = 0;
-          dark_ticks = 0;
-          current_action = UiAction::NONE;
-          pending_steps = 0;
-        }
-        else if(dark_ticks < COLLAPSE_AFTER_DARK_TICKS && ++dark_ticks == COLLAPSE_AFTER_DARK_TICKS) {
-          collapseToHome();
-        }
-        UserInterface::display.display();
-        return;
+      else if(dark_ticks < COLLAPSE_AFTER_DARK_TICKS && ++dark_ticks == COLLAPSE_AFTER_DARK_TICKS) {
+        collapseToHome();
       }
+      UserInterface::display.display();
+      return;
     }
 
     if(items.size()) {
@@ -185,13 +178,10 @@ namespace fg {
       if(current_action == UiAction::NONE && pending_steps == 0) {
         return;
       }
-      // Woken, as loop() wakes it: what woke it does nothing else - but a
-      // long press, which loop() takes once the loop task is free again.
+      // Woken, as loop() wakes it: what woke it does nothing else.
       idle_ticks = 0;
       dark_ticks = 0;
-      if(current_action != UiAction::HOLD) {
-        current_action = UiAction::NONE;
-      }
+      current_action = UiAction::NONE;
       pending_steps = 0;
     }
     if(!items.size()) {

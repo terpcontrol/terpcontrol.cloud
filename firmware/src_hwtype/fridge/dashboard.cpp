@@ -4,6 +4,7 @@
 #include "icons.h"
 #include "grow.h"
 #include "growui.h"
+#include "maintenancesheet.h"
 
 namespace fg {
 
@@ -31,6 +32,22 @@ namespace fg {
   }
 
   void Dashboard::draw() {
+    // The card's own state, so the keeper may run this too.
+    if(card >= 0 && millis() - card_touched_ms > CARD_SHOWN_MS) {
+      card = -1;
+    }
+    Card list[MAX_CARDS];
+    const uint8_t count = cards(list);
+    if(card >= count) card = count - 1;
+    if(card >= 0) {
+      drawCard(list[card]);
+    }
+    else {
+      drawHome();
+    }
+  }
+
+  void Dashboard::drawHome() {
     auto& display = UserInterface::display;
     const auto& state = fridge.state;
     const auto& settings = fridge.settings;
@@ -86,72 +103,8 @@ namespace fg {
     display.setCursor(humidity_x + 11, 43);
     display.write(value);
 
-    // The line's own state, so the keeper may run this too.
-    if(quick >= 0 && millis() - quick_touched_ms > QUICK_SHOWN_MS) {
-      quick = -1;
-    }
-    Quick entries[MAX_QUICK];
-    const uint8_t count = quickEntries(entries);
-    if(quick >= count) quick = count - 1;
-
     const unsigned int maintenance = fridge.maintenanceMinutesLeft();
-    if(quick >= 0) {
-      char shown[32];
-      switch(entries[quick]) {
-        case Quick::MAINTENANCE:
-          if(maintenance) formatWithUnit(value, sizeof(value), maintenance, 0, "min");
-          else snprintf(value, sizeof(value), "%s", tr(Text::OFF));
-          snprintf(shown, sizeof(shown), "%s %s", tr(Text::MAINTENANCE_MODE), value);
-          break;
-        case Quick::DAY:
-        case Quick::NIGHT: {
-          char targets[24];
-          const bool day = entries[quick] == Quick::DAY;
-          fridge.formatDayNight(day, targets, sizeof(targets));
-          snprintf(shown, sizeof(shown), "%s %s", tr(day ? Text::DAY : Text::NIGHT), targets);
-          break;
-        }
-        case Quick::LIGHT: {
-          char times[24];
-          fridge.formatLightTimes(times, sizeof(times));
-          snprintf(shown, sizeof(shown), "%s %s", tr(Text::LIGHT), times);
-          break;
-        }
-        case Quick::TASKS:
-          tasksRowValue(value, sizeof(value));
-          snprintf(shown, sizeof(shown), "%s %s", tr(Text::TASKS), value);
-          break;
-        case Quick::ENTRY:
-          snprintf(shown, sizeof(shown), "%s", tr(Text::LOG_ENTRY));
-          break;
-        case Quick::GROW: {
-          char day[16];
-          growRowValue(day, sizeof(day));
-          snprintf(shown, sizeof(shown), "%s %s", tr(Text::GROW), day);
-          break;
-        }
-        case Quick::MENU:
-        default:
-          snprintf(shown, sizeof(shown), "%s", tr(Text::MENU));
-          break;
-      }
-      display.fillRect(0, 54, SCREEN_WIDTH, 10, SSD1306_WHITE);
-      display.setTextColor(SSD1306_BLACK);
-      // Arrows at the edges say there is more that way; the text between
-      // them has 18 columns.
-      if(quick > 0) {
-        display.setCursor(1, 55);
-        display.write(0x11);
-      }
-      if(quick < count - 1) {
-        display.setCursor(SCREEN_WIDTH - 7, 55);
-        display.write(0x10);
-      }
-      if(strlen(shown) > 18) shown[18] = 0;
-      printCentered(shown, 55);
-      display.setTextColor(SSD1306_WHITE);
-    }
-    else if(maintenance) {
+    if(maintenance) {
       formatWithUnit(value, sizeof(value), maintenance, 0, "min");
       snprintf(line, sizeof(line), tr(Text::MAINTENANCE_LEFT), value);
       if(strlen(line) > 21) {
@@ -163,71 +116,180 @@ namespace fg {
       display.setTextColor(SSD1306_WHITE);
     }
     else {
-      drawHint(tr(Text::HINT_HOLD_MAINTENANCE), 56);
+      // The arrows at the edges say that turning brings more.
+      drawHint(tr(Text::HINT_PRESS_MENU), 56);
+      display.setCursor(0, 56);
+      display.write(0x11);
+      display.setCursor(SCREEN_WIDTH - 6, 56);
+      display.write(0x10);
     }
   }
 
-  uint8_t Dashboard::quickEntries(Quick* entries) const {
+  void Dashboard::drawCard(Card shown) {
+    auto& display = UserInterface::display;
+    char value[24], line[32];
+    display.setTextColor(SSD1306_WHITE);
+    switch(shown) {
+      case Card::MAINTENANCE: {
+        // The maintenance sheet without the turn for the length: the card
+        // starts the default window or ends the running one.
+        const unsigned int left = fridge.maintenanceMinutesLeft();
+        card_said_running = left > 0;
+        drawHeader(tr(left ? Text::MAINTENANCE_RUNNING : Text::MAINTENANCE_MODE));
+        formatWithUnit(value, sizeof(value), left ? left : MaintenanceSheet::DEFAULT_MINUTES, 0, "min");
+        display.setTextSize(2);
+        printCentered(value, 15);
+        display.setTextSize(1);
+        printCentered(tr(Text::MAINTENANCE_PAUSES_1), 34);
+        printCentered(tr(left ? Text::MAINTENANCE_PAUSED_2 : Text::MAINTENANCE_PAUSES_2), 43);
+        drawHint(tr(left ? Text::HINT_PRESS_END : Text::HINT_PRESS_START), 56);
+        return;
+      }
+      case Card::DAY:
+      case Card::NIGHT: {
+        const bool day = shown == Card::DAY;
+        drawHeader(tr(day ? Text::DAY : Text::NIGHT));
+        // The targets large, as Home shows the readings; formatDayNight's choice of what the mode regulates.
+        int16_t x = 0;
+        if(fridge.modeUsesLight()) {
+          formatNumber(value, sizeof(value), fridge.targetTemperature(day), 0);
+          x = drawLarge(0, 17, value, L_deg "C") + 6;
+        }
+        if(fridge.modeUsesHumidity()) {
+          formatNumber(value, sizeof(value), fridge.targetHumidity(day), 0);
+          drawLarge(x > 74 ? x : (x ? 74 : 0), 17, value, "%");
+        }
+        display.setTextSize(1);
+        if(fridge.state.is_day == day) {
+          printCentered(tr(Text::IN_FORCE_NOW), 40);
+        }
+        drawHint(tr(Text::HINT_PRESS_CHANGE), 56);
+        return;
+      }
+      case Card::LIGHT: {
+        drawHeader(tr(Text::LIGHT));
+        fridge.formatLightTimes(value, sizeof(value));
+        display.setTextSize(strlen(value) * 12 <= SCREEN_WIDTH ? 2 : 1);
+        printCentered(value, 17);
+        display.setTextSize(1);
+        if(fridge.state.out_light > 0) formatWithUnit(value, sizeof(value), fridge.state.out_light, 0, "%");
+        else snprintf(value, sizeof(value), "%s", tr(Text::OFF));
+        snprintf(line, sizeof(line), tr(Text::NOW_VALUE), value);
+        printCentered(line, 40);
+        drawHint(tr(Text::HINT_PRESS_CHANGE), 56);
+        return;
+      }
+      case Card::TASKS: {
+        drawHeader(tr(Text::TASKS));
+        tasksRowValue(value, sizeof(value));
+        display.setTextSize(strlen(value) * 12 <= SCREEN_WIDTH ? 2 : 1);
+        printCentered(value, 17);
+        display.setTextSize(1);
+        const grow::State state = grow::snapshot();
+        if(state.task_count > 0) {
+          printCentered(state.tasks[0].label, 40);
+        }
+        drawHint(tr(Text::HINT_PRESS_OPEN), 56);
+        return;
+      }
+      case Card::ENTRY:
+        drawHeader(tr(Text::LOG_ENTRY));
+        display.setTextSize(1);
+        snprintf(line, sizeof(line), "%s " L_dot " %s", tr(Text::WATERED), tr(Text::FED));
+        printCentered(line, 20);
+        snprintf(line, sizeof(line), "%s " L_dot " %s", tr(Text::TRAINING), tr(Text::NOTE));
+        printCentered(line, 32);
+        drawHint(tr(Text::HINT_PRESS_OPEN), 56);
+        return;
+      case Card::GROW: {
+        const grow::State state = grow::snapshot();
+        drawHeader(state.name);
+        snprintf(line, sizeof(line), tr(Text::GROW_DAY), (unsigned)state.day);
+        display.setTextSize(2);
+        printCentered(line, 17);
+        display.setTextSize(1);
+        const char* stage = grow::stageName(state.stage);
+        if(stage[0]) {
+          if(state.week > 0) snprintf(line, sizeof(line), tr(Text::GROW_STAGE_WEEK), stage, (unsigned)state.week);
+          else snprintf(line, sizeof(line), "%s", stage);
+          printCentered(line, 40);
+        }
+        drawHint(tr(Text::HINT_PRESS_OPEN), 56);
+        return;
+      }
+    }
+  }
+
+  uint8_t Dashboard::cards(Card* list) const {
     uint8_t count = 0;
     // The daily jobs first while a grow is pushed: one turn to what is due.
     if(grow::available()) {
       const grow::State state = grow::snapshot();
-      if(state.task_count > 0) entries[count++] = Quick::TASKS;
-      entries[count++] = Quick::ENTRY;
-      if(state.has_grow) entries[count++] = Quick::GROW;
+      if(state.task_count > 0) list[count++] = Card::TASKS;
+      list[count++] = Card::ENTRY;
+      if(state.has_grow) list[count++] = Card::GROW;
     }
-    entries[count++] = Quick::MAINTENANCE;
+    list[count++] = Card::MAINTENANCE;
     if(fridge.modeHasDayNight()) {
-      entries[count++] = Quick::DAY;
-      entries[count++] = Quick::NIGHT;
+      list[count++] = Card::DAY;
+      list[count++] = Card::NIGHT;
     }
     if(fridge.modeUsesLight()) {
-      entries[count++] = Quick::LIGHT;
+      list[count++] = Card::LIGHT;
     }
-    entries[count++] = Quick::MENU;
     return count;
   }
 
-  // The first turn, either way, brings the line up on its first entry.
+  // Home and the cards make a ring: turning either way from Home reaches a
+  // card, and on past the end is Home again.
   void Dashboard::prev() {
-    if(quick > 0) quick--;
-    else quick = 0;
-    quick_touched_ms = millis();
+    Card list[MAX_CARDS];
+    const uint8_t count = cards(list);
+    card = card < 0 ? count - 1 : card - 1;
+    card_touched_ms = millis();
   }
 
   void Dashboard::next() {
-    Quick entries[MAX_QUICK];
-    const uint8_t count = quickEntries(entries);
-    if(quick < 0) quick = 0;
-    else if(quick < count - 1) quick++;
-    quick_touched_ms = millis();
+    Card list[MAX_CARDS];
+    const uint8_t count = cards(list);
+    card = card >= count - 1 ? -1 : card + 1;
+    card_touched_ms = millis();
   }
 
   void Dashboard::enter() {
-    Quick entries[MAX_QUICK];
-    const uint8_t count = quickEntries(entries);
-    const int8_t chosen = quick < count ? quick : -1;
-    quick = -1;
+    Card list[MAX_CARDS];
+    const uint8_t count = cards(list);
+    const int8_t chosen = card < count ? card : -1;
+    card = -1;
     if(chosen < 0) {
-      fridge.initSettingsMenu(ui);
+      // On "zurück": a second press goes home again, so presses alone never
+      // reach an action in the menu.
+      fridge.buildSettingsMenu(ui)->select(0);
       return;
     }
-    switch(entries[chosen]) {
-      case Quick::MAINTENANCE: fridge.showMaintenance(ui); break;
-      case Quick::DAY: fridge.editDayNight(ui, true); break;
-      case Quick::NIGHT: fridge.editDayNight(ui, false); break;
-      case Quick::LIGHT: fridge.editLightTimes(ui); break;
-      case Quick::TASKS: showTasks(ui); break;
-      case Quick::ENTRY: showEntries(ui); break;
-      case Quick::GROW: showGrowCard(ui); break;
-      case Quick::MENU:
-      default: fridge.initSettingsMenu(ui); break;
+    switch(list[chosen]) {
+      case Card::MAINTENANCE:
+        // What the card said, not what holds at the press: a window that ran
+        // out just before "Drücken: beenden" is not started again.
+        if(card_said_running) {
+          if(fridge.maintenanceMinutesLeft() > 0) fridge.setMaintenance(0);
+        }
+        else {
+          fridge.setMaintenance(MaintenanceSheet::DEFAULT_MINUTES);
+        }
+        break;
+      case Card::DAY: fridge.editDayNight(ui, true); break;
+      case Card::NIGHT: fridge.editDayNight(ui, false); break;
+      case Card::LIGHT: fridge.editLightTimes(ui); break;
+      case Card::TASKS: showTasks(ui); break;
+      case Card::ENTRY: showEntries(ui); break;
+      case Card::GROW: showGrowCard(ui); break;
     }
   }
 
+  // Back home from a card; on Home itself nothing, as the device may press its own button.
   void Dashboard::hold() {
-    quick = -1;
-    fridge.showMaintenance(ui);
+    card = -1;
   }
 
 }

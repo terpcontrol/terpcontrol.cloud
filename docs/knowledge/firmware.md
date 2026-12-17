@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
 updated: 2026-12-17
-source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -424,9 +424,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `grow` command, the device answers with `act:` lines on the `log` topic
   ([device-protocol.md 8.7 and 6.4](../device-protocol.md#87-grow)).
 - **Phase 1 as built** (fridge, December 2026). Gestures everywhere: turn = choose or change, press = do or save,
-  **long press = back** (menus and editors cancel; `MenuItem::requestBack()`, popped by `UserInterface::loop()`). A
-  long press on a dark display wakes it *and* acts, so maintenance is one long press away from a dark display; any
-  other key only wakes. After 2 min dark every screen that says `collapsible()` (menus, editors, the maintenance
+  **long press = back** (menus and editors cancel; `MenuItem::requestBack()`, popped by `UserInterface::loop()`).  Any
+  key on a dark display only wakes it, a long press too (it once woke and acted, until Chris's rule below). After 2 min dark every screen that says `collapsible()` (menus, editors, the maintenance
   sheet) is closed and Home is back. Editors show the value in size 2, "bisher …" beneath and their hints; the
   maintenance sheet (`lib/fghmi/maintenancesheet.*`, reusable by the controller) starts a chosen 5-120 min (default
   30) or ends the running window, logging exactly as before; a running window is ended, not lengthened (start a new
@@ -434,17 +433,23 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   force, CO2 and the light, and a lit "Wartung · noch n Min" bar while maintenance runs; the menu is Wartung / Klima
   und Licht / Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep
   their lists and got the new widgets, icons and back rows; the controller's regrouping is a later phase.
-- **Quick access on Home** (Chris, 2026-12-16, after trying Phase 1): turning on the fridge's Home brings up a lit
-  line at the bottom - Wartung, Tag, Nacht, Licht, Menü, as far as the mode has them - and pressing opens the one
-  shown; untouched for 8 s it goes again, and a press without it still opens the menu. The grow entries of A join
-  this line rather than become a carousel (Phase 2).
+- **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): turning on the fridge's
+  Home brings full-screen cards for the everyday jobs - Aufgaben (while any is open), Eintragen and Grow once a grow
+  is pushed, then Wartung, Tag, Nacht, Licht as far as the mode has them - in a ring with Home, and a press acts on
+  the card shown: Wartung starts the default 30 min or ends the running window at once, the others open their
+  screen. A long press on a card goes home, and a card untouched for 30 s goes too. On Home a press opens the menu
+  and a long press does **nothing**: the device may press its own button by accident, so no press or long press
+  alone, however often repeated, may reach an action - every action needs a turn first ("turn, click, and
+  maintenance is on"). Hence the menu opened from Home starts on "zurück" (repeated presses go Home - menu - Home),
+  and a dark display takes every key only as a wake-up. The maintenance sheet with its choice of length stays in
+  the menu.
 - **Phase 2: the grow cards** (fridge, built 2026-12-17 in the same PR). Chris decided (2026-12-16): showing *and*
   acting in one go, the photo and the other types later; an entry made at the device is **nobody's**, read as "Am
   Gerät" in the diary; with several grows in the place the display shows the one with **the most plants there** and
   quick entries go to the place, as an entry about a room does in the app (with one grow there they are that grow's,
   so they stand in its diary); notes are a **fixed choice** (Alles gut,
   Schädlinge gesehen, Mangel gesehen, Später ergänzen) - 20 characters with the knob are some 300 detents.
-  - Once a push arrived (`grow::available()`), Home's title is "Tag 29 · Blüte", the quick line starts with
+  - Once a push arrived (`grow::available()`), Home's title is "Tag 29 · Blüte", the cards start with
     Aufgaben (while any is open), Eintragen and Grow, and the menu gets a Grow row on top (Übersicht, Aufgaben,
     Eintragen). Without a push - an older server, no cloud, no place - nothing of it exists, after a reboot too; a
     device taken out of its place or released is told `none` and drops it at once.
