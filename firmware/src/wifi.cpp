@@ -344,6 +344,11 @@ struct SmartSocket {
 
 static std::vector<SmartSocket> smart_sockets;
 static bool smart_sockets_loaded = false;
+// Counts every change that adds, removes or moves a row. The network task syncs
+// the table under the lock but lets go of it for each request, and the loop task
+// may restructure it meanwhile: a row it held on to is only still its own when
+// this has not moved.
+static uint32_t smart_sockets_epoch = 0;
 static SmartSocketOutputStates smart_socket_output_states;
 static bool smart_socket_outputs_reported = false;
 static fg::Fridgecloud* smart_socket_cloud_handle = nullptr;
@@ -490,13 +495,16 @@ void wifiTick() {
     last_reconnect_attempt = xTaskGetTickCount();
   }
 
-  if(smart_socket_outputs_reported) {
-    syncSmartSockets();
-  }
   reportSocketStateChanges();
 
   fg::terpCamReportPending(smart_socket_cloud_handle);
   tickAuxDeviceSearch();
+}
+
+void wifiNetTick() {
+  if(smart_socket_outputs_reported) {
+    syncSmartSockets();
+  }
 }
 
 void wifiReportSmartSocketOutputs(const SmartSocketOutputStates& states) {
@@ -506,8 +514,8 @@ void wifiReportSmartSocketOutputs(const SmartSocketOutputStates& states) {
 
 void wifiForceAllSmartSocketsOff() {
   // Called synchronously when a firmware update starts. The OTA download
-  // blocks the single loop task until reboot, so wifiTick() will not run
-  // again to flush the cached state via syncSmartSocketRole(). We therefore
+  // holds the lock until reboot, so the network task will not sync the
+  // sockets again to flush the cached state. We therefore
   // push the OFF command to every socket right here, bypassing the rate
   // limiter / resend throttle. The cached state and per-role sync state are
   // also marked OFF so control resumes consistently if the update aborts
@@ -610,8 +618,9 @@ static void verifySocketIdentity(SmartSocket& socket) {
   socket.id_probed = true;
   socket.id_probe_tick = now;
 
+  const uint32_t epoch = smart_sockets_epoch;
   const std::string id = readSocketId(socket.ip, socketAuthQuery(socket));
-  if(id.empty() || id == socket.id) {
+  if(epoch != smart_sockets_epoch || id.empty() || id == socket.id) {
     return;
   }
 
@@ -640,7 +649,8 @@ static void verifySocketIdentity(SmartSocket& socket) {
   reportSocketsHardwareInfo();
 }
 
-static void syncSmartSocket(SmartSocket& socket, bool target_on) {
+// False once the table changed during the request: `socket` may be gone.
+static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
   const TickType_t now = xTaskGetTickCount();
   const bool state_changed = !socket.initialized || socket.last_target != target_on;
   const bool periodic_resend = socket.initialized && (now - socket.last_send_tick >= SMART_SOCKET_RESEND_PERIOD);
@@ -649,11 +659,11 @@ static void syncSmartSocket(SmartSocket& socket, bool target_on) {
   // wraps every ~49 days, and comparing absolute values would leave a socket
   // backed off for weeks across the wrap.
   if((int32_t)(socket.disabled_until_tick - now) > 0) {
-    return;
+    return true;
   }
 
   if(!state_changed && !periodic_resend) {
-    return;
+    return true;
   }
 
   // Do not hammer HTTP smart sockets when an output oscillates around its
@@ -661,16 +671,23 @@ static void syncSmartSocket(SmartSocket& socket, bool target_on) {
   // quickly exhausts LWIP sockets/buffers and shows up as errno 11 / socket
   // 105, followed by a LoadProhibited panic in WiFiClient/HTTPClient.
   if(socket.initialized && (now - socket.last_send_tick < socketRoleMinSendInterval(socket.role))) {
-    return;
+    return true;
   }
 
+  const uint32_t epoch = smart_sockets_epoch;
   const bool ok = sendSocketPower(socket, target_on);
+  if(epoch != smart_sockets_epoch) {
+    return false;
+  }
   socket.state_known = ok;
   if(ok) {
     socket.consecutive_failures = 0;
     socket.failures_since_seen = 0;
     socket.failure_told = false;
     verifySocketIdentity(socket);
+    if(epoch != smart_sockets_epoch) {
+      return false;
+    }
   }
   else {
     if(socket.consecutive_failures < 255) {
@@ -697,6 +714,7 @@ static void syncSmartSocket(SmartSocket& socket, bool target_on) {
   socket.last_target = target_on;
   socket.last_send_tick = now;
   socket.initialized = true;
+  return true;
 }
 
 static bool socketTargetForRole(const std::string& role) {
@@ -791,8 +809,8 @@ static void syncSmartSockets() {
 
   // Every socket here is an HTTP request to a possibly-unreachable device, and
   // an unreachable one costs seconds. Bound the pass and feed the WDT between
-  // sockets, so a table full of timeouts can neither starve the control loop
-  // nor panic the task watchdog.
+  // sockets, so a table full of timeouts can neither hold the network task up
+  // for long nor panic the task watchdog.
   const TickType_t deadline = xTaskGetTickCount() + SMART_SOCKET_TICK_BUDGET;
 
   // Changed targets first. The CO2 valve is opened and closed again within a
@@ -809,7 +827,9 @@ static void syncSmartSockets() {
       continue;
     }
     esp_task_wdt_reset();
-    syncSmartSocket(socket, target);
+    if(!syncSmartSocket(socket, target)) {
+      return;
+    }
     esp_task_wdt_reset();
     if((int32_t)(deadline - xTaskGetTickCount()) <= 0) {
       return;
@@ -830,7 +850,9 @@ static void syncSmartSockets() {
       continue;
     }
     esp_task_wdt_reset();
-    syncSmartSocket(socket, target);
+    if(!syncSmartSocket(socket, target)) {
+      return;
+    }
     esp_task_wdt_reset();
     if((int32_t)(deadline - xTaskGetTickCount()) <= 0) {
       return;
@@ -2257,6 +2279,7 @@ void resetCredentials() {
 
   smart_socket_outputs_reported = false;
   smart_sockets.clear();
+  ++smart_sockets_epoch;
   smart_sockets_loaded = true;
   persistSmartSockets();   // erases every slot and the legacy per-role keys
 
@@ -2487,10 +2510,12 @@ bool httpGet(const char* url, std::string* response) {
   // gymnastics are needed: Smart Socket commands alternate between hosts,
   // which would invalidate keep-alive on every call anyway.
   //
-  // httpGet only runs on the loop task; single-threaded, static is safe.
-  static HTTPClient http;
+  // One per task that sends requests: the loop task and the network task.
+  static HTTPClient loop_http;
+  static HTTPClient net_http;
+  HTTPClient& http = fg::busyui::onNetTask() ? net_http : loop_http;
 
-  // Seconds against an address that does not answer; the display goes on.
+  // Seconds against an address that does not answer; the other task goes on.
   fg::busyui::Blocking blocking;
 
   if(!http.begin(url)) {
@@ -2703,6 +2728,7 @@ static void migrateLegacySmartSockets() {
     socket.user = sanitizeSettingString(fg::settings().getStr(legacySocketUserKey(role).c_str()));
     socket.password = sanitizeSettingString(fg::settings().getStr(legacySocketPasswordKey(role).c_str()));
     smart_sockets.push_back(socket);
+    ++smart_sockets_epoch;
     adopted = true;
   }
 
@@ -2717,6 +2743,7 @@ static void ensureSmartSocketsLoaded() {
   }
   smart_sockets_loaded = true;
   smart_sockets.clear();
+  ++smart_sockets_epoch;
 
   for(size_t slot = 0; slot < MAX_SMART_SOCKETS; ++slot) {
     const std::string raw = sanitizeSettingString(fg::settings().getStr(socketSlotKey(slot).c_str()));
@@ -3245,6 +3272,7 @@ bool wifiRemoveSmartSocket(const std::string& role, int slot) {
   for(size_t i = victims.size(); i-- > 0;) {
     const SmartSocket socket = smart_sockets[victims[i]];
     smart_sockets.erase(smart_sockets.begin() + victims[i]);
+    ++smart_sockets_epoch;
 
     if(smart_socket_cloud_handle != nullptr) {
       smart_socket_cloud_handle->log(std::string("message-smart-socket-disconnected:") + socket.role, 0);
@@ -3334,6 +3362,7 @@ bool wifiSetSmartSocket(const std::string& role, const std::string& ip, const st
       return false;
     }
     smart_sockets.push_back(SmartSocket());
+    ++smart_sockets_epoch;
     target = &smart_sockets.back();
   }
 
@@ -3694,6 +3723,7 @@ bool provisionSmartSocket(const std::string& socket_role, const std::string& hom
   }
   if(target == nullptr) {
     smart_sockets.push_back(SmartSocket());
+    ++smart_sockets_epoch;
     target = &smart_sockets.back();
   }
 

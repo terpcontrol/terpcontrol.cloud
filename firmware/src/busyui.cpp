@@ -5,6 +5,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <esp_task_wdt.h>
 
 #include "fghmi.h"
 
@@ -23,8 +24,9 @@ namespace fg {
 
       UserInterface* g_ui = nullptr;
       int32_t (*g_take_steps)() = nullptr;
-      SemaphoreHandle_t g_screens = nullptr;
+      SemaphoreHandle_t g_lock = nullptr;
       TaskHandle_t g_loop_task = nullptr;
+      TaskHandle_t g_net_task = nullptr;
       TaskHandle_t g_keeper = nullptr;
 
       // Written by the loop task only; the keeper reads them.
@@ -33,6 +35,9 @@ namespace fg {
       uint8_t g_depth = 0;
       bool g_in_ui_loop = false;
 
+      // Written by the network task only; the loop task reads it.
+      volatile bool g_net_waiting = false;
+
       void keeperTask(void*) {
         int64_t last_frame = 0;
         for(;;) {
@@ -40,11 +45,11 @@ namespace fg {
           if(!g_blocked || esp_timer_get_time() - g_blocked_since < GRACE_US) {
             continue;
           }
-          if(xSemaphoreTake(g_screens, 0) != pdTRUE) {
+          if(xSemaphoreTake(g_lock, 0) != pdTRUE) {
             continue;
           }
-          // Still inside the call: the loop task gives the screens up on the
-          // way in and waits for them on the way out.
+          // Still inside the call: the loop task gives the lock up on the way
+          // in and waits for it on the way out.
           if(g_blocked) {
             const int32_t steps = g_take_steps();
             if(steps != 0 || esp_timer_get_time() - last_frame >= FRAME_US) {
@@ -52,19 +57,34 @@ namespace fg {
               last_frame = esp_timer_get_time();
             }
           }
-          xSemaphoreGive(g_screens);
+          xSemaphoreGive(g_lock);
         }
+      }
+
+      // Up to `timeout`, or for good. A menu flow holds the lock for as long
+      // as it runs, minutes when a socket is paired, so waiting for good feeds
+      // the network task's watchdog.
+      bool netTake(TickType_t timeout) {
+        const bool forever = timeout == portMAX_DELAY;
+        g_net_waiting = true;
+        bool taken = xSemaphoreTake(g_lock, forever ? pdMS_TO_TICKS(1000) : timeout) == pdTRUE;
+        while(!taken && forever) {
+          esp_task_wdt_reset();
+          taken = xSemaphoreTake(g_lock, pdMS_TO_TICKS(1000)) == pdTRUE;
+        }
+        g_net_waiting = false;
+        return taken;
       }
     }
 
     void begin(UserInterface* ui, int32_t (*take_steps)()) {
       g_ui = ui;
       g_take_steps = take_steps;
-      g_screens = xSemaphoreCreateMutex();
-      if(g_screens == nullptr) {
+      g_lock = xSemaphoreCreateMutex();
+      if(g_lock == nullptr) {
         return;
       }
-      xSemaphoreTake(g_screens, portMAX_DELAY);
+      xSemaphoreTake(g_lock, portMAX_DELAY);
       g_loop_task = xTaskGetCurrentTaskHandle();
       // Beside the loop task, on the core the Wi-Fi does not run on.
       if(xTaskCreatePinnedToCore(keeperTask, "busyui", STACK_BYTES, nullptr, 1, &g_keeper,
@@ -74,39 +94,70 @@ namespace fg {
       }
     }
 
+    void beginNetTask() {
+      g_net_task = xTaskGetCurrentTaskHandle();
+    }
+
+    bool onNetTask() {
+      return g_net_task != nullptr && xTaskGetCurrentTaskHandle() == g_net_task;
+    }
+
     void setInUiLoop(bool in_ui_loop) {
       g_in_ui_loop = in_ui_loop;
     }
 
+    void letNetRun() {
+      if(!g_net_waiting) {
+        return;
+      }
+      xSemaphoreGive(g_lock);
+      // Long enough for the network task to take it: given back and taken
+      // again at once, the lock would mostly stay here.
+      vTaskDelay(1);
+      xSemaphoreTake(g_lock, portMAX_DELAY);
+    }
+
     bool blockingBegin() {
-      if(g_keeper == nullptr || g_in_ui_loop || xTaskGetCurrentTaskHandle() != g_loop_task) {
+      if(g_lock == nullptr) {
+        return false;
+      }
+      const TaskHandle_t self = xTaskGetCurrentTaskHandle();
+      if(self == g_net_task) {
+        if(xSemaphoreGetMutexHolder(g_lock) != self) {
+          return false;
+        }
+        xSemaphoreGive(g_lock);
+        return true;
+      }
+      if(self != g_loop_task || g_in_ui_loop) {
         return false;
       }
       if(g_depth++ == 0) {
         g_blocked_since = esp_timer_get_time();
         g_blocked = true;
-        xSemaphoreGive(g_screens);
+        xSemaphoreGive(g_lock);
       }
       return true;
     }
 
     void blockingEnd() {
+      if(onNetTask()) {
+        netTake(portMAX_DELAY);
+        return;
+      }
       if(--g_depth == 0) {
-        xSemaphoreTake(g_screens, portMAX_DELAY);
+        xSemaphoreTake(g_lock, portMAX_DELAY);
         g_blocked = false;
       }
     }
 
-    void mqttPublishHook(bool entering) {
-      // A publish never runs inside another, so one flag is enough.
-      static bool marked = false;
-      if(entering) {
-        marked = blockingBegin();
-      }
-      else if(marked) {
-        marked = false;
-        blockingEnd();
-      }
+    bool holdBegin() {
+      // A pass of the loop task is shorter; a menu flow is not worth waiting for.
+      return g_lock != nullptr && netTake(pdMS_TO_TICKS(200));
+    }
+
+    void holdEnd() {
+      xSemaphoreGive(g_lock);
     }
   }
 }
