@@ -234,7 +234,8 @@ void FanController::saveAnduploadSettings() {
   }
   // The menu's fields go into the stored document, which keeps what only the
   // cloud sets (day and night, the period). The keys written here before were
-  // read by nothing: an edit made at the device was lost on the next boot.
+  // read by nothing: an edit made while the fan was offline was lost on the
+  // next boot (online, the cloud's echo of the upload stored it).
   {
     DynamicJsonDocument stored(2048);
     if(deserializeJson(stored, fg::settings().getStr("config")) || !stored.is<JsonObject>()) {
@@ -422,6 +423,14 @@ std::string FanController::serializeSettings() {
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
     saved_config = serializeSettings();
+
+    // Values older firmware wrote under keys of their own, read by nothing.
+    if(fg::settings().has("d_t")) {
+      for(const char* key : {"d_t", "d_h", "d_fs", "d_ms", "n_t", "n_h", "n_fs", "n_ms", "m", "ms"}) {
+        fg::settings().erase(key);
+      }
+      fg::settings().commit();
+    }
 
     cloud.reportConfigWith([this]() { return serializeSettings(); });
 

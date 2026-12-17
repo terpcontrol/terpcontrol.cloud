@@ -22,7 +22,6 @@ namespace fg {
     starts_with_back = options.size() == 1;
   }
 
-
   void SelectMenu::draw() {
     auto& display = UserInterface::display;
     drawHeader(title.c_str());
