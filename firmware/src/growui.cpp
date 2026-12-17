@@ -224,6 +224,140 @@ namespace fg {
     else snprintf(buf, size, "%s", tr(Text::NO_TASKS));
   }
 
+  void addGrowRow(SelectMenu* menu, UserInterface* ui) {
+    if(!grow::available()) {
+      return;
+    }
+    menu->addOption(tr(Text::GROW), ICON8_LEAF, [ui]() {
+      showGrowMenu(ui);
+    }, [](char* buf, size_t size) { growRowValue(buf, size); });
+  }
+
+  void drawTasksCard() {
+    auto& display = UserInterface::display;
+    char value[24];
+    display.setTextColor(SSD1306_WHITE);
+    drawHeader(tr(Text::TASKS));
+    tasksRowValue(value, sizeof(value));
+    display.setTextSize(strlen(value) * 12 <= SCREEN_WIDTH ? 2 : 1);
+    printCentered(value, 17);
+    display.setTextSize(1);
+    const grow::State state = grow::snapshot();
+    if(state.task_count > 0) {
+      printCentered(state.tasks[0].label, 40);
+    }
+    drawHint(tr(Text::HINT_PRESS_OPEN), 56);
+  }
+
+  void drawEntryCard() {
+    auto& display = UserInterface::display;
+    char line[32];
+    display.setTextColor(SSD1306_WHITE);
+    drawHeader(tr(Text::LOG_ENTRY));
+    display.setTextSize(1);
+    snprintf(line, sizeof(line), "%s " L_dot " %s", tr(Text::WATERED), tr(Text::FED));
+    printCentered(line, 20);
+    snprintf(line, sizeof(line), "%s " L_dot " %s", tr(Text::TRAINING), tr(Text::NOTE));
+    printCentered(line, 32);
+    drawHint(tr(Text::HINT_PRESS_OPEN), 56);
+  }
+
+  void drawGrowCard() {
+    auto& display = UserInterface::display;
+    char line[32];
+    const grow::State state = grow::snapshot();
+    display.setTextColor(SSD1306_WHITE);
+    drawHeader(state.name);
+    snprintf(line, sizeof(line), tr(Text::GROW_DAY), (unsigned)state.day);
+    display.setTextSize(2);
+    printCentered(line, 17);
+    display.setTextSize(1);
+    const char* stage = grow::stageName(state.stage);
+    if(stage[0]) {
+      if(state.week > 0) snprintf(line, sizeof(line), tr(Text::GROW_STAGE_WEEK), stage, (unsigned)state.week);
+      else snprintf(line, sizeof(line), "%s", stage);
+      printCentered(line, 40);
+    }
+    drawHint(tr(Text::HINT_PRESS_OPEN), 56);
+  }
+
+  uint8_t GrowCards::cards(Card* list) const {
+    uint8_t count = 0;
+    if(grow::available()) {
+      const grow::State state = grow::snapshot();
+      if(state.task_count > 0) list[count++] = Card::TASKS;
+      list[count++] = Card::ENTRY;
+      if(state.has_grow) list[count++] = Card::GROW;
+    }
+    return count;
+  }
+
+  bool GrowCards::draw() {
+    Card list[MAX_CARDS];
+    const int8_t count = cards(list);
+    // A card can go while it is shown (the last task done): the next one in.
+    if(pos > count) pos = count;
+    if(pos == 0) {
+      return false;
+    }
+    switch(list[pos - 1]) {
+      case Card::TASKS: drawTasksCard(); break;
+      case Card::ENTRY: drawEntryCard(); break;
+      case Card::GROW: drawGrowCard(); break;
+    }
+    // Home is always to the left of a card; further cards perhaps to the right.
+    auto& display = UserInterface::display;
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setCursor(1, 56);
+    display.write(0x11);
+    if(pos < count) {
+      display.setCursor(SCREEN_WIDTH - 7, 56);
+      display.write(0x10);
+    }
+    return true;
+  }
+
+  void GrowCards::drawHomeArrow() {
+    Card list[MAX_CARDS];
+    if(cards(list) == 0) {
+      return;
+    }
+    auto& display = UserInterface::display;
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    display.setCursor(SCREEN_WIDTH - 7, 56);
+    display.write(0x10);
+  }
+
+  void GrowCards::prev() {
+    if(pos > 0) pos--;
+  }
+
+  void GrowCards::next() {
+    Card list[MAX_CARDS];
+    if(pos < (int8_t)cards(list)) pos++;
+  }
+
+  bool GrowCards::enter(UserInterface* ui) {
+    Card list[MAX_CARDS];
+    const int8_t count = cards(list);
+    if(pos > count) pos = count;
+    if(pos == 0) {
+      return false;
+    }
+    const Card chosen = list[pos - 1];
+    // The screen closes onto Home, not its card: a button that presses itself
+    // would otherwise repeat the card's action for good after one turn.
+    pos = 0;
+    switch(chosen) {
+      case Card::TASKS: showTasks(ui); break;
+      case Card::ENTRY: showEntries(ui); break;
+      case Card::GROW: showGrowCard(ui); break;
+    }
+    return true;
+  }
+
   void showGrowCard(UserInterface* ui) {
     ui->push<GrowCard>();
   }

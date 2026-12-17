@@ -1154,8 +1154,12 @@ class SimulatedDevice {
     if (this.memory.webcamDid) this.hardwareInfo('webcam_did', this.memory.webcamDid);
     // Every type carries a stream camera over a relay (#streamRelay), as the firmware does.
     this.hardwareInfo('stream_relay', 'on');
-    // Only the controller and the fridge drive smart sockets, and only they announce what they take.
-    if (!SOCKET_HOST_TYPES.includes(this.type)) return;
+    // Only the controller and the fridge drive smart sockets and announce what they take of them; every
+    // other type announces the grow push alone, as its firmware does (docs/device-protocol.md 8.7).
+    if (!SOCKET_HOST_TYPES.includes(this.type)) {
+      this.hardwareInfo('caps', 'grow');
+      return;
+    }
     this.publishCapabilities();
     this.publishSockets();
   }
@@ -1169,8 +1173,8 @@ class SimulatedDevice {
    */
   publishCapabilities() {
     this.hardwareInfo('socket_roles', SOCKET_ROLES.join(','));
-    // The fridge also takes the grow push its display shows (docs/device-protocol.md 8.7).
-    this.hardwareInfo('caps', [...SOCKET_CAPABILITIES, ...(this.type === 'fridge' ? ['grow'] : [])].join(','));
+    // It also takes the grow push its display shows (docs/device-protocol.md 8.7).
+    this.hardwareInfo('caps', [...SOCKET_CAPABILITIES, 'grow'].join(','));
     this.hardwareInfo('socket_pulse', SOCKET_ROLES.map(role => `${role}:${socketPulseSeconds(role)}`).join(','));
   }
 
@@ -1818,7 +1822,7 @@ Commands:
   history                backfill samples so the charts have something to draw
   log <message>          publish a device log entry, e.g. message-co2-low:380
   hwinfo <key=value>     publish a hardware-info line, e.g. hwinfo co2=off
-  act <what>[,<args>]    what the grower did at a fridge's display: water,1.5
+  act <what>[,<args>]    what the grower did at the device's display: water,1.5
                          feed,2 training,1-4 note,1-4 done,<handle>[,litres]
                          (run shows the handles of the grow push it receives)
   watch                  print everything the server sends to this device
@@ -2143,7 +2147,7 @@ const logEntry = options =>
     await sleep(300);
   });
 
-// What the grower does at the fridge's display, as the knob sends it (docs/device-protocol.md 6.4).
+// What the grower does at the device's display, as the knob sends it (docs/device-protocol.md 6.4).
 const act = options =>
   withDevice(options, async device => {
     const what = options.rest.join(',');

@@ -1,5 +1,7 @@
 #include "fan.h"
 #include "dashboard.h"
+#include "grow.h"
+#include "growui.h"
 #include "wifi.h"
 #include "language.h"
 #include "time.h"
@@ -167,6 +169,7 @@ void FanController::fastloop() {
 
 void FanController::loop() {
 
+  grow::loop(cloud);
   updateSensors();
   checkDayCycle();
 
@@ -282,7 +285,7 @@ std::string FanController::serializeSettings() {
 }
 
   void FanController::initStatusMenu(UserInterface* ui) {
-    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.fanspeed, &state.rpm, &state.is_day)
+    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.fanspeed, &state.rpm, &state.is_day, ui)
     ->onEnter([ui, this](){
       initSettingsMenu(ui);
     });
@@ -292,6 +295,7 @@ std::string FanController::serializeSettings() {
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
     menu->addBack(ui);
+    addGrowRow(menu, ui);
 
     menu->addOption(tr(Text::CONTROL_MODE), ICON8_GEAR, [ui, this](){
       // A mode the list does not show opens on the first: pressed through it
@@ -459,11 +463,15 @@ std::string FanController::serializeSettings() {
       else if(command["action"] && command["action"] == std::string("stoptest")) {
         testmode_duration = 0;
       }
+      else if(grow::handleCommand(command)) {
+        // The grow standing in the place, for the grow screens.
+      }
       else {
         wifiHandleTerpCamCommand(command);
       }
     });
 
+    wifiAddCapability(grow::CAP);
     wifiInitTerpCamCloudReporting(&cloud);
 
 

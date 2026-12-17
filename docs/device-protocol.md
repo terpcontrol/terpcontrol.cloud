@@ -1,7 +1,7 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
 updated: 2026-12-17
-source: the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
+source: the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign), on every type with a display (Chris, 2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
   - firmware/src_hwtype/**
@@ -498,7 +498,7 @@ The messages current firmware sends:
 | `message-co2-low` | 0 | controller, fridge: CO2 under 200 ppm for 60 passes; once per low episode, re-armed by a reading at or above it (before #145 the latch was never cleared, so it practically never fired) | `controller.cpp:984-997`, `fridge.cpp:1107-1118` |
 | `message-ext-sensor-deviate`, `message-ext-sensor-fail` | 0 | fridge, when the fault appears and **at most once per 15 min** each (`SENSOR_FAULT_LOG_INTERVAL`, `fridge.cpp:19,90-104`) | `fridge.cpp:206,220` |
 | `message-ext-sensor-fail` | 1 | light, when its failsafe darkens the lamp after ten passes without a reading; **at most once per 15 min** (`SENSOR_FAIL_LOG_INTERVAL`, `light.h`) | `light.cpp:49-55` |
-| `message-maintenance-mode-activated:<min>` | 0 | controller, fridge, from the device's menu | `controller.cpp:1118`, `fridge.cpp:1184` |
+| `message-maintenance-mode-activated:<min>` | 0 | controller, fridge, from the device's maintenance sheet (`0` ends a window) | `setMaintenance` in `controller.cpp` and `fridge.cpp` |
 | `message-maintenance-mode-activated-remote:<min>` | 0 | controller, fridge, on the `maintenance` command | `controller.cpp:586`, `fridge.cpp:731` |
 | `message-smart-socket-connected:<role>` | 0 | pairing or `socket_set` | `wifi.cpp:3073,3408` |
 | `message-smart-socket-disconnected:<role>` | 0 | removal | `wifi.cpp:2951` |
@@ -574,7 +574,7 @@ over it would serialise into truncated JSON and the server would drop the whole 
 | `sockets_n` | how many rows the table holds | controller, fridge | `wifi.cpp:2784` |
 | `socket_list<k>` | up to three `role\|id\|ip\|state\|override-or-timer` entries | controller, fridge | `wifi.cpp:2786-2800` |
 | `socket_roles` | csv of the roles this build accepts | controller, fridge, at init | `wifi.cpp:2843` |
-| `caps` | csv of what it accepts beyond the frozen commands | controller, fridge, at init | `wifi.cpp:2881` |
+| `caps` | csv of what it accepts beyond the frozen commands | at init; controller and fridge the socket words and `grow`, plug, fan and light `grow` alone | `reportSocketCapabilities`, `wifiInitTerpCamCloudReporting` |
 | `light_hold` | `on@<seconds>` / `off@<seconds>`: the override holding the module's own light output and the seconds it has left, or `none` | controller, fridge announcing `light_hold`, with every socket table | `lightHoldValue`, `wifi.cpp:2785-2802` |
 | `socket_pulse` | `role:seconds`: the failsafe each role's socket is given | controller, fridge, at init | `wifi.cpp:2845` |
 | `webcam_did` | the camera's device id, or `none` | at boot, on pairing, on disconnect | `wifi.cpp:2870`, `:1375`, `:1398` |
@@ -916,7 +916,7 @@ reloaded (`DIRECTMODE_TIMEOUT`, `fridge.h:124`, `fridge.cpp:974-978`; `plug.cpp:
 Every firmware keeps a time of day as seconds past midnight UTC and knows no zone: the controller's, the fridge's
 and the plug's `daynight.day` and `daynight.night`, the light's `day` and `night`, the plug's
 `timer.timeframes[].ontime` and the fan's `co2inject.day` / `co2inject.night` (`gmtime` in each type's
-`checkDayCycle`; the controller's menu says "Dayrise (UTC)", `controller.cpp:1186`). `day` is when the light comes
+`checkDayCycle`; the plug's menu says "Dayrise (UTC)", the fridge's and the controller's show the times in the zone set on the device, UTC without one, `formatLightWindow` in `devicemenu.cpp`). `day` is when the light comes
 on and `night` when it goes off, and the comparison is strict: with `day < night` it is day between the two, with
 `day > night` the window runs across midnight UTC, and with `day == night` it is never day
 (`controller.cpp:196-205`, `fridge.cpp:245-254`, `light.cpp:76-84`, `plug.cpp:151-159`). A controller has a day
@@ -933,7 +933,7 @@ right in every controller and fridge document it stores, the device's own upload
   second is day, the evening ramp never begins and the morning ramp's factor overflows to full, and the hour the
   light came on survives in the times. Two equal times would be always night, and the one-second-short window
   written before (`night = day - 1`) left two seconds of night a day with both ramps dimming the lamp around them.
-  The controller's menu then shows the times as hours from 48.
+  The fridge's and the controller's menu read such a window as "24 h" (`formatLightWindow`).
 - **Off at 00:00 UTC** (`night = 0`) makes the evening ramp run all day, clamp to full and vanish, so the lamp
   goes out hard and a fridge stops gliding into the night. It is written as `86399`.
 - **0 hours** is `day == night`.
@@ -971,7 +971,7 @@ own handler (`:233-239`).
 | `socket_override` | `slot` **or** `output`, `state: on \| off \| auto`, `seconds` | controller, fridge announcing `socket_override` |
 | `cam_relay` | `url`, `token`, `key` | controller, fridge, fan, light, plug |
 | `stream_relay` | `url`, `token`, `key`, `host`, `port` | every type announcing `stream_relay=on` |
-| `grow` | `rev`, `off`, `g`, `t`, `tn` | fridge announcing `grow` |
+| `grow` | `rev`, `off`, `g`, `t`, `tn` | every type announcing `grow` |
 
 `socket_set`'s `timer` and `socket_override` are the two additions since the builds in the field. They are sent
 only to a device that announced `socket_timer` and `socket_override` in `caps`, and a role outside `socket_roles`
@@ -1169,7 +1169,7 @@ tunnel. See [9.4](#94-the-stream-relay).
   "t": [["3um", "w", "Gießen", 1.5, 0], ["a9p", "c", "Filter prüfen", 0, 2]], "tn": 2 }
 ```
 
-What the fridge's grow screens show, sent only to a device that announced `grow` in `caps`
+What the grow screens of a device's display show - the controller's, the fridge's, the plug's, the fan's and the light's - sent only to a device that announced `grow` in `caps`
 ([12](#12-extending-it-safely)); older firmware never sees it.
 
 | Key | Meaning |
@@ -1524,7 +1524,7 @@ pass spends at most 2 s on sockets, and the pre-OTA flush at most 20 s (`wifi.cp
 | `protections` | that a plug enforces the `limits.*` protections of its document; the app greys them out for a plug that does not say so |
 | `sockets`, `sockets_n`, `socket_list<k>` | that this build reports a socket table, and what is in it |
 | `socket_roles` | every role this build accepts, the empty "unassigned" one aside |
-| `caps` | what it accepts beyond the frozen commands: `socket_override`, `socket_timer`, `light_override`; `light_hold`, that it reports the hold on its own light output as `light_hold`; and `grow`, that it shows the `grow` push and answers with `act:` lines (fridge only) |
+| `caps` | what it accepts beyond the frozen commands: `socket_override`, `socket_timer`, `light_override`; `light_hold`, that it reports the hold on its own light output as `light_hold`; and `grow`, that it shows the `grow` push and answers with `act:` lines (every type with a display; plug, fan and light send `caps` with this word alone) |
 | `socket_pulse` | the failsafe seconds each role's socket is programmed with at pairing |
 | `webcam_did`, `webcam_uid`, `webcam_pwd`, `webcam_ip`, `webcam_url` | that a camera is paired, and how to reach it |
 | `webcam_rtsp` | that the camera is read off its own stream through the device; absent or `off` keeps the relay |
