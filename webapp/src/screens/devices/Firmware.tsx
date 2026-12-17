@@ -202,7 +202,7 @@ function VersionPick({ device, offline, firmware }: { device: Device; offline: b
       {/* What the chosen build changes against the one the device runs: what you get, or - going back - what you lose. */}
       {build && build.id !== device.state.firmwareId ? (
         <div className={styles.pickChanges}>
-          <FirmwareChanges deviceId={device.id} firmwareId={build.id} onBuild={setShown} />
+          <FirmwareChanges deviceId={device.id} firmwareId={build.id} runningId={device.state.firmwareId} onBuild={setShown} />
         </div>
       ) : null}
       {shown ? <FirmwareChangesSheet deviceId={device.id} firmwareId={shown} range={{ since: 'own' }} onClose={() => setShown(null)} /> : null}

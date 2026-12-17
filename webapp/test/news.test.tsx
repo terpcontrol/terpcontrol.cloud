@@ -8,6 +8,7 @@ import { News } from '@/screens/me/news/News';
 import { daysOf, firstDays, unreadOf } from '@/screens/me/news/news-rules';
 import { notesInOrder, shortBuild } from '@/ui/builds';
 import { EntryWords } from '@/ui/EntryWords';
+import { FirmwareChanges as Changes } from '@/ui/FirmwareChanges';
 import { drawAt } from './harness';
 import { meWith } from './session';
 import { translate } from './translations';
@@ -284,5 +285,37 @@ describe('a device line', () => {
     draw(line({ source: 'human', authorId: 'user-1', firmware: null, message: null, text: 'Watered' }));
 
     expect(screen.queryByText(/^Firmware /)).not.toBeInTheDocument();
+  });
+});
+
+describe('what choosing a version changes', () => {
+  it('is counted against the build the device runs now, not one it ran before', async () => {
+    const build = (id: string, day: string) => ({ id, version: `${id}-x`, createdAt: `2026-12-${day}T08:00:00.000Z` });
+    // The device ran the picked build; it went back to an older one, and the picked build is asked about again.
+    const answers: Record<string, FirmwareChanges> = {
+      'fw-3': { direction: 'same', since: 'running', from: build('fw-3', '12'), to: build('fw-3', '12'), notes: [] },
+      'fw-1': {
+        direction: 'newer',
+        since: 'running',
+        from: build('fw-1', '05'),
+        to: build('fw-3', '12'),
+        notes: [note('Came after the build it runs.')],
+      },
+    };
+    let running = 'fw-3';
+    vi.mocked(api.get).mockImplementation(
+      (path: string) => (path.endsWith('/changes') ? Promise.resolve(answers[running]) : Promise.resolve(meWith())) as never,
+    );
+    const asked = () => vi.mocked(api.get).mock.calls.filter(([path]) => String(path).endsWith('/changes')).length;
+
+    const drawn = drawAt(<Changes deviceId="device-1" firmwareId="fw-3" runningId={running} />);
+    await waitFor(() => expect(asked()).toBe(1));
+    running = 'fw-1';
+    drawn.rerender(<Changes deviceId="device-1" firmwareId="fw-3" runningId={running} />);
+
+    const changes = await screen.findByRole('region', { name: 'What you get' });
+    expect(within(changes).getByRole('heading')).toHaveTextContent(/^Firmware fw-1.* → fw-3/);
+    expect(within(changes).getByText('Came after the build it runs.')).toBeInTheDocument();
+    expect(asked()).toBe(2);
   });
 });

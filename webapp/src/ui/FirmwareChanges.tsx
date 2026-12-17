@@ -36,18 +36,23 @@ export function FirmwareChanges({
   deviceId,
   firmwareId,
   range = { since: 'running' },
+  runningId = null,
   onBuild,
 }: {
   deviceId: string;
   firmwareId: string;
   range?: ChangesSince;
+  /** The build the device runs now, which "what you get" and "what you lose" are counted against. */
+  runningId?: string | null;
   onBuild?: (firmwareId: string) => void;
 }) {
   const { t } = useTranslation();
   const zone = useZone();
-  const changes = useFirmwareChanges(deviceId, firmwareId, range);
+  const changes = useFirmwareChanges(deviceId, firmwareId, range, runningId);
+  // An answer counted from another build than the one running is not shown while the right one is read.
+  const behind = range.since === 'running' && runningId !== null && changes.data?.since === 'running' && changes.data.from?.id !== runningId;
 
-  if (changes.isPending) return <p className={ui.note}>{t('home.waiting')}</p>;
+  if (changes.isPending || behind) return <p className={ui.note}>{t('home.waiting')}</p>;
   if (!changes.data) return <p className={ui.note}>{t('firmware.changes.unread')}</p>;
 
   const { direction, from, to, notes } = changes.data;
