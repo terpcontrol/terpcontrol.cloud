@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Model } from 'mongoose';
 import type { ChangeNote, News, NewsItem } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
+import { FIRMWARE_UPDATE_LINE } from '@common/v1/device-messages';
 import { MODEL_V1 } from '@database/models';
 import { StoredChangeNote } from '@database/schemas/v1/change-notes.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
@@ -25,7 +26,6 @@ import { logger } from '@utils/logger';
 const BUNDLE = join(process.cwd(), 'changelog.json');
 const KEPT_DAYS = 90;
 const MOST = 50;
-export const FIRMWARE_UPDATE_LINE = 'message-firmware-update-complete-with-ids';
 
 @Injectable()
 export class NewsService implements OnModuleInit {

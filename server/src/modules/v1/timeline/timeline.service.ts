@@ -26,7 +26,7 @@ import { DataService, type LiveReading } from '@modules/data/data.service';
 import {
   DIARY_KINDS,
   MACHINE_KINDS,
-  TOLD_OF_MACHINES,
+  TOLD_AS_STRETCHES,
   readingNamesOf,
   serialiseDiaryEntry,
   stretchEvent,
@@ -338,7 +338,7 @@ export class TimelineService {
     const switched = (occurredAt: Record<string, Date>, order: 1 | -1, net: number) =>
       this.entries
         .find({
-          $and: [recordedHere, { kind: 'system' }, TOLD_OF_MACHINES, { occurredAt }, withinRange('occurredAt', grant.range), writtenFor(grant)],
+          $and: [recordedHere, { kind: 'system' }, TOLD_AS_STRETCHES, { occurredAt }, withinRange('occurredAt', grant.range), writtenFor(grant)],
         })
         .sort({ occurredAt: order, id: order })
         .limit(net)

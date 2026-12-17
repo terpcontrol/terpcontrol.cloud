@@ -17,6 +17,12 @@ const MESSAGE_PREFIX = 'message-';
 export const HARDWARE_INFO_PREFIX = 'hardware-info:';
 
 /**
+ * The line the server writes once a device reports the build it was owed: which build it ran before and which it runs
+ * now. The diary tells it as a line, and "What's new" lists what changed with it.
+ */
+export const FIRMWARE_UPDATE_LINE = 'message-firmware-update-complete-with-ids';
+
+/**
  * What a log key is worth beyond its words: the entry it becomes, and whether it
  * is about the camera the device answers for rather than about the device.
  *
