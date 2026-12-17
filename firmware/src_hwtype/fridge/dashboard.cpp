@@ -221,10 +221,9 @@ namespace fg {
     }
   }
 
-  // Left of Home the device: maintenance always one turn away, then the climate.
+  // Left of Home the climate.
   uint8_t Dashboard::leftCards(Card* list) const {
     uint8_t count = 0;
-    list[count++] = Card::MAINTENANCE;
     if(fridge.modeHasDayNight()) {
       list[count++] = Card::DAY;
       list[count++] = Card::NIGHT;
@@ -235,9 +234,11 @@ namespace fg {
     return count;
   }
 
-  // Right of Home the grow's daily jobs, while the cloud pushes one.
+  // Right of Home maintenance, always one turn away, then the grow's daily
+  // jobs while the cloud pushes one.
   uint8_t Dashboard::rightCards(Card* list) const {
     uint8_t count = 0;
+    list[count++] = Card::MAINTENANCE;
     if(grow::available()) {
       const grow::State state = grow::snapshot();
       if(state.task_count > 0) list[count++] = Card::TASKS;

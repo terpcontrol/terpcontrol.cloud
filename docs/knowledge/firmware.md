@@ -436,9 +436,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   und Licht / Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep
   their lists and got the new widgets, icons and back rows; the controller's regrouping is a later phase.
 - **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): the fridge's Home stands
-  in the middle of a row of full-screen cards for the everyday jobs. To its left Wartung (one turn away), then Tag,
-  Nacht, Licht as far as the mode has them; to its right Aufgaben (while any is open), Eintragen and Grow once a grow
-  is pushed. Each side ends at its last card, where turning on does nothing, and nothing wraps around - neither a
+  in the middle of a row of full-screen cards for the everyday jobs. To its left Tag, Nacht, Licht as far as the mode
+  has them; to its right Wartung (one turn away, always), then Aufgaben (while any is open), Eintragen and Grow once
+  a grow is pushed. Each side ends at its last card, where turning on does nothing, and nothing wraps around - neither a
   ring nor a row that flips between Home and its first card (both confused); the arrows at the bottom edges show
   only where a turn leads. A press opens the card's screen (Wartung: the maintenance sheet, minutes highlighted),
   which closes back onto the card; a long press goes home, and the cards go when the menu does, after 2 min dark.

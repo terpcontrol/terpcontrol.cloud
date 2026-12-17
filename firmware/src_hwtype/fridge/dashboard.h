@@ -11,8 +11,8 @@ namespace fg {
    *  the menu.
    *
    *  Home stands in the middle of a row of full-screen cards, one per
-   *  everyday job (Chris, 2026-12-17): to the left Wartung, then Tag, Nacht
-   *  and Licht as far as the mode has them; to the right Aufgaben, Eintragen
+   *  everyday job (Chris, 2026-12-17): to the left Tag, Nacht and Licht as
+   *  far as the mode has them; to the right Wartung, then Aufgaben, Eintragen
    *  and Grow while the cloud pushes a grow. Each side ends at its last card -
    *  turning on does nothing there, and nothing wraps around - and the arrows
    *  at the bottom edges show only where a turn leads. A press opens the card's screen
