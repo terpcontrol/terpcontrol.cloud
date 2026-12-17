@@ -435,16 +435,17 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   force, CO2 and the light, and a lit "Wartung · noch n Min" bar while maintenance runs; the menu is Wartung / Klima
   und Licht / Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep
   their lists and got the new widgets, icons and back rows; the controller's regrouping is a later phase.
-- **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): turning on the
-  fridge's Home brings full-screen cards for the everyday jobs - Wartung first, then Aufgaben (while any is open),
-  Eintragen and Grow once a grow is pushed, then Tag, Nacht, Licht as far as the mode has them. The first turn, left
-  or right, shows Wartung; from there the cards are a row that stops at its end and leads back to Home past its
-  start - it does **not** wrap around (a ring confused). A press opens the card's screen (Wartung: the maintenance sheet,
-  minutes highlighted), which closes back onto the card; a long press goes home, and the cards go when the menu
-  does, after 2 min dark. On Home a press opens the menu and a long press does **nothing**: the device may press its
-  own button by accident, so no press or long press alone, however often repeated, may reach an action - every
-  action needs a turn first. Hence the menu opened from Home starts on "zurück" (repeated presses go Home - menu -
-  Home), and a dark display takes every key only as a wake-up.
+- **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): the fridge's Home stands
+  in the middle of a row of full-screen cards for the everyday jobs. To its left Wartung (one turn away), then Tag,
+  Nacht, Licht as far as the mode has them; to its right Aufgaben (while any is open), Eintragen and Grow once a grow
+  is pushed. Each side ends at its last card, where turning on does nothing, and nothing wraps around - neither a
+  ring nor a row that flips between Home and its first card (both confused); the arrows at the bottom edges show
+  only where a turn leads. A press opens the card's screen (Wartung: the maintenance sheet, minutes highlighted),
+  which closes back onto the card; a long press goes home, and the cards go when the menu does, after 2 min dark.
+  On Home a press opens the menu and a long press does **nothing**: the device may press its own button by
+  accident, so no press or long press alone, however often repeated, may reach an action - every action needs a
+  turn first. Hence the menu opened from Home starts on "zurück" (repeated presses go Home - menu - Home), and a
+  dark display takes every key only as a wake-up.
   The Licht card and the menu's Licht row read "24 h" for a light that never goes out - the cloud writes both times
   past a day for it (`ALWAYS_LIT_FROM`), which the times would show as "07:00-07:00" - and "0 h" for one that never
   comes on, counted as `daySecondsOf` in `shared-types/src/v1/day-night.ts` does (Chris, 2026-12-17).

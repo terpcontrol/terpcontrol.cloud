@@ -10,11 +10,12 @@ namespace fg {
    *  light beneath, and at the bottom the maintenance running or the way to
    *  the menu.
    *
-   *  Turning either way brings up full-screen cards, one per everyday job -
-   *  Wartung, then Aufgaben, Eintragen and Grow while the cloud pushes a grow,
-   *  then Tag, Nacht and Licht as far as the mode has them - the first turn
-   *  shows the first; then a row that stops at the last card and goes back to
-   *  Home past the first - nothing wraps around (Chris, 2026-12-17). A press opens the card's screen
+   *  Home stands in the middle of a row of full-screen cards, one per
+   *  everyday job (Chris, 2026-12-17): to the left Wartung, then Tag, Nacht
+   *  and Licht as far as the mode has them; to the right Aufgaben, Eintragen
+   *  and Grow while the cloud pushes a grow. Each side ends at its last card -
+   *  turning on does nothing there, and nothing wraps around - and the arrows
+   *  at the bottom edges show only where a turn leads. A press opens the card's screen
    *  (Wartung its minutes, highlighted to be set), which closes back onto the
    *  card; a long press goes home,
    *  and a card left alone until the display has been dark a while goes too.
@@ -29,10 +30,13 @@ namespace fg {
 
     FridgeController& fridge;
     UserInterface* ui;
-    // -1 while Home is shown.
-    int8_t card = -1;
+    // 0 on Home, -n the n-th card to its left, +n the n-th to its right.
+    int8_t pos = 0;
 
-    uint8_t cards(Card* list) const;
+    // The cards of each side, counted outwards from Home.
+    uint8_t leftCards(Card* list) const;
+    uint8_t rightCards(Card* list) const;
+    void drawArrows(bool left, bool right);
     void drawCard(Card shown);
     void drawHome();
 
@@ -45,7 +49,7 @@ namespace fg {
     void next() override;
     void enter() override;
     void hold() override;
-    void backToStart() override { card = -1; }
+    void backToStart() override { pos = 0; }
   };
 
 }

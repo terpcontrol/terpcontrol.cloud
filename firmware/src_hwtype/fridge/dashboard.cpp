@@ -32,14 +32,31 @@ namespace fg {
   }
 
   void Dashboard::draw() {
-    Card list[MAX_CARDS];
-    const uint8_t count = cards(list);
-    if(card >= count) card = count - 1;
-    if(card >= 0) {
-      drawCard(list[card]);
-    }
-    else {
+    Card left[MAX_CARDS], right[MAX_CARDS];
+    const int8_t lefts = leftCards(left), rights = rightCards(right);
+    // A card can go while it is shown (the last task done): the next one in.
+    if(pos < -lefts) pos = -lefts;
+    if(pos > rights) pos = rights;
+    if(pos == 0) {
       drawHome();
+      return;
+    }
+    drawCard(pos < 0 ? left[-pos - 1] : right[pos - 1]);
+    drawArrows(pos > -lefts, pos < rights);
+  }
+
+  // The arrows at the bottom edges say which way a turn leads on.
+  void Dashboard::drawArrows(bool left, bool right) {
+    auto& display = UserInterface::display;
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    if(left) {
+      display.setCursor(0, 56);
+      display.write(0x11);
+    }
+    if(right) {
+      display.setCursor(SCREEN_WIDTH - 6, 56);
+      display.write(0x10);
     }
   }
 
@@ -112,12 +129,9 @@ namespace fg {
       display.setTextColor(SSD1306_WHITE);
     }
     else {
-      // The arrows at the edges say that turning brings more.
       drawHint(tr(Text::HINT_PRESS_MENU), 56);
-      display.setCursor(0, 56);
-      display.write(0x11);
-      display.setCursor(SCREEN_WIDTH - 6, 56);
-      display.write(0x10);
+      Card list[MAX_CARDS];
+      drawArrows(leftCards(list) > 0, rightCards(list) > 0);
     }
   }
 
@@ -207,16 +221,10 @@ namespace fg {
     }
   }
 
-  uint8_t Dashboard::cards(Card* list) const {
+  // Left of Home the device: maintenance always one turn away, then the climate.
+  uint8_t Dashboard::leftCards(Card* list) const {
     uint8_t count = 0;
-    // Maintenance first, always one turn away; then the daily jobs while a grow is pushed.
     list[count++] = Card::MAINTENANCE;
-    if(grow::available()) {
-      const grow::State state = grow::snapshot();
-      if(state.task_count > 0) list[count++] = Card::TASKS;
-      list[count++] = Card::ENTRY;
-      if(state.has_grow) list[count++] = Card::GROW;
-    }
     if(fridge.modeHasDayNight()) {
       list[count++] = Card::DAY;
       list[count++] = Card::NIGHT;
@@ -227,31 +235,40 @@ namespace fg {
     return count;
   }
 
-  // The first turn, either way, brings the first card; then a row that stops
-  // at its end and leads back to Home past its start - nothing wraps around.
+  // Right of Home the grow's daily jobs, while the cloud pushes one.
+  uint8_t Dashboard::rightCards(Card* list) const {
+    uint8_t count = 0;
+    if(grow::available()) {
+      const grow::State state = grow::snapshot();
+      if(state.task_count > 0) list[count++] = Card::TASKS;
+      list[count++] = Card::ENTRY;
+      if(state.has_grow) list[count++] = Card::GROW;
+    }
+    return count;
+  }
+
+  // A row with Home in the middle that ends on both sides - nothing wraps around.
   void Dashboard::prev() {
-    if(card < 0) card = 0;
-    else card--;
+    Card list[MAX_CARDS];
+    if(pos > -(int8_t)leftCards(list)) pos--;
   }
 
   void Dashboard::next() {
     Card list[MAX_CARDS];
-    const uint8_t count = cards(list);
-    if(card < count - 1) card++;
+    if(pos < (int8_t)rightCards(list)) pos++;
   }
 
   void Dashboard::enter() {
-    Card list[MAX_CARDS];
-    const uint8_t count = cards(list);
-    const int8_t chosen = card < count ? card : -1;
-    if(chosen < 0) {
+    Card left[MAX_CARDS], right[MAX_CARDS];
+    const int8_t lefts = leftCards(left), rights = rightCards(right);
+    if(pos == 0 || pos < -lefts || pos > rights) {
       // On "zurück": a second press goes home again, so presses alone never
       // reach an action in the menu.
       fridge.buildSettingsMenu(ui)->select(0);
       return;
     }
     // Each screen closes back onto its card, as a menu's onto its row.
-    switch(list[chosen]) {
+    switch(pos < 0 ? left[-pos - 1] : right[pos - 1]) {
       case Card::MAINTENANCE: fridge.showMaintenance(ui); break;
       case Card::DAY: fridge.editDayNight(ui, true); break;
       case Card::NIGHT: fridge.editDayNight(ui, false); break;
@@ -264,7 +281,7 @@ namespace fg {
 
   // Back home from a card; on Home itself nothing, as the device may press its own button.
   void Dashboard::hold() {
-    card = -1;
+    pos = 0;
   }
 
 }
