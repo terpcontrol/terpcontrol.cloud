@@ -1,5 +1,13 @@
 /* What's new: one card per release or update, newest first. */
 .item {
+  position: relative;
+  scroll-margin-top: var(--space-6);
+}
+
+/* Where the other updates told on a card are linked to: out of the card's flow, at its top. */
+.anchor {
+  position: absolute;
+  top: 0;
   scroll-margin-top: var(--space-6);
 }
 

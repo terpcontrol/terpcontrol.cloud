@@ -85,6 +85,8 @@ export class NewsService implements OnModuleInit {
     if (published) logger.info(`Published ${published} change notes of the app`);
     const attached = await this.fleet.attachAfterTheFact(told.filter(note => note.area?.includes('firmware') && note.date));
     if (attached) logger.info(`Attached ${attached} firmware change notes written after the fact to their builds`);
+    const given = await this.fleet.giveDevices(told.filter(note => note.area?.includes('firmware') && note.devices?.length));
+    if (given) logger.info(`Gave ${given} builds the device types of their change notes`);
   }
 
   /**

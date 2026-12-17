@@ -103,6 +103,28 @@ describe('a firmware note written after the fact', () => {
     expect(await changesOf('fridge-first')).toEqual([]);
   });
 
+  it('gives the notes on builds the device types they are for, where a release left them without', async () => {
+    const ALL = ['fridge', 'controller', 'plug', 'fan', 'light'];
+    await db.firmwares.create([build('aaaaaaa-one', 'class-plug', '2026-12-11T10:00:00Z', [note('menu'), note('own', { devices: ['plug'] })])]);
+
+    await news.takeIn([note('menu', { area: ['firmware'], devices: ALL }), note('own', { area: ['firmware'], devices: ['fridge'] })], NOW);
+    const changes = (await db.firmwares.findOne({ id: 'aaaaaaa-one' }).lean())!.changes;
+    // What a build was given stays as it was given.
+    expect(changes.map(change => [change.id, change.devices])).toEqual([
+      ['menu', ALL],
+      ['own', ['plug']],
+    ]);
+    // Once given, a second boot changes nothing.
+    expect(await fleet.giveDevices([note('menu', { devices: ALL })])).toBe(0);
+  });
+
+  it('attaches a note written after the fact with the device types it is for', async () => {
+    await db.firmwares.create([build('04a20f5-x', 'class-fridge', '2026-12-10T12:09:00Z')]);
+    await binaries.create([{ id: 'bin-x', firmwareId: '04a20f5-x', name: 'firmware.bin', data: Buffer.from('x') }]);
+    await fleet.attachAfterTheFact([note('typed', { devices: ['fridge'], date: LIVE, commits: ['04a20f50c0ffee0000000000000000000000beef'] })]);
+    expect((await db.firmwares.findOne({ id: '04a20f5-x' }).lean())!.changes[0].devices).toEqual(['fridge']);
+  });
+
   it('takes a note turned internal back from What´s new and from the builds', async () => {
     await news.publish([note('small-thing', { area: ['app'] }), note('big-thing', { area: ['app'] })], NOW);
     await db.firmwares.create([build('aaaaaaa-one', 'class-plug', '2026-12-11T10:00:00Z', [note('small-fw'), note('kept')])]);
@@ -117,6 +139,9 @@ describe('a firmware note written after the fact', () => {
     );
     expect((await notes.find({}).lean()).map(one => one.id)).toEqual(['big-thing']);
     expect(await changesOf('aaaaaaa-one')).toEqual(['kept']);
+
+    // A second boot with the same bundle takes nothing more.
+    expect(await fleet.withdraw(['small-fw'])).toBe(0);
   });
 
   it('between two builds, leaves out a note the earlier holds already in the same words, not one in new words', async () => {

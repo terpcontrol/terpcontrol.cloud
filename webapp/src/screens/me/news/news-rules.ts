@@ -37,64 +37,90 @@ export const shortBuild = (version: string): string => {
 /** The device types firmware is built for: a note for every one of them is a note for all devices. */
 export const DEVICE_TYPES = ['fridge', 'controller', 'plug', 'fan', 'light'] as const;
 
-/** One card of What's new: an app release, or what one firmware change brought to however many devices took it. */
+/** One card of What's new: an app release, or what one firmware release brought for one audience. */
 export interface NewsCard {
-  /** The first item's id; `ids` are all of them, so an update's line finds its card. */
+  /** The first item's id; `ids` are every item told here, so an update's line finds its card. */
   id: string;
   ids: string[];
   kind: NewsItem['kind'];
   at: string;
   notes: ChangeNote[];
   deviceIds: string[];
-  /** The builds, where one device took them; several devices took several builds. */
+  /** The builds, where one device took them; a card for several devices names the release's commit only. */
   fromVersion: string | null;
   toVersion: string | null;
   /** Whom the notes are for: every device type, some, or - notes from before they said - not known. */
   for: 'all' | string[] | null;
 }
 
+/** Whom a note is for, as a key and as the card says it. */
+const audienceOf = (note: ChangeNote): 'all' | string[] | null => {
+  if (!note.devices?.length) return null;
+  return DEVICE_TYPES.every(type => note.devices!.includes(type)) ? 'all' : DEVICE_TYPES.filter(type => note.devices!.includes(type));
+};
+
 /**
- * The items as cards: devices that took the same notes are one card, at the newest of them, so a change for all
- * devices is told once rather than under each device that installed it.
+ * The items as cards, each change told once. A firmware release builds every device type from one commit, so
+ * its notes are split by whom they are for: those for all devices are one "All devices" card however many devices
+ * took the release, a fridge's own notes a card of their own. A note is told with the newest update that brought
+ * it; notes from before they named their types stay with the device that took them.
  */
 export const cardsOf = (items: readonly NewsItem[]): NewsCard[] => {
   const cards: NewsCard[] = [];
-  const byNotes = new Map<string, NewsCard>();
+  const byKey = new Map<string, NewsCard>();
+  const told = new Map<string, NewsCard>();
   for (const item of items) {
-    const key =
-      item.kind === 'firmware'
-        ? item.notes
-            .map(note => note.id)
-            .sort()
-            .join('\n')
-        : null;
-    const same = key === null ? undefined : byNotes.get(key);
-    if (same) {
-      same.ids.push(item.id);
-      if (item.deviceId && !same.deviceIds.includes(item.deviceId)) same.deviceIds.push(item.deviceId);
-      same.fromVersion = null;
-      same.toVersion = null;
+    if (item.kind !== 'firmware') {
+      cards.push({
+        id: item.id,
+        ids: [item.id],
+        kind: item.kind,
+        at: item.at,
+        notes: item.notes,
+        deviceIds: [],
+        fromVersion: null,
+        toVersion: null,
+        for: null,
+      });
       continue;
     }
-    const card: NewsCard = {
-      id: item.id,
-      ids: [item.id],
-      kind: item.kind,
-      at: item.at,
-      notes: item.notes,
-      deviceIds: item.deviceId ? [item.deviceId] : [],
-      fromVersion: item.fromVersion,
-      toVersion: item.toVersion,
-      for: item.kind === 'firmware' ? meantFor(item.notes) : null,
-    };
-    cards.push(card);
-    if (key !== null) byNotes.set(key, card);
+    const release = item.toVersion ? shortBuild(item.toVersion) : item.id;
+    let home: NewsCard | undefined;
+    for (const note of item.notes) {
+      const already = told.get(note.id);
+      if (already) {
+        home ??= already;
+        continue;
+      }
+      const audience = audienceOf(note);
+      const key = `${release}\n${audience === null ? `device:${item.deviceId}` : JSON.stringify(audience)}`;
+      let card = byKey.get(key);
+      if (!card) {
+        card = {
+          id: item.id,
+          ids: [],
+          kind: 'firmware',
+          at: item.at,
+          notes: [],
+          deviceIds: [],
+          fromVersion: item.fromVersion,
+          toVersion: item.toVersion,
+          for: audience,
+        };
+        byKey.set(key, card);
+        cards.push(card);
+      }
+      card.notes.push(note);
+      told.set(note.id, card);
+      home ??= card;
+      if (!card.ids.includes(item.id)) card.ids.push(item.id);
+      if (item.deviceId && !card.deviceIds.includes(item.deviceId)) card.deviceIds.push(item.deviceId);
+    }
+    if (home && !home.ids.includes(item.id)) home.ids.push(item.id);
   }
-  return cards;
-};
-
-const meantFor = (notes: readonly ChangeNote[]): 'all' | string[] | null => {
-  if (notes.some(note => !note.devices?.length)) return null;
-  const types = new Set(notes.flatMap(note => note.devices ?? []));
-  return DEVICE_TYPES.every(type => types.has(type)) ? 'all' : DEVICE_TYPES.filter(type => types.has(type));
+  for (const card of cards) {
+    if (card.ids.length > 1) card.fromVersion = null;
+    card.id = card.ids[0] ?? card.id;
+  }
+  return cards.filter(card => card.notes.length > 0);
 };

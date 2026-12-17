@@ -2,8 +2,8 @@
 
 One file per pull request that changes what a grower meets: the firmware, the app or the server behind it. The
 firmware release attaches the notes to every build they came with, the app shows them when a version is chosen,
-on the log line of an update and under What's new. Nobody rewrites them later, so the note in the pull request is
-the text growers read.
+on the log line of an update and under What's new. A note is rewritten only for what growers notice (One feature,
+one note) or taken back by turning it internal, so the note in the pull request is the text growers read.
 
 **Only what is notable is told** (Chris, 2026-12-17). A grower reads a note for a new feature, a fault that could
 have hit them, a change in how a device or the app is handled, and anything they have to do. A small fix, a

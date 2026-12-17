@@ -88,7 +88,7 @@ function Card({ card: item }: { card: NewsCard }) {
   return (
     <article id={item.id} className={`${ui.card} ${ui.stack2} ${styles.item}`}>
       {item.ids.slice(1).map(id => (
-        <span key={id} id={id} />
+        <span key={id} id={id} className={styles.anchor} />
       ))}
       <div className={styles.head}>
         <h2 className={styles.what}>{what}</h2>

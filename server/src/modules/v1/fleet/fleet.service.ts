@@ -277,6 +277,27 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     return made.find(build => uploaded.has(build.id)) ?? null;
   }
 
+  /**
+   * Gives a build's notes the device types they are for where it holds them
+   * without: a release attached them through a server that did not keep the
+   * field, or before notes had it. Says how many builds changed.
+   */
+  public async giveDevices(notes: readonly Pick<ChangeNote, 'id' | 'devices'>[]): Promise<number> {
+    const told = notes.filter(note => note.devices?.length);
+    if (told.length === 0) return 0;
+    const without = { $exists: false };
+    const { modifiedCount } = await this.firmwares.bulkWrite(
+      told.map(note => ({
+        updateMany: {
+          filter: { changes: { $elemMatch: { id: note.id, devices: without } } },
+          update: { $set: { 'changes.$[note].devices': note.devices } },
+          arrayFilters: [{ 'note.id': note.id, 'note.devices': without }],
+        },
+      })),
+    );
+    return modifiedCount;
+  }
+
   /** Takes notes off every build that carries them; says how many builds lost one. */
   public async withdraw(ids: readonly string[]): Promise<number> {
     if (ids.length === 0) return 0;

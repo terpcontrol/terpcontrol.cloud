@@ -75,9 +75,10 @@ export function parseNote(id, source) {
     // `plug` is the Plantalytix Socket, a device of its own no longer sold. Smart sockets are Tasmota plugs a
     // fridge or controller switches over Wi-Fi; they run no firmware of this repository.
     const some = !devices.includes('all');
-    if (some && devices.includes('plug') && devices.length < DEVICES.length && /smart socket|tasmota/i.test(match[2]))
+    const sockets = /smart[- ]?(socket|plug)s?|tasmota|wi-?fi socket|"?\b(exhaust|humidifier|dehumidifier)"? socket/i;
+    if (some && devices.includes('plug') && devices.length < DEVICES.length && sockets.test(text))
       errors.push('smart sockets are the Tasmota plugs a fridge or controller switches: name those devices, not plug (the Plantalytix Socket)');
-    if (/plantalytix/i.test(match[2]) && !(devices.length === 1 && devices[0] === 'plug'))
+    if (/plantalytix/i.test(text) && !(devices.length === 1 && devices[0] === 'plug'))
       errors.push('only a note for the Plantalytix Socket alone (devices: plug) names it');
   }
   if (fields.date !== undefined && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/.test(fields.date) || Number.isNaN(Date.parse(fields.date))))
@@ -202,10 +203,9 @@ function firmware(args) {
 
 function bundle() {
   const names = existsSync(join(ROOT, DIR)) ? readdirSync(join(ROOT, DIR)).map((name) => `${DIR}/${name}`) : [];
-  const notes = noteFiles(names)
-    .map((path) => parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')))
-    // Internal notes ride along: a note turned internal is taken back from What's new and from the builds.
-    .filter((note) => note.type === 'internal' || note.area.includes('app') || note.date !== null);
+  // Every note rides along: an internal one is taken back from What's new and the builds, and a firmware note
+  // gives its device types to builds that took it from a server that did not keep them.
+  const notes = noteFiles(names).map((path) => parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')));
   process.stdout.write(JSON.stringify(notes.map(bundled)));
 }
 

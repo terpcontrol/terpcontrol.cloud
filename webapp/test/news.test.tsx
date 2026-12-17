@@ -122,34 +122,37 @@ describe("the What's new page", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/me', { preferences: { newsSeenAt: expect.any(String) } }));
   });
 
-  it('tells a change that came to several devices once, as for all devices where its notes say so', async () => {
-    const forAll = note('Pairing no longer freezes.', { devices: ['fridge', 'controller', 'plug', 'fan', 'light'] });
-    const forFridges = note('The compressor rests.', { devices: ['fridge'] });
-    const update = (id: string, deviceId: string, notes: ChangeNote[]) => ({
+  it('tells a release once: its notes for all devices on one card, a type´s own on a card of its own', async () => {
+    const ALL = ['fridge', 'controller', 'plug', 'fan', 'light'];
+    const menu = note('device-menu-presses', { devices: ALL });
+    const fridgeHome = note('fridge-home-cards', { devices: ['fridge'] });
+    const update = (id: string, deviceId: string, at: string, toVersion: string, notes: ChangeNote[]) => ({
       id,
       kind: 'firmware' as const,
-      at: '2026-12-10T08:00:00.000Z',
+      at,
       deviceId,
       fromVersion: '00da26d-a',
-      toVersion: `9c1e2f4-${deviceId}`,
+      toVersion,
       notes,
     });
     answer(meWith(), {
       items: [
-        update('socket-update', 'device-2', [forAll]),
-        update('controller-update', 'device-1', [forAll]),
-        update('fridge-update', 'device-3', [forFridges]),
+        // One release, built for each type from one commit: the fridge's build carries its own note too.
+        update('fridge-update', 'device-3', '2026-12-16T09:00:00.000Z', 'eda0862-fridge', [menu, fridgeHome]),
+        update('controller-update', 'device-1', '2026-12-16T08:00:00.000Z', 'eda0862-controller', [menu]),
+        // Notes from before they named their types stay with the device that took them.
+        update('older-update', 'device-1', '2026-12-10T08:00:00.000Z', '9c1e2f4-x', [note('Untyped.')]),
       ],
     });
     drawAt(<News />, { at: '/me/news' });
 
     const cards = await screen.findAllByRole('article');
-    expect(cards).toHaveLength(2);
-    expect(within(cards[0]).getByRole('heading', { name: 'All devices' })).toBeInTheDocument();
-    expect(within(cards[0]).queryByText(/^Firmware /)).not.toBeInTheDocument();
-    expect(within(cards[1]).getByRole('heading', { name: 'Fridge module' })).toBeInTheDocument();
-    // Each device's update line still finds the card.
+    expect(cards.map(card => within(card).getByRole('heading').textContent)).toEqual(['All devices', 'Fridge module', 'Tent controller']);
+    expect(within(cards[0]).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(cards[0]).getByText('Firmware eda0862')).toBeInTheDocument();
+    // Each device's update line still finds a card that tells it.
     expect(cards[0].querySelector('#controller-update')).not.toBeNull();
+    expect(cards[0]).toHaveAttribute('id', 'fridge-update');
   });
 
   it('says so where an update´s line leads to an update it does not list', async () => {
