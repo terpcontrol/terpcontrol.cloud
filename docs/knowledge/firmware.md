@@ -456,6 +456,16 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
     while the loop task takes a push inside the MQTT client; screens draw a copy (`grow::snapshot()`). `src/growui.*`
     are the screens, shared code so the controller can take them later. A toast closes itself with `requestBack()`,
     never `pop()`, because its `draw()` may run on the keeper.
+  - Pitfalls the reviews found (2026-12-17), each now handled in the code:
+    - The minute's push pass runs beside the device's own message chain, so it takes the next revision with a
+      conditional update before publishing (`claim`, `device-grow-push.service.ts`); otherwise a push read before an
+      `act:` line could overwrite the answer to it, and a ticked task came back on the display.
+    - Lines queued offline are dropped when they were pressed before the device's open placement or its claim:
+      otherwise a moved or resold fridge wrote them into the new place or the next owner's grow.
+    - The web app folds a run of identical machine lines into one; a device's water, feed, training and note lines
+      are the grower's and must never be folded (`sameMachineLine`), or a second watering hides the first.
+    - `grow.cpp` formats an `act:` line outside the spinlock: `taskENTER_CRITICAL` disables interrupts on the core,
+      so only the counter and the copy into the ring happen under it.
   - Cost: the fridge build grows by about 10.5 KB over Phase 1; the other types carry only the new texts of the
     shared catalogue (`texts.def`), about 1.5 KB.
 - **Time zone only without WiFi.** A connected device's light times are kept on the wall clock by the cloud, which
