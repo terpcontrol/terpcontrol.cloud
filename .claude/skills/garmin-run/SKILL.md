@@ -83,7 +83,8 @@ yourself:
 
 1. **Press keys with the helper**, not with computer use:
    `.claude/skills/garmin-run/scripts/garmin-key.sh down start` holds each key 0.3 s in the simulator's process
-   (`down`, `up`, `start`, `back`, `menu`). It needs the Accessibility right for `garmin-key` once: if
+   (`down`, `up`, `start`, `back`, `menu`), activating the simulator for the presses. It needs the Accessibility
+   right for `garmin-key` once per Mac - the app is signed with its own certificate, so rebuilds keep it: if
    `garmin-key.sh --check` exits 3, ask the person to allow *garmin-key* in System Settings > Privacy & Security >
    Accessibility (add `~/.Garmin/ConnectIQ/garmin-key.app` with + if it is not listed) - never change that setting
    yourself. Look with the background `app_screenshot` and `app_zoom`; they take nothing from the person's screen.

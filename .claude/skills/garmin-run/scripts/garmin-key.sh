@@ -6,16 +6,47 @@
 #
 # The keys come from garmin-key.app, built from garmin-key.swift into ~/.Garmin/ConnectIQ on first use. It posts
 # them straight to the simulator's process, which needs the Accessibility right for that app alone: allow
-# "garmin-key" once in System Settings > Privacy & Security > Accessibility. The app is signed ad hoc, so macOS knows
-# it by its exact build: it is only rebuilt when garmin-key.swift changes, and a rebuild has to be allowed again.
+# "garmin-key" once in System Settings > Privacy & Security > Accessibility. macOS keeps that right for the app's
+# signing identity: an ad-hoc signature would be a new identity on every build, so the app is signed with a
+# self-signed certificate made for it alone, in a keychain of its own (garmin-key.keychain-db beside the app). Its
+# password is no secret - the keychain guards nothing but that certificate - and sits beside it. Delete both files
+# and the app to remove all of it; the next build makes a new certificate, which has to be allowed once again.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP="$HOME/.Garmin/ConnectIQ/garmin-key.app"
+DIR="$HOME/.Garmin/ConnectIQ"
+APP="$DIR/garmin-key.app"
+KEYCHAIN="$DIR/garmin-key.keychain-db"
+KEYCHAIN_PASSWORD_FILE="$DIR/garmin-key.keychain-password"
+IDENTITY="garmin-key local signing"
 SOURCE_HASH="$(shasum -a 256 "$HERE/garmin-key.swift" | cut -c1-16)"
 
-if [ "$(cat "$APP/Contents/Resources/source-hash" 2>/dev/null)" != "$SOURCE_HASH" ]; then
-    echo "Building $APP (it needs the Accessibility right once more if it was allowed before)..." >&2
+# The signing identity, made once. /usr/bin/openssl (LibreSSL) writes a PKCS#12 that `security import` reads.
+if [ ! -f "$KEYCHAIN" ]; then
+    echo "Making the signing certificate for garmin-key in $KEYCHAIN..." >&2
+    mkdir -p "$DIR"
+    head -c 24 /dev/urandom | base64 > "$KEYCHAIN_PASSWORD_FILE"
+    chmod 600 "$KEYCHAIN_PASSWORD_FILE"
+    CERT_DIR="$(mktemp -d "${TMPDIR:-/tmp}/garmin-key-cert.XXXXXX")"
+    printf '%s\n' '[req]' 'distinguished_name = dn' 'x509_extensions = ext' 'prompt = no' '[dn]' "CN = $IDENTITY" \
+        '[ext]' 'basicConstraints = critical, CA:false' 'keyUsage = critical, digitalSignature' \
+        'extendedKeyUsage = critical, codeSigning' > "$CERT_DIR/cert.cnf"
+    /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 7300 -config "$CERT_DIR/cert.cnf" \
+        -keyout "$CERT_DIR/key.pem" -out "$CERT_DIR/cert.pem" 2>/dev/null
+    /usr/bin/openssl pkcs12 -export -inkey "$CERT_DIR/key.pem" -in "$CERT_DIR/cert.pem" -name "$IDENTITY" \
+        -passout pass:garmin-key -out "$CERT_DIR/identity.p12"
+    security create-keychain -p "$(cat "$KEYCHAIN_PASSWORD_FILE")" "$KEYCHAIN"
+    security set-keychain-settings "$KEYCHAIN"
+    security import "$CERT_DIR/identity.p12" -k "$KEYCHAIN" -P garmin-key -T /usr/bin/codesign >/dev/null
+    security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$(cat "$KEYCHAIN_PASSWORD_FILE")" \
+        "$KEYCHAIN" >/dev/null
+    rm -rf "$CERT_DIR"
+fi
+
+# Rebuilt when its source changes, or when it is not yet signed with that identity.
+if [ "$(cat "$APP/Contents/Resources/source-hash" 2>/dev/null)" != "$SOURCE_HASH" ] \
+    || ! codesign -dr - "$APP" 2>/dev/null | grep -q "certificate leaf"; then
+    echo "Building $APP..." >&2
     rm -rf "$APP"
     mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
     xcrun swiftc -O "$HERE/garmin-key.swift" -o "$APP/Contents/MacOS/garmin-key"
@@ -34,7 +65,8 @@ if [ "$(cat "$APP/Contents/Resources/source-hash" 2>/dev/null)" != "$SOURCE_HASH
 </plist>
 EOF
     echo "$SOURCE_HASH" > "$APP/Contents/Resources/source-hash"
-    codesign --force --sign - "$APP" >/dev/null 2>&1
+    security unlock-keychain -p "$(cat "$KEYCHAIN_PASSWORD_FILE")" "$KEYCHAIN"
+    codesign --force --keychain "$KEYCHAIN" --sign "$IDENTITY" "$APP"
 fi
 
 # Started with open, the app is its own process for macOS, and so asks for the right in its own name. open hands

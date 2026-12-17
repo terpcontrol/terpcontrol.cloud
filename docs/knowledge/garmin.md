@@ -56,8 +56,11 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
   field there but types nothing into the password field (macOS secure input), so the person types the password, or
   the run skips the sign-in with `--make-token`. An ad-hoc signature makes macOS know it by
   the exact build, so every rebuild lost the grant - which Chris ruled out (2026-12-17: being asked for the right on
-  every rebuild is unacceptable). The helper needs a signing identity that stays the same across builds; a
-  self-signed certificate in a keychain of its own is proposed and waits for his word.
+  every rebuild is unacceptable). So `garmin-key.sh` signs it with a self-signed
+  certificate made for it alone, in a keychain of its own beside the app (`garmin-key.keychain-db`, its password in
+  a file next to it, no secret); the designated requirement is the bundle identifier plus that certificate, and the
+  grant survives rebuilds (Chris agreed, 2026-12-17). Deleting the keychain makes a new certificate, which needs the
+  grant once more.
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).
