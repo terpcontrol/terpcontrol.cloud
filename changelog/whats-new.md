@@ -2,4 +2,4 @@
 area: app
 type: new
 ---
-What's new under Me lists what changed in the app and in the firmware your devices installed, and a short notice on Home says when there is something you have not read. A finished firmware update is a line in the diary that links to what changed.
+"What's new" under Me lists what changed in the app, and a notice on Home says when there is something you have not read. A finished firmware update's line in the diary opens what changed since the last stable version, and the version named on a device's line opens that version's own changes.

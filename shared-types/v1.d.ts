@@ -966,8 +966,28 @@ export interface ChangeNote {
   devices?: string[] | null;
 }
 
+export interface FirmwareRef {
+  id: string;
+  /**
+   * What the build container stamped it with, `<sha>-<slug>`; empty on a build carried over without one.
+   */
+  version: string;
+  createdAt: string;
+}
+
+export interface FirmwareChangesQuery {
+  since: 'running' | 'stable' | 'own';
+  /**
+   * With `stable`: the build the device ran before, counted from where the class has no stable build made before this one.
+   */
+  previous?: string;
+}
+
 export interface FirmwareChanges {
   direction: 'newer' | 'older' | 'same' | 'unknown';
+  since: 'running' | 'stable' | 'previous' | 'own';
+  from: FirmwareRef | null;
+  to: FirmwareRef;
   /**
    * Important ones first, then newest first; a note that came with several builds once.
    */
@@ -976,26 +996,19 @@ export interface FirmwareChanges {
 
 export interface NewsItem {
   /**
-   * `app-<instant>` for a release of the app, the update line’s entry id for a firmware update.
+   * `app-<instant>`.
    */
   id: string;
-  kind: 'app' | 'firmware';
   /**
-   * When the release went live or the device reported the new build.
+   * When the release went live.
    */
   at: string;
-  deviceId: string | null;
-  /**
-   * The build the device ran before; null for the app and where it is not known.
-   */
-  fromVersion: string | null;
-  toVersion: string | null;
   notes: ChangeNote[];
 }
 
 export interface News {
   /**
-   * Newest first, at most the last 90 days and 100 items. Items with no notes are left out.
+   * Newest first, at most the last 90 days and 100 releases.
    */
   items: NewsItem[];
 }

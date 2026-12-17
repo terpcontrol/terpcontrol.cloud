@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.news = exports.newsItem = exports.firmwareChanges = exports.changeNote = exports.changeType = exports.CHANGE_TYPES = void 0;
+exports.news = exports.newsItem = exports.firmwareChanges = exports.firmwareChangesQuery = exports.firmwareRef = exports.changeNote = exports.changeType = exports.CHANGE_TYPES = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 /**
@@ -23,30 +23,44 @@ exports.changeNote = (0, common_js_1.named)('ChangeNote', zod_1.z.object({
         .optional()
         .describe('The device types a firmware note is for, every type where it is for all; null for an app note and a note attached before notes said it.'),
 }));
+/** A build as a range of changes names it. */
+exports.firmwareRef = (0, common_js_1.named)('FirmwareRef', zod_1.z.object({
+    id: (0, common_js_1.id)(),
+    version: zod_1.z.string().describe('What the build container stamped it with, `<sha>-<slug>`; empty on a build carried over without one.'),
+    createdAt: (0, common_js_1.instant)(),
+}));
 /**
- * `GET /devices/{id}/firmwares/{firmwareId}/changes`: what moving the device
- * from the build it runs to this one changes. `newer` lists what comes with it,
- * `older` what going back takes away; `unknown` is a device whose running build
- * the cloud does not hold, and then only the chosen build's own notes are said.
+ * What the changes of `GET /devices/{id}/firmwares/{firmwareId}/changes` are
+ * counted from: the build the device runs (what installing it would change),
+ * the class's last stable build made before it (what an update brought, every
+ * test build in between combined), or nothing - the build's own notes.
+ */
+exports.firmwareChangesQuery = (0, common_js_1.named)('FirmwareChangesQuery', zod_1.z.object({
+    since: zod_1.z.enum(['running', 'stable', 'own']).default('running'),
+    previous: (0, common_js_1.id)()
+        .optional()
+        .describe('With `stable`: the build the device ran before, counted from where the class has no stable build made before this one.'),
+}));
+/**
+ * The answer: the notes between `from` and `to`. `newer` lists what comes with
+ * `to`, `older` what going back to it takes away. `since` says what was counted
+ * from - `previous` and `own` also where what was asked for was not there: a
+ * class without an earlier stable build, a device whose running build the cloud
+ * does not hold. `own` has no `from`, and its direction is `unknown`.
  */
 exports.firmwareChanges = (0, common_js_1.named)('FirmwareChanges', zod_1.z.object({
     direction: zod_1.z.enum(['newer', 'older', 'same', 'unknown']),
+    since: zod_1.z.enum(['running', 'stable', 'previous', 'own']),
+    from: exports.firmwareRef.nullable(),
+    to: exports.firmwareRef,
     notes: zod_1.z.array(exports.changeNote).describe('Important ones first, then newest first; a note that came with several builds once.'),
 }));
-/**
- * One item of What's new: a release of the app, or a firmware update one of the
- * reader's devices installed. Both carry the notes a grower reads; a firmware
- * item says which device and between which builds.
- */
+/** One release of the app on What's new: the notes one server start published. */
 exports.newsItem = (0, common_js_1.named)('NewsItem', zod_1.z.object({
-    id: zod_1.z.string().describe('`app-<instant>` for a release of the app, the update line’s entry id for a firmware update.'),
-    kind: zod_1.z.enum(['app', 'firmware']),
-    at: (0, common_js_1.instant)().describe('When the release went live or the device reported the new build.'),
-    deviceId: (0, common_js_1.id)().nullable(),
-    fromVersion: zod_1.z.string().nullable().describe('The build the device ran before; null for the app and where it is not known.'),
-    toVersion: zod_1.z.string().nullable(),
+    id: zod_1.z.string().describe('`app-<instant>`.'),
+    at: (0, common_js_1.instant)().describe('When the release went live.'),
     notes: zod_1.z.array(exports.changeNote),
 }));
 exports.news = (0, common_js_1.named)('News', zod_1.z.object({
-    items: zod_1.z.array(exports.newsItem).describe('Newest first, at most the last 90 days and 100 items. Items with no notes are left out.'),
+    items: zod_1.z.array(exports.newsItem).describe('Newest first, at most the last 90 days and 100 releases.'),
 }));

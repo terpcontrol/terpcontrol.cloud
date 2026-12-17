@@ -1,23 +1,23 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
-import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChangeNote, Entry, Me, News as NewsAnswer } from '@fg2/shared-types/v1';
+import type { ChangeNote, Entry, FirmwareChanges, Me, News as NewsAnswer } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
 import { NewsNotice } from '@/app/shell/NewsNotice';
 import { News } from '@/screens/me/news/News';
-import { notesInOrder, shortBuild, unreadOf } from '@/screens/me/news/news-rules';
+import { daysOf, firstDays, unreadOf } from '@/screens/me/news/news-rules';
+import { notesInOrder, shortBuild } from '@/ui/builds';
 import { EntryWords } from '@/ui/EntryWords';
 import { drawAt } from './harness';
 import { meWith } from './session';
 import { translate } from './translations';
 
 /**
- * What's new: the app's releases and the firmware updates a grower's devices
- * installed, with the notes growers read. What is unread is what went live after
- * the page was last opened - or, never opened, after the account was made - and
- * opening the page or putting the notice away marks it read. Notes that matter
- * come first, whatever order they were written in.
+ * What's new: the app's releases with the notes growers read, a short list per
+ * day. What is unread is what went live after the page was last opened - or,
+ * never opened, after the account was made - and opening the page or putting
+ * the notice away marks it read. Notes that matter come first, whatever order
+ * they were written in. What a firmware update brought is read from its line.
  */
 
 vi.mock('@/api/client', () => ({
@@ -34,32 +34,40 @@ const note = (id: string, over: Partial<ChangeNote> = {}): ChangeNote => ({ id, 
 const NEWS: NewsAnswer = {
   items: [
     {
-      id: 'entry-update',
-      kind: 'firmware',
+      id: 'app-2026-12-10T08:00:00.000Z',
       at: '2026-12-10T08:00:00.000Z',
-      deviceId: 'device-1',
-      fromVersion: '00da26d-knob-read',
-      toVersion: '9c1e2f4-rh-fix',
-      notes: [note('The knob menu wraps around.'), note('Humidity no longer reads 0 %.', { important: true, action: 'Check the humidity target.' })],
+      notes: [
+        note('The diary shows pictures in a row.', { type: 'new' }),
+        note('Sign-in links expire after an hour.', { type: 'security', important: true, action: 'Sign in again on shared computers.' }),
+      ],
     },
-    {
-      id: 'app-2026-12-01T00:00:00.000Z',
-      kind: 'app',
-      at: '2026-12-01T00:00:00.000Z',
-      deviceId: null,
-      fromVersion: null,
-      toVersion: null,
-      notes: [note('Charts open on the last 24 hours.')],
-    },
+    { id: 'app-2026-12-01T00:00:00.000Z', at: '2026-12-01T00:00:00.000Z', notes: [note('Charts open on the last 24 hours.')] },
   ],
 };
 
+/** What the update of the line below brought: everything since the last stable build. */
+const SINCE_STABLE: FirmwareChanges = {
+  direction: 'newer',
+  since: 'stable',
+  from: { id: 'fw-stable', version: 'a41c07e-stable', createdAt: '2026-12-01T08:00:00.000Z' },
+  to: { id: 'fw-2', version: '9c1e2f4-rh-fix', createdAt: '2026-12-09T08:00:00.000Z' },
+  notes: [note('Humidity no longer reads 0 %.', { type: 'fixed', important: true }), note('The knob menu wraps around.')],
+};
+const OWN: FirmwareChanges = {
+  direction: 'unknown',
+  since: 'own',
+  from: null,
+  to: SINCE_STABLE.from!,
+  notes: [note('The first stable build.', { type: 'new' })],
+};
+
 const answer = (me: Me, news: NewsAnswer = NEWS) =>
-  vi.mocked(api.get).mockImplementation((path: string) => {
+  vi.mocked(api.get).mockImplementation((path: string, query?: unknown) => {
     if (path === '/me') return Promise.resolve(me) as never;
     if (path === '/news') return Promise.resolve(news) as never;
-    if (path === '/devices')
-      return Promise.resolve({ items: [{ id: 'device-1', name: 'Tent controller', type: 'controller' }], nextCursor: null }) as never;
+    if (path === '/devices/device-1/firmwares/fw-2/changes' && (query as { since?: string })?.since === 'stable')
+      return Promise.resolve(SINCE_STABLE) as never;
+    if (path.endsWith('/changes')) return Promise.resolve({ ...OWN, to: path.includes('fw-stable') ? OWN.to : SINCE_STABLE.to }) as never;
     return Promise.resolve({ items: [], nextCursor: null }) as never;
   });
 
@@ -70,9 +78,9 @@ afterEach(() => vi.clearAllMocks());
 describe('what is unread', () => {
   const items = NEWS.items;
 
-  it('counts a change once, however many devices took the build that brought it', () => {
-    const twice = [...items, { ...items[0], id: 'other-device', notes: items[0].notes }];
-    expect(unreadOf(twice, null, '2026-01-01T00:00:00.000Z')).toBe(unreadOf(items, null, '2026-01-01T00:00:00.000Z'));
+  it('counts a change once, also when a later release published it again in new words', () => {
+    const again = [{ at: '2026-12-12T08:00:00.000Z', notes: [items[1].notes[0]] }, ...items];
+    expect(unreadOf(again, null, '2026-01-01T00:00:00.000Z')).toBe(unreadOf(items, null, '2026-01-01T00:00:00.000Z'));
   });
 
   it('counts the changes that went live after the page was last opened, not the releases', () => {
@@ -102,72 +110,73 @@ describe('the notes', () => {
 });
 
 describe("the What's new page", () => {
-  it('shows each release and update with its notes, what matters first, and marks them read', async () => {
+  it('lists the app´s changes by day, what matters first, and marks them read', async () => {
     answer(meWith({ preferences: { ...meWith().preferences, newsSeenAt: null } }));
     drawAt(<News />, { at: '/me/news' });
 
-    const cards = await screen.findAllByRole('article');
-    expect(cards).toHaveLength(2);
-    expect(within(cards[0]).getByRole('heading', { name: 'Tent controller' })).toBeInTheDocument();
-    expect(within(cards[0]).getByText('Firmware 00da26d → 9c1e2f4')).toBeInTheDocument();
+    const days = await screen.findAllByRole('region');
+    expect(days.map(day => within(day).getByRole('heading').textContent)).toEqual(['10 Dec 2026', '1 Dec 2026']);
     expect(
-      within(cards[0])
+      within(days[0])
         .getAllByRole('listitem')
         .map(item => item.textContent),
-    ).toEqual(['Important: Humidity no longer reads 0 %.Check the humidity target.', 'The knob menu wraps around.']);
-    expect(within(cards[1]).getByRole('heading', { name: 'App' })).toBeInTheDocument();
-    // An update's line in the diary leads to its card.
-    expect(cards[0]).toHaveAttribute('id', 'entry-update');
+    ).toEqual([
+      'ImportantSign-in links expire after an hour.To do once: Sign in again on shared computers.',
+      'NewThe diary shows pictures in a row.',
+    ]);
+    expect(within(days[1]).getByRole('listitem')).toHaveTextContent('ChangedCharts open on the last 24 hours.');
+    expect(screen.queryByText(/Firmware/)).not.toBeInTheDocument();
 
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/me', { preferences: { newsSeenAt: expect.any(String) } }));
   });
 
-  it('tells a release once: its notes for all devices on one card, a type´s own on a card of its own', async () => {
-    const ALL = ['fridge', 'controller', 'plug', 'fan', 'light'];
-    const menu = note('device-menu-presses', { devices: ALL });
-    const fridgeHome = note('fridge-home-cards', { devices: ['fridge'] });
-    const update = (id: string, deviceId: string, at: string, toVersion: string, notes: ChangeNote[]) => ({
-      id,
-      kind: 'firmware' as const,
-      at,
-      deviceId,
-      fromVersion: '00da26d-a',
-      toVersion,
-      notes,
-    });
-    answer(meWith(), {
-      items: [
-        // One release, built for each type from one commit: the fridge's build carries its own note too.
-        update('fridge-update', 'device-3', '2026-12-16T09:00:00.000Z', 'eda0862-fridge', [menu, fridgeHome]),
-        update('controller-update', 'device-1', '2026-12-16T08:00:00.000Z', 'eda0862-controller', [menu]),
-        // Notes from before they named their types stay with the device that took them.
-        update('older-update', 'device-1', '2026-12-10T08:00:00.000Z', '9c1e2f4-x', [note('Untyped.')]),
+  it('tells the releases of one day as one list, a change once with its newest words', () => {
+    const days = daysOf(
+      [
+        { id: 'a', at: '2026-12-10T18:00:00.000Z', notes: [note('charts', { text: 'Charts, said better.' })] },
+        { id: 'b', at: '2026-12-10T08:00:00.000Z', notes: [note('diary'), note('sign-in', { important: true })] },
+        { id: 'c', at: '2026-12-02T08:00:00.000Z', notes: [note('charts', { text: 'Charts.' })] },
       ],
-    });
-    drawAt(<News />, { at: '/me/news' });
+      'Europe/Berlin',
+    );
 
-    const cards = await screen.findAllByRole('article');
-    expect(cards.map(card => within(card).getByRole('heading').textContent)).toEqual(['All devices', 'Fridge module', 'Tent controller']);
-    expect(within(cards[0]).getAllByRole('listitem')).toHaveLength(1);
-    expect(within(cards[0]).getByText('Firmware eda0862')).toBeInTheDocument();
-    // Each device's update line still finds a card that tells it.
-    expect(cards[0].querySelector('#controller-update')).not.toBeNull();
-    expect(cards[0]).toHaveAttribute('id', 'fridge-update');
+    expect(days).toEqual([
+      {
+        day: '2026-12-10',
+        notes: [
+          expect.objectContaining({ id: 'sign-in' }),
+          expect.objectContaining({ text: 'Charts, said better.' }),
+          expect.objectContaining({ id: 'diary' }),
+        ],
+      },
+    ]);
   });
 
-  it('says so where an update´s line leads to an update it does not list', async () => {
-    answer(meWith());
-    drawAt(<News />, { at: '/me/news#entry-gone' });
+  it('shows the newest days first and the earlier ones when asked', async () => {
+    const day = (date: string, count: number) => ({
+      id: `app-${date}`,
+      at: `${date}T08:00:00.000Z`,
+      notes: Array.from({ length: count }, (_, index) => note(`${date}-${index}`)),
+    });
+    const news = { items: [day('2026-12-16', 3), day('2026-12-12', 2), day('2026-12-05', 2)] };
+    expect(firstDays(daysOf(news.items, null))).toBe(2);
+    // The newest day is whole, however long it is.
+    expect(firstDays(daysOf([day('2026-12-16', 12), day('2026-12-12', 1)], null))).toBe(1);
 
-    expect(await screen.findByText(/^There are no notes here for this update/)).toBeInTheDocument();
-    expect(await screen.findAllByRole('article')).toHaveLength(2);
+    answer(meWith(), news);
+    drawAt(<News />, { at: '/me/news' });
+
+    expect(await screen.findAllByRole('region')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Show earlier changes' }));
+    expect(screen.getAllByRole('region')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: 'Show earlier changes' })).not.toBeInTheDocument();
   });
 
   it('says when there is nothing new', async () => {
     answer(meWith(), { items: [] });
     drawAt(<News />, { at: '/me/news' });
 
-    expect(await screen.findByText('Nothing new in the last 90 days.')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing new in the app in the last 90 days.')).toBeInTheDocument();
   });
 });
 
@@ -177,7 +186,7 @@ describe('the notice above Start', () => {
     drawAt(<NewsNotice />);
 
     const notice = await screen.findByRole('status', { name: "What's new" });
-    expect(within(notice).getByText(/^2 changes since your last visit/)).toBeInTheDocument();
+    expect(within(notice).getByText('2 changes in the app since your last visit.')).toBeInTheDocument();
     expect(within(notice).getByRole('link', { name: "See what's new" })).toHaveAttribute('href', '/me/news');
 
     fireEvent.click(within(notice).getByRole('button', { name: 'Hide' }));
@@ -218,30 +227,57 @@ describe('a device line', () => {
     firmware: null,
     ...over,
   });
-  const draw = (entry: Entry, newsLink = true) =>
-    render(
-      <MemoryRouter>
-        <EntryWords entry={entry} people={[]} now={DateTime.fromISO('2026-12-10T09:00:00.000Z')} zone={null} newsLink={newsLink} />
-      </MemoryRouter>,
-    );
+  const draw = (entry: Entry, buildLinks = true) => {
+    answer(meWith());
+    return drawAt(<EntryWords entry={entry} people={[]} now={DateTime.fromISO('2026-12-10T09:00:00.000Z')} zone={null} buildLinks={buildLinks} />);
+  };
 
-  it('names the build it was written under, quietly', () => {
+  it('names the build it was written under, quietly, as the way to that build´s own notes', async () => {
     draw(line({ firmware: { id: 'fw-2', version: '9c1e2f4-rh-fix', previousId: null } }));
 
-    expect(screen.getByTitle('9c1e2f4-rh-fix')).toHaveTextContent('Firmware 9c1e2f4');
-    expect(screen.queryByRole('link', { name: 'What changed' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'What changed' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Firmware 9c1e2f4' }));
+
+    const sheet = await screen.findByRole('dialog', { name: 'Firmware changes' });
+    expect(await within(sheet).findByRole('heading', { name: 'Firmware 9c1e2f4' })).toBeInTheDocument();
+    expect(within(sheet).getByText("This version's own changes")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/devices/device-1/firmwares/fw-2/changes', { since: 'own' }, expect.anything());
+    // The one build shown is no way to itself.
+    expect(within(sheet).queryByRole('button', { name: /9c1e2f4/ })).not.toBeInTheDocument();
   });
 
-  it('leads a finished update to what it changed', () => {
+  it('opens, from a finished update, everything since the last stable version, each build the way to its own notes', async () => {
     draw(line({ firmware: { id: 'fw-2', version: '9c1e2f4-rh-fix', previousId: 'fw-1' } }));
 
-    expect(screen.getByRole('link', { name: 'What changed' })).toHaveAttribute('href', '/me/news#entry-update');
+    fireEvent.click(screen.getByRole('button', { name: 'What changed' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Firmware changes' });
+    expect(await within(sheet).findByText('Everything since the last stable version')).toBeInTheDocument();
+    expect(within(sheet).getByRole('heading', { level: 3 })).toHaveTextContent(
+      "Firmware a41c07e, this version's own changes → 9c1e2f4, this version's own changes",
+    );
+    expect(
+      within(sheet)
+        .getAllByRole('listitem')
+        .map(item => item.textContent),
+    ).toEqual(['ImportantHumidity no longer reads 0 %.', 'ChangedThe knob menu wraps around.']);
+    expect(api.get).toHaveBeenCalledWith('/devices/device-1/firmwares/fw-2/changes', { since: 'stable', previous: 'fw-1' }, expect.anything());
+
+    // A build named in the title opens its own notes in the sheet's place, with the way back.
+    fireEvent.click(within(sheet).getByRole('button', { name: /^a41c07e/ }));
+    expect(await within(sheet).findByText('The first stable build.')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/devices/device-1/firmwares/fw-stable/changes', { since: 'own' }, expect.anything());
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Back to the choices' }));
+    expect(await within(sheet).findByText('Everything since the last stable version')).toBeInTheDocument();
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('has no link where the line is a link or a button of its own', () => {
+  it('opens nothing where the line is a link or a button of its own', () => {
     draw(line({ firmware: { id: 'fw-2', version: '9c1e2f4-rh-fix', previousId: 'fw-1' } }), false);
 
-    expect(screen.queryByRole('link', { name: 'What changed' })).not.toBeInTheDocument();
+    expect(screen.getByTitle('9c1e2f4-rh-fix')).toHaveTextContent('Firmware 9c1e2f4');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 
   it('says no build for a line a person wrote', () => {

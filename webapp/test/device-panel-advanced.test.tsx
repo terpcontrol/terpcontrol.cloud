@@ -97,6 +97,9 @@ const socket = (over: Partial<Socket> = {}): Socket => ({
 /** What the newer build changes against the one running: a plain note, then one that matters with its action. */
 const CHANGES = {
   direction: 'newer',
+  since: 'running',
+  from: { id: 'fw-old', version: 'a1b2c3d', createdAt: '2026-11-01T08:00:00.000Z' },
+  to: { id: 'fw-new', version: 'e4f5a6b', createdAt: '2026-11-20T08:00:00.000Z' },
   notes: [
     { id: 'knob-menu', type: 'changed', important: false, action: null, text: 'The knob menu wraps around at its ends.' },
     {
@@ -111,13 +114,16 @@ const CHANGES = {
 
 /** What the API answers: the one device, the place it stands in, its sockets and the builds it is offered. */
 const answer = (device: Device, sockets: Socket[] = [], capabilities = CAPABILITIES, youMay: 'own' | 'manage' = 'own') =>
-  vi.mocked(api.get).mockImplementation((path: string) => {
+  vi.mocked(api.get).mockImplementation((path: string, query?: unknown) => {
     if (path === '/devices') return Promise.resolve({ items: [device], nextCursor: null }) as never;
     if (path === '/spaces') return Promise.resolve({ items: [spaceWhere(youMay)], nextCursor: null }) as never;
     if (path.endsWith('/sockets'))
       return Promise.resolve({ items: sockets, nextCursor: null, capabilities, lightHold: null } satisfies SocketPage) as never;
     if (path.endsWith('/firmwares')) return Promise.resolve({ items: BUILDS, nextCursor: null }) as never;
-    if (path.endsWith('/changes')) return Promise.resolve(CHANGES) as never;
+    if (path.endsWith('/changes'))
+      return Promise.resolve(
+        query ? { direction: 'unknown', since: 'own', from: null, to: CHANGES.from, notes: [CHANGES.notes[0]] } : CHANGES,
+      ) as never;
     if (path.endsWith('/live')) return Promise.resolve({ deviceId: device.id, metrics: {}, outputs: {}, setpoints: null, pending: null }) as never;
     return Promise.resolve({ items: [], nextCursor: null }) as never;
   });
@@ -198,17 +204,25 @@ describe('the build a device is put on by hand', () => {
     expect(screen.getByRole('button', { name: 'Install …' })).toBeDisabled();
     expect(screen.queryByText(/Every version that was ever stable/)).not.toBeInTheDocument();
     fireEvent.change(builds, { target: { value: 'fw-new' } });
-    // What the picked build changes, the note that matters first and its action on a line of its own.
-    const changes = await screen.findByRole('region', { name: 'What changes compared to your version' });
+    // What the picked build changes: the direction said first, the builds, the note that matters before the rest.
+    const changes = await screen.findByRole('region', { name: 'What you get' });
+    expect(within(changes).getByRole('heading')).toHaveTextContent(/^Firmware a1b2c3d.* → e4f5a6b/);
     expect(
       within(changes)
         .getAllByRole('listitem')
         .map(item => item.textContent),
     ).toEqual([
-      'Important: Humidity no longer reads 0 % after a restart.Check the humidity target after updating.',
-      'The knob menu wraps around at its ends.',
+      'ImportantHumidity no longer reads 0 % after a restart.To do once: Check the humidity target after updating.',
+      'ChangedThe knob menu wraps around at its ends.',
     ]);
     expect(api.get).toHaveBeenCalledWith('/devices/sim-controller-1/firmwares/fw-new/changes', undefined, expect.anything());
+    // A build named there opens its own notes over the page.
+    fireEvent.click(within(changes).getByRole('button', { name: /^a1b2c3d/ }));
+    const own = await screen.findByRole('dialog', { name: 'Firmware changes' });
+    expect(await within(own).findByText("This version's own changes")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/devices/sim-controller-1/firmwares/fw-old/changes', { since: 'own' }, expect.anything());
+    fireEvent.click(within(own).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Install …' }));
 
     const asked = await screen.findByRole('dialog', { name: 'Firmware for Controller' });

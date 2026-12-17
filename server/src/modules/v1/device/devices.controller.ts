@@ -19,6 +19,7 @@ import {
   DeviceUpdate,
   DeviceFirmwarePage,
   FirmwareChanges,
+  FirmwareChangesQuery,
   PendingSettings,
   SocketPage,
   SocketRole,
@@ -42,6 +43,7 @@ import {
   deviceUpdate,
   deviceFirmwarePage,
   firmwareChanges,
+  firmwareChangesQuery,
   heardAt,
   metric,
   outputMetric,
@@ -296,10 +298,16 @@ export class DevicesController {
   @Get(':id/firmwares/:firmwareId/changes')
   @UseGuards(AuthGuard, AccessGuard)
   @Requires('view', 'device')
-  @ApiOperation({ summary: 'What moving this device to that build changes, from the change notes the builds in between brought' })
+  @ApiOperation({
+    summary: 'The change notes that lead to that build: against the build the device runs, since the last stable build before it, or its own',
+  })
   @V1Answer(firmwareChanges)
-  public async firmwareChanges(@Param('id') id: string, @Param('firmwareId') firmwareId: string): Promise<FirmwareChanges> {
-    return this.fleet.changesBetween(await this.devices.require(id), firmwareId);
+  public async firmwareChanges(
+    @Param('id') id: string,
+    @Param('firmwareId') firmwareId: string,
+    @V1Query(firmwareChangesQuery) query: FirmwareChangesQuery,
+  ): Promise<FirmwareChanges> {
+    return this.fleet.changesBetween(await this.devices.require(id), firmwareId, query);
   }
 
   @Get(':id/live')

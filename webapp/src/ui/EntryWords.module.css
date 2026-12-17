@@ -36,6 +36,29 @@
   font-variant-numeric: tabular-nums;
 }
 
-.newsLink {
+/* The same as a way to that build's notes, and the way to what an update brought: quiet words, underlined. */
+.buildLink,
+.changed {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-family: inherit;
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.changed {
+  font-weight: var(--weight-medium);
+  color: var(--ink);
+}
+
+.buildLink:hover,
+.changed:hover {
+  color: var(--ink);
+  text-decoration-color: currentcolor;
 }

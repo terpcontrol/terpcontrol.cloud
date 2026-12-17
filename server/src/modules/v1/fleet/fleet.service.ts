@@ -10,6 +10,8 @@ import {
   DeviceFirmware,
   Firmware,
   FirmwareChanges,
+  FirmwareChangesQuery,
+  FirmwareRef,
   FirmwareCreate,
   FirmwareUpdate,
   Fleet,
@@ -178,20 +180,50 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * What moving the device from the build it runs to `firmwareId` changes: the
-   * notes of every build of the class after the one and up to the other, by
-   * when they were made - builds carry no version that orders them, and a
-   * class's builds are made in the order of the commits they come from. Going
-   * back lists the notes of the builds left behind, which is what is lost.
+   * The change notes that lead to the build `firmwareId` of the device's class,
+   * counted from where `since` says: the build the device runs - what moving it
+   * there changes -, the class's last stable build made before it - what an
+   * update brought, the test builds in between combined -, or the build alone.
+   *
+   * Between two builds it is the notes of every build of the class after the
+   * one and up to the other, by when they were made - builds carry no version
+   * that orders them, and a class's builds are made in the order of the commits
+   * they come from. Going back lists the notes of the builds left behind, which
+   * is what is lost. Where there is nothing to count from - no stable build
+   * before it and no `previous` of the class, a running build the cloud does not
+   * hold - the build's own notes are said.
    */
-  public async changesBetween(device: Pick<StoredDevice, 'classId' | 'state'>, firmwareId: string): Promise<FirmwareChanges> {
+  public async changesBetween(
+    device: Pick<StoredDevice, 'classId' | 'state'>,
+    firmwareId: string,
+    { since, previous }: FirmwareChangesQuery = { since: 'running' },
+  ): Promise<FirmwareChanges> {
     const target = await this.requireFirmware(firmwareId);
     if (target.classId !== device.classId) throw notFound('firmware_not_found', 'There is no build of this device’s class with that id.');
-    const running = device.state.firmwareId ? await this.firmwares.findOne({ id: device.state.firmwareId }).lean<StoredFirmware | null>() : null;
+    const ofClass = (id: string | null | undefined) =>
+      id ? this.firmwares.findOne({ id, classId: target.classId }).lean<StoredFirmware | null>() : Promise.resolve(null);
+    const between = async (from: StoredFirmware, counted: FirmwareChanges['since']): Promise<FirmwareChanges> => ({
+      ...(await this.notesBetween(from, target)),
+      since: counted,
+      from: refOf(from),
+      to: refOf(target),
+    });
 
-    if (!running || running.classId !== target.classId) return { direction: 'unknown', notes: mergeNotes([target]) };
-    if (running.id === target.id) return { direction: 'same', notes: [] };
-    return this.notesBetween(running, target);
+    if (since === 'stable') {
+      const stable = await this.firmwares
+        .findOne({ classId: target.classId, wasStable: true, createdAt: { $lt: target.createdAt } })
+        .sort({ createdAt: -1 })
+        .lean<StoredFirmware | null>();
+      if (stable) return between(stable, 'stable');
+      const before = await ofClass(previous);
+      if (before && before.id !== target.id) return between(before, 'previous');
+    }
+    if (since === 'running') {
+      const running = await ofClass(device.state.firmwareId);
+      if (running?.id === target.id) return { direction: 'same', since, from: refOf(running), to: refOf(target), notes: [] };
+      if (running) return between(running, 'running');
+    }
+    return { direction: 'unknown', since: 'own', from: null, to: refOf(target), notes: mergeNotes([target]) };
   }
 
   /**
@@ -201,7 +233,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
    * is left out: releases that overlap, or one that catches up on a failed one,
    * attach it twice, and it is no change between these two. An edited note is.
    */
-  public async notesBetween(from: StoredFirmware, to: StoredFirmware): Promise<FirmwareChanges> {
+  public async notesBetween(from: StoredFirmware, to: StoredFirmware): Promise<Pick<FirmwareChanges, 'direction' | 'notes'>> {
     const newer = to.createdAt > from.createdAt;
     const [after, upTo] = newer ? [from.createdAt, to.createdAt] : [to.createdAt, from.createdAt];
     const builds = await this.firmwares
@@ -303,16 +335,6 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     if (ids.length === 0) return 0;
     const { modifiedCount } = await this.firmwares.updateMany({ 'changes.id': { $in: [...ids] } }, { $pull: { changes: { id: { $in: [...ids] } } } });
     return modifiedCount;
-  }
-
-  /** Several builds by id, in one read. */
-  public async firmwaresById(ids: readonly string[]): Promise<Map<string, StoredFirmware>> {
-    const rows = await this.firmwares.find({ id: { $in: [...new Set(ids)] } }).lean<StoredFirmware[]>();
-    return new Map(rows.map(row => [row.id, row]));
-  }
-
-  public async firmwareById(id: string): Promise<StoredFirmware | null> {
-    return this.firmwares.findOne({ id }).lean<StoredFirmware | null>();
   }
 
   /** Whether a grower may put this device on the build: whether `listDeviceFirmwares` offers it to anybody but an administrator. */
@@ -483,6 +505,8 @@ const serialiseFirmware = (row: StoredFirmware): Firmware => ({
   wasStable: row.wasStable,
   changes: (row.changes ?? []).map(serialiseNote),
 });
+
+const refOf = (row: StoredFirmware): FirmwareRef => ({ id: row.id, version: row.version, createdAt: row.createdAt.toISOString() });
 
 const serialiseNote = (note: ChangeNote): ChangeNote => ({
   id: note.id,
