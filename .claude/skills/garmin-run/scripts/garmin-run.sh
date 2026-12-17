@@ -152,7 +152,7 @@ set_property() {
 if [ -n "$MAKE_TOKEN" ]; then
     [ -n "$API" ] && [ -n "$USER_EMAIL" ] && [ -n "$USER_PASSWORD" ] || fail "--make-token needs the API and an account (AGENT_TESTING_* in .env, or --user/--password)."
     SESSION="$(jq -n --arg e "$USER_EMAIL" --arg p "$USER_PASSWORD" '{email: $e, password: $p}' \
-        | curl -fsS -H 'Content-Type: application/json' --data @- "$API/v1/sessions" | jq -r '.userToken // empty')" \
+        | curl -fsS -H 'Content-Type: application/json' --data @- "$API/v1/sessions" | jq -r '.userToken.token // empty')" \
         || fail "could not sign in as $USER_EMAIL at $API."
     [ -n "$SESSION" ] || fail "the sign-in at $API answered without a token."
     TOKEN="$(curl -fsS -H "Authorization: Bearer $SESSION" -H 'Content-Type: application/json' \
