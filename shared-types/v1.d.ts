@@ -478,7 +478,7 @@ export interface UserPreferences {
    */
   layoutSeen?: LayoutSeen | null;
   /**
-   * When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts. A body that leaves it out keeps what is stored.
+   * When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.
    */
   newsSeenAt?: string | null;
   /**
@@ -666,7 +666,7 @@ export interface MeUpdate {
      */
     layoutSeen?: LayoutSeen | null;
     /**
-     * When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts. A body that leaves it out keeps what is stored.
+     * When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.
      */
     newsSeenAt?: string | null;
     /**
@@ -991,7 +991,7 @@ export interface NewsItem {
 
 export interface News {
   /**
-   * Newest first, at most the last 90 days and 50 items. Items with no notes are left out.
+   * Newest first, at most the last 90 days and 100 items. Items with no notes are left out.
    */
   items: NewsItem[];
 }
@@ -1379,7 +1379,7 @@ export interface Firmware {
    */
   wasStable: boolean;
   /**
-   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand.
+   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.
    */
   changes: ChangeNote[];
 }
@@ -1409,7 +1409,7 @@ export interface DeviceFirmware {
    */
   wasStable: boolean;
   /**
-   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand.
+   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.
    */
   changes: ChangeNote[];
   /**
@@ -1449,7 +1449,7 @@ export interface FirmwareUpdate {
    */
   version?: string;
   /**
-   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand.
+   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.
    */
   changes?: ChangeNote[];
 }

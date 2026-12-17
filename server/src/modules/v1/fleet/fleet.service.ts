@@ -239,13 +239,15 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     if (notes.length === 0) return 0;
     const classes = await this.classes.find({}, { id: 1, name: 1 }).lean<Pick<StoredDeviceClass, 'id' | 'name'>[]>();
     let attached = 0;
+    let missing = 0;
 
     for (const note of notes) {
       for (const deviceClass of classes.filter(one => note.devices?.includes(one.name))) {
         if (await this.firmwares.exists({ classId: deviceClass.id, 'changes.id': note.id })) continue;
         const first = await this.madeFrom(deviceClass.id, note.commits ?? []);
         if (!first) {
-          logger.info(`Change note ${note.id} has no build of ${deviceClass.name} made from ${(note.commits ?? []).join(', ') || 'no commit'}`);
+          logger.debug(`Change note ${note.id} has no build of ${deviceClass.name} made from ${(note.commits ?? []).join(', ') || 'no commit'}`);
+          missing += 1;
           continue;
         }
         const { id, type, important, action, text } = note;
@@ -253,6 +255,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
         attached += 1;
       }
     }
+    if (missing > 0) logger.info(`${missing} change notes written after the fact have no build of their type made from their commit`);
     return attached;
   }
 

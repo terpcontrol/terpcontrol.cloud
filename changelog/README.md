@@ -7,7 +7,8 @@ the text growers read.
 
 `scripts/changelog.mjs` reads them. An agent hook (`.claude/hooks/changelog.mjs`) and CI (`build.yml`) refuse a
 branch that touches what a firmware release builds from (`firmware/src/`, `firmware/lib/`, `platformio.ini`, the
-build container and the like), `webapp/src/`, `webapp/public/`, `server/src/` or `shared-types/src/` without one.
+build container and the like), `webapp/src/`, `webapp/public/`, `server/src/`, `shared-types/src/`, the webapp's
+`index.html`, `nginx.conf` and `vite.config.ts`, either `package.json` or `docker-compose.yaml` without one.
 
 ## Format
 

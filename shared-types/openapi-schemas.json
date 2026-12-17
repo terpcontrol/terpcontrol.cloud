@@ -592,7 +592,7 @@
         ]
       },
       "newsSeenAt": {
-        "description": "When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts. A body that leaves it out keeps what is stored.",
+        "description": "When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.",
         "anyOf": [
           {
             "type": "string",
@@ -1239,7 +1239,7 @@
             ]
           },
           "newsSeenAt": {
-            "description": "When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts. A body that leaves it out keeps what is stored.",
+            "description": "When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.",
             "anyOf": [
               {
                 "type": "string",
@@ -3319,7 +3319,7 @@
         "items": {
           "$ref": "#/components/schemas/ChangeNote"
         },
-        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand."
+        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them."
       }
     },
     "required": [
@@ -3390,7 +3390,7 @@
         "items": {
           "$ref": "#/components/schemas/ChangeNote"
         },
-        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand."
+        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them."
       },
       "channels": {
         "type": "array",
@@ -3486,7 +3486,7 @@
         "items": {
           "$ref": "#/components/schemas/ChangeNote"
         },
-        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand."
+        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them."
       }
     }
   },

@@ -25,7 +25,8 @@ const MAX_TEXT = 400;
 // behind it. Tests, docs, CI, the repository's scripts and the simulator change nothing they see.
 const FIRMWARE_PATHS =
   /^firmware\/(src|src_hwtype|include|lib|boards|scripts)\/|^firmware\/(platformio\.ini|default_|fg_partitions\.csv$|pioenv\.py$)|^fw-buildcontainer\/|^build-fw\.sh$/;
-const APP_PATHS = /^(webapp\/src|webapp\/public|server\/src|shared-types\/src)\//;
+const APP_PATHS =
+  /^(webapp\/src|webapp\/public|server\/src|shared-types\/src)\/|^webapp\/(index\.html|nginx\.conf|vite\.config\.ts|package\.json)$|^server\/package\.json$|^docker-compose\.yaml$/;
 
 const parsedOr = (id, source) => {
   try {

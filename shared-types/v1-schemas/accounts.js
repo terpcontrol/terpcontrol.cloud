@@ -58,7 +58,7 @@ exports.userPreferences = (0, common_js_1.named)('UserPreferences', zod_1.z.obje
     newsSeenAt: (0, common_js_1.instant)()
         .nullable()
         .optional()
-        .describe("When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts. A body that leaves it out keeps what is stored."),
+        .describe("When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored."),
     deviceOfferDeclined: zod_1.z
         .boolean()
         .optional()

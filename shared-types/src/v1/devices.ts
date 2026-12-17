@@ -458,7 +458,7 @@ export const firmware = named(
     wasStable: z.boolean().describe('Once true it stays true, so a build can be rolled back to knowingly.'),
     changes: z
       .array(changeNote)
-      .describe('The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand.'),
+      .describe('The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.'),
   }),
 );
 

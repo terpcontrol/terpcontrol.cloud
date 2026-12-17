@@ -326,7 +326,7 @@ exports.firmware = (0, common_js_1.named)('Firmware', zod_1.z.object({
     wasStable: zod_1.z.boolean().describe('Once true it stays true, so a build can be rolled back to knowingly.'),
     changes: zod_1.z
         .array(changes_js_1.changeNote)
-        .describe('The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand.'),
+        .describe('The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.'),
 }));
 exports.firmwarePage = (0, common_js_1.named)('FirmwarePage', (0, common_js_1.page)(exports.firmware));
 /**

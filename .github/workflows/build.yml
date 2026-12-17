@@ -88,6 +88,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24
+      - run: node --test scripts/changelog.test.mjs
       - run: node scripts/changelog.mjs check && node scripts/changelog.mjs require --base HEAD^1
 
   # Every document in docs/ carries frontmatter and a line in docs/index.md,

@@ -74,7 +74,7 @@ export const userPreferences = named(
     newsSeenAt: instant()
       .nullable()
       .optional()
-      .describe("When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts. A body that leaves it out keeps what is stored."),
+      .describe("When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored."),
     deviceOfferDeclined: z
       .boolean()
       .optional()

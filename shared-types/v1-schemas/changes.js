@@ -43,5 +43,5 @@ exports.newsItem = (0, common_js_1.named)('NewsItem', zod_1.z.object({
     notes: zod_1.z.array(exports.changeNote),
 }));
 exports.news = (0, common_js_1.named)('News', zod_1.z.object({
-    items: zod_1.z.array(exports.newsItem).describe('Newest first, at most the last 90 days and 50 items. Items with no notes are left out.'),
+    items: zod_1.z.array(exports.newsItem).describe('Newest first, at most the last 90 days and 100 items. Items with no notes are left out.'),
 }));
