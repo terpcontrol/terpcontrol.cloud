@@ -78,10 +78,13 @@ jobs:
       # Only push runs count: a manual run may have built a hand-picked subset.
       # A run whose production release is going or waiting for its turn counts
       # too - should it fail, the run after this one catches up on it. Finding
-      # none, every variant is built. A manual run looks too, for the change
-      # notes below; which variants it builds is its own input.
+      # none, every variant is built. A manual run of master looks too, for the
+      # change notes below, and goes on without them where the look fails; which
+      # variants it builds is its own input.
       - name: Find the last firmware release
         id: released
+        if: github.event_name == 'push' || github.ref == 'refs/heads/master'
+        continue-on-error: ${{ github.event_name != 'push' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -141,6 +144,7 @@ jobs:
       # Base64, so the JSON crosses the ssh command line to the host unquoted.
       - name: Use Node.js
         uses: actions/setup-node@v7
+        continue-on-error: true
         with:
           node-version: 24
 
@@ -152,8 +156,13 @@ jobs:
           set -euo pipefail
           # Without an earlier release there is no telling what is new: every note
           # ever written would ride along, a payload that only grows. A note that
-          # does not parse costs the release its notes, not the release.
-          if [ -z "${BASE:-}" ]; then
+          # does not parse costs the release its notes, not the release. A run of
+          # another branch attaches none: its notes are not master's, and the
+          # builds of master after it would list them.
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "Not master; this release attaches no change notes"
+            JSON='{}'
+          elif [ -z "${BASE:-}" ]; then
             echo "::warning::No earlier firmware release found; this release attaches no change notes"
             JSON='{}'
           elif ! JSON="$(node scripts/changelog.mjs firmware --from "$BASE" --to "$GITHUB_SHA")"; then

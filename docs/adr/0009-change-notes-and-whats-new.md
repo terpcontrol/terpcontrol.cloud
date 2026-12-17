@@ -77,3 +77,9 @@ compared, and builds are not ordered by anything but when they were made.
   not made in that release is not shown for it. The paths a release builds and the `devices` a note names agree
   when the note is right.
 - A server started outside its image (`npm start`) has no bundle and lists firmware updates only.
+- Going back to an older server image after a release that edited a note publishes the older words again as news,
+  and the release after that the newer ones once more: a boot compares words, not ages.
+- A manual run of a branch other than master attaches no notes; its notes are not master's, and the builds of master
+  after it would list them.
+- A dated firmware note may be corrected in where it is attached (`commit`, `devices`) and keep its `date`: the
+  boot attaches it where it was missing, and nobody is told it again.

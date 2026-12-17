@@ -70,6 +70,11 @@ afterEach(() => vi.clearAllMocks());
 describe('what is unread', () => {
   const items = NEWS.items;
 
+  it('counts a change once, however many devices took the build that brought it', () => {
+    const twice = [...items, { ...items[0], id: 'other-device', notes: items[0].notes }];
+    expect(unreadOf(twice, null, '2026-01-01T00:00:00.000Z')).toBe(unreadOf(items, null, '2026-01-01T00:00:00.000Z'));
+  });
+
   it('counts the changes that went live after the page was last opened, not the releases', () => {
     expect(unreadOf(items, '2026-12-05T00:00:00.000Z', '2026-01-01T00:00:00.000Z')).toBe(2);
     expect(unreadOf(items, '2026-12-10T08:00:00.000Z', '2026-01-01T00:00:00.000Z')).toBe(0);

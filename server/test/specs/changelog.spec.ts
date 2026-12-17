@@ -125,9 +125,16 @@ describe('a device line names its build', () => {
     expect(item).toMatchObject({ kind: 'firmware', deviceId: device.deviceId, fromVersion: before.version, toVersion: after.version });
     expect(item.notes.map((one: { text: string }) => one.text)).toEqual(['Shows in What’s new.']);
 
+    // Somebody with devices of their own is not told of this one's update.
     const stranger = await createAccount('changelog-news-stranger');
+    await provisionDevice(stranger, 'plug');
     const theirs = (await stranger.client.get('/v1/news').expect(200)).body.items;
     expect(theirs.find((one: { id: string }) => one.id === finished.id)).toBeUndefined();
+
+    // Held from a moment after the update - bought second-hand, say - the device brings no update from before.
+    await setRow('devices', { id: device.deviceId }, { 'state.readsFrom': new Date(new Date(finished.occurredAt as Date).getTime() + 1000) });
+    const later = (await owner.client.get('/v1/news').expect(200)).body.items;
+    expect(later.find((one: { id: string }) => one.id === finished.id)).toBeUndefined();
   });
 });
 

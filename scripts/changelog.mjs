@@ -23,8 +23,17 @@ const MAX_TEXT = 400;
 
 // What a grower meets: what a firmware release builds from (deploy.yml's filters) and the app with the server
 // behind it. Tests, docs, CI, the repository's scripts and the simulator change nothing they see.
-const FIRMWARE_PATHS = /^firmware\/(src|src_hwtype|include|lib|boards|scripts)\/|^firmware\/(platformio\.ini|default_|fg_partitions\.csv$|pioenv\.py$)/;
+const FIRMWARE_PATHS =
+  /^firmware\/(src|src_hwtype|include|lib|boards|scripts)\/|^firmware\/(platformio\.ini|default_|fg_partitions\.csv$|pioenv\.py$)|^fw-buildcontainer\/|^build-fw\.sh$/;
 const APP_PATHS = /^(webapp\/src|webapp\/public|server\/src|shared-types\/src)\//;
+
+const parsedOr = (id, source) => {
+  try {
+    return parseNote(id, source);
+  } catch {
+    return null;
+  }
+};
 
 const existsAt = (ref, path) => {
   try {
@@ -132,10 +141,14 @@ function requireNote(args) {
   );
   // A firmware note written after the fact went out with the build of its commit and no release carries it: an edit
   // that keeps `date` would never reach a device.
+  // Correcting only where it is attached - `commit`, `devices` - is no new text: the server attaches it where it
+  // was missing, and keeping `date` keeps it from being announced again.
+  const said = (note) => JSON.stringify([note.text, note.type, note.important, note.action]);
   const stale = noteFiles([...changed])
     .filter((path) => existsSync(join(ROOT, path)) && existsAt(fork, path))
-    .map((path) => parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')))
-    .filter((note) => note.date !== null && note.area.includes('firmware') && note.type !== 'internal');
+    .map((path) => [parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')), parsedOr(idOf(path), git('show', `${fork}:${path}`))])
+    .filter(([note, was]) => note.date !== null && note.area.includes('firmware') && note.type !== 'internal' && (!was || said(note) !== said(was)))
+    .map(([note]) => note);
   if (stale.length) {
     console.error(
       `This branch edits firmware notes written after the fact (${stale.map((note) => note.id).join(', ')}): drop their \`date\` and \`commit\`, so the next release carries the new text (${DIR}/README.md).`,

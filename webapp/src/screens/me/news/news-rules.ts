@@ -9,11 +9,12 @@ export const NEWS_SINCE = '2026-12-01T00:00:00.000+01:00';
 /**
  * How many changes are unread on What's new - notes, not releases: what went live after the reader last
  * opened it, or - never opened - since `NEWS_SINCE`, or after the account was made where that was later, so a new
- * account is not greeted with every release before it.
+ * account is not greeted with every release before it. A change is counted once, however many devices took the
+ * build that brought it: three controllers on one build are not three times as much news.
  */
 export const unreadOf = (items: readonly Pick<NewsItem, 'at' | 'notes'>[], seenAt: string | null | undefined, accountSince: string): number => {
   const since = seenAt ? Date.parse(seenAt) : Math.max(Date.parse(accountSince), Date.parse(NEWS_SINCE));
-  return items.filter(item => Date.parse(item.at) > since).reduce((sum, item) => sum + item.notes.length, 0);
+  return new Set(items.filter(item => Date.parse(item.at) > since).flatMap(item => item.notes.map(note => note.id))).size;
 };
 
 /** Important notes first, otherwise in the order they came. */
