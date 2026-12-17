@@ -60,7 +60,9 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
   certificate made for it alone, in a keychain of its own beside the app (`garmin-key.keychain-db`, its password in
   a file next to it, no secret); the designated requirement is the bundle identifier plus that certificate, and the
   grant survives rebuilds (Chris agreed, 2026-12-17). Deleting the keychain makes a new certificate, which needs the
-  grant once more.
+  grant once more. An entry granted to an earlier signature stays listed and switched on in System Settings
+  but no longer matches, and `--check` keeps saying *not granted*: remove the entry with - and add the app again
+  with + (seen 2026-12-17 after the switch from the ad-hoc signature).
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).
