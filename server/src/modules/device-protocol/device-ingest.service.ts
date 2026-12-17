@@ -2,6 +2,7 @@ import { Inject, Injectable, OnApplicationShutdown, OnModuleInit, Optional } fro
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Subscription } from 'rxjs';
+import { isDeepStrictEqual } from 'node:util';
 import { isSection } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { HARDWARE_INFO_PREFIX, deviceMessageFact, parseDeviceMessage } from '@common/v1/device-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
@@ -261,12 +262,16 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    * configuration. The reply is the only one in the protocol.
    *
    * Firmware that knows to sends the settings it runs along with the question.
-   * They are kept only where the cloud holds no configuration at all - a device
-   * registered afresh, a database restored from before it was set up - because
-   * that is the one case the device knows better. A configuration the cloud
-   * does hold always wins and is sent down as before: the device's copy may be
-   * older than a change made while it was offline, and a reconnect after a
-   * dropped connection must not take back what the owner set.
+   * They are kept where the cloud holds no configuration at all - a device
+   * registered afresh, a database restored from before it was set up - and
+   * where the device says it changed them on its own menu, unheard by the
+   * cloud, later than the cloud's copy last changed: the later of the two
+   * copies wins, as a whole document. The device says how many seconds ago,
+   * not when, so a device clock that is off by a constant still dates the
+   * change right; one that cannot tell says nothing, and the cloud's copy wins
+   * as it always did - a reconnect must not take back a change the owner made
+   * while the device was away. Either way the device is answered with the copy
+   * that won, which also tells it the cloud has heard.
    *
    * A maintenance window the cloud still holds open is said again, for what is
    * left of it. A command is published once and never stored by the broker, so
@@ -279,12 +284,13 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     const firmwareId = typeof reported?.firmware_id === 'string' ? reported.firmware_id : '';
 
     if (firmwareId) await this.firmwareReported(device, firmwareId);
-    if (device.configuration !== null)
-      this.publisher.configuration(device.id, withFiguresHeld(device.type, device.configuration, null).configuration);
-    else {
-      const running = asRecord(reported?.configuration);
+    const running = asRecord(reported?.configuration);
+    const changedAt = changedOnDeviceAt(reported?.configuration_age, Date.now());
+    if (device.configuration === null) {
       if (running) await this.configuration(device, running, { onlyIfNone: true });
-    }
+    } else if (running && changedAt !== null && changedAt > (device.configurationChangedAt?.getTime() ?? -Infinity))
+      await this.configuration(device, running, { onlyIfUnchanged: true });
+    else this.publisher.configuration(device.id, withFiguresHeld(device.type, device.configuration, null).configuration);
 
     const left = (device.state.maintenanceUntil?.getTime() ?? 0) - Date.now();
     if (left >= 60_000) this.publisher.repeatMaintenance(device.id, left / 1000);
@@ -391,11 +397,18 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    * kept, and the server lets that memory go (`leftAtDevice`), as it does when
    * germination ends from the cloud.
    *
-   * `onlyIfNone` is the document a fetch carries: it is written only while the
-   * stored configuration is still empty, decided by the write itself, so a save
-   * from the app that lands between reading the device and writing is kept.
+   * `onlyIfNone` and `onlyIfUnchanged` are the document a fetch carries: it is
+   * written only while the stored configuration is still empty, or still the
+   * copy it was found newer than, decided by the write itself, so a save from
+   * the app that lands between reading the device and writing is kept. Taken
+   * from a fetch, it is always sent back: that reply is how the device learns
+   * the cloud has heard its change.
    */
-  private async configuration(device: StoredDevice, reported: Record<string, unknown>, { onlyIfNone = false } = {}): Promise<void> {
+  private async configuration(
+    device: StoredDevice,
+    reported: Record<string, unknown>,
+    { onlyIfNone = false, onlyIfUnchanged = false } = {},
+  ): Promise<void> {
     const read = offTheWire(reported, device.configuration ?? null);
     const returned = leftAtDevice(device.configuration ?? null, read, device);
     // A figure the firmware itself would misread is not kept, so the server never sends it back.
@@ -403,9 +416,15 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     if (dropped.length > 0) logger.warn(`Device ${device.id} sent settings its firmware would misread, not kept: ${dropped.join(', ')}`);
     const base = baseFromUpload(device.type, configuration);
     const retimed = !sameClockTimes(device.configuration, configuration);
-    const written = await this.devices.updateOne(onlyIfNone ? { id: device.id, configuration: null } : { id: device.id }, {
+    const filter = onlyIfNone
+      ? { id: device.id, configuration: null }
+      : onlyIfUnchanged
+        ? { id: device.id, configurationChangedAt: device.configurationChangedAt ?? null }
+        : { id: device.id };
+    const written = await this.devices.updateOne(filter, {
       $set: {
         configuration,
+        ...(isDeepStrictEqual(device.configuration, configuration) ? {} : { configurationChangedAt: new Date() }),
         ...(retimed ? { scheduleClock: null } : {}),
         ...(base ? { baseWorkmode: base } : {}),
         ...(standardOf(base) ? { standardWorkmode: standardOf(base) } : {}),
@@ -415,7 +434,8 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     if (written.matchedCount === 0) return;
     await recordTargets(this.targetRecord, device, device.configuration, configuration, new Date());
 
-    if (JSON.stringify(onTheWire(configuration)) !== JSON.stringify(reported)) this.publisher.configuration(device.id, configuration);
+    if (onlyIfUnchanged || JSON.stringify(onTheWire(configuration)) !== JSON.stringify(reported))
+      this.publisher.configuration(device.id, configuration);
     // Germination or drying begun or ended at the device's own menu darkens the lamp modules of its place, or gives them
     // their light back, as the cloud's own writes do (ADR 0007: "however it came to").
     if (darkIn(device.type, device.configuration ?? null, device.baseWorkmode) !== darkIn(device.type, configuration, base ?? device.baseWorkmode)) {
@@ -437,6 +457,14 @@ const parsed = (payload: string): unknown => {
 };
 
 const asRecord = (value: unknown): Record<string, unknown> | null => (isSection(value) ? value : null);
+
+/**
+ * When the device changed its settings without the cloud hearing of it, by the
+ * server's clock: it says how many seconds ago (`configuration_age`), and only
+ * when its own clock could date the change. Null where it says nothing usable.
+ */
+const changedOnDeviceAt = (age: unknown, now: number): number | null =>
+  typeof age === 'number' && Number.isFinite(age) && age >= 0 ? now - age * 1000 : null;
 
 /** The numbers of one flat object, as the device sends them. Anything else is not a reading. */
 const numbers = (value: unknown): Record<string, number> => {

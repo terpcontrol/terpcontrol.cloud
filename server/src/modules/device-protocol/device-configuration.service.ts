@@ -2,6 +2,7 @@ import { HttpException, Inject, Injectable, Optional } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { isDeepStrictEqual } from 'node:util';
 import { AppliedClimate, DeviceConfiguration, GrowthStage } from '@fg2/shared-types/v1';
 import { GERMINATION_HUMIDITY, germinationChoicesOf, type GerminationChoiceValues } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import {
@@ -437,6 +438,7 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
       {
         $set: {
           configuration,
+          ...(isDeepStrictEqual(before, configuration) ? {} : { configurationChangedAt: at }),
           scheduleClock: keepsTime(configuration) ? clock : null,
           ...(mode ? { baseWorkmode: mode.base } : {}),
           ...(standard ? { standardWorkmode: standard } : {}),

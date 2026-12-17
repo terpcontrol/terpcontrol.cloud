@@ -37,6 +37,7 @@ import { co2FanWindows } from './036-co2-fan-windows';
 import { firstStill } from './037-first-still';
 import { co2AlarmAt8000 } from './038-co2-alarm-at-8000';
 import { demoAccount } from './039-demo-account';
+import { configurationChangedAt } from './040-configuration-changed-at';
 
 /**
  * In order, and the order matters in eleven places:
@@ -110,4 +111,5 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   firstStill,
   co2AlarmAt8000,
   demoAccount,
+  configurationChangedAt,
 ];

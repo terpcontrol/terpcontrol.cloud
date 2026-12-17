@@ -111,6 +111,7 @@ namespace fg {
   void Fridgecloud::init() {
 
     SettingsManager provisioning(NVS_PART, "fg_provisioning");
+    config_changed_at = (time_t)strtoll(fg::settings().getStr("config_at").c_str(), nullptr, 10);
 
     if(fg::settings().getU8("mqtt_enabled")) {
       device_id = fg::settings().getStr("mqtt_id");
@@ -441,6 +442,8 @@ namespace fg {
     switch(message.kind) {
       case Inbound::CONFIG:
         Serial.println("new config");
+        // Whichever copy won, the cloud has heard: its copy, its echo of ours, or the reply to a fetch that carried ours.
+        noteConfigChanged(0);
         config_subject.next(message.payload);
         break;
 
@@ -486,6 +489,11 @@ namespace fg {
       DynamicJsonDocument configuration(FETCH_DOCUMENT_SIZE / 2);
       if(!deserializeJson(configuration, config_reporter()) && configuration.is<JsonObject>()) {
         message_json["configuration"] = configuration.as<JsonObject>();
+        // How long ago, not when: a clock that is off by a constant still dates the change right on the server's.
+        const time_t now = time(nullptr);
+        if(config_changed_at >= CLOCK_SET && now >= config_changed_at) {
+          message_json["configuration_age"] = (uint32_t)(now - config_changed_at);
+        }
       }
     }
 
@@ -768,10 +776,27 @@ namespace fg {
   }
 
   void Fridgecloud::updateConfig(const char* data) {
+    const time_t now = time(nullptr);
+    // A change with no trustworthy time is undated, also over an older dated one: the cloud's copy then wins.
+    noteConfigChanged(now >= CLOCK_SET ? now : 0);
     if(!connected) { return; }
     Serial.println("sending config to cloud");
     BoxLock lock(box);
     pending_config = data;
+  }
+
+  void Fridgecloud::noteConfigChanged(time_t at) {
+    if(at == config_changed_at) {
+      return;
+    }
+    config_changed_at = at;
+    if(at) {
+      fg::settings().setStr("config_at", std::to_string((long long)at).c_str());
+    }
+    else {
+      fg::settings().erase("config_at");
+    }
+    fg::settings().commit();
   }
 
   void Fridgecloud::updateFirmware(std::string fw_id) {

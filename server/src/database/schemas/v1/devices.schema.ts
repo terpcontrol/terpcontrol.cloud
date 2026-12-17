@@ -100,6 +100,14 @@ export interface StoredDevice extends Omit<Device, 'createdAt' | 'state' | 'cont
    */
   scheduleClock: ScheduleClock | null;
   /**
+   * When the cloud's copy of `configuration` last changed, by any write - the
+   * app, a plan, a climate, the device's own upload. A device that reconnects
+   * with a change of its own the cloud never heard of says how long ago it made
+   * it, and the later of the two copies is kept (`fetch`). Null where it never
+   * changed since this was kept. Stored rather than served.
+   */
+  configurationChangedAt?: Date | null;
+  /**
    * The work mode a fridge or a controller goes back to when its control is
    * switched on again or a drying spell ends: what it last ran while it was
    * regulating on its own mode. Null where none is known, which is the
@@ -317,6 +325,7 @@ export const devicesSchema = new Schema<StoredDevice>(
     // The device's own configuration document, null until it reports one. Its
     // schema belongs to the firmware of that type and is not restated here.
     configuration: { type: Schema.Types.Mixed, default: null },
+    configurationChangedAt: { type: Date, default: null },
     settings: { type: settingsSchema, required: true, default: () => ({}) },
     state: { type: stateSchema, required: true, default: () => ({}) },
   },
