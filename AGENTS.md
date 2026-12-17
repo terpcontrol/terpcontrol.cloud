@@ -27,7 +27,7 @@
 - Before rolling out, confirm the target devices are online. Log in to the API and `GET /v1/devices` (`GET /v1/admin/devices` with the automation token for every device); a device is online while its `state.lastSeenAt` (ISO 8601) is within the last 10 minutes (`VALUE_AGE.staleSeconds`). To compile-check without touching any device, build in the container with `FW_NO_UPLOAD=1 FW_VERSION_ID=<any> ./build-fw.sh <types>`.
 
 ## Garmin viewer app
-- The Connect IQ widget lives in `garmin/`. Build it with `./build-garmin.sh`; the packaged app lands in `garmin/bin/`.
+- The Connect IQ app (a glance, and its screens once opened) lives in `garmin/`. Build it with `./build-garmin.sh`; the packaged app lands in `garmin/bin/`.
 - The build needs the `GARMIN_*` variables from `.env`. Without a Garmin developer login the device definitions cannot be
   downloaded, so the build cannot run at all on a machine that has never built it before.
 - Publishing is manual — never try to upload the `.iq` to the Connect IQ store.

@@ -1,17 +1,17 @@
 #!/bin/bash
-# Builds the Garmin widget (garmin/) for one watch and starts it in the Connect IQ simulator on this Mac.
+# Builds the Garmin app (garmin/) for one watch and starts it in the Connect IQ simulator on this Mac.
 #
 #   garmin-run.sh [<pr-number>|<branch>] [-d <device>] [--api <url>] [--user <email>] [--password <pw>]
 #
 # Without a source it runs the working tree of this checkout, uncommitted changes included; a PR number runs that
 # PR's head, a branch name that branch as origin has it (or the local one). The account defaults to API_URL_EXTERNAL
-# and AGENT_TESTING_* from .env and is compiled into the widget's settings, so the simulator needs no setup.
+# and AGENT_TESTING_* from .env and is compiled into the app's settings, so the simulator needs no setup.
 #
 # The first run installs what the simulator needs into ~/.Garmin/ConnectIQ - the SDK release the CI build pins, the
 # device definition with its fonts - using the GARMIN_* variables. A worktree whose .env lacks them takes them from
 # the .env of the main checkout.
 #
-# Ends in the foreground with the simulator's console (the widget's System.println output); Ctrl-C leaves the
+# Ends in the foreground with the simulator's console (the app's System.println output); Ctrl-C leaves the
 # simulator running.
 set -euo pipefail
 
@@ -133,7 +133,7 @@ elif [ ! -f "$KEY" ]; then
     openssl genrsa 4096 2>/dev/null | openssl pkcs8 -topk8 -outform DER -nocrypt -out "$KEY"
 fi
 
-# The account goes in as the settings' defaults, which the widget reads until someone edits its settings.
+# The account goes in as the settings' defaults, which the app reads until someone edits its settings.
 xml_escape() { local s="${1//&/&amp;}"; s="${s//</&lt;}"; printf '%s' "${s//>/&gt;}"; }
 set_property() {
     PROP="$1" VALUE="$(xml_escape "$2")" perl -pi -e \
@@ -145,7 +145,7 @@ set_property() {
 [ -z "$USER_PASSWORD" ] || set_property password_prop "$USER_PASSWORD"
 echo "Account: ${USER_EMAIL:-<none>} on ${API:-the default API}"
 # Like a watch, the simulator refuses plain HTTP unless "Use Device HTTPS Requirements" is switched off in its
-# Settings menu; the widget then shows "Failed authentication (-1001)".
+# Settings menu; the app then shows "Failed authentication (-1001)".
 [[ "$API" != http://* ]] || echo "WARNING: $API is plain HTTP; the simulator refuses it (error -1001) unless 'Settings > Use Device HTTPS Requirements' is off."
 
 PRG="$WORK/terp-control.prg"
@@ -159,7 +159,7 @@ pgrep -qf ConnectIQ.app/Contents/MacOS/simulator || { echo "Starting the simulat
 # monkeydo talks to the simulator on port 1234, which opens a few seconds after the app starts.
 for _ in $(seq 30); do nc -z 127.0.0.1 1234 2>/dev/null && break; sleep 1; done
 # The simulator keeps an app's settings and storage between runs, keyed by the .prg's name, and kept settings win
-# over the compiled defaults. Clearing them starts the widget as freshly installed, on the account given here.
+# over the compiled defaults. Clearing them starts the app as freshly installed, on the account given here.
 APPS="${TMPDIR:-/tmp}/com.garmin.connectiq/GARMIN/APPS"
 rm -f "$APPS/SETTINGS/TERP-CONTROL.SET" "$APPS/DATA/TERP-CONTROL.DAT" "$APPS/DATA/TERP-CONTROL.IDX"
 echo "Running on $DEVICE - the simulator's console follows (Ctrl-C to stop following)."

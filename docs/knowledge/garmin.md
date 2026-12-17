@@ -9,10 +9,10 @@ paths:
 ---
 # Garmin widget
 
-`garmin/` is a Connect IQ widget for Garmin watches and Edge computers. It shows one device of the account at a
-time: a page of latest values (also the glance), charts from 10 minutes to a month, the newest still of the
-device's camera, and its maintenance window, which it can start or end. The manifest lists 71 products, which
-monkeyc builds as 92 device targets.
+`garmin/` is a Connect IQ app for Garmin watches and Edge computers (manifest type `widget`): a glance with the latest
+values, and, once opened, screens for one device of the account at a time: a page of latest values, charts from 10
+minutes to a month, the newest still of the device's camera, and its maintenance window, which it can start or end.
+The manifest lists 71 products, which monkeyc builds as 92 device targets.
 
 Building it, the `GARMIN_*` variables and the signing key are covered by `AGENTS.md` and `README.md` (both under
 "Garmin viewer app") and `.env.sample`; how CI and the deploy build it, by [ci-and-release.md](ci-and-release.md)
@@ -20,18 +20,21 @@ and the comments in the workflows, `build-garmin.sh` and `garmin-buildcontainer/
 
 ## Trying it in the simulator
 
-`/garmin-run [<pr-number>|<branch>]` builds the widget for a Fenix 8 Solar 47 mm (Chris's choice, 2026-12-17) and
+`/garmin-run [<pr-number>|<branch>]` builds the app for a Fenix 8 Solar 47 mm (Chris's choice, 2026-12-17) and
 starts it in the Connect IQ simulator on a Mac, signed in to a local stack; its script installs SDK and simulator on
 first use. What it works around:
 
 - The SDK manager CLI keeps SDKs and device definitions in `~/.Garmin/ConnectIQ`, but monkeyc and the simulator on
   macOS look in `~/Library/Application Support/Garmin/ConnectIQ`; without a link between the two, monkeyc answers
   `Invalid device id specified`.
-- The simulator holds the widget to a watch's HTTPS rule: an `http://` API ends in `Failed authentication (-1001)`
+- The simulator holds the app to a watch's HTTPS rule: an `http://` API ends in `Failed authentication (-1001)`
   unless *Settings > Use Device HTTPS Requirements* is off.
 - The simulator keeps an app's settings (`APPS/SETTINGS/<PRG>.SET` under `$TMPDIR/com.garmin.connectiq/GARMIN`) and
   its storage between runs, and kept settings win over the defaults compiled from `properties.xml`, so a changed
   account or URL does not arrive until they are deleted.
+- The simulator starts the app in its glance. Keys and clicks sent to it in the background (computer use) do not
+  reach the watch, so an agent sees the app's screens only after *Settings > Glance Launch Mode > Launch in Normal
+  Mode* and a restart of the app; paging on from the values page needs full-screen control.
 
 ## Releasing
 
