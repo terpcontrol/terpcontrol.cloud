@@ -28,6 +28,7 @@ namespace fg {
 
     /** The figure the screen shows for a number of minutes: "30 min", or "aus" for 0. */
     static void formatMinutes(char* buf, size_t size, unsigned int minutes);
+    static unsigned int startingMinutes(unsigned int left);
 
     /** The screen's look, shared with the fridge's Wartung card: the title,
      *  the minutes large - in a white box while they are being set - and the

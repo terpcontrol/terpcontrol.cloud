@@ -15,10 +15,11 @@ namespace fg {
    *  far as the mode has them; to the right Wartung, then Aufgaben, Eintragen
    *  and Grow while the cloud pushes a grow. Each side ends at its last card -
    *  turning on does nothing there, and nothing wraps around - and the arrows
-   *  at the bottom edges show only where a turn leads. A press opens the card's screen
-   *  (Wartung its minutes, highlighted to be set), which closes back onto the
-   *  card; a long press goes home,
-   *  and a card left alone until the display has been dark a while goes too.
+   *  at the bottom edges show only where a turn leads. A press opens the
+   *  card's screen (Wartung its minutes, highlighted to be set), which closes
+   *  onto Home, so every action takes a turn of its own; a long press goes
+   *  home, and a card left alone until the display has been dark a while
+   *  goes too.
    *
    *  On Home a press opens the menu, its cursor on "zurück", and a long press
    *  does nothing (Chris, 2026-12-17): the device may press its own button by
@@ -36,9 +37,9 @@ namespace fg {
     // The cards of each side, counted outwards from Home.
     uint8_t leftCards(Card* list) const;
     uint8_t rightCards(Card* list) const;
-    void drawArrows(bool left, bool right);
+    void drawArrows(bool left, bool right, int16_t y, uint16_t color);
     void drawCard(Card shown);
-    void drawHome();
+    void drawHome(bool left, bool right);
 
   public:
     // A pointer, not a reference: UserInterface::push copies its arguments.

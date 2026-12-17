@@ -424,28 +424,31 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `grow` command, the device answers with `act:` lines on the `log` topic
   ([device-protocol.md 8.7 and 6.4](../device-protocol.md#87-grow)).
 - **Phase 1 as built** (fridge, December 2026). Gestures everywhere: turn = choose or change, press = do or save,
-  **long press = back** (menus and editors cancel; `MenuItem::requestBack()`, popped by `UserInterface::loop()`).  Any
-  key on a dark display only wakes it, a long press too (it once woke and acted, until Chris's rule below). After 2 min dark the first screen over Home is closed if it says `collapsible()` (menus,
-  editors, the maintenance sheet) and Home drops its cards (`backToStart()`); a submenu deeper down stays as it was
-  left (Chris, 2026-12-17). Editors show the value in size 2, "bisher …" beneath and their hints; the maintenance
-  sheet (`lib/fghmi/maintenancesheet.*`, reusable by the controller) opens with the minutes highlighted black on
-  white - those left while a window runs, else 30 - and turning sets them in steps of five from 120 down to "aus"; a
-  press starts a window of that length from now (a running one untouched stays as it is) or at "aus" ends the
-  running one, logging exactly as before (Chris, 2026-12-17: the same from the Wartung card and the menu row). The fridge's Home has the readings large, the targets in
-  force, CO2 and the light, and a lit "Wartung · noch n Min" bar while maintenance runs; the menu is Wartung / Klima
-  und Licht / Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep
-  their lists and got the new widgets, icons and back rows; the controller's regrouping is a later phase.
+  **long press = back** (menus and editors cancel; `MenuItem::requestBack()`, popped by `UserInterface::loop()`). Any
+  key on a dark display only wakes it, a long press too (it once woke and acted, until Chris's rule below). After 2
+  min dark the first screen over Home is closed if it says `collapsible()` (menus, editors, the sheets that only ask)
+  and Home, once it is on top again, drops its cards (`backToStart()`); a submenu deeper down stays as it was left
+  (Chris, 2026-12-17). Editors show the value in size 2, "bisher …" beneath and their hints; the maintenance sheet
+  (`lib/fghmi/maintenancesheet.*`, reusable by the controller) opens with the minutes highlighted black on white -
+  those left while a window runs, else 30 - and turning sets them in steps of five from 120 down to "aus"; a press
+  starts a window of that length from now (a running one untouched stays as it is, the figure following it and the
+  hint saying "Drehen: ändern") or at "aus" ends the running one, logging exactly as before (Chris, 2026-12-17: the
+  same from the Wartung card and the menu row). The fridge's Home has the readings large, the targets in force, CO2
+  and the light, and a lit "Wartung · noch n Min" bar while maintenance runs; the menu is Wartung / Klima und Licht /
+  Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep their lists and
+  got the new widgets, icons and back rows; the controller's regrouping is a later phase.
 - **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): the fridge's Home stands
   in the middle of a row of full-screen cards for the everyday jobs. To its left Tag, Nacht, Licht as far as the mode
-  has them; to its right Wartung (one turn away, always), then Aufgaben (while any is open), Eintragen and Grow once
-  a grow is pushed. Each side ends at its last card, where turning on does nothing, and nothing wraps around - neither a
-  ring nor a row that flips between Home and its first card (both confused); the arrows at the bottom edges show
-  only where a turn leads. A press opens the card's screen (Wartung: the maintenance sheet, minutes highlighted),
-  which closes back onto the card; a long press goes home, and the cards go when the menu does, after 2 min dark.
-  On Home a press opens the menu and a long press does **nothing**: the device may press its own button by
-  accident, so no press or long press alone, however often repeated, may reach an action - every action needs a
-  turn first. Hence the menu opened from Home starts on "zurück" (repeated presses go Home - menu - Home), and a
-  dark display takes every key only as a wake-up.
+  has them; to its right Wartung (one turn away, always), then Aufgaben (while any is open), Eintragen and Grow once a
+  grow is pushed. Each side ends at its last card, where turning on does nothing, and nothing wraps around - neither a
+  ring nor a row that flips between Home and its first card (both confused); the arrows at the bottom edges show only
+  where a turn leads. A press opens the card's screen (Wartung: the maintenance sheet, minutes highlighted), which
+  closes onto Home rather than the card - else a button that presses itself would repeat the card's action for good
+  after one turn; a long press goes home, and the cards go when the menu does, after 2 min dark. On Home a press opens
+  the menu and a long press does **nothing**: the device may press its own button by accident, so no press or long
+  press alone, however often repeated, may reach an action - every action needs a turn first. Hence the menu opened
+  from Home starts on "zurück" (repeated presses go Home - menu - Home), and a dark display takes every key only as a
+  wake-up.
   The Licht card and the menu's Licht row read "24 h" for a light that never goes out - the cloud writes both times
   past a day for it (`ALWAYS_LIT_FROM`), which the times would show as "07:00-07:00" - and "0 h" for one that never
   comes on, counted as `daySecondsOf` in `shared-types/src/v1/day-night.ts` does (Chris, 2026-12-17).
@@ -455,9 +458,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   quick entries go to the place, as an entry about a room does in the app (with one grow there they are that grow's,
   so they stand in its diary); notes are a **fixed choice** (Alles gut,
   Schädlinge gesehen, Mangel gesehen, Später ergänzen) - 20 characters with the knob are some 300 detents.
-  - Once a push arrived (`grow::available()`), Home's title is "Tag 29 · Blüte", the cards start with
-    Aufgaben (while any is open), Eintragen and Grow, and the menu gets a Grow row on top (Übersicht, Aufgaben,
-    Eintragen). Without a push - an older server, no cloud, no place - nothing of it exists, after a reboot too; a
+  - Once a push arrived (`grow::available()`), Home's title is "Tag 29 · Blüte", the cards right of
+    Wartung add Aufgaben (while any is open), Eintragen and Grow, and the menu gets a Grow row on top (Übersicht,
+    Aufgaben, Eintragen). Without a push - an older server, no cloud, no place - nothing of it exists, after a reboot too; a
     device taken out of its place or released is told `none` and drops it at once.
   - Aufgaben lists up to five; a watering or a feed asks the amount (the task's, else the last one entered), a chore
     is confirmed; the task leaves the list at once and the server's answer confirms it. Eintragen offers Gegossen,

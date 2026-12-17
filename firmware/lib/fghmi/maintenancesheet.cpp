@@ -5,8 +5,12 @@ namespace fg {
 
   MaintenanceSheet::MaintenanceSheet(UserInterface* ui, std::function<unsigned int()> minutes_left, std::function<void(unsigned int)> set_minutes)
     : ui(ui), minutes_left(minutes_left), set_minutes(set_minutes) {
-    const unsigned int left = minutes_left();
-    minutes = left ? (left < MAX_MINUTES ? left : MAX_MINUTES) : DEFAULT_MINUTES;
+    minutes = startingMinutes(minutes_left());
+  }
+
+  // The minutes left, as far as the knob reaches, else the default window.
+  unsigned int MaintenanceSheet::startingMinutes(unsigned int left) {
+    return left ? (left < MAX_MINUTES ? left : MAX_MINUTES) : DEFAULT_MINUTES;
   }
 
   void MaintenanceSheet::formatMinutes(char* buf, size_t size, unsigned int minutes) {
@@ -40,10 +44,15 @@ namespace fg {
 
   void MaintenanceSheet::draw() {
     const unsigned int left = minutes_left();
+    // Untouched, the figure follows the window - one the cloud starts or
+    // ends meanwhile, and the minutes running down.
+    if(!turned) minutes = startingMinutes(left);
     drawBody(left, minutes, true);
     Text hint;
     if(minutes == 0) hint = left ? Text::HINT_PRESS_END : Text::HINT_HOLD_CANCEL;
-    else hint = left ? Text::HINT_PRESS_SAVE : Text::HINT_PRESS_START;
+    // A press on a running window untouched changes nothing: say how to.
+    else if(left) hint = turned ? Text::HINT_PRESS_SAVE : Text::HINT_TURN_CHANGE;
+    else hint = Text::HINT_PRESS_START;
     drawHint(tr(hint), 56);
   }
 
@@ -61,7 +70,7 @@ namespace fg {
   }
 
   // Back to where it was opened from, which shows the new state at once: the
-  // card or Home its maintenance bar, the menu the row's value. A message with
+  // Home its maintenance bar, the menu the row's value. A message with
   // a timeout would have to close itself from draw(), which the busyui keeper
   // also calls.
   void MaintenanceSheet::enter() {

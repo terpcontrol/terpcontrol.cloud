@@ -1429,7 +1429,8 @@ namespace fg {
       return;
     }
     const uint32_t on = utcToLocal(settings.daynight.day);
-    uint32_t off = utcToLocal(settings.daynight.night);
+    // The cloud writes a light out at midnight UTC as 23:59:59 (lightWindowTimes).
+    uint32_t off = utcToLocal(settings.daynight.night == 86399 ? 0 : settings.daynight.night);
     if(off == 0) off = 86400;
     if(on % 3600 == 0 && off % 3600 == 0) {
       snprintf(buf, size, "%02u" L_dash "%02u%s", (unsigned)(on / 3600), (unsigned)(off / 3600),

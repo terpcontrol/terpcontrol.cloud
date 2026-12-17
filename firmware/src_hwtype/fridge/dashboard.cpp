@@ -38,29 +38,30 @@ namespace fg {
     if(pos < -lefts) pos = -lefts;
     if(pos > rights) pos = rights;
     if(pos == 0) {
-      drawHome();
+      drawHome(lefts > 0, rights > 0);
       return;
     }
     drawCard(pos < 0 ? left[-pos - 1] : right[pos - 1]);
-    drawArrows(pos > -lefts, pos < rights);
+    drawArrows(pos > -lefts, pos < rights, 56, SSD1306_WHITE);
   }
 
   // The arrows at the bottom edges say which way a turn leads on.
-  void Dashboard::drawArrows(bool left, bool right) {
+  void Dashboard::drawArrows(bool left, bool right, int16_t y, uint16_t color) {
     auto& display = UserInterface::display;
     display.setTextSize(1);
-    display.setTextColor(SSD1306_WHITE);
+    display.setTextColor(color);
     if(left) {
-      display.setCursor(0, 56);
+      display.setCursor(1, y);
       display.write(0x11);
     }
     if(right) {
-      display.setCursor(SCREEN_WIDTH - 6, 56);
+      display.setCursor(SCREEN_WIDTH - 7, y);
       display.write(0x10);
     }
+    display.setTextColor(SSD1306_WHITE);
   }
 
-  void Dashboard::drawHome() {
+  void Dashboard::drawHome(bool left, bool right) {
     auto& display = UserInterface::display;
     const auto& state = fridge.state;
     const auto& settings = fridge.settings;
@@ -120,18 +121,18 @@ namespace fg {
     if(maintenance) {
       formatWithUnit(value, sizeof(value), maintenance, 0, "min");
       snprintf(line, sizeof(line), tr(Text::MAINTENANCE_LEFT), value);
-      if(strlen(line) > 21) {
+      // 19 characters leave room for the arrows at the edges.
+      if(strlen(line) > 19) {
         snprintf(line, sizeof(line), tr(Text::MAINTENANCE_LEFT_SHORT), value);
       }
       display.fillRect(0, 54, SCREEN_WIDTH, 10, SSD1306_WHITE);
       display.setTextColor(SSD1306_BLACK);
       printCentered(line, 55);
-      display.setTextColor(SSD1306_WHITE);
+      drawArrows(left, right, 55, SSD1306_BLACK);
     }
     else {
       drawHint(tr(Text::HINT_PRESS_MENU), 56);
-      Card list[MAX_CARDS];
-      drawArrows(leftCards(list) > 0, rightCards(list) > 0);
+      drawArrows(left, right, 56, SSD1306_WHITE);
     }
   }
 
@@ -262,14 +263,21 @@ namespace fg {
   void Dashboard::enter() {
     Card left[MAX_CARDS], right[MAX_CARDS];
     const int8_t lefts = leftCards(left), rights = rightCards(right);
-    if(pos == 0 || pos < -lefts || pos > rights) {
+    // As draw() does: a card that went meanwhile leaves the next one in.
+    if(pos < -lefts) pos = -lefts;
+    if(pos > rights) pos = rights;
+    if(pos == 0) {
       // On "zurück": a second press goes home again, so presses alone never
       // reach an action in the menu.
       fridge.buildSettingsMenu(ui)->select(0);
       return;
     }
-    // Each screen closes back onto its card, as a menu's onto its row.
-    switch(pos < 0 ? left[-pos - 1] : right[pos - 1]) {
+    const Card chosen = pos < 0 ? left[-pos - 1] : right[pos - 1];
+    // Each screen closes onto Home, not its card: a button that presses
+    // itself would otherwise repeat the card's action for good after one
+    // turn. Every action needs a turn of its own.
+    pos = 0;
+    switch(chosen) {
       case Card::MAINTENANCE: fridge.showMaintenance(ui); break;
       case Card::DAY: fridge.editDayNight(ui, true); break;
       case Card::NIGHT: fridge.editDayNight(ui, false); break;
