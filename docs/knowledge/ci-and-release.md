@@ -208,8 +208,8 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   it, so no release carries it.
 - **Change notes** ride along: `detect` collects them per device type for the release's commit range, both firmware
   jobs get them as `notes`, and `dev-build.sh` attaches them with `fgcli.py set-notes` after the upload, before
-  any channel moves ([ADR 0009](../adr/0009-change-notes-and-whats-new.md)). A manual run collects them too, from
-  the last push release. The server image bundles the app's notes at build time, so a note that does not parse
+  any channel moves ([ADR 0009](../adr/0009-change-notes-and-whats-new.md)). A manual run of master collects them too,
+  from the last push release; one of another branch attaches none. The server image bundles the app's notes at build time, so a note that does not parse
   fails the `docker-server` job.
 - **Which variants** a push builds is decided in `detect` (changes since the last push run whose production firmware
   release went through). A manual run takes `hardwares` (`none` skips firmware), `description`, `skip_deploy` and

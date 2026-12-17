@@ -120,6 +120,7 @@ describe("the What's new page", () => {
     expect(cards[0]).toHaveAttribute('id', 'entry-update');
 
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/me', { preferences: { newsSeenAt: expect.any(String) } }));
+    await waitFor(() => expect(screen.queryByRole('status', { name: "What's new" })).not.toBeInTheDocument());
   });
 
   it('says so where an update´s line leads to an update it does not list', async () => {

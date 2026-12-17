@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 
@@ -331,7 +332,16 @@ def set_notes(firmware_id:str, device_type:str):
     if is_legacy():
       print("This server keeps no change notes; " + str(len(notes)) + " left out", file=sys.stderr)
       return
-    response = api_patch("/admin/firmwares/" + firmware_id, json={ "changes": notes })
+    # A server that restarts while the cloud deploys alongside answers again a little later.
+    for attempt in range(4):
+      try:
+        response = api_patch("/admin/firmwares/" + firmware_id, json={ "changes": notes })
+      except Exception:
+        if attempt == 3: raise
+        time.sleep(15)
+        continue
+      if response.ok or response.status_code < 500 or attempt == 3: break
+      time.sleep(15)
     if not response.ok:
       print("The server did not take the change notes (" + problem(response) + "); the build has none", file=sys.stderr)
       return

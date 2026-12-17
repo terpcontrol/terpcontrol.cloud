@@ -83,4 +83,5 @@ any other note.
 
 A later pull request that continues such a feature edits the note **and removes `date` and `commit`**, so the
 next release carries the new text. `changelog.mjs require` refuses a branch that changes a dated firmware note's
-words and keeps `date`; correcting only `commit` or `devices` may keep both.
+words and keeps `date`; adding a missing `commit` or device type may keep both, and the server attaches the note
+where it is missing. A build that holds it wrongly keeps it.

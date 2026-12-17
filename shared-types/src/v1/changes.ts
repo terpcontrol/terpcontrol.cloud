@@ -56,6 +56,6 @@ export const newsItem = named(
 export const news = named(
   'News',
   z.object({
-    items: z.array(newsItem).describe('Newest first, at most the last 90 days and 50 items. Items with no notes are left out.'),
+    items: z.array(newsItem).describe('Newest first, at most the last 90 days and 100 items. Items with no notes are left out.'),
   }),
 );

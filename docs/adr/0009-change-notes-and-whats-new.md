@@ -70,9 +70,11 @@ compared, and builds are not ordered by anything but when they were made.
   to them does.
 - A note's file name is its id for good: renaming one makes it a new note (the release diff runs with
   `--no-renames`, so a renamed note is collected as added).
-- Only push runs count as the release a range starts from. A manual run attaches the notes since the last push
-  release, and the next push release attaches them again: a device that took the manual build is told the same
-  notes once more.
+- Only push runs count as the release a range starts from. A manual run of master attaches the notes since the
+  last push release, and the next push release attaches them again; a device that took the manual build is not
+  told them twice, as the earlier build holds them already.
+- A release whose `set-notes` fails after retrying is uploaded without notes, and the next release counts from it:
+  those notes stay unattached. The firmware job's log says so.
 - A wording fix to a released note shows again in What's new and with the next build: notes are changed for what
   growers notice.
 - Notes are matched to builds by commit range, not by per-type history: a note naming a device type whose build was
@@ -83,5 +85,5 @@ compared, and builds are not ordered by anything but when they were made.
   and the release after that the newer ones once more: a boot compares words, not ages.
 - A manual run of a branch other than master attaches no notes; its notes are not master's, and the builds of master
   after it would list them.
-- A dated firmware note may be corrected in where it is attached (`commit`, `devices`) and keep its `date`: the
-  boot attaches it where it was missing, and nobody is told it again.
+- A dated firmware note may be given a missing `commit` or device type and keep its `date`: the boot attaches it
+  where it is missing, and nobody is told it again. A build that holds it wrongly keeps it.

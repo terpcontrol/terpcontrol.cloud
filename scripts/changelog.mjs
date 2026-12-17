@@ -74,6 +74,7 @@ export function parseNote(id, source) {
   }
   if (fields.date !== undefined && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/.test(fields.date) || Number.isNaN(Date.parse(fields.date))))
     errors.push('date is the moment the change went live, as git log --format=%cI prints it');
+  else if (fields.date !== undefined && Date.parse(fields.date) > Date.now()) errors.push('date is when the change went live, not one to come');
   const commits = list(fields.commit);
   if (fields.commit !== undefined && (!commits.length || commits.some((sha) => !/^[0-9a-f]{7,40}$/.test(sha))))
     errors.push('commit is the sha of the merge commit the change went live with, or several, comma-separated');
