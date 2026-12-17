@@ -73,7 +73,19 @@ fi
 # neither its output nor its exit code back, so both go through files.
 OUT="$(mktemp -d "${TMPDIR:-/tmp}/garmin-key.XXXXXX")"
 trap 'rm -rf "$OUT"' EXIT
+
+# The simulator reads keys only while it is the active app, and macOS does not let a background app activate another
+# one, so open does it, and gives the app that was in front its focus back afterwards.
+SIMULATOR_APP="$(ps -o command= -p "$(pgrep -f ConnectIQ.app/Contents/MacOS/simulator | head -1)" 2>/dev/null \
+    | sed -n 's|/Contents/MacOS/simulator.*||p')"
+FRONT_APP=""
+if [ -n "$SIMULATOR_APP" ] && [ "${1:-}" != --check ]; then
+    FRONT_APP="$(lsappinfo info -only bundlepath "$(lsappinfo front)" | sed -n 's/.*bundle path="\(.*\)"/\1/p')"
+    open -a "$SIMULATOR_APP"
+    sleep 0.5
+fi
 open -W -n "$APP" --stdout "$OUT/out" --stderr "$OUT/err" --args "$@"
+[ -z "$FRONT_APP" ] || [ "$FRONT_APP" = "$SIMULATOR_APP" ] || open -a "$FRONT_APP"
 cat "$OUT/out"
 ! grep -q "not granted" "$OUT/out" || exit 3
 if [ -s "$OUT/err" ]; then
