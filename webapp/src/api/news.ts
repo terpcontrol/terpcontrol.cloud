@@ -29,11 +29,18 @@ export interface ChangesSince {
 
 /**
  * The change notes that lead to the build `firmwareId`: against the build the
- * device runs, since its class's last stable build, or the build's own.
+ * device runs, since its class's last stable build, or the build's own. Against
+ * the running build, that build is part of the question: once the device runs
+ * another, an answer about the one it ran before is not reused.
  */
-export const useFirmwareChanges = (deviceId: string, firmwareId: string | null, { since, previous }: ChangesSince = { since: 'running' }) =>
+export const useFirmwareChanges = (
+  deviceId: string,
+  firmwareId: string | null,
+  { since, previous }: ChangesSince = { since: 'running' },
+  runningId: string | null = null,
+) =>
   useRead({
-    queryKey: ['devices', deviceId, 'firmwares', firmwareId, 'changes', since, previous ?? null],
+    queryKey: ['devices', deviceId, 'firmwares', firmwareId, 'changes', since, previous ?? null, since === 'running' ? runningId : null],
     queryFn: ({ signal }) =>
       api.get<FirmwareChanges>(
         `/devices/${deviceId}/firmwares/${firmwareId}/changes`,
