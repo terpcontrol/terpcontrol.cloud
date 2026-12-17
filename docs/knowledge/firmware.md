@@ -461,9 +461,12 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   no longer pushes it to the cloud again either), Sprache, Zeitzone and the daily restart write only a changed
   value, a clock set unchanged keeps its seconds, and a mode picker that cannot show the mode in force (the plug's
   watering, a mode the firmware does not know) ticks none and keeps it on a press without a turn instead of turning
-  it into the first one, "aus". The fan stores a menu edit in its `config` document (merged, so what only the cloud
-  sets stays); the per-key values it wrote before were read by nothing (and are erased at boot), so an edit made
-  while the fan was offline was lost on the next boot.
+  it into the first one, "aus" (the callback asks the picker's own `MenuItem::changed`, which only a turn that moved
+  the value sets; a turn back to "aus" is a deliberate choice and is saved). The fan stores a menu edit in its
+  `config` document (merged, so what only the cloud sets stays); the per-key values it wrote before were read by
+  nothing (and are erased at boot). Online that never showed: a device is subscribed to its own config topic, so
+  the cloud's echo of the upload reached `onConfig` and stored the document - only an edit made while the fan was
+  offline was lost on the next boot.
 - **Phase 2: the grow cards** (fridge, built 2026-12-17 in the same PR). Chris decided (2026-12-16): showing *and*
   acting in one go, the photo and the other types later; an entry made at the device is **nobody's**, read as "Am
   Gerät" in the diary; with several grows in the place the display shows the one with **the most plants there** and
