@@ -1,4 +1,5 @@
 import { QueryFilter, Model } from 'mongoose';
+import { BY_THE_GROWER } from '@common/v1/entries';
 import type { Entry, EntryKind, EntryReading, GrowDayEvent, GrowReadingNames } from '@fg2/shared-types/v1';
 import { entryKind } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
@@ -92,7 +93,7 @@ export const diaryMovedAt = async (entries: Model<EntryDocument>, growIds: strin
   if (growIds.length === 0) return new Map();
 
   const rows = await entries.aggregate<{ _id: string; at: Date }>([
-    { $match: { growId: { $in: growIds }, source: 'human', kind: { $in: DIARY_KINDS } } },
+    { $match: { $and: [{ growId: { $in: growIds }, kind: { $in: DIARY_KINDS } }, BY_THE_GROWER] } },
     { $group: { _id: '$growId', at: { $max: '$occurredAt' } } },
   ]);
 
@@ -123,7 +124,7 @@ export const linesOfGrow = (grow: Pick<GrowDocument, 'id' | 'placements'>): Quer
  * it. A condition for the query rather than a filter over its answer, so the
  * pages, the nets and the counts are of what is served.
  */
-export const writtenFor = (grant: Pick<Grant, 'grantee'>): QueryFilter<EntryDocument> => (isOutsider(grant) ? { source: 'human' } : {});
+export const writtenFor = (grant: Pick<Grant, 'grantee'>): QueryFilter<EntryDocument> => (isOutsider(grant) ? BY_THE_GROWER : {});
 
 /**
  * The two lines a device writes when somebody puts it into maintenance, at the

@@ -4,6 +4,8 @@
 #include "language.h"
 #include "devicetime.h"
 #include "rebootwatchdog.h"
+#include "grow.h"
+#include "growui.h"
 #include <MCP7940.h>
 #include <sstream>
 
@@ -785,6 +787,9 @@ namespace fg {
         snprintf(buf, sizeof(buf), "message-maintenance-mode-activated-remote:%d", (int)roundf(durationMinutes));
         cloud.log(buf);
       }
+      else if(grow::handleCommand(command)) {
+        // The grow standing in the place, for the grow screens.
+      }
       else if(wifiHandleAuxCommand(command, &cloud)) {
         // Shared socket_remove / socket_set / socket_test handling.
       }
@@ -792,6 +797,7 @@ namespace fg {
 
     // Boot-time hardware-info report of paired sockets + Terp Cam URL, so the
     // cloud can show and manage them (queued, safe without a connection).
+    wifiAddCapability(grow::CAP);
     wifiInitAuxCloudReporting(&cloud);
 
     cloud.onUpdate([&](bool updating) {
@@ -966,6 +972,7 @@ namespace fg {
   }
 
   void FridgeController::loop() {
+    grow::loop(cloud);
     trackCompressor();
     updateSensors();
     checkDayCycle();
@@ -1245,6 +1252,14 @@ namespace fg {
   void FridgeController::initSettingsMenu(UserInterface* ui) {
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
     menu->addBack(ui);
+
+    // Only once the cloud has pushed a grow: without one the menu is the one
+    // every server and a device without the cloud get.
+    if(grow::available()) {
+      menu->addOption(tr(Text::GROW), ICON8_LEAF, [ui]() {
+        showGrowMenu(ui);
+      }, [](char* buf, size_t size) { growRowValue(buf, size); });
+    }
 
     menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this]() {
       showMaintenance(ui);

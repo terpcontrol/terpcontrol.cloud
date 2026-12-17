@@ -9,11 +9,13 @@ namespace fg {
   /** Home: temperature and humidity large with their targets, CO2 and the
    *  light beneath, and at the bottom either the maintenance running or how
    *  to start it. Pressing opens the menu, holding the maintenance.
-   *  Turning brings up a quick-access line at the bottom instead - Wartung,
-   *  Tag, Nacht, Licht, Menü, as far as the mode has them - and pressing then
+   *  Turning brings up a quick-access line at the bottom instead - Aufgaben,
+   *  Eintragen and Grow while the cloud pushes a grow, then Wartung, Tag,
+   *  Nacht, Licht, Menü, as far as the mode has them - and pressing then
    *  opens the one shown; untouched for a few seconds, the line goes again. */
   class Dashboard: public MenuItem {
-    enum class Quick : uint8_t { MAINTENANCE, DAY, NIGHT, LIGHT, MENU };
+    enum class Quick : uint8_t { TASKS, ENTRY, GROW, MAINTENANCE, DAY, NIGHT, LIGHT, MENU };
+    static constexpr uint8_t MAX_QUICK = 8;
     static constexpr uint32_t QUICK_SHOWN_MS = 8000;
 
     FridgeController& fridge;

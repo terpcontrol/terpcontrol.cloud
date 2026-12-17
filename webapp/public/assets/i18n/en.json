@@ -588,6 +588,7 @@
     "author": {
       "you": "you",
       "youLead": "You",
+      "atDevice": "At the device",
       "device": "device",
       "plan": "automatic",
       "preset": "automatic",

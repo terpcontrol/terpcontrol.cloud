@@ -1169,7 +1169,8 @@ class SimulatedDevice {
    */
   publishCapabilities() {
     this.hardwareInfo('socket_roles', SOCKET_ROLES.join(','));
-    this.hardwareInfo('caps', SOCKET_CAPABILITIES.join(','));
+    // The fridge also takes the grow push its display shows (docs/device-protocol.md 8.7).
+    this.hardwareInfo('caps', [...SOCKET_CAPABILITIES, ...(this.type === 'fridge' ? ['grow'] : [])].join(','));
     this.hardwareInfo('socket_pulse', SOCKET_ROLES.map(role => `${role}:${socketPulseSeconds(role)}`).join(','));
   }
 
@@ -1740,6 +1741,14 @@ class SimulatedDevice {
       case 'socket_override':
         this.#overrideSocket(command);
         break;
+      case 'grow':
+        // What the display would show; `act` answers it as the knob does.
+        this.grow = command;
+        console.error(
+          `grow <- server: rev ${command.rev}, ${command.g ? `${command.g.n} · day ${command.g.d}, stage ${command.g.s}, week ${command.g.w}` : 'no grow'}, ` +
+            `${command.tn} open: ${(command.t ?? []).map(([handle, kind, label]) => `${handle} ${kind} ${label}`).join(' | ') || '-'}`,
+        );
+        break;
       case 'socket_test':
         // The real device pulses the socket on and back off; nothing here has
         // an output to pulse, so it reports the same outcome the webapp waits for.
@@ -1809,6 +1818,9 @@ Commands:
   history                backfill samples so the charts have something to draw
   log <message>          publish a device log entry, e.g. message-co2-low:380
   hwinfo <key=value>     publish a hardware-info line, e.g. hwinfo co2=off
+  act <what>[,<args>]    what the grower did at a fridge's display: water,1.5
+                         feed,2 training,1-4 note,1-4 done,<handle>[,litres]
+                         (run shows the handles of the grow push it receives)
   watch                  print everything the server sends to this device
   info                   show what the server currently knows about the device
   list                   list the devices the local user owns
@@ -2128,6 +2140,20 @@ const logEntry = options =>
     if (!message) throw new Error('Nothing to log. Pass a message, e.g. log message-co2-low:400');
     device.log(message, options.severity);
     console.log(`logged: ${message}`);
+    await sleep(300);
+  });
+
+// What the grower does at the fridge's display, as the knob sends it (docs/device-protocol.md 6.4).
+const act = options =>
+  withDevice(options, async device => {
+    const what = options.rest.join(',');
+    if (!/^(water|feed|training|note|done)(,|$)/.test(what)) {
+      throw new Error('Pass what was done, e.g. act water,1.5 | act feed,2 | act training,2 | act note,1 | act done,<handle>[,litres]');
+    }
+    const boot = createHash('sha1').update(`${options.deviceId}${process.pid}`).digest('hex').slice(0, 4);
+    const line = `act:${boot}.${Date.now() % 1_000_000},${Math.floor(Date.now() / 1000)},0,${what}`;
+    device.log(line);
+    console.log(`logged: ${line}`);
     await sleep(300);
   });
 
@@ -2499,7 +2525,7 @@ const demoSeed = async () => {
 
 // --------------------------------------------------------------- CLI dispatch
 
-const COMMANDS = { setup, 'demo-seed': demoSeed, run, send, configure, history, watch, register, claim, info, list, hwinfo, log: logEntry };
+const COMMANDS = { setup, 'demo-seed': demoSeed, run, send, configure, history, watch, register, claim, info, list, hwinfo, act, log: logEntry };
 
 // The two commands that bring a device into being may invent its id; everything
 // else acts on a device that already exists and has to be told which one.

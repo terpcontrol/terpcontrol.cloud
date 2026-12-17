@@ -3101,6 +3101,13 @@ static void reportSocketStateChanges() {
 // firmware version as a number - it is the build's uuid - and a command a build
 // does not know is dropped without a word, so anything added since the builds
 // in the field has to be announced by name to be sent at all.
+// Words only some hardware types add (wifiAddCapability), each with its comma.
+static std::string extra_capabilities;
+
+void wifiAddCapability(const char* capability) {
+  extra_capabilities += std::string(",") + capability;
+}
+
 static void reportSocketCapabilities() {
   if(smart_socket_cloud_handle == nullptr) {
     return;
@@ -3120,7 +3127,7 @@ static void reportSocketCapabilities() {
   }
 
   smart_socket_cloud_handle->log("hardware-info:socket_roles=" + roles, 0);
-  smart_socket_cloud_handle->log("hardware-info:caps=socket_override,socket_timer,light_override,light_hold", 0);
+  smart_socket_cloud_handle->log("hardware-info:caps=socket_override,socket_timer,light_override,light_hold" + extra_capabilities, 0);
   smart_socket_cloud_handle->log("hardware-info:socket_pulse=" + pulses, 0);
 }
 

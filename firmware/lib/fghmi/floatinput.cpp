@@ -36,12 +36,17 @@ namespace fg {
     printCentered(buf, 18);
 
     char line[32];
-    print(initial, buf, sizeof(buf));
-    snprintf(line, sizeof(line), tr(Text::WAS_VALUE), buf);
+    if(show_was) {
+      print(initial, buf, sizeof(buf));
+      snprintf(line, sizeof(line), tr(Text::WAS_VALUE), buf);
+    }
+    else {
+      snprintf(line, sizeof(line), "%s", note.c_str());
+    }
     display.setTextSize(1);
     printCentered(line, 37);
 
-    drawHint(tr(Text::HINT_PRESS_SAVE), 47);
+    drawHint(tr(press_hint), 47);
     drawHint(tr(Text::HINT_HOLD_CANCEL), 56);
   }
 

@@ -2,6 +2,8 @@
 #include "fridge.h"
 #include "floatinput.h"
 #include "icons.h"
+#include "grow.h"
+#include "growui.h"
 
 namespace fg {
 
@@ -32,7 +34,9 @@ namespace fg {
     auto& display = UserInterface::display;
     const auto& state = fridge.state;
     const auto& settings = fridge.settings;
-    drawHeader(tr(Text::FRIDGE));
+    // While a grow stands in the place, Home says where it is: "Tag 29 · Blüte".
+    char title[32];
+    drawHeader(growTitle(title, sizeof(title)) ? title : tr(Text::FRIDGE));
     display.setTextColor(SSD1306_WHITE);
 
     char value[16], line[24];
@@ -86,7 +90,7 @@ namespace fg {
     if(quick >= 0 && millis() - quick_touched_ms > QUICK_SHOWN_MS) {
       quick = -1;
     }
-    Quick entries[5];
+    Quick entries[MAX_QUICK];
     const uint8_t count = quickEntries(entries);
     if(quick >= count) quick = count - 1;
 
@@ -111,6 +115,19 @@ namespace fg {
           char times[24];
           fridge.formatLightTimes(times, sizeof(times));
           snprintf(shown, sizeof(shown), "%s %s", tr(Text::LIGHT), times);
+          break;
+        }
+        case Quick::TASKS:
+          tasksRowValue(value, sizeof(value));
+          snprintf(shown, sizeof(shown), "%s %s", tr(Text::TASKS), value);
+          break;
+        case Quick::ENTRY:
+          snprintf(shown, sizeof(shown), "%s", tr(Text::LOG_ENTRY));
+          break;
+        case Quick::GROW: {
+          char day[16];
+          growRowValue(day, sizeof(day));
+          snprintf(shown, sizeof(shown), "%s %s", tr(Text::GROW), day);
           break;
         }
         case Quick::MENU:
@@ -152,6 +169,13 @@ namespace fg {
 
   uint8_t Dashboard::quickEntries(Quick* entries) const {
     uint8_t count = 0;
+    // The daily jobs first while a grow is pushed: one turn to what is due.
+    if(grow::available()) {
+      const grow::State state = grow::snapshot();
+      if(state.task_count > 0) entries[count++] = Quick::TASKS;
+      entries[count++] = Quick::ENTRY;
+      if(state.has_grow) entries[count++] = Quick::GROW;
+    }
     entries[count++] = Quick::MAINTENANCE;
     if(fridge.modeHasDayNight()) {
       entries[count++] = Quick::DAY;
@@ -172,7 +196,7 @@ namespace fg {
   }
 
   void Dashboard::next() {
-    Quick entries[5];
+    Quick entries[MAX_QUICK];
     const uint8_t count = quickEntries(entries);
     if(quick < 0) quick = 0;
     else if(quick < count - 1) quick++;
@@ -180,7 +204,7 @@ namespace fg {
   }
 
   void Dashboard::enter() {
-    Quick entries[5];
+    Quick entries[MAX_QUICK];
     const uint8_t count = quickEntries(entries);
     const int8_t chosen = quick < count ? quick : -1;
     quick = -1;
@@ -193,6 +217,9 @@ namespace fg {
       case Quick::DAY: fridge.editDayNight(ui, true); break;
       case Quick::NIGHT: fridge.editDayNight(ui, false); break;
       case Quick::LIGHT: fridge.editLightTimes(ui); break;
+      case Quick::TASKS: showTasks(ui); break;
+      case Quick::ENTRY: showEntries(ui); break;
+      case Quick::GROW: showGrowCard(ui); break;
       case Quick::MENU:
       default: fridge.initSettingsMenu(ui); break;
     }

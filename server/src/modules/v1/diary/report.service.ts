@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { BY_THE_GROWER_EXPRESSION } from '@common/v1/entries';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { EntryKind, GrowReport, GrowReportPhase, GrowTotals, PhaseTargets } from '@fg2/shared-types/v1';
@@ -288,7 +289,7 @@ export class GrowReportService {
         $group: {
           _id: '$kind',
           count: { $sum: 1 },
-          own: { $sum: { $cond: [{ $eq: ['$source', 'human'] }, 1, 0] } },
+          own: { $sum: { $cond: [BY_THE_GROWER_EXPRESSION, 1, 0] } },
           pictures: { $sum: grant.includeCameras ? pictures : { $cond: [{ $eq: ['$cameraId', null] }, pictures, 0] } },
         },
       },

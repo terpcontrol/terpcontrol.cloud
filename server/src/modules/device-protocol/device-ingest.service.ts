@@ -29,7 +29,9 @@ import {
   MetricSampleSink,
 } from './device-sinks';
 import { DeviceConfigurationService } from './device-configuration.service';
+import { DeviceGrowPushService } from './device-grow-push.service';
 import { DevicePublisherService } from './device-publisher.service';
+import { GROW_ACT_PREFIX, announcesGrow } from './grow-acts';
 import { HardwareReportService } from './hardware-report.service';
 import { heldTo, offTheWire, onTheWire } from './class-rules';
 import { withFiguresHeld } from './document-figures';
@@ -97,6 +99,7 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     @Optional() @Inject(DEVICE_PRESENCE_SINK) private readonly presence: DevicePresenceSink | null = null,
     @Optional() @Inject(DEVICE_SETTINGS_SINK) private readonly settings: DeviceSettingsSink | null = null,
     @Optional() @Inject(DeviceConfigurationService) private readonly lamps: Pick<DeviceConfigurationService, 'lampsFollow'> | null = null,
+    @Optional() @Inject(DeviceGrowPushService) private readonly growPush: Pick<DeviceGrowPushService, 'push' | 'act'> | null = null,
   ) {}
 
   /**
@@ -288,6 +291,10 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
 
     const left = (device.state.maintenanceUntil?.getTime() ?? 0) - Date.now();
     if (left >= 60_000) this.publisher.repeatMaintenance(device.id, left / 1000);
+
+    // The grow screens keep their push in RAM, so a device that just connected - after a reboot most of all - has
+    // none until it is sent one.
+    await this.growPush?.push(device, { force: true });
   }
 
   /**
@@ -318,6 +325,16 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     if (trimmed.startsWith(HARDWARE_INFO_PREFIX)) {
       const info = await this.hardware.report(device, trimmed.slice(HARDWARE_INFO_PREFIX.length));
       if (info?.key === 'firmware_version') await this.firmwareReported(device, info.value);
+      // The capability arrives after the fetch on a device's first boot with the screens; it gets its push now.
+      if (info?.key === 'caps' && announcesGrow({ caps: info.value }) && !announcesGrow(device.state.hardware)) {
+        const fresh = await this.devices.findOne({ id: device.id }).lean<StoredDevice>();
+        if (fresh) await this.growPush?.push(fresh, { force: true });
+      }
+      return;
+    }
+    // What the grower did at the display: an entry or a tick, never a line of its own.
+    if (trimmed.startsWith(GROW_ACT_PREFIX)) {
+      await this.growPush?.act(device, trimmed);
       return;
     }
 

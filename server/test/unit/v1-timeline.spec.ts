@@ -315,6 +315,8 @@ const world = async (): Promise<void> => {
     entry({
       id: 'entry-space',
       spaceId: TENT,
+      // A device's own line; a water, feed, training or note of a device is one entered at its display, the grower's.
+      kind: 'measurement',
       source: 'device',
       authorId: null,
       deviceId: CONTROLLER,

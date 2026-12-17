@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
-updated: 2026-12-16
-source: the device menu redesign (Chris, 2026-12-16); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+updated: 2026-12-17
+source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -420,9 +420,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   display is its only interface, so C has to be a complete menu on its own (internal notes say how many; they stay
   out of here). Offline devices also need a time zone setting on the device, since only the cloud could tell them
   the owner's offset and drop "(UTC)".
-- The grow part needs the protocol extended additively: the device announces `grow` in `caps`, the server sends a
-  compact `grow` command (grow summary, a few open tasks, the UTC offset), the device answers with `act:` lines on
-  the `log` topic. Only a sketch so far; [device-protocol.md 12](../device-protocol.md#12-extending-it-safely) rules.
+- The grow part extends the protocol additively: the device announces `grow` in `caps`, the server sends the
+  `grow` command, the device answers with `act:` lines on the `log` topic
+  ([device-protocol.md 8.7 and 6.4](../device-protocol.md#87-grow)).
 - **Phase 1 as built** (fridge, December 2026). Gestures everywhere: turn = choose or change, press = do or save,
   **long press = back** (menus and editors cancel; `MenuItem::requestBack()`, popped by `UserInterface::loop()`). A
   long press on a dark display wakes it *and* acts, so maintenance is one long press away from a dark display; any
@@ -436,8 +436,28 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   their lists and got the new widgets, icons and back rows; the controller's regrouping is a later phase.
 - **Quick access on Home** (Chris, 2026-12-16, after trying Phase 1): turning on the fridge's Home brings up a lit
   line at the bottom - Wartung, Tag, Nacht, Licht, Menü, as far as the mode has them - and pressing opens the one
-  shown; untouched for 8 s it goes again, and a press without it still opens the menu. The grow entries of A are to
-  join this line later rather than become a carousel.
+  shown; untouched for 8 s it goes again, and a press without it still opens the menu. The grow entries of A join
+  this line rather than become a carousel (Phase 2).
+- **Phase 2: the grow cards** (fridge, built 2026-12-17 in the same PR). Chris decided (2026-12-16): showing *and*
+  acting in one go, the photo and the other types later; an entry made at the device is **nobody's**, read as "Am
+  Gerät" in the diary; with several grows in the place the display shows the one with **the most plants there** and
+  quick entries go to the place, as an entry about a room does in the app (with one grow there they are that grow's,
+  so they stand in its diary); notes are a **fixed choice** (Alles gut,
+  Schädlinge gesehen, Mangel gesehen, Später ergänzen) - 20 characters with the knob are some 300 detents.
+  - Once a push arrived (`grow::available()`), Home's title is "Tag 29 · Blüte", the quick line starts with
+    Aufgaben (while any is open), Eintragen and Grow, and the menu gets a Grow row on top (Übersicht, Aufgaben,
+    Eintragen). Without a push - an older server, no cloud, no place - nothing of it exists, after a reboot too; a
+    device taken out of its place or released is told `none` and drops it at once.
+  - Aufgaben lists up to five; a watering or a feed asks the amount (the task's, else the last one entered), a chore
+    is confirmed; the task leaves the list at once and the server's answer confirms it. Eintragen offers Gegossen,
+    Gedüngt (amount in 0.5 L steps), Training and Notiz (four canned words each). A two-second toast says
+    "Eingetragen", "Wartet auf Verbindung", "Erst mit Verbindung" (eight wait already) or "Uhrzeit fehlt".
+  - `src/grow.*` holds the push and the queue under one spinlock, since screens drawn on the busyui keeper read them
+    while the loop task takes a push inside the MQTT client; screens draw a copy (`grow::snapshot()`). `src/growui.*`
+    are the screens, shared code so the controller can take them later. A toast closes itself with `requestBack()`,
+    never `pop()`, because its `draw()` may run on the keeper.
+  - Cost: the fridge build grows by about 10.5 KB over Phase 1; the other types carry only the new texts of the
+    shared catalogue (`texts.def`), about 1.5 KB.
 - **Time zone only without WiFi.** A connected device's light times are kept on the wall clock by the cloud, which
   moves them for summer time (ADR 0005); a fixed offset of the device's own on top would be an hour off half the
   year. So System > Zeitzone appears, and applies, only while no WiFi is configured; stored times stay UTC either way.
