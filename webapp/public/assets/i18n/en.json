@@ -5731,6 +5731,7 @@
     "unread_other": "{{count}} new",
     "empty": "Nothing new in the last 90 days.",
     "app": "App",
+    "allDevices": "All devices",
     "device": "A device",
     "fromTo": "Firmware {{from}} → {{to}}",
     "to": "Firmware {{to}}",

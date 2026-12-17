@@ -60,17 +60,31 @@ export class NewsService implements OnModuleInit {
     }
     // What's new is no reason not to start: a failed step is said and tried again at the next boot.
     try {
-      // Older bundles carried only the app's notes, without an area.
-      const published = await this.publish(
-        bundled.filter(note => !note.area || note.area.includes('app')),
-        new Date(),
-      );
-      if (published) logger.info(`Published ${published} change notes of the app`);
-      const attached = await this.fleet.attachAfterTheFact(bundled.filter(note => note.area?.includes('firmware') && note.date));
-      if (attached) logger.info(`Attached ${attached} firmware change notes written after the fact to their builds`);
+      await this.takeIn(bundled, new Date());
     } catch (error) {
       logger.error(`The change notes could not be taken in: ${(error as Error).message}`);
     }
+  }
+
+  /**
+   * What a server image brings: its app notes published, its firmware notes
+   * written after the fact attached, and a note turned internal - no longer
+   * worth telling - taken back from What's new and from the builds.
+   */
+  public async takeIn(bundled: readonly BundledNote[], now: Date): Promise<void> {
+    const withdrawn = bundled.filter(note => (note.type as string) === 'internal').map(note => note.id);
+    const told = bundled.filter(note => (note.type as string) !== 'internal');
+    if (withdrawn.length) {
+      const taken = (await this.notes.deleteMany({ id: { $in: withdrawn } })).deletedCount + (await this.fleet.withdraw(withdrawn));
+      if (taken) logger.info(`Took back ${taken} change notes no longer told`);
+    }
+    const published = await this.publish(
+      told.filter(note => !note.area || note.area.includes('app')),
+      now,
+    );
+    if (published) logger.info(`Published ${published} change notes of the app`);
+    const attached = await this.fleet.attachAfterTheFact(told.filter(note => note.area?.includes('firmware') && note.date));
+    if (attached) logger.info(`Attached ${attached} firmware change notes written after the fact to their builds`);
   }
 
   /**

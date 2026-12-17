@@ -25,6 +25,7 @@ export declare const changeNote: z.ZodObject<{
     important: z.ZodBoolean;
     action: z.ZodNullable<z.ZodString>;
     text: z.ZodString;
+    devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
 }, z.core.$strip>;
 /**
  * `GET /devices/{id}/firmwares/{firmwareId}/changes`: what moving the device
@@ -51,6 +52,7 @@ export declare const firmwareChanges: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 /**
@@ -80,6 +82,7 @@ export declare const newsItem: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const news: z.ZodObject<{
@@ -105,6 +108,7 @@ export declare const news: z.ZodObject<{
             important: z.ZodBoolean;
             action: z.ZodNullable<z.ZodString>;
             text: z.ZodString;
+            devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;

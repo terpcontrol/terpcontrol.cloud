@@ -5,6 +5,11 @@ firmware release attaches the notes to every build they came with, the app shows
 on the log line of an update and under What's new. Nobody rewrites them later, so the note in the pull request is
 the text growers read.
 
+**Only what is notable is told** (Chris, 2026-12-17). A grower reads a note for a new feature, a fault that could
+have hit them, a change in how a device or the app is handled, and anything they have to do. A small fix, a
+cosmetic touch, a clearer word, a date format, a fix for a rare case: `type: internal`, which is never shown. When
+in doubt, internal - What's new is read when it is short.
+
 `scripts/changelog.mjs` reads them. An agent hook (`.claude/hooks/changelog.mjs`) and CI (`build.yml`) refuse a
 branch that touches what a firmware release builds from (`firmware/src/`, `firmware/lib/`, `platformio.ini`, the
 build container and the like), `webapp/src/`, `webapp/public/`, `server/src/`, `shared-types/src/`, the webapp's
@@ -28,7 +33,7 @@ during compressor pauses.
 | Field | Values |
 | --- | --- |
 | `area` | `firmware`, `app`, or both (`firmware, app`) |
-| `devices` | firmware only: `all`, or some of `fridge`, `controller`, `plug`, `fan`, `light` |
+| `devices` | firmware only: `all`, or some of `fridge`, `controller`, `plug`, `fan`, `light` (see Devices) |
 | `type` | `new`, `changed`, `fixed`, `removed`, `security`, or `internal` - never shown |
 | `important` | `true` for a safety-relevant fault, a security fix, anything a grower should update for |
 | `action` | what a grower has to do once, e.g. `Unpair your Tasmota sockets once and pair them again.` |
@@ -36,6 +41,23 @@ during compressor pauses.
 | `commit` | with `date` on a firmware note: the sha of the merge commit the change went live with, or several |
 
 The text is English, one or two sentences, at most 400 characters.
+
+A note that turns `internal` later is taken back: the next server image removes it from What's new and from every
+build that carries it.
+
+## Devices
+
+`devices` says which firmware the change is in, not which device the grower thinks of:
+
+- **Most firmware changes are in every build: `all`.** Menus, pairing, Wi-Fi, the Terp Cam, the knob: every type
+  runs the same code. Name types only for a change in their own code, such as the fridge's compressor.
+- **`plug` is the Plantalytix Socket**, the old device of its own, no longer sold. A note names it only for a
+  change in its firmware alone, and only such a note (`devices: plug`) names it in its text.
+- **Smart sockets are not `plug`.** They are Tasmota plugs a fridge or controller switches over Wi-Fi and run no
+  firmware of this repository. A change in how a device switches them is in that device's firmware (`fridge`,
+  `controller`, or `all`); the text says "smart socket" or the socket's role ("Exhaust").
+
+`changelog.mjs check` refuses a note that mixes the two up.
 
 ## One feature, one note
 

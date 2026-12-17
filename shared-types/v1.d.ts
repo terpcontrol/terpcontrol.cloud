@@ -960,6 +960,10 @@ export interface ChangeNote {
    * One or two sentences, English, from the grower’s side.
    */
   text: string;
+  /**
+   * The device types a firmware note is for, every type where it is for all; null for an app note and a note attached before notes said it.
+   */
+  devices?: string[] | null;
 }
 
 export interface FirmwareChanges {

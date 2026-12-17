@@ -120,7 +120,36 @@ describe("the What's new page", () => {
     expect(cards[0]).toHaveAttribute('id', 'entry-update');
 
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/me', { preferences: { newsSeenAt: expect.any(String) } }));
-    await waitFor(() => expect(screen.queryByRole('status', { name: "What's new" })).not.toBeInTheDocument());
+  });
+
+  it('tells a change that came to several devices once, as for all devices where its notes say so', async () => {
+    const forAll = note('Pairing no longer freezes.', { devices: ['fridge', 'controller', 'plug', 'fan', 'light'] });
+    const forFridges = note('The compressor rests.', { devices: ['fridge'] });
+    const update = (id: string, deviceId: string, notes: ChangeNote[]) => ({
+      id,
+      kind: 'firmware' as const,
+      at: '2026-12-10T08:00:00.000Z',
+      deviceId,
+      fromVersion: '00da26d-a',
+      toVersion: `9c1e2f4-${deviceId}`,
+      notes,
+    });
+    answer(meWith(), {
+      items: [
+        update('socket-update', 'device-2', [forAll]),
+        update('controller-update', 'device-1', [forAll]),
+        update('fridge-update', 'device-3', [forFridges]),
+      ],
+    });
+    drawAt(<News />, { at: '/me/news' });
+
+    const cards = await screen.findAllByRole('article');
+    expect(cards).toHaveLength(2);
+    expect(within(cards[0]).getByRole('heading', { name: 'All devices' })).toBeInTheDocument();
+    expect(within(cards[0]).queryByText(/^Firmware /)).not.toBeInTheDocument();
+    expect(within(cards[1]).getByRole('heading', { name: 'Fridge module' })).toBeInTheDocument();
+    // Each device's update line still finds the card.
+    expect(cards[0].querySelector('#controller-update')).not.toBeNull();
   });
 
   it('says so where an update´s line leads to an update it does not list', async () => {
@@ -150,6 +179,7 @@ describe('the notice above Start', () => {
 
     fireEvent.click(within(notice).getByRole('button', { name: 'Hide' }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/me', { preferences: { newsSeenAt: expect.any(String) } }));
+    await waitFor(() => expect(screen.queryByRole('status', { name: "What's new" })).not.toBeInTheDocument());
   });
 
   it('says nothing when everything was read', async () => {

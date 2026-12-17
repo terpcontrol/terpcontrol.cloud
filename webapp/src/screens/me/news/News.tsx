@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
-import type { NewsItem } from '@fg2/shared-types/v1';
 import { useUpdateMe } from '@/api/account';
 import { serverNow } from '@/api/clock';
 import { useDevicesShape } from '@/api/devices';
@@ -14,7 +13,7 @@ import { LoadFailed, NothingHere, Waiting } from '@/ui/PageState';
 import ui from '@/ui/ui.module.css';
 import { DAY, useZone, zoned } from '@/ui/zone';
 import { MePage } from '../parts';
-import { shortBuild } from './news-rules';
+import { cardsOf, type NewsCard, shortBuild } from './news-rules';
 import styles from './News.module.css';
 
 /**
@@ -58,7 +57,7 @@ export function News() {
               <NothingHere>{t('news.empty')}</NothingHere>
             )
           ) : (
-            news.data.items.map(item => <Item key={item.id} item={item} />)
+            cardsOf(news.data.items).map(card => <Card key={card.id} card={card} />)
           )}
         </>
       )}
@@ -66,14 +65,31 @@ export function News() {
   );
 }
 
-function Item({ item }: { item: NewsItem }) {
+/**
+ * A card says whom its notes are for: an app release, every device, the device types the notes name - and only
+ * where notes from before they named any say nothing, the reader's devices that took them.
+ */
+function Card({ card: item }: { card: NewsCard }) {
   const { t } = useTranslation();
   const zone = useZone();
-  const device = useDevicesShape(item.deviceId !== null).data?.items.find(one => one.id === item.deviceId);
-  const what = item.kind === 'app' ? t('news.app') : device ? deviceName(device, t) : t('news.device');
+  const devices = useDevicesShape(item.kind === 'firmware' && item.for === null).data?.items;
+  const what =
+    item.kind === 'app'
+      ? t('news.app')
+      : item.for === 'all'
+        ? t('news.allDevices')
+        : item.for
+          ? item.for.map(type => t(`devices.type.${type}`)).join(', ')
+          : item.deviceIds
+              .map(id => devices?.find(one => one.id === id))
+              .map(device => (device ? deviceName(device, t) : t('news.device')))
+              .join(', ');
 
   return (
     <article id={item.id} className={`${ui.card} ${ui.stack2} ${styles.item}`}>
+      {item.ids.slice(1).map(id => (
+        <span key={id} id={id} />
+      ))}
       <div className={styles.head}>
         <h2 className={styles.what}>{what}</h2>
         <span className={styles.when}>{zoned(item.at, zone).toFormat(DAY)}</span>

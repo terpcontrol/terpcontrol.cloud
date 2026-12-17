@@ -17,6 +17,11 @@ exports.changeNote = (0, common_js_1.named)('ChangeNote', zod_1.z.object({
     important: zod_1.z.boolean().describe('A safety-relevant fault, a security fix or anything a grower should update for: said first.'),
     action: zod_1.z.string().nullable().describe('What a grower has to do once, such as pairing their sockets again; null when nothing.'),
     text: zod_1.z.string().describe('One or two sentences, English, from the grower’s side.'),
+    devices: zod_1.z
+        .array(zod_1.z.string())
+        .nullable()
+        .optional()
+        .describe('The device types a firmware note is for, every type where it is for all; null for an app note and a note attached before notes said it.'),
 }));
 /**
  * `GET /devices/{id}/firmwares/{firmwareId}/changes`: what moving the device

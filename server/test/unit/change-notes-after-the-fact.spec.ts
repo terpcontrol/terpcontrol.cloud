@@ -103,6 +103,22 @@ describe('a firmware note written after the fact', () => {
     expect(await changesOf('fridge-first')).toEqual([]);
   });
 
+  it('takes a note turned internal back from What´s new and from the builds', async () => {
+    await news.publish([note('small-thing', { area: ['app'] }), note('big-thing', { area: ['app'] })], NOW);
+    await db.firmwares.create([build('aaaaaaa-one', 'class-plug', '2026-12-11T10:00:00Z', [note('small-fw'), note('kept')])]);
+
+    await news.takeIn(
+      [
+        note('small-thing', { area: ['app'], type: 'internal' as never }),
+        note('small-fw', { area: ['firmware'], type: 'internal' as never }),
+        note('big-thing', { area: ['app'] }),
+      ],
+      NOW,
+    );
+    expect((await notes.find({}).lean()).map(one => one.id)).toEqual(['big-thing']);
+    expect(await changesOf('aaaaaaa-one')).toEqual(['kept']);
+  });
+
   it('between two builds, leaves out a note the earlier holds already in the same words, not one in new words', async () => {
     const twice = note('twice');
     await db.firmwares.create([

@@ -88,7 +88,7 @@ test('a release collects the notes added or edited in its range per device type 
   }
 });
 
-test('the server image bundles app notes and dated firmware notes, with their commits', () => {
+test('the server image bundles app notes, dated firmware notes with their commits, and internal ones to take back', () => {
   const repo = repository();
   try {
     repo.write('changelog/app.md', note('area: app\ntype: new'));
@@ -96,8 +96,25 @@ test('the server image bundles app notes and dated firmware notes, with their co
     repo.write('changelog/dated.md', note('area: firmware\ndevices: fridge\ntype: fixed\ndate: 2026-12-10T12:00:00+01:00\ncommit: abcdef1, 1234567'));
     repo.write('changelog/quiet.md', note('area: app\ntype: internal'));
     const bundled = JSON.parse(repo.run('bundle').stdout);
-    assert.deepEqual(bundled.map((one) => one.id).sort(), ['app', 'dated']);
+    assert.deepEqual(bundled.map((one) => one.id).sort(), ['app', 'dated', 'quiet']);
+    assert.equal(bundled.find((one) => one.id === 'quiet').type, 'internal');
     assert.deepEqual(bundled.find((one) => one.id === 'dated').commits, ['abcdef1', '1234567']);
+  } finally {
+    repo.done();
+  }
+});
+
+test('smart sockets are not the Plantalytix Socket, which only a note for it alone names', () => {
+  const repo = repository();
+  try {
+    repo.write('changelog/socket.md', note('area: firmware\ndevices: fridge, plug\ntype: fixed', 'A smart socket that does not answer is said once.'));
+    assert.equal(repo.run('check').status, 1);
+    repo.write('changelog/socket.md', note('area: firmware\ndevices: fridge, controller\ntype: fixed', 'A smart socket that does not answer is said once.'));
+    assert.equal(repo.run('check').status, 0);
+    repo.write('changelog/old.md', note('area: firmware\ndevices: all\ntype: fixed', 'The Plantalytix Socket and every other device restart less.'));
+    assert.equal(repo.run('check').status, 1);
+    repo.write('changelog/old.md', note('area: firmware\ndevices: plug\ntype: fixed', 'The Plantalytix Socket keeps its schedule.'));
+    assert.equal(repo.run('check').status, 0);
   } finally {
     repo.done();
   }

@@ -18,6 +18,11 @@ export const changeNote = named(
     important: z.boolean().describe('A safety-relevant fault, a security fix or anything a grower should update for: said first.'),
     action: z.string().nullable().describe('What a grower has to do once, such as pairing their sockets again; null when nothing.'),
     text: z.string().describe('One or two sentences, English, from the grower’s side.'),
+    devices: z
+      .array(z.string())
+      .nullable()
+      .optional()
+      .describe('The device types a firmware note is for, every type where it is for all; null for an app note and a note attached before notes said it.'),
   }),
 );
 

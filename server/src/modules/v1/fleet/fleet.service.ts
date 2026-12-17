@@ -250,8 +250,8 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
           missing += 1;
           continue;
         }
-        const { id, type, important, action, text } = note;
-        await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text } } });
+        const { id, type, important, action, text, devices } = note;
+        await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text, devices } } });
         attached += 1;
       }
     }
@@ -275,6 +275,13 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     const made = builds.filter(build => shas.some(sha => sha.startsWith(/^[0-9a-f]+/.exec(build.version)![0])));
     const uploaded = new Set(await this.binaries.distinct('firmwareId', { firmwareId: { $in: made.map(build => build.id) } }));
     return made.find(build => uploaded.has(build.id)) ?? null;
+  }
+
+  /** Takes notes off every build that carries them; says how many builds lost one. */
+  public async withdraw(ids: readonly string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    const { modifiedCount } = await this.firmwares.updateMany({ 'changes.id': { $in: [...ids] } }, { $pull: { changes: { id: { $in: [...ids] } } } });
+    return modifiedCount;
   }
 
   /** Several builds by id, in one read. */
@@ -462,6 +469,8 @@ const serialiseNote = (note: ChangeNote): ChangeNote => ({
   important: note.important,
   action: note.action ?? null,
   text: note.text,
+  // Notes attached before they said whom they are for leave it out.
+  ...(note.devices?.length ? { devices: note.devices } : {}),
 });
 
 /**

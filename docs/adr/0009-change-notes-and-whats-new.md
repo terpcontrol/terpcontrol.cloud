@@ -26,7 +26,10 @@ compared, and builds are not ordered by anything but when they were made.
   `.claude/hooks/changelog.mjs` and the `changelog` job in `build.yml` refuse a branch that touches what a firmware
   release builds from (deploy.yml's shared and per-type filters, the build container included), `webapp/src/`,
   `webapp/public/`, `server/src/` or `shared-types/src/` without a note; `type: internal` is the way to say
-  nothing changes for a grower.
+  nothing changes for a grower, or nothing notable: only notable changes are told. A note turned internal later is
+  taken back at the next boot, from What's new and from every build. A firmware note names the firmware it is in
+  (`devices`, mostly `all`); `plug` is the Plantalytix Socket, never the Tasmota smart sockets a device switches,
+  and `check` refuses a note that mixes them up.
 - **One feature, one note.** A later pull request on the same feature edits its note. A release collects the notes
   added **or modified** in its commit range, and every reader keeps one line per note id with the newest text.
 - **Firmware notes travel with the build.** `deploy.yml`'s `detect` collects the notes changed between the last
@@ -47,6 +50,9 @@ compared, and builds are not ordered by anything but when they were made.
   `preferences.newsSeenAt` is when the page was last read; the notice above Start counts what came after it, and
   an account that never read it counts from 2026-12-01 (`NEWS_SINCE`), or from when it was made where that is later.
   An update line's "What changed" link leads to its item, and the page says so where it lists none for it.
+  The page tells a change once: updates of several devices that brought the same notes are one card, titled by
+  whom the notes are for - "All devices", or the device types they name (`devices`, kept on each note of a build)
+  - and only for notes from before they named types, by the reader's devices.
 - **Device lines name their build.** `entries.firmware` is `{ id, version, previousId }`, written by
   `EntryWriterService.writeDeviceLine` from the device's last reported build; the update-complete line carries the
   new build and the one before. Migration `040-builds-of-past-updates` names the two builds on the update lines
