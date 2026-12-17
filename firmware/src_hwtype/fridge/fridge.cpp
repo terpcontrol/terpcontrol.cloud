@@ -1313,12 +1313,22 @@ namespace fg {
     // "Modus" rather than "Betriebsart" here: the short label leaves room for the mode beside it.
     menu->addOption(tr(Text::MODE), [ui, this]() {
       uint32_t current = 0;
+      bool known = false;
       std::vector<std::string> names;
       for(size_t i = 0; i < modes.size(); i++) {
-        if(settings.workmode == modes[i]) current = i;
+        if(settings.workmode == modes[i]) {
+          current = i;
+          known = true;
+        }
         names.push_back(tr(MODE_NAMES[i]));
       }
-      ui->push<SelectInput>(tr(Text::CONTROL_MODE), current, names, [ui, this](uint32_t selected) {
+      ui->push<SelectInput>(tr(Text::CONTROL_MODE), current, names, [ui, this, current, known](uint32_t selected) {
+        // A mode this firmware does not know opens on the first one, "aus":
+        // pressed through, it would switch the fridge off.
+        if(!known && selected == current) {
+          ui->pop();
+          return;
+        }
         settings.workmode = modes[selected];
         saveAndUploadSettings();
         // Which settings there are depends on the mode: the list is built anew.

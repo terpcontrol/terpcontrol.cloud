@@ -452,6 +452,14 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   The Licht card and the menu's Licht row read "24 h" for a light that never goes out - the cloud writes both times
   past a day for it (`ALWAYS_LIT_FROM`), which the times would show as "07:00-07:00" - and "0 h" for one that never
   comes on, counted as `daySecondsOf` in `shared-types/src/v1/day-night.ts` does (Chris, 2026-12-17).
+  The same rule holds every menu a press can reach (reviews of the Home cards, 2026-12-17): the fridge's main menu
+  (however it is built), the WLAN menu of every type and the controller's menu open on "zurück"; the Wartung row and
+  the rows that scan or pair (Steckdose verbinden, Steckdosen suchen, Kamera verbinden) go back there once used; a
+  fridge setting saved unchanged writes nothing (no NVS commit, no upload - so saving the same value no longer
+  pushes it to the cloud again either); the clock set unchanged keeps its seconds; a work mode the firmware does not
+  know is not turned into "aus" by a press. Still open: Sprache, Zeitzone and the daily restart rows still write
+  their value again on presses alone, and on the plug, fan and light an editor saves on a press without a turn and
+  its list keeps the cursor on the row.
 - **Phase 2: the grow cards** (fridge, built 2026-12-17 in the same PR). Chris decided (2026-12-16): showing *and*
   acting in one go, the photo and the other types later; an entry made at the device is **nobody's**, read as "Am
   Gerät" in the diary; with several grows in the place the display shows the one with **the most plants there** and
@@ -463,12 +471,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
     Aufgaben, Eintragen). Without a push - an older server, no cloud, no place - nothing of it exists, after a reboot too; a
     device taken out of its place or released is told `none` and drops it at once.
   - Aufgaben and Eintragen open on "zurück" and stand there again after a task or an entry, so presses alone never
-    log one after another (review of the Home cards, 2026-12-17). The same rule holds the menus: the fridge's main
-    menu (however it is built), the WLAN menu of every type and the controller's menu open on "zurück", the Wartung
-    row goes back there once its sheet closes, a fridge setting saved unchanged writes nothing (no NVS commit, no
-    upload) and the clock set unchanged keeps its seconds. Still open: on the plug, fan and light an editor saves
-    on a press without a turn and its list keeps the cursor on the row, so presses alone save the same value again
-    and again. The Licht editor writes nothing when both times
+    log one after another (review of the Home cards, 2026-12-17). The Licht editor writes nothing when both times
     stay as shown: a 24 h light or one out at midnight UTC would otherwise be rewritten wrongly.
   - Aufgaben lists up to five; a watering or a feed asks the amount (the task's, else the last one entered), a chore
     is confirmed; the task leaves the list at once and the server's answer confirms it. Eintragen offers Gegossen,
