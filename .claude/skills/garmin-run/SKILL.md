@@ -93,9 +93,11 @@ yourself:
      (`--password`), and look at what the app says.
 4. **The webcam page needs a Garmin Connect login in the simulator.** The watch has pictures fetched through
    Garmin's servers, and the simulator asks for the person's Garmin Connect account the first time. Never enter
-   it: press *Cancel*, report the webcam page as not checked, and leave the login to the person if it matters.
-   After *Cancel* the page showed `Failed to load webcam image (401)` when this was written; whether a signed-in
-   simulator shows the picture was not tried.
+   it: press *Cancel* and leave the login to the person if the page matters; cancelled, it shows
+   `Failed to load webcam image (401)`. Signed in, it showed `(404)` in December 2026 while no request for the
+   picture reached the server - Garmin's servers stopped it, as they do for a real watch
+   ([garmin.md](../../../docs/knowledge/garmin.md), Platform limits). A change to the picture URL is checked here:
+   the page shows the picture, and the server's log has the `GET /v1/media/...` request.
 
 ## 6. Report
 

@@ -37,8 +37,7 @@ first use. What it works around:
   is not.
 - The app's glance is not selected when the simulator starts the glance loop: Down first, then Return opens the app.
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
-  Garmin's servers. Cancelled, the page showed `Failed to load webcam image (401)` (2026-12-17); a signed-in
-  simulator was not tried.
+  Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`.
 
 ## Releasing
 
@@ -75,8 +74,10 @@ this repository that move with the API").
   image. An image request carries no headers of ours, so the token travels in the query.
 - A long picture URL (about 400 characters with a JWT in the query) failed on a real watch with 404 in 2026-08,
   while the same URL worked in the simulator and a browser; its length was the suspected cause. A short URL with an
-  HMAC token and no query (PR #59) was closed without merging. The `/v1` media URL still carries a JWT, so whether
-  the webcam page works on a real watch is unverified.
+  HMAC token and no query (PR #59) was closed without merging. The `/v1` media URL still carries a JWT. The
+  simulator, signed in to Garmin Connect, answers it with the same 404, and no request for the picture reaches our
+  server (2026-12-17): Garmin's servers stop it. The webcam page most likely fails on a watch too, and `/garmin-run`
+  is where a fix can be tried.
 - The Connect IQ JSON parser cannot represent a millisecond epoch exactly. Hand the watch ISO 8601 instants, which
   it parses with `TerpControlUtils.parseISODate()`, or seconds: it counts the maintenance window down from
   `state.maintenanceUntil`.
