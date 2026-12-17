@@ -81,18 +81,19 @@ values page of the first device.
 When the skill is run to test a requirement or a change rather than for a person to try by hand, walk the screens
 yourself:
 
-1. **Input needs full-screen control.** Keys and clicks sent in the background never reach the watch; ask for
-   full-screen control once, say it is for the simulator, and release it when done. Take no background screenshot
-   (`app_screenshot`) of the simulator first: it holds the window, and every full-screen key and click is then
-   swallowed until `app_release`. Click the simulator's title bar
-   to give it the keyboard, then send every key with `hold_key` for about 0.3 s - the simulator drops a plain key
-   press, which is too short for it. A hold of a second or more is still a short press, so the menu is M, not a
-   long Up.
+1. **Press keys with the helper**, not with computer use:
+   `.claude/skills/garmin-run/scripts/garmin-key.sh down start` holds each key 0.3 s in the simulator's process
+   (`down`, `up`, `start`, `back`, `menu`). It needs the Accessibility right for `garmin-key` once: if
+   `garmin-key.sh --check` exits 3, ask the person to allow *garmin-key* in System Settings > Privacy & Security >
+   Accessibility (add `~/.Garmin/ConnectIQ/garmin-key.app` with + if it is not listed) - never change that setting
+   yourself. Look with the background `app_screenshot` and `app_zoom`; they take nothing from the person's screen.
+   Without the right, full-screen control is the fallback: take no background screenshot of the simulator first (it
+   holds the window, and full-screen keys are swallowed until `app_release`), locate the window from a fresh
+   full-screen screenshot before each click, and send keys with `hold_key` of 0.3 s; Return did not always arrive as
+   Start there (2026-12-17).
    The glance is not selected at first: press Down, then Start opens the app - or set *Settings > Glance Launch
    Mode > Launch in Normal Mode* (with `app_menu`, then `app_release`) and run the script again: the app then starts
-   on its first page. Locate the window from a fresh full-screen screenshot before each click; it moves between runs.
-   Return and a click on the Start button of the watch picture did not always arrive as Start (2026-12-17); if a
-   press shows no effect, ask the person to press it and watch the server's log instead.
+   on its first page.
 2. **Look with a zoom on the simulator window** after each key, and wait for loads: a page shows `Loading...` until
    the API answered, a few seconds on a local stack. Take a screenshot of each state you report on.
 3. **Walk what the change touches**, and for a whole check every page:

@@ -44,8 +44,13 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
   key and click is swallowed until `app_release`; take only full-screen screenshots while driving it. Down as a held
   arrow key arrived; Return held for 0.3 s did not act as Start, nor did a 0.3 s mouse press on the Start button of
   the watch picture, while Chris's own presses worked. The window also moves between runs, so locate it from a fresh
-  screenshot before every click. A process posting key events to the simulator (`CGEvent.postToPid`) needs an
-  Accessibility grant: a shell command is charged to the app that runs it, so it is refused without one.
+  screenshot before every click.
+- So keys go through a helper app instead (Chris, 2026-12-17): `.claude/skills/garmin-run/scripts/garmin-key.sh`
+  builds `garmin-key.app` into `~/.Garmin/ConnectIQ` and posts held keys straight to the simulator's process
+  (`CGEvent.postToPid`), with no focus and no full-screen control. Posting events needs the Accessibility right, and
+  macOS charges it to the app that starts a process: a plain command from an agent's shell would need it for the
+  whole Claude app, the helper started with `open` needs it for itself alone. Its ad-hoc signature makes macOS know
+  it by the exact build, so it is rebuilt only when its source changes, and a rebuild has to be allowed again.
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).
