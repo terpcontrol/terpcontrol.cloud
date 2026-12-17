@@ -52,17 +52,53 @@ and the device definition with its fonts into `~/.Garmin/ConnectIQ`, and links
 (seconds). A Garmin login with two-factor authentication fails here; then install SDK and device once with Garmin's
 SDK Manager app instead, which the script then uses.
 
-## 4. Check and report
+## 4. Operating the watch
 
-Look at the simulator window ("Connect IQ Device Simulator", computer use, background screenshot). It starts the
-app as a watch does, in its glance, which must show the account's first device with values, not an error. A person
-opens the app from there with the start key (Enter, or the watch's upper right button) and pages through its
-screens - values, charts, webcam, maintenance - with up and down.
+The simulator starts the app as a watch does, in the glance loop. The app's glance is not selected at first: Down
+selects it, then the start key opens the app. A person uses the keyboard or clicks the buttons on the watch picture:
 
-Keys and clicks sent in the background do not reach the watch. To see the app's screens yourself, choose *Settings >
-Glance Launch Mode > Launch in Normal Mode* in the simulator's menu and run the script again: the app then starts on
-its values page. The setting stays until it is switched back. Paging further needs full-screen control; ask for it
-only when the change is on another screen, or leave that look to the person.
+| Watch | Key | In the app |
+| --- | --- | --- |
+| Down / Up | Down / Up arrow | next / previous page; in a menu, the next / previous entry |
+| Start (upper right) | Return | values: reload; chart: highlight the next series, after the last none; webcam: reload the picture; maintenance: open the durations; menu: choose |
+| Back (lower right) | Escape | close a menu; leave the app |
+| Menu (long Up) | M | the device menu: the account's devices and *Reload devices* |
 
-Tell the person which source runs (the script prints it), against which account and stack, and what the screen
-shows. A stack you started stays up for them to try the app; give its URL as the local instructions say.
+The pages run in a circle: values, the charts for 10 mins, 30 mins, 1 hour, 12 hours, 1 day, 1 week and 1 month,
+webcam, maintenance, back to values. Each device keeps the page it was last on; the script starts every run on the
+values page of the first device.
+
+## 5. Checking it as an agent
+
+When the skill is run to test a requirement or a change rather than for a person to try by hand, walk the screens
+yourself:
+
+1. **Input needs full-screen control.** Keys and clicks sent in the background never reach the watch; ask for
+   full-screen control once, say it is for the simulator, and release it when done. Click the simulator's title bar
+   to give it the keyboard, then send every key with `hold_key` for about 0.3 s - the simulator drops a plain key
+   press, which is too short for it. A hold of a second or more is still a short press, so the menu is M, not a
+   long Up.
+2. **Look with a zoom on the simulator window** after each key, and wait for loads: a page shows `Loading...` until
+   the API answered, a few seconds on a local stack. Take a screenshot of each state you report on.
+3. **Walk what the change touches**, and for a whole check every page:
+   - glance: the first device's name, values and the outputs line;
+   - values: every sensor and output of that device. To check a figure, set it with
+     `./simulate-device.sh -d <id> send --set temperature=31.5` and reload with Return;
+   - charts: each period shows its label and avg/last/min/max; Return walks the highlighted series;
+   - maintenance: Return opens *End now* and 5 to 120 minutes. Choosing one sends a real command, so only to a
+     simulated device; the page then counts down, and `./simulate-device.sh -d <id> info` shows the window on the
+     server. End it again with *End now*;
+   - device menu (M): every device of the account; choosing one shows that device; Escape closes the menu;
+   - error states: stop the device's `run` and wait ten minutes for offline, or sign in with a wrong password
+     (`--password`), and look at what the app says.
+4. **The webcam page needs a Garmin Connect login in the simulator.** The watch has pictures fetched through
+   Garmin's servers, and the simulator asks for the person's Garmin Connect account the first time. Never enter
+   it: press *Cancel*, report the webcam page as not checked, and leave the login to the person if it matters.
+   After *Cancel* the page showed `Failed to load webcam image (401)` when this was written; whether a signed-in
+   simulator shows the picture was not tried.
+
+## 6. Report
+
+Tell the person which source runs (the script prints it), against which account and stack, what each page you
+walked showed - with the screenshots - and what you did not check. Leave the simulator and a stack you started
+running for them to try; give the stack's URL as the local instructions say.

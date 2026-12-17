@@ -32,9 +32,13 @@ first use. What it works around:
 - The simulator keeps an app's settings (`APPS/SETTINGS/<PRG>.SET` under `$TMPDIR/com.garmin.connectiq/GARMIN`) and
   its storage between runs, and kept settings win over the defaults compiled from `properties.xml`, so a changed
   account or URL does not arrive until they are deleted.
-- The simulator starts the app in its glance. Keys and clicks sent to it in the background (computer use) do not
-  reach the watch, so an agent sees the app's screens only after *Settings > Glance Launch Mode > Launch in Normal
-  Mode* and a restart of the app; paging on from the values page needs full-screen control.
+- Keys reach the simulator's watch only as real key events of the frontmost window, held for about 0.3 s: a plain
+  key press from computer use is dropped, and so is everything sent in the background. M is the menu key; a long Up
+  is not.
+- The app's glance is not selected when the simulator starts the glance loop: Down first, then Return opens the app.
+- The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
+  Garmin's servers. Cancelled, the page showed `Failed to load webcam image (401)` (2026-12-17); a signed-in
+  simulator was not tried.
 
 ## Releasing
 
