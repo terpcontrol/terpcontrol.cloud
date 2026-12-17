@@ -747,7 +747,8 @@ act:7f3a.16,1797431002,41,done,3um,1.5   task `3um` ticked, with the amount for 
 
 The firmware keeps up to eight lines in a RAM ring (`grow.cpp`) and hands them to the log queue only while connected
 and while at least half of that queue is free, so a boot's `hardware-info:` burst cannot push one out. A power cut
-loses what waited; the display says how many wait. The server never writes an `act:` line into the diary as it is
+loses what waited, and so does the daily recovery reboot after 24 h without the cloud (`main.cpp`, on by
+default): an outage that long drops the entries made during it (seen 2026-12-17). The display says how many wait. The server never writes an `act:` line into the diary as it is
 (`device-ingest.service.ts`): a water, feed, training or note line becomes an entry with `source: device`, no author
 and the device's id, about the one grow standing in the device's place, or about the place where several stand there;
 `done` closes the task as the task list's Done does, with the reminder's own values and the litres turned at the knob

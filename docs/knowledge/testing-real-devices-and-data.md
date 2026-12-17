@@ -1,6 +1,6 @@
 ---
 summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, reading a device's screen and turning its knob over USB, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
-updated: 2026-12-16
+updated: 2026-12-17
 source: recovering the development fridge from a crash-looping test build over USB (the menu redesign, 2026-12-16); a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-12-12, dated inline); the serial console for screen and knob (2026-12-12), used while a menu action blocks (2026-12-13); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
 paths:
   - .claude/skills/firmware-check/**
@@ -93,6 +93,13 @@ on it takes part; ask Chris first, as for taking them over.
 - The fridge's serial log prints `[mqtt] connecting` / `attempt N failed ... next in` / `connected in ... (stack
   left)` and the `[health]` heap line every minute. Gaps between its once-a-second `[hh:mm:ss] MODE` lines show
   how long the loop stood still.
+- **Wi-Fi taken away** is tested with the device's own knob and display, not with a test-only switch added to the
+  firmware (Chris, 2026-12-17). The menu's way is System -> WLAN -> "WLAN löschen", and it does more than drop the
+  link: it erases the saved network *and every paired smart socket*, then restarts - so the grow queue and push held
+  in RAM go too, and the device needs the Wi-Fi password entered at the knob afterwards (by a person, not an agent).
+  Ask before running it on a development device with sockets. A run of 2026-12-17 (network taken away ~8 min by a console switch, since removed) showed
+  the display and knob responsive, eight entries queued ("8 warten"), the ninth refused, and all eight written for
+  their press time after the return.
 - Poll with the automation session: signing in as the admin account on every poll soon runs into the sign-in limit
   (429) for a while.
 
