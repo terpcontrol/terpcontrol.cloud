@@ -1,13 +1,14 @@
 ---
 name: garmin-run
-description: Starts the Garmin app (garmin/) in the Connect IQ simulator on this Mac, as a Fenix 8 Solar 47 mm, signed in to a local stack - from the current checkout, a pull request or a branch. Installs the SDK, the device definition and the simulator on first use. Trigger via `/garmin-run [<pr-number>|<branch>]`.
+description: Starts the Garmin app (garmin/) in the Connect IQ simulator on this Mac, as a Fenix 8 Solar 47 mm, against a local stack, signing in with an API token - from the current checkout, a pull request or a branch. Installs the SDK, the device definition and the simulator on first use. Trigger via `/garmin-run [<pr-number>|<branch>]`.
 when_to_use: Someone wants to see or try the Garmin app, check a change to garmin/ or to a /v1 route the app calls, or calls /garmin-run.
 ---
 
 # Run the Garmin app in the simulator
 
-Goal: the app of the requested source runs in the Connect IQ simulator as a `fenix8solar47mm`, signed in to an
-account that has devices, and the person is told what they are looking at.
+Goal: the app of the requested source runs in the Connect IQ simulator as a `fenix8solar47mm` against a stack with
+an account that has devices, signed in through the API-token sign-in or with a token, and the person is told what
+they are looking at.
 
 ## 1. What to run
 
@@ -22,10 +23,17 @@ tree stays as it is. It runs the PR's head as it is, not merged with master.
 
 ## 2. A stack to talk to
 
-The app signs in to `API_URL_EXTERNAL` of this checkout's `.env` with `AGENT_TESTING_USERNAME` /
-`AGENT_TESTING_PASSWORD`; `--api`, `--user` and `--password` override them. Before starting, check that this API
-answers a login (`POST <api>/v1/sessions` with `email`, `password` gives 201). If it does not, bring up a local stack
-with demo data as `CLAUDE.md` and your local instructions say, so the app has devices to show.
+The app talks to `API_URL_EXTERNAL` of this checkout's `.env` (`--api` overrides it) and signs in as on a watch, with
+an API token ([ADR 0008](../../../docs/adr/0008-api-tokens-and-the-sign-in-flow.md)): it starts signed out, and
+*Start to sign in* opens the server's consent page in the simulator. That needs a server with the sign-in flow and
+`APP_URL_EXTERNAL` set: `GET <api>/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=connectiq://oauth&state=abcdefgh12345678`
+answers 302, not 503. If it does not, bring up a local stack with demo data as `CLAUDE.md` and your local
+instructions say, so the app has devices to show; in a worktree without a `.env`, pass the stack's API with `--api`.
+
+To skip the sign-in - when the change is about the pages, not about signing in - `--make-token` makes an API token
+named *Garmin simulator* for `AGENT_TESTING_USERNAME` / `AGENT_TESTING_PASSWORD` (or `--user` / `--password`) and
+compiles it into the app's settings; `--token <tc_...>` takes one made in the web app. A token so made stays on the
+account's API tokens page until it is revoked there.
 
 The app calls the server of the source it was built from, so for a PR that also changes a `/v1` route the app
 uses, the stack has to run that PR's server too.
@@ -37,7 +45,7 @@ Requirements* in the simulator, and say that this hides what a real watch would 
 ## 3. Start it
 
 ```sh
-.claude/skills/garmin-run/scripts/garmin-run.sh [<pr-number>|<branch>] [--api <url>] [--user <email>] [--password <pw>]
+.claude/skills/garmin-run/scripts/garmin-run.sh [<pr-number>|<branch>] [--api <url>] [--token <tc_...>|--make-token]
 ```
 
 Run it in the background: it ends in the simulator's console (the app's `System.println` output) and keeps
@@ -73,11 +81,27 @@ values page of the first device.
 When the skill is run to test a requirement or a change rather than for a person to try by hand, walk the screens
 yourself:
 
-1. **Input needs full-screen control.** Keys and clicks sent in the background never reach the watch; ask for
-   full-screen control once, say it is for the simulator, and release it when done. Click the simulator's title bar
-   to give it the keyboard, then send every key with `hold_key` for about 0.3 s - the simulator drops a plain key
-   press, which is too short for it. A hold of a second or more is still a short press, so the menu is M, not a
-   long Up.
+1. **Press keys with the helper**, not with computer use:
+   `.claude/skills/garmin-run/scripts/garmin-key.sh down start` holds each key 0.3 s in the simulator's process
+   (`down`, `up`, `start`, `back`, `menu`), activating the simulator for the presses. It needs the Accessibility
+   right for `garmin-key` once per Mac - the app is signed with its own certificate, so rebuilds keep it: if
+   `garmin-key.sh --check` exits 3, ask the person to allow *garmin-key* in System Settings > Privacy & Security >
+   Accessibility (add `~/.Garmin/ConnectIQ/garmin-key.app` with + if it is not listed; if it is listed and on but
+   `--check` still says *not granted*, the entry belongs to an earlier signature: run `tccutil reset Accessibility cloud.terpcontrol.garmin-key`,
+   then `--check` again, and ask the person to switch the new entry on) - never change that setting
+   yourself. Look with the background `app_screenshot` and `app_zoom`; they take nothing from the person's screen.
+   Without the right, full-screen control is the fallback: take no background screenshot of the simulator first (it
+   holds the window, and full-screen keys are swallowed until `app_release`), locate the window from a fresh
+   full-screen screenshot before each click, and send keys with `hold_key` of 0.3 s; Return did not always arrive as
+   Start there (2026-12-17).
+   The glance is not selected at first: press Down, then Start opens the app - or set *Settings > Glance Launch
+   Mode > Launch in Normal Mode* (with `app_menu`, then `app_release`) and run the script again: the app then starts
+   on its first page.
+   To walk the sign-in, press Start on *Start to sign in*: the watch says *Continue on your phone*, the server logs
+   `GET /oauth/authorize`, and the simulator opens an *OAuth Window* with the web app's login (`app_list_windows`).
+   Computer use cannot type into its password field (macOS secure input): fill the e-mail, ask the person to type
+   the password and sign in, then allow the widget on the consent screen. The server then logs `POST /oauth/token`
+   and the watch shows the first device's values.
 2. **Look with a zoom on the simulator window** after each key, and wait for loads: a page shows `Loading...` until
    the API answered, a few seconds on a local stack. Take a screenshot of each state you report on.
 3. **Walk what the change touches**, and for a whole check every page:
@@ -89,8 +113,8 @@ yourself:
      simulated device; the page then counts down, and `./simulate-device.sh -d <id> info` shows the window on the
      server. End it again with *End now*;
    - device menu (M): every device of the account; choosing one shows that device; Escape closes the menu;
-   - error states: stop the device's `run` and wait ten minutes for offline, or sign in with a wrong password
-     (`--password`), and look at what the app says.
+   - error states: stop the device's `run` and wait ten minutes for offline, or revoke the app's token on the
+     account's API tokens page, which sends it back to *Start to sign in*, and look at what the app says.
 4. **The webcam page cannot show a picture against a local stack.** The watch has pictures fetched through
    Garmin's servers, and the simulator asks for the person's Garmin Connect account the first time. Never enter
    it: press *Cancel*, after which the page shows `Failed to load webcam image (401)`. Signed in, it shows `(404)`:

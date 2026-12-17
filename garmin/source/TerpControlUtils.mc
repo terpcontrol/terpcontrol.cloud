@@ -139,4 +139,27 @@ class TerpControlUtils {
         }
         return result;
     }
+
+    // Drops the blanks around a text; Monkey C's String has no trim. A token
+    // pasted into the settings on a phone often brings a space or a line
+    // break along, and the server would refuse it for that.
+    (:glance)
+    static function trim(text as String) as String {
+        var chars = text.toCharArray();
+        var start = 0;
+        var stop = chars.size();
+        while (start < stop && isBlank(chars[start])) {
+            start++;
+        }
+        while (stop > start && isBlank(chars[stop - 1])) {
+            stop--;
+        }
+        return text.substring(start, stop) as String;
+    }
+
+    // A space, a tab, a line break or any other control character.
+    (:glance)
+    private static function isBlank(c as Char) as Boolean {
+        return c.toNumber() <= 32;
+    }
 }
