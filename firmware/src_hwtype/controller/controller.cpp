@@ -1257,6 +1257,8 @@ namespace fg {
     menu->addOption(tr(Text::SETTINGS), ICON8_GEAR, [ui, this](){
       showSettingsUi(ui, [ui, this](){ initSettingsMenu(ui); });
     });
+    // On "zurück": presses alone from Home never start maintenance.
+    menu->select(0);
   }
 
   void ControllerController::initStatusMenu(UserInterface* ui) {

@@ -2048,6 +2048,8 @@ void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud, bool with_system_
     });
   }
 
+  // On "zurück": presses alone never open the setup hotspot or reach another row's action.
+  menu->select(0);
 }
 
 

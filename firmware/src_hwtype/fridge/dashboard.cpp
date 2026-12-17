@@ -269,7 +269,7 @@ namespace fg {
     if(pos == 0) {
       // On "zurück": a second press goes home again, so presses alone never
       // reach an action in the menu.
-      fridge.buildSettingsMenu(ui)->select(0);
+      fridge.buildSettingsMenu(ui);
       return;
     }
     const Card chosen = pos < 0 ? left[-pos - 1] : right[pos - 1];

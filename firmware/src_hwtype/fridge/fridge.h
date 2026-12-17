@@ -247,7 +247,7 @@ namespace fg {
     void formatLightTimes(char* buf, size_t size);
     bool modeHasDayNight() const;
     void editLightTimes(UserInterface* ui);
-    // The menu, its cursor where a menu's starts (the row after "zurück"); the caller may move it.
+    // The menu, its cursor on "zurück"; the caller may move it.
     SelectMenu* buildSettingsMenu(UserInterface* ui);
 
     friend class Dashboard;
@@ -265,6 +265,9 @@ namespace fg {
     void loadSettings(const String& settings);
     std::string serializeSettings();
     void saveAndUploadSettings();
+    // The settings as stored, in this device's own form: what
+    // saveAndUploadSettings() wrote last, or what was loaded and stored.
+    std::string saved_config;
 
   };
 

@@ -463,7 +463,12 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
     Aufgaben, Eintragen). Without a push - an older server, no cloud, no place - nothing of it exists, after a reboot too; a
     device taken out of its place or released is told `none` and drops it at once.
   - Aufgaben and Eintragen open on "zurück" and stand there again after a task or an entry, so presses alone never
-    log one after another (review of the Home cards, 2026-12-17). The Licht editor writes nothing when both times
+    log one after another (review of the Home cards, 2026-12-17). The same rule holds the menus: the fridge's main
+    menu (however it is built), the WLAN menu of every type and the controller's menu open on "zurück", the Wartung
+    row goes back there once its sheet closes, a fridge setting saved unchanged writes nothing (no NVS commit, no
+    upload) and the clock set unchanged keeps its seconds. Still open: on the plug, fan and light an editor saves
+    on a press without a turn and its list keeps the cursor on the row, so presses alone save the same value again
+    and again. The Licht editor writes nothing when both times
     stay as shown: a 24 h light or one out at midnight UTC would otherwise be rewritten wrongly.
   - Aufgaben lists up to five; a watering or a feed asks the amount (the task's, else the last one entered), a chore
     is confirmed; the task leaves the list at once and the server's answer confirms it. Eintragen offers Gegossen,

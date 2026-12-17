@@ -704,8 +704,15 @@ namespace fg {
     return stream.str();
   }
 
+  // A setting saved unchanged writes nothing: an editor saves on a press,
+  // and a button that presses itself must not wear the flash out or upload
+  // the same document over and over.
   void FridgeController::saveAndUploadSettings() {
     std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
 
     Serial.println(config.c_str());
     fg::settings().setStr("config", config.c_str());
@@ -731,6 +738,7 @@ namespace fg {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
 
     cloud.reportConfigWith([this]() { return serializeSettings(); });
 
@@ -744,6 +752,7 @@ namespace fg {
       else {
         fg::settings().setStr("config", payload.c_str());
         fg::settings().commit();
+        saved_config = serializeSettings();
       }
 
       loop();
@@ -1265,7 +1274,10 @@ namespace fg {
       }, [](char* buf, size_t size) { growRowValue(buf, size); });
     }
 
-    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this]() {
+    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this, menu]() {
+      // Back on "zurück" once the sheet closes: presses alone would start the
+      // next window whenever one ends.
+      menu->select(0);
       showMaintenance(ui);
     }, [this](char* buf, size_t size) {
       const unsigned int left = maintenanceMinutesLeft();
@@ -1287,6 +1299,9 @@ namespace fg {
     menu->addOption(tr(Text::SYSTEM), ICON8_GEAR, [ui, this]() {
       showSystemMenu(ui);
     });
+    // On "zurück", wherever it is built (from Home, after a language change):
+    // presses alone go back, they never reach a row's action.
+    menu->select(0);
     return menu;
   }
 
@@ -1494,7 +1509,10 @@ namespace fg {
           return;
         }
         settings.daynight.day = localToUtc(first);
-        settings.daynight.night = localToUtc(second);
+        // Out at midnight UTC is 23:59:59, as the cloud writes it: at 0 the
+        // evening ramp would run all day (lightWindowTimes in shared-types).
+        const uint32_t night = localToUtc(second);
+        settings.daynight.night = night == 0 && settings.daynight.day != 0 ? DAY - 1 : night;
         saveAndUploadSettings();
       });
     });
@@ -1511,7 +1529,14 @@ namespace fg {
     });
 
     menu->addOption(timeLabel(Text::SYSTEM_TIME_UTC, Text::SYSTEM_TIME), [ui, this]() {
-      ui->push<TimeEntry>(timeLabel(Text::SYSTEM_TIME_UTC, Text::SYSTEM_TIME), utcToLocal(state.timeofday), [ui, this](uint32_t value) {
+      const uint32_t shown = utcToLocal(state.timeofday) / 60;
+      ui->push<TimeEntry>(timeLabel(Text::SYSTEM_TIME_UTC, Text::SYSTEM_TIME), utcToLocal(state.timeofday), [ui, this, shown](uint32_t value) {
+        // Unchanged, the clock keeps its seconds: set again and again by
+        // presses alone it would stand still at the minute.
+        if(value / 60 == shown) {
+          ui->pop();
+          return;
+        }
         // The date stays as it is; only the time of day changes. A clock from
         // before 2000 is no date to keep, and the RTC counts from 2000.
         time_t now = time(nullptr);
