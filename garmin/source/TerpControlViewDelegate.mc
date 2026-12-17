@@ -4,9 +4,11 @@ import Toybox.Application.Storage;
 
 // Handles the widget input: up/down page through the values, the chart periods, the
 // webcam and the maintenance mode, select cycles the highlighted series or opens the
-// maintenance durations, and the menu switches devices.
+// maintenance durations, and the menu switches devices. Without a working API token
+// the pages give way to the sign-in page, where select starts the sign-in.
 class TerpControlViewDelegate extends WatchUi.BehaviorDelegate {
     private var _api as TerpControlApi;
+    private var _signIn as TerpControlSignIn;
     private var _view;
 
     private static var CHART_TIME_PERIODS as Dictionary = {
@@ -34,14 +36,24 @@ class TerpControlViewDelegate extends WatchUi.BehaviorDelegate {
     public function initialize(view) {
         _view = view;
         _api = new TerpControlApi(view);
+        _api.setSignInHandler(method(:onSignInRequired));
 
         BehaviorDelegate.initialize();
+
+        // Registers for the sign-in's answer, which may have arrived while the
+        // widget was closed and is handed over right away.
+        _signIn = new TerpControlSignIn(self);
 
         load();
     }
 
     public static function createInstance() as [WatchUi.View, TerpControlViewDelegate] {
-        var view = createView(Storage.getValue(TerpControlDevices.stateKey("timePeriod")));
+        var view;
+        if (TerpControlApi.currentToken() == null) {
+            view = new TerpControlSignInView(TerpControlSignIn.isPending() ? :waiting : :missing);
+        } else {
+            view = createView(Storage.getValue(TerpControlDevices.stateKey("timePeriod")));
+        }
         return [view, new TerpControlViewDelegate(view)];
     }
 
@@ -59,6 +71,10 @@ class TerpControlViewDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onNextPage() as Boolean {
+        if (_view instanceof TerpControlSignInView) {
+            // There are no pages to go to before there is a token.
+            return true;
+        }
         if (_view instanceof TerpControlValuesView) {
             switchTo(CHART_TIME_PERIODS_KEYS[0] as String, WatchUi.SLIDE_UP);
         } else if (_view instanceof TerpControlWebcamView) {
@@ -80,6 +96,9 @@ class TerpControlViewDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onPreviousPage() as Boolean {
+        if (_view instanceof TerpControlSignInView) {
+            return true;
+        }
         if (_view instanceof TerpControlValuesView) {
             switchTo("maintenance", WatchUi.SLIDE_DOWN);
         } else if (_view instanceof TerpControlMaintenanceView) {
@@ -101,7 +120,12 @@ class TerpControlViewDelegate extends WatchUi.BehaviorDelegate {
     }
 
     function onSelect() as Boolean {
-        if (_view instanceof TerpControlChartView) {
+        if (_view instanceof TerpControlSignInView) {
+            if (_view.canSignIn()) {
+                _signIn.start();
+                _view.setState(:waiting);
+            }
+        } else if (_view instanceof TerpControlChartView) {
             if (_view.getSeries() != null) {
                 var highlight = nextHighlight(_view.getHighlight());
                 Storage.setValue(TerpControlDevices.stateKey("highlight"), highlight);
@@ -161,11 +185,76 @@ class TerpControlViewDelegate extends WatchUi.BehaviorDelegate {
         load();
     }
 
+    // Called by the API when there is no token, or the one there is was
+    // refused. reason is :missing, :revoked or :invalidSetting.
+    public function onSignInRequired(reason as Symbol) as Void {
+        if (_view instanceof TerpControlSignInView) {
+            // A load that found no token tells the page nothing new, and must
+            // not cover a sign-in that is under way.
+            if (reason != :missing) {
+                _view.setState(reason);
+            }
+            return;
+        }
+        showSignIn(reason);
+    }
+
+    // Called by the sign-in while it trades the code for a token. The pages,
+    // if they are shown, keep working with the token they have until then.
+    public function onSignInExchanging() as Void {
+        if (_view instanceof TerpControlSignInView) {
+            _view.setState(:exchanging);
+        }
+    }
+
+    // Called by the sign-in once it is over: error is null when a token was
+    // stored, otherwise :failed or :denied.
+    public function onSignInFinished(error as Symbol?) as Void {
+        if (error != null) {
+            if (_view instanceof TerpControlSignInView) {
+                _view.setState(error);
+            } else if (TerpControlApi.currentToken() == null) {
+                showSignIn(error);
+            }
+            // Otherwise the pages work with the token they have, and a
+            // sign-in nobody is waiting for has nothing to report.
+            return;
+        }
+
+        if (_view instanceof TerpControlSignInView) {
+            _view = createView(Storage.getValue(TerpControlDevices.stateKey("timePeriod")));
+            _api.setView(_view);
+            WatchUi.switchToView(_view, self, WatchUi.SLIDE_IMMEDIATE);
+        }
+        load();
+    }
+
+    // Called by the app when the settings were changed on the phone, so a
+    // token pasted there is used without restarting the widget.
+    public function onSettingsChanged() as Void {
+        if (!(_view instanceof TerpControlSignInView)) {
+            // A removed or changed token shows up as the sign-in page or as
+            // another account's devices once the page loads again.
+            load();
+        } else if (TerpControlApi.currentToken() != null) {
+            onSignInFinished(null);
+        } else if (_view.getState() == :invalidSetting) {
+            // The refused token was removed from the settings.
+            _view.setState(TerpControlSignIn.isPending() ? :waiting : :missing);
+        }
+    }
+
     // Called by the maintenance menu once the user picked a duration.
     public function onMaintenanceDurationSelected(durationMinutes as Number) as Void {
         if (_view instanceof TerpControlMaintenanceView) {
             _api.setMaintenance(durationMinutes);
         }
+    }
+
+    private function showSignIn(state as Symbol) as Void {
+        _view = new TerpControlSignInView(state);
+        _api.setView(_view);
+        WatchUi.switchToView(_view, self, WatchUi.SLIDE_IMMEDIATE);
     }
 
     private function showMaintenanceMenu() as Void {
@@ -209,6 +298,9 @@ class TerpControlViewDelegate extends WatchUi.BehaviorDelegate {
     }
 
     private function load() as Void {
+        if (_view instanceof TerpControlSignInView) {
+            return;
+        }
         if (_view instanceof TerpControlChartView) {
             _api.loadSeries(CHART_TIME_PERIODS[_view.getTimePeriod()] as Number);
         } else if (_view instanceof TerpControlWebcamView) {
