@@ -32,10 +32,6 @@ namespace fg {
   }
 
   void Dashboard::draw() {
-    // The card's own state, so the keeper may run this too.
-    if(card >= 0 && millis() - card_touched_ms > CARD_SHOWN_MS) {
-      card = -1;
-    }
     Card list[MAX_CARDS];
     const uint8_t count = cards(list);
     if(card >= count) card = count - 1;
@@ -131,18 +127,9 @@ namespace fg {
     display.setTextColor(SSD1306_WHITE);
     switch(shown) {
       case Card::MAINTENANCE: {
-        // The maintenance sheet without the turn for the length: the card
-        // starts the default window or ends the running one.
         const unsigned int left = fridge.maintenanceMinutesLeft();
-        card_said_running = left > 0;
-        drawHeader(tr(left ? Text::MAINTENANCE_RUNNING : Text::MAINTENANCE_MODE));
-        formatWithUnit(value, sizeof(value), left ? left : MaintenanceSheet::DEFAULT_MINUTES, 0, "min");
-        display.setTextSize(2);
-        printCentered(value, 15);
-        display.setTextSize(1);
-        printCentered(tr(Text::MAINTENANCE_PAUSES_1), 34);
-        printCentered(tr(left ? Text::MAINTENANCE_PAUSED_2 : Text::MAINTENANCE_PAUSES_2), 43);
-        drawHint(tr(left ? Text::HINT_PRESS_END : Text::HINT_PRESS_START), 56);
+        MaintenanceSheet::drawBody(left, left, false);
+        drawHint(tr(Text::HINT_PRESS_CHANGE), 56);
         return;
       }
       case Card::DAY:
@@ -222,14 +209,14 @@ namespace fg {
 
   uint8_t Dashboard::cards(Card* list) const {
     uint8_t count = 0;
-    // The daily jobs first while a grow is pushed: one turn to what is due.
+    // Maintenance first, always one turn away; then the daily jobs while a grow is pushed.
+    list[count++] = Card::MAINTENANCE;
     if(grow::available()) {
       const grow::State state = grow::snapshot();
       if(state.task_count > 0) list[count++] = Card::TASKS;
       list[count++] = Card::ENTRY;
       if(state.has_grow) list[count++] = Card::GROW;
     }
-    list[count++] = Card::MAINTENANCE;
     if(fridge.modeHasDayNight()) {
       list[count++] = Card::DAY;
       list[count++] = Card::NIGHT;
@@ -240,44 +227,32 @@ namespace fg {
     return count;
   }
 
-  // Home and the cards make a ring: turning either way from Home reaches a
-  // card, and on past the end is Home again.
+  // The first turn, either way, brings the first card; then a row that stops
+  // at its end and leads back to Home past its start - nothing wraps around.
   void Dashboard::prev() {
-    Card list[MAX_CARDS];
-    const uint8_t count = cards(list);
-    card = card < 0 ? count - 1 : card - 1;
-    card_touched_ms = millis();
+    if(card < 0) card = 0;
+    else card--;
   }
 
   void Dashboard::next() {
     Card list[MAX_CARDS];
     const uint8_t count = cards(list);
-    card = card >= count - 1 ? -1 : card + 1;
-    card_touched_ms = millis();
+    if(card < count - 1) card++;
   }
 
   void Dashboard::enter() {
     Card list[MAX_CARDS];
     const uint8_t count = cards(list);
     const int8_t chosen = card < count ? card : -1;
-    card = -1;
     if(chosen < 0) {
       // On "zurück": a second press goes home again, so presses alone never
       // reach an action in the menu.
       fridge.buildSettingsMenu(ui)->select(0);
       return;
     }
+    // Each screen closes back onto its card, as a menu's onto its row.
     switch(list[chosen]) {
-      case Card::MAINTENANCE:
-        // What the card said, not what holds at the press: a window that ran
-        // out just before "Drücken: beenden" is not started again.
-        if(card_said_running) {
-          if(fridge.maintenanceMinutesLeft() > 0) fridge.setMaintenance(0);
-        }
-        else {
-          fridge.setMaintenance(MaintenanceSheet::DEFAULT_MINUTES);
-        }
-        break;
+      case Card::MAINTENANCE: fridge.showMaintenance(ui); break;
       case Card::DAY: fridge.editDayNight(ui, true); break;
       case Card::NIGHT: fridge.editDayNight(ui, false); break;
       case Card::LIGHT: fridge.editLightTimes(ui); break;

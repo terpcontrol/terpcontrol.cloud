@@ -212,8 +212,12 @@ namespace fg {
   }
 
   void UserInterface::collapseToHome() {
-    while(items.size() > 1 && (*items.rbegin())->collapsible()) {
+    // The menu over Home goes, a submenu stays (collapsible()).
+    if(items.size() == 2 && (*items.rbegin())->collapsible()) {
       pop();
+    }
+    if(items.size() == 1) {
+      (*items.begin())->backToStart();
     }
     // Dark stays dark, even if the screen now on top would stay lit longer.
     idle_ticks = UINT_MAX;

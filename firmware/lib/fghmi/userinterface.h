@@ -48,11 +48,17 @@ namespace fg {
     virtual unsigned int idleTicks() const { return MAX_IDLE_TICKS; }
 
     /** Whether this screen may be closed when the display has been dark for a
-     *  while, so the next look shows Home and not a menu left open a day ago.
+     *  while, so the next look shows Home and not the menu left open a day ago.
      *  Only menus and editors say yes: closing them loses nothing but an edit
      *  nobody saved. A screen that runs something until it is closed (a phone
-     *  form, a message whose callback restarts the device) keeps the default. */
+     *  form, a message whose callback restarts the device) keeps the default.
+     *  Only the first screen over Home is ever closed: somebody who went into
+     *  a submenu finds it as they left it (Chris, 2026-12-17). */
     virtual bool collapsible() const { return false; }
+
+    /** Called on Home when the display has been dark for a while: back to the
+     *  plain Home from whatever it showed (the fridge's cards). */
+    virtual void backToStart() {}
 
     virtual ~MenuItem();
   };

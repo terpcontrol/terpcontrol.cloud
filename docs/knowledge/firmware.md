@@ -425,24 +425,26 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   ([device-protocol.md 8.7 and 6.4](../device-protocol.md#87-grow)).
 - **Phase 1 as built** (fridge, December 2026). Gestures everywhere: turn = choose or change, press = do or save,
   **long press = back** (menus and editors cancel; `MenuItem::requestBack()`, popped by `UserInterface::loop()`).  Any
-  key on a dark display only wakes it, a long press too (it once woke and acted, until Chris's rule below). After 2 min dark every screen that says `collapsible()` (menus, editors, the maintenance
-  sheet) is closed and Home is back. Editors show the value in size 2, "bisher …" beneath and their hints; the
-  maintenance sheet (`lib/fghmi/maintenancesheet.*`, reusable by the controller) starts a chosen 5-120 min (default
-  30) or ends the running window, logging exactly as before; a running window is ended, not lengthened (start a new
-  one after it). The fridge's Home has the readings large, the targets in
+  key on a dark display only wakes it, a long press too (it once woke and acted, until Chris's rule below). After 2 min dark the first screen over Home is closed if it says `collapsible()` (menus,
+  editors, the maintenance sheet) and Home drops its cards (`backToStart()`); a submenu deeper down stays as it was
+  left (Chris, 2026-12-17). Editors show the value in size 2, "bisher …" beneath and their hints; the maintenance
+  sheet (`lib/fghmi/maintenancesheet.*`, reusable by the controller) opens with the minutes highlighted black on
+  white - those left while a window runs, else 30 - and turning sets them in steps of five from 120 down to "aus"; a
+  press starts a window of that length from now (a running one untouched stays as it is) or at "aus" ends the
+  running one, logging exactly as before (Chris, 2026-12-17: the same from the Wartung card and the menu row). The fridge's Home has the readings large, the targets in
   force, CO2 and the light, and a lit "Wartung · noch n Min" bar while maintenance runs; the menu is Wartung / Klima
   und Licht / Zubehör / System, with the settings the work mode has and their values in the rows. Other types keep
   their lists and got the new widgets, icons and back rows; the controller's regrouping is a later phase.
-- **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): turning on the fridge's
-  Home brings full-screen cards for the everyday jobs - Aufgaben (while any is open), Eintragen and Grow once a grow
-  is pushed, then Wartung, Tag, Nacht, Licht as far as the mode has them - in a ring with Home, and a press acts on
-  the card shown: Wartung starts the default 30 min or ends the running window at once, the others open their
-  screen. A long press on a card goes home, and a card untouched for 30 s goes too. On Home a press opens the menu
-  and a long press does **nothing**: the device may press its own button by accident, so no press or long press
-  alone, however often repeated, may reach an action - every action needs a turn first ("turn, click, and
-  maintenance is on"). Hence the menu opened from Home starts on "zurück" (repeated presses go Home - menu - Home),
-  and a dark display takes every key only as a wake-up. The maintenance sheet with its choice of length stays in
-  the menu.
+- **Home and its cards** (Chris, 2026-12-17, replacing the quick-access line of 2026-12-16): turning on the
+  fridge's Home brings full-screen cards for the everyday jobs - Wartung first, then Aufgaben (while any is open),
+  Eintragen and Grow once a grow is pushed, then Tag, Nacht, Licht as far as the mode has them. The first turn, left
+  or right, shows Wartung; from there the cards are a row that stops at its end and leads back to Home past its
+  start - it does **not** wrap around (a ring confused). A press opens the card's screen (Wartung: the maintenance sheet,
+  minutes highlighted), which closes back onto the card; a long press goes home, and the cards go when the menu
+  does, after 2 min dark. On Home a press opens the menu and a long press does **nothing**: the device may press its
+  own button by accident, so no press or long press alone, however often repeated, may reach an action - every
+  action needs a turn first. Hence the menu opened from Home starts on "zurück" (repeated presses go Home - menu -
+  Home), and a dark display takes every key only as a wake-up.
 - **Phase 2: the grow cards** (fridge, built 2026-12-17 in the same PR). Chris decided (2026-12-16): showing *and*
   acting in one go, the photo and the other types later; an entry made at the device is **nobody's**, read as "Am
   Gerät" in the diary; with several grows in the place the display shows the one with **the most plants there** and

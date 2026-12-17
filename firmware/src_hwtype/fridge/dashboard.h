@@ -10,29 +10,27 @@ namespace fg {
    *  light beneath, and at the bottom the maintenance running or the way to
    *  the menu.
    *
-   *  Turning brings up full-screen cards, one per everyday job - Aufgaben,
-   *  Eintragen and Grow while the cloud pushes a grow, then Wartung, Tag,
-   *  Nacht and Licht as far as the mode has them - in a ring with Home: on
-   *  past the last card, or back past the first, is Home again. A press acts
-   *  on the card shown (Wartung starts or ends at once, the others open their
-   *  screen), a long press goes home, and a card left alone goes too.
+   *  Turning either way brings up full-screen cards, one per everyday job -
+   *  Wartung, then Aufgaben, Eintragen and Grow while the cloud pushes a grow,
+   *  then Tag, Nacht and Licht as far as the mode has them - the first turn
+   *  shows the first; then a row that stops at the last card and goes back to
+   *  Home past the first - nothing wraps around (Chris, 2026-12-17). A press opens the card's screen
+   *  (Wartung its minutes, highlighted to be set), which closes back onto the
+   *  card; a long press goes home,
+   *  and a card left alone until the display has been dark a while goes too.
    *
    *  On Home a press opens the menu, its cursor on "zurück", and a long press
    *  does nothing (Chris, 2026-12-17): the device may press its own button by
    *  accident, so no press and no long press alone, however often repeated,
    *  may reach an action. Every action needs a turn first. */
   class Dashboard: public MenuItem {
-    enum class Card : uint8_t { TASKS, ENTRY, GROW, MAINTENANCE, DAY, NIGHT, LIGHT };
+    enum class Card : uint8_t { MAINTENANCE, TASKS, ENTRY, GROW, DAY, NIGHT, LIGHT };
     static constexpr uint8_t MAX_CARDS = 7;
-    static constexpr uint32_t CARD_SHOWN_MS = 30000;
 
     FridgeController& fridge;
     UserInterface* ui;
     // -1 while Home is shown.
     int8_t card = -1;
-    uint32_t card_touched_ms = 0;
-    // What the maintenance card said when it was drawn: a press acts on that.
-    bool card_said_running = false;
 
     uint8_t cards(Card* list) const;
     void drawCard(Card shown);
@@ -47,6 +45,7 @@ namespace fg {
     void next() override;
     void enter() override;
     void hold() override;
+    void backToStart() override { card = -1; }
   };
 
 }
