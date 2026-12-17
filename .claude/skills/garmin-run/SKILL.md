@@ -87,7 +87,8 @@ yourself:
    right for `garmin-key` once per Mac - the app is signed with its own certificate, so rebuilds keep it: if
    `garmin-key.sh --check` exits 3, ask the person to allow *garmin-key* in System Settings > Privacy & Security >
    Accessibility (add `~/.Garmin/ConnectIQ/garmin-key.app` with + if it is not listed; if it is listed and on but
-   `--check` still says *not granted*, the entry belongs to an earlier signature: remove it with - and add it again) - never change that setting
+   `--check` still says *not granted*, the entry belongs to an earlier signature: run `tccutil reset Accessibility cloud.terpcontrol.garmin-key`,
+   then `--check` again, and ask the person to switch the new entry on) - never change that setting
    yourself. Look with the background `app_screenshot` and `app_zoom`; they take nothing from the person's screen.
    Without the right, full-screen control is the fallback: take no background screenshot of the simulator first (it
    holds the window, and full-screen keys are swallowed until `app_release`), locate the window from a fresh

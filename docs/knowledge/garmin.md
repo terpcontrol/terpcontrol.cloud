@@ -61,8 +61,10 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
   a file next to it, no secret); the designated requirement is the bundle identifier plus that certificate, and the
   grant survives rebuilds (Chris agreed, 2026-12-17). Deleting the keychain makes a new certificate, which needs the
   grant once more. An entry granted to an earlier signature stays listed and switched on in System Settings
-  but no longer matches, and `--check` keeps saying *not granted*: remove the entry with - and add the app again
-  with + (seen 2026-12-17 after the switch from the ad-hoc signature).
+  but no longer matches, and `--check` keeps saying *not granted* (seen 2026-12-17 after the switch from the ad-hoc
+  signature; removing and adding it in System Settings did not help). `tccutil reset Accessibility
+  cloud.terpcontrol.garmin-key` drops the helper's entries alone, and the next `--check` asks macOS for a fresh one
+  to switch on.
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).
