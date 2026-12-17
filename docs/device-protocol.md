@@ -1,7 +1,7 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
 updated: 2026-12-17
-source: the OTA download and the network task (2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
+source: the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back on reconnect); the OTA download and the network task (2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
   - firmware/src_hwtype/**
@@ -376,7 +376,8 @@ fetch carries the current one.
 
 ```json
 { "firmware_id": "<FIRMWARE_VERSION>",
-  "configuration": { "workmode": "small", "daynight": { "day": 21600, "night": 79200, … }, … } }
+  "configuration": { "workmode": "small", "daynight": { "day": 21600, "night": 79200, … }, … },
+  "configuration_age": 720 }
 ```
 
 `configuration` is the settings document the device runs, nested as an object: the same document it publishes on
@@ -386,17 +387,39 @@ fetch carries the current one.
 and where that overflows, or the packet would not fit `MAX_PACKET_SIZE = 4096` with its topic, the device sends
 `firmware_id` alone rather than lose it with the settings (`fridgecloud.cpp:388-395`, `fridgecloud.h:39-40`).
 
+`configuration_age` (since 2026-12-17) is how many seconds ago the settings were changed on the device itself
+without the cloud having heard of it - a change on its menu while it was offline, or one whose upload was lost.
+The device dates such a change by its clock (`updateConfig()`, kept in NVS as `config_at` so that it outlives a
+reboot) and forgets it when any configuration arrives from the cloud, since that shows the cloud has heard: its own
+copy, the echo of the device's upload, or the reply to this fetch. It sends an age rather than the time because a
+clock that is off by a constant still gives the right age, and the server dates the change on its own clock. It
+leaves the key out when there is no such change, and when its clock could not date it: below 2026-01-01 (an RTC
+that lost its battery, a fan with no RTC before its first SNTP), or set back since. Older builds never send it.
+
 Server side (`device-ingest.service.ts`, `fetch`):
 
 1. An id that differs from the stored one is handed to the rollout and then stored as
    `devices.state.firmwareId` — see [10 The OTA path](#10-the-ota-path).
-2. If `devices.configuration` is not null, the server **replies** by publishing it on `configuration`, with every
-   figure the firmware would misread put right first ([7](#7-the-configuration-document)). The document is stored
-   as the object it is and serialised again for the reply, so a key may come back in another order than the
-   device sent it in; the device parses key by key and never compares the string. The settings the device sent
-   along are ignored: **a configuration the cloud holds always wins**, because the device's copy may be older
-   than a change made while it was offline, and a reconnect after a dropped connection must never take back what
-   the owner set (Chris, 2026-10-06).
+2. If `devices.configuration` is not null, **the later of the two copies wins, as a whole document** (Chris,
+   2026-12-17, replacing "a configuration the cloud holds always wins" of 2026-10-06): the server dates the device's
+   change as its receipt time minus `configuration_age` and compares it with `devices.configurationChangedAt`, when
+   the cloud's copy last changed - stamped by every write that changes the stored document, the app's, a plan's, a
+   climate's and the device's own uploads alike (a write that leaves it as it was does not move it; migration 040
+   dated every copy stored before). Where the device's change is later, its settings are taken as an upload on
+   `configuration` is (below), by a write conditional on `configurationChangedAt` still being what was read, so an
+   app save that lands in between is kept; and the result is sent back even where nothing needed putting right,
+   because that reply is how the device learns the cloud heard. Otherwise - no `configuration_age`, an older
+   change, or a firmware that sends no settings - the server **replies** by publishing its stored copy on
+   `configuration`, with every figure the firmware would misread put right first
+   ([7](#7-the-configuration-document)), and the device's settings are ignored: a reconnect must never take back
+   what the owner set while the device was away. The document is stored as the object it is and serialised again
+   for the reply, so a key may come back in another order than the device sent it in; the device parses key by key
+   and never compares the string.
+
+   Whole document, not field by field: the device keeps no time per setting, and the cloud's writes keep fields
+   together that only make sense together (a work mode with the humidity band germination keeps, drying with what
+   it put aside), which a merge field by field could tear apart. So when both sides changed during one outage,
+   different settings included, the later side's document wins and the earlier side's change is gone.
 3. If it is null - a device registered afresh, a database restored from before the device was set up - the
    settings the device sent are adopted the way an upload on `configuration` is, but by a conditional write
    (`updateOne({ id, configuration: null })`), so an app save that lands between reading the device and writing
@@ -762,7 +785,7 @@ on the wire changes.
 | server → device | the stored document, serialised | `device-configuration.service.ts` |
 | server → device | the same document, as the reply to a `fetch` | `device-ingest.service.ts` |
 | device → server | the device's whole settings object as JSON, after a change on its own menu | `fridgecloud.cpp:588-593` |
-| device → server | the same object, inside every `fetch`; kept only while the cloud has none | `fridgecloud.cpp:370-404` |
+| device → server | the same object, inside every `fetch`; kept while the cloud has none, or where `configuration_age` dates it later than the cloud's copy | `fridgecloud.cpp:370-404` |
 
 When a device receives one it parses it, adopts it silently, writes it to NVS key `config` and re-runs its
 control loop (`controller.cpp:569-578`). It sends **no acknowledgement and no echo**. The `fridge`, `plug`, `fan`
@@ -774,8 +797,9 @@ When a setting is changed on the device itself, the device publishes its whole d
 topic too (`fridgecloud.cpp:186`, publish `:580`), so it receives its own upload back and loads it as a new
 configuration - a key its upload leaves out takes the compile-time default on the device itself, not only in the
 cloud. The server likewise hears its own sends on this topic and handles them as uploads. The server overwrites
-`devices.configuration` with it (`device-ingest.service.ts`, `configuration`) - a menu change on the device is the
-one write from the device that beats the cloud's copy - holding it to the type's rules (`class-rules.ts`) and
+`devices.configuration` with it (`device-ingest.service.ts`, `configuration`) - a menu change on the device beats
+the cloud's copy at once when it is uploaded, and one made offline when the next fetch dates it later
+([5.3](#53-fetch--what-a-device-asks-for-when-it-connects)) - holding it to the type's rules (`class-rules.ts`) and
 reading the night humidity of a rested humidifier back to the one it keeps (`offTheWire`). A device that left
 germination from its own menu gets back what germination kept - the night from before it, the humidifier's band -
 and the server lets that memory and the grower's germination choices go, as it does when germination ends from
@@ -1495,7 +1519,8 @@ firmware").
 How a change is made, so that old firmware and old readers keep working:
 
 - **Additively.** A new key, column or field is optional, and its absence means what it always meant: `slot` and
-  `append` on the socket commands, the fourth and fifth column of a socket row, the settings in `fetch`. An
+  `append` on the socket commands, the fourth and fifth column of a socket row, the settings and
+  `configuration_age` in `fetch`. An
   existing key keeps its meaning - `sockets` and `socket_ips` stayed the per-role summary when the table came -
   and new columns go at the end.
 - **Server → device** additions are sent only to a device that announced them (above).
