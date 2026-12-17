@@ -13,6 +13,7 @@ export * from './accounts.js';
 export * from './devices.js';
 export * from './growing.js';
 export * from './diary.js';
+export * from './changes.js';
 
 // No schema, so nothing of these reaches `v1.d.ts` or the API document: the
 // figures and the arithmetic the server, the screens and the simulator have to

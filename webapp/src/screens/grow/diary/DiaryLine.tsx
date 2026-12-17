@@ -147,6 +147,7 @@ export function DiaryLine({
         plants={plants}
         grow={grow}
         device={device}
+        newsLink={!onOpen}
       />
     </Line>
   );

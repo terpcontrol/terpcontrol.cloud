@@ -162,6 +162,7 @@ const lastWater: Entry = {
   values: { kind: 'water', litres: 2, readings: [] },
   mediaIds: [],
   undoUntil: null,
+  firmware: null,
 };
 
 /** The newest feed: a bigger can than the watering, which is what the feed details open on. */

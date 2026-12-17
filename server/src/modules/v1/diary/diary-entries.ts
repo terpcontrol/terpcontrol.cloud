@@ -3,6 +3,7 @@ import { BY_THE_GROWER } from '@common/v1/entries';
 import type { Entry, EntryKind, EntryReading, GrowDayEvent, GrowReadingNames } from '@fg2/shared-types/v1';
 import { entryKind } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { FIRMWARE_UPDATE_LINE } from '@common/v1/device-messages';
 import { serialiseEntry } from '@common/v1/entries';
 import { Span, withinRange } from '@common/v1/range';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
@@ -39,6 +40,8 @@ export const serialiseDiaryEntry = (entry: EntryDocument, hide: Redaction, grant
     // happened rather than which corner of somebody's flat it happened in.
     spaceId: hide.authors ? null : told.spaceId,
     deviceId: hide.authors ? null : told.deviceId,
+    // The build a device ran is the device's, not the grow's.
+    firmware: hide.authors ? null : told.firmware,
     // The plants a line is about are named whatever the counts switch says: it
     // hides how many there are, and a line about B2 says B2.
     plantIds: told.plantIds,
@@ -150,11 +153,27 @@ const CONTROL_LINES: QueryFilter<EntryDocument> = {
 };
 
 /**
- * What a place's machines wrote that a diary tells all the same: the plan's
- * steps, which stand as the lines they are, maintenance going on and off and
- * regulation switched off and on.
+ * The lines a place's machines wrote that are told as stretches: maintenance
+ * going on and off and regulation switched off and on.
  */
-const MACHINE_LINES: QueryFilter<EntryDocument>[] = [{ kind: 'plan' }, { kind: 'system', 'message.key': { $in: MAINTENANCE_LINES } }, CONTROL_LINES];
+const STRETCH_LINES: QueryFilter<EntryDocument>[] = [{ kind: 'system', 'message.key': { $in: MAINTENANCE_LINES } }, CONTROL_LINES];
+export const TOLD_AS_STRETCHES: QueryFilter<EntryDocument> = { $or: STRETCH_LINES };
+
+/**
+ * A device that took a new build: a line of its own, with what changed a tap
+ * away. A grower asks it first when the tent behaves differently from
+ * yesterday. A failed update leaves the build as it was and stays in Verlauf.
+ */
+const UPDATE_LINES: QueryFilter<EntryDocument> = { kind: 'system', 'message.key': FIRMWARE_UPDATE_LINE };
+
+/** Whether a machine's line stands in a diary as the line it is rather than as part of a stretch. */
+const toldAsLine = (entry: EntryDocument): boolean => entry.kind !== 'system' || entry.message?.key === FIRMWARE_UPDATE_LINE;
+
+/**
+ * What a place's machines wrote that a diary tells all the same: the plan's
+ * steps and the updates, which stand as the lines they are, and the stretches.
+ */
+const MACHINE_LINES: QueryFilter<EntryDocument>[] = [{ kind: 'plan' }, UPDATE_LINES, ...STRETCH_LINES];
 export const TOLD_OF_MACHINES: QueryFilter<EntryDocument> = { $or: MACHINE_LINES };
 
 /**
@@ -238,12 +257,10 @@ const controlOffRuns = (lines: readonly EntryDocument[]): Span[] => {
  * them that are stretches and not lines.
  */
 export const toldOf = (entries: readonly EntryDocument[]): { lines: EntryDocument[]; maintenance: Span[]; controlOff: Span[] } => {
-  const system = entries.filter(entry => entry.kind === 'system');
+  const system = entries.filter(entry => !toldAsLine(entry));
 
   return {
-    lines: entries
-      .filter(entry => entry.kind !== 'system')
-      .sort((one, other) => other.occurredAt.getTime() - one.occurredAt.getTime() || other.id.localeCompare(one.id)),
+    lines: entries.filter(toldAsLine).sort((one, other) => other.occurredAt.getTime() - one.occurredAt.getTime() || other.id.localeCompare(one.id)),
     maintenance: maintenanceRuns(system.filter(entry => entry.message?.key !== CONFIGURATION_UPDATED)),
     controlOff: controlOffRuns(system),
   };

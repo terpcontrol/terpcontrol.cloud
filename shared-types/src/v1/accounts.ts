@@ -71,6 +71,10 @@ export const userPreferences = named(
       .describe(
         'The shape of the app this person was last shown, as the app recorded it; it says once what changed when the diary comes in or a second place appears. Null until the app first records one. A body that leaves it out keeps what is stored.',
       ),
+    newsSeenAt: instant()
+      .nullable()
+      .optional()
+      .describe("When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored."),
     deviceOfferDeclined: z
       .boolean()
       .optional()

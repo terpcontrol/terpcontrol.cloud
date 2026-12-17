@@ -4886,7 +4886,15 @@
     "restart": "Während des Updates schaltet das Gerät seine Ausgänge kurz aus und startet neu. Ob es geklappt hat, steht danach unter Firmware.",
     "yes": "Installieren",
     "sent": "Update auf {{build}} angefordert · {{name}} startet dabei neu",
-    "current": "aktuell {{channels}}"
+    "current": "aktuell {{channels}}",
+    "changes": {
+      "newer": "Was sich gegenüber deiner Version ändert",
+      "older": "Was gegenüber deiner Version wegfällt",
+      "same": "Diese Version läuft schon",
+      "unknown": "Was diese Version mitbringt",
+      "none": "Für Grower ist keine Änderung vermerkt.",
+      "unread": "Was diese Version ändert, ließ sich nicht laden."
+    }
   },
   "socketForm": {
     "pair": {
@@ -5722,5 +5730,23 @@
     "anew": "Neu erstellen",
     "cancel": "Export abbrechen",
     "kept": "Die Datei wird 24 Stunden nach dem Erstellen gelöscht."
+  },
+  "news": {
+    "title": "Neuigkeiten",
+    "notice_one": "1 Änderung seit deinem letzten Besuch: was neu ist in der App und auf deinen Geräten.",
+    "notice_other": "{{count}} Änderungen seit deinem letzten Besuch: was neu ist in der App und auf deinen Geräten.",
+    "open": "Neuigkeiten ansehen",
+    "dismiss": "Ausblenden",
+    "unread_one": "1 neu",
+    "unread_other": "{{count}} neu",
+    "empty": "In den letzten 90 Tagen gab es nichts Neues.",
+    "app": "App",
+    "device": "Ein Gerät",
+    "fromTo": "Firmware {{from}} → {{to}}",
+    "to": "Firmware {{to}}",
+    "important": "Wichtig",
+    "build": "Firmware {{build}}",
+    "whatChanged": "Was sich geändert hat",
+    "noNotes": "Zu diesem Update stehen hier keine Notizen: Es brachte keine, ging auf eine ältere Version zurück oder liegt mehr als 90 Tage zurück."
   }
 }

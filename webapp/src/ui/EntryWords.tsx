@@ -1,10 +1,12 @@
 import type { DateTime } from 'luxon';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import type { Entry, Person, Plant, ReadingName } from '@fg2/shared-types/v1';
 import { useSession } from '@/api/session';
 import { entryDetail } from '@/i18n/device-message';
 import { sinceLabel } from './age';
+import { shortBuild } from '@/screens/me/news/news-rules';
 import { amountOf, authorOf, doneByOf, headlineOf, ownReading } from './entries';
 import { factsOf, unbroken } from './fact-text';
 import { Facts } from './Facts';
@@ -35,6 +37,7 @@ export function EntryWords({
   grow = null,
   device = null,
   moment = instant => sinceOf(instant, now, zone),
+  newsLink = false,
 }: {
   entry: Entry;
   people: Person[];
@@ -71,6 +74,11 @@ export function EntryWords({
   device?: string | null;
   /** How the list says a moment, where it has a form of its own: a folded run's other end is said in it. */
   moment?: (instant: string) => string;
+  /**
+   * Whether a finished update's line leads to what it changed on What's new. Only where the line is no link or
+   * button of its own, and only for somebody signed in: a share link's reader has no What's new.
+   */
+  newsLink?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { user } = useSession();
@@ -135,6 +143,17 @@ export function EntryWords({
       );
     }),
     pictures && entry.mediaIds.length > 0 ? t('start.latest.pictures', { count: entry.mediaIds.length }) : null,
+    // The build a device wrote the line under, quiet: what support asks first when a line looks wrong.
+    entry.source === 'device' && entry.firmware ? (
+      <span key="build" className={styles.build} title={entry.firmware.version}>
+        {t('news.build', { build: shortBuild(entry.firmware.version) })}
+      </span>
+    ) : null,
+    newsLink && user && !user.isDemo && entry.firmware?.previousId ? (
+      <Link key="news" to={`/me/news#${entry.id}`} className={styles.newsLink}>
+        {t('news.whatChanged')}
+      </Link>
+    ) : null,
   ];
 
   return (

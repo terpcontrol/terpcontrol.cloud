@@ -224,6 +224,7 @@ describe('a device on its own page', () => {
     name: 'controller',
     version: 'a1b2c3d',
     wasStable: true,
+    changes: [],
     channels: [],
   };
   const NEWER = { ...BUILD, id: 'fw-new', createdAt: '2026-09-15T10:00:00.000Z', version: 'e4f5a6b', channels: ['stable'] };

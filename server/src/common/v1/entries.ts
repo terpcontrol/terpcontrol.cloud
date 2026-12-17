@@ -43,6 +43,7 @@ export const serialiseEntry = (entry: EntryDocument): Entry => ({
   text: entry.text,
   message: entry.message,
   values: entry.values,
+  firmware: entry.firmware ? { id: entry.firmware.id, version: entry.firmware.version, previousId: entry.firmware.previousId ?? null } : null,
   mediaIds: entry.mediaIds,
   undoUntil: entry.undoUntil?.toISOString() ?? null,
 });

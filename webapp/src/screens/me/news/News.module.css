@@ -1,0 +1,29 @@
+/* What's new: one card per release or update, newest first. */
+.item {
+  scroll-margin-top: var(--space-6);
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.what {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}
+
+.when {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.builds {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

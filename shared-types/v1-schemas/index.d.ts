@@ -13,6 +13,7 @@ export * from './accounts.js';
 export * from './devices.js';
 export * from './growing.js';
 export * from './diary.js';
+export * from './changes.js';
 export * from './socket-report.js';
 export * from './feeding.js';
 export * from './grow-days.js';

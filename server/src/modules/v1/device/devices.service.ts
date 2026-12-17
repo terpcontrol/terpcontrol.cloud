@@ -18,7 +18,7 @@ import { tourRows } from '@common/v1/owned-rows';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { startedNow } from '@common/v1/firmware-instruction';
-import { movedTo } from '@common/v1/device-placements';
+import { linesHeldOf, movedTo } from '@common/v1/device-placements';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
 import { freeNameFor } from '@common/v1/space-names';
 import { refuseEnded, withSpacesInside } from '@common/v1/rooms';
@@ -29,6 +29,7 @@ import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { StoredClaimCode } from '@database/schemas/v1/claim-codes.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
@@ -89,6 +90,19 @@ export class DevicesService {
     const conditions: QueryFilter<StoredDevice>[] = [everyone ? {} : await this.visibleTo(ctx), ...(spaceId ? [{ spaceId }] : [])];
 
     return mapPage(await findPage(this.devices, conditions, query), device => this.serialise(device, ctx.isDemo));
+  }
+
+  /**
+   * The lines of every device `list` would answer the caller with that are the
+   * caller's to read: from where each one's holder now has it (`linesHeldOf`),
+   * so a device bought second-hand does not bring its last owner's record.
+   * Null where the caller sees no device.
+   */
+  public async heldLines(ctx: AccessContext): Promise<QueryFilter<EntryDocument> | null> {
+    const devices = await this.devices
+      .find(await this.visibleTo(ctx), { id: 1, placements: 1, 'state.claimedAt': 1, 'state.readsFrom': 1 })
+      .lean<Parameters<typeof linesHeldOf>[0][number][]>();
+    return devices.length === 0 ? null : { $or: linesHeldOf(devices) };
   }
 
   /**

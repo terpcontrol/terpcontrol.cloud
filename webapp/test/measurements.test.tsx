@@ -125,6 +125,7 @@ const measured: Entry = {
   },
   mediaIds: [],
   undoUntil: null,
+  firmware: null,
 };
 
 const answers = (path: string) => {

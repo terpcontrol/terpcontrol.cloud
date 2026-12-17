@@ -94,6 +94,21 @@ const socket = (over: Partial<Socket> = {}): Socket => ({
   ...over,
 });
 
+/** What the newer build changes against the one running: a plain note, then one that matters with its action. */
+const CHANGES = {
+  direction: 'newer',
+  notes: [
+    { id: 'knob-menu', type: 'changed', important: false, action: null, text: 'The knob menu wraps around at its ends.' },
+    {
+      id: 'rh-sensor',
+      type: 'fixed',
+      important: true,
+      action: 'Check the humidity target after updating.',
+      text: 'Humidity no longer reads 0 % after a restart.',
+    },
+  ],
+};
+
 /** What the API answers: the one device, the place it stands in, its sockets and the builds it is offered. */
 const answer = (device: Device, sockets: Socket[] = [], capabilities = CAPABILITIES, youMay: 'own' | 'manage' = 'own') =>
   vi.mocked(api.get).mockImplementation((path: string) => {
@@ -102,6 +117,7 @@ const answer = (device: Device, sockets: Socket[] = [], capabilities = CAPABILIT
     if (path.endsWith('/sockets'))
       return Promise.resolve({ items: sockets, nextCursor: null, capabilities, lightHold: null } satisfies SocketPage) as never;
     if (path.endsWith('/firmwares')) return Promise.resolve({ items: BUILDS, nextCursor: null }) as never;
+    if (path.endsWith('/changes')) return Promise.resolve(CHANGES) as never;
     if (path.endsWith('/live')) return Promise.resolve({ deviceId: device.id, metrics: {}, outputs: {}, setpoints: null, pending: null }) as never;
     return Promise.resolve({ items: [], nextCursor: null }) as never;
   });
@@ -182,6 +198,17 @@ describe('the build a device is put on by hand', () => {
     expect(screen.getByRole('button', { name: 'Install …' })).toBeDisabled();
     expect(screen.queryByText(/Every version that was ever stable/)).not.toBeInTheDocument();
     fireEvent.change(builds, { target: { value: 'fw-new' } });
+    // What the picked build changes, the note that matters first and its action on a line of its own.
+    const changes = await screen.findByRole('region', { name: 'What changes compared to your version' });
+    expect(
+      within(changes)
+        .getAllByRole('listitem')
+        .map(item => item.textContent),
+    ).toEqual([
+      'Important: Humidity no longer reads 0 % after a restart.Check the humidity target after updating.',
+      'The knob menu wraps around at its ends.',
+    ]);
+    expect(api.get).toHaveBeenCalledWith('/devices/sim-controller-1/firmwares/fw-new/changes', undefined, expect.anything());
     fireEvent.click(screen.getByRole('button', { name: 'Install …' }));
 
     const asked = await screen.findByRole('dialog', { name: 'Firmware for Controller' });
