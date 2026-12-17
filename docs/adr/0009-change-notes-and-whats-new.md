@@ -31,8 +31,9 @@ compared, and builds are not ordered by anything but when they were made.
 - **Firmware notes travel with the build.** `deploy.yml`'s `detect` collects the notes changed between the last
   release that went through and this commit, per device type (`changelog.mjs firmware`), and hands them base64 to
   both firmware jobs. `dev-build.sh` attaches each type's notes to its build with `fgcli.py set-notes`
-  (`PATCH /admin/firmwares/{id}` `changes`). A server that refuses the field gets a build without notes, not a
-  failed release. The version name and which builds a device is offered are unchanged.
+  (`PATCH /admin/firmwares/{id}` `changes`). A server that refuses or drops the field, a note that does not parse,
+  and a release with no earlier release to count from (where every note ever written would ride along) all give
+  builds without notes, not a failed release. The version name and which builds a device is offered are unchanged.
 - **Changes between builds** (`GET /devices/{id}/firmwares/{firmwareId}/changes`): the merged notes of every build
   of the class made after the running one up to the chosen one (`newer`), or the other way round (`older`, what is
   lost). The app shows it in the version picker, for any build it offers, alpha and beta included.
@@ -40,17 +41,33 @@ compared, and builds are not ordered by anything but when they were made.
   `changelog.json`; a boot publishes the notes it has not run before, or whose words changed (`changeNotes`,
   `publishedAt`). Notes published by one boot are one release.
 - **What's new** (`GET /news`): the app's releases and the firmware updates the reader's devices finished
-  (the update-complete entry), with the notes between the two builds; 90 days, 50 items. `preferences.newsSeenAt`
-  is when the page was last read; the notice above Start counts what came after it.
+  (the update-complete entry), with the notes between the two builds; 90 days, 50 items. A step back to an older
+  build is left out: what it took away is no news, and the version picker said it when the build was chosen.
+  `preferences.newsSeenAt` is when the page was last read; the notice above Start counts what came after it, and
+  an account that never read it counts from 2026-12-01 (`NEWS_SINCE`), or from when it was made where that is later.
+  An update line's "What changed" link leads to its item, and the page says so where it lists none for it.
 - **Device lines name their build.** `entries.firmware` is `{ id, version, previousId }`, written by
   `EntryWriterService.writeDeviceLine` from the device's last reported build; the update-complete line carries the
-  new build and the one before. Lines from before this have none.
+  new build and the one before. Migration `040-builds-of-past-updates` names the two builds on the update lines
+  written before, looked up by version or id in the device's class; other lines from before this have none. An
+  update line stands in the grow diary and on Start's tail as a line of its own.
+- **Notes written after the fact.** Changes that went live before this got notes later (from 2026-12-01 on), with
+  `date` - when the change went live - and, for firmware, `commit`, the merge commit it went live with. An app note
+  goes live in What's new at its `date`. A firmware note is never carried by a release (`changelog.mjs firmware`
+  skips dated notes): at every boot the server attaches it once to the first build of each of its device types
+  whose version starts with that commit's sha, or, where the commit made none of the type, to the first build made
+  since its `date` (`FleetService.attachAfterTheFact`). Matching by commit and not by time, because firmware jobs
+  queue: a build of an earlier merge can be made after a later one went live.
 
 ## Consequences
 
 - Touching `build-fw.sh` and `fw-buildcontainer/` released every firmware variant with this change, as any change
   to them does.
-- A note's file name is its id for good: renaming one makes it a new note.
+- A note's file name is its id for good: renaming one makes it a new note (the release diff runs with
+  `--no-renames`, so a renamed note is collected as added).
+- Only push runs count as the release a range starts from. A manual run attaches the notes since the last push
+  release, and the next push release attaches them again: a device that took the manual build is told the same
+  notes once more.
 - A wording fix to a released note shows again in What's new and with the next build: notes are changed for what
   growers notice.
 - Notes are matched to builds by commit range, not by per-type history: a note naming a device type whose build was

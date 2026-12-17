@@ -31,6 +31,9 @@ export function News() {
   const { mutate: updateMe } = useUpdateMe();
   const loaded = news.data !== undefined;
   const account = user !== null && !user.isDemo;
+  // An update's line links here for every update; What's new lists those that brought notes, in the last 90 days.
+  const asked = hash ? decodeURIComponent(hash.slice(1)) : null;
+  const missing = asked !== null && news.data !== undefined && !news.data.items.some(item => item.id === asked);
 
   useEffect(() => {
     if (loaded && account) updateMe({ preferences: { newsSeenAt: instantOf(serverNow()) } });
@@ -47,10 +50,17 @@ export function News() {
         <Waiting lines={4} />
       ) : !news.data ? (
         <LoadFailed read={news} />
-      ) : news.data.items.length === 0 ? (
-        <NothingHere>{t('news.empty')}</NothingHere>
       ) : (
-        news.data.items.map(item => <Item key={item.id} item={item} />)
+        <>
+          {missing ? <NothingHere>{t('news.noNotes')}</NothingHere> : null}
+          {news.data.items.length === 0 ? (
+            missing ? null : (
+              <NothingHere>{t('news.empty')}</NothingHere>
+            )
+          ) : (
+            news.data.items.map(item => <Item key={item.id} item={item} />)
+          )}
+        </>
       )}
     </MePage>
   );

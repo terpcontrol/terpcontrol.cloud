@@ -117,6 +117,14 @@ describe("the What's new page", () => {
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/me', { preferences: { newsSeenAt: expect.any(String) } }));
   });
 
+  it('says so where an update´s line leads to an update it does not list', async () => {
+    answer(meWith());
+    drawAt(<News />, { at: '/me/news#entry-gone' });
+
+    expect(await screen.findByText(/^There are no notes here for this update/)).toBeInTheDocument();
+    expect(await screen.findAllByRole('article')).toHaveLength(2);
+  });
+
   it('says when there is nothing new', async () => {
     answer(meWith(), { items: [] });
     drawAt(<News />, { at: '/me/news' });

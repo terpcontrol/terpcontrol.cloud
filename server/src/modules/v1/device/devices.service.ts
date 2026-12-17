@@ -91,6 +91,11 @@ export class DevicesService {
     return mapPage(await findPage(this.devices, conditions, query), device => this.serialise(device, ctx.isDemo));
   }
 
+  /** The ids of every device `list` would answer the caller with. */
+  public async visibleIds(ctx: AccessContext): Promise<string[]> {
+    return (await this.devices.find(await this.visibleTo(ctx), { id: 1 }).lean<Pick<StoredDevice, 'id'>[]>()).map(row => row.id);
+  }
+
   /**
    * The devices a caller may see at all, as one filter rather than a decision
    * per row: their own, and those standing in a space they are a member of. A
@@ -102,10 +107,6 @@ export class DevicesService {
    * `access()`, which stays admin-wide so that an operator can open the device
    * a grower has just complained about.
    */
-  /** The ids of every device `list` would answer the caller with. */
-  public async visibleIds(ctx: AccessContext): Promise<string[]> {
-    return (await this.devices.find(await this.visibleTo(ctx), { id: 1 }).lean<Pick<StoredDevice, 'id'>[]>()).map(row => row.id);
-  }
 
   private async visibleTo(ctx: AccessContext): Promise<QueryFilter<StoredDevice>> {
     if (ctx.isDemo || ctx.userId === null) return tourRows(ctx);

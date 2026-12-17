@@ -3,5 +3,6 @@ area: firmware
 devices: fridge, controller
 type: changed
 date: 2026-12-10T17:34:29+01:00
+commit: 6cbf80282beef1f58b03a0def333372781071245
 ---
 The "Abluft" socket switches exactly like the "Entfeuchter" socket in every mode; it no longer switches on by itself when it gets too warm. A "Befeuchter" socket runs only in greenhouse mode and germination: on below the target minus the band, off at the target. In germination the device cools again.

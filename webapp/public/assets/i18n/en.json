@@ -5736,6 +5736,7 @@
     "to": "Firmware {{to}}",
     "important": "Important",
     "build": "Firmware {{build}}",
-    "whatChanged": "What changed"
+    "whatChanged": "What changed",
+    "noNotes": "There are no notes here for this update: it brought none, went back to an older version, or is more than 90 days ago."
   }
 }

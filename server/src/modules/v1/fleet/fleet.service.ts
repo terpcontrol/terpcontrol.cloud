@@ -207,12 +207,17 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
   /**
    * Firmware notes written after the fact (`changelog/README.md`): no release
    * carried them, so each goes to the first build of each of its device types -
-   * the class of that name - made from the moment its change went live. A class
-   * that has the note on any build already is left as it is, so this runs at
-   * every boot and a note is attached once. A class with no build since then
-   * gets it with its next boot after one. Says how many builds took a note.
+   * the class of that name - made from the commit its change went live with: a
+   * build's version starts with the sha it was made from. Where that commit
+   * made no build of the class, the note goes to the first build made from the
+   * moment it went live, which is the next release's. A class that has the
+   * note on any build already is left as it is, so this runs at every boot and
+   * a note is attached once; a class with no build since then gets it at a boot
+   * after one. Says how many builds took a note.
    */
-  public async attachAfterTheFact(notes: readonly (ChangeNote & { devices?: string[]; date?: string | null })[]): Promise<number> {
+  public async attachAfterTheFact(
+    notes: readonly (ChangeNote & { devices?: string[]; date?: string | null; commit?: string | null })[],
+  ): Promise<number> {
     if (notes.length === 0) return 0;
     const classes = await this.classes.find({}, { id: 1, name: 1 }).lean<Pick<StoredDeviceClass, 'id' | 'name'>[]>();
     let attached = 0;
@@ -220,10 +225,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     for (const note of notes) {
       for (const deviceClass of classes.filter(one => note.devices?.includes(one.name))) {
         if (await this.firmwares.exists({ classId: deviceClass.id, 'changes.id': note.id })) continue;
-        const first = await this.firmwares
-          .findOne({ classId: deviceClass.id, createdAt: { $gte: new Date(note.date!) } }, { id: 1 })
-          .sort({ createdAt: 1 })
-          .lean<Pick<StoredFirmware, 'id'> | null>();
+        const first = (await this.madeFrom(deviceClass.id, note.commit)) ?? (await this.firstSince(deviceClass.id, new Date(note.date!)));
         if (!first) continue;
         const { id, type, important, action, text } = note;
         await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text } } });
@@ -231,6 +233,30 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
       }
     }
     return attached;
+  }
+
+  /** The first build of a class made from a commit: its version starts with the commit's sha, shortened as git shortens it. */
+  private async madeFrom(classId: string, commit: string | null | undefined): Promise<Pick<StoredFirmware, 'id'> | null> {
+    if (!commit || commit.length < 7) return null;
+    const builds = await this.firmwares
+      .find({ classId, version: { $regex: `^${commit.slice(0, 7)}` } }, { id: 1, version: 1 })
+      .sort({ createdAt: 1 })
+      .lean<Pick<StoredFirmware, 'id' | 'version'>[]>();
+    return builds.find(build => commit.startsWith(/^[0-9a-f]+/.exec(build.version)![0])) ?? null;
+  }
+
+  private firstSince(classId: string, since: Date): Promise<Pick<StoredFirmware, 'id'> | null> {
+    return this.firmwares
+      .findOne({ classId, createdAt: { $gte: since } }, { id: 1 })
+      .sort({ createdAt: 1 })
+      .lean<Pick<StoredFirmware, 'id'> | null>()
+      .exec();
+  }
+
+  /** Several builds by id, in one read. */
+  public async firmwaresById(ids: readonly string[]): Promise<Map<string, StoredFirmware>> {
+    const rows = await this.firmwares.find({ id: { $in: [...new Set(ids)] } }).lean<StoredFirmware[]>();
+    return new Map(rows.map(row => [row.id, row]));
   }
 
   public async firmwareById(id: string): Promise<StoredFirmware | null> {

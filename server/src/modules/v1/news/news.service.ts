@@ -35,6 +35,7 @@ export interface BundledNote extends ChangeNote {
   area?: ('app' | 'firmware')[];
   devices?: string[];
   date?: string | null;
+  commit?: string | null;
 }
 
 @Injectable()
@@ -132,7 +133,12 @@ export class NewsService implements OnModuleInit {
     }));
   }
 
-  /** The updates the reader's devices finished, each with what changed between the two builds; one without notes is left out. */
+  /**
+   * The updates the reader's devices finished, each with what changed between
+   * the two builds. One without notes is left out, and so is a step back to an
+   * older build: what it took away is no news, and the version picker said it
+   * when the build was chosen.
+   */
   private async firmwareUpdates(ctx: AccessContext, since: Date): Promise<NewsItem[]> {
     const devices = await this.devices.visibleIds(ctx);
     if (devices.length === 0) return [];
@@ -143,12 +149,13 @@ export class NewsService implements OnModuleInit {
       .limit(MOST)
       .lean<EntryDocument[]>();
 
+    const builds = await this.fleet.firmwaresById(lines.flatMap(line => [line.firmware!.id, line.firmware!.previousId!]));
     const items = await Promise.all(
       lines.map(async (line): Promise<NewsItem | null> => {
-        const [from, to] = await Promise.all([this.fleet.firmwareById(line.firmware!.previousId!), this.fleet.firmwareById(line.firmware!.id)]);
+        const [from, to] = [builds.get(line.firmware!.previousId!), builds.get(line.firmware!.id)];
         if (!from || !to || from.classId !== to.classId) return null;
-        const { notes } = await this.fleet.notesBetween(from, to);
-        if (notes.length === 0) return null;
+        const { direction, notes } = await this.fleet.notesBetween(from, to);
+        if (direction !== 'newer' || notes.length === 0) return null;
         return {
           id: line.id,
           kind: 'firmware',

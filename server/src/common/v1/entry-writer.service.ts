@@ -69,6 +69,8 @@ interface DeviceLogLine extends EntrySubject {
   occurredAt?: Date;
   /** The build to name on the line; left out, it is the one the device last reported. */
   firmware?: EntryFirmware | null;
+  /** The build the device last reported, where the caller holds the device already: saves reading it again. */
+  runningId?: string | null;
 }
 
 @Injectable()
@@ -137,7 +139,7 @@ export class EntryWriterService {
       severity: severityOf(log.severity),
       text,
       message,
-      firmware: log.firmware !== undefined ? log.firmware : await this.runningBuild(log.deviceId),
+      firmware: log.firmware !== undefined ? log.firmware : await this.runningBuild(log.deviceId, log.runningId),
     });
   }
 
@@ -146,10 +148,12 @@ export class EntryWriterService {
    * now. A build the cloud does not hold - flashed by hand, or from another
    * install - is named by its id.
    */
-  private async runningBuild(deviceId: string): Promise<EntryFirmware | null> {
+  private async runningBuild(deviceId: string, runningId?: string | null): Promise<EntryFirmware | null> {
     if (!this.devices || !this.firmwares) return null;
-    const device = await this.devices.findOne({ id: deviceId }, { 'state.firmwareId': 1 }).lean<Pick<StoredDevice, 'state'> | null>();
-    const id = device?.state?.firmwareId;
+    const id =
+      runningId !== undefined
+        ? runningId
+        : (await this.devices.findOne({ id: deviceId }, { 'state.firmwareId': 1 }).lean<Pick<StoredDevice, 'state'> | null>())?.state?.firmwareId;
     if (!id) return null;
     const build = await this.firmwares.findOne({ id }, { version: 1 }).lean<Pick<StoredFirmware, 'version'> | null>();
     return { id, version: build?.version || id, previousId: null };

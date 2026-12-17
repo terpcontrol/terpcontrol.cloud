@@ -138,8 +138,7 @@ jobs:
 
       # The change notes added or edited since that release, per device type
       # (changelog/README.md): the release attaches each type's to its build.
-      # Without an earlier release, every note there is. Base64, so the JSON
-      # crosses the ssh command line to the host unquoted.
+      # Base64, so the JSON crosses the ssh command line to the host unquoted.
       - name: Use Node.js
         uses: actions/setup-node@v7
         with:
@@ -151,7 +150,17 @@ jobs:
           BASE: ${{ steps.released.outputs.base }}
         run: |
           set -euo pipefail
-          NOTES="$(node scripts/changelog.mjs firmware ${BASE:+--from "$BASE"} --to "$GITHUB_SHA" | base64 -w0)"
+          # Without an earlier release there is no telling what is new: every note
+          # ever written would ride along, a payload that only grows. A note that
+          # does not parse costs the release its notes, not the release.
+          if [ -z "${BASE:-}" ]; then
+            echo "::warning::No earlier firmware release found; this release attaches no change notes"
+            JSON='{}'
+          elif ! JSON="$(node scripts/changelog.mjs firmware --from "$BASE" --to "$GITHUB_SHA")"; then
+            echo "::warning::The change notes could not be collected; this release attaches none"
+            JSON='{}'
+          fi
+          NOTES="$(printf '%s' "$JSON" | base64 -w0)"
           echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
 
       # The Garmin app is always built whole, so this push's changes are enough.

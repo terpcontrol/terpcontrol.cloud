@@ -46,7 +46,7 @@ export function parseNote(id, source) {
   const errors = [];
 
   for (const key of Object.keys(fields))
-    if (!['area', 'devices', 'type', 'important', 'action', 'date'].includes(key)) errors.push(`unknown field "${key}"`);
+    if (!['area', 'devices', 'type', 'important', 'action', 'date', 'commit'].includes(key)) errors.push(`unknown field "${key}"`);
   if (!area.length || area.some((a) => !AREAS.includes(a))) errors.push(`area is ${AREAS.join(' and/or ')}`);
   if (!TYPES.includes(fields.type)) errors.push(`type is one of ${TYPES.join(', ')}`);
   if (fields.important !== undefined && !['true', 'false'].includes(fields.important)) errors.push('important is true or false');
@@ -56,6 +56,9 @@ export function parseNote(id, source) {
   }
   if (fields.date !== undefined && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/.test(fields.date) || Number.isNaN(Date.parse(fields.date))))
     errors.push('date is the moment the change went live, as git log --format=%cI prints it');
+  if (fields.commit !== undefined && !/^[0-9a-f]{7,40}$/.test(fields.commit)) errors.push('commit is the sha of the merge commit the change went live with');
+  if (fields.date && area.includes('firmware') && fields.type !== 'internal' && !fields.commit)
+    errors.push('a firmware note written after the fact names the commit it went live with, which its build is found by');
   if (!text) errors.push('the text below the front matter says what changes for a grower');
   if (text.length > MAX_TEXT) errors.push(`the text is at most ${MAX_TEXT} characters - one or two sentences`);
   if (errors.length) throw new Error(`${id}: ${errors.join('; ')}`);
@@ -69,6 +72,7 @@ export function parseNote(id, source) {
     action: fields.action || null,
     text,
     date: fields.date ? new Date(fields.date).toISOString() : null,
+    commit: fields.commit || null,
   };
 }
 
@@ -79,7 +83,7 @@ const published = ({ id, type, important, action, text }) => ({ id, type, import
  * What the server is given: the app's notes, and the firmware notes written after the fact (`date`), which no
  * release carried and the server attaches to the first build of their device types from that moment on.
  */
-const bundled = ({ area, devices, date, ...note }) => ({ ...published(note), area, devices, date });
+const bundled = ({ area, devices, date, commit, ...note }) => ({ ...published(note), area, devices, date, commit });
 
 const noteFiles = (names) => names.filter((name) => name.startsWith(`${DIR}/`) && name.endsWith('.md') && !name.endsWith('/README.md'));
 const idOf = (path) => path.slice(DIR.length + 1, -3);
@@ -141,7 +145,7 @@ function firmware(args) {
   const from = flag(args, '--from');
   const to = flag(args, '--to') ?? 'HEAD';
   const added = from
-    ? git('diff', '--name-only', '--diff-filter=AM', `${from}..${to}`, '--', DIR).split('\n')
+    ? git('diff', '--name-only', '--no-renames', '--diff-filter=AM', `${from}..${to}`, '--', DIR).split('\n')
     : git('ls-tree', '-r', '--name-only', to, '--', DIR).split('\n');
   const notes = noteFiles(added.filter(Boolean))
     .map((path) => parseNote(idOf(path), git('show', `${to}:${path}`)))
