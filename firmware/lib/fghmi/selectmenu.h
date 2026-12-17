@@ -40,8 +40,6 @@ namespace fg {
      *  cursor starts on it and comes back to it once a row was used, so a
      *  press alone only ever goes back; every row takes a turn. */
     void addBack(UserInterface* ui);
-    void select(unsigned int index);
-    unsigned int selectedIndex() const { return selected; }
 
     void draw() override;
     void prev() override;

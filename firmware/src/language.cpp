@@ -19,7 +19,7 @@ namespace fg {
   // unchanged writes nothing and rebuilds no menu, as a button that presses
   // itself would otherwise do it again and again.
   static bool languageChanged(uint32_t selected) {
-    return (selected == 1 ? Lang::DE : Lang::EN) != language();
+    return !languageIsSet() || (selected == 1 ? Lang::DE : Lang::EN) != language();
   }
 
   static void saveLanguage(uint32_t selected) {

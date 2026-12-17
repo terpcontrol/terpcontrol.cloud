@@ -901,8 +901,10 @@ namespace fg {
       // the socket off.
       const bool shown = settings.workmode == modes[mode] && (size_t)mode < names.size();
 
-      ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown ? mode : 0, names, [ui, this, shown](uint32_t mode) {
-        if(!shown && mode == 0) {
+      // Its own pointer for the callback: only a press without a turn keeps the mode.
+      auto picker = std::make_shared<SelectInput*>(nullptr);
+      *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown ? mode : 0, names, [ui, this, shown, picker](uint32_t mode) {
+        if(!shown && !(*picker)->changed) {
           ui->pop();
           return;
         }
@@ -915,6 +917,8 @@ namespace fg {
         initSettingsMenu(ui);
         saveAndUploadSettings();
       });
+      // The mode in force is not among the choices: none is ticked.
+      if(!shown) (*picker)->markCurrent(false);
     });
 
     if(settings.workmode != PlugControllerSettings::MODE_OFF && settings.workmode != PlugControllerSettings::MODE_TIMER) {

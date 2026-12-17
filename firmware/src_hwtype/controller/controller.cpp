@@ -1143,10 +1143,12 @@ namespace fg {
           }
         }
 
-        ui->push<SelectInput>(tr(Text::CONTROL_MODE), mode, std::vector<std::string>{tr(Text::MODE_OFF), tr(Text::GERMINATION), tr(Text::GREENHOUSE), tr(Text::SMALL_PLANT), tr(Text::DRYING)}, [ui, this, known](uint32_t mode) {
+        // Its own pointer for the callback: only a press without a turn keeps the mode.
+        auto picker = std::make_shared<SelectInput*>(nullptr);
+        *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), mode, std::vector<std::string>{tr(Text::MODE_OFF), tr(Text::GERMINATION), tr(Text::GREENHOUSE), tr(Text::SMALL_PLANT), tr(Text::DRYING)}, [ui, this, known, picker](uint32_t mode) {
           // A mode this firmware does not know opens on the first, "aus":
           // pressed through, it would switch the controller off.
-          if(!known && mode == 0) {
+          if(!known && !(*picker)->changed) {
             ui->pop();
             return;
           }
@@ -1162,6 +1164,8 @@ namespace fg {
           }
           saveAndUploadSettings();
         });
+        // The mode in force is not among the choices: none is ticked.
+        if(!known) (*picker)->markCurrent(false);
       });
 
       if(settings.workmode == ControllerControllerSettings::MODE_BREED || settings.workmode == ControllerControllerSettings::MODE_DRY) {

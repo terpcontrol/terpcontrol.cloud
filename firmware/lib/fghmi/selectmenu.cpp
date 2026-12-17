@@ -22,11 +22,6 @@ namespace fg {
     starts_with_back = options.size() == 1;
   }
 
-  void SelectMenu::select(unsigned int index) {
-    if(index < options.size()) {
-      selected = index;
-    }
-  }
 
   void SelectMenu::draw() {
     auto& display = UserInterface::display;
@@ -126,8 +121,7 @@ namespace fg {
   // screen is only freed after the tick, so the cursor can still be set.
   void SelectMenu::enter() {
     if(selected < options.size()) {
-      const unsigned int used = selected;
-      options[used].callback();
+      options[selected].callback();
       if(starts_with_back) selected = 0;
     }
   }

@@ -109,8 +109,8 @@ namespace fg {
     void controlFan();
     std::string serializeSettings();
     void saveAnduploadSettings();
-    // The settings as stored, in this device's own form: what the save wrote
-    // last, or what was loaded and stored.
+    // The menu's part of the stored settings, in this device's own form: what
+    // the save wrote last, or what was loaded and stored.
     std::string saved_config;
     void loadSettings(const String& settings);
 

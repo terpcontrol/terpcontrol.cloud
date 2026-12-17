@@ -232,19 +232,29 @@ void FanController::saveAnduploadSettings() {
     }
     saved_config = config;
   }
-  Serial.print("this: ");
-  Serial.println(reinterpret_cast<uint32_t>(this));
-  fg::settings().setFloat("d_t", settings.day.temperature);
-  fg::settings().setFloat("d_h", settings.day.humidity);
-  fg::settings().setFloat("d_fs", settings.day.fixed_speed);
-  fg::settings().setFloat("d_ms", settings.day.max_speed);
-  fg::settings().setFloat("n_t", settings.night.temperature);
-  fg::settings().setFloat("n_h", settings.night.humidity);
-  fg::settings().setFloat("n_fs", settings.night.fixed_speed);
-  fg::settings().setFloat("n_ms", settings.night.max_speed);
-  fg::settings().setU8("m", settings.mode);
-  fg::settings().setU8("ms", settings.min_speed);
-  fg::settings().commit();
+  // The menu's fields go into the stored document, which keeps what only the
+  // cloud sets (day and night, the period). The keys written here before were
+  // read by nothing: an edit made at the device was lost on the next boot.
+  {
+    DynamicJsonDocument stored(2048);
+    if(deserializeJson(stored, fg::settings().getStr("config")) || !stored.is<JsonObject>()) {
+      stored.to<JsonObject>();
+    }
+    stored["day"]["temperature"] = settings.day.temperature;
+    stored["day"]["humidity"] = settings.day.humidity;
+    stored["day"]["fixed_speed"] = settings.day.fixed_speed;
+    stored["day"]["max_speed"] = settings.day.max_speed;
+    stored["night"]["temperature"] = settings.night.temperature;
+    stored["night"]["humidity"] = settings.night.humidity;
+    stored["night"]["fixed_speed"] = settings.night.fixed_speed;
+    stored["night"]["max_speed"] = settings.night.max_speed;
+    stored["mode"] = settings.mode;
+    stored["min_speed"] = settings.min_speed;
+    std::stringstream merged;
+    serializeJson(stored, merged);
+    fg::settings().setStr("config", merged.str().c_str());
+    fg::settings().commit();
+  }
 
   std::string config = serializeSettings();
   Serial.println(config.c_str());
@@ -286,8 +296,10 @@ std::string FanController::serializeSettings() {
       // A mode the list does not show opens on the first: pressed through it
       // would be set to that one.
       const bool shown = settings.mode < 4;
-      ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown ? settings.mode : 0, std::vector<std::string>{tr(Text::FIXED), tr(Text::FAN_MODE_T), tr(Text::FAN_MODE_RH), tr(Text::FAN_MODE_T_RH)}, [ui, this, shown](uint32_t mode) {
-        if(!shown && mode == 0) {
+      // Its own pointer for the callback: only a press without a turn keeps the mode.
+      auto picker = std::make_shared<SelectInput*>(nullptr);
+      *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown ? settings.mode : 0, std::vector<std::string>{tr(Text::FIXED), tr(Text::FAN_MODE_T), tr(Text::FAN_MODE_RH), tr(Text::FAN_MODE_T_RH)}, [ui, this, shown, picker](uint32_t mode) {
+        if(!shown && !(*picker)->changed) {
           ui->pop();
           return;
         }
@@ -299,6 +311,8 @@ std::string FanController::serializeSettings() {
         initSettingsMenu(ui);
         saveAnduploadSettings();
       });
+      // The mode in force is not among the choices: none is ticked.
+      if(!shown) (*picker)->markCurrent(false);
     });
 
     if(settings.mode == 0) {

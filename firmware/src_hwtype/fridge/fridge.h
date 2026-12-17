@@ -247,7 +247,7 @@ namespace fg {
     void formatLightTimes(char* buf, size_t size);
     bool modeHasDayNight() const;
     void editLightTimes(UserInterface* ui);
-    // The menu, its cursor on "zurück"; the caller may move it.
+    // The menu, its cursor on "zurück" as every menu's.
     SelectMenu* buildSettingsMenu(UserInterface* ui);
 
     friend class Dashboard;
