@@ -53,6 +53,8 @@ Write it for the person at the tent, the way it would be said in the community c
 
 - **What they notice or can now do, and where**: in the device's menu, on its display, in the app. Not what the
   code does. "The display keeps reacting while the device waits for the network", not "knob read by interrupt".
+- **English throughout, labels included.** A menu, page, button or setting is named as the English app or the
+  device's English menu shows it ("Timeline", "Choose range"), not by its German label.
 - **A fix is said as its symptom.** "With a poor internet connection the heater could stay on permanently." Add
   since when it was there if that helps somebody judge whether it hit them.
 - **Handling counts.** A menu entry moved, a confirmation dropped, the light going off during an update, sockets

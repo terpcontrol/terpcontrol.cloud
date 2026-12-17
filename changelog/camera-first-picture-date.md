@@ -3,4 +3,4 @@ area: app
 type: new
 date: 2026-12-01T16:06:43+01:00
 ---
-A camera's settings show when it was paired or added, and the date of its first picture ("erstes Bild am"). For cameras from before, it is the date of the oldest picture still kept.
+A camera's settings show when it was paired or added, and the date of its first picture ("first picture on"). For cameras from before, it is the date of the oldest picture still kept.
