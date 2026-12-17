@@ -32,6 +32,13 @@ describe('folding repeated lines', () => {
     ]);
   });
 
+  it('never folds two waterings entered at a device’s display: each is the grower’s, with its own amount', () => {
+    const watered = { source: 'device' as const, authorId: null, deviceId: 'device-1', kind: 'water' as const, message: null, text: null };
+    const folded = foldRepeats([line('a', '2026-09-15T20:00:00.000Z', watered), line('b', '2026-09-15T08:00:00.000Z', watered)]);
+
+    expect(folded.map(run => run.count)).toEqual([1, 1]);
+  });
+
   it('never folds what a person wrote, nor a line from another device', () => {
     const watered = { source: 'human' as const, kind: 'water' as const, message: null, text: 'watered' };
     expect(foldRepeats([line('b', '2026-09-24T21:18:00Z', watered), line('a', '2026-09-24T21:10:00Z', watered)])).toHaveLength(2);

@@ -2,6 +2,10 @@
 #include "dashboard.h"
 #include "wifi.h"
 #include "language.h"
+#include "devicetime.h"
+#include "rebootwatchdog.h"
+#include "grow.h"
+#include "growui.h"
 #include <MCP7940.h>
 #include <sstream>
 
@@ -700,8 +704,15 @@ namespace fg {
     return stream.str();
   }
 
+  // A setting saved unchanged writes nothing: an editor saves on a press,
+  // and a button that presses itself must not wear the flash out or upload
+  // the same document over and over.
   void FridgeController::saveAndUploadSettings() {
     std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
 
     Serial.println(config.c_str());
     fg::settings().setStr("config", config.c_str());
@@ -712,6 +723,8 @@ namespace fg {
   void FridgeController::init() {
     char errorString[200];
     uint8_t errorcode;
+
+    loadTimezone();
 
     pinMode(12, INPUT);
     pinMode(13, INPUT);
@@ -725,6 +738,7 @@ namespace fg {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
 
     cloud.reportConfigWith([this]() { return serializeSettings(); });
 
@@ -738,6 +752,7 @@ namespace fg {
       else {
         fg::settings().setStr("config", payload.c_str());
         fg::settings().commit();
+        saved_config = serializeSettings();
       }
 
       loop();
@@ -781,6 +796,9 @@ namespace fg {
         snprintf(buf, sizeof(buf), "message-maintenance-mode-activated-remote:%d", (int)roundf(durationMinutes));
         cloud.log(buf);
       }
+      else if(grow::handleCommand(command)) {
+        // The grow standing in the place, for the grow screens.
+      }
       else if(wifiHandleAuxCommand(command, &cloud)) {
         // Shared socket_remove / socket_set / socket_test handling.
       }
@@ -788,6 +806,7 @@ namespace fg {
 
     // Boot-time hardware-info report of paired sockets + Terp Cam URL, so the
     // cloud can show and manage them (queued, safe without a connection).
+    wifiAddCapability(grow::CAP);
     wifiInitAuxCloudReporting(&cloud);
 
     cloud.onUpdate([&](bool updating) {
@@ -962,6 +981,7 @@ namespace fg {
   }
 
   void FridgeController::loop() {
+    grow::loop(cloud);
     trackCompressor();
     updateSensors();
     checkDayCycle();
@@ -1188,209 +1208,395 @@ namespace fg {
     FridgeControllerSettings::MODE_DRY,
   };
 
+  static const std::array<Text, 6> MODE_NAMES = {
+    Text::MODE_OFF, Text::GERMINATION, Text::GREENHOUSE, Text::SMALL_PLANT, Text::BIG_PLANT, Text::DRYING,
+  };
+
+  bool FridgeController::modeUsesLight() const {
+    return settings.workmode == FridgeControllerSettings::MODE_TEMP || settings.workmode == FridgeControllerSettings::MODE_FULL || settings.workmode == FridgeControllerSettings::MODE_SMALL;
+  }
+
+  // Day and night targets of their own: every mode with a light, and drying.
+  bool FridgeController::modeHasDayNight() const {
+    return modeUsesLight() || settings.workmode == FridgeControllerSettings::MODE_DRY;
+  }
+
+  bool FridgeController::modeUsesHumidity() const {
+    return settings.workmode == FridgeControllerSettings::MODE_FULL || settings.workmode == FridgeControllerSettings::MODE_SMALL || settings.workmode == FridgeControllerSettings::MODE_DRY;
+  }
+
+  // day and night are structs of two types, so ?: cannot pick between them.
+  float& FridgeController::targetTemperature(bool day) {
+    return day ? settings.day.temperature : settings.night.temperature;
+  }
+
+  float& FridgeController::targetHumidity(bool day) {
+    return day ? settings.day.humidity : settings.night.humidity;
+  }
+
+  uint32_t FridgeController::maintenanceSecondsLeft() const {
+    if(pause_duration_ticks == 0) return 0;
+    const TickType_t elapsed = xTaskGetTickCount() - pause_start_tick;
+    if(elapsed >= pause_duration_ticks) return 0;
+    return (pause_duration_ticks - elapsed + configTICK_RATE_HZ - 1) / configTICK_RATE_HZ;
+  }
+
+  unsigned int FridgeController::maintenanceMinutesLeft() const {
+    return (maintenanceSecondsLeft() + 59) / 60;
+  }
+
+  // Started and ended alike: the cloud reads 0 minutes as the end.
+  void FridgeController::setMaintenance(unsigned int minutes) {
+    char buf[64];
+    pause_start_tick = xTaskGetTickCount();
+    pause_duration_ticks = (TickType_t)(configTICK_RATE_HZ * minutes * 60);
+    snprintf(buf, sizeof(buf), "message-maintenance-mode-activated:%u", minutes);
+    cloud.log(buf);
+  }
+
+  void FridgeController::showMaintenance(UserInterface* ui) {
+    ui->push<MaintenanceSheet>(ui, [this]() { return maintenanceMinutesLeft(); }, [this](unsigned int minutes) { setMaintenance(minutes); });
+  }
+
   void FridgeController::initSettingsMenu(UserInterface* ui) {
+    buildSettingsMenu(ui);
+  }
 
+  SelectMenu* FridgeController::buildSettingsMenu(UserInterface* ui) {
+    auto menu = ui->push<SelectMenu>(tr(Text::MENU));
+    menu->addBack(ui);
 
-    auto menu = ui->push<SelectMenu>();
+    // Only once the cloud has pushed a grow: without one the menu is the one
+    // every server and a device without the cloud get.
+    if(grow::available()) {
+      menu->addOption(tr(Text::GROW), ICON8_LEAF, [ui]() {
+        showGrowMenu(ui);
+      }, [](char* buf, size_t size) { growRowValue(buf, size); });
+    }
 
-    menu->addOption("Dashboard", ICON_DASHBOARD, [ui, this](){ ui->pop(); });
-
-    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON_SETTINGS, [ui, this](){
-      ui->push<FloatInput>(tr(Text::PAUSE_FRIDGE_FOR), 30, "min", 0, 120, 5, 0, [ui, this](float value) {
-        char buf[64];
-
-        pause_start_tick = xTaskGetTickCount();
-        pause_duration_ticks = (TickType_t)(configTICK_RATE_HZ * value * 60);
-        snprintf(buf, sizeof(buf), "message-maintenance-mode-activated:%d", (int)roundf(value));
-        cloud.log(buf);
-        ui->pop();
-        ui->pop();
-
-        if (value > 0) {
-          snprintf(buf, sizeof(buf), tr(Text::MAINTENANCE_PAUSED), (int)roundf(value));
-        }
-        else {
-          snprintf(buf, sizeof(buf), "%s", tr(Text::MAINTENANCE_ENDED));
-        }
-        ui->push<TextDisplay>(buf, 1, [ui, this](){
-          ui->pop();
-        }, 5000);
-      });
+    menu->addOption(tr(Text::MAINTENANCE_MODE), ICON8_WRENCH, [ui, this]() {
+      showMaintenance(ui);
+    }, [this](char* buf, size_t size) {
+      const unsigned int left = maintenanceMinutesLeft();
+      if(left) formatWithUnit(buf, size, left, 0, "min");
+      else snprintf(buf, size, "%s", tr(Text::OFF));
     });
 
-    // if(!cloud.directMode()) {
+    menu->addOption(tr(Text::CLIMATE_AND_LIGHT), ICON8_THERMO, [ui, this]() {
+      showClimateMenu(ui);
+    });
 
-      menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON_DAY, [ui, this](){
-        ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
-          struct timeval time_now;
-          time_now.tv_sec = value;
-          time_now.tv_usec = 0;
-          settimeofday(&time_now, NULL);
+    menu->addOption(tr(Text::SOCKETS_AND_CAMERA), ICON8_PLUG, [ui, this]() {
+      auto devices = ui->push<SelectMenu>(tr(Text::SOCKETS_AND_CAMERA));
+      devices->addBack(ui);
+      devices->addOption(tr(Text::SMART_SOCKETS), [ui, this]() { showSmartSocketsUi(ui, &cloud); });
+      devices->addOption("Terp Cam", [ui, this]() { showTerpCamUi(ui, &cloud); });
+    });
 
-          int hours = value / 3600;
-          int minutes = (value - hours * 3600) / 60;
-          DateTime now(2000, 1, 1, hours, minutes);
-          MCP7940.adjust(now);
-          ui->pop();
-        });
-      });
+    menu->addOption(tr(Text::SYSTEM), ICON8_GEAR, [ui, this]() {
+      showSystemMenu(ui);
+    });
+    return menu;
+  }
 
-      menu->addOption(tr(Text::CONTROL_MODE), ICON_SETTINGS, [ui, this](){
-        int mode = 0;
-        for(int i = 0; i < modes.size(); i++) {
-          if(settings.workmode == modes[i]) {
-            mode = i;
-            break;
-          }
+  void FridgeController::showClimateMenu(UserInterface* ui) {
+    auto menu = ui->push<SelectMenu>(tr(Text::CLIMATE_AND_LIGHT));
+    menu->addBack(ui);
+    const String& mode = settings.workmode;
+
+    // "Modus" rather than "Betriebsart" here: the short label leaves room for the mode beside it.
+    menu->addOption(tr(Text::MODE), [ui, this]() {
+      uint32_t current = 0;
+      bool known = false;
+      std::vector<std::string> names;
+      for(size_t i = 0; i < modes.size(); i++) {
+        if(settings.workmode == modes[i]) {
+          current = i;
+          known = true;
         }
-
-        ui->push<SelectInput>(tr(Text::CONTROL_MODE), mode, std::vector<std::string>{tr(Text::MODE_OFF), tr(Text::GERMINATION), tr(Text::GREENHOUSE), tr(Text::SMALL_PLANT), tr(Text::BIG_PLANT), tr(Text::DRYING)}, [ui, this](uint32_t mode) {
-
-          settings.workmode = modes[mode];
-          Serial.print("MODE:");
-          Serial.println(settings.workmode);
+        names.push_back(tr(MODE_NAMES[i]));
+      }
+      ui->push<SelectInput>(tr(Text::CONTROL_MODE), current, names, [ui, this, current, known](uint32_t selected) {
+        // A mode this firmware does not know opens on the first one, "aus":
+        // pressed through, it would switch the fridge off.
+        if(!known && selected == current) {
           ui->pop();
-          ui->pop();
-          initSettingsMenu(ui);
-          saveAndUploadSettings();
-        });
+          return;
+        }
+        settings.workmode = modes[selected];
+        saveAndUploadSettings();
+        // Which settings there are depends on the mode: the list is built anew.
+        ui->pop();
+        ui->pop();
+        showClimateMenu(ui);
       });
-
-      if(settings.workmode == FridgeControllerSettings::MODE_BREED || settings.workmode == FridgeControllerSettings::MODE_DRY) {
-        menu->addOption(tr(Text::TEMPERATURE), ICON_TEMPERATURE, [ui, this](){
-          ui->push<FloatInput>(tr(Text::TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.night.temperature = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
+    }, [this](char* buf, size_t size) {
+      for(size_t i = 0; i < modes.size(); i++) {
+        if(settings.workmode == modes[i]) snprintf(buf, size, "%s", tr(MODE_NAMES[i]));
       }
-      if(settings.workmode == FridgeControllerSettings::MODE_TEMP || settings.workmode == FridgeControllerSettings::MODE_FULL || settings.workmode == FridgeControllerSettings::MODE_SMALL) {
-        menu->addOption(tr(Text::DAYRISE_UTC), ICON_DAY, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::DAYRISE_UTC), settings.daynight.day, [ui, this](uint32_t value) {
-            settings.daynight.day = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
+    });
 
-        menu->addOption(tr(Text::NIGHTFALL_UTC), ICON_NIGHT, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::NIGHTFALL_UTC), settings.daynight.night, [ui, this](uint32_t value) {
-            settings.daynight.night = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
+    if(mode == FridgeControllerSettings::MODE_BREED || mode == FridgeControllerSettings::MODE_DRY) {
+      menu->addOption(tr(Text::TEMPERATURE), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
+          settings.night.temperature = value;
+          saveAndUploadSettings();
+          ui->pop();
         });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.night.temperature, 0, "C"); });
+    }
 
-        menu->addOption(tr(Text::DAY_TEMPERATURE), ICON_TEMPERATURE, [ui, this](){
-          ui->push<FloatInput>(tr(Text::DAY_TEMPERATURE), settings.day.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.day.temperature = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-        menu->addOption(tr(Text::NIGHT_TEMPERATURE), ICON_TEMPERATURE, [ui, this](){
-          ui->push<FloatInput>(tr(Text::NIGHT_TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.night.temperature = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
+    if(modeHasDayNight()) {
+      for(const bool day : {true, false}) {
+        menu->addOption(tr(day ? Text::DAY : Text::NIGHT), [ui, this, day]() {
+          editDayNight(ui, day);
+        }, [this, day](char* buf, size_t size) { formatDayNight(day, buf, size); });
       }
+    }
 
-      if(settings.workmode == FridgeControllerSettings::MODE_FULL || settings.workmode == FridgeControllerSettings::MODE_SMALL || settings.workmode == FridgeControllerSettings::MODE_DRY) {
-        menu->addOption(tr(Text::DAY_HUMIDITY), ICON_HUMIDITY, [ui, this](){
-          ui->push<FloatInput>(tr(Text::DAY_HUMIDITY), settings.day.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
-            settings.day.humidity = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
+    if(modeUsesLight()) {
+      menu->addOption("CO2", [ui, this]() {
+        ui->push<FloatInput>("CO2", settings.co2.target, "PPM", 100, 2000, 50, 0, [ui, this](float value) {
+          settings.co2.target = value;
+          saveAndUploadSettings();
+          ui->pop();
         });
-        menu->addOption(tr(Text::NIGHT_HUMIDITY), ICON_HUMIDITY, [ui, this](){
-          ui->push<FloatInput>(tr(Text::NIGHT_HUMIDITY), settings.night.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
-            settings.night.humidity = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-      }
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.co2.target, 0, "PPM"); });
 
-      if(settings.workmode == FridgeControllerSettings::MODE_TEMP || settings.workmode == FridgeControllerSettings::MODE_FULL || settings.workmode == FridgeControllerSettings::MODE_SMALL) {
-        menu->addOption("CO2", ICON_HUMIDITY, [ui, this](){
-          ui->push<FloatInput>("CO2", settings.co2.target, "PPM", 100, 2000, 50, 0, [ui, this](float value) {
-            settings.co2.target = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
-        });
-      }
+      menu->addOption(tr(Text::LIGHT), [ui, this]() {
+        editLightTimes(ui);
+      }, [this](char* buf, size_t size) { formatLightTimes(buf, size); });
 
-      if(settings.workmode == FridgeControllerSettings::MODE_TEMP || settings.workmode == FridgeControllerSettings::MODE_FULL || settings.workmode == FridgeControllerSettings::MODE_SMALL) {
-        menu->addOption(tr(Text::SUNRISE), ICON_DAY, [ui, this](){
-          ui->push<FloatInput>(tr(Text::SUNRISE), settings.lights.sunrise, "min", 0, 60, 1, 0, [ui, this](float value) {
-            settings.lights.sunrise = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
+      menu->addOption(tr(Text::SUNRISE), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::SUNRISE), settings.lights.sunrise, "min", 0, 60, 1, 0, [ui, this](float value) {
+          settings.lights.sunrise = value;
+          saveAndUploadSettings();
+          ui->pop();
         });
-        menu->addOption(tr(Text::SUNSET), ICON_NIGHT, [ui, this](){
-          ui->push<FloatInput>(tr(Text::SUNSET), settings.lights.sunset, "min", 0, 60, 1, 0, [ui, this](float value) {
-            settings.lights.sunset = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.lights.sunrise, 0, "min"); });
+      menu->addOption(tr(Text::SUNSET), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::SUNSET), settings.lights.sunset, "min", 0, 60, 1, 0, [ui, this](float value) {
+          settings.lights.sunset = value;
+          saveAndUploadSettings();
+          ui->pop();
         });
-        menu->addOption(tr(Text::MAX_LIGHT), ICON_DAY, [ui, this](){
-          ui->push<FloatInput>(tr(Text::MAX_LIGHT), settings.lights.limit, "%", 0, 100, 5, 0, [ui, this](float value) {
-            settings.lights.limit = value;
-            saveAndUploadSettings();
-            ui->pop();
-          });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.lights.sunset, 0, "min"); });
+      menu->addOption(tr(Text::MAX_LIGHT), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::MAX_LIGHT), settings.lights.limit, "%", 0, 100, 5, 0, [ui, this](float value) {
+          settings.lights.limit = value;
+          saveAndUploadSettings();
+          ui->pop();
         });
-      }
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.lights.limit, 0, "%"); });
+    }
 
-    // }
-
-    if(settings.workmode != FridgeControllerSettings::MODE_OFF) {
-      menu->addOption(tr(Text::EXTERNAL_FAN), ICON_FAN, [ui, this](){
+    if(mode != FridgeControllerSettings::MODE_OFF) {
+      menu->addOption(tr(Text::EXTERNAL_FAN), [ui, this]() {
         ui->push<FloatInput>(tr(Text::EXTERNAL_FAN), settings.fans.external, "%", 0, 100, 1, 0, [ui, this](float value) {
           settings.fans.external = value;
           saveAndUploadSettings();
           ui->pop();
         });
-      });
-      menu->addOption(tr(Text::INTERNAL_FAN_MIN), ICON_FAN, [ui, this](){
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.fans.external, 0, "%"); });
+      menu->addOption(tr(Text::INTERNAL_FAN), [ui, this]() {
         ui->push<FloatInput>(tr(Text::INTERNAL_FAN_MIN), settings.fans.internal, "%", 10, 100, 1, 0, [ui, this](float value) {
           settings.fans.internal = value;
           saveAndUploadSettings();
           ui->pop();
         });
-      });
+      // The editor's title says it is a minimum; the row has no room for "min.".
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.fans.internal, 0, "%"); });
     }
 
+  }
 
-    menu->addOption(tr(Text::SMART_SOCKETS), ICON_SETTINGS, [ui, this](){
-      showSmartSocketsUi(ui, &cloud);
-    });
+  // "24 °C · 70 %", as far as the mode regulates them.
+  void FridgeController::formatDayNight(bool day, char* buf, size_t size) {
+    char part[16];
+    buf[0] = 0;
+    if(modeUsesLight()) {
+      formatWithUnit(buf, size, targetTemperature(day), 0, "C");
+    }
+    if(modeUsesHumidity()) {
+      formatWithUnit(part, sizeof(part), targetHumidity(day), 0, "%");
+      const size_t length = strlen(buf);
+      snprintf(buf + length, size - length, "%s%s", length ? " " L_dot " " : "", part);
+    }
+  }
 
-    menu->addOption("Terp Cam", ICON_SETTINGS, [ui, this](){
-      showTerpCamUi(ui, &cloud);
-    });
+  // How many whole seconds of a day the comparisons in loop() call day; the
+  // same reading as daySecondsOf in shared-types (v1/day-night.ts).
+  static uint32_t litSecondsOf(uint32_t day, uint32_t night) {
+    const uint32_t DAY = 24 * 60 * 60;
+    if(day == night) return 0;
+    if(day < night) {
+      const uint32_t end = night - 1 < DAY - 1 ? night - 1 : DAY - 1;
+      return end > day ? end - day : 0;
+    }
+    return (day < DAY - 1 ? DAY - 1 - day : 0) + (night < DAY ? night : DAY);
+  }
 
-    menu->addOption(tr(Text::WIFI_CONNECTION), ICON_WIFI_FULL, [ui, this](){
-      showWifiUi(ui, &cloud);
-    });
+  // "06–24 Uhr"; with minutes the times alone, as the suffix would not fit
+  // beside the label. Light out at midnight reads as the end of the day. A
+  // light that never goes out - the cloud writes both times past a day for
+  // it - or never comes on reads as "24 h" or "0 h" (Chris, 2026-12-17).
+  void FridgeController::formatLightTimes(char* buf, size_t size) {
+    const uint32_t lit = litSecondsOf(settings.daynight.day, settings.daynight.night);
+    if(lit >= 24 * 60 * 60 - 2 || lit == 0) {
+      snprintf(buf, size, "%s h", lit ? "24" : "0");
+      return;
+    }
+    const uint32_t on = utcToLocal(settings.daynight.day);
+    // The cloud writes a light out at midnight UTC as 23:59:59 (lightWindowTimes).
+    uint32_t off = utcToLocal(settings.daynight.night == 86399 ? 0 : settings.daynight.night);
+    if(off == 0) off = 86400;
+    if(on % 3600 == 0 && off % 3600 == 0) {
+      snprintf(buf, size, "%02u" L_dash "%02u%s", (unsigned)(on / 3600), (unsigned)(off / 3600),
+               tr(timezoneIsSet() ? Text::CLOCK_SUFFIX : Text::UTC_SUFFIX));
+    }
+    else {
+      snprintf(buf, size, "%02u:%02u" L_dash "%02u:%02u", (unsigned)(on / 3600), (unsigned)(on % 3600 / 60),
+               (unsigned)(off / 3600), (unsigned)(off % 3600 / 60));
+    }
+  }
 
-    menu->addOption(tr(Text::SETTINGS), ICON_SETTINGS, [ui, this](){
-      showSettingsUi(ui, [ui, this](){ initSettingsMenu(ui); });
+  // Day or night in one go: the temperature, then the humidity, as far as the
+  // mode regulates them. Each is saved as it is pressed.
+  void FridgeController::editDayNight(UserInterface* ui, bool day) {
+    auto humidity = [ui, this, day]() {
+      ui->push<FloatInput>(tr(day ? Text::DAY_HUMIDITY : Text::NIGHT_HUMIDITY), targetHumidity(day), "%", 0, 100, 1, 0, [ui, this, day](float value) {
+        targetHumidity(day) = value;
+        saveAndUploadSettings();
+        ui->pop();
+      });
+    };
+
+    if(modeUsesLight()) {
+      ui->push<FloatInput>(tr(day ? Text::DAY_TEMPERATURE : Text::NIGHT_TEMPERATURE), targetTemperature(day), "C", 0, 40, 1, 0, [ui, this, day, humidity](float value) {
+        targetTemperature(day) = value;
+        saveAndUploadSettings();
+        ui->pop();
+        if(modeUsesHumidity()) humidity();
+      });
+    }
+    else if(modeUsesHumidity()) {
+      humidity();
+    }
+  }
+
+  // Light on, then light off, on the display's wall clock; kept in UTC.
+  // Both times first, then one save: a long press on the second cancels
+  // the first too. Unchanged, nothing is written - the cloud writes some
+  // windows in forms the editor cannot show (lightWindowTimes in
+  // shared-types): a light that never goes out as both times past a day, one
+  // out at midnight UTC as 23:59:59. Saved back as shown, the one would turn
+  // into a light that never comes on, the other go out a minute early.
+  void FridgeController::editLightTimes(UserInterface* ui) {
+    const uint32_t DAY = 24 * 60 * 60;
+    const uint32_t day = settings.daynight.day, night = settings.daynight.night;
+    uint32_t on, off;
+    if(day >= DAY && night >= DAY) {
+      on = night % DAY;
+      off = on;
+    }
+    else {
+      on = day % DAY;
+      off = night == DAY - 1 ? 0 : night % DAY;
+    }
+    const uint32_t shown_on = utcToLocal(on) / 60, shown_off = utcToLocal(off) / 60;
+    ui->push<TimeEntry>(timeLabel(Text::DAYRISE_UTC, Text::DAYRISE), utcToLocal(on), [ui, this, off, shown_on, shown_off](uint32_t first) {
+      ui->pop();
+      ui->push<TimeEntry>(timeLabel(Text::NIGHTFALL_UTC, Text::NIGHTFALL), utcToLocal(off), [ui, this, first, shown_on, shown_off](uint32_t second) {
+        ui->pop();
+        if(first / 60 == shown_on && second / 60 == shown_off) {
+          return;
+        }
+        settings.daynight.day = localToUtc(first);
+        // Out at midnight UTC is 23:59:59, as the cloud writes it: at 0 the
+        // evening ramp would run all day (lightWindowTimes in shared-types).
+        const uint32_t night = localToUtc(second);
+        settings.daynight.night = night == 0 && settings.daynight.day != 0 ? DAY - 1 : night;
+        saveAndUploadSettings();
+      });
     });
   }
 
-  void FridgeController::initStatusMenu(UserInterface* ui) {
-    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.co2, &state.out_heater, &state.out_dehumidifier, &state.out_light, &state.out_co2, &state.is_day)
-    ->onEnter([ui, this](){
-      initSettingsMenu(ui);
+  void FridgeController::showSystemMenu(UserInterface* ui) {
+    auto menu = ui->push<SelectMenu>(tr(Text::SYSTEM));
+    menu->addBack(ui);
+
+    menu->addOption(tr(Text::WIFI), [ui, this]() {
+      showWifiUi(ui, &cloud, false);
+    }, [](char* buf, size_t size) {
+      snprintf(buf, size, "%s", tr(!wifiIsConfigured() ? Text::OFF : wifiIsConnected() ? Text::CONNECTED : Text::OFFLINE));
     });
+
+    menu->addOption(timeLabel(Text::SYSTEM_TIME_UTC, Text::SYSTEM_TIME), [ui, this]() {
+      const uint32_t shown = utcToLocal(state.timeofday) / 60;
+      ui->push<TimeEntry>(timeLabel(Text::SYSTEM_TIME_UTC, Text::SYSTEM_TIME), utcToLocal(state.timeofday), [ui, this, shown](uint32_t value) {
+        // Unchanged, the clock keeps its seconds: set again and again by
+        // presses alone it would stand still at the minute.
+        if(value / 60 == shown) {
+          ui->pop();
+          return;
+        }
+        // The date stays as it is; only the time of day changes. A clock from
+        // before 2000 is no date to keep, and the RTC counts from 2000.
+        time_t now = time(nullptr);
+        if(now < 946684800) now = 946684800;
+        // The new time nearest to the clock's, so a clock a minute slow at
+        // midnight is not set back a whole day.
+        time_t changed = now - now % 86400 + localToUtc(value);
+        if(changed - now > 43200) changed -= 86400;
+        else if(now - changed > 43200) changed += 86400;
+        struct timeval time_now = {changed, 0};
+        settimeofday(&time_now, NULL);
+        MCP7940.adjust(DateTime((uint32_t)changed));
+        state.timeofday = localToUtc(value);
+        ui->pop();
+      });
+    }, [this](char* buf, size_t size) { formatTimeOfDay(buf, size, utcToLocal(state.timeofday)); });
+
+    // Only for a device run without WiFi: a connected one has the cloud keep its
+    // times on the wall clock, summer time included (docs/adr/0005).
+    if(!wifiIsConfigured()) menu->addOption(tr(Text::TIMEZONE), [ui, this]() {
+      // WiFi set up from this menu since: the row no longer applies.
+      if(wifiIsConfigured()) {
+        ui->pop();
+        showSystemMenu(ui);
+        return;
+      }
+      // The labels of every time change with it ("Uhrzeit (UTC)" becomes "Uhrzeit").
+      showTimezoneEditor(ui, [ui, this]() {
+        ui->pop();
+        showSystemMenu(ui);
+      });
+    }, [](char* buf, size_t size) { formatTimezone(timezoneOffsetMinutes(), buf, size); });
+
+    menu->addOption(tr(Text::LANGUAGE), [ui, this]() {
+      // Menus copy their labels: the ones underneath are built anew.
+      showLanguageEditor(ui, [ui, this]() {
+        ui->pop();
+        ui->pop();
+        initSettingsMenu(ui);
+        showSystemMenu(ui);
+      });
+    }, [](char* buf, size_t size) { snprintf(buf, size, "%s", languageName()); });
+
+    menu->addOption(tr(Text::REBOOT), [ui]() {
+      ui->push<TextDisplay>(tr(Text::REBOOTING), 1, []() {
+        ESP.restart();
+      }, 1500);
+    });
+
+    menu->addOption(tr(Text::CONN_LOSS_REBOOT), [ui]() {
+      showRebootWatchdogUi(ui);
+    });
+
+  }
+
+  void FridgeController::initStatusMenu(UserInterface* ui) {
+    ui->push<Dashboard>(this, ui);
   }
 
 }

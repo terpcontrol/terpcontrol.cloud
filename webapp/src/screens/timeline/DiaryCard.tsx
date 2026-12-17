@@ -12,6 +12,7 @@ import { cursorStamp } from './labels';
 import type { Shown } from './model';
 import { at } from './window';
 import styles from './Timeline.module.css';
+import { byTheGrower } from '../../ui/grower-entry';
 
 /** How many lines stand in the card before the rest wait behind a tap: a month of a chatty tent holds hundreds. */
 const SHOWN = 12;
@@ -41,7 +42,7 @@ export function DiaryCard({ data, shown, now, onCursor, correct, byline, note, p
   const zone = useZone();
   const [all, setAll] = useKept('timeline-lines', false);
   const window = { from: at(data.startsAt), to: at(data.endsAt) };
-  const entries = data.events.filter(entry => (entry.source === 'human' ? shown.diary : shown.machine));
+  const entries = data.events.filter(entry => (byTheGrower(entry) ? shown.diary : shown.machine));
   // A change of the device the curves are of, maintenance and regulation off are lines the devices' own tick shows,
   // each as the grow's diary says it - a maintenance one line for on and off together.
   const events = shown.machine ? [...data.deviceChanges, ...(data.stretches ?? [])] : [];

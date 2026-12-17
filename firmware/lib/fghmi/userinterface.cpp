@@ -1,4 +1,8 @@
 #include "fghmi.h"
+#include "icons.h"
+#include <math.h>
+#include <limits.h>
+#include <string.h>
 
 #include <SPI.h>
 #include <Wire.h>
@@ -27,6 +31,7 @@ namespace fg {
   MenuItem::~MenuItem() {}
 
   Display UserInterface::display(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
+  uint8_t (*UserInterface::status_provider)() = nullptr;
 
 #ifdef SERIAL_CONSOLE
   size_t RecordingDisplay::write(uint8_t c) {
@@ -70,6 +75,9 @@ namespace fg {
 
 
     UserInterface::display.cp437(true);
+    // A line too long for its place is cut at the edge rather than wrapped
+    // over whatever stands below it.
+    UserInterface::display.setTextWrap(false);
     UserInterface::display.clearDisplay();
     UserInterface::display.display();
   }
@@ -82,11 +90,17 @@ namespace fg {
     auto max_idle_ticks = items.size() ? (*items.rbegin())->idleTicks() : MAX_IDLE_TICKS;
 
     if(idle_ticks >= max_idle_ticks) {
-      // A dark display takes whatever woke it only as the knock that woke it.
+      // A dark display takes whatever woke it - a long press too - only as the
+      // knock that woke it: the device may press its own button by accident
+      // (Chris, 2026-12-17).
       if(current_action != UiAction::NONE || pending_steps != 0) {
         idle_ticks = 0;
+        dark_ticks = 0;
         current_action = UiAction::NONE;
         pending_steps = 0;
+      }
+      else if(dark_ticks < COLLAPSE_AFTER_DARK_TICKS && ++dark_ticks == COLLAPSE_AFTER_DARK_TICKS) {
+        collapseToHome();
       }
       UserInterface::display.display();
       return;
@@ -138,6 +152,13 @@ namespace fg {
       }
       current_action = UiAction::NONE;
 
+      if(active_item->back_requested) {
+        active_item->back_requested = false;
+        if(items.size() && *items.rbegin() == active_item) {
+          pop();
+        }
+      }
+
       // Drawn after the input, so the screen shows what the knob just did
       // rather than what it showed a tick before. An entry may have opened or
       // closed a screen: the one on top now is drawn (a closed one is only
@@ -159,6 +180,7 @@ namespace fg {
       }
       // Woken, as loop() wakes it: what woke it does nothing else.
       idle_ticks = 0;
+      dark_ticks = 0;
       current_action = UiAction::NONE;
       pending_steps = 0;
     }
@@ -189,6 +211,18 @@ namespace fg {
     Serial.println(items.size());
   }
 
+  void UserInterface::collapseToHome() {
+    // The menu over Home goes, a submenu stays (collapsible()).
+    if(items.size() == 2 && (*items.rbegin())->collapsible()) {
+      pop();
+    }
+    if(items.size() == 1) {
+      (*items.begin())->backToStart();
+    }
+    // Dark stays dark, even if the screen now on top would stay lit longer.
+    idle_ticks = UINT_MAX;
+  }
+
   void UserInterface::cleanup() {
     for(auto ptr : delete_items) {
       delete ptr;
@@ -203,6 +237,72 @@ namespace fg {
     UserInterface::display.getTextBounds(text, 0, y, &x1, &y1, &w, &h);
     UserInterface::display.setCursor((SCREEN_WIDTH - w) / 2, y1);
     UserInterface::display.write(text);
+  }
+
+
+  void drawHeader(const char* title) {
+    auto& display = UserInterface::display;
+    display.setTextSize(1);
+    display.setTextColor(SSD1306_WHITE);
+    const uint8_t status = UserInterface::status_provider ? UserInterface::status_provider() : 0;
+    // The title runs up to the first status icon, with a gap of 2 px.
+    int16_t icons_x = SCREEN_WIDTH;
+    if(status & STATUS_WIFI_CONFIGURED) icons_x = (status & STATUS_WIFI) ? 110 : 120;
+    if(status & STATUS_MAINTENANCE) icons_x = 100;
+    const size_t max_title = (icons_x - 2) / 6;
+    const size_t length = strlen(title);
+    display.setCursor(0, 0);
+    display.write(reinterpret_cast<const uint8_t*>(title), length > max_title ? max_title : length);
+
+    // A device nobody connected shows no WiFi state at all: without a network
+    // that is how it is meant to run, not a fault.
+    if(status & STATUS_WIFI_CONFIGURED) {
+      display.drawBitmap(120, 0, (status & STATUS_WIFI) ? ICON8_WIFI.bits : ICON8_WIFI_OFF.bits, 8, 8, SSD1306_WHITE);
+      if(status & STATUS_WIFI) {
+        display.drawBitmap(110, 0, (status & STATUS_CLOUD) ? ICON8_CLOUD.bits : ICON8_CLOUD_OFF.bits, 8, 8, SSD1306_WHITE);
+      }
+    }
+    if(status & STATUS_MAINTENANCE) {
+      display.drawBitmap(100, 0, ICON8_WRENCH.bits, 8, 8, SSD1306_WHITE);
+    }
+    display.drawFastHLine(0, 9, SCREEN_WIDTH, SSD1306_WHITE);
+  }
+
+  void drawHint(const char* text, uint8_t y) {
+    UserInterface::display.setTextSize(1);
+    UserInterface::display.setTextColor(SSD1306_WHITE);
+    printCentered(text, y);
+  }
+
+  // Integer arithmetic rather than printf's %f: the busyui keeper draws on a
+  // small stack, and newlib's float formatting alone takes about 1.5 KB of it.
+  void formatNumber(char* buf, size_t size, float value, int precision) {
+    if(size == 0) return;
+    if(precision < 0) precision = 0;
+    if(precision > 3) precision = 3;
+    long scale = 1;
+    for(int i = 0; i < precision; ++i) scale *= 10;
+    // Beyond this the scaled value would not fit a 32-bit long.
+    if(isnan(value) || isinf(value) || fabsf(value) > 2e9f / scale) {
+      snprintf(buf, size, "--");
+      return;
+    }
+    long scaled = lroundf(fabsf(value) * scale);
+    // "-0" and "-0,0" for a value that rounds to zero read as 0.
+    const bool negative = value < 0 && scaled != 0;
+    char digits[16];
+    int n = 0;
+    do {
+      digits[n++] = '0' + scaled % 10;
+      scaled /= 10;
+    } while((scaled > 0 || n <= precision) && n < (int)sizeof(digits));
+    size_t out = 0;
+    if(negative && out + 1 < size) buf[out++] = '-';
+    while(n > 0 && out + 1 < size) {
+      if(n == precision) buf[out++] = language() == Lang::DE ? ',' : '.';
+      if(out + 1 < size) buf[out++] = digits[--n];
+    }
+    buf[out] = 0;
   }
 
 }

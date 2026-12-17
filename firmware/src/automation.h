@@ -16,6 +16,11 @@ namespace fg {
 
   class AutomationController {
   public:
+    AutomationController() = default;
+    // A controller owns its drivers: a copy would free them in its destructor
+    // while the original still uses them. Screens take a pointer.
+    AutomationController(const AutomationController&) = delete;
+    AutomationController& operator=(const AutomationController&) = delete;
     virtual void init() = 0;
     virtual void loop() = 0;
     virtual void fastloop() = 0;
@@ -39,6 +44,10 @@ namespace fg {
     // set stay off until their next command. Types whose outputs
     // draw nothing worth mentioning keep the default.
     virtual void switchLoadsOff() {}
+
+    // Whether a maintenance window holds the regulation, for the status icon
+    // every screen shows. Types that know no maintenance keep the default.
+    virtual bool maintenanceActive() { return false; }
   };
 
   std::unique_ptr<AutomationController> createController(Fridgecloud& cloud);

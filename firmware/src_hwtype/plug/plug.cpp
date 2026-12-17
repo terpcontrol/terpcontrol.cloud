@@ -564,8 +564,15 @@ namespace fg {
     return stream.str();
   }
 
+  // A setting saved unchanged writes nothing: an editor saves on a press,
+  // and a button that presses itself must not wear the flash out or upload
+  // the same document over and over.
   void PlugController::saveAndUploadSettings() {
     std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
 
     Serial.println(config.c_str());
     fg::settings().setStr("config", config.c_str());
@@ -581,6 +588,7 @@ namespace fg {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
 
     // The cloud offers the protections only to a build that keeps to them.
     cloud.log("hardware-info:protections=on");
@@ -597,6 +605,7 @@ namespace fg {
       else {
         fg::settings().setStr("config", payload.c_str());
         fg::settings().commit();
+        saved_config = serializeSettings();
       }
 
       loop();
@@ -874,11 +883,11 @@ namespace fg {
   void PlugController::initSettingsMenu(UserInterface* ui) {
 
 
-    auto menu = ui->push<SelectMenu>();
+    auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
-    menu->addOption("Dashboard", ICON_DASHBOARD, [ui, this](){ ui->pop(); });
+    menu->addBack(ui);
 
-    menu->addOption(tr(Text::CONTROL_MODE), ICON_SETTINGS, [ui, this](){
+    menu->addOption(tr(Text::CONTROL_MODE), ICON8_GEAR, [ui, this](){
       int mode = 0;
       for(int i = 0; i < modes.size(); i++) {
         if(settings.workmode == modes[i]) {
@@ -886,8 +895,19 @@ namespace fg {
           break;
         }
       }
+      const std::vector<std::string> names{tr(Text::PLUG_MODE_OFF), tr(Text::HEATER), tr(Text::COOLER), tr(Text::HUMIDIFIER), tr(Text::DEHUMIDIFIER), tr(Text::PLUG_MODE_CO2), tr(Text::PLUG_MODE_TIMER)};
+      // A mode the list does not show (watering, or one this firmware does
+      // not know) opens on the first, "aus": pressed through it would switch
+      // the socket off.
+      const bool shown = settings.workmode == modes[mode] && (size_t)mode < names.size();
 
-      ui->push<SelectInput>(tr(Text::CONTROL_MODE), mode, std::vector<std::string>{tr(Text::PLUG_MODE_OFF), tr(Text::HEATER), tr(Text::COOLER), tr(Text::HUMIDIFIER), tr(Text::DEHUMIDIFIER), tr(Text::PLUG_MODE_CO2), tr(Text::PLUG_MODE_TIMER)}, [ui, this](uint32_t mode) {
+      // Its own pointer for the callback: only a press without a turn keeps the mode.
+      auto picker = std::make_shared<SelectInput*>(nullptr);
+      *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown ? mode : 0, names, [ui, this, shown, picker](uint32_t mode) {
+        if(!shown && !(*picker)->changed) {
+          ui->pop();
+          return;
+        }
 
         settings.workmode = modes[mode];
         Serial.print("MODE:");
@@ -897,10 +917,12 @@ namespace fg {
         initSettingsMenu(ui);
         saveAndUploadSettings();
       });
+      // The mode in force is not among the choices: none is ticked.
+      if(!shown) (*picker)->markCurrent(false);
     });
 
     if(settings.workmode != PlugControllerSettings::MODE_OFF && settings.workmode != PlugControllerSettings::MODE_TIMER) {
-      menu->addOption(tr(Text::USE_DAY_NIGHT), ICON_SETTINGS, [ui, this](){
+      menu->addOption(tr(Text::USE_DAY_NIGHT), ICON8_GEAR, [ui, this](){
         ui->push<SelectInput>(tr(Text::USE_DAY_NIGHT), settings.usedaynight ? 0 : 1, std::vector<std::string>{tr(Text::YES_UPPER), tr(Text::NO_UPPER)}, [ui, this](uint32_t daynight) {
 
           settings.usedaynight = daynight == 0;
@@ -912,8 +934,13 @@ namespace fg {
       });
 
       if(settings.usedaynight) {
-        menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON_DAY, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
+        menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
+          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
+            // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
+            if(value / 60 == shown) {
+              ui->pop();
+              return;
+            }
             struct timeval time_now;
             time_now.tv_sec = value;
             time_now.tv_usec = 0;
@@ -927,7 +954,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::DAYRISE_UTC), ICON_DAY, [ui, this](){
+        menu->addOption(tr(Text::DAYRISE_UTC), ICON8_SUN, [ui, this](){
           ui->push<TimeEntry>(tr(Text::DAYRISE_UTC), settings.daynight.day, [ui, this](uint32_t value) {
             settings.daynight.day = value;
             saveAndUploadSettings();
@@ -935,7 +962,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::NIGHTFALL_UTC), ICON_NIGHT, [ui, this](){
+        menu->addOption(tr(Text::NIGHTFALL_UTC), ICON8_MOON, [ui, this](){
           ui->push<TimeEntry>(tr(Text::NIGHTFALL_UTC), settings.daynight.night, [ui, this](uint32_t value) {
             settings.daynight.night = value;
             saveAndUploadSettings();
@@ -948,7 +975,7 @@ namespace fg {
     if(settings.workmode == PlugControllerSettings::MODE_HEAT) {
 
       if(settings.usedaynight) {
-        menu->addOption(tr(Text::ON_POINT_DAY), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT_DAY), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT_DAY), settings.heater.day.on, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.heater.day.on = value;
             saveAndUploadSettings();
@@ -956,7 +983,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT_DAY), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT_DAY), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT_DAY), settings.heater.day.off, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.heater.day.off = value;
             saveAndUploadSettings();
@@ -964,7 +991,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::ON_POINT_NIGHT), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT_NIGHT), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT_NIGHT), settings.heater.night.on, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.heater.night.on = value;
             saveAndUploadSettings();
@@ -972,7 +999,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT_NIGHT), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT_NIGHT), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT_NIGHT), settings.heater.night.off, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.heater.night.off = value;
             saveAndUploadSettings();
@@ -981,7 +1008,7 @@ namespace fg {
         });
       }
       else {
-        menu->addOption(tr(Text::ON_POINT), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT), settings.heater.night.on, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.heater.night.on = value;
             saveAndUploadSettings();
@@ -989,7 +1016,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT), settings.heater.night.off, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.heater.night.off = value;
             saveAndUploadSettings();
@@ -1003,7 +1030,7 @@ namespace fg {
     if(settings.workmode == PlugControllerSettings::MODE_COOL) {
 
       if(settings.usedaynight) {
-        menu->addOption(tr(Text::ON_POINT_DAY), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT_DAY), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT_DAY), settings.cooler.day.on, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.cooler.day.on = value;
             saveAndUploadSettings();
@@ -1011,7 +1038,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT_DAY), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT_DAY), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT_DAY), settings.cooler.day.off, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.cooler.day.off = value;
             saveAndUploadSettings();
@@ -1019,7 +1046,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::ON_POINT_NIGHT), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT_NIGHT), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT_NIGHT), settings.cooler.night.on, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.cooler.night.on = value;
             saveAndUploadSettings();
@@ -1027,7 +1054,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT_NIGHT), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT_NIGHT), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT_NIGHT), settings.cooler.night.off, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.cooler.night.off = value;
             saveAndUploadSettings();
@@ -1036,7 +1063,7 @@ namespace fg {
         });
       }
       else {
-        menu->addOption(tr(Text::ON_POINT), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT), settings.cooler.night.on, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.cooler.night.on = value;
             saveAndUploadSettings();
@@ -1044,7 +1071,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT), ICON_TEMPERATURE, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT), ICON8_THERMO, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT), settings.cooler.night.off, "C", 0, 40, 1, 0, [ui, this](float value) {
             settings.cooler.night.off = value;
             saveAndUploadSettings();
@@ -1058,7 +1085,7 @@ namespace fg {
     if(settings.workmode == PlugControllerSettings::MODE_HUMIDIFY) {
 
       if(settings.usedaynight) {
-        menu->addOption(tr(Text::ON_POINT_DAY), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT_DAY), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT_DAY), settings.humidify.day.on, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.humidify.day.on = value;
             saveAndUploadSettings();
@@ -1066,7 +1093,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT_DAY), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT_DAY), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT_DAY), settings.humidify.day.off, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.humidify.day.off = value;
             saveAndUploadSettings();
@@ -1074,7 +1101,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::ON_POINT_NIGHT), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT_NIGHT), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT_NIGHT), settings.humidify.night.on, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.humidify.night.on = value;
             saveAndUploadSettings();
@@ -1082,7 +1109,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT_NIGHT), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT_NIGHT), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT_NIGHT), settings.humidify.night.off, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.humidify.night.off = value;
             saveAndUploadSettings();
@@ -1091,7 +1118,7 @@ namespace fg {
         });
       }
       else {
-        menu->addOption(tr(Text::ON_POINT), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT), settings.humidify.night.on, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.humidify.night.on = value;
             saveAndUploadSettings();
@@ -1099,7 +1126,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT), settings.humidify.night.off, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.humidify.night.off = value;
             saveAndUploadSettings();
@@ -1113,7 +1140,7 @@ namespace fg {
     if(settings.workmode == PlugControllerSettings::MODE_DEHUMIDIFY) {
 
       if(settings.usedaynight) {
-        menu->addOption(tr(Text::ON_POINT_DAY), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT_DAY), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT_DAY), settings.dehumidify.day.on, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.dehumidify.day.on = value;
             saveAndUploadSettings();
@@ -1121,7 +1148,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT_DAY), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT_DAY), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT_DAY), settings.dehumidify.day.off, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.dehumidify.day.off = value;
             saveAndUploadSettings();
@@ -1129,7 +1156,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::ON_POINT_NIGHT), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT_NIGHT), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT_NIGHT), settings.dehumidify.night.on, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.dehumidify.night.on = value;
             saveAndUploadSettings();
@@ -1137,7 +1164,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT_NIGHT), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT_NIGHT), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT_NIGHT), settings.dehumidify.night.off, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.dehumidify.night.off = value;
             saveAndUploadSettings();
@@ -1146,7 +1173,7 @@ namespace fg {
         });
       }
       else {
-        menu->addOption(tr(Text::ON_POINT), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::ON_POINT), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::ON_POINT), settings.dehumidify.night.on, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.dehumidify.night.on = value;
             saveAndUploadSettings();
@@ -1154,7 +1181,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::OFF_POINT), ICON_HUMIDITY, [ui, this](){
+        menu->addOption(tr(Text::OFF_POINT), ICON8_DROP, [ui, this](){
           ui->push<FloatInput>(tr(Text::OFF_POINT), settings.dehumidify.night.off, "%", 0, 100, 1, 0, [ui, this](float value) {
             settings.dehumidify.night.off = value;
             saveAndUploadSettings();
@@ -1166,7 +1193,7 @@ namespace fg {
 
     if(settings.workmode == PlugControllerSettings::MODE_CO2) {
 
-      menu->addOption(tr(Text::CO2_MODE), ICON_SETTINGS, [ui, this](){
+      menu->addOption(tr(Text::CO2_MODE), ICON8_GEAR, [ui, this](){
         int co2mode = 0;
         for(int i = 0; i < co2modes.size(); i++) {
           if(settings.co2.mode == co2modes[i]) {
@@ -1184,7 +1211,7 @@ namespace fg {
       });
 
       if(settings.co2.mode == PlugControllerSettings::CO2MODE_PERIODIC) {
-        menu->addOption(tr(Text::PERIOD), ICON_SETTINGS, [ui, this](){
+        menu->addOption(tr(Text::PERIOD), ICON8_GEAR, [ui, this](){
           ui->push<FloatInput>(tr(Text::PERIOD), settings.co2.period, "min", 0, 120, 1, 0, [ui, this](float value) {
             settings.co2.period = value;
             saveAndUploadSettings();
@@ -1192,7 +1219,7 @@ namespace fg {
           });
         });
 
-        menu->addOption(tr(Text::DURATION), ICON_SETTINGS, [ui, this](){
+        menu->addOption(tr(Text::DURATION), ICON8_GEAR, [ui, this](){
           ui->push<FloatInput>(tr(Text::DURATION), settings.co2.duration, "min", 0, 60, 1, 0, [ui, this](float value) {
             settings.co2.duration = value;
             saveAndUploadSettings();
@@ -1201,7 +1228,7 @@ namespace fg {
         });
       }
 
-      menu->addOption(tr(Text::ON_POINT), ICON_SETTINGS, [ui, this](){
+      menu->addOption(tr(Text::ON_POINT), ICON8_GEAR, [ui, this](){
         ui->push<FloatInput>(tr(Text::ON_POINT), settings.co2.on, "", 0, 2000, 50, 0, [ui, this](float value) {
           settings.co2.on = value;
           saveAndUploadSettings();
@@ -1209,7 +1236,7 @@ namespace fg {
         });
       });
 
-      menu->addOption(tr(Text::OFF_POINT), ICON_SETTINGS, [ui, this](){
+      menu->addOption(tr(Text::OFF_POINT), ICON8_GEAR, [ui, this](){
         ui->push<FloatInput>(tr(Text::OFF_POINT), settings.co2.off, "", 0, 2000, 50, 0, [ui, this](float value) {
           settings.co2.off = value;
           saveAndUploadSettings();
@@ -1219,8 +1246,13 @@ namespace fg {
     }
 
     if(settings.workmode == PlugControllerSettings::MODE_TIMER) {
-      menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON_DAY, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
+      menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
+          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
+            // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
+            if(value / 60 == shown) {
+              ui->pop();
+              return;
+            }
             struct timeval time_now;
             time_now.tv_sec = value;
             time_now.tv_usec = 0;
@@ -1234,13 +1266,10 @@ namespace fg {
           });
         });
 
-      menu->addOption(tr(Text::TIMESLOTS), ICON_SETTINGS, [ui, this](){
-        auto menu = ui->push<SelectMenu>();
+      menu->addOption(tr(Text::TIMESLOTS), ICON8_GEAR, [ui, this](){
+        auto menu = ui->push<SelectMenu>(tr(Text::TIMESLOTS));
 
-        menu->addOption(tr(Text::BACK_MENU), ICON_SETTINGS, [ui, this](){
-          ui->pop();
-          ui->pop();
-        });
+        menu->addBack(ui);
 
         unsigned id = 1;
         for(auto& timeframe : settings.timer.timeframes) {
@@ -1250,7 +1279,7 @@ namespace fg {
           sprintf(time_name, tr(Text::ON_TIME_N), id);
           sprintf(duration_name, tr(Text::DURATION_N), id);
 
-          menu->addOption(time_name, ICON_SETTINGS, [ui, this, time_name, &timeframe](){
+          menu->addOption(time_name, ICON8_GEAR, [ui, this, time_name, &timeframe](){
             ui->push<TimeEntry>(time_name, timeframe.ontime, [ui, this, &timeframe](uint32_t value) {
               timeframe.ontime = value;
               saveAndUploadSettings();
@@ -1258,7 +1287,7 @@ namespace fg {
             });
           });
 
-          menu->addOption(duration_name, ICON_SETTINGS, [ui, this, duration_name, &timeframe](){
+          menu->addOption(duration_name, ICON8_GEAR, [ui, this, duration_name, &timeframe](){
             ui->push<FloatInput>(duration_name, timeframe.duration, "min", 0, 1080, 1, 0, [ui, this, &timeframe](float value) {
               timeframe.duration = value;
               saveAndUploadSettings();
@@ -1268,7 +1297,7 @@ namespace fg {
           id++;
         }
 
-        menu->addOption(tr(Text::ADD), ICON_SETTINGS, [ui, this](){
+        menu->addOption(tr(Text::ADD), ICON8_GEAR, [ui, this](){
           settings.timer.timeframes.push_back({36000, 10});
           saveAndUploadSettings();
           ui->pop();
@@ -1277,7 +1306,7 @@ namespace fg {
         });
 
         if(settings.timer.timeframes.size() > 0) {
-          menu->addOption(tr(Text::REMOVE), ICON_SETTINGS, [ui, this](){
+          menu->addOption(tr(Text::REMOVE), ICON8_GEAR, [ui, this](){
             settings.timer.timeframes.pop_back();
             saveAndUploadSettings();
             ui->pop();
@@ -1288,22 +1317,18 @@ namespace fg {
       });
     }
 
-    menu->addOption(tr(Text::PROJECTIONS), ICON_SETTINGS, [ui, this](){
-      auto menu = ui->push<SelectMenu>();
+    menu->addOption(tr(Text::PROJECTIONS), ICON8_GEAR, [ui, this](){
+      auto menu = ui->push<SelectMenu>(tr(Text::PROJECTIONS));
 
-      menu->addOption(tr(Text::BACK_MENU), ICON_SETTINGS, [ui, this](){
-        ui->pop();
-      });
+      menu->addBack(ui);
 
-      menu->addOption(tr(Text::OVERTEMPERATURE), ICON_SETTINGS, [ui, this](){
-        auto menu = ui->push<SelectMenu>();
+      menu->addOption(tr(Text::OVERTEMPERATURE), ICON8_GEAR, [ui, this](){
+        auto menu = ui->push<SelectMenu>(tr(Text::OVERTEMPERATURE));
 
-        menu->addOption(tr(Text::BACK_MENU), ICON_SETTINGS, [ui, this](){
-          ui->pop();
-        });
+        menu->addBack(ui);
 
         if(settings.limits.overtemperature.enabled) {
-          menu->addOption(tr(Text::DISABLE), ICON_SETTINGS, [ui, this](){
+          menu->addOption(tr(Text::DISABLE), ICON8_GEAR, [ui, this](){
             settings.limits.overtemperature.enabled = false;
             saveAndUploadSettings();
             ui->pop();
@@ -1312,7 +1337,7 @@ namespace fg {
             initSettingsMenu(ui);
           });
 
-          menu->addOption(tr(Text::LIMIT_LABEL), ICON_TEMPERATURE, [ui, this](){
+          menu->addOption(tr(Text::LIMIT_LABEL), ICON8_THERMO, [ui, this](){
             ui->push<FloatInput>(tr(Text::LIMIT_LABEL), settings.limits.overtemperature.limit, "C", 0, 40, 1, 0, [ui, this](float value) {
               settings.limits.overtemperature.limit = value;
               saveAndUploadSettings();
@@ -1320,7 +1345,7 @@ namespace fg {
             });
           });
 
-          menu->addOption(tr(Text::HYSTERESIS), ICON_TEMPERATURE, [ui, this](){
+          menu->addOption(tr(Text::HYSTERESIS), ICON8_THERMO, [ui, this](){
             ui->push<FloatInput>(tr(Text::HYSTERESIS), settings.limits.overtemperature.hysteresis, "C", 0, 10, 1, 0, [ui, this](float value) {
               settings.limits.overtemperature.hysteresis = value;
               saveAndUploadSettings();
@@ -1329,7 +1354,7 @@ namespace fg {
           });
         }
         else {
-          menu->addOption(tr(Text::ENABLE), ICON_SETTINGS, [ui, this](){
+          menu->addOption(tr(Text::ENABLE), ICON8_GEAR, [ui, this](){
             settings.limits.overtemperature.enabled = true;
             saveAndUploadSettings();
             ui->pop();
@@ -1340,15 +1365,13 @@ namespace fg {
         }
       });
 
-      menu->addOption(tr(Text::UNDERTEMPERATURE), ICON_SETTINGS, [ui, this](){
-        auto menu = ui->push<SelectMenu>();
+      menu->addOption(tr(Text::UNDERTEMPERATURE), ICON8_GEAR, [ui, this](){
+        auto menu = ui->push<SelectMenu>(tr(Text::UNDERTEMPERATURE));
 
-        menu->addOption(tr(Text::BACK_MENU), ICON_SETTINGS, [ui, this](){
-          ui->pop();
-        });
+        menu->addBack(ui);
 
         if(settings.limits.undertemperature.enabled) {
-          menu->addOption(tr(Text::DISABLE), ICON_SETTINGS, [ui, this](){
+          menu->addOption(tr(Text::DISABLE), ICON8_GEAR, [ui, this](){
             settings.limits.undertemperature.enabled = false;
             saveAndUploadSettings();
             ui->pop();
@@ -1357,7 +1380,7 @@ namespace fg {
             initSettingsMenu(ui);
           });
 
-          menu->addOption(tr(Text::LIMIT_LABEL), ICON_TEMPERATURE, [ui, this](){
+          menu->addOption(tr(Text::LIMIT_LABEL), ICON8_THERMO, [ui, this](){
             ui->push<FloatInput>(tr(Text::LIMIT_LABEL), settings.limits.undertemperature.limit, "C", 0, 40, 1, 0, [ui, this](float value) {
               settings.limits.undertemperature.limit = value;
               saveAndUploadSettings();
@@ -1365,7 +1388,7 @@ namespace fg {
             });
           });
 
-          menu->addOption(tr(Text::HYSTERESIS), ICON_TEMPERATURE, [ui, this](){
+          menu->addOption(tr(Text::HYSTERESIS), ICON8_THERMO, [ui, this](){
             ui->push<FloatInput>(tr(Text::HYSTERESIS), settings.limits.undertemperature.hysteresis, "C", 0, 10, 1, 0, [ui, this](float value) {
               settings.limits.undertemperature.hysteresis = value;
               saveAndUploadSettings();
@@ -1374,7 +1397,7 @@ namespace fg {
           });
         }
         else {
-          menu->addOption(tr(Text::ENABLE), ICON_SETTINGS, [ui, this](){
+          menu->addOption(tr(Text::ENABLE), ICON8_GEAR, [ui, this](){
             settings.limits.undertemperature.enabled = true;
             saveAndUploadSettings();
             ui->pop();
@@ -1385,15 +1408,13 @@ namespace fg {
         }
       });
 
-      menu->addOption(tr(Text::TIMELIMITS), ICON_SETTINGS, [ui, this](){
-        auto menu = ui->push<SelectMenu>();
+      menu->addOption(tr(Text::TIMELIMITS), ICON8_GEAR, [ui, this](){
+        auto menu = ui->push<SelectMenu>(tr(Text::TIMELIMITS));
 
-        menu->addOption(tr(Text::BACK_MENU), ICON_SETTINGS, [ui, this](){
-          ui->pop();
-        });
+        menu->addBack(ui);
 
         if(settings.limits.time.enabled) {
-          menu->addOption(tr(Text::DISABLE), ICON_SETTINGS, [ui, this](){
+          menu->addOption(tr(Text::DISABLE), ICON8_GEAR, [ui, this](){
             settings.limits.time.enabled = false;
             saveAndUploadSettings();
             ui->pop();
@@ -1402,7 +1423,7 @@ namespace fg {
             initSettingsMenu(ui);
           });
 
-          menu->addOption(tr(Text::MIN_ON_TIME), ICON_TEMPERATURE, [ui, this](){
+          menu->addOption(tr(Text::MIN_ON_TIME), ICON8_THERMO, [ui, this](){
             ui->push<FloatInput>(tr(Text::MIN_ON_TIME), settings.limits.time.min_on, "s", 0, 1800, 10, 0, [ui, this](float value) {
               settings.limits.time.min_on = value;
               saveAndUploadSettings();
@@ -1410,7 +1431,7 @@ namespace fg {
             });
           });
 
-          menu->addOption(tr(Text::MIN_OFF_TIME), ICON_TEMPERATURE, [ui, this](){
+          menu->addOption(tr(Text::MIN_OFF_TIME), ICON8_THERMO, [ui, this](){
             ui->push<FloatInput>(tr(Text::MIN_OFF_TIME), settings.limits.time.min_off, "s", 0, 1800, 10, 0, [ui, this](float value) {
               settings.limits.time.min_off = value;
               saveAndUploadSettings();
@@ -1419,7 +1440,7 @@ namespace fg {
           });
         }
         else {
-          menu->addOption(tr(Text::ENABLE), ICON_SETTINGS, [ui, this](){
+          menu->addOption(tr(Text::ENABLE), ICON8_GEAR, [ui, this](){
             settings.limits.time.enabled = true;
             saveAndUploadSettings();
             ui->pop();
@@ -1433,15 +1454,15 @@ namespace fg {
     });
 
 
-    menu->addOption("Terp Cam", ICON_SETTINGS, [ui, this](){
+    menu->addOption("Terp Cam", ICON8_GEAR, [ui, this](){
       showTerpCamUi(ui, &cloud);
     });
 
-    menu->addOption(tr(Text::WIFI_CONNECTION), ICON_WIFI_FULL, [ui, this](){
+    menu->addOption(tr(Text::WIFI_CONNECTION), ICON8_WIFI, [ui, this](){
       showWifiUi(ui, &cloud);
     });
 
-    menu->addOption(tr(Text::SETTINGS), ICON_SETTINGS, [ui, this](){
+    menu->addOption(tr(Text::SETTINGS), ICON8_GEAR, [ui, this](){
       showSettingsUi(ui, [ui, this](){ initSettingsMenu(ui); });
     });
   }

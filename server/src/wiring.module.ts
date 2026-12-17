@@ -36,6 +36,9 @@ import { NotificationService } from '@modules/v1/notification/notification.servi
 import { PlanAnnouncerService } from '@modules/v1/notification/plan-announcer.service';
 import { DEVICE_PLACEMENT } from '@modules/v1/device/placement.port';
 import { MAINTENANCE_STARTER } from '@modules/v1/diary/maintenance.port';
+import { DeviceGrowService } from '@modules/v1/diary/device-grow.service';
+import { DiaryModule } from '@modules/v1/diary/diary.module';
+import { DEVICE_GROW } from '@modules/device-protocol/device-grow.port';
 import { PhaseWriterService } from '@modules/v1/phase/phase-writer.service';
 import { PhaseModule } from '@modules/v1/phase/phase.module';
 import { STAGE_ALARMS } from '@modules/v1/phase/stage-alarms.port';
@@ -97,6 +100,9 @@ const PORTS: ExistingProvider[] = [
   // plan knows it is standing still, and who keeps the tent and what each of
   // them asked to be told on is the notifications part's to answer.
   { provide: PLAN_ANNOUNCER, useExisting: PlanAnnouncerService },
+  // The grow a device's display shows and what is done at it are the diary's to decide; when the command goes out
+  // and how a line is read is the protocol's.
+  { provide: DEVICE_GROW, useExisting: DeviceGrowService },
 ];
 
 /**
@@ -122,6 +128,7 @@ const PORTS: ExistingProvider[] = [
     ClimatePresetsModule,
     DataModule,
     DeviceProtocolModule,
+    DiaryModule,
     FleetModule,
     NotificationModule,
     PhaseModule,

@@ -189,7 +189,7 @@ describe('pairing a Terp Cam at a device', () => {
 
     expect(screen.getByText('Plug the Terp Cam in nearby')).toBeInTheDocument();
     // The path the display's own menu takes, word for word.
-    expect(screen.getByText('At the controller: press the knob, then Terp Cam › connect cam')).toBeInTheDocument();
+    expect(screen.getByText('At the controller: open “Terp Cam” in the device menu, then “connect cam”')).toBeInTheDocument();
     expect(
       screen.getByText(
         'No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device. On a guest Wi-Fi or with client isolation the device usually cannot reach the camera.',
@@ -207,7 +207,7 @@ describe('pairing a Terp Cam at a device', () => {
 
     // A fridge module pairs a cam exactly as a controller does, so its owner
     // opens on the pairing rather than on the address form.
-    expect(await screen.findByText('At the fridge module: press the knob, then Terp Cam › connect cam')).toBeInTheDocument();
+    expect(await screen.findByText('At the fridge module: open “Terp Cam” in the device menu, then “connect cam”')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Terp Cam' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.queryByText('No device yet')).not.toBeInTheDocument();
     expect(screen.queryByText(/controller/)).not.toBeInTheDocument();
@@ -224,7 +224,7 @@ describe('pairing a Terp Cam at a device', () => {
       draw();
 
       // Each carries the Terp Cam entry in its menu and bridges the cam the same way.
-      expect(await screen.findByText(`${at}: press the knob, then Terp Cam › connect cam`)).toBeInTheDocument();
+      expect(await screen.findByText(`${at}: open “Terp Cam” in the device menu, then “connect cam”`)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Terp Cam' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.queryByText('No device yet')).not.toBeInTheDocument();
     },
@@ -234,7 +234,7 @@ describe('pairing a Terp Cam at a device', () => {
     state.devices = [controller, fridge];
     await drawPairing();
 
-    expect(screen.getByText('At the device: press the knob, then Terp Cam › connect cam')).toBeInTheDocument();
+    expect(screen.getByText('At the device: open “Terp Cam” in the device menu, then “connect cam”')).toBeInTheDocument();
   });
 
   it('draws the camera a fridge module paired as reached through it', async () => {
@@ -350,7 +350,7 @@ describe('an account with no device to pair a cam at', () => {
     expect(panel().getByRole('link', { name: /Add a device/ })).toHaveAttribute('href', '/claim');
     // A watch that nothing could ever cross is not left running.
     expect(panel().queryByText('Nothing new yet. This list fills itself for as long as it is open.')).not.toBeInTheDocument();
-    expect(panel().queryByText(/press the knob/)).not.toBeInTheDocument();
+    expect(panel().queryByText(/in the device menu/)).not.toBeInTheDocument();
   });
 });
 

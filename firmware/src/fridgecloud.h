@@ -161,6 +161,9 @@ namespace fg {
     void notePublishFailure();
     inline bool directMode() { return custom_mqtt; }
     inline bool isConnected() const { return connected; }
+    /** Lines waiting to be published; the queue drops what comes past MAX_LOG_QUEUE_LEN. */
+    inline size_t logQueueSize() const { return log_queue.size(); }
+    static constexpr size_t logQueueCapacity() { return MAX_LOG_QUEUE_LEN; }
   };
 
 }

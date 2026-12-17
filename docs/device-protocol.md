@@ -1,7 +1,7 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-12-12
-source: relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
+updated: 2026-12-17
+source: the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
   - firmware/src_hwtype/**
@@ -720,6 +720,41 @@ change and are only ever sent to a device that announced them in `socket_roles`
 total (`wifi.h:84`). A row with a role the build does not know is dropped when the table is loaded
 (`wifi.cpp:2502`), which is also what a rollback to a build without the new roles does with them.
 
+### 6.4 `act:` — what the grower did at the display
+
+**device → server**, on the log topic, only from a build that announces `grow` and only after it was sent a
+`grow` command ([8.7](#87-grow)). One line per thing done:
+
+```
+act:<boot>.<seq>,<epoch>,<rev>,<what>[,<args>]
+
+act:7f3a.12,1797430812,41,water,1.5      watered, 1.5 L
+act:7f3a.13,1797430840,41,feed,2         fed 2 L; the doses come from the grow shown's scheme
+act:7f3a.14,1797430901,41,training,2     a canned training, 1-4: defoliated, topped, tied down, other
+act:7f3a.15,1797430950,41,note,1         a canned note, 1-4: all good, pests seen, deficiency seen, add text later
+act:7f3a.16,1797431002,41,done,3um,1.5   task `3um` ticked, with the amount for a watering or a feed
+```
+
+- `<boot>.<seq>`: a random 32-bit word per boot and a counter. The device publishes each line once (QoS 0, taken
+  off its queue once handed to the client); the server keeps a device's newest 32 keys (`state.growActs`) and drops
+  a line it has seen, which covers the broker delivering one twice.
+- `<epoch>`: when the knob was pressed, by the device's clock. A device whose clock reads before 2024 offers no
+  entry at all ("Uhrzeit fehlt"). The server writes the line for that moment if it lies within the last seven days,
+  else for its arrival. A line pressed before the device was put where it stands now, or before it was claimed by its
+  owner, is dropped: it was meant for another place or another person.
+- `<rev>` is the revision of the push the screen showed; read for diagnostics only.
+- Litres are written with a dot and at most one decimal (no `printf("%f")` on the device).
+
+The firmware keeps up to eight lines in a RAM ring (`grow.cpp`) and hands them to the log queue only while connected
+and while at least half of that queue is free, so a boot's `hardware-info:` burst cannot push one out. A power cut
+loses what waited, and so does the daily recovery reboot after 24 h without the cloud (`main.cpp`, on by
+default): an outage that long drops the entries made during it (seen 2026-12-17). The display says how many wait. The server never writes an `act:` line into the diary as it is
+(`device-ingest.service.ts`): a water, feed, training or note line becomes an entry with `source: device`, no author
+and the device's id, about the one grow standing in the device's place, or about the place where several stand there;
+`done` closes the task as the task list's Done does, with the reminder's own values and the litres turned at the knob
+(`device-grow.service.ts`). The server answers every line with a fresh `grow` push, which is also how the display
+learns that a task it ticked is gone.
+
 ---
 
 ## 7 The configuration document
@@ -936,6 +971,7 @@ own handler (`:233-239`).
 | `socket_override` | `slot` **or** `output`, `state: on \| off \| auto`, `seconds` | controller, fridge announcing `socket_override` |
 | `cam_relay` | `url`, `token`, `key` | controller, fridge, fan, light, plug |
 | `stream_relay` | `url`, `token`, `key`, `host`, `port` | every type announcing `stream_relay=on` |
+| `grow` | `rev`, `off`, `g`, `t`, `tn` | fridge announcing `grow` |
 
 `socket_set`'s `timer` and `socket_override` are the two additions since the builds in the field. They are sent
 only to a device that announced `socket_timer` and `socket_override` in `caps`, and a role outside `socket_roles`
@@ -1124,6 +1160,39 @@ empty token, a URL that is not `http://` or `https://`, a key that is not 32 byt
 IPv4 address or a port outside 1-65535 make it do nothing, without a reply. The camera pipeline sends it only to a
 device that reports `hardware-info:stream_relay=on` ([12](#12-extending-it-safely)); every other device keeps the
 tunnel. See [9.4](#94-the-stream-relay).
+
+### 8.7 `grow`
+
+```json
+{ "action": "grow", "rev": 41, "off": 60,
+  "g": { "n": "Amnesia Haze", "d": 29, "s": 3, "w": 2 },
+  "t": [["3um", "w", "Gießen", 1.5, 0], ["a9p", "c", "Filter prüfen", 0, 2]], "tn": 2 }
+```
+
+What the fridge's grow screens show, sent only to a device that announced `grow` in `caps`
+([12](#12-extending-it-safely)); older firmware never sees it.
+
+| Key | Meaning |
+| --- | --- |
+| `rev` | a counter per device (`state.growPush.rev`), raised with every push |
+| `off` | the device owner's UTC offset now, in minutes: the display's "Stand 14:20" |
+| `g` | the grow standing in the device's place with the most plants there: name (20 characters at most), grow day, stage as an index into germination, seedling, vegetative, flowering, drying, curing (`-1` for none yet), week of the stage; `null` without one |
+| `t` | up to five open tasks of the place and the grows standing there, due by the end of the owner's day, soonest first: handle, kind (`w` water, `f` feed, `c` chore), label (18 characters at most), suggested litres (0 = none), days overdue |
+| `tn` | how many are open in all |
+
+Text is UTF-8 with nothing outside ASCII, the German letters, `°` and `·` (the server writes `?` instead); the
+firmware maps those to its code page. A handle is three characters worked out from the task's id
+(`handleOf`, `device-grow.service.ts`), so the server stores no table of them. Plan steps are not listed: confirming
+one moves a plan on, which the app asks `manage` for.
+
+Sent on every `fetch`, when a device announces `grow`, after every `act:` line, and from a once-a-minute pass over
+the devices online whenever what it would say has changed (`state.growPush.hash`), which carries a task added in the
+app, a new phase or the day turning to the display within a minute (`device-grow-push.service.ts`). A device in no
+place is sent nothing; one that was sent a grow and has since left its place, or its owner, is sent
+`{ "action": "grow", "rev": N, "none": true }` once, and its display drops the grow screens. The firmware parses
+commands into a 1024-byte document (`fridgecloud.cpp`); the fullest push is some 930 bytes, so a field added to it
+needs a larger document first, or the command is dropped as unparsable. The firmware keeps the push in RAM: after a reboot without the cloud the grow screens are not
+there, and the menu is the one without grows.
 
 ---
 
@@ -1455,7 +1524,7 @@ pass spends at most 2 s on sockets, and the pre-OTA flush at most 20 s (`wifi.cp
 | `protections` | that a plug enforces the `limits.*` protections of its document; the app greys them out for a plug that does not say so |
 | `sockets`, `sockets_n`, `socket_list<k>` | that this build reports a socket table, and what is in it |
 | `socket_roles` | every role this build accepts, the empty "unassigned" one aside |
-| `caps` | what it accepts beyond the frozen commands: `socket_override`, `socket_timer`, `light_override`; and `light_hold`, that it reports the hold on its own light output as `light_hold` |
+| `caps` | what it accepts beyond the frozen commands: `socket_override`, `socket_timer`, `light_override`; `light_hold`, that it reports the hold on its own light output as `light_hold`; and `grow`, that it shows the `grow` push and answers with `act:` lines (fridge only) |
 | `socket_pulse` | the failsafe seconds each role's socket is programmed with at pairing |
 | `webcam_did`, `webcam_uid`, `webcam_pwd`, `webcam_ip`, `webcam_url` | that a camera is paired, and how to reach it |
 | `webcam_rtsp` | that the camera is read off its own stream through the device; absent or `off` keeps the relay |

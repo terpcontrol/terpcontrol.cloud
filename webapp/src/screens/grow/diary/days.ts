@@ -9,6 +9,7 @@ import { decimalFigure } from '@/ui/figures';
 import { deviceName } from '@/ui/naming';
 import { stageLabel } from '@/ui/presets';
 import { DAY_IN_YEAR, WEEKDAY_DAY, clock } from '@/ui/zone';
+import { byTheGrower } from '../../../ui/grower-entry';
 
 /**
  * What a day of the diary says, worked out from what the server answered
@@ -322,7 +323,7 @@ const DONE_BY_SOMEBODY = ['message-maintenance-mode-activated', 'message-mainten
 
 /** Whether somebody did what a line says: a person wrote it, confirmed the plan's step it records, or switched the device. */
 const byAPerson = (entry: Entry): boolean =>
-  entry.source === 'human' ||
+  byTheGrower(entry) ||
   entry.authorId !== null ||
   (entry.message !== null &&
     [entry.message.key, `${entry.message.key}:${entry.message.params[0] ?? ''}`].some(key => DONE_BY_SOMEBODY.includes(key)));
@@ -612,8 +613,7 @@ export const headPicture = (day: GrowDiaryDay): GrowPicture | null => {
 };
 
 /** How many lines of these days people wrote, which is what "Einträge" counts: not the machines' own. */
-export const writtenIn = (days: GrowDiaryDay[]): number =>
-  days.reduce((sum, day) => sum + day.entries.filter(entry => entry.source === 'human').length, 0);
+export const writtenIn = (days: GrowDiaryDay[]): number => days.reduce((sum, day) => sum + day.entries.filter(byTheGrower).length, 0);
 
 /** Where the grow stood at an instant, for a line that leads to the curve of that moment; null where it stood in no place. */
 export const placeAt = (grow: Pick<GrowListItem, 'placements'>, at: string): string | null =>
