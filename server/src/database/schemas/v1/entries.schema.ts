@@ -1,5 +1,6 @@
 import { Schema } from 'mongoose';
-import { Entry, EntryMessage } from '@fg2/shared-types/v1';
+import { FIRMWARE_UPDATE_LINE } from '@common/v1/device-messages';
+import { Entry, EntryFirmware, EntryMessage } from '@fg2/shared-types/v1';
 import { entryKind, entrySource, severity } from '@fg2/shared-types/v1-schemas';
 
 /**
@@ -27,6 +28,16 @@ const messageSchema = new Schema<EntryMessage>(
   { _id: false },
 );
 
+/** The build a device line was written under, named as it was then: a build renamed later does not rename the past. */
+const firmwareSchema = new Schema<EntryFirmware>(
+  {
+    id: { type: String, required: true },
+    version: { type: String, required: true },
+    previousId: { type: String, default: null },
+  },
+  { _id: false },
+);
+
 export const entriesSchema = new Schema<EntryDocument>(
   {
     id: { type: String, required: true, unique: true },
@@ -48,6 +59,7 @@ export const entriesSchema = new Schema<EntryDocument>(
     // One shape per kind, discriminated by the kind it repeats; the contract
     // validates the pair at the boundary and it is stored as it arrives.
     values: { type: Schema.Types.Mixed, required: true },
+    firmware: { type: firmwareSchema, default: null },
     mediaIds: { type: [String], required: true, default: [] },
     undoUntil: { type: Date, default: null },
   },
@@ -60,6 +72,12 @@ entriesSchema.index({ growId: 1, occurredAt: -1 });
 // The same timeline for a space, and for one device's own log.
 entriesSchema.index({ spaceId: 1, occurredAt: -1 });
 entriesSchema.index({ deviceId: 1, occurredAt: -1 });
+// What's new reads a reader's devices' finished updates, a few lines among all a device writes.
+// A key of its own, not the one above's: MongoDB before 5.0 refuses two indexes on one key.
+entriesSchema.index(
+  { 'message.key': 1, deviceId: 1, occurredAt: -1 },
+  { name: 'firmwareUpdates', partialFilterExpression: { 'message.key': FIRMWARE_UPDATE_LINE } },
+);
 // Tasks are derived rather than stored, so the entry carrying a task's id is the
 // only record that it was done - which is also what makes it the only thing that
 // can stop a task being done twice. Two ticks in the same moment both pass a read

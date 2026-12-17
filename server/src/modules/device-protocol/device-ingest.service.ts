@@ -355,6 +355,7 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
       cameraId: camera?.id ?? null,
       line,
       severity,
+      runningId: device.state?.firmwareId ?? null,
     });
   }
 

@@ -43,6 +43,7 @@ const entryOf = (over: Partial<Entry>): Entry => ({
   values: { kind: 'note' },
   mediaIds: [],
   undoUntil: null,
+  firmware: null,
   ...over,
 });
 

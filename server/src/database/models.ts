@@ -16,6 +16,7 @@ export const MODEL_V1 = {
   apiToken: 'V1ApiToken',
   apiTokenCode: 'V1ApiTokenCode',
   camera: 'V1Camera',
+  changeNote: 'V1ChangeNote',
   chartView: 'V1ChartView',
   claimCode: 'V1ClaimCode',
   device: 'V1Device',

@@ -71,6 +71,8 @@ export type NotificationCategory = 'alerts' | 'warnings' | 'tasks' | 'plan' | 'w
 
 export type NotificationSubjectType = 'alert' | 'task' | 'plan' | 'media';
 
+export type ChangeType = 'new' | 'changed' | 'fixed' | 'removed' | 'security';
+
 export type FirmwareChannel = 'stable' | 'beta' | 'alpha' | 'manual';
 
 export type OperatingMode = 'standard' | 'greenhouse' | 'germination';
@@ -476,6 +478,10 @@ export interface UserPreferences {
    */
   layoutSeen?: LayoutSeen | null;
   /**
+   * When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.
+   */
+  newsSeenAt?: string | null;
+  /**
    * Whether "No thanks" was said to the line that offers a sensor to somebody who keeps a diary without one. A body that leaves it out keeps what is stored.
    */
   deviceOfferDeclined?: boolean;
@@ -659,6 +665,10 @@ export interface MeUpdate {
      * The shape of the app this person was last shown, as the app recorded it; it says once what changed when the diary comes in or a second place appears. Null until the app first records one. A body that leaves it out keeps what is stored.
      */
     layoutSeen?: LayoutSeen | null;
+    /**
+     * When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.
+     */
+    newsSeenAt?: string | null;
     /**
      * Whether "No thanks" was said to the line that offers a sensor to somebody who keeps a diary without one. A body that leaves it out keeps what is stored.
      */
@@ -930,6 +940,60 @@ export interface ApiTokenAuthorization {
 
 export interface ApiTokenAuthorizationResult {
   redirectTo: string;
+}
+
+export interface ChangeNote {
+  /**
+   * The note's file name in `changelog/`, without `.md`. Stable across builds, so a note collected twice is one note.
+   */
+  id: string;
+  type: ChangeType;
+  /**
+   * A safety-relevant fault, a security fix or anything a grower should update for: said first.
+   */
+  important: boolean;
+  /**
+   * What a grower has to do once, such as pairing their sockets again; null when nothing.
+   */
+  action: string | null;
+  /**
+   * One or two sentences, English, from the grower’s side.
+   */
+  text: string;
+}
+
+export interface FirmwareChanges {
+  direction: 'newer' | 'older' | 'same' | 'unknown';
+  /**
+   * Important ones first, then newest first; a note that came with several builds once.
+   */
+  notes: ChangeNote[];
+}
+
+export interface NewsItem {
+  /**
+   * `app-<instant>` for a release of the app, the update line’s entry id for a firmware update.
+   */
+  id: string;
+  kind: 'app' | 'firmware';
+  /**
+   * When the release went live or the device reported the new build.
+   */
+  at: string;
+  deviceId: string | null;
+  /**
+   * The build the device ran before; null for the app and where it is not known.
+   */
+  fromVersion: string | null;
+  toVersion: string | null;
+  notes: ChangeNote[];
+}
+
+export interface News {
+  /**
+   * Newest first, at most the last 90 days and 100 items. Items with no notes are left out.
+   */
+  items: NewsItem[];
 }
 
 export interface DeviceConfiguration {
@@ -1314,6 +1378,10 @@ export interface Firmware {
    * Once true it stays true, so a build can be rolled back to knowingly.
    */
   wasStable: boolean;
+  /**
+   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.
+   */
+  changes: ChangeNote[];
 }
 
 export interface FirmwarePage {
@@ -1340,6 +1408,10 @@ export interface DeviceFirmware {
    * Once true it stays true, so a build can be rolled back to knowingly.
    */
   wasStable: boolean;
+  /**
+   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.
+   */
+  changes: ChangeNote[];
   /**
    * The release channels whose current build this is; empty for a build no channel points at.
    */
@@ -1376,6 +1448,10 @@ export interface FirmwareUpdate {
    * What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.
    */
   version?: string;
+  /**
+   * The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.
+   */
+  changes?: ChangeNote[];
 }
 
 export interface FirmwareBinary {
@@ -3136,6 +3212,12 @@ export interface EntryMessage {
   params: string[];
 }
 
+export interface EntryFirmware {
+  id: string;
+  version: string;
+  previousId: string | null;
+}
+
 export interface Entry {
   id: string;
   createdAt: string;
@@ -3166,6 +3248,10 @@ export interface Entry {
   text: string | null;
   message: EntryMessage | null;
   values: EntryValues;
+  /**
+   * The build the device ran when it wrote the line; null on every other entry and on lines from before builds were recorded.
+   */
+  firmware: EntryFirmware | null;
   mediaIds: string[];
   /**
    * Until when the author may still take the entry back.

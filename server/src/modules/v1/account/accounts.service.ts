@@ -234,11 +234,12 @@ export class AccountsService implements OnModuleInit {
    */
   private async preferencesFrom(id: string, wanted: NonNullable<MeUpdate['preferences']>): Promise<Record<string, unknown>> {
     const current = (await this.require(id)).preferences;
-    const { notifyLaterUntil, timezoneChosen: _chosen, ...rest } = wanted;
+    const { notifyLaterUntil, newsSeenAt, timezoneChosen: _chosen, ...rest } = wanted;
     const set: Record<string, unknown> = {};
 
     for (const [key, value] of Object.entries(rest)) if (value !== undefined) set[`preferences.${key}`] = value;
     if (notifyLaterUntil !== undefined) set['preferences.notifyLaterUntil'] = notifyLaterUntil === null ? null : new Date(notifyLaterUntil);
+    if (newsSeenAt !== undefined) set['preferences.newsSeenAt'] = newsSeenAt === null ? null : new Date(newsSeenAt);
     if (zoneChosen(current, wanted)) set['preferences.timezoneChosen'] = true;
 
     return set;
@@ -445,6 +446,7 @@ export class AccountsService implements OnModuleInit {
         diary: user.preferences.diary ?? null,
         notifyLaterUntil: user.preferences.notifyLaterUntil?.toISOString() ?? null,
         layoutSeen: user.preferences.layoutSeen ? { diary: user.preferences.layoutSeen.diary, places: user.preferences.layoutSeen.places } : null,
+        newsSeenAt: user.preferences.newsSeenAt?.toISOString() ?? null,
         deviceOfferDeclined: user.preferences.deviceOfferDeclined === true,
       },
       retention: { climateDays: user.retention.climateDays },

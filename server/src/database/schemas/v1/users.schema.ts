@@ -27,8 +27,9 @@ export interface StoredNotificationSettings extends Omit<NotificationSettings, '
   mutedUntil: Date | null;
 }
 
-interface StoredUserPreferences extends Omit<UserPreferences, 'notifyLaterUntil'> {
+interface StoredUserPreferences extends Omit<UserPreferences, 'notifyLaterUntil' | 'newsSeenAt'> {
   notifyLaterUntil?: Date | null;
+  newsSeenAt?: Date | null;
 }
 
 /** Which terms of use the account accepted, by the address they are published at, and when. */
@@ -149,6 +150,8 @@ export const usersSchema = new Schema<StoredUser>(
       notifyLaterUntil: { type: Date, default: null },
       // The shape of the app this person was last told about, so a change to it is said once.
       layoutSeen: { type: layoutSeenSchema, default: null },
+      // When What's new was last opened; what went live after it is unread.
+      newsSeenAt: { type: Date, default: null },
       // "No thanks" to the sensor offered under a diary kept without one.
       deviceOfferDeclined: { type: Boolean, default: false },
     },

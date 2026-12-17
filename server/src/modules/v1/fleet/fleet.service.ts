@@ -6,8 +6,10 @@ import {
   DeviceClass,
   DeviceClassCreate,
   DeviceClassUpdate,
+  ChangeNote,
   DeviceFirmware,
   Firmware,
+  FirmwareChanges,
   FirmwareCreate,
   FirmwareUpdate,
   Fleet,
@@ -175,6 +177,116 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     return mapPage(page, row => ({ ...serialiseFirmware(row), channels: channels(row.id) }));
   }
 
+  /**
+   * What moving the device from the build it runs to `firmwareId` changes: the
+   * notes of every build of the class after the one and up to the other, by
+   * when they were made - builds carry no version that orders them, and a
+   * class's builds are made in the order of the commits they come from. Going
+   * back lists the notes of the builds left behind, which is what is lost.
+   */
+  public async changesBetween(device: Pick<StoredDevice, 'classId' | 'state'>, firmwareId: string): Promise<FirmwareChanges> {
+    const target = await this.requireFirmware(firmwareId);
+    if (target.classId !== device.classId) throw notFound('firmware_not_found', 'There is no build of this device’s class with that id.');
+    const running = device.state.firmwareId ? await this.firmwares.findOne({ id: device.state.firmwareId }).lean<StoredFirmware | null>() : null;
+
+    if (!running || running.classId !== target.classId) return { direction: 'unknown', notes: mergeNotes([target]) };
+    if (running.id === target.id) return { direction: 'same', notes: [] };
+    return this.notesBetween(running, target);
+  }
+
+  /**
+   * The notes between two builds of one class, either way round; see
+   * `changesBetween`. A note the earlier of the two holds already - on itself
+   * or a build before it, as it stands, words, type, importance and action -
+   * is left out: releases that overlap, or one that catches up on a failed one,
+   * attach it twice, and it is no change between these two. An edited note is.
+   */
+  public async notesBetween(from: StoredFirmware, to: StoredFirmware): Promise<FirmwareChanges> {
+    const newer = to.createdAt > from.createdAt;
+    const [after, upTo] = newer ? [from.createdAt, to.createdAt] : [to.createdAt, from.createdAt];
+    const builds = await this.firmwares
+      .find({ classId: to.classId, createdAt: { $gt: after, $lte: upTo } }, { createdAt: 1, changes: 1 })
+      .lean<Pick<StoredFirmware, 'createdAt' | 'changes'>[]>();
+    const notes = mergeNotes(builds);
+    if (notes.length === 0) return { direction: newer ? 'newer' : 'older', notes };
+
+    const before = await this.firmwares
+      .find({ classId: to.classId, createdAt: { $lte: after }, 'changes.id': { $in: notes.map(note => note.id) } }, { changes: 1 })
+      .lean<Pick<StoredFirmware, 'changes'>[]>();
+    const said = (note: Pick<ChangeNote, 'id' | 'type' | 'important' | 'action' | 'text'>) =>
+      JSON.stringify([note.id, note.text, note.type, Boolean(note.important), note.action ?? null]);
+    const held = new Set(before.flatMap(build => (build.changes ?? []).map(said)));
+    return { direction: newer ? 'newer' : 'older', notes: notes.filter(note => !held.has(said(note))) };
+  }
+
+  /**
+   * Firmware notes written after the fact (`changelog/README.md`): no release
+   * carried them, so each goes to the first build of each of its device types -
+   * the class of that name - made from a commit its change went live with,
+   * with its files uploaded: a build's version starts with the sha it was made
+   * from. A note names several commits where a release failed for some types
+   * and a later one brought the change to them. Not the first build
+   * made since the change went live: firmware jobs queue, and a build of an
+   * earlier merge can be made after a later one went live. Where the commit
+   * made no build of the class, the note stays unattached - it says nothing
+   * wrong that way, and is logged. A class that has the note on any build
+   * already is left as it is, so this runs at every boot and a note is
+   * attached once. Says how many builds took a note.
+   */
+  public async attachAfterTheFact(
+    notes: readonly (ChangeNote & { devices?: string[]; date?: string | null; commits?: string[] })[],
+  ): Promise<number> {
+    if (notes.length === 0) return 0;
+    const classes = await this.classes.find({}, { id: 1, name: 1 }).lean<Pick<StoredDeviceClass, 'id' | 'name'>[]>();
+    let attached = 0;
+    let missing = 0;
+
+    for (const note of notes) {
+      for (const deviceClass of classes.filter(one => note.devices?.includes(one.name))) {
+        if (await this.firmwares.exists({ classId: deviceClass.id, 'changes.id': note.id })) continue;
+        const first = await this.madeFrom(deviceClass.id, note.commits ?? []);
+        if (!first) {
+          logger.debug(`Change note ${note.id} has no build of ${deviceClass.name} made from ${(note.commits ?? []).join(', ') || 'no commit'}`);
+          missing += 1;
+          continue;
+        }
+        const { id, type, important, action, text } = note;
+        await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text } } });
+        attached += 1;
+      }
+    }
+    if (missing > 0) logger.info(`${missing} change notes written after the fact have no build of their type made from their commit`);
+    return attached;
+  }
+
+  /**
+   * The first build of a class made from one of these commits - its version
+   * starts with the commit's sha, shortened as git shortens it - whose files
+   * were uploaded: a release that failed after creating the build left one
+   * that no device ever ran.
+   */
+  private async madeFrom(classId: string, commits: readonly string[]): Promise<Pick<StoredFirmware, 'id'> | null> {
+    const shas = commits.filter(sha => /^[0-9a-f]{7,40}$/.test(sha));
+    if (shas.length === 0) return null;
+    const builds = await this.firmwares
+      .find({ classId, version: { $regex: `^(${shas.map(sha => sha.slice(0, 7)).join('|')})` } }, { id: 1, version: 1 })
+      .sort({ createdAt: 1 })
+      .lean<Pick<StoredFirmware, 'id' | 'version'>[]>();
+    const made = builds.filter(build => shas.some(sha => sha.startsWith(/^[0-9a-f]+/.exec(build.version)![0])));
+    const uploaded = new Set(await this.binaries.distinct('firmwareId', { firmwareId: { $in: made.map(build => build.id) } }));
+    return made.find(build => uploaded.has(build.id)) ?? null;
+  }
+
+  /** Several builds by id, in one read. */
+  public async firmwaresById(ids: readonly string[]): Promise<Map<string, StoredFirmware>> {
+    const rows = await this.firmwares.find({ id: { $in: [...new Set(ids)] } }).lean<StoredFirmware[]>();
+    return new Map(rows.map(row => [row.id, row]));
+  }
+
+  public async firmwareById(id: string): Promise<StoredFirmware | null> {
+    return this.firmwares.findOne({ id }).lean<StoredFirmware | null>();
+  }
+
   /** Whether a grower may put this device on the build: whether `listDeviceFirmwares` offers it to anybody but an administrator. */
   public async offers(device: Pick<StoredDevice, 'classId' | 'firmware' | 'state'>, firmwareId: string): Promise<boolean> {
     if (!device.classId) return false;
@@ -203,7 +315,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
   public async createFirmware(body: FirmwareCreate): Promise<Firmware> {
     await this.requireClass(body.classId);
 
-    const firmware: StoredFirmware = { ...body, id: uuidv4(), createdAt: new Date(), wasStable: false };
+    const firmware: StoredFirmware = { ...body, id: uuidv4(), createdAt: new Date(), wasStable: false, changes: [] };
     await this.firmwares.create(firmware);
 
     return serialiseFirmware(firmware);
@@ -341,4 +453,26 @@ const serialiseFirmware = (row: StoredFirmware): Firmware => ({
   name: row.name,
   version: row.version,
   wasStable: row.wasStable,
+  changes: (row.changes ?? []).map(serialiseNote),
 });
+
+const serialiseNote = (note: ChangeNote): ChangeNote => ({
+  id: note.id,
+  type: note.type,
+  important: note.important,
+  action: note.action ?? null,
+  text: note.text,
+});
+
+/**
+ * One line per note across several builds: a feature continued by a later pull
+ * request edits its note, which then comes with each build, and the newest text
+ * is the one that is true. Important ones first, then newest first.
+ */
+export const mergeNotes = (builds: readonly Pick<StoredFirmware, 'createdAt' | 'changes'>[]): ChangeNote[] => {
+  const newestFirst = [...builds].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const seen = new Map<string, ChangeNote>();
+  for (const build of newestFirst) for (const note of build.changes ?? []) if (!seen.has(note.id)) seen.set(note.id, serialiseNote(note));
+  const notes = [...seen.values()];
+  return [...notes.filter(note => note.important), ...notes.filter(note => !note.important)];
+};

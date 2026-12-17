@@ -15,6 +15,7 @@ import { LoadFailed } from '@/ui/PageState';
 import { Row, Rows } from '@/ui/Rows';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
+import { useUnreadNews } from './me/news/unread';
 import { appearanceLine, diaryLine, growsLine, lineOnce, notificationsLine, profileLine, type Read } from './me/doors';
 import styles from './Me.module.css';
 
@@ -95,6 +96,7 @@ function AccountRows() {
   const mine = useMyGrows();
   const ownCameras = useCameras().data?.items.filter(camera => camera.ownerId === user?.id) ?? [];
   const diary = useDiaryLayer();
+  const unread = useUnreadNews();
   const language = i18n.resolvedLanguage ?? i18n.language;
   // A read that failed is said once, by the box over the rows, and the rows it is the line of say nothing until it is read.
   const failed = [me, grows].filter(read => read.data === undefined && read.isError);
@@ -114,6 +116,11 @@ function AccountRows() {
       <Row to="/me/privacy" title={t('me.privacy.title')} line={line([grows, me], () => profileLine(t, grows.data!.items, me.data!))} />
       {/* Premium is what a camera can do beyond its free tier, so it is a row only for an account that has one of its own - a host's is the host's. */}
       {ownsCamera(ownCameras) ? <Row to="/me/premium" title={t('me.premium.title')} /> : null}
+      <Row
+        to="/me/news"
+        title={t('news.title')}
+        tag={unread > 0 ? <span className={styles.tag}>{t('news.unread', { count: unread })}</span> : null}
+      />
       <Row to="/me/about" title={t('me.about.title')} />
       {user?.isAdmin ? (
         <Row
