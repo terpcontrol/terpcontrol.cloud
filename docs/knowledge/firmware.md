@@ -437,8 +437,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   and the light, and a lit "Wartung · n Min" bar (arrows at its ends) while maintenance runs; the menu is Wartung / Klima und Licht /
   Zubehör / System, with the settings the work mode has and their values in the rows. Plug, fan and light keep their
   lists and got the new widgets, icons and back rows; they have no maintenance mode at all.
-- **The controller as the fridge** (Chris, 2026-12-17, in #302): the same menu, maintenance sheet and Home with
-  cards. What both share lives outside the types: `src/cardhome.*` is Home with its row of cards (each type says what
+- **The controller as the fridge** (Chris, 2026-12-17): the controller's regrouping - the C menu, the maintenance
+  sheet, Home with cards - is done now, in #302, rather than in a later phase; plug, fan and light, which never had
+  a maintenance mode, keep their Home and menu plus the grow cards. What both share lives outside the types: `src/cardhome.*` is Home with its row of cards (each type says what
   its mode regulates and draws the top of Home), `src/devicemenu.*` the light window, the day/night editors and the
   System menu. The controller's germination and drying keep no day (`checkDayCycle` holds them at night), so they
   have no Tag/Nacht cards and their menu edits the night's targets as "Temperatur" and, in drying, "Luftfeuchte" -
