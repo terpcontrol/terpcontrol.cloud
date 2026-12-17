@@ -7,7 +7,8 @@
 //   changelog.mjs require [--base <ref>]       a branch that changes what a grower meets brings a note
 //   changelog.mjs firmware --from <sha> --to <sha>
 //                                              the firmware notes added between two commits, per device type, as JSON
-//   changelog.mjs bundle                       every app note in the working tree, as JSON (no git needed)
+//   changelog.mjs bundle                       every app note in the working tree, and every firmware note
+//                                              written after the fact, as JSON (no git needed)
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -45,7 +46,7 @@ export function parseNote(id, source) {
   const errors = [];
 
   for (const key of Object.keys(fields))
-    if (!['area', 'devices', 'type', 'important', 'action'].includes(key)) errors.push(`unknown field "${key}"`);
+    if (!['area', 'devices', 'type', 'important', 'action', 'date'].includes(key)) errors.push(`unknown field "${key}"`);
   if (!area.length || area.some((a) => !AREAS.includes(a))) errors.push(`area is ${AREAS.join(' and/or ')}`);
   if (!TYPES.includes(fields.type)) errors.push(`type is one of ${TYPES.join(', ')}`);
   if (fields.important !== undefined && !['true', 'false'].includes(fields.important)) errors.push('important is true or false');
@@ -53,6 +54,8 @@ export function parseNote(id, source) {
     if (!devices.length) errors.push(`a firmware note names its devices: all, or some of ${DEVICES.join(', ')}`);
     if (devices.some((d) => d !== 'all' && !DEVICES.includes(d))) errors.push(`devices are all, or some of ${DEVICES.join(', ')}`);
   }
+  if (fields.date !== undefined && (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(Z|[+-]\d{2}:\d{2})$/.test(fields.date) || Number.isNaN(Date.parse(fields.date))))
+    errors.push('date is the moment the change went live, as git log --format=%cI prints it');
   if (!text) errors.push('the text below the front matter says what changes for a grower');
   if (text.length > MAX_TEXT) errors.push(`the text is at most ${MAX_TEXT} characters - one or two sentences`);
   if (errors.length) throw new Error(`${id}: ${errors.join('; ')}`);
@@ -65,11 +68,18 @@ export function parseNote(id, source) {
     important: fields.important === 'true',
     action: fields.action || null,
     text,
+    date: fields.date ? new Date(fields.date).toISOString() : null,
   };
 }
 
 /** What a client is given: the fields of the ChangeNote contract. */
 const published = ({ id, type, important, action, text }) => ({ id, type, important, action, text });
+
+/**
+ * What the server is given: the app's notes, and the firmware notes written after the fact (`date`), which no
+ * release carried and the server attaches to the first build of their device types from that moment on.
+ */
+const bundled = ({ area, devices, date, ...note }) => ({ ...published(note), area, devices, date });
 
 const noteFiles = (names) => names.filter((name) => name.startsWith(`${DIR}/`) && name.endsWith('.md') && !name.endsWith('/README.md'));
 const idOf = (path) => path.slice(DIR.length + 1, -3);
@@ -135,7 +145,8 @@ function firmware(args) {
     : git('ls-tree', '-r', '--name-only', to, '--', DIR).split('\n');
   const notes = noteFiles(added.filter(Boolean))
     .map((path) => parseNote(idOf(path), git('show', `${to}:${path}`)))
-    .filter((note) => note.area.includes('firmware') && note.type !== 'internal');
+    // A note written after the fact went out with the build of its date, which the server attaches it to.
+    .filter((note) => note.area.includes('firmware') && note.type !== 'internal' && note.date === null);
   const byDevice = Object.fromEntries(DEVICES.map((device) => [device, notes.filter((note) => note.devices.includes(device)).map(published)]));
   process.stdout.write(JSON.stringify(byDevice));
 }
@@ -144,8 +155,8 @@ function bundle() {
   const names = existsSync(join(ROOT, DIR)) ? readdirSync(join(ROOT, DIR)).map((name) => `${DIR}/${name}`) : [];
   const notes = noteFiles(names)
     .map((path) => parseNote(idOf(path), readFileSync(join(ROOT, path), 'utf8')))
-    .filter((note) => note.area.includes('app') && note.type !== 'internal');
-  process.stdout.write(JSON.stringify(notes.map(published)));
+    .filter((note) => note.type !== 'internal' && (note.area.includes('app') || note.date !== null));
+  process.stdout.write(JSON.stringify(notes.map(bundled)));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

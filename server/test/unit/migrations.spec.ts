@@ -49,6 +49,7 @@ import { lampsDarkWhereItIsDark } from '@/migrations/steps/035-lamps-dark-where-
 import { co2FanWindows } from '@/migrations/steps/036-co2-fan-windows';
 import { firstStill } from '@/migrations/steps/037-first-still';
 import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
+import { buildsOfPastUpdates } from '@/migrations/steps/040-builds-of-past-updates';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
@@ -3191,5 +3192,54 @@ describe('the stage rule for CO2 raised to 8000 ppm', () => {
     const again = new MigrationContext(db(), false, new Date(AT + DAY));
     await co2AlarmAt8000.run(again);
     expect(again.stats).toEqual({ 'alarmRules.raised': 0, rejected: 0 });
+  });
+});
+
+describe('the builds named on past update lines', () => {
+  const line = (id: string, deviceId: string, params: string, firmware: Record<string, unknown> | null = null) => ({
+    id,
+    kind: 'system',
+    deviceId,
+    occurredAt: new Date(AT),
+    message: { key: 'message-firmware-update-complete-with-ids', params: [params] },
+    ...(firmware ? { firmware } : {}),
+  });
+  const firmwareOf = async (id: string) => (await one<Record<string, any>>('entries', { id }))?.firmware ?? null;
+
+  it('looks the two builds up in the device´s class, leaves what it cannot name and writes nothing the second time', async () => {
+    await collection('devices').insertMany([
+      { id: 'fridge-1', classId: 'fridge' },
+      { id: 'plug-1', classId: 'plug' },
+    ]);
+    await collection('firmwares').insertMany([
+      { id: 'fw-old', classId: 'fridge', version: '3b7a9d1-old' },
+      { id: 'fw-new', classId: 'fridge', version: '9c1e2f4-new' },
+      // The same version in another class is that class's build.
+      { id: 'plug-new', classId: 'plug', version: '9c1e2f4-new' },
+    ]);
+    await collection('entries').insertMany([
+      line('updated', 'fridge-1', '3b7a9d1-old -> 9c1e2f4-new'),
+      line('plug-updated', 'plug-1', 'unknown -> 9c1e2f4-new'),
+      line('by-id', 'fridge-1', 'fw-old -> fw-new'),
+      line('gone', 'fridge-1', '3b7a9d1-old -> deleted-build'),
+      line('already', 'fridge-1', '3b7a9d1-old -> 9c1e2f4-new', { id: 'fw-new', version: '9c1e2f4-new', previousId: null }),
+    ]);
+
+    const rehearsal = new MigrationContext(db(), true, new Date(AT));
+    await buildsOfPastUpdates.run(rehearsal);
+    expect(await firmwareOf('updated')).toBeNull();
+    expect(rehearsal.stats).toEqual({ 'entries.updateBuildsNamed': 3, 'entries.updateBuildsUnknown': 1, rejected: 0 });
+
+    const context = new MigrationContext(db(), false, new Date(AT));
+    await buildsOfPastUpdates.run(context);
+    expect(await firmwareOf('updated')).toEqual({ id: 'fw-new', version: '9c1e2f4-new', previousId: 'fw-old' });
+    expect(await firmwareOf('plug-updated')).toEqual({ id: 'plug-new', version: '9c1e2f4-new', previousId: null });
+    expect(await firmwareOf('by-id')).toEqual({ id: 'fw-new', version: '9c1e2f4-new', previousId: 'fw-old' });
+    expect(await firmwareOf('gone')).toBeNull();
+    expect(await firmwareOf('already')).toEqual({ id: 'fw-new', version: '9c1e2f4-new', previousId: null });
+
+    const again = new MigrationContext(db(), false, new Date(AT + DAY));
+    await buildsOfPastUpdates.run(again);
+    expect(again.stats).toEqual({ 'entries.updateBuildsNamed': 0, 'entries.updateBuildsUnknown': 1, rejected: 0 });
   });
 });

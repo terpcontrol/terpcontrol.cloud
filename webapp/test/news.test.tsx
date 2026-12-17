@@ -75,9 +75,10 @@ describe('what is unread', () => {
     expect(unreadOf(items, '2026-12-10T08:00:00.000Z', '2026-01-01T00:00:00.000Z')).toBe(0);
   });
 
-  it('is, never opened, what went live after the account was made, not every release before it', () => {
+  it('is, never opened, what went live since the first of December or after the account was made, not every release before it', () => {
     expect(unreadOf(items, null, '2026-01-01T00:00:00.000Z')).toBe(3);
     expect(unreadOf(items, undefined, '2026-12-05T00:00:00.000Z')).toBe(2);
+    expect(unreadOf([...items, { at: '2026-11-30T12:00:00.000Z', notes: [note('november')] }], null, '2026-01-01T00:00:00.000Z')).toBe(3);
   });
 });
 

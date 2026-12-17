@@ -204,6 +204,35 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     return { direction: newer ? 'newer' : 'older', notes: mergeNotes(builds) };
   }
 
+  /**
+   * Firmware notes written after the fact (`changelog/README.md`): no release
+   * carried them, so each goes to the first build of each of its device types -
+   * the class of that name - made from the moment its change went live. A class
+   * that has the note on any build already is left as it is, so this runs at
+   * every boot and a note is attached once. A class with no build since then
+   * gets it with its next boot after one. Says how many builds took a note.
+   */
+  public async attachAfterTheFact(notes: readonly (ChangeNote & { devices?: string[]; date?: string | null })[]): Promise<number> {
+    if (notes.length === 0) return 0;
+    const classes = await this.classes.find({}, { id: 1, name: 1 }).lean<Pick<StoredDeviceClass, 'id' | 'name'>[]>();
+    let attached = 0;
+
+    for (const note of notes) {
+      for (const deviceClass of classes.filter(one => note.devices?.includes(one.name))) {
+        if (await this.firmwares.exists({ classId: deviceClass.id, 'changes.id': note.id })) continue;
+        const first = await this.firmwares
+          .findOne({ classId: deviceClass.id, createdAt: { $gte: new Date(note.date!) } }, { id: 1 })
+          .sort({ createdAt: 1 })
+          .lean<Pick<StoredFirmware, 'id'> | null>();
+        if (!first) continue;
+        const { id, type, important, action, text } = note;
+        await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text } } });
+        attached += 1;
+      }
+    }
+    return attached;
+  }
+
   public async firmwareById(id: string): Promise<StoredFirmware | null> {
     return this.firmwares.findOne({ id }).lean<StoredFirmware | null>();
   }

@@ -30,6 +30,7 @@ during compressor pauses.
 | `type` | `new`, `changed`, `fixed`, `removed`, `security`, or `internal` - never shown |
 | `important` | `true` for a safety-relevant fault, a security fix, anything a grower should update for |
 | `action` | what a grower has to do once, e.g. `Unpair your Tasmota sockets once and pair them again.` |
+| `date` | only for a note written after its change went live: that moment, as `git log --format=%cI` prints the merge commit |
 
 The text is English, one or two sentences, at most 400 characters.
 
@@ -64,3 +65,11 @@ Write it for the person at the tent, the way it would be said in the community c
 - No hype words, no emoji, no "we".
 
 A pull request with two things a grower would tell apart gets two notes.
+
+## Notes written after the fact
+
+A change that went live without a note gets one later with `date` set to when it went live. The app's note
+appears under What's new at that date. A firmware note is not carried by the next release: the server attaches
+it to the first build of each of its device types made from that moment on, where the version picker and What's
+new find it like any other. A later pull request that continues such a feature edits the note **and removes
+`date`**, so the next release carries the new text.

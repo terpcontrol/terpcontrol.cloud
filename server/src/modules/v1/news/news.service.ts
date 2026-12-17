@@ -27,6 +27,16 @@ const BUNDLE = join(process.cwd(), 'changelog.json');
 const KEPT_DAYS = 90;
 const MOST = 50;
 
+/**
+ * A note as `scripts/changelog.mjs bundle` writes it: the app's, and the
+ * firmware's written after the fact, with the moment their change went live.
+ */
+export interface BundledNote extends ChangeNote {
+  area?: ('app' | 'firmware')[];
+  devices?: string[];
+  date?: string | null;
+}
+
 @Injectable()
 export class NewsService implements OnModuleInit {
   constructor(
@@ -37,23 +47,30 @@ export class NewsService implements OnModuleInit {
   ) {}
 
   public async onModuleInit(): Promise<void> {
-    let bundled: ChangeNote[];
+    let bundled: BundledNote[];
     try {
-      bundled = JSON.parse(await readFile(BUNDLE, 'utf8')) as ChangeNote[];
+      bundled = JSON.parse(await readFile(BUNDLE, 'utf8')) as BundledNote[];
     } catch {
       logger.info('No change notes bundled with this server; What’s new lists firmware updates only');
       return;
     }
-    const published = await this.publish(bundled, new Date());
+    // Older bundles carried only the app's notes, without an area.
+    const published = await this.publish(
+      bundled.filter(note => !note.area || note.area.includes('app')),
+      new Date(),
+    );
     if (published) logger.info(`Published ${published} change notes of the app`);
+    const attached = await this.fleet.attachAfterTheFact(bundled.filter(note => note.area?.includes('firmware') && note.date));
+    if (attached) logger.info(`Attached ${attached} firmware change notes written after the fact to their builds`);
   }
 
   /**
    * A note not seen before, or whose words changed, goes live now; one that is
    * as stored stays in the release it went live with. A note no longer bundled
-   * stays where it was: it was true when it went live.
+   * stays where it was: it was true when it went live. A note written after the
+   * fact (`date`) goes live, the first time, at the moment its change did.
    */
-  public async publish(bundled: readonly ChangeNote[], now: Date): Promise<number> {
+  public async publish(bundled: readonly BundledNote[], now: Date): Promise<number> {
     const stored = new Map((await this.notes.find({}).lean<StoredChangeNote[]>()).map(note => [note.id, note]));
     const changed = bundled.filter(note => {
       const was = stored.get(note.id);
@@ -65,7 +82,15 @@ export class NewsService implements OnModuleInit {
       changed.map(note => ({
         updateOne: {
           filter: { id: note.id },
-          update: { $set: { type: note.type, important: note.important, action: note.action, text: note.text, publishedAt: now } },
+          update: {
+            $set: {
+              type: note.type,
+              important: note.important,
+              action: note.action,
+              text: note.text,
+              publishedAt: !stored.has(note.id) && note.date ? new Date(note.date) : now,
+            },
+          },
           upsert: true,
         },
       })),
