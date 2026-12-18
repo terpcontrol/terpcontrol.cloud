@@ -267,8 +267,11 @@ jobs:
           provenance: false
           build-args: |
             DOCKER_NODE_SERVER_IMAGE=node:24-alpine
-          cache-from: type=gha,scope=docker-server
-          cache-to: type=gha,mode=max,scope=docker-server
+          # One cache per architecture: the self-hosted runner is ARM64, the
+          # hosted ones x86, and a shared scope would be overwritten by
+          # whichever built last.
+          cache-from: type=gha,scope=docker-server-${{ runner.arch }}
+          cache-to: type=gha,mode=max,scope=docker-server-${{ runner.arch }}
       # The image installs the production dependencies only. An import that
       # resolves through a dev dependency's tree compiles and passes the server
       # job's tests, and then stops the container at its first require. Every
@@ -314,8 +317,8 @@ jobs:
             DOCKER_NGINX_IMAGE=nginx:1-alpine
             API_URL_EXTERNAL=http://localhost
             CUSTOM_LINKS_HTML=
-          cache-from: type=gha,scope=docker-webapp
-          cache-to: type=gha,mode=max,scope=docker-webapp
+          cache-from: type=gha,scope=docker-webapp-${{ runner.arch }}
+          cache-to: type=gha,mode=max,scope=docker-webapp-${{ runner.arch }}
 
   firmware:
     needs: [runner, detect]
@@ -323,7 +326,13 @@ jobs:
     runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      # On the self-hosted runner the build container is built by the runner's
+      # own docker, which keeps its layers from one run to the next; a buildx
+      # builder from setup-buildx-action is thrown away after the job, and the
+      # gha cache never reaches a build in a `run:` step (Known gaps in
+      # docs/knowledge/ci-and-release.md). The same holds for garmin below.
+      - if: runner.environment == 'github-hosted'
+        uses: docker/setup-buildx-action@v4
       - name: Build firmware (no upload)
         env:
           API_URL_EXTERNAL: http://192.168.0.100:8081
@@ -332,8 +341,8 @@ jobs:
           FW_UPLOAD_VERSION: ci-test
           FW_VERSION_ID: ci-test
           FW_NO_UPLOAD: 1
-          FW_BUILDCONTAINER_CACHE_FROM: type=gha,scope=fw-buildcontainer
-          FW_BUILDCONTAINER_CACHE_TO: type=gha,mode=max,scope=fw-buildcontainer
+          FW_BUILDCONTAINER_CACHE_FROM: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=fw-buildcontainer' || '' }}
+          FW_BUILDCONTAINER_CACHE_TO: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=fw-buildcontainer' || '' }}
         run: ./build-fw.sh
 
   garmin:
@@ -342,7 +351,8 @@ jobs:
     runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - if: runner.environment == 'github-hosted'
+        uses: docker/setup-buildx-action@v4
 
       # Garmin only serves the per-device compiler definitions to a logged-in
       # developer account, so they are cached to keep the login off the hot path.
@@ -360,6 +370,6 @@ jobs:
           GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
           GARMIN_SDK_AGREEMENT_ACCEPTED: ${{ vars.GARMIN_SDK_AGREEMENT_ACCEPTED }}
           GARMIN_ALLOW_EPHEMERAL_KEY: 1
-          GARMIN_BUILDCONTAINER_CACHE_FROM: type=gha,scope=garmin-buildcontainer
-          GARMIN_BUILDCONTAINER_CACHE_TO: type=gha,mode=max,scope=garmin-buildcontainer
+          GARMIN_BUILDCONTAINER_CACHE_FROM: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=garmin-buildcontainer' || '' }}
+          GARMIN_BUILDCONTAINER_CACHE_TO: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=garmin-buildcontainer' || '' }}
         run: ./build-garmin.sh

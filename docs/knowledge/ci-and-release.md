@@ -106,7 +106,17 @@ document holds what those comments cannot: the rules behind them, the settings t
 - **The runner has its own `dockerd`** (hence privileged): jobs build images and start containers with fixed names
   (`build-fw.sh`'s `fw-temp-container`) without touching the machine's other containers. Its registration, work
   directory and Docker data live in volumes, so re-creating the container keeps the registration, the tool cache and
-  the image layers. A hook after every job prunes stopped containers and week-old build cache.
+  the image layers. A hook after every job prunes stopped containers and week-old build cache. There the `firmware`
+  and `garmin` jobs skip `setup-buildx-action` and the gha cache: their build containers come from the runner's own
+  docker and its layers, so only the first run builds them from scratch ([Known gaps](#known-gaps)). `docker-server`
+  and `docker-webapp` keep the gha cache, one scope per architecture (`runner.arch`), since ARM64 and x86 builds in
+  one scope would overwrite each other.
+- **4 CPUs and 8 GB, and a disk guard** (2026-12-18). The first full run on the runner, with all 12 CPUs of the
+  machine visible, had jest start a worker - each with its own in-memory MongoDB - per CPU; MongoDB timed out and
+  workers were killed for memory. The same run filled the disk Docker Desktop shares between every stack of the
+  machine. So the container is pinned to 4 CPUs (a cpuset, which is what `availableParallelism()` sees) and 8 GB,
+  and a hook before and after every job throws the runner's images and cache away when that disk has under 20 GB
+  free.
 - **ARM64, where hosted runners are x86.** Every job builds there: `build-fw.sh` built all variants in the runner
   (17 minutes with an empty cache, PlatformIO's downloads most of it) and the Garmin build container builds on ARM64
   (2026-12-18). A failure that only the self-hosted runner shows may be the architecture.
@@ -301,5 +311,6 @@ Not part of this repository; `.env.sample` names both needs (at `AUTOMATION_TOKE
   `ACTIONS_RUNTIME_TOKEN` and `ACTIONS_RESULTS_URL`, so buildx silently drops the cache and both images are built
   from scratch on every run. A `crazy-max/ghaction-github-runtime` step would expose them, but one layer of the
   firmware image is about 4 GB against the repository's 10 GB cache quota, so `mode=max` may evict the other caches.
+  On the self-hosted runner this does not apply: the runner's docker keeps the layers.
   Pinning and caching the PlatformIO packages inside the image would also end the dependence on a live registry.
 - Images on moving tags ([Images](#images)); the end-of-life Debian under the firmware build container (above).
