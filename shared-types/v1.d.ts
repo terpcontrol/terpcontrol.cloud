@@ -1211,10 +1211,18 @@ export interface DeviceSettingsWritten {
   ppfdLuxFactor: number;
 }
 
+export interface DeviceFirmwareChange {
+  channel: FirmwareChannel;
+  /**
+   * The build this device should be running; null while it follows its channel.
+   */
+  targetId?: string | null;
+}
+
 export interface DeviceUpdate {
   name?: string | null;
   spaceId?: string | null;
-  firmware?: DeviceFirmwareTarget;
+  firmware?: DeviceFirmwareChange;
   settings?: DeviceSettingsWritten;
 }
 

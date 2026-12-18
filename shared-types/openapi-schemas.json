@@ -2847,6 +2847,29 @@
       "ppfdLuxFactor"
     ]
   },
+  "DeviceFirmwareChange": {
+    "type": "object",
+    "properties": {
+      "channel": {
+        "$ref": "#/components/schemas/FirmwareChannel"
+      },
+      "targetId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The build this device should be running; null while it follows its channel."
+      }
+    },
+    "required": [
+      "channel"
+    ]
+  },
   "DeviceUpdate": {
     "type": "object",
     "properties": {
@@ -2868,7 +2891,7 @@
         ]
       },
       "firmware": {
-        "$ref": "#/components/schemas/DeviceFirmwareTarget"
+        "$ref": "#/components/schemas/DeviceFirmwareChange"
       },
       "settings": {
         "$ref": "#/components/schemas/DeviceSettingsWritten"

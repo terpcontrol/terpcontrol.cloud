@@ -811,6 +811,18 @@ describe('how a device updates', () => {
         .send({ firmware: { channel: 'beta', targetId: stable.id } })
         .expect(403);
 
+      // A channel chosen alone leaves the target as the server holds it - the
+      // rollout moves it on its own, and the owner's page may not know yet.
+      await admin.client
+        .patch(`/v1/devices/${device.deviceId}`)
+        .send({ firmware: { channel: 'stable', targetId: stable.id } })
+        .expect(200);
+      const followed = await owner.client
+        .patch(`/v1/devices/${device.deviceId}`)
+        .send({ firmware: { channel: 'alpha' } })
+        .expect(200);
+      expect(followed.body.firmware).toEqual({ channel: 'alpha', targetId: stable.id });
+
       const pinned = await admin.client
         .patch(`/v1/devices/${device.deviceId}`)
         .send({ firmware: { channel: 'manual', targetId: forgotten.id } })

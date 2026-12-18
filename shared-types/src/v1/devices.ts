@@ -240,6 +240,19 @@ export const deviceSettingsWritten = named(
 );
 
 /**
+ * How a device updates, as `PATCH /devices/{id}` changes it. Without `targetId`
+ * the build the device is to run stays whatever the server holds: a channel
+ * chosen alone. The rollout moves a device's target on its own, a few seconds
+ * after it joins a release channel, so a client that sent back the target it
+ * last read would undo that step - and anybody but an administrator would be
+ * refused for pinning a build.
+ */
+export const deviceFirmwareChange = named(
+  'DeviceFirmwareChange',
+  deviceFirmwareTarget.extend({ targetId: deviceFirmwareTarget.shape.targetId.optional() }),
+);
+
+/**
  * `PATCH /devices/{id}`: what a person decides about a device. What it is, who
  * owns it and everything under `state` are not a client's to write, and the
  * configuration document has routes of its own: replaced whole with the
@@ -248,8 +261,8 @@ export const deviceSettingsWritten = named(
 export const deviceUpdate = named(
   'DeviceUpdate',
   device
-    .pick({ name: true, spaceId: true, firmware: true })
-    .extend({ settings: deviceSettingsWritten })
+    .pick({ name: true, spaceId: true })
+    .extend({ firmware: deviceFirmwareChange, settings: deviceSettingsWritten })
     .partial(),
 );
 
