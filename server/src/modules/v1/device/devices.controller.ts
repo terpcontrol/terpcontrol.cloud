@@ -167,7 +167,7 @@ export class DevicesController {
     if (body.spaceId === null) await this.access.require(ctx, subjectRef('device', id), 'own');
     // A grower picks whether the device updates itself and from which channel,
     // and on the manual channel which version it installs - from what the
-    // device's list of builds offers anybody but an administrator. Any other
+    // device's list of builds offers. Any other
     // build, a rollback past the last stable one or a test build for one
     // customer, is the operator's to put a device on.
     if (body.firmware && !ctx.isAdmin) {
@@ -289,10 +289,10 @@ export class DevicesController {
   @Requires('view', 'device')
   @ApiOperation({ summary: 'The builds this device can be put on' })
   @V1Answer(deviceFirmwarePage)
-  public async firmwares(@Caller() ctx: AccessContext, @Param('id') id: string, @V1Query(pageQuery) query: PageQuery): Promise<DeviceFirmwarePage> {
+  public async firmwares(@Param('id') id: string, @V1Query(pageQuery) query: PageQuery): Promise<DeviceFirmwarePage> {
     // A device with no class yet has no builds of its own rather than every
     // build this cloud holds.
-    return this.fleet.listDeviceFirmwares(query, await this.devices.require(id), ctx.isAdmin);
+    return this.fleet.listDeviceFirmwares(query, await this.devices.require(id));
   }
 
   @Get(':id/firmwares/:firmwareId/changes')

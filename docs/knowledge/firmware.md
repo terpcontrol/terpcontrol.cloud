@@ -1,6 +1,6 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
-updated: 2026-12-17
+updated: 2026-12-18
 source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
@@ -300,7 +300,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   (Chris, 2026-10-02); registering again re-pins the class's stable build and keeps the channel. A `manual` device
   gets exactly the build it is pinned to: a grower may pick any build that was ever stable, anything newer than the
   newest of those, and the running and targeted builds (`GET /v1/devices/{id}/firmwares`, `PATCH /v1/devices/{id}`;
-  Chris, 2026-10-06); an administrator any build. Migration `005-devices` mapped the old fields
+  Chris, 2026-10-06). The list offers an administrator the same (Chris, 2026-12-18); only `PATCH` lets one put a
+  device on any build. Migration `005-devices` mapped the old fields
   (`cloudSettings.firmwareChannel`, else auto-update on to `stable`, else `manual`).
 - In the app `manual` is the firmware card's switch "Automatisch aktualisieren" off
   (`webapp/src/screens/devices/Firmware.tsx`; the redesign session of 2026-11-12). The pick and "Installieren …"
