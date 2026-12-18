@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
 updated: 2026-12-18
-source: the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -305,10 +305,15 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   (`cloudSettings.firmwareChannel`, else auto-update on to `stable`, else `manual`).
 - In the app `manual` is the firmware card's switch "Automatisch aktualisieren" off
   (`webapp/src/screens/devices/Firmware.tsx`; the redesign session of 2026-11-12). The pick and "Installieren …"
-  write `PATCH /v1/devices/{id}` with `firmware: { channel: 'manual', targetId }`, and switching the channel sends
-  the `targetId` the device has along, since `firmware` is written whole. "Jetzt aktualisieren" / "Update vom …"
-  is that same pin onto the stable channel's current build, offered only to a `manual` device whose running build
-  is known to the list and older (`firmware-builds.ts`).
+  write `PATCH /v1/devices/{id}` with `firmware: { channel: 'manual', targetId }`. Switched off, the pick starts on
+  the build the device runs, named even where the list lacks it (Chris, 2026-12-18). "Jetzt aktualisieren" /
+  "Update vom …" is that same pin onto the stable channel's current build, offered only to a `manual` device whose
+  running build is known to the list and older (`firmware-builds.ts`).
+- **Switching the channel sends the channel alone** (`firmware: { channel }`, `targetId` left out keeps the
+  server's; #306). A client never echoes the `targetId` it read: the sweep moves a device's target within ~10 s of
+  it joining a release channel, the page re-reads devices only every 30 s, and a stale target sent by anybody but
+  an administrator reads as pinning another build - refused 403 `firmware_pin_admin_only` ("Das darfst du hier
+  nicht."), which is what a grower met who switched updates on and then picked Alpha.
 - **Checking the card on a stack without real firmware** (the redesign session of 2026-11-12): a fresh stack has
   no build, so the card says "Version nicht bekannt" and the pick "Keine Builds für diese Geräteklasse". Register
   a build with `POST /v1/admin/firmwares` (`{ classId, name: <type>, version: <build name> }`, as an admin) or a
