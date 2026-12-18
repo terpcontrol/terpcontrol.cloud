@@ -789,9 +789,9 @@ describe('how a device updates', () => {
       expect(offered.find((build: { id: string }) => build.id === stable.id).channels).toEqual(['stable']);
       expect(offered.find((build: { id: string }) => build.id === newer.id).channels).toEqual([]);
 
-      // An administrator is offered every build of the class, for a rollback or a test build.
-      const everything = (await admin.client.get(`/v1/devices/${device.deviceId}/firmwares`).expect(200)).body.items;
-      expect(everything.map((build: { id: string }) => build.id)).toContain(forgotten.id);
+      // An administrator is offered the same: the last stable builds and what came after, not every build.
+      const asAdmin = (await admin.client.get(`/v1/devices/${device.deviceId}/firmwares`).expect(200)).body.items;
+      expect(asAdmin.map((build: { id: string }) => build.id)).toEqual(offeredIds);
 
       const picked = await owner.client
         .patch(`/v1/devices/${device.deviceId}`)
@@ -823,6 +823,7 @@ describe('how a device updates', () => {
         .expect(200);
       expect(followed.body.firmware).toEqual({ channel: 'alpha', targetId: stable.id });
 
+      // Any other build is the operator's to put a device on, by the API.
       const pinned = await admin.client
         .patch(`/v1/devices/${device.deviceId}`)
         .send({ firmware: { channel: 'manual', targetId: forgotten.id } })
