@@ -404,6 +404,23 @@ export declare const deviceSettingsWritten: z.ZodObject<{
     ppfdLuxFactor: z.ZodNumber;
 }, z.core.$strip>;
 /**
+ * How a device updates, as `PATCH /devices/{id}` changes it. Without `targetId`
+ * the build the device is to run stays whatever the server holds: a channel
+ * chosen alone. The rollout moves a device's target on its own, a few seconds
+ * after it joins a release channel, so a client that sent back the target it
+ * last read would undo that step - and anybody but an administrator would be
+ * refused for pinning a build.
+ */
+export declare const deviceFirmwareChange: z.ZodObject<{
+    channel: z.ZodEnum<{
+        alpha: "alpha";
+        beta: "beta";
+        manual: "manual";
+        stable: "stable";
+    }>;
+    targetId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+}, z.core.$strip>;
+/**
  * `PATCH /devices/{id}`: what a person decides about a device. What it is, who
  * owns it and everything under `state` are not a client's to write, and the
  * configuration document has routes of its own: replaced whole with the
@@ -411,6 +428,7 @@ export declare const deviceSettingsWritten: z.ZodObject<{
  */
 export declare const deviceUpdate: z.ZodObject<{
     name: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    spaceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     firmware: z.ZodOptional<z.ZodObject<{
         channel: z.ZodEnum<{
             alpha: "alpha";
@@ -418,9 +436,8 @@ export declare const deviceUpdate: z.ZodObject<{
             manual: "manual";
             stable: "stable";
         }>;
-        targetId: z.ZodNullable<z.ZodString>;
+        targetId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     }, z.core.$strip>>;
-    spaceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     settings: z.ZodOptional<z.ZodObject<{
         vpdLeafOffsetDay: z.ZodNumber;
         vpdLeafOffsetNight: z.ZodNumber;

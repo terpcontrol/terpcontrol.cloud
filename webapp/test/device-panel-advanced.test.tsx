@@ -182,8 +182,21 @@ describe('the build a device is put on by hand', () => {
     expect(within(row).getByText('automatically')).toContainElement(within(row).getByRole('button', { name: /^About/ }));
     fireEvent.click(screen.getByRole('switch', { name: 'Update automatically' }));
 
-    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/sim-controller-1', { firmware: { channel: 'manual', targetId: 'fw-old' } }));
-    expect(await screen.findByRole('combobox', { name: 'Firmware version' })).toBeInTheDocument();
+    // The channel alone: the build it is to run is the server's, which the rollout may have moved since this page read it.
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/sim-controller-1', { firmware: { channel: 'manual' } }));
+    // The build it runs stands chosen, so the list says where the device stays and nothing is there to install yet.
+    const builds = await screen.findByRole('combobox', { name: 'Firmware version' });
+    await waitFor(() => expect(builds).toHaveValue(now.state.firmwareId));
+    expect(screen.getByRole('button', { name: 'Install …' })).toBeDisabled();
+  });
+
+  it('names the build a device runs among the versions even where its list does not carry it', async () => {
+    const device = controller();
+    await drawWith({ ...device, state: { ...device.state, firmwareId: 'fw-elsewhere1' } });
+
+    const builds = await screen.findByRole('combobox', { name: 'Firmware version' });
+    await waitFor(() => expect(builds).toHaveValue('fw-elsewhere1'));
+    expect(within(builds).getByRole('option', { selected: true })).toHaveTextContent('fw-elsew · running');
   });
 
   it('lets a grower pick a version, newest first, says which one runs and where each stands, and asks first', async () => {
