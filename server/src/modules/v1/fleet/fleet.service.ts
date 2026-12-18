@@ -159,22 +159,21 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * The builds one device can be put on, with the channels each is the current
-   * build of. An administrator is offered every build of the class. Anybody
-   * else is offered what the old cloud offered on its manual channel: every
-   * build that was ever stable, everything newer than the newest of those, and
-   * the builds the device runs and is told to run, so both always have a name.
-   * A build older than the last stable one that never shipped is a dead end
-   * only the operator should put a device on.
+   * build of: what the old cloud offered on its manual channel - every build
+   * that was ever stable, everything newer than the newest of those, and the
+   * builds the device runs and is told to run, so both always have a name. The
+   * same for an administrator: a build older than the last stable one that
+   * never shipped is a dead end, which only the operator puts a device on, by
+   * the API.
    */
   public async listDeviceFirmwares(
     query: PageQuery,
     device: Pick<StoredDevice, 'classId' | 'firmware' | 'state'>,
-    everything: boolean,
   ): Promise<CursorPage<DeviceFirmware>> {
     if (!device.classId) return { items: [], nextCursor: null };
     const deviceClass = await this.requireClass(device.classId);
 
-    const page = await findPage(this.firmwares, [everything ? { classId: device.classId } : await this.offeredTo(device)], query);
+    const page = await findPage(this.firmwares, [await this.offeredTo(device)], query);
     const channels = (id: string) => RELEASE_CHANNELS.filter(channel => deviceClass.firmwareIds[channel] === id);
     return mapPage(page, row => ({ ...serialiseFirmware(row), channels: channels(row.id) }));
   }
@@ -337,7 +336,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
     return modifiedCount;
   }
 
-  /** Whether a grower may put this device on the build: whether `listDeviceFirmwares` offers it to anybody but an administrator. */
+  /** Whether a grower may put this device on the build: whether `listDeviceFirmwares` offers it. */
   public async offers(device: Pick<StoredDevice, 'classId' | 'firmware' | 'state'>, firmwareId: string): Promise<boolean> {
     if (!device.classId) return false;
     return (await this.firmwares.countDocuments({ $and: [{ id: firmwareId }, await this.offeredTo(device)] })) > 0;
