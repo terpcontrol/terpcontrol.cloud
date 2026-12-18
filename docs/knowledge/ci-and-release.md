@@ -102,7 +102,8 @@ document holds what those comments cannot: the rules behind them, the settings t
 - **Only this repository's own branches go there.** A fork's code would run on the development machine, in a
   privileged container (next point). The `runner` job checks `head.repo`, but a fork can edit `build.yml` itself and
   name the label, so the repository's approval rule for fork workflows is what stands between a stranger and the
-  runner.
+  runner: it asks for approval for **all outside contributors** (Settings > Actions, set by Chris 2026-12-18) - read
+  a fork's workflow changes before approving a run.
 - **The runner has its own `dockerd`** (hence privileged): jobs build images and start containers with fixed names
   (`build-fw.sh`'s `fw-temp-container`) without touching the machine's other containers. Its registration, work
   directory and Docker data live in volumes, so re-creating the container keeps the registration, the tool cache and
