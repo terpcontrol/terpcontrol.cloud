@@ -20,7 +20,7 @@ matters are not kept here - is [ADR 0003](adr/0003-knowledge-base.md).
 
 ## Knowledge (`knowledge/`)
 - [Firmware](knowledge/firmware.md) - building, flash size, flashing, OTA and update channels, security hardening (RED), memory and NVS limits, reconnecting after a connection loss, safety stops, the knob and calls that block the loop, the device menu redesign
-- [Firmware regulation](knowledge/firmware-regulation.md) - how a fridge or tent controller regulates: work modes, ramps, CO2, lamp dimming, dehumidifier, cooling
+- [Firmware regulation](knowledge/firmware-regulation.md) - how a fridge or tent controller regulates: work modes, ramps, CO2, lamp dimming, dehumidifier, cooling, the planned dimmable exhaust (`exhaustdim`)
 - [Smart sockets](knowledge/smart-sockets.md) - pairing, driving and reporting Tasmota sockets, and the Plantalytix Socket (`plug`)
 - [Terp Cam and other cameras](knowledge/terp-cam.md) - camera pairing, the device relay, RTSP capture, stills, deleting stills, timelapses, limits and failure modes
 - [Server](knowledge/server.md) - process and boot, configuration, the /v1 contract, sessions, demo mode, share links, media, broker, security decisions

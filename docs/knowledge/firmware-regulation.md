@@ -1,7 +1,7 @@
 ---
 summary: Changing how a fridge or tent controller regulates, or explaining it in the app - day and night by UTC, the work modes, ramps, CO2 dosing, heat dimming of the lamp, the dehumidifier and cooling rules, and the quirks left as they are
-updated: 2026-12-17
-source: the compressor rest read in fridge.cpp after the PR #281 review (2026-12-13); Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
+updated: 2026-12-20
+source: Ives on a dimmable exhaust for the controller (2026-12-20, design only); the compressor rest read in fridge.cpp after the PR #281 review (2026-12-13); Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
 paths:
   - firmware/src_hwtype/fridge/**
   - firmware/src_hwtype/controller/**
@@ -93,6 +93,23 @@ rest of at least 240 s.
   default of 100 % in the rests too (Chris, 2026-12-10).
 - An exhaust socket follows the dehumidifier output in every mode: one output under two names, a fridge's socket
   called a dehumidifier and a tent's an exhaust (Ives, 2026-12-01).
+
+## Dimmable exhaust on the controller (`exhaustdim`, decided, not built yet)
+
+Ives decided the design on 2026-12-20; no code exists yet. A tent controller gets a dimmable exhaust fan through a
+GP8211 I2C DAC (Gravity DFR1071, 0-10 V), modelled on the fridge's back-wall fan:
+
+- Name `exhaustdim` for the output, the `hardware-info:` announcement and the settings block (`idle`, `max`, `min`).
+- The DAC sits on the controller's sensor bus (pins 15/4), the only bus led out; it is written in a short window on
+  that bus, as `updateSensors()` switches buses already.
+- The speed follows the dehumidifier output: `max` while it runs (dehumidifying, or cooling in `temp` and `breed`),
+  `idle` otherwise in `small`, `temp` and `breed`; in `dry` off when not dehumidifying.
+- `small` has no temperature control of the exhaust: humidity alone, through the dehumidifier output.
+- Off in mode `off`, in maintenance and on sensor failure.
+- Off after a reboot or a hang: the DAC keeps its value across a reset of the module, so 0 is written first in
+  `init()` and before an OTA download; a hung loop ends in the 60 s task watchdog's reset.
+- To check with the fan itself: many EC fans run at full speed with an open 0-10 V input (DAC unplugged or without
+  power), which software cannot prevent.
 
 ## Humidifier
 
