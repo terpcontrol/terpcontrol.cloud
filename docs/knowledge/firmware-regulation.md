@@ -99,8 +99,15 @@ rest of at least 240 s.
 Ives decided the design on 2026-12-20; no code exists yet. A tent controller gets a dimmable exhaust fan through a
 GP8211 I2C DAC (Gravity DFR1071, 0-10 V), modelled on the fridge's back-wall fan:
 
-- The fan is driven over its 0-10 V input, the DAC's 10 V range; the GP8211 is a DAC and puts out no PWM, so a
-  fan's PWM input stays unused. Module and fan share ground.
+- The fan planned for it (an EC fan with an RJ45 control port, maker's pinout of 2024-09) does not take a plain
+  0-10 V voltage on that port: pin 3 is the fan's own "10 V / 40 mA output", which a 1-10 V dimmer pulls down
+  (current sink, as the maker's wiring for a 0/1-10 V dimmer shows: pin 3 to Dim-, pin 5 GND to Dim+); pin 4 is a
+  PWM input, enabled by bridging pins 7-8; pin 6 tacho; pins 5 and 8 GND. The GP8211 only sources voltage and is
+  not specified to sink 40 mA, so it cannot drive pin 3 alone: it needs a sink stage (op-amp and transistor that hold
+  pin 3 at the DAC's voltage), or the fan is driven by PWM on pin 4 instead. Only the motor's own terminal behind
+  the port is a true 0-10 V input (Ri 100 kOhm). Still open which way is taken.
+- With nothing driving the port the fan runs at its trim potentiometer's setting ("Notlauf"); the pot at 0 % is
+  what makes it stop when the controller, the DAC or the cable fails.
 - Name `exhaustdim` for the output, the `hardware-info:` announcement and the settings block (`idle`, `max`, `min`).
 - The DAC sits on the controller's sensor bus (pins 15/4), the only bus led out; it is written in a short window on
   that bus, as `updateSensors()` switches buses already.
