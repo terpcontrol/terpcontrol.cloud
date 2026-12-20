@@ -99,6 +99,8 @@ rest of at least 240 s.
 Ives decided the design on 2026-12-20; no code exists yet. A tent controller gets a dimmable exhaust fan through a
 GP8211 I2C DAC (Gravity DFR1071, 0-10 V), modelled on the fridge's back-wall fan:
 
+- The fan is driven over its 0-10 V input, the DAC's 10 V range; the GP8211 is a DAC and puts out no PWM, so a
+  fan's PWM input stays unused. Module and fan share ground.
 - Name `exhaustdim` for the output, the `hardware-info:` announcement and the settings block (`idle`, `max`, `min`).
 - The DAC sits on the controller's sensor bus (pins 15/4), the only bus led out; it is written in a short window on
   that bus, as `updateSensors()` switches buses already.
