@@ -99,13 +99,11 @@ rest of at least 240 s.
 Ives decided the design on 2026-12-20; no code exists yet. A tent controller gets a dimmable exhaust fan through a
 GP8211 I2C DAC (Gravity DFR1071, 0-10 V), modelled on the fridge's back-wall fan:
 
-- The fan planned for it (an EC fan with an RJ45 control port, maker's pinout of 2024-09) does not take a plain
-  0-10 V voltage on that port: pin 3 is the fan's own "10 V / 40 mA output", which a 1-10 V dimmer pulls down
-  (current sink, as the maker's wiring for a 0/1-10 V dimmer shows: pin 3 to Dim-, pin 5 GND to Dim+); pin 4 is a
-  PWM input, enabled by bridging pins 7-8; pin 6 tacho; pins 5 and 8 GND. The GP8211 only sources voltage and is
-  not specified to sink 40 mA, so it cannot drive pin 3 alone: it needs a sink stage (op-amp and transistor that hold
-  pin 3 at the DAC's voltage), or the fan is driven by PWM on pin 4 instead. Only the motor's own terminal behind
-  the port is a true 0-10 V input (Ri 100 kOhm). Still open which way is taken.
+- The fan planned for it (an EC fan with an RJ45 control port) takes 0-10 V on pin 4 while pins 7-8 are not
+  bridged (bridged, pin 4 is a PWM input); pin 3 is the fan's own active +10 V supply for a potentiometer, pins 5
+  and 8 are GND, pin 6 tacho (Ives, 2026-12-20; the maker's pinout of 2024-09 labels a dimmer's wires the other
+  way round). So the GP8211 drives it directly: VOUT to pin 4, GND to pin 5, pin 3 left open, 7-8 open. The motor
+  reads 10 V as full speed, 1 V as minimum and below 1 V as stop, which is what `exhaustdim.min` is for.
 - With nothing driving the port the fan runs at its trim potentiometer's setting ("Notlauf"); the pot at 0 % is
   what makes it stop when the controller, the DAC or the cable fails.
 - Name `exhaustdim` for the output, the `hardware-info:` announcement and the settings block (`idle`, `max`, `min`).
