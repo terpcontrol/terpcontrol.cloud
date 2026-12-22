@@ -1,7 +1,7 @@
 ---
 summary: How agents and people work here - branches and pushing, PR review comments, long runs and rounds, what needs Chris's word, commit and PR texts, worktrees and parallel agents
 updated: 2026-12-22
-source: stacked PRs allowed for the audit's fixes (Chris, 2026-12-22); open security holes kept out of the public texts (the audit session, 2026-12-22); an agent's command that printed the session's environment and a security check stopped by the model's safeguards (the audit session, 2026-12-22); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
+source: PRs merged together locally first (the audit session, 2026-12-22); stacked PRs allowed for the audit's fixes (Chris, 2026-12-22); open security holes kept out of the public texts (the audit session, 2026-12-22); an agent's command that printed the session's environment and a security check stopped by the model's safeguards (the audit session, 2026-12-22); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
 paths:
   - .claude/**
   - .worktreeinclude
@@ -295,6 +295,15 @@ A round is one pass of building or fixing with its checks, ending in a short rep
   (`rr-cache` in the shared `.git`) belongs to all worktrees, so a quick "ours" in a trial merge is applied again,
   silently, when the same conflict comes up in the real one. Do trial merges with
   `git -c rerere.enabled=false merge ...` and the same switch on the commit that ends them.
+- **Many PRs that touch each other are first merged together locally** (the audit session, 2026-12-22), on a branch that
+  is never pushed, one merge commit per PR in the planned order, with the whole suites on the result. That finds the
+  faults that exist only in the sum - git merges them without a conflict - and resolves every conflict once. When a
+  PR's turn comes and `git diff origin/master <local commit of the step before>` is empty, its resolved tree can be
+  taken over: on the PR's branch `git merge --no-commit --no-ff origin/master`, then
+  `git read-tree -u --reset <local commit of its step>`, commit, push. If the diff is not empty, something else landed
+  on `master`: merge that into the local branch first, or the PR would silently take it out again.
+- **Squash merges make a stacked PR conflict more**: git no longer knows that its base is in, so the base's files
+  conflict as well. The takeover above avoids resolving them.
 
 ## Background
 - The history starts on 2025-10-28 with the original developer's public release of the Plantalytix stack; Chris
