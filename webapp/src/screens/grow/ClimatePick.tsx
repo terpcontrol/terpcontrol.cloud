@@ -143,7 +143,7 @@ export function ClimatePick({
  * `keep` is for a sheet where no preset writes no climate - plants split off into a phase of their own: there the
  * first chip is "Lassen, wie sie sind", as beside a phase, and stands for null, since a chip called "Blüte" that
  * wrote nothing would say the opposite of what it does. `alone` draws the row for a stage nothing refines too: in a
- * plan step the one chip fills in the step's figures.
+ * plan step the one chip fills in the step's figures, behind one that leaves them alone.
  */
 export function StageClimates(props: {
   label: string;

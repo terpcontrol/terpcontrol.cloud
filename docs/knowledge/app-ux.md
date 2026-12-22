@@ -1796,8 +1796,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   (Chris, 2026-11-13; `keep` of `StageClimates`, `screens/grow/ClimatePick.tsx`), under a "Klima-Preset" label;
   a split writes a climate only with a preset. **In a plan step a climate chip fills in the step's figures** - targets,
   light limit, light hours - which stay the grower's to change (Chris, 2026-12-22; `withPreset`,
-  `screens/control/plan-edit.ts`): it used to name the phase and set nothing. Its chips are the stage's own climate
-  and what refines it, none chosen while the figures are nobody's; where they differ from the phase's climate or the chosen one, a line says
+  `screens/control/plan-edit.ts`): it used to name the phase and set nothing. Its chips are "Lassen, wie sie sind", which
+  empties the figures so that the step changes the phase alone and is the one chosen while it sets none - a drying step
+  has no such chip, since it dries by its stage alone -, the stage's own climate and what refines it, none chosen while the figures are nobody's; where they differ from the phase's climate or the chosen one, a line says
   so and that a tap takes them over - not over a step that sets no figure, which has none to differ. A phase changed
   after a climate brings its own climate with it (`movedToStage`), as long as no figure was changed since: a step filled
   in for "Veg" and moved on to "Blüte" kept 18 hours of light. A stage alone still writes nothing, germination has no chips there, and an

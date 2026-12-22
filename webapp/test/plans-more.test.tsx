@@ -246,9 +246,11 @@ describe('light hours in a step', () => {
       };
     };
     const row = within(screen.getByRole('group', { name: 'Climate preset' }));
-    // A phase alone holds no climate, and none is said to be chosen.
+    // A phase alone holds no climate, and the first chip says so.
     expect(screen.getByText(/This step changes nothing/)).toBeInTheDocument();
-    expect(row.getAllByRole('button').filter(one => one.getAttribute('aria-pressed') === 'true')).toHaveLength(0);
+    expect(row.getAllByRole('button').filter(one => one.getAttribute('aria-pressed') === 'true')).toEqual([
+      row.getByRole('button', { name: 'Leave as they are' }),
+    ]);
 
     fireEvent.click(row.getByRole('button', { name: 'Late flower' }));
     expect(save()).toMatchObject({ stage: 'flowering', preset: 'late_flowering', ...figures('late_flowering') });

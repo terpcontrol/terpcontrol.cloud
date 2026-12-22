@@ -3989,7 +3989,7 @@
     },
     "stepPreset": {
       "title": "Ein Preset im Schritt",
-      "text": "Ein Preset füllt die Werte unten aus, mit Lichtstunden, Lichtgrenze und CO₂. Du kannst danach jeden Wert ändern: Der Schritt setzt, was unten steht. „Auto“ und „Späte Blüte“ benennen dazu die Phase genauer."
+      "text": "Ein Preset füllt die Werte unten aus, mit Lichtstunden, Lichtgrenze und CO₂. Du kannst danach jeden Wert ändern: Der Schritt setzt, was unten steht. „Lassen, wie sie sind“ leert die Werte, dann ändert er nur die Phase. „Auto“ und „Späte Blüte“ benennen dazu die Phase genauer."
     },
     "plan": {
       "title": "Grow-Plan",

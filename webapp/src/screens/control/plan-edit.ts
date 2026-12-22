@@ -268,6 +268,9 @@ const emptied = (step: StepDraft): Pick<StepDraft, 'settings' | 'lightHours'> =>
   lightHours: null,
 });
 
+/** A step that leaves the climate as it is and sets the phase alone. */
+export const leftAlone = (step: StepDraft): Partial<StepDraft> => ({ preset: null, ...emptied(step) });
+
 /**
  * A step put into another phase. A climate it was filled in with belongs to the phase it had, so it gives way to the new
  * phase's: left standing, a step moved on to flower went on lighting for eighteen hours without a word. One figure the

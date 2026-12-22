@@ -3979,7 +3979,7 @@
     },
     "stepPreset": {
       "title": "A preset in a step",
-      "text": "A preset fills in the figures below, with light hours, light limit and CO₂. You can change each of them afterwards: the step writes what stands below. “Auto” and “Late flower” name the phase more closely as well."
+      "text": "A preset fills in the figures below, with light hours, light limit and CO₂. You can change each of them afterwards: the step writes what stands below. “Leave as they are” empties the figures, and the step then changes the phase alone. “Auto” and “Late flower” name the phase more closely as well."
     },
     "plan": {
       "title": "Grow plan",

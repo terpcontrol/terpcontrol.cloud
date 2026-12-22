@@ -38,6 +38,7 @@ import {
   figureOf,
   holdsPreset,
   isDarkStage,
+  leftAlone,
   LIGHT_HOURS,
   lightHoursFit,
   movedToStage,
@@ -343,6 +344,7 @@ function StepFields({
   };
   // Held round the clock in the dark: drying, or germination.
   const dark = isDarkStage(step.stage) ? (step.stage as 'drying' | 'germination') : null;
+  const leaves = !dark && statesNoFigures(step);
   const figures = figuresFor(device, step.stage);
   const refused = figuresRefused(step, device, stored).filter(one => one.figure.key !== typing);
   const rangeId = (figure: Figure) => `${id}-${figure.key}-range`;
@@ -388,10 +390,17 @@ function StepFields({
           <StageClimates
             label={t('space.control.step.preset')}
             stage={step.stage}
-            chosen={step.preset ?? (holdsPreset(step, device, step.stage, null) ? null : undefined)}
+            chosen={leaves ? undefined : (step.preset ?? (holdsPreset(step, device, step.stage, null) ? null : undefined))}
             onPick={preset => step.stage && onChange(withPreset(step, device, step.stage, preset))}
             alone
-          />
+          >
+            {/* A drying step dries by its stage alone, so there is nothing it could leave as it is. */}
+            {dark ? null : (
+              <Choice chosen={leaves} onChoose={() => onChange(leftAlone(step))}>
+                {t('climatePick.keep')}
+              </Choice>
+            )}
+          </StageClimates>
           {!statesNoFigures(step) && !holdsPreset(step, device, step.stage, step.preset) ? (
             <p className={ui.note} role="status">
               {t('space.control.step.presetApart', { name: climateChoiceName(t, { stage: step.stage, preset: step.preset }) })}
