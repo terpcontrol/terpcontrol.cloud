@@ -14,7 +14,7 @@ import { Sheet } from '@/ui/Sheet';
 import { awaitingClimate, germinates, hasCo2Sensor } from '@/ui/climate-hardware';
 import { StageClimates } from '@/screens/grow/ClimatePick';
 import { Help } from '@/ui/Help';
-import { climateChoiceName, keptPreset, stageChoiceName, writesClimate } from '@/ui/presets';
+import { climateChoiceName, stageChoiceName, writesClimate } from '@/ui/presets';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import { STAGES } from '@/ui/stages';
 import { SwitchRow } from '@/ui/Switch';
@@ -36,17 +36,18 @@ import {
   figuresFor,
   figuresRefused,
   figureOf,
-  heldByStage,
   holdsPreset,
   isDarkStage,
   LIGHT_HOURS,
   lightHoursFit,
+  movedToStage,
   moveStep,
   newStep,
   NIGHT_HUMIDITY,
   otherSections,
   rangeOf,
   replaceBody,
+  statesNoFigures,
   stepLightHours,
   stepLightsOn,
   storedSettings,
@@ -336,11 +337,8 @@ function StepFields({
     // Drying and germination know no day, light or CO2: a step into either writes what it holds and nothing else.
     // A germination step says what it does about the humidity, starting from what the device does now.
     onChange({
-      stage,
-      // A preset refines the stage it belongs to, so it survives a change of stage only where the new one has it.
-      preset: stage ? keptPreset(stage, step.preset) : null,
+      ...movedToStage(step, device, stage),
       germinationChoices: stage === 'germination' ? choices : null,
-      ...heldByStage(step, stage),
     });
   };
   // Held round the clock in the dark: drying, or germination.
@@ -394,7 +392,7 @@ function StepFields({
             onPick={preset => step.stage && onChange(withPreset(step, device, step.stage, preset))}
             alone
           />
-          {step.preset !== null && !holdsPreset(step, device, step.stage, step.preset) ? (
+          {!statesNoFigures(step) && !holdsPreset(step, device, step.stage, step.preset) ? (
             <p className={ui.note} role="status">
               {t('space.control.step.presetApart', { name: climateChoiceName(t, { stage: step.stage, preset: step.preset }) })}
             </p>

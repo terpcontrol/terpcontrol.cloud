@@ -1292,7 +1292,7 @@ describe('the clock under a running step', () => {
 
     draw();
 
-    expect(screen.getByText('This step writes nothing: the device keeps what it has.')).toBeInTheDocument();
+    expect(screen.getByText('This step changes nothing: the device keeps what it has.')).toBeInTheDocument();
     expect(screen.queryByText(/Step sent to the device/)).not.toBeInTheDocument();
     expect(screen.getByText(/ · 7 days left$/)).toBeInTheDocument();
   });

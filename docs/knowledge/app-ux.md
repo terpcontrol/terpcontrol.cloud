@@ -1797,8 +1797,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   a split writes a climate only with a preset. **In a plan step a climate chip fills in the step's figures** - targets,
   light limit, light hours - which stay the grower's to change (Chris, 2026-12-22; `withPreset`,
   `screens/control/plan-edit.ts`): it used to name the phase and set nothing. Its chips are the stage's own climate
-  and what refines it, none chosen while the figures are nobody's; where they differ from the chosen one, a line says
-  so and that another tap takes them over. A stage alone still writes nothing, germination has no chips there, and an
+  and what refines it, none chosen while the figures are nobody's; where they differ from the phase's climate or the chosen one, a line says
+  so and that a tap takes them over - not over a step that sets no figure, which has none to differ. A phase changed
+  after a climate brings its own climate with it (`movedToStage`), as long as no figure was changed since: a step filled
+  in for "Veg" and moved on to "Blüte" kept 18 hours of light. A stage alone still writes nothing, germination has no chips there, and an
   AIR fan's step is given no light and no CO₂. The phase correction keeps the climates' own names, since it writes none. What the devices hold under it
   is said in figures with each half's own humidity ("Tag 25 °C · 60 % · Nacht 21 °C · 55 %" - one figure after the
   night's read as the night's), and under "Lassen, wie sie sind" every other lamp of the place with the times it

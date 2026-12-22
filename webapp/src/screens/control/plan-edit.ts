@@ -14,6 +14,7 @@ import { climatePreset, GERMINATION_HUMIDITY, GERMINATION_TEMPERATURE, type Clim
 import { figureAt, sectionOf, TARGET_RANGES, type TargetPath } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { lightWindowOf, roundTheClock } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { hasCo2Sensor } from '@/ui/climate-hardware';
+import { keptPreset } from '@/ui/presets';
 import { elapsedMs, isGoing } from './plan-clock';
 
 /**
@@ -255,6 +256,34 @@ export const holdsPreset = (step: StepDraft, device: Device, stage: GrowthStage,
     setByPreset(device, stage, climate).every(({ figure, value }) => figureOf(step.settings, figure) === value) &&
     (hours === null || stepLightHours(step) === hours)
   );
+};
+
+/** Whether a step sets no figure and no light hours, so that there is nothing on it to compare with a climate or to take back. */
+export const statesNoFigures = (step: StepDraft): boolean =>
+  CLIMATE_FIGURES.every(figure => figureOf(step.settings, figure) === null) && stepLightHours(step) === null;
+
+/** A step without the figures and the light hours a climate fills in; what else it carries stays. */
+const emptied = (step: StepDraft): Pick<StepDraft, 'settings' | 'lightHours'> => ({
+  settings: CLIMATE_FIGURES.reduce((settings, figure) => withFigure(settings, figure, null), withoutStepLightsOn(step).settings ?? step.settings),
+  lightHours: null,
+});
+
+/**
+ * A step put into another phase. A climate it was filled in with belongs to the phase it had, so it gives way to the new
+ * phase's: left standing, a step moved on to flower went on lighting for eighteen hours without a word. One figure the
+ * grower changed makes them all the grower's, and they stay; the line under the chips then says that they differ.
+ *
+ * What germination fills in by itself was chosen by nobody and goes with it; a phase without a climate has nothing to
+ * put in the old one's place. A step taken out of every phase keeps its figures, which then belong to none.
+ */
+export const movedToStage = (step: StepDraft, device: Device, stage: GrowthStage | null): Partial<StepDraft> => {
+  const preset = stage ? keptPreset(stage, step.preset) : null;
+  const filledIn = stage !== null && step.stage !== null && stage !== step.stage && holdsPreset(step, device, step.stage, step.preset);
+  if (!filledIn) return { stage, preset, ...heldByStage(step, stage) };
+
+  const empty = { ...step, ...emptied(step), preset };
+  const next = step.stage === 'germination' || !climatePreset(stage, preset) ? empty : { ...empty, ...withPreset(empty, device, stage, preset) };
+  return { stage, preset, ...heldByStage(next, stage) };
 };
 
 /** What a germination step is given where it names nothing: the germination climate's own two figures. */

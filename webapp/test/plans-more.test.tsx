@@ -183,7 +183,7 @@ describe('light hours in a step', () => {
 
   it('says them in the step´s line, and a step of light hours alone is no step that writes nothing', () => {
     expect(stepMeta(t, { ...step({ lightHours: 12 }), settings: {} })).toBe('Veg · 2 wk · 12 h light');
-    expect(stepMeta(t, { ...step({ lightHours: null }), settings: {} })).toContain('writes nothing');
+    expect(stepMeta(t, { ...step({ lightHours: null }), settings: {} })).toContain('changes nothing');
   });
 
   /** Germination darkens by its stage alone, and a step says what it chose about the humidity where that is not the default. */
@@ -199,7 +199,7 @@ describe('light hours in a step', () => {
   /**
    * "A week of germination, then go on": the step "+ Add step" makes after a
    * germination step names nothing, and the server ends the germination with
-   * it. The line says so where it would otherwise say "writes nothing".
+   * it. The line says so where it would otherwise say "changes nothing".
    */
   it('say that a step of nothing after a germination step ends it, in the editor and on the plan', () => {
     const germination = { ...newStep('Keimung'), stage: 'germination' as const, settings: { night: { temperature: 24 } } };
@@ -220,7 +220,7 @@ describe('light hours in a step', () => {
     expect(screen.getByText('No phase · 1 wk · ends germination')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: /^Edit / })[1]);
     expect(screen.getByText(/This step only ends the germination before it/)).toBeInTheDocument();
-    expect(screen.queryByText(/This step writes nothing/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/This step changes nothing/)).not.toBeInTheDocument();
   });
 
   /**
@@ -247,7 +247,7 @@ describe('light hours in a step', () => {
     };
     const row = within(screen.getByRole('group', { name: 'Climate preset' }));
     // A phase alone holds no climate, and none is said to be chosen.
-    expect(screen.getByText(/This step writes nothing/)).toBeInTheDocument();
+    expect(screen.getByText(/This step changes nothing/)).toBeInTheDocument();
     expect(row.getAllByRole('button').filter(one => one.getAttribute('aria-pressed') === 'true')).toHaveLength(0);
 
     fireEvent.click(row.getByRole('button', { name: 'Late flower' }));
@@ -255,13 +255,55 @@ describe('light hours in a step', () => {
     expect(screen.queryByText(/The figures below differ/)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Light on for' }), { target: { value: '10' } });
-    expect(screen.getByText('The figures below differ from “Late flower”. Tap it again to take them over.')).toBeInTheDocument();
+    expect(screen.getByText('The figures below differ from “Late flower”. Tap “Late flower” to take its figures over.')).toBeInTheDocument();
     expect(save()).toMatchObject({ preset: 'late_flowering', lightHours: 10 });
 
     // The stage's own climate is one of them.
     fireEvent.click(row.getByRole('button', { name: 'Flower' }));
     expect(row.getByRole('button', { name: 'Flower' })).toHaveAttribute('aria-pressed', 'true');
     expect(save()).toMatchObject({ preset: null, ...figures(null) });
+  });
+
+  /** A step filled in for vegetative and moved on to flower kept lighting for eighteen hours, and nothing said so. */
+  it('go over to the climate of a phase chosen after them, and stay, said to differ, once one was changed', () => {
+    drawAt(<PlanEditor device={device()} plan={null} draft={draft({ stage: 'vegetative' })} onClose={() => {}} />);
+    const phase = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Phase' })).getByRole('button', { name }));
+    const climate = (name: string) => fireEvent.click(within(screen.getByRole('group', { name: 'Climate preset' })).getByRole('button', { name }));
+    const save = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save the plan' }));
+      return state.saved.at(-1)!.steps[0];
+    };
+    const flower = climatePreset('flowering', null)!;
+
+    climate('Veg');
+    expect(save().lightHours).toBe(18);
+    phase('Flower');
+    expect(save()).toMatchObject({
+      stage: 'flowering',
+      lightHours: flower.lightHours,
+      settings: { day: { temperature: flower.dayTemperature, humidity: flower.dayHumidity }, lights: { limit: flower.lightLimit } },
+    });
+    expect(screen.queryByText(/The figures below differ/)).not.toBeInTheDocument();
+
+    // Into the dark and out of it: what germination fills in by itself goes with it.
+    phase('Drying');
+    expect(save().settings).toEqual({ night: { temperature: 18, humidity: 58 } });
+    phase('Germination · dark');
+    phase('Veg');
+    expect(save()).toMatchObject({ stage: 'vegetative', settings: {}, lightHours: null });
+
+    climate('Veg');
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Light on for' }), { target: { value: '20' } });
+    phase('Flower');
+    expect(save()).toMatchObject({ stage: 'flowering', lightHours: 20 });
+    expect(screen.getByText('The figures below differ from “Flower”. Tap “Flower” to take its figures over.')).toBeInTheDocument();
+  });
+
+  it('are not said to differ where a saved step names a preset and sets none', () => {
+    drawAt(<PlanEditor device={device()} plan={null} draft={draft({ stage: 'flowering', preset: 'late_flowering' })} onClose={() => {}} />);
+
+    expect(screen.getByText(/This step changes nothing/)).toBeInTheDocument();
+    expect(screen.queryByText(/The figures below differ/)).not.toBeInTheDocument();
   });
 
   it('are filled in for a stage nothing refines, and with nothing a drying room does not hold', () => {
@@ -718,7 +760,7 @@ describe('going on with a plan at a step', () => {
     drawn(<ContinuePlan device={device()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue here' }));
-    expect(screen.getByText(/carries on at 2 · Flower/)).toHaveTextContent(/This step writes nothing: the device keeps what it has\.$/);
+    expect(screen.getByText(/carries on at 2 · Flower/)).toHaveTextContent(/This step changes nothing: the device keeps what it has\.$/);
     expect(screen.queryByText(/its values reach the device/)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByRole('combobox', { name: 'Step' }), { target: { value: 'step-1' } });

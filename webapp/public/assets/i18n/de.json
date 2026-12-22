@@ -1800,7 +1800,7 @@
         "stage": "Phase",
         "stageNote": "In diese Phase setzt der Schritt den Grow hier; ohne Phase bleibt er in seiner.",
         "preset": "Klima-Preset",
-        "presetApart": "Die Werte unten weichen von „{{name}}“ ab. Tipp es noch einmal an, um sie zu übernehmen.",
+        "presetApart": "Die Werte unten weichen von „{{name}}“ ab. Tipp auf „{{name}}“, um dessen Werte zu übernehmen.",
         "duration": "Wie lange",
         "durationValue": "Wie lange, als Zahl",
         "durationUnit": "Wie lange, die Einheit",
