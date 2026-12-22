@@ -67,7 +67,17 @@ const growOn = (scheme: GrowScheme | null): GrowListItem =>
     startedAt: onDay(1),
     endedAt: null,
     phases: [begun('vegetative', 1), begun('flowering', 25)],
-    summary: { dayNumber: 35, stage: 'flowering', preset: 'flower', phaseDay: 11, weekNumber: 5, zone: 'UTC', isAuto: false, groups: [], locations: [] },
+    summary: {
+      dayNumber: 35,
+      stage: 'flowering',
+      preset: 'flower',
+      phaseDay: 11,
+      weekNumber: 5,
+      zone: 'UTC',
+      isAuto: false,
+      groups: [],
+      locations: [],
+    },
   }) as unknown as GrowListItem;
 
 const INDEX = {
@@ -223,7 +233,11 @@ describe('the feeding tab', () => {
   /** The chart flips in week 4, on day 22; a grow rarely does. */
   it('is on the scheme´s first flowering week from an early flip on, and says so', async () => {
     const early = growOn(SCHEME);
-    await drawn({ ...early, phases: [begun('vegetative', 1), begun('flowering', 10)] as GrowListItem['phases'], summary: { ...early.summary, dayNumber: 12 } });
+    await drawn({
+      ...early,
+      phases: [begun('vegetative', 1), begun('flowering', 10)] as GrowListItem['phases'],
+      summary: { ...early.summary, dayNumber: 12 },
+    });
 
     expect(screen.getByRole('columnheader', { name: 'w4' })).toHaveAttribute('data-current', 'true');
     expect(screen.getByRole('button', { name: 'Scheme week 4 is this week: flower, week 1.' })).toBeInTheDocument();
