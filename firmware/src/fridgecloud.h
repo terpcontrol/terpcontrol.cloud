@@ -49,6 +49,14 @@ namespace fg {
     // loop task builds, so that the fetch goes out first.
     static constexpr uint32_t FETCH_FIRST_MS = 5000;
 
+    // How long a firmware download may go without a byte - a lost segment is
+    // sent again after about 3 s and once more 6 s later - and how long it may
+    // take in all. The outputs are off meanwhile.
+    static constexpr uint32_t DOWNLOAD_STALL_MS = 30 * 1000;
+    static constexpr uint32_t DOWNLOAD_MAX_MS = 15 * 60 * 1000;
+    static constexpr uint32_t DOWNLOAD_FRAME_MS = 100;
+    static constexpr uint32_t UPDATE_FAILED_SHOWN_MS = 10 * 1000;
+
     static constexpr unsigned int MAX_PACKET_SIZE = 4096;
     static constexpr unsigned int FETCH_DOCUMENT_SIZE = 4096;
 

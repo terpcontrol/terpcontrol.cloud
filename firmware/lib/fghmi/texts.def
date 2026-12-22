@@ -11,6 +11,7 @@ TEXT(HOLD_TO_EDIT,             "(hold to edit)",              "(halten: bearbeit
 TEXT(BACK_BUTTON,              "BACK",                        "ZUR" L_UE "CK")
 TEXT(DONE,                     "DONE",                        "FERTIG")
 TEXT(UPDATING,                 "updating...",                 "Update l" L_ae "uft...")
+TEXT(UPDATE_FAILED,            "update failed",               "Update fehlgeschlagen")
 TEXT(UNIT_MIN,                 "min",                         "Min")
 TEXT(WAS_VALUE,                "was %s",                      "bisher %s")
 TEXT(HINT_PRESS_SAVE,          "Press: save",                 "Dr" L_ue "cken: speichern")
