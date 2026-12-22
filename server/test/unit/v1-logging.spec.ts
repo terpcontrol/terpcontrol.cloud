@@ -624,6 +624,20 @@ describe('ticking a plan step off', () => {
     expect(await db.entries.countDocuments({ taskId: planTaskId(DEVICE, 0, null) })).toBe(0);
   });
 
+  it('leaves the plan on its step when the line would be refused', async () => {
+    await aWaitingPlan();
+
+    for (const body of [
+      { values: { kind: 'nonsense' } },
+      { occurredAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString() },
+      { plantIds: ['no-such-plant'] },
+    ]) {
+      expect((await problem(completions.complete(session(OWNER), planTaskId(DEVICE, 0, null), body))).status).toBeGreaterThanOrEqual(400);
+      expect((await plans.forDevice(DEVICE))!.state.activeStepIndex).toBe(0);
+    }
+    expect(await db.entries.countDocuments()).toBe(0);
+  });
+
   it('moves nobody else´s plan on, and is refused before it would have', async () => {
     await aWaitingPlan();
 

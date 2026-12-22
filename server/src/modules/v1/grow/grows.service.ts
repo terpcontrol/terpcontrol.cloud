@@ -50,7 +50,7 @@ import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
-import { targetsOf } from '../phase/phase-targets';
+import { aimedAt } from '../device/held-targets';
 import { PhaseWriterService } from '../phase/phase-writer.service';
 import { CLIMATE_PRESETS, ClimatePresets } from './climate-presets.port';
 import { zoneOfOwner, zonesOfOwners } from '@common/v1/owner-zone';
@@ -1052,10 +1052,10 @@ export class GrowsService {
   private async controllerIn(spaceId: string | null): Promise<{ deviceId: string; targets: PhaseTargets } | null> {
     if (spaceId === null) return null;
 
-    const devices = await this.devices.find({ spaceId }, { id: 1, configuration: 1 }).lean<StoredDevice[]>();
+    const devices = await this.devices.find({ spaceId }, { id: 1, type: 1, configuration: 1 }).lean<StoredDevice[]>();
 
     for (const device of devices) {
-      const targets = targetsOf(device.configuration);
+      const targets = aimedAt(device.type, device.configuration);
       if (targets) return { deviceId: device.id, targets };
     }
 

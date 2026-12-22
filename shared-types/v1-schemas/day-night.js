@@ -161,6 +161,7 @@ const cycleOf = (type, configuration) => {
         sunset: numberAt(configuration, 'lights.sunset') ?? exports.FIRMWARE_RAMP_MINUTES,
         // A controller's firmware reads no such key and switches with the clock.
         glides: type === 'fridge' && (numberAt(configuration, 'daynight.linearChange') ?? 0) > 0,
+        ...((numberAt(configuration, 'co2.night') ?? 0) > 0 ? { co2AtNight: true } : {}),
     };
 };
 exports.cycleOf = cycleOf;
@@ -179,7 +180,11 @@ exports.cycleKindOf = cycleKindOf;
 const utcSecondsOf = (at) => wrap(Math.floor(at / 1000));
 exports.utcSecondsOf = utcSecondsOf;
 /** Whether the firmware calls this second of the clock day, by its own strict comparisons. Only the times; the work mode is the caller's. */
-const isDayAt = (cycle, seconds) => cycle.day > cycle.night ? seconds > cycle.day || seconds < cycle.night : cycle.day < cycle.night ? seconds > cycle.day && seconds < cycle.night : false;
+const isDayAt = (cycle, seconds) => cycle.day > cycle.night
+    ? seconds > cycle.day || seconds < cycle.night
+    : cycle.day < cycle.night
+        ? seconds > cycle.day && seconds < cycle.night
+        : false;
 exports.isDayAt = isDayAt;
 /**
  * The day and night a smart plug keeps, or null where it keeps none: the two

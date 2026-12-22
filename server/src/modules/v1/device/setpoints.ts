@@ -1,8 +1,7 @@
 import type { CardTransition, Metric, Setpoints, SetpointsTransition, TargetBand } from '@fg2/shared-types/v1';
-import { DAY_ONLY } from '@fg2/shared-types/v1-schemas';
 import { cycleAt, cycleOf, glidingTarget, type CycleMoment } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { targetsOf } from '../phase/phase-targets';
-import { bandAround, halvesHeldBy, HELD, unionOf, type Figures, type Held, type Settling } from './held-targets';
+import { bandAround, FAN_HOLDS, halvesHeldBy, HELD, unionOf, type Figures, type Held, type Settling } from './held-targets';
 
 /**
  * Whose figures hold now is worked out the way the device works it out.
@@ -43,7 +42,7 @@ export const setpointsOf = (
   if ((!moment && sensorDay === null) || moment?.kind === 'off') return null;
 
   const held = type === 'fan' ? (FAN_HOLDS[Number(configuration.mode)] ?? null) : (HELD[String(configuration.workmode)] ?? null);
-  const { day, night } = halvesHeldBy(targetsOf(configuration), held, hardware);
+  const { day, night } = halvesHeldBy(targetsOf(configuration), held, hardware, cycle?.co2AtNight);
   if (Object.keys(day).length + Object.keys(night).length === 0) return null;
 
   if (!moment) {
@@ -102,7 +101,7 @@ const withSettling = (
         to: active,
         until,
         gliding: false,
-        targets: Object.fromEntries(Object.entries(figures).filter(([metric]) => !(DAY_ONLY.includes(metric as Metric) && active === 'night'))),
+        targets: figures,
       };
 };
 
@@ -121,9 +120,8 @@ const transitionOf = (moment: CycleMoment, day: Figures, night: Figures): Setpoi
   const to = transition.to === 'day' ? day : night;
   const targets = Object.fromEntries(
     (Object.entries(to) as [Metric, number][]).flatMap(([metric, value]) => {
-      if (DAY_ONLY.includes(metric) && transition.to === 'night') return [];
       const other = night[metric];
-      const glides = transition.glide !== null && !DAY_ONLY.includes(metric) && day[metric] !== undefined && other !== undefined;
+      const glides = transition.glide !== null && day[metric] !== undefined && other !== undefined;
       return [[metric, glides ? round(glidingTarget(day[metric]!, other, transition.glide!)) : value]];
     }),
   ) as Figures;
@@ -150,7 +148,7 @@ export const cardTransitionOf = (
   // - the half that holds; and after a change, whatever held before it too.
   const now =
     transition.from !== transition.to
-      ? [bandAround(metric, setpoints.day[metric]), bandAround(metric, DAY_ONLY.includes(metric) ? undefined : setpoints.night[metric])]
+      ? [bandAround(metric, setpoints.day[metric]), bandAround(metric, setpoints.night[metric])]
       : [bandAround(metric, setpoints[transition.to][metric])];
   const before = settling && at.getTime() < settling.until ? [settling.bands[metric] ?? null] : [];
   const band = unionOf([...now, ...before]);
@@ -165,15 +163,3 @@ export const cardTransitionOf = (
 };
 
 const round = (value: number): number => Math.round(value * 10) / 10;
-
-/**
- * What an AIR fan holds by its mode, the firmware's number for it: at a fixed
- * speed (0) it follows no reading at all, and it follows the temperature (1),
- * the humidity (2) or both (3). Its CO2 is never a target of its own.
- */
-const FAN_HOLDS: Readonly<Record<number, Held>> = {
-  0: { metrics: [], nightOnly: false },
-  1: { metrics: ['temperature'], nightOnly: false },
-  2: { metrics: ['humidity'], nightOnly: false },
-  3: { metrics: ['temperature', 'humidity'], nightOnly: false },
-};

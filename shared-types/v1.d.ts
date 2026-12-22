@@ -296,7 +296,7 @@ export type GrowDayEvent =
        */
       at: string;
       /**
-       * Null while it is still on, or where the day ended first.
+       * Null while it is still on; the end of the day where it ran on past a day that is over.
        */
       endedAt: string | null;
     }
@@ -307,7 +307,7 @@ export type GrowDayEvent =
        */
       at: string;
       /**
-       * When it was switched on again; null while it is still off, or where the day ended first.
+       * When it was switched on again; null while it is still off, and the end of the day where it ran on past a day that is over.
        */
       endedAt: string | null;
     }

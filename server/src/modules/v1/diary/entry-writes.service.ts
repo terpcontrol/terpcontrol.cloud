@@ -69,7 +69,11 @@ export class EntryWritesService {
     return grow ? zoneOfOwner(this.users, grow.ownerId) : Promise.resolve(null);
   }
 
-  public async create(ctx: AccessContext, body: EntryCreate): Promise<Entry> {
+  /**
+   * What a line somebody writes is refused for, and what it is written with where it is not: for a caller that changes
+   * something else before the line and must not have changed it for a line nobody gets.
+   */
+  public async requireWritable(ctx: AccessContext, body: EntryCreate): Promise<{ authorId: string; occurredAt: Date; grow: GrowDocument | null }> {
     requireMatchingKind(body.kind, body.values);
 
     const authorId = authorOf(ctx);
@@ -81,7 +85,11 @@ export class EntryWritesService {
     // happened, and a refusal there would be thrown at nobody.
     if (body.spaceId) await refuseEndedId(this.spaces, body.spaceId);
 
-    const grow = await this.growOf(body.growId ?? null, body.plantIds ?? []);
+    return { authorId, occurredAt, grow: await this.growOf(body.growId ?? null, body.plantIds ?? []) };
+  }
+
+  public async create(ctx: AccessContext, body: EntryCreate): Promise<Entry> {
+    const { authorId, occurredAt, grow } = await this.requireWritable(ctx, body);
     const line = {
       source: 'human' as const,
       authorId,

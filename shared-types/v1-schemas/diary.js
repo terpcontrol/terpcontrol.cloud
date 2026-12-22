@@ -200,7 +200,9 @@ exports.entry = (0, common_js_1.named)('Entry', zod_1.z.object({
     text: zod_1.z.string().nullable().describe('What a human wrote.'),
     message: exports.entryMessage.nullable(),
     values: exports.entryValues,
-    firmware: exports.entryFirmware.nullable().describe('The build the device ran when it wrote the line; null on every other entry and on lines from before builds were recorded.'),
+    firmware: exports.entryFirmware
+        .nullable()
+        .describe('The build the device ran when it wrote the line; null on every other entry and on lines from before builds were recorded.'),
     mediaIds: zod_1.z.array((0, common_js_1.id)()),
     undoUntil: (0, common_js_1.instant)().nullable().describe('Until when the author may still take the entry back.'),
 }));
@@ -1072,12 +1074,14 @@ exports.growDayEvent = (0, common_js_1.named)('GrowDayEvent', zod_1.z.discrimina
     zod_1.z.object({
         kind: zod_1.z.literal('maintenance'),
         at: (0, common_js_1.instant)().describe('When somebody put the devices of the place into maintenance, or the start of the day where they already were.'),
-        endedAt: (0, common_js_1.instant)().nullable().describe('Null while it is still on, or where the day ended first.'),
+        endedAt: (0, common_js_1.instant)().nullable().describe('Null while it is still on; the end of the day where it ran on past a day that is over.'),
     }),
     zod_1.z.object({
         kind: zod_1.z.literal('controlOff'),
         at: (0, common_js_1.instant)().describe('When a device of the place had its regulation switched off (its work mode to `off`), or the start of the day where it already was.'),
-        endedAt: (0, common_js_1.instant)().nullable().describe('When it was switched on again; null while it is still off, or where the day ended first.'),
+        endedAt: (0, common_js_1.instant)()
+            .nullable()
+            .describe('When it was switched on again; null while it is still off, and the end of the day where it ran on past a day that is over.'),
     }),
     deviceChange,
 ]));

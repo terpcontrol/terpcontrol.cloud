@@ -25,8 +25,8 @@ import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService, type LiveReading } from '@modules/data/data.service';
 import {
   DIARY_KINDS,
-  MACHINE_KINDS,
   EDGE_LINES,
+  MACHINE_KINDS,
   TOLD_AS_STRETCHES,
   readingNamesOf,
   serialiseDiaryEntry,
@@ -36,6 +36,7 @@ import {
   writtenFor,
 } from '../diary/diary-entries';
 import { grantRedaction } from '../grow/redactions';
+import { newestAsHeld } from '../phase/target-record';
 import { SpaceLiveService } from '../space/space-live.service';
 import { SpacesService } from '../space/spaces.service';
 import { framesOf, shownCameras } from './frames';
@@ -197,7 +198,10 @@ export class TimelineService {
         .lean<StoredAlert[]>(),
       this.eventsOf(grant, spaceId, growIds, window, now),
       shownCameras(this.cameras, [spaceId], grant.includeCameras).then(all => camerasOfDevice(all, asked.deviceId)),
-      recordAcross(this.targetRecord, present.find(one => one.device.id === steering?.id) ?? null, before, window),
+      recordAcross(this.targetRecord, present.find(one => one.device.id === steering?.id) ?? null, before, window).then(rows =>
+        // A minute's grace: the window of a page that shows now ends where the request pointed.
+        steering && window.endsAt.getTime() >= now.getTime() - 60_000 ? newestAsHeld(rows, steering) : rows,
+      ),
     ]);
 
     const [watched, frames, hide, ends, raised] = await Promise.all([

@@ -193,6 +193,19 @@ describe('which half holds, by the clock and the work mode', () => {
     expect(greenhouse?.night).toEqual({ temperature: 21 });
   });
 
+  it('holds the CO2 target in the night as well where the device doses then, and in no mode that doses none', () => {
+    const night = at('2026-10-03T23:00:00Z');
+    const nightly = (over: Record<string, unknown> = {}) => fridge({ co2: { target: 1000, night: 1 }, ...over });
+
+    expect(setpointsOf(nightly(), null, {}, 'fridge', night)?.night).toEqual({ temperature: 21, humidity: 55, co2: 1000 });
+    expect(setpointsOf(nightly(), null, { co2: 'off' }, 'fridge', night)?.night).toEqual({ temperature: 21, humidity: 55 });
+    expect(setpointsOf(nightly({ workmode: 'dry' }), null, {}, 'fridge', night)?.night).toEqual({ temperature: 21, humidity: 55 });
+    expect(setpointsOf(fridge({ co2: { target: 1000, night: 0 } }), null, {}, 'fridge', night)?.night).toEqual({ temperature: 21, humidity: 55 });
+    // In the hour after the light went out the reading is held to the same figure it was held to before.
+    const evening = setpointsOf(nightly(), null, {}, 'fridge', at('2026-10-03T18:05:00Z'));
+    expect(evening?.transition?.targets).toMatchObject({ co2: 1000 });
+  });
+
   it('takes an AIR fan´s word for it, from its light sensor', () => {
     const fan = { mode: 3, day: { temperature: 25, humidity: 60 }, night: { temperature: 21, humidity: 55 } };
     expect(setpointsOf(fan, false, {}, 'fan', at('2026-10-03T12:00:00Z'))).toMatchObject({ active: 'night', period: 'night', cycle: 'sensor' });
