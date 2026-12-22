@@ -4,16 +4,14 @@ import type { Device } from '@fg2/shared-types/v1';
 import {
   MOST_TIMER_WINDOWS,
   PLUG_MODES,
-  PLUG_SWITCHING,
   SWITCH_POINT_RANGE,
-  switchPointName,
   type PlugSwitching,
   type TimerWindow,
 } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { DAY_SECONDS, FIRMWARE_LIGHTS_OFF, FIRMWARE_LIGHTS_ON } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { useDeviceLive } from '@/api/devices';
 import { airlessPlugOf } from '@/ui/climate-hardware';
-import { fieldValue, type FieldValue } from '@/ui/advanced/field-values';
+import { fieldValue } from '@/ui/advanced/field-values';
 import ui from '@/ui/ui.module.css';
 import { UNIT } from '@/ui/units';
 import { useNow } from '@/ui/useNow';
@@ -22,8 +20,20 @@ import { useZone } from '@/ui/zone';
 import { useSettings, type Settings } from '../climate/saved';
 import { FigureButton, ValueSheet } from '../climate/ValueSheet';
 import { ChoiceSetting, SettingLine, SettingsBlock, SwitchSetting } from './Settings';
-import { figureSaid, onOff, pendingOf } from './setting-words';
 import { PLUG_READING, RISING } from './own-summary';
+import {
+  plugSettings,
+  pointHalves,
+  pointSettings,
+  pointWords,
+  splitLabel,
+  switchingOf,
+  timerSettings,
+  windowSpan,
+  type Edge,
+  type Half,
+} from './said-settings';
+import { pendingOf } from './setting-words';
 import climate from '../climate/Climate.module.css';
 import styles from './Own.module.css';
 
@@ -34,9 +44,6 @@ import styles from './Own.module.css';
  * dosing, its protections and the fan it slows while dosing are under
  * Erweitert on the device's page.
  */
-
-type Half = 'day' | 'night';
-type Edge = 'on' | 'off';
 
 const CO2_RANGE = { min: 300, max: 3000, step: 50 };
 
@@ -54,27 +61,16 @@ export function PlugPanel({ device, mayManage }: PanelProps) {
   const airless = airlessPlugOf(device, useDeviceLive(device.id).data, now);
   const mode = String(fieldValue(device, 'plugMode') ?? 'off');
   const dayNight = fieldValue(device, 'dayNight') === true;
-  const points = (PLUG_SWITCHING as readonly string[]).includes(mode) ? (mode as PlugSwitching) : mode === 'co2' ? 'co2' : null;
-  const split = t(mode === 'co2' ? 'plugSettings.dayOnly' : 'plugSettings.dayNight');
+  const points = switchingOf(device);
   const options = PLUG_MODES.map(one => ({ value: one, label: t(`plugSettings.mode.${one}`) }));
   const own = { device, settings, mayManage };
-  const clock = (value: FieldValue) => (typeof value === 'number' ? wallClock(value, offset) : '');
 
   return (
     <>
-      <SettingsBlock
-        title={t('plugSettings.title')}
-        error={settings.error}
-        pending={pendingOf(device, settings, [
-          { name: 'plugMode', label: t('plugSettings.mode.label'), say: value => options.find(option => option.value === value)?.label ?? '' },
-          { name: 'dayNight', label: split, say: value => onOff(t, value) },
-          { name: 'dayFrom', label: t('plugSettings.dayFrom'), say: clock },
-          { name: 'nightFrom', label: t('plugSettings.nightFrom'), say: clock },
-        ])}
-      >
+      <SettingsBlock title={t('plugSettings.title')} error={settings.error} pending={pendingOf(device, settings, plugSettings(t, device, offset))}>
         <ChoiceSetting {...own} name="plugMode" label={t('plugSettings.mode.label')} help="plugMode" options={options} />
         {airless?.needed ? <p className={climate.warn}>{t('plugSettings.airless')}</p> : null}
-        {points ? <SwitchSetting {...own} name="dayNight" label={split} help="plugDayNight" /> : null}
+        {points ? <SwitchSetting {...own} name="dayNight" label={splitLabel(t, device)} help="plugDayNight" /> : null}
         {points && dayNight ? (
           <>
             <ClockSetting {...own} name="dayFrom" label={t('plugSettings.dayFrom')} fallback={FIRMWARE_LIGHTS_ON} offset={offset} />
@@ -82,7 +78,7 @@ export function PlugPanel({ device, mayManage }: PanelProps) {
           </>
         ) : null}
       </SettingsBlock>
-      {points ? <Points {...own} mode={points} halves={points !== 'co2' && dayNight ? ['day', 'night'] : ['day']} /> : null}
+      {points ? <Points {...own} mode={points} halves={pointHalves(device)} /> : null}
       {mode === 'timer' ? <Windows {...own} offset={offset} /> : null}
     </>
   );
@@ -142,25 +138,15 @@ function Points({
   const metric = PLUG_READING[mode];
   const range = mode === 'co2' ? CO2_RANGE : SWITCH_POINT_RANGE[mode];
   const rising = RISING.includes(mode);
-  const nameOf = (half: Half, edge: Edge) => (mode === 'co2' ? (edge === 'on' ? 'co2On' : 'co2Off') : switchPointName(mode, half, edge));
-  const edgeLabel = (edge: Edge) => t(`plugSettings.edge.${rising ? 'rising' : 'falling'}.${edge}`);
+  const { nameOf, edge: edgeLabel, half: halfLabel, point: pointLabel, say } = pointWords(t, mode, halves);
   const decimals = metric === 'temperature' ? 1 : 0;
-  const say = figureSaid(UNIT[metric] ?? '', decimals);
   const pointOf = (half: Half, edge: Edge): number => {
     const stored = fieldValue(device, nameOf(half, edge));
     return typeof stored === 'number' ? stored : mode === 'co2' ? (edge === 'on' ? 600 : 1000) : edge === 'on' ? 25 : 30;
   };
-  const halfLabel = (half: Half) => (halves.length > 1 ? t(`plugSettings.${half}`) : t('plugSettings.points'));
-  const lines = halves.flatMap(half =>
-    (['on', 'off'] as const).map(edge => ({
-      name: nameOf(half, edge),
-      label: halves.length > 1 ? t('plugSettings.pointName', { edge: edgeLabel(edge), half: halfLabel(half) }) : edgeLabel(edge),
-      say,
-    })),
-  );
 
   return (
-    <SettingsBlock title={t('plugSettings.points')} help="switchPoints" pending={pendingOf(device, settings, lines)}>
+    <SettingsBlock title={t('plugSettings.points')} help="switchPoints" pending={pendingOf(device, settings, pointSettings(t, mode, halves))}>
       <div
         className={`${ui.stack2} ${climate.grid}`}
         role="table"
@@ -185,7 +171,7 @@ function Points({
             {halves.map(half => (
               <span role="cell" key={half}>
                 <FigureButton
-                  name={halves.length > 1 ? t('plugSettings.pointName', { edge: edgeLabel(edge), half: halfLabel(half) }) : edgeLabel(edge)}
+                  name={pointLabel(half, edge)}
                   text={say(pointOf(half, edge))}
                   pending={settings.held(nameOf(half, edge)) !== undefined}
                   onOpen={mayManage ? () => setOpen(half) : null}
@@ -240,18 +226,18 @@ function Windows({ device, settings, mayManage, offset }: PanelProps & { setting
   const { t } = useTranslation();
   const [open, setOpen] = useState<number | null>(null);
   const windows = (fieldValue(device, 'timerWindows') as TimerWindow[] | null) ?? [];
-  const span = (window: TimerWindow) => `${wallClock(window.ontime, offset)}–${wallClock(window.ontime + window.duration * 60, offset)}`;
-  const said = (list: FieldValue) => (Array.isArray(list) && list.length > 0 ? list.map(span).join(', ') : t('plugSettings.summary.noWindows'));
+  const span = (window: TimerWindow) => windowSpan(window, offset);
+  const [timer] = timerSettings(t, offset);
   const edited = open === null ? null : (windows[open] ?? nextWindow(windows, offset));
   const put = (next: TimerWindow[], what: string) =>
-    settings.write({ timerWindows: next }, held => (held.timerWindows === next ? what : `${t('plugSettings.windows.label')} ${said(windows)}`));
+    settings.write({ timerWindows: next }, held => (held.timerWindows === next ? what : `${t('plugSettings.windows.label')} ${timer.say(windows)}`));
 
   return (
     <SettingsBlock
       title={t('plugSettings.windows.label')}
       help="timerWindows"
       error={open === null ? settings.error : null}
-      pending={pendingOf(device, settings, [{ name: 'timerWindows', label: t('plugSettings.windows.label'), say: said }])}
+      pending={pendingOf(device, settings, [timer])}
     >
       {windows.length === 0 ? <p className={climate.note}>{t('plugSettings.windows.none')}</p> : null}
       {windows.map((window, index) => {

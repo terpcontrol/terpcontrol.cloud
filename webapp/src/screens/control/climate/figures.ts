@@ -8,6 +8,7 @@ import {
 } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { lightWindowOf } from '@fg2/shared-types/v1-schemas/day-night.js';
 import type { Translate } from '@/i18n/i18n';
+import { fieldValue, heldSetting } from '@/ui/advanced/field-values';
 import type { ClimateChoice } from '@/ui/presets';
 import { unbroken } from '@/ui/figures';
 import { figureWithUnit } from '@/ui/units';
@@ -118,6 +119,17 @@ export const fieldOf = (device: Pick<Device, 'type'>, name: string): Configurati
 /** What the device still holds for a setting named as `CONFIGURATION_FIELDS` names it; undefined where it is not pending. */
 export const pendingField = (pending: ReadonlyMap<string, PendingSetting>, device: Pick<Device, 'type'>, name: string): PendingSetting | undefined =>
   pending.get(fieldOf(device, name)?.path ?? '');
+
+/**
+ * What the device has not been handed of a setting. One it holds in another spelling of the same thing - a
+ * switch its document kept as `false` and the cloud now stores as 0 - is not a setting it has yet to take.
+ */
+export const pendingSetting = (pending: ReadonlyMap<string, PendingSetting>, device: Device, name: string): PendingSetting | undefined => {
+  const held = pendingField(pending, device, name);
+  const field = fieldOf(device, name);
+  const before = held && field ? heldSetting(field, held.held) : null;
+  return before !== null && JSON.stringify(before) === JSON.stringify(fieldValue(device, name)) ? undefined : held;
+};
 
 /** What a Plantalytix Socket, an AIR fan and a LIGHT show where a controller's climate stands: every setting but the fine ones, which are Erweitert's. */
 const FINE: Readonly<Record<string, RegExp | null>> = {

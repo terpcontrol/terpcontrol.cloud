@@ -5285,8 +5285,6 @@
       "germination": "Keimung",
       "light": "Licht",
       "none": "Noch keine Zielwerte.",
-      "awaiting": "Wartet auf die Einstellungen des Geräts.",
-      "awaitingClimate": "{{climate}} wird gesetzt, sobald das Gerät seine Einstellungen schickt.",
       "roundTheClock": "Rund um die Uhr",
       "now": "jetzt",
       "bySchedule": {

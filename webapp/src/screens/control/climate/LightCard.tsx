@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Device, DeviceConfiguration, PendingSetting } from '@fg2/shared-types/v1';
 import { controlPath } from '@/app/places';
-import type { Translate } from '@/i18n/i18n';
 import { figureOf } from '@/ui/climate-hardware';
 import { factsOf, unbroken } from '@/ui/fact-text';
 import { Facts } from '@/ui/Facts';
@@ -16,10 +15,11 @@ import { hasDay, type Field, type NowHolding, type Shape } from '../targets/day-
 import { scheduleTitle, windowWords } from '../targets/schedule-words';
 import { Stepper } from '../targets/Stepper';
 import type { LightSchedule, TargetsDraft } from '../targets/targets-draft';
-import { FIGURES, figureText, pendingFigure, pendingWindow, type PendingItem } from './figures';
+import { FIGURES, figureText, pendingFigure, pendingWindow } from './figures';
 import { LightSheet } from './LightSheet';
 import { PlanMark } from './PlanMark';
 import { PendingNote } from './Pending';
+import { pendingLight } from './pending-items';
 import { rangeRefusal } from './range';
 import styles from './Climate.module.css';
 import ui from '@/ui/ui.module.css';
@@ -112,29 +112,7 @@ export function LightCard({
   const windowHeld = pendingWindow(pending, { day: figureOf(stored, 'daynight', 'day'), night: figureOf(stored, 'daynight', 'night') });
   const limitHeld = hasDay(regime) ? pendingFigure(pending, 'lightLimit') : undefined;
   const planSets = plan?.sets ? { name: plan.name, schedule: plan.sets } : null;
-  const waiting: PendingItem[] = [
-    ...(windowHeld
-      ? [
-          {
-            name: t('control.light.times'),
-            value: scheduleWords(t, baseline, offset),
-            held: windowHeld.held ? scheduleWords(t, windowHeld.held, offset) : null,
-            savedAt: windowHeld.savedAt,
-            one: true,
-          },
-        ]
-      : []),
-    ...(limitHeld
-      ? [
-          {
-            name: t('targets.aria.lightLimit'),
-            value: figureText('lightLimit', baseline.lightLimit),
-            held: typeof limitHeld.held === 'number' ? figureText('lightLimit', limitHeld.held) : null,
-            savedAt: limitHeld.savedAt,
-          },
-        ]
-      : []),
-  ];
+  const waiting = pendingLight(t, { stored, baseline, regime, pending, offset });
 
   return (
     <section className={`${ui.panel} ${styles.card} ${styles.light}`} aria-labelledby={`light-${device.id}`}>
@@ -284,12 +262,6 @@ export function LightCard({
 }
 
 const NOTHING: ReadonlySet<Field> = new Set();
-
-/** "An um 06:00 · 18 Std", or the words for a lamp that never goes off or never comes on. */
-const scheduleWords = (t: Translate, schedule: LightSchedule, offset: number): string => {
-  const words = windowWords(schedule, offset);
-  return words.always || words.never ? scheduleTitle(t, schedule, offset) : unbroken(t('control.light.on', { time: words.on, hours: words.hours }));
-};
 
 /**
  * A figure stepped where it stands and sent once it rests: the steps of a

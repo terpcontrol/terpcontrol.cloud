@@ -157,7 +157,8 @@ export function Control({
         {silentSince ? (
           <OfflineBox title={t('offline.title', { device: deviceName(lead, t), time: silentSince })} deviceLink={devicePath(lead.id)}>
             {t(
-              mayManage
+              // Before its settings arrive there is nothing to set, which the note under the box says.
+              mayManage && lead.configuration !== null
                 ? heldOff
                   ? 'control.offline.textOff'
                   : 'control.offline.text'

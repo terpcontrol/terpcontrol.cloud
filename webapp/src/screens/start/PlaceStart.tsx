@@ -64,6 +64,7 @@ import {
   type Status,
 } from './place';
 import { Menu, MenuLink } from '@/ui/Menu';
+import { asHeld, heldTargets } from './held';
 import { readingsOf } from './readings';
 import { useLastDay, usePlace, useHumidifierHold, useLamp, usePlaceAlerts } from './reads';
 import { DemoBanner, GuestLine, StartFailed, StartWaiting } from './states';
@@ -117,11 +118,17 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const placeDevices = usePlaceDevices(spaceId, overview.deviceIds ?? [], hasDevice);
   const here = placeDevices.items;
   // A place is one climate: its lead device's - the controller, heard or not - whose figures alone are the place's.
-  const device = leadOf(here, overview.climates);
-  const lamp = useLamp(device, here, now);
+  const stored = leadOf(here, overview.climates);
+  const reported = useLamp(stored, here, now);
+  // Not heard, it runs on what it was last handed, and that is what every part of the page shows of it.
+  const pending = pendingByPath(reported.live?.pending);
+  const device = stored && asHeld(stored, pending);
+  const lamp =
+    device === stored ? reported : { ...reported, lit: reported.lit.map(one => (one.device === stored ? { ...one, device: device! } : one)) };
+  const held = device && pending.size > 0 ? heldTargets(device, lamp.live, now) : null;
   const { climate, values, placeWide } = leadValuesOf(device, overview.climates, overview.values, lamp.live);
-  const setpoints = climate?.setpoints ?? (placeWide ? overview.setpoints : []);
-  const targets = climate?.targets ?? (placeWide ? overview.targets : null);
+  const setpoints = held?.setpoints ?? climate?.setpoints ?? (placeWide ? overview.setpoints : []);
+  const targets = held ? held.targets : (climate?.targets ?? (placeWide ? overview.targets : null));
   const mayManage = useMayManage(spaceId);
   const visiting = useVisiting(spaceId);
   const demo = user?.isDemo === true;
@@ -164,9 +171,9 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const openAlerts = usePlaceAlerts(overview.openAlerts, here, judged);
   const controlOff = controlOffOf(here);
   // A switch-off the device was not heard to take is a setting it has not been handed: said as Steuerung says it.
-  const offStored = device ? offNotTaken(device, pendingByPath(lamp.live?.pending)) : null;
+  const offStored = stored ? offNotTaken(stored, pending) : null;
   // And a switch-on stored the same way: the device still holds no targets, as it last reported.
-  const onStored = device ? onNotTaken(device, pendingByPath(lamp.live?.pending)) : null;
+  const onStored = stored ? onNotTaken(stored, pending) : null;
   const quiet = quietOf(here, now);
   const status = statusOf(
     {
@@ -387,7 +394,9 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
               live={lamp.live}
               humidifierHold={humidifierHold}
               offline={offline}
-              offStored={offStored !== null}
+              stored={stored}
+              here={here}
+              pending={pending}
               mayManage={mayManage}
               guest={guest}
               now={now}

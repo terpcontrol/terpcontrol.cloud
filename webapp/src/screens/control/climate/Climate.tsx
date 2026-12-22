@@ -21,7 +21,6 @@ import {
   changedFields,
   dosesAtNight,
   halvesOf,
-  hasDay,
   heldOf,
   holdsHumidity,
   nowHoldingOf,
@@ -37,20 +36,11 @@ import { hasModeCard } from '../rows';
 import { offNotTaken } from '../rows';
 import { scheduleTitle } from '../targets/schedule-words';
 import { draftOf, leafOffset, vpdOf, withDraft, type LightSchedule, type TargetsDraft } from '../targets/targets-draft';
-import {
-  FIGURES,
-  figureName,
-  figureText,
-  pendingByPath,
-  pendingFigure,
-  pendingMode,
-  spellChangeOf,
-  type FigureField,
-  type PendingItem,
-} from './figures';
+import { FIGURES, figureName, figureText, pendingByPath, pendingFigure, spellChangeOf, type FigureField } from './figures';
 import { LightCard } from './LightCard';
 import { PlanMark } from './PlanMark';
 import { PendingNote } from './Pending';
+import { figureRows, pendingTargets } from './pending-items';
 import { PresetSheet } from './PresetSheet';
 import { useSaved } from './saved';
 import { FigureButton, ValueSheet } from './ValueSheet';
@@ -269,36 +259,9 @@ export function Climate({
   const kept = device.control?.preset ?? null;
   const named = kept && (kept.stage === 'drying' || kept.stage === 'germination' ? kept.stage === spell : spell === null) ? kept : null;
   const preset = named ? (CLIMATE_CHOICES.find(chip => chip.stage === named.stage && chip.preset === named.preset) ?? null) : null;
-  // CO₂ is dosed by day only, unless "CO₂ auch nachts" is on: the one target then holds in both halves.
   const co2Night = dosesAtNight(stored, regime);
-  const rows = [
-    { key: 'temperature', label: t('targets.table.temperature'), fields: { day: 'dayTemperature', night: 'nightTemperature' } },
-    ...(holdsHumidity(shape)
-      ? [{ key: 'humidity', label: t('targets.table.humidity'), fields: { day: 'dayHumidity', night: 'nightHumidity' } }]
-      : []),
-    ...(hasCo2 && (hasDay(regime) || co2Night)
-      ? [{ key: 'co2', label: t('targets.table.co2'), fields: { day: 'co2', night: co2Night ? 'co2' : null } }]
-      : []),
-  ] as { key: string; label: string; fields: Record<Half, FigureField | null> }[];
-  const shown = [...new Set(rows.flatMap(row => halves.flatMap(half => (row.fields[half] ? [row.fields[half]] : []))))];
-  const mode = off ? null : pendingMode(t, device, pending);
-  const waiting: PendingItem[] = [
-    // A mode stored for a silent device changes what this card shows, while the device still runs the mode it had.
-    ...(mode ? [mode] : []),
-    ...shown.flatMap(field => {
-      const held = pendingFigure(pending, field);
-      return held
-        ? [
-            {
-              name: figureName(t, field, regime),
-              value: figureText(field, baseline[field]),
-              held: typeof held.held === 'number' ? figureText(field, held.held) : null,
-              savedAt: held.savedAt,
-            },
-          ]
-        : [];
-    }),
-  ];
+  const rows = figureRows(device, stored, shape).map(row => ({ ...row, label: t(`targets.table.${row.key}`) }));
+  const waiting = pendingTargets(t, { device, stored, shape, baseline, pending, off: off !== null });
 
   return (
     <>

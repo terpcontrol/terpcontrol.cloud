@@ -502,7 +502,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   minutes. A session that may write nothing is not shown the card.
 - **A state is said over the figures**: a place gone quiet says since when in a box over them ("Das Gerät
   meldet sich seit 13:49 nicht."), keeps the last readings and the camera's last picture, dimmed, offers what to
-  try behind "Was du tun kannst", and its targets card says that changing them works all the same and, under the
+  try behind "Was du tun kannst", and its targets card says that changing them works all the same - or what is
+  stored and not at the device yet, below - and, under the
   table, which half the schedule puts the device in ("Laut Zeitplan gelten gerade die Zielwerte für den Tag." - a
   tag beside "Tag" took its row a line deeper). **Figures that have stopped coming look it**: from stale on, a tile's figure steps back, and
   once the place is silent each tile's line says as of when its value is ("Tagesziel laut Zeitplan 25 °C · letzter
@@ -654,8 +655,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   it is online (a current device does on connect, [device-protocol.md](../device-protocol.md)). A climate chosen
   for the place before then reaches the device as its first settings arrive (`awaitedClimate`,
   [server-engines.md](server-engines.md#device-settings-and-plans)), so Start never says "Alles im Ziel" over
-  figures the device brought along, and while it waits Steuerung's note and Start's Zielwerte say it ("Veg wird
-  gesetzt, sobald das Gerät seine Einstellungen schickt"; `DeviceState.awaitedClimate`, after the sixth walk). Under a waiting lead Start draws no socket's figure at all - no tile but a
+  figures the device brought along. Until the settings are there Steuerung's note and Start's Zielwerte say the same
+  sentence (`unsentSettings`, `screens/control/unsent-settings.ts`), with the awaited climate in it where there is one
+  ("Veg wird gesetzt, sobald sie da sind"; `DeviceState.awaitedClimate`, after the sixth walk), and neither page offers
+  a change: nothing can be set before they arrive, silent or not. Under a waiting lead Start draws no socket's figure at all - no tile but a
   lamp's, no 24-hour curves, which are the lead's (`useLastDay`). A lead heard whose first values have yet to reach the read
   - a device just claimed - is as alive as it was heard: "online · vor 13 s · erste Werte kommen" on Start and
   Steuerung's head (`comingOf`, `screens/start/attention.ts`); only one never heard waits. **A lamp module whose sensor
@@ -674,7 +677,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   but one between day and night is "Temperatur im Übergang bis 18:16", never "Alles im Ziel"; a card beside its
   "Wartung" pill says only until when; "Zuletzt" says a stored switch-off without the time its stamp already
   says, and lists a critical alarm before a warning of the same minute; a place's targets card says a switch-off
-  not yet taken as "Regelung aus gespeichert, noch nicht am Gerät", and an offline fan's or lamp's card keeps its
+  not yet taken as "Regelung aus gespeichert, noch nicht am Gerät" under the targets that hold till then, and an offline fan's or lamp's card keeps its
   own title, its box saying it runs on its last settings. A place kept by hand whose grow ended offers "Was wächst
   hier?" again, and its last lines name their plants. A grow split into stages is said by the stage at its head with
   how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head and Start's grow row (`splitWords`,
@@ -1476,7 +1479,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   else on Steuerung says as a count on the device's card. Control switched off while the device was silent is such a
   setting: Steuerung says that it is stored and that the device goes on regulating, the cards stay until it has
   taken it, and the device's own page says "Regelung aus gespeichert um …, noch nicht am Gerät" where it said
-  "Regelung aus" (§2). All of it is `pending` of the device's live read
+  "Regelung aus" (§2). **The place's own page shows what the device holds**: its tiles, its Zielwerte, its light and its
+  mode are read from the device's document with `pending` put back (`asHeld`, `screens/start/held.ts`), and what is
+  stored stands under them in the same note, from the lines Steuerung's cards draw (`climate/pending-items.ts`,
+  `devices/said-settings.ts`) - a tile naming the stored 25 °C said that of a tent still kept at 24. All of it is `pending` of the device's live read
   ([server-engines.md](server-engines.md#read-models)) and nothing else: where the cloud does not know what the
   device holds, the page says only that it takes it over, and in the first ten minutes of silence - before a
   device counts as offline - nothing is said. Only what needs the device listening waits, `aria-disabled` with

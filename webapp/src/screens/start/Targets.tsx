@@ -2,24 +2,28 @@ import type { DateTime } from 'luxon';
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { CardSetpoint, Device, DeviceLive, OverviewTargets } from '@fg2/shared-types/v1';
+import type { CardSetpoint, Device, DeviceLive, OverviewTargets, PendingSetting } from '@fg2/shared-types/v1';
 import type { Steered } from '@fg2/shared-types/v1-schemas/steering.js';
 import { useDevicePlans } from '@/api/plans';
 import { controlPath } from '@/app/places';
 import type { Translate } from '@/i18n/i18n';
 import { fieldValue } from '@/ui/advanced/field-values';
-import { awaitingClimate, darkReasonOf } from '@/ui/climate-hardware';
+import { darkReasonOf } from '@/ui/climate-hardware';
 import { factsOf } from '@/ui/fact-text';
 import { Facts } from '@/ui/Facts';
-import { climateChoiceName } from '@/ui/presets';
 import { Spoken } from '@/ui/Spoken';
 import { targetFigure, UNIT } from '@/ui/units';
 import { offsetOf } from '@/ui/wall-clock';
 import { useZone } from '@/ui/zone';
 import ui from '@/ui/ui.module.css';
+import { PendingNote } from '@/screens/control/climate/Pending';
 import { plugSummaryOf } from '@/screens/control/devices/own-summary';
+import { useHumidifier } from '@/screens/control/germination/germination-choices';
 import { usePlanWords } from '@/screens/control/plan-labels';
+import { offNotTaken } from '@/screens/control/rows';
 import { holdsHumidity, storedShapeOf, type Half } from '@/screens/control/targets/day-night';
+import { unsentSettings } from '@/screens/control/unsent-settings';
+import { pendingHere } from './held';
 import { halfNowOf, lightWindowOf, lightWindowSaid, lightWindowText, setpointOf, type HumidifierHold } from './place';
 import { planLineOf } from './plan-line';
 import styles from './Start.module.css';
@@ -112,9 +116,9 @@ const lightOf = (t: Translate, device: Device | null, now: DateTime, zone: strin
  * with a column per reading the device holds a target for, the half in force
  * marked "jetzt" - "laut Zeitplan" for a device not heard from -, and the
  * light. "Ändern ›" leads to Steuerung, where they are changed: Start changes
- * no setting. A running plan says where it stands, a silent device that a
- * change reaches it all the same, and a reader who may not steer the place who
- * can change them. A socket, a fan and a lamp alone say their own settings.
+ * no setting. A running plan says where it stands, a silent device what was
+ * stored since it was heard, or that a change reaches it all the same, and a
+ * reader who may not steer the place who can change them. A socket, a fan and a lamp alone say their own settings.
  */
 export function Targets({
   spaceId,
@@ -124,7 +128,9 @@ export function Targets({
   live,
   humidifierHold,
   offline,
-  offStored = false,
+  stored,
+  pending,
+  here,
   mayManage,
   guest,
   now,
@@ -132,13 +138,16 @@ export function Targets({
   spaceId: string;
   name: string;
   targets: OverviewTargets | null;
+  /** The device as it runs (`asHeld`), whose figures the card states. */
   device: Device | null;
   /** The device's live read, which says the half it holds now. */
   live: DeviceLive | undefined;
   humidifierHold: HumidifierHold | null;
   offline: boolean;
-  /** Regulation off is stored but not yet taken by the device, which still regulates: the card does not call it off. */
-  offStored?: boolean;
+  /** The device as its document stands, with what it has not been handed (`pending`). */
+  stored: Device | null;
+  pending: ReadonlyMap<string, PendingSetting>;
+  here: Device[];
   mayManage: boolean;
   /** Let in by the place's owner, who is the one to ask for a change. */
   guest: boolean;
@@ -149,15 +158,19 @@ export function Targets({
   const plan = useDevicePlans(mayManage && device?.control ? [device.id] : []).plans[0];
   usePlanWords([plan]);
   const planLine = plan ? planLineOf(t, plan, now) : null;
-  const own = ownLines(t, device, offsetOf(now, zone));
+  const offset = offsetOf(now, zone);
+  const own = ownLines(t, device, offset);
   const rows = own ? null : tableOf(t, targets, device, humidifierHold);
   const light = lightOf(t, device, now, zone);
   // A lamp alone aims at no climate: what it is set to is its light, never "no targets yet", under a card called so.
   const alone = !own && !rows && device?.type === 'light';
   const holding = halfNowOf(device, live, now, offline);
   const columns = (['temperature', 'humidity', 'co2'] as const).filter(metric => rows?.some(row => row.figures[metric] !== undefined));
-  // A climate the place was put on before its device sent its settings is said as what will be set.
-  const awaited = device && awaitingClimate(device) ? (device.state.awaitedClimate ?? null) : null;
+  // Before the device has sent its settings nothing can be set on Steuerung either, and both say so in the same words.
+  const unsent = stored && unsentSettings(t, stored, here);
+  const offStored = stored !== null && offNotTaken(stored, pending) !== null;
+  const humidifier = useHumidifier(stored);
+  const waiting = stored ? pendingHere(t, stored, pending, { humidifier, offset }) : [];
   // Named by what it holds: a socket its settings, a lamp its light, a fan at a fixed speed its speed, the rest targets.
   const title = alone
     ? t('start.targets.light')
@@ -166,7 +179,9 @@ export function Targets({
       : t(device?.type === 'plug' || device?.type === 'light' ? 'ownPanel.title' : 'start.targets.title');
 
   let body: ReactNode;
-  if (own) {
+  if (unsent) {
+    body = <p className={styles.cardText}>{unsent}</p>;
+  } else if (own) {
     body = <Facts className={styles.cardText} facts={own} />;
   } else if (rows) {
     body = (
@@ -223,21 +238,7 @@ export function Targets({
   } else if (alone && light) {
     body = <Facts className={styles.cardText} facts={factsOf(light.text)} />;
   } else {
-    body = (
-      <p className={styles.cardText}>
-        {offStored
-          ? t('start.latest.stored', { what: t('control.state.off') })
-          : awaited
-            ? t('start.targets.awaitingClimate', { climate: climateChoiceName(t, awaited) })
-            : t(
-                darkReasonOf(device) === 'off'
-                  ? 'control.state.off'
-                  : device && awaitingClimate(device)
-                    ? 'start.targets.awaiting'
-                    : 'start.targets.none',
-              )}
-      </p>
-    );
+    body = <p className={styles.cardText}>{t(darkReasonOf(device) === 'off' ? 'control.state.off' : 'start.targets.none')}</p>;
   }
 
   return (
@@ -246,7 +247,7 @@ export function Targets({
         <h2 className={ui.cardHeading} id="start-targets">
           {title}
         </h2>
-        {mayManage ? (
+        {mayManage && !unsent ? (
           <Link to={controlPath(spaceId)} className={styles.change}>
             {t('start.change')} ›<span className={ui.visuallyHidden}>{`: ${title}`}</span>
           </Link>
@@ -258,7 +259,9 @@ export function Targets({
       {planLine ? <p className={styles.cardText}>{`${t('planLine.plan')} ${planLine}`}</p> : null}
       {/* A device not heard from holds what its schedule puts it in, which is said in words: a tag beside "Tag" took the row a line deeper. */}
       {offline && rows?.some(row => row.half === holding) ? <p className={styles.cardText}>{t(`start.targets.bySchedule.${holding}`)}</p> : null}
-      {offline && mayManage ? <p className={styles.cardText}>{t('start.targets.offlineNote')}</p> : null}
+      {offStored ? <p className={styles.cardText}>{t('start.latest.stored', { what: t('control.state.off') })}</p> : null}
+      <PendingNote items={waiting} />
+      {offline && mayManage && !unsent && waiting.length === 0 ? <p className={styles.cardText}>{t('start.targets.offlineNote')}</p> : null}
       {guest ? <p className={styles.cardText}>{t('start.targets.whoChanges', { name })}</p> : null}
     </section>
   );

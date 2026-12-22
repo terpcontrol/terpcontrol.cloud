@@ -5275,8 +5275,6 @@
       "germination": "Germination",
       "light": "Light",
       "none": "No targets yet.",
-      "awaiting": "Waiting for the device’s settings.",
-      "awaitingClimate": "{{climate}} is set as soon as the device sends its settings.",
       "roundTheClock": "Round the clock",
       "now": "now",
       "bySchedule": {
