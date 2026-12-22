@@ -228,6 +228,12 @@ namespace fg {
 
     void checkLimits(uint8_t output);
 
+    // Every switch of the relay goes through here: the least times count from
+    // when it really changed, whoever changed it.
+    void switchRelay(uint8_t value);
+    TickType_t last_turn_on = 0;
+    TickType_t last_turn_off = 0;
+
   public:
     PlugController(Fridgecloud& cloud);
     void init() override;

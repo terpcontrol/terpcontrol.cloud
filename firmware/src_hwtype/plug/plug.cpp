@@ -286,7 +286,7 @@ namespace fg {
       checkLimits(co2);
     }
     else {
-      out_relais.set(0);
+      switchRelay(0);
     }
 
   }
@@ -312,7 +312,7 @@ namespace fg {
       }
     }
     Serial.printf("TIMER: %s\n\r", inside_timer ? "ON" : "OFF");
-    out_relais.set(inside_timer);
+    switchRelay(inside_timer);
   }
 
   void PlugController::checkLimits(uint8_t output) {
@@ -345,13 +345,10 @@ namespace fg {
     // Outside the temperatures it is allowed to switch in, the socket is off
     // whatever the mode asks for, at once. The least times, in seconds, only
     // hold back a switch the mode itself asks for.
-    static uint8_t last_output_state = 0;
-    static TickType_t last_turn_on = 0;
-    static TickType_t last_turn_off = 0;
     const bool limited = overtemperature_limited || undertemperature_limited;
     const uint8_t wanted = limited ? 0 : output;
 
-    if(settings.limits.time.enabled && !limited && wanted != last_output_state) {
+    if(settings.limits.time.enabled && !limited && wanted != out_relais.get()) {
       const TickType_t now = xTaskGetTickCount();
       const TickType_t least = pdMS_TO_TICKS(1000.0f * (wanted != 0 ? settings.limits.time.min_off : settings.limits.time.min_on));
       if(now - (wanted != 0 ? last_turn_off : last_turn_on) <= least) {
@@ -359,16 +356,14 @@ namespace fg {
       }
     }
 
-    if(wanted != last_output_state) {
-      if(wanted != 0) {
-        last_turn_on = xTaskGetTickCount();
-      }
-      else {
-        last_turn_off = xTaskGetTickCount();
-      }
+    switchRelay(wanted);
+  }
+
+  void PlugController::switchRelay(uint8_t value) {
+    if(value != out_relais.get()) {
+      (value != 0 ? last_turn_on : last_turn_off) = xTaskGetTickCount();
     }
-    out_relais.set(wanted);
-    last_output_state = wanted;
+    out_relais.set(value);
   }
 
   PlugController::PlugController(Fridgecloud& cloud) :
@@ -626,10 +621,8 @@ namespace fg {
 
     cloud.onUpdate([&](bool updating) {
       if(updating) {
-        // Nothing regulates during the download, so nothing stays on. Through
-        // the limits first, so that a least off time counts from here.
-        checkLimits(0);
-        out_relais.set(0);
+        // Nothing regulates during the download, so nothing stays on.
+        switchRelay(0);
       }
     });
 
@@ -637,7 +630,7 @@ namespace fg {
       if(settings.mqttcontrol) {
         if(output.first == std::string("relais")) {
           state.out = atof(output.second.c_str());
-          out_relais.set(state.out > 0.5 ? 1 : 0);
+          switchRelay(state.out > 0.5 ? 1 : 0);
         }
       }
     });
@@ -807,7 +800,7 @@ namespace fg {
       }
       else {
         Serial.println("MODE OFF");
-        out_relais.set(0);
+        switchRelay(0);
       }
     }
     else {
