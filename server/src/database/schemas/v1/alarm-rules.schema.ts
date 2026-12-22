@@ -29,6 +29,8 @@ export interface StoredAlarmRuleState extends Omit<AlarmRuleState, 'lastTriggere
   lastTriggeredAt: Date | null;
   lastResolvedAt: Date | null;
   lastSampleAt: Date | null;
+  /** Whether nobody has been sent anything about the latest episode, because it came out of a device's buffer. Server-side: not in the contract. */
+  untold?: boolean;
 }
 
 export interface StoredAlarmRule extends Omit<AlarmRule, 'createdAt' | 'silencedUntil' | 'state'> {
@@ -120,6 +122,7 @@ const stateSchema = new Schema<StoredAlarmRuleState>(
     // The worst reading of the episode that is open.
     extremeValue: { type: Number, default: null },
     lastSampleAt: { type: Date, default: null },
+    untold: { type: Boolean, default: false },
   },
   { _id: false, versionKey: false },
 );

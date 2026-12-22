@@ -647,6 +647,101 @@ describe('a rule that waits', () => {
   });
 });
 
+/**
+ * A device keeps its readings while it is offline and hands them all over within a second once it is back. What they
+ * say happened then: the record gets it, at its own times, and somebody's phone only where it still holds.
+ */
+describe('readings a device kept while it was offline', () => {
+  const mailing = {
+    mode: 'custom' as const,
+    custom: { channel: 'email' as const, target: 'somebody@example.test', includeDetails: false, webhook: null },
+  };
+  const ago = (seconds: number): Date => new Date(Date.now() - seconds * 1000);
+
+  beforeEach(() => device());
+
+  it('counts a rule`s duration on the readings` own clock, not on when they arrived', async () => {
+    await db.alarmRules.create(ruleFor({ forSeconds: 300, delivery: mailing }));
+
+    await reads(25, ago(480));
+    await reads(33, ago(420));
+    await reads(33, ago(415));
+    await reads(25, ago(410));
+    await reads(25, new Date());
+
+    expect(await db.alerts.countDocuments({})).toBe(0);
+    expect(mailed).toEqual([]);
+  });
+
+  it('keeps an episode that is already over in the record, at the times it had, and tells nobody', async () => {
+    await db.alarmRules.create(ruleFor({ forSeconds: 60, delivery: mailing }));
+    const [inside, began, raised, over] = [ago(480), ago(420), ago(360), ago(300)];
+
+    await reads(25, inside);
+    await reads(33, began);
+    await reads(34, raised);
+    await reads(25, over);
+    await reads(25, new Date());
+
+    const alerts = await db.alerts.find({}).lean<StoredAlert[]>();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ startedAt: began, resolvedAt: over, extremeValue: 34 });
+    expect((await db.entries.find({}).sort({ occurredAt: 1 }).lean()).map(entry => [entry.message?.key, entry.occurredAt])).toEqual([
+      ['message-alarm-triggered', began],
+      ['message-alarm-resolved', over],
+    ]);
+    expect(mailed).toEqual([]);
+  });
+
+  it('says one that is still on once, with the first reading of now', async () => {
+    await db.alarmRules.create(ruleFor({ delivery: mailing }));
+
+    await reads(33, ago(300));
+    await reads(33, ago(240));
+    expect(mailed).toEqual([]);
+
+    await reads(33, new Date());
+    await reads(33, new Date(Date.now() + 1000));
+    expect(mailed).toHaveLength(1);
+    expect(await db.alerts.countDocuments({})).toBe(1);
+
+    await reads(25, new Date(Date.now() + 2000));
+    expect(mailed).toHaveLength(2);
+  });
+
+  it('does not let an episode nobody was told about hold back the next one', async () => {
+    await db.alarmRules.create(ruleFor({ cooldownSeconds: 900, delivery: mailing }));
+
+    await reads(33, ago(300));
+    await reads(25, ago(240));
+    await reads(33, new Date());
+
+    expect(await db.alerts.countDocuments({})).toBe(2);
+    expect(mailed).toHaveLength(1);
+  });
+
+  it('sends the all-clear of an alarm that was told before the device went away', async () => {
+    await db.alarmRules.create(ruleFor({ delivery: mailing }));
+    await reads(33, ago(1));
+    expect(mailed).toHaveLength(1);
+
+    await db.alarmRules.updateOne({ id: 'rule-1' }, { $set: { 'state.lastSampleAt': ago(600) } });
+    await reads(25, ago(300));
+
+    expect(await openAlert()).toBeNull();
+    expect(mailed).toHaveLength(2);
+  });
+
+  it('still says the alarm of a device whose clock runs behind', async () => {
+    await db.alarmRules.create(ruleFor({ delivery: mailing }));
+
+    await reads(33, ago(600));
+    await reads(33, ago(599.9));
+
+    expect(mailed).toHaveLength(1);
+  });
+});
+
 describe('the health loop', () => {
   it('keeps an offline rule for every claimed device and raises when one goes quiet', async () => {
     await device({ state: { lastSeenAt: new Date(Date.now() - GONE_MS) } });

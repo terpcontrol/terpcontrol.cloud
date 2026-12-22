@@ -67,8 +67,11 @@ export class AlertService {
    * moved while the alert is open and the rule may be deleted afterwards
    * entirely, and neither of those should be able to change or erase what this
    * one was about.
+   *
+   * `told` false is an episode that comes out of a device's buffer: it is in the
+   * inbox and the diary, and nobody is sent anything about it.
    */
-  public async raise(subject: AlertSubject, value: number | null, at: Date): Promise<StoredAlert> {
+  public async raise(subject: AlertSubject, value: number | null, at: Date, told = true): Promise<StoredAlert> {
     const alert: StoredAlert = {
       id: uuidv4(),
       createdAt: at,
@@ -87,13 +90,14 @@ export class AlertService {
     };
 
     await this.alerts.create(alert);
-    await this.announce('triggered', subject, alert, value);
+    if (told) await this.announce('triggered', subject, alert, value);
+    else await this.writeEntry('triggered', subject, alert, value);
     return alert;
   }
 
   /**
    * It is over. The worst of it stays on the alert, which is the record of the episode. `told` false ends it while
-   * somebody works on the device: the diary says it is over, and nobody is sent the all-clear.
+   * somebody works on the device, or where nobody was told of it: the diary says it is over, and no all-clear is sent.
    */
   public async settle(subject: AlertSubject, alert: StoredAlert, value: number | null, at: Date, told = true): Promise<void> {
     const extremeValue = subject.rule?.state.extremeValue ?? alert.extremeValue;
