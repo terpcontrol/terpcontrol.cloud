@@ -370,6 +370,10 @@
   overflow-wrap: anywhere;
 }
 
+.screen [data-rest] > * {
+  align-self: start;
+}
+
 .screen [data-rest] > *,
 .screen [data-rest]::before {
   grid-area: 1 / 1;

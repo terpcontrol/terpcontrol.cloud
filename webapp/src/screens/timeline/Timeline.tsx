@@ -25,6 +25,7 @@ import { useSpaces } from '@/api/spaces';
 import { timelineKey, useTimeline } from '@/api/timeline';
 import { isPlace, SHARE_LINKS, timelinePath } from '@/app/places';
 import { useScrub, type Selection } from '@/charts/scrub';
+import type { PlotPoint } from '@/charts/series';
 import type { Translate } from '@/i18n/i18n';
 import { useCorrecting } from '@/log/corrections';
 import { useLog } from '@/log/log-context';
@@ -796,15 +797,26 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   const timed = (time: number) => cursorStamp(time, window, 60, zone);
   // One point under a cursor, for the card and every head (`readAt`): a value from an older instant says when, and
   // on the reading each output is what the reading says - else what that point's samples came to.
+  const figureOf = (curve: Curve, value: number) => `${curve.written(value)}\u00a0${curve.unit}`.trim();
+  // A label often ends on a number ("Amnesia 1"), so the figure stands behind a colon.
+  const ofPlant = (curve: Curve, name: string | null, point: PlotPoint) => (name === null ? '' : `${name}: `) + figureOf(curve, point[1] as number);
+  // A dash is never without its name, nor is a value with its own time, one of a shared unit or one of a plant - and
+  // where one figure is named, every figure is: a card that named some of its curves left the reader to guess the rest.
+  const readingsOf = (read: readonly { curve: Curve; value: number | null; saidAt: number | null; each: string[]; written: string }[]) =>
+    read.some(one => shared.has(one.curve.unit) || one.value === null || one.saidAt !== null || one.each.length > 0)
+      ? read.flatMap(one => {
+          const [first = one.written, ...others] = one.each;
+          return [`${one.curve.name} ${first}`, ...others];
+        })
+      : read.map(one => one.written);
   const cardAt = (time: number) => {
     // In a silence the answer names nothing is read: the cursor snaps to no neighbour's mean. Rest on the reading is none.
     const quiet = time === heardAs?.at ? null : silenceAt(data, time);
     const { at: stood, onReading, points } = readAt(curves, time, curve => (quiet ? 0 : reachOf(data, curve)), heardAs);
     const read = points.map(one => {
-      const figureOf = (value: number) => `${one.curve.written(value)}\u00a0${one.curve.unit}`.trim();
-      // Of each plant its own figure, under its name: "B1 6,1 · B2 7,4".
-      const each = one.plants?.map(({ name, point }) => [name, figureOf(point[1] as number)].filter(Boolean).join('\u00a0')) ?? [];
-      const figure = each.length > 0 ? each.join(' · ') : one.value === null ? '—' : figureOf(one.value);
+      // Of each plant its own figure, under its name: "B1: 6,1 · B2: 7,4".
+      const each = one.plants?.map(plant => ofPlant(one.curve, plant.name, plant.point)) ?? [];
+      const figure = each.length > 0 ? each.join(' · ') : one.value === null ? '—' : figureOf(one.curve, one.value);
       return { ...one, each, written: one.saidAt === null ? figure : `${figure} · ${timed(one.saidAt)}` };
     });
     // The silence is the reading's device's: another lamp of the place, heard through it, is read off its own strip.
@@ -816,14 +828,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       stood,
       onReading,
       read,
-      // A dash is never without its name, nor is a value with its own time or one of a shared unit - and where one
-      // figure is named, every figure is: a card that named some of its curves left the reader to guess the rest.
-      readings: read.some(one => shared.has(one.curve.unit) || one.value === null || one.saidAt !== null || one.each.length > 0)
-        ? read.flatMap(one => {
-            const [first = one.written, ...others] = one.each;
-            return [`${one.curve.name} ${first}`, ...others];
-          })
-        : read.map(one => one.written),
+      readings: readingsOf(read),
       outputs: ticked.map((strip, index) => outputWords(t, strip, figures[index])),
       // Silent where the reading's device is; a lamp of the place heard meanwhile is said beside the silence.
       silent: !onReading && read.every(one => one.value === null) && ticked.every((strip, index) => !strip.reads || figures[index] === null),
@@ -834,7 +839,12 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   const { stood, onReading } = under;
   // What the card and the heads say at rest holds their room, whatever the cursor reads.
   const calm = resting ? under : cardAt(rest);
-  const read = under.read.map((one, index) => ({ ...one, rest: calm.read[index].written }));
+  // A reading taken plant by plant holds the room of every plant's figure, though at rest it mostly has none.
+  const held = calm.read.map(one => {
+    const each = (one.curve.plants ?? []).map(plant => ofPlant(one.curve, plant.name, plant.points[plant.points.length - 1]));
+    return each.length > 0 ? { ...one, each, written: each.join(' · ') } : one;
+  });
+  const read = under.read.map((one, index) => ({ ...one, rest: held[index].written }));
   // A silence is said once, with the ends its samples have, and not as a row of dashes: in the card's two rows, or in its one.
   const [since, until] = (under.quiet ?? []).map(time => time && cursorStamp(time, window, data.stepSeconds, zone));
   const quiet = since || until ? [t(`timeline.silence.${since ? (until ? 'between' : 'since') : 'until'}`, { from: since, to: until })] : [];
@@ -873,7 +883,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       stamp={stamp}
       readings={rows.readings}
       outputs={rows.outputs}
-      held={calm}
+      held={{ readings: readingsOf(held), outputs: calm.outputs }}
       zoom={zoomButtons}
       cameras={data.cameras.filter(camera => camera.frames.length > 0)}
       cursor={cursor}
@@ -1107,13 +1117,15 @@ function Nothing({
 
   if (last === null)
     return (
-      <NothingHere icon={ChartLine}>
-        {(data.deviceIds ?? []).length > 0
-          ? // A device that came from another place has reported there: it waits for its first value here.
-            t(data.arrivals.length > 0 ? 'timeline.waitingHere' : 'timeline.waiting')
-          : // An ended place has no device left; whether one stood here at another time this window cannot say.
-            t(ended ? 'timeline.noDeviceThen' : 'timeline.noDevice')}
-      </NothingHere>
+      <div className={styles.nothing}>
+        <NothingHere icon={ChartLine}>
+          {(data.deviceIds ?? []).length > 0
+            ? // A device that came from another place has reported there: it waits for its first value here.
+              t(data.arrivals.length > 0 ? 'timeline.waitingHere' : 'timeline.waiting')
+            : // An ended place has no device left; whether one stood here at another time this window cannot say.
+              t(ended ? 'timeline.noDeviceThen' : 'timeline.noDevice')}
+        </NothingHere>
+      </div>
     );
 
   return (

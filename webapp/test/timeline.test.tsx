@@ -2031,9 +2031,11 @@ describe('the diary of the window', () => {
     await settled();
 
     const panel = await screen.findByRole('region', { name: 'pH' });
-    await waitFor(() => expect(panel.querySelector('header')).toHaveTextContent(/B1.6\.1 · B2.7\.4/));
+    await waitFor(() => expect(panel.querySelector('header')).toHaveTextContent(/B1: 6\.1 · B2: 7\.4/));
     expect(within(panel).getByRole('slider').querySelectorAll('[class*="dot"]')).toHaveLength(2);
-    expect(screen.getByRole('region', { name: 'Cursor' })).toHaveTextContent(/Temperature .*°C · pH B1.6\.1 · B2.7\.4/);
+    // At rest neither was read just now, and the head keeps the room both figures take: no plot moves under a finger.
+    expect(panel.querySelector('header [data-rest]')).toHaveAttribute('data-rest', expect.stringMatching(/B1: 6\.1 · B2: 7\.4/));
+    expect(screen.getByRole('region', { name: 'Cursor' })).toHaveTextContent(/Temperature .*°C · pH B1: 6\.1 · B2: 7\.4/);
   });
 
   /** A note corrected from Verlauf was headed "Note · Tent 1", the place; from the grow's diary "Note · Amnesia · Day 10". */
