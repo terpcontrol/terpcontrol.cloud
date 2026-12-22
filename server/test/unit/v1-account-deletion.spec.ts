@@ -99,6 +99,7 @@ const build = (): void => {
     db.media,
     db.memberships,
     db.notificationLog,
+    db.plans,
     db.planTemplates,
     db.plants,
     db.pushSubscriptions,
@@ -263,6 +264,37 @@ describe('what belongs to somebody else', () => {
     expect((await db.memberships.findOne({ id: 'member-1' }).lean())?.invitedBy).toBeNull();
     expect((await db.reminders.findOne({ id: 'reminder-1' }).lean())?.assigneeId).toBeNull();
     expect((await db.grows.findOne({ id: 'their-grow' }).lean())?.phases[0].setBy).toBeNull();
+  });
+
+  /** As when that one grow is deleted alone: the plan's lines are the host's, and nothing of theirs names a grow that is gone. */
+  it('keeps what a host´s plan recorded while the account´s grow stood in their place', async () => {
+    const leaving = await signUp('leaving');
+    const host = await signUp('host');
+    await db.spaces.create([
+      { id: 'host-tent', ownerId: host.id, kind: 'tent', name: 'Host tent' },
+      { id: 'own-tent', ownerId: leaving.id, kind: 'tent', name: 'Own tent' },
+    ]);
+    await db.grows.create({ id: 'guest-grow', ownerId: leaving.id, name: 'Guest', type: 'photoperiod', slug: 'guest', startedAt: new Date() });
+    await db.plans.create({ id: 'host-plan', deviceId: 'host-device', name: 'Nights off', growId: 'guest-grow' });
+    await db.chartViews.create({
+      id: 'host-chart',
+      ownerId: host.id,
+      name: 'The guest´s heights',
+      definition: { growId: 'guest-grow', span: { kind: 'last', forSeconds: 86_400 }, intervalSeconds: 300 },
+    });
+    const line = { occurredAt: new Date(), growId: 'guest-grow', values: {} };
+    await db.entries.create([
+      { ...line, id: 'plan-step', kind: 'system', source: 'plan', spaceId: 'host-tent', deviceId: 'host-device', plantIds: ['guest-plant'] },
+      { ...line, id: 'plan-step-at-home', kind: 'system', source: 'plan', spaceId: 'own-tent' },
+      { ...line, id: 'watered', kind: 'water', source: 'human', authorId: leaving.id, spaceId: 'host-tent' },
+      { ...line, id: 'moved', kind: 'move', source: 'human', authorId: leaving.id, spaceId: 'host-tent' },
+    ]);
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect(await db.entries.find({}, { _id: 0, id: 1, growId: 1, plantIds: 1 }).lean()).toEqual([{ id: 'plan-step', growId: null, plantIds: [] }]);
+    expect((await db.plans.findOne({ id: 'host-plan' }).lean())?.growId).toBeNull();
+    expect(await db.chartViews.countDocuments({ id: 'host-chart' })).toBe(0);
   });
 
   it('takes a line somebody else wrote on the deleted account´s own timeline', async () => {

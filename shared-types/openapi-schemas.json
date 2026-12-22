@@ -12662,7 +12662,7 @@
             "type": "null"
           }
         ],
-        "description": "Null where the owner hides counts."
+        "description": "On the card of a place the plants standing there. Null where the owner hides counts."
       },
       "standingCount": {
         "anyOf": [
@@ -13670,7 +13670,7 @@
             "type": "null"
           }
         ],
-        "description": "Null where the owner hides counts."
+        "description": "On the card of a place the plants standing there. Null where the owner hides counts."
       },
       "standingCount": {
         "anyOf": [
@@ -15929,6 +15929,26 @@
         ],
         "description": "Null where the owner hides counts."
       },
+      "standingCount": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
+      },
+      "stageGroups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GrowCardStageGroup"
+        },
+        "description": "Each stage the plants still standing are in, with how many; every plant’s where none stands."
+      },
       "strains": {
         "type": "array",
         "items": {
@@ -15972,6 +15992,8 @@
       "places",
       "owner",
       "plantCount",
+      "standingCount",
+      "stageGroups",
       "strains",
       "coverMediaId",
       "harvest"

@@ -588,6 +588,33 @@ describe('the report', () => {
     expect(answer.phases.reduce((sum, chapter) => sum + chapter.dayCount, 0)).toBe(answer.dayCount);
   });
 
+  /** "Tag 8 bis 22" counted what was done on day 23 before the hour the grow went into flower. */
+  it('counts in a chapter what was done on its days, whatever hour of the day its phase began at', async () => {
+    await db.grows.updateOne({ id: GROW }, { $set: { 'phases.2.startedAt': onDay(23, 6) } });
+    const water = (id: string, at: Date) => entry({ id, growId: GROW, kind: 'water', occurredAt: at, values: { kind: 'water', litres: 1 } as never });
+    await db.entries.create([water('morning-of-23', onDay(23, 2)), water('evening-of-23', onDay(23, 8)), water('evening-of-22', onDay(22, 8))]);
+
+    const [flowering, vegetative] = (await report.read(GROW, await grantFor(session(OWNER)), NOW)).phases;
+
+    expect([flowering.dayFrom, vegetative.dayTo]).toEqual([23, 22]);
+    // The world waters once in each of the two chapters itself.
+    expect([flowering.waterCount, vegetative.waterCount]).toEqual([3, 2]);
+  });
+
+  it('divides the lines of a day two phases began on at the hour the second did, and counts none twice', async () => {
+    await db.grows.updateOne({ id: GROW }, { $set: { 'phases.1.startedAt': onDay(23, 2), 'phases.2.startedAt': onDay(23, 6) } });
+    const water = (id: string, at: Date) => entry({ id, growId: GROW, kind: 'water', occurredAt: at, values: { kind: 'water', litres: 1 } as never });
+    await db.entries.create([water('morning', onDay(23, 1)), water('noon', onDay(23, 4)), water('evening', onDay(23, 8))]);
+
+    const { phases } = await report.read(GROW, await grantFor(session(OWNER)), NOW);
+
+    expect(phases.map(chapter => [chapter.stage, chapter.waterCount])).toEqual([
+      ['flowering', 2],
+      ['vegetative', 2],
+      ['seedling', 1],
+    ]);
+  });
+
   /**
    * A split is what some of the plants did, not the grow: it is a chapter of its own beside the grow's, which still
    * add up to the grow's days. Left out, the Bericht of a grow split into flowering said only "Veg".

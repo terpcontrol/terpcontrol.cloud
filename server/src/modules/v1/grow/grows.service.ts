@@ -24,7 +24,7 @@ import type {
   SplitCreate,
   SplitResult,
 } from '@fg2/shared-types/v1';
-import { nameKey } from '@fg2/shared-types/v1-schemas';
+import { growOriginOf, nameKey } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { tourRows } from '@common/v1/owned-rows';
@@ -761,6 +761,13 @@ export class GrowsService {
     const placements = grow.placements.flatMap<PlacementDocument>(existing => {
       const covered = existing.plantIds ?? everything;
       if (existing.endedAt !== null || !(takesEverything || covered.some(plantId => moving.has(plantId)))) return [existing];
+      if (move.startedAt < existing.startedAt) {
+        throw unprocessable(
+          'moved_before_it_stood_there',
+          'Plants cannot leave a place before they arrived in it. Date the move later, or correct the stay it ends.',
+          [{ field: 'startedAt', code: 'before_start', detail: existing.startedAt.toISOString() }],
+        );
+      }
       left.add(existing.spaceId);
 
       const stayed = covered.filter(plantId => !moving.has(plantId));
@@ -770,7 +777,7 @@ export class GrowsService {
       ];
     });
 
-    await this.grows.updateOne({ id: grow.id }, { $set: { placements: [...placements, placement] } });
+    await this.writePlacements(grow, [...placements, placement]);
 
     // The line says from where to where, by the names the places have now: the
     // one left may be removed a moment later - a removal moves the grow first -
@@ -797,6 +804,23 @@ export class GrowsService {
     });
 
     return placement;
+  }
+
+  /**
+   * The list is worked out from the grow as it was read and written whole, so it is written only over that list: of two
+   * moves made at once the second would otherwise take the first one's stay away and leave its line in the diary.
+   */
+  private async writePlacements(grow: GrowDocument, placements: PlacementDocument[]): Promise<void> {
+    const asRead = grow.placements.map(({ id, spaceId, startedAt, endedAt, plantIds }) => ({
+      placements: { $elemMatch: { id, spaceId, startedAt, endedAt, plantIds } },
+    }));
+    const { matchedCount } = await this.grows.updateOne(
+      { id: grow.id, $and: [{ placements: { $size: grow.placements.length } }, ...asRead] },
+      { $set: { placements } },
+    );
+    if (matchedCount === 0) {
+      throw conflict('grow_moved_meanwhile', 'Where this grow stands was changed at the same moment. Look at it again before you move it.');
+    }
   }
 
   /** What each of these places is called, a removed one included; null for "no fixed place" and for a place that is not there. */
@@ -831,6 +855,8 @@ export class GrowsService {
       plantIds: body.plantIds === undefined ? standing.plantIds : body.plantIds,
     };
 
+    // Asked of a start that is being moved: a stay left before the grow's own start by a later correction of that stays correctable.
+    if (corrected.startedAt.getTime() !== standing.startedAt.getTime()) requireBegun(grow, corrected.startedAt, 'startedAt');
     if (corrected.endedAt !== null && corrected.endedAt < corrected.startedAt) {
       throw unprocessable('placement_ends_before_it_starts', 'Plants cannot leave a place before they arrived in it.', [
         { field: 'endedAt', code: 'before_start', detail: 'The end of a placement is not earlier than its start.' },
@@ -840,7 +866,7 @@ export class GrowsService {
     const placements = [...grow.placements.filter(placement => placement.id !== placementId), corrected].sort(
       (one, other) => one.startedAt.getTime() - other.startedAt.getTime(),
     );
-    await this.grows.updateOne({ id: growId }, { $set: { placements } });
+    await this.writePlacements(grow, placements);
 
     await this.entryRows.updateOne(
       { growId, kind: 'move', 'values.placementId': placementId },
@@ -886,7 +912,7 @@ export class GrowsService {
       );
     }
 
-    await this.grows.updateOne({ id: growId }, { $set: { placements: kept } });
+    await this.writePlacements(grow, kept);
     await this.entryRows.deleteMany({ growId, kind: 'move', 'values.placementId': placementId });
   }
 
@@ -955,6 +981,7 @@ export class GrowsService {
 
     const harvestedAt = body.harvestedAt ? heldToNow(new Date(body.harvestedAt)) : new Date();
     requireStillRunning(grow, harvestedAt, 'harvestedAt');
+    requireBegun(grow, harvestedAt, 'harvestedAt');
     const wet = shareOut(body.wetWeightG ?? null, cut.length);
     const dry = shareOut(body.dryWeightG ?? null, cut.length);
 
@@ -987,6 +1014,33 @@ export class GrowsService {
     }
 
     return { plants: harvested.map(plant => serialisePlant(plant, hide)), entryId: entry.id };
+  }
+
+  /**
+   * A harvest line dated anew. The line and the harvest of its plants are one fact, so the plants come down on the new
+   * day too - those cut on the line's old one, a plant corrected on its own keeps its date. A grow that ended with its
+   * last harvest ends with the last one still, and its reminders rest from then.
+   */
+  public async redateHarvest(line: Pick<EntryDocument, 'growId' | 'plantIds' | 'occurredAt'>, harvestedAt: Date): Promise<void> {
+    const grow = line.growId === null ? null : await this.grows.findOne({ id: line.growId }).lean<GrowDocument>();
+    if (!grow) return;
+    requireBegun(grow, harvestedAt, 'occurredAt');
+
+    const cut = (await this.plantsOf(grow.id)).filter(plant => plant.harvest !== null);
+    const moved = cut.filter(plant => line.plantIds.includes(plant.id) && plant.harvest!.harvestedAt.getTime() === line.occurredAt.getTime());
+    const lastOf = (dates: Date[]): Date => new Date(Math.max(...dates.map(date => date.getTime())));
+    const endedByHarvest = moved.length > 0 && grow.endedAt?.getTime() === lastOf(cut.map(plant => plant.harvest!.harvestedAt)).getTime();
+    if (!endedByHarvest) requireStillRunning(grow, harvestedAt, 'occurredAt');
+
+    await this.plants.updateMany({ id: { $in: moved.map(plant => plant.id) } }, { $set: { 'harvest.harvestedAt': harvestedAt } });
+    if (!endedByHarvest) return;
+
+    const endedAt = lastOf(cut.map(plant => (moved.includes(plant) ? harvestedAt : plant.harvest!.harvestedAt)));
+    await this.grows.updateOne({ id: grow.id }, { $set: { endedAt } });
+    await this.reminders.updateMany(
+      { 'subject.type': 'grow', 'subject.id': grow.id, restingSince: grow.endedAt },
+      { $set: { restingSince: endedAt } },
+    );
   }
 
   /**
@@ -1091,6 +1145,19 @@ const requireStillRunning = (grow: GrowDocument, at: Date, field: string): void 
     'This grow has ended. Nothing can happen to it after the day it ended; start a new grow, or reopen this one if it has not really ended.',
     [{ field, code: 'after_the_end', detail: grow.endedAt.toISOString() }],
   );
+};
+
+/**
+ * And nothing happened to it before it began. A harvest from before the start would end the grow on no day of its own
+ * and leave its diary without a single one. A phase is the exception, and is not asked: the days are counted from it.
+ */
+const requireBegun = (grow: GrowDocument, at: Date, field: string): void => {
+  const origin = growOriginOf(grow);
+  if (at >= origin) return;
+
+  throw unprocessable('before_the_grow_began', 'That is before the grow began. Date it later, or correct when the grow started.', [
+    { field, code: 'before_start', detail: origin.toISOString() },
+  ]);
 };
 
 const notInTheFuture = (at: Date, field: 'startedAt' | 'endedAt'): Date => {

@@ -25,7 +25,7 @@ import { layersOf } from '../account/diary-layer';
 import { diaryTail, linesOfGrow, serialiseDiaryEntry } from '../diary/diary-entries';
 import { coveredBy, growsMoved } from '../grow/grow-moved';
 import { spacesNow } from '../grow/grow-places';
-import { growCardOf, redactionOf, serialisePublicCard } from '../grow/grow-serialiser';
+import { growCardOf, plantsIn, redactionOf, serialisePublicCard } from '../grow/grow-serialiser';
 import { ownerRedactions } from '../grow/redactions';
 import { climateDevicesOf, mergeLive } from '../space/space-live';
 import { SpaceLiveService } from '../space/space-live.service';
@@ -182,6 +182,7 @@ export class HomeService {
           this.latestStill(eyes),
         ]);
         const inSpace = readings.filter(reading => here.includes(reading.deviceId));
+        const grown = grow ? plants.filter(plant => plant.growId === grow.id) : [];
         const climates = space
           ? climateDevicesOf(
               devices.filter(device => device.spaceId === space.id),
@@ -199,15 +200,7 @@ export class HomeService {
           ...mergeLive(inSpace),
           climates: climates.flatMap(device => inSpace.filter(reading => reading.deviceId === device.id)),
           trend: trendOf(here, trends, trendWindow),
-          grow: grow
-            ? growCardOf(
-                grow,
-                plants.filter(plant => plant.growId === grow.id),
-                hide(grow.ownerId),
-                zone(grow.ownerId),
-                now,
-              )
-            : null,
+          grow: grow ? growCardOf(grow, space ? plantsIn(grow, grown, space.id) : grown, hide(grow.ownerId), zone(grow.ownerId), now) : null,
           entries: tail.lines.map(entry =>
             serialiseDiaryEntry(entry, hide(grow?.ownerId ?? space!.ownerId), { grantee: ctx.isDemo ? 'demo' : 'member', includeCameras: true }),
           ),

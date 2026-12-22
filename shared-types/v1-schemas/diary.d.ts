@@ -2586,7 +2586,8 @@ export declare const growCardStageGroup: z.ZodObject<{
  * The grow as a card draws it: the day counter, the phase headline and the "auto"
  * tag, all computed from `phases[]` in the grow serialiser. `stageGroups` is
  * filled only when the plants are not all in the same phase, which is what a
- * split leaves behind.
+ * split leaves behind. On the card of a place all of it is about the plants
+ * standing in that place: the rest of a split grow stands somewhere else.
  */
 export declare const growCard: z.ZodObject<{
     growId: z.ZodString;
@@ -7345,6 +7346,18 @@ export declare const myGrowCard: z.ZodObject<{
         handle: z.ZodString;
     }, z.core.$strip>>;
     plantCount: z.ZodNullable<z.ZodNumber>;
+    standingCount: z.ZodNullable<z.ZodNumber>;
+    stageGroups: z.ZodArray<z.ZodObject<{
+        stage: z.ZodEnum<{
+            germination: "germination";
+            seedling: "seedling";
+            vegetative: "vegetative";
+            flowering: "flowering";
+            drying: "drying";
+            curing: "curing";
+        }>;
+        plantCount: z.ZodNullable<z.ZodNumber>;
+    }, z.core.$strip>>;
     strains: z.ZodArray<z.ZodObject<{
         strain: z.ZodString;
         count: z.ZodNullable<z.ZodNumber>;
@@ -7391,6 +7404,18 @@ export declare const myGrowPage: z.ZodObject<{
             handle: z.ZodString;
         }, z.core.$strip>>;
         plantCount: z.ZodNullable<z.ZodNumber>;
+        standingCount: z.ZodNullable<z.ZodNumber>;
+        stageGroups: z.ZodArray<z.ZodObject<{
+            stage: z.ZodEnum<{
+                germination: "germination";
+                seedling: "seedling";
+                vegetative: "vegetative";
+                flowering: "flowering";
+                drying: "drying";
+                curing: "curing";
+            }>;
+            plantCount: z.ZodNullable<z.ZodNumber>;
+        }, z.core.$strip>>;
         strains: z.ZodArray<z.ZodObject<{
             strain: z.ZodString;
             count: z.ZodNullable<z.ZodNumber>;

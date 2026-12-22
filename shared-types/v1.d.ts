@@ -4117,7 +4117,7 @@ export interface GrowCard {
    */
   isAuto: boolean;
   /**
-   * Null where the owner hides counts.
+   * On the card of a place the plants standing there. Null where the owner hides counts.
    */
   plantCount: number | null;
   /**
@@ -4361,7 +4361,7 @@ export interface OverviewGrow {
    */
   isAuto: boolean;
   /**
-   * Null where the owner hides counts.
+   * On the card of a place the plants standing there. Null where the owner hides counts.
    */
   plantCount: number | null;
   /**
@@ -5073,6 +5073,14 @@ export interface MyGrowCard {
    * Null where the owner hides counts.
    */
   plantCount: number | null;
+  /**
+   * How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.
+   */
+  standingCount: number | null;
+  /**
+   * Each stage the plants still standing are in, with how many; every plant’s where none stands.
+   */
+  stageGroups: GrowCardStageGroup[];
   /**
    * Each strain once, in the order it was sown.
    */
