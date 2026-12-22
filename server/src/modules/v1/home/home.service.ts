@@ -19,6 +19,7 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
+import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
 import { layersOf } from '../account/diary-layer';
@@ -83,6 +84,7 @@ export class HomeService {
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
     @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
+    @InjectModel(MODEL_V1.targetChange) private readonly targetRecord: Model<StoredTargetChange>,
     private readonly places: SpacesService,
     private readonly live: SpaceLiveService,
     private readonly data: DataService,
@@ -178,7 +180,15 @@ export class HomeService {
         const eyes = space ? cameras.filter(camera => camera.spaceId === space.id).map(camera => camera.id) : [];
         const [tail, still] = await Promise.all([
           // The grow's diary where there is a grow; the place's own lines - an alarm's, the plan's - where there is none.
-          diaryTail(this.entries, grow ? linesOfGrow(grow) : { spaceId: space!.id }, KEEPER, clampRange(undefined), ENTRIES_PER_CARD, now),
+          diaryTail(
+            this.entries,
+            grow ? linesOfGrow(grow) : { spaceId: space!.id },
+            KEEPER,
+            clampRange(undefined),
+            ENTRIES_PER_CARD,
+            now,
+            this.targetRecord,
+          ),
           this.latestStill(eyes),
         ]);
         const inSpace = readings.filter(reading => here.includes(reading.deviceId));

@@ -152,7 +152,7 @@ export class OverviewService {
         .find({ growId: { $in: growIds } })
         .sort({ createdAt: 1, _id: 1 })
         .lean<PlantDocument[]>(),
-      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until),
+      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until, this.targetRecord),
       this.stillsToday(cameras, owner?.preferences.timezone ?? null, range, until),
       this.litStills(cameras, range, until),
       ownerRedactions(

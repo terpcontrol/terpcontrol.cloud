@@ -26,10 +26,12 @@ import { DataService, type LiveReading } from '@modules/data/data.service';
 import {
   DIARY_KINDS,
   MACHINE_KINDS,
+  EDGE_LINES,
   TOLD_AS_STRETCHES,
   readingNamesOf,
   serialiseDiaryEntry,
   stretchEvent,
+  switchedOnAgain,
   toldOfRecord,
   writtenFor,
 } from '../diary/diary-entries';
@@ -114,13 +116,6 @@ const MAX_EVENTS = 500;
  * line by line, and because lines this close together share one mark anyway.
  */
 const MAX_MACHINE_EVENTS = 200;
-
-/**
- * How many of the lines that begin and end a maintenance or regulation off are read before the window: enough for the
- * last switching of every device of a place and a maintenance renewed a few times over, which is what a stretch cut
- * by the window's start is told from.
- */
-const EDGE_LINES = 50;
 
 @Injectable()
 export class TimelineService {
@@ -356,8 +351,9 @@ export class TimelineService {
     // Maintenance and regulation off are told as the stretches they were, as Start and the grow's diary tell them -
     // whole where the window cuts one: a maintenance begun before it was lost, and one that ended after it read as
     // still running. Each is told from its true start to its true end; only one that has not ended by now runs on.
-    const told = toldOfRecord(machine);
-    const runs = toldOfRecord([...before, ...since]);
+    const told = toldOfRecord(machine, new Map());
+    const switches = [...before, ...since];
+    const runs = toldOfRecord(switches, await switchedOnAgain(this.targetRecord, switches));
     const across = (run: Span) => run.startsAt <= window.endsAt && run.endsAt >= window.startsAt;
 
     return {

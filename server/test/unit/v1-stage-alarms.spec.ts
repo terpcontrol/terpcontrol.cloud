@@ -661,6 +661,33 @@ describe('every climate written moves the place´s bands', () => {
     expect(await bands()).toEqual(VEG);
   });
 
+  /** The menu's own "Standard" is the end of a spell like any other: name and bands with the figures. */
+  it('ends a spell ended at the device´s own menu on the climate it came from, through an "off" in between too', async () => {
+    ({ configuration, ingest } = deviceStackOn(db, null, { [STAGE_ALARMS]: service }));
+    const menu = async (workmode: string) => ingest.handle(`/devices/${DEVICE}/configuration`, JSON.stringify({ ...(await document()), workmode }));
+    const named = async () => (await db.devices.findOne({ id: DEVICE }).lean())!.appliedClimate;
+
+    for (const spell of ['drying', 'germination'] as const) {
+      for (const way of [['small'], ['off', 'small']]) {
+        await steuerung('flowering');
+        await steuerung(spell);
+        expect(await bands()).not.toEqual(FLOWER);
+        for (const mode of way) await menu(mode);
+
+        expect(await bands()).toEqual(FLOWER);
+        expect(await bands(OTHER)).toEqual(FLOWER);
+        expect(await named()).toEqual({ stage: 'flowering', preset: null });
+      }
+    }
+
+    // From no named climate, the place watches no stage's lines until one is written.
+    await db.devices.updateOne({ id: DEVICE }, { $set: { appliedClimate: null } });
+    await steuerung('drying');
+    await menu('small');
+    expect(await bands()).toEqual([undefined, undefined, undefined]);
+    expect(await named()).toBeNull();
+  });
+
   describe('a Grow-Plan step', () => {
     const NOW = new Date();
     /** The device's Grow-Plan, standing on one step, and the engine's pass at `now` (the device answering). */

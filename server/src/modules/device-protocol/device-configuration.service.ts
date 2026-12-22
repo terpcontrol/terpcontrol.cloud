@@ -37,9 +37,20 @@ import { figureRefusals, withFiguresHeld } from './document-figures';
 import { GERMINATION_FORGOTTEN, leavesGermination } from './germination-memory';
 import { driftBetween, keepsTime, SCHEDULE_FOLLOWER, ScheduleFollower, sameClockTimes, scheduleClockOf, withClockTimesMoved } from './schedule-clock';
 import { targetsOf } from '../v1/phase/phase-targets';
-import { GERMINATION_FIGURES, keptForDrying, keptForGermination, recordedReturn } from './drying-return';
+import { GERMINATION_FIGURES, inDrying, keptForDrying, keptForGermination, recordedReturn } from './drying-return';
 import { withIdleFiguresKept } from './idle-figures';
-import { ChoicesSaid, climateBefore, darkIn, decideWorkmode, SEEDLING, standardOf, WriteIntent } from './work-modes';
+import {
+  ChoicesSaid,
+  climateBefore,
+  darkIn,
+  decideWorkmode,
+  FieldsIntent,
+  inSpell,
+  regulationSwitched,
+  SEEDLING,
+  standardOf,
+  WriteIntent,
+} from './work-modes';
 
 /** What a write stored: the document before it and after it, and what germination is to do about the humidity before and after. */
 interface Written {
@@ -78,6 +89,9 @@ interface Written {
  */
 @Injectable()
 export class DeviceConfigurationService implements DeviceConfigurationWriter {
+  /** The write each device is in, which the next one waits for (`store`). */
+  private readonly writing = new Map<string, Promise<unknown>>();
+
   constructor(
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
@@ -181,8 +195,30 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
         : mergeSections(current, settings),
     );
     if (written && by !== undefined) await this.writeDown(deviceId, written, by);
+    else if (written) await this.writeRegulation(deviceId, written.before, written.after);
 
     return written?.changed ?? false;
+  }
+
+  /**
+   * A drying spell or a germination ended at the device's own menu, `reported` being the document it sent. The menu
+   * changes the work mode alone, so what the spell wrote over comes back as it does for the spell's own button in the
+   * app: the figures, the climate's name and the place's thresholds. The line in the diary names no author; it is the
+   * only word on figures nobody typed.
+   */
+  public async endedAtDevice(deviceId: string, reported: DeviceConfiguration, ending: FieldsIntent): Promise<void> {
+    const written = await this.store(deviceId, ending, () => reported);
+    if (written) await this.writeDown(deviceId, written, null);
+  }
+
+  /**
+   * That a device's regulation went off or came on where nobody's save says so - by a phase, a plan step or the device's
+   * own menu. The diary tells the time in between as one stretch and reads both its ends from these lines
+   * (`controlOffRuns`), so an end left unsaid had it say "off" over a device that regulates.
+   */
+  public async writeRegulation(deviceId: string, before: DeviceConfiguration | null, after: DeviceConfiguration): Promise<void> {
+    if (!regulationSwitched(before, after)) return;
+    await this.writeLines(deviceId, [changeLine('workmode', before?.workmode, after.workmode)], after, null);
   }
 
   /**
@@ -273,10 +309,12 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
    */
   private async writeDown(deviceId: string, written: Written, by: string | null): Promise<void> {
     const moved = [...withScheduleWhole(changedFigures(written.before, written.after), written.after), ...choicesMoved(written.choices)];
-    if (moved.length === 0) return;
+    if (moved.length > 0) await this.writeLines(deviceId, moved, written.after, by);
+  }
 
+  private async writeLines(deviceId: string, moved: string[], after: DeviceConfiguration, by: string | null): Promise<void> {
     const device = await this.devices.findOne({ id: deviceId }, { spaceId: 1, type: 1 }).lean<Pick<StoredDevice, 'spaceId' | 'type'> | null>();
-    const mode = typeof written.after.workmode === 'string' ? written.after.workmode : '';
+    const mode = typeof after.workmode === 'string' ? after.workmode : '';
     const decisive = mode === 'dry' || mode === 'breed' || device?.type === 'plug';
     await this.entries.write({
       source: 'device',
@@ -292,11 +330,31 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
     });
   }
 
+  /**
+   * One write of a device at a time: each reads the document, changes it and stores the whole of it, so of two at the
+   * same moment one was lost.
+   */
   private async store(
     deviceId: string,
     intent: WriteIntent,
     next: (current: DeviceConfiguration | null) => DeviceConfiguration | null,
     at: Date = new Date(),
+  ): Promise<Written | null> {
+    const turn = (this.writing.get(deviceId) ?? Promise.resolve()).then(() => this.write(deviceId, intent, next, at));
+    const settled = turn.catch(() => undefined);
+    this.writing.set(deviceId, settled);
+    try {
+      return await turn;
+    } finally {
+      if (this.writing.get(deviceId) === settled) this.writing.delete(deviceId);
+    }
+  }
+
+  private async write(
+    deviceId: string,
+    intent: WriteIntent,
+    next: (current: DeviceConfiguration | null) => DeviceConfiguration | null,
+    at: Date,
   ): Promise<Written | null> {
     // Asked before anything is written: a caller that cannot be served should
     // find nothing changed, rather than a stored configuration it was told had
@@ -356,8 +414,9 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
     // A spell that begins keeps what it writes over; one ended by itself - its
     // own button, or control switched off - brings that back, since nothing else
     // that ends it brings a climate with it. A preset, a phase or a step does.
-    const dried = before?.workmode === 'dry';
-    const dries = mode?.workmode === 'dry';
+    const dried = inDrying(before, device.beforeDrying);
+    // Switched off at its own menu a device still dries, until it regulates again (`inDrying`).
+    const dries = mode?.workmode === 'dry' || (dried && before?.workmode === 'off' && mode?.workmode === 'off');
     // Germination holds the night's temperature round the clock, and a
     // humidifier that holds goes by the night's humidity, so what is set for
     // either lands there. The night it wrote over is kept when it begins, and
@@ -378,9 +437,17 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
     const driesFromGermination = germinated !== null && dries && !dried && mode?.base !== 'breed';
     const keptBeforeDrying = driesFromGermination && before ? withFigures(before, Object.entries(germinated)) : before;
     const bringsOwn = (path: string): boolean => intent.kind === 'targets' || (intent.kind === 'climate' && (intent.stated ?? []).includes(path));
+    // The record is asked for a spell from before anything was kept; one ended at the menu with nothing kept wrote over nothing.
+    const atMenu = intent.kind === 'fields' && intent.atMenu === true;
+    const keptByDrying =
+      dried && !dries ? Object.entries(atMenu ? (device.beforeDrying ?? {}) : await this.keptFor(deviceId, device.beforeDrying, before)) : [];
     const returned =
-      dried && !dries && intent.kind === 'fields'
-        ? withFigures(asked, Object.entries(await this.keptFor(deviceId, device.beforeDrying, before)))
+      intent.kind === 'fields'
+        ? withFigures(
+            asked,
+            // A figure this write moves itself stands.
+            keptByDrying.filter(([path]) => sameFigure(nestedAt(before, path), nestedAt(asked, path))),
+          )
         : asked;
     // Germination brings its own humidity (owner's decision G3), however it is
     // begun: the operating mode and a plan step that names none get it here, as
@@ -399,7 +466,11 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
     // first climate with light, "Sämling · mit Licht" (Chris, 2026-11-16): figures, name and thresholds - the night
     // from before alone held the dark's thresholds over a day with light again.
     const seedling =
-      endsBare(intent, before) && before?.workmode === 'breed' && SCHEDULED_MODES.includes(mode?.workmode ?? '') && device.climateBeforeSpell === null
+      !atMenu &&
+      endsBare(intent, before) &&
+      before?.workmode === 'breed' &&
+      SCHEDULED_MODES.includes(mode?.workmode ?? '') &&
+      device.climateBeforeSpell === null
         ? presetConfiguration(SEEDLING.stage, SEEDLING.preset, unseeded, device.type === 'fridge' || device.state?.hardware?.co2 === 'on')
         : null;
     const wanted = seedling ? mergeSections(unseeded, seedling) : unseeded;
@@ -430,7 +501,17 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
     // checked, or a document stored before any of this, is put right here.
     const { configuration, dropped } = withFiguresHeld(device.type, timed, before);
     if (dropped.length > 0) logger.warn(`Device ${deviceId}: not sent as stored, as its firmware would misread them: ${dropped.join(', ')}`);
-    const named = namedAfter(intent, before, configuration, appliedOf(intent, before, held), device, seedling ? SEEDLING : null, mode?.base);
+    const beforeDrying = !dries ? null : dried ? (device.beforeDrying ?? null) : keptForDrying(keptBeforeDrying);
+    const named = namedAfter(
+      intent,
+      inSpell(before, device.baseWorkmode, device.beforeDrying),
+      inSpell(configuration, mode?.base ?? device.baseWorkmode, beforeDrying),
+      before,
+      configuration,
+      appliedOf(intent, before, held),
+      device,
+      seedling ? SEEDLING : null,
+    );
 
     await this.devices.updateOne(
       { id: deviceId },
@@ -440,9 +521,9 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
           scheduleClock: keepsTime(configuration) ? clock : null,
           ...(mode ? { baseWorkmode: mode.base } : {}),
           ...(standard ? { standardWorkmode: standard } : {}),
-          ...(dries && !dried ? { beforeDrying: keptForDrying(keptBeforeDrying) } : !dries && dried ? { beforeDrying: null } : {}),
+          beforeDrying,
           ...(germinates
-            ? { beforeGermination: keptForGermination(before) }
+            ? { beforeGermination: keptForGermination(before && withFigures(before, keptByDrying)) }
             : backFromGermination || driesFromGermination
               ? { beforeGermination: null }
               : {}),
@@ -769,11 +850,9 @@ const appliedOf = (
   return CLIMATE_PATHS.some(path => valueAt(before, path) !== valueAt(after, path)) ? { appliedClimate: null } : {};
 };
 
-/** The work modes a spell runs in: germination in the dark and drying, each ended by a climate or by its own button. */
-const SPELLS: readonly unknown[] = ['breed', 'dry'];
-/** In a spell: germinating or drying, or switched off from germination, which the device goes back to when switched on. */
-const inSpell = (configuration: DeviceConfiguration | null, base: string | null | undefined): boolean =>
-  SPELLS.includes(configuration?.workmode) || (configuration?.workmode === 'off' && base === 'breed');
+/** The firmware keeps its figures in single precision and sends 22.1 back as 22.10000038. */
+const sameFigure = (one: unknown, other: unknown): boolean =>
+  typeof one === 'number' && typeof other === 'number' ? Math.abs(one - other) < 0.01 : one === other;
 
 /**
  * A write that ends a spell without a climate of its own, which then ends on the climate the spell came from: the
@@ -786,7 +865,7 @@ const endsBare = (intent: WriteIntent, before: DeviceConfiguration | null): bool
   intent.kind === 'fields' || (intent.kind === 'climate' && intent.applied === undefined && before?.workmode !== 'dry');
 
 /**
- * The name a write leaves the device with (`appliedOf`), the one a spell puts aside, and the climate the place's
+ * The name a write leaves the device with (`appliedOf`), the one a spell (`was` in one, `is` in one) puts aside, and the climate the place's
  * thresholds follow for it (`endsOn`: undefined moves none, null drops them). A spell begun keeps the name the device
  * had, as it keeps the figures it writes over; ended without a climate of its own (`endsBare`) it gives both back, so the device ends on the
  * climate it came from - "Veg" before a germination is "Veg" after it. Where none had a name, a germination ends on
@@ -797,19 +876,18 @@ const endsBare = (intent: WriteIntent, before: DeviceConfiguration | null): bool
  */
 const namedAfter = (
   intent: WriteIntent,
+  was: boolean,
+  is: boolean,
   before: DeviceConfiguration | null,
   after: DeviceConfiguration,
   named: { appliedClimate?: AppliedClimate | null },
-  device: Pick<StoredDevice, 'appliedClimate' | 'climateBeforeSpell' | 'baseWorkmode'>,
+  device: Pick<StoredDevice, 'appliedClimate' | 'climateBeforeSpell'>,
   seedling: AppliedClimate | null,
-  base: string | null | undefined,
 ): {
   set: { appliedClimate?: AppliedClimate | null; climateBeforeSpell?: AppliedClimate | null };
   forget: boolean;
   endsOn: AppliedClimate | null | undefined;
 } => {
-  const was = inSpell(before, device.baseWorkmode);
-  const is = inSpell(after, base ?? device.baseWorkmode);
   if (!was && is) return { set: { ...named, climateBeforeSpell: device.appliedClimate ?? null }, forget: false, endsOn: undefined };
   if (was && !is && endsBare(intent, before)) {
     const endsOn = seedling ?? climateBefore(device);
@@ -818,7 +896,7 @@ const namedAfter = (
     const back = before?.workmode === 'dry' || SCHEDULED_MODES.includes(after.workmode as string);
     return { set: { appliedClimate: endsOn }, forget: true, endsOn: endsOn ?? (back ? null : undefined) };
   }
-  return { set: named, forget: was && !is, endsOn: undefined };
+  return { set: named, forget: !is, endsOn: undefined };
 };
 
 /**

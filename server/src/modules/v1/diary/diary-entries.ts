@@ -7,6 +7,7 @@ import { FIRMWARE_UPDATE_LINE } from '@common/v1/device-messages';
 import { serialiseEntry } from '@common/v1/entries';
 import { Span, withinRange } from '@common/v1/range';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { CONFIGURATION_UPDATED, changeOf, linesOf } from '@modules/device-protocol/change-lines';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { demoEntry } from '@utils/demo';
@@ -160,6 +161,13 @@ const STRETCH_LINES: QueryFilter<EntryDocument>[] = [{ kind: 'system', 'message.
 export const TOLD_AS_STRETCHES: QueryFilter<EntryDocument> = { $or: STRETCH_LINES };
 
 /**
+ * How many of the lines that begin and end a maintenance or regulation off are read before a window or a page: enough
+ * for the last switching of every device of a place and a maintenance renewed a few times over, which is what a
+ * stretch cut by its start is told from.
+ */
+export const EDGE_LINES = 50;
+
+/**
  * A device that took a new build: a line of its own, with what changed a tap
  * away. A grower asks it first when the tent behaves differently from
  * yesterday. A failed update leaves the build as it was and stays in Verlauf.
@@ -217,13 +225,61 @@ const switchedBy = (entry: EntryDocument): 'off' | 'on' | null => {
 };
 
 /**
+ * When regulation came back on after a switch-off no line says the end of, by the switch-off's entry. A phase, a plan
+ * step or the device's own menu switched it on without a line until the server wrote one for those as well; the target
+ * record knows the work mode at every instant and says when. Asked only for a switch-off with no switch-on after it.
+ */
+export type SwitchedOnAgain = ReadonlyMap<string, Date>;
+
+export const switchedOnAgain = async (record: Model<StoredTargetChange>, entries: readonly EntryDocument[]): Promise<SwitchedOnAgain> => {
+  const switching = entries
+    .filter(entry => entry.deviceId !== null && switchedBy(entry) !== null)
+    .sort((one, other) => one.occurredAt.getTime() - other.occurredAt.getTime());
+  const unended = switching.flatMap((entry, index) => {
+    const next = switching.slice(index + 1).find(other => other.deviceId === entry.deviceId);
+    return switchedBy(entry) === 'off' && (!next || switchedBy(next) === 'off') ? [{ entry, before: next?.occurredAt ?? null }] : [];
+  });
+
+  const returns = await Promise.all(
+    unended.map(async ({ entry, before }) => {
+      const row = await record
+        .findOne({
+          deviceId: entry.deviceId!,
+          at: { $gt: entry.occurredAt, ...(before ? { $lt: before } : {}) },
+          'cycle.workmode': { $nin: [null, 'off'] },
+        })
+        .sort({ at: 1, _id: 1 })
+        .lean<StoredTargetChange>();
+      return row ? ([[entry.id, row.at]] as const) : [];
+    }),
+  );
+  return new Map(returns.flat());
+};
+
+/**
+ * Stretches that overlap or touch as one, oldest first: a place is in
+ * maintenance, or left to itself, once, however many of its devices say so.
+ */
+export const mergedRuns = (runs: readonly Span[]): Span[] =>
+  [...runs]
+    .sort((one, other) => one.startsAt.getTime() - other.startsAt.getTime())
+    .reduce<Span[]>((merged, run) => {
+      const last = merged[merged.length - 1];
+      if (last && run.startsAt <= last.endsAt) {
+        merged[merged.length - 1] = { startsAt: last.startsAt, endsAt: run.endsAt > last.endsAt ? run.endsAt : last.endsAt };
+        return merged;
+      }
+      return [...merged, run];
+    }, []);
+
+/**
  * When a device of the place had its regulation switched off, from the lines
  * that say it was and that it was switched on again: each device's own, and
  * stretches of several devices that overlap or touch are one. One nobody has
  * switched on again runs on (`STILL_RUNNING`); a switch on whose switch off
  * lies before what was read says nothing about how long it was.
  */
-const controlOffRuns = (lines: readonly EntryDocument[]): Span[] => {
+const controlOffRuns = (lines: readonly EntryDocument[], again: SwitchedOnAgain): Span[] => {
   const open = new Map<string, Date>();
   const runs: Span[] = [];
 
@@ -231,6 +287,12 @@ const controlOffRuns = (lines: readonly EntryDocument[]): Span[] => {
     const switched = switchedBy(line);
     const device = line.deviceId ?? '';
     const since = open.get(device);
+    const back = switched === 'off' ? again.get(line.id) : undefined;
+    if (back) {
+      runs.push({ startsAt: since ?? line.occurredAt, endsAt: back });
+      open.delete(device);
+      continue;
+    }
     if (switched === 'off' && !since) open.set(device, line.occurredAt);
     if (switched === 'on' && since) {
       runs.push({ startsAt: since, endsAt: line.occurredAt });
@@ -238,17 +300,7 @@ const controlOffRuns = (lines: readonly EntryDocument[]): Span[] => {
     }
   }
 
-  const all = [...runs, ...[...open.values()].map(startsAt => ({ startsAt, endsAt: STILL_RUNNING }))].sort(
-    (one, other) => one.startsAt.getTime() - other.startsAt.getTime(),
-  );
-  return all.reduce<Span[]>((merged, run) => {
-    const last = merged[merged.length - 1];
-    if (last && run.startsAt <= last.endsAt) {
-      merged[merged.length - 1] = { startsAt: last.startsAt, endsAt: run.endsAt > last.endsAt ? run.endsAt : last.endsAt };
-      return merged;
-    }
-    return [...merged, run];
-  }, []);
+  return mergedRuns([...runs, ...[...open.values()].map(startsAt => ({ startsAt, endsAt: STILL_RUNNING }))]);
 };
 
 /**
@@ -256,13 +308,16 @@ const controlOffRuns = (lines: readonly EntryDocument[]): Span[] => {
  * first, and when maintenance was on and regulation off - the two things of
  * them that are stretches and not lines.
  */
-export const toldOf = (entries: readonly EntryDocument[]): { lines: EntryDocument[]; maintenance: Span[]; controlOff: Span[] } => {
+export const toldOf = (
+  entries: readonly EntryDocument[],
+  again: SwitchedOnAgain,
+): { lines: EntryDocument[]; maintenance: Span[]; controlOff: Span[] } => {
   const system = entries.filter(entry => !toldAsLine(entry));
 
   return {
     lines: entries.filter(toldAsLine).sort((one, other) => other.occurredAt.getTime() - one.occurredAt.getTime() || other.id.localeCompare(one.id)),
     maintenance: maintenanceRuns(system.filter(entry => entry.message?.key !== CONFIGURATION_UPDATED)),
-    controlOff: controlOffRuns(system),
+    controlOff: controlOffRuns(system, again),
   };
 };
 
@@ -278,7 +333,10 @@ export const stretchEvent = (kind: 'maintenance' | 'controlOff', run: Span, unti
  * switched off as the stretches they were, the lines that said so taken out, and every other line as it stands. A save
  * that moved other figures with the work mode keeps its line, since those figures are said nowhere else.
  */
-export const toldOfRecord = (entries: readonly EntryDocument[]): { lines: EntryDocument[]; maintenance: Span[]; controlOff: Span[] } => {
+export const toldOfRecord = (
+  entries: readonly EntryDocument[],
+  again: SwitchedOnAgain,
+): { lines: EntryDocument[]; maintenance: Span[]; controlOff: Span[] } => {
   const maintenance = entries.filter(entry => entry.kind === 'system' && MAINTENANCE_LINES.includes(entry.message?.key ?? ''));
   const switching = entries.filter(entry => entry.kind === 'system' && switchedBy(entry) !== null);
   const told = new Set([...maintenance, ...switching.filter(entry => linesOf(entry.message!.params[0]).length === 1)]);
@@ -286,7 +344,7 @@ export const toldOfRecord = (entries: readonly EntryDocument[]): { lines: EntryD
   return {
     lines: entries.filter(entry => !told.has(entry)),
     maintenance: maintenanceRuns(maintenance),
-    controlOff: controlOffRuns(switching),
+    controlOff: controlOffRuns(switching, again),
   };
 };
 
@@ -307,14 +365,14 @@ export const diaryTail = async (
   range: AccessRange,
   limit: number,
   now: Date,
+  record: Model<StoredTargetChange>,
 ): Promise<{ lines: EntryDocument[]; events: GrowDayEvent[] }> => {
-  const told = toldOf(
-    await entries
-      .find({ $and: [about, { $or: [{ kind: { $in: DIARY_KINDS } }, ...MACHINE_LINES] }, withinRange('occurredAt', range), writtenFor(grant)] })
-      .sort({ occurredAt: -1, _id: -1 })
-      .limit(limit * READ_PER_LINE)
-      .lean<EntryDocument[]>(),
-  );
+  const read = await entries
+    .find({ $and: [about, { $or: [{ kind: { $in: DIARY_KINDS } }, ...MACHINE_LINES] }, withinRange('occurredAt', range), writtenFor(grant)] })
+    .sort({ occurredAt: -1, _id: -1 })
+    .limit(limit * READ_PER_LINE)
+    .lean<EntryDocument[]>();
+  const told = toldOf(read, await switchedOnAgain(record, read));
   const lines = told.lines.slice(0, limit);
   // Where the lines fill the list, a maintenance from before the oldest of them is not among the newest either.
   const since = lines.length === limit ? lines[lines.length - 1].occurredAt : null;

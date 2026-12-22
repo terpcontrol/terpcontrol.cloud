@@ -37,7 +37,8 @@ import { heldTo, offTheWire, onTheWire } from './class-rules';
 import { withFiguresHeld } from './document-figures';
 import { GERMINATION_FORGOTTEN, leftAtDevice } from './germination-memory';
 import { sameClockTimes } from './schedule-clock';
-import { baseFromUpload, darkIn, standardOf } from './work-modes';
+import { inDrying, keptForDrying } from './drying-return';
+import { baseFromUpload, darkIn, endedAtMenu, inSpell, standardOf } from './work-modes';
 import { DEVICE_TOPIC_FILTER, DeviceTopic, parseDeviceTopic } from './topics';
 
 /**
@@ -98,7 +99,9 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     @Optional() @Inject(DEVICE_TUNNEL_SINK) private readonly tunnel: DeviceTunnelSink | null = null,
     @Optional() @Inject(DEVICE_PRESENCE_SINK) private readonly presence: DevicePresenceSink | null = null,
     @Optional() @Inject(DEVICE_SETTINGS_SINK) private readonly settings: DeviceSettingsSink | null = null,
-    @Optional() @Inject(DeviceConfigurationService) private readonly lamps: Pick<DeviceConfigurationService, 'lampsFollow'> | null = null,
+    @Optional()
+    @Inject(DeviceConfigurationService)
+    private readonly documents: Pick<DeviceConfigurationService, 'lampsFollow' | 'endedAtDevice' | 'writeRegulation'> | null = null,
     @Optional() @Inject(DeviceGrowPushService) private readonly growPush: Pick<DeviceGrowPushService, 'push' | 'act'> | null = null,
   ) {}
 
@@ -404,10 +407,13 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    *
    * A device carries a resting humidifier's target as the server sent it
    * (`onTheWire`); what is stored is the night's humidity the server keeps
-   * (`offTheWire`), and the echo of a send compares against what was sent. A
-   * device that left germination from its own menu gets back what germination
-   * kept, and the server lets that memory go (`leftAtDevice`), as it does when
-   * germination ends from the cloud.
+   * (`offTheWire`), and the echo of a send compares against what was sent.
+   *
+   * A drying spell or a germination ended from the menu ends as it does from
+   * the app (`endedAtMenu`, `DeviceConfigurationService.endedAtDevice`): the
+   * menu changes the mode alone, and the standard mode at a drying room's
+   * figures is a dark tent at 18 °C. A drying spell begun there keeps what holds
+   * before it, as one begun from the app does.
    *
    * `onlyIfNone` is the document a fetch carries: it is written only while the
    * stored configuration is still empty, decided by the write itself, so a save
@@ -415,12 +421,19 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    */
   private async configuration(device: StoredDevice, reported: Record<string, unknown>, { onlyIfNone = false } = {}): Promise<void> {
     const read = offTheWire(reported, device.configuration ?? null);
+    const ending = endedAtMenu(device.type, device.configuration ?? null, read, device);
+    if (ending && this.documents) return this.documents.endedAtDevice(device.id, read, ending);
+
     const returned = leftAtDevice(device.configuration ?? null, read, device);
     // A figure the firmware itself would misread is not kept, so the server never sends it back.
     const { configuration, dropped } = withFiguresHeld(device.type, heldTo(device.type, returned ?? read), device.configuration ?? null);
     if (dropped.length > 0) logger.warn(`Device ${device.id} sent settings its firmware would misread, not kept: ${dropped.join(', ')}`);
     const base = baseFromUpload(device.type, configuration);
     const retimed = !sameClockTimes(device.configuration, configuration);
+    const drying = inDrying(device.configuration ?? null, device.beforeDrying);
+    const begun = configuration.workmode === 'dry' && !drying;
+    // What a spell the device is in no longer had put aside is nobody's to give back.
+    const over = !drying && !begun && !inSpell(configuration, base ?? device.baseWorkmode, null);
     const written = await this.devices.updateOne(onlyIfNone ? { id: device.id, configuration: null } : { id: device.id }, {
       $set: {
         configuration,
@@ -428,16 +441,19 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
         ...(base ? { baseWorkmode: base } : {}),
         ...(standardOf(base) ? { standardWorkmode: standardOf(base) } : {}),
         ...(returned ? GERMINATION_FORGOTTEN : {}),
+        ...(begun ? { beforeDrying: keptForDrying(device.configuration ?? null) } : !drying && device.beforeDrying ? { beforeDrying: null } : {}),
       },
+      ...(over ? { $unset: { climateBeforeSpell: '' } } : {}),
     });
     if (written.matchedCount === 0) return;
     await recordTargets(this.targetRecord, device, device.configuration, configuration, new Date());
 
     if (JSON.stringify(onTheWire(configuration)) !== JSON.stringify(reported)) this.publisher.configuration(device.id, configuration);
+    if (device.ownerId) await this.documents?.writeRegulation(device.id, device.configuration ?? null, configuration);
     // Germination or drying begun or ended at the device's own menu darkens the lamp modules of its place, or gives them
     // their light back, as the cloud's own writes do (ADR 0007: "however it came to").
     if (darkIn(device.type, device.configuration ?? null, device.baseWorkmode) !== darkIn(device.type, configuration, base ?? device.baseWorkmode)) {
-      await this.lamps?.lampsFollow(device.spaceId ?? null);
+      await this.documents?.lampsFollow(device.spaceId ?? null);
     }
     // The first settings it sends are what a climate chosen for its place before then can be written into - and what a
     // lamp module is kept dark by where its place germinates or dries.

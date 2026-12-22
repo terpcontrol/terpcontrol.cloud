@@ -25,6 +25,15 @@ export const keptForDrying = (configuration: DeviceConfiguration | null): Record
   Object.fromEntries(DRYING_FIGURES.flatMap(path => (numberAt(configuration, path) === null ? [] : [[path, numberAt(configuration, path)!]])));
 
 /**
+ * Whether a device is in a drying spell: it dries, or it was switched off at its own menu while it did, and what the
+ * spell wrote over (`beforeDrying`) still waits for it to regulate again. Given back with the "off", a device set to
+ * drying again from its menu - which changes the mode alone - would dry at the climate from before. The app's own
+ * "off" ends the spell at once.
+ */
+export const inDrying = (configuration: DeviceConfiguration | null, beforeDrying: Record<string, number> | null | undefined): boolean =>
+  configuration?.workmode === 'dry' || (configuration?.workmode === 'off' && Object.keys(beforeDrying ?? {}).length > 0);
+
+/**
  * What germination may write over: the night's temperature, which it holds
  * round the clock, and the night's humidity, which a humidifier that holds goes
  * by and which may be set for the seeds. The ones the document states.

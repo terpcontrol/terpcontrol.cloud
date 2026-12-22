@@ -253,10 +253,7 @@ export const entryMessage = named(
 );
 
 /** The build a device line was written under. On a finished update it is the new build, and `previousId` the one before. */
-export const entryFirmware = named(
-  'EntryFirmware',
-  z.object({ id: id(), version: z.string(), previousId: id().nullable() }),
-);
+export const entryFirmware = named('EntryFirmware', z.object({ id: id(), version: z.string(), previousId: id().nullable() }));
 
 /**
  * One timeline. A human's watering, a device's log line and an alarm are all
@@ -290,7 +287,9 @@ export const entry = named(
     text: z.string().nullable().describe('What a human wrote.'),
     message: entryMessage.nullable(),
     values: entryValues,
-    firmware: entryFirmware.nullable().describe('The build the device ran when it wrote the line; null on every other entry and on lines from before builds were recorded.'),
+    firmware: entryFirmware
+      .nullable()
+      .describe('The build the device ran when it wrote the line; null on every other entry and on lines from before builds were recorded.'),
     mediaIds: z.array(id()),
     undoUntil: instant().nullable().describe('Until when the author may still take the entry back.'),
   }),
@@ -1421,14 +1420,16 @@ export const growDayEvent = named(
     z.object({
       kind: z.literal('maintenance'),
       at: instant().describe('When somebody put the devices of the place into maintenance, or the start of the day where they already were.'),
-      endedAt: instant().nullable().describe('Null while it is still on, or where the day ended first.'),
+      endedAt: instant().nullable().describe('Null while it is still on; the end of the day where it ran on past a day that is over.'),
     }),
     z.object({
       kind: z.literal('controlOff'),
       at: instant().describe(
         'When a device of the place had its regulation switched off (its work mode to `off`), or the start of the day where it already was.',
       ),
-      endedAt: instant().nullable().describe('When it was switched on again; null while it is still off, or where the day ended first.'),
+      endedAt: instant()
+        .nullable()
+        .describe('When it was switched on again; null while it is still off, and the end of the day where it ran on past a day that is over.'),
     }),
     deviceChange,
   ]),

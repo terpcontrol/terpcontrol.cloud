@@ -83,6 +83,7 @@ const build = (): HomeService => {
     db.users,
     db.memberships,
     db.devices,
+    db.targetChanges,
     spaces,
     live,
     fakeData,
