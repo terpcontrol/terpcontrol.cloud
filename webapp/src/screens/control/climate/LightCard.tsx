@@ -311,12 +311,14 @@ function useResting(stored: number, send: (value: number) => Promise<boolean>) {
   }, []);
   useEffect(() => flush, [flush]);
 
-  // The stepped figure holds until the stored one moves: a save in flight does not snap it back.
-  const value = stepped && stepped.against === stored ? stepped.value : stored;
+  // The stepped figure holds until the stored one moves: a save in flight does not snap it back. Moved, it is forgotten,
+  // or it would show again once "Widerrufen" has put the old figure back.
+  if (stepped && stepped.against !== stored) setStepped(null);
+  const value = stepped?.value ?? stored;
 
   return {
     value,
-    resting: stepped !== null && stepped.against === stored && stepped.value !== stored,
+    resting: value !== stored,
     failed,
     set: (next: number) => {
       setFailed(false);

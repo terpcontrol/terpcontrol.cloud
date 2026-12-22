@@ -8,6 +8,7 @@ import { GERMINATION_CHOICES } from '@fg2/shared-types/v1-schemas/climate-preset
 import type { Device, DeviceConfiguration, DeviceLive, Me, PendingSettings, Plan, PlanStep, Setpoints } from '@fg2/shared-types/v1';
 import type { Told } from '@/log/log-context';
 import { Climate } from '@/screens/control/climate/Climate';
+import { ControlOffSheet } from '@/screens/devices/ControlSwitch';
 import { vapourPressureDeficit } from '@fg2/shared-types/v1-schemas/vpd.js';
 import { nowHoldingOf, ownedBy, phaseOf, shapeOf } from '@/screens/control/targets/day-night';
 import { draftOf, vpdOf, withDraft } from '@/screens/control/targets/targets-draft';
@@ -207,6 +208,7 @@ vi.stubGlobal(
       return json(wire.plan);
     }
     if (method === 'PATCH' && path === '/devices/device-1/configuration') {
+      if (wire.refuseSave) return problem(wire.refuseSave.status, wire.refuseSave.code, wire.refuseSave.detail, wire.refuseSave.errors);
       return json({
         ...device({ type: 'fridge' }),
         control: { running: true, drying: false, mode: 'standard', energySaving: false, germinationChoices: GERMINATION_CHOICES, ...body.set },
@@ -406,6 +408,26 @@ describe('the climate under Steuerung', () => {
     });
   });
 
+  /** The page built the document on what it had read up to half a minute ago, and so undid what somebody else had set since. */
+  it('keeps what was set elsewhere since the page read the device, for a figure and for a preset', async () => {
+    await drawn();
+    wire.stored = { ...CONFIGURATION, night: { temperature: 19, humidity: 55 }, lights: { sunrise: 30, sunset: 15, limit: 80 } };
+    fireEvent.click(figure('Day temperature'));
+    type('Day temperature', 24);
+    save();
+    await waitFor(() => expect(sent('PUT')).toHaveLength(1));
+    const put = () => (sent('PUT').at(-1)!.body as { configuration: DeviceConfiguration }).configuration;
+    expect(put()).toMatchObject({ day: { temperature: 24 }, night: { temperature: 19 }, lights: { sunrise: 30 } });
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    tap('Climate preset');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Flower' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(sent('PUT')).toHaveLength(2));
+    // Every figure the preset names is the preset's, whatever stood there; what it says nothing of stays as it is now.
+    expect(put()).toMatchObject({ night: { temperature: 20 }, lights: { sunrise: 30 } });
+  });
+
   it('says why a save was refused in the sheet that asked, and keeps the sheet', async () => {
     wire.refuseSave = { status: 422, code: 'validation_failed', detail: 'The settings do not fit what the device reads.' };
     await drawn();
@@ -435,6 +457,30 @@ describe('the climate under Steuerung', () => {
     await waitFor(() => expect(sent('PUT')).toHaveLength(1));
     expect((sent('PUT')[0].body as { configuration: DeviceConfiguration }).configuration.lights).toEqual({ sunrise: 15, sunset: 15, limit: 70 });
     await waitFor(() => expect(said()).toBe('Light limit 70 % saved'));
+  });
+
+  /** "Widerrufen" put 80 back on the server, and the card went on showing 75: the next step then set out from there. */
+  it('shows the stored light limit again once a stepped one was taken back', async () => {
+    const at = (limit: number) => device({ configuration: { ...CONFIGURATION, lights: { ...CONFIGURATION.lights, limit } } });
+    const shown = (one: Device) => (
+      <Toast told={told}>
+        <Climate device={one} stored={one.configuration!} mayManage />
+      </Toast>
+    );
+    const { rerender } = drawAt(shown(at(80)));
+    await screen.findByRole('table', { name: 'Targets' });
+    vi.useFakeTimers();
+    tap('Lower the light limit');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500);
+    });
+    vi.useRealTimers();
+    await waitFor(() => expect(sent('PUT')).toHaveLength(1));
+    const limit = () => screen.getByRole('spinbutton', { name: 'Light limit' });
+    rerender(shown(at(75)));
+    expect(limit()).toHaveValue('75');
+    rerender(shown(at(80)));
+    expect(limit()).toHaveValue('80');
   });
 
   it('opens the light’s times on a sheet and saves them with the light plan’s own editor', async () => {
@@ -603,6 +649,43 @@ describe('the climate under Steuerung', () => {
      * A tap on Speichern straight after typing skipped a sentence that came only once the field was left, and
      * Speichern stood grey while the new figure was typed: it is live, and the sentence stands, from the first key.
      */
+    /** The plan stood paused with "von Hand gesetzt" though nothing had been set. */
+    it('sets the plan going again where the save it was paused for is refused', async () => {
+      wire.plan = plan('running');
+      wire.refuseSave = { status: 422, code: 'validation_failed', detail: 'The settings do not fit what the device reads.' };
+      await drawn();
+      fireEvent.click(figure('Day temperature'));
+      type('Day temperature', 24);
+      save();
+
+      await waitFor(() => expect(sent('POST').map(call => (call.body as { kind: string }).kind)).toEqual(['pause', 'resume']));
+      expect(await within(screen.getByRole('dialog')).findByText(/The settings do not fit what the device reads/)).toBeInTheDocument();
+    });
+
+    it('sets the plan going again where a spell could not be ended, or the control not be switched off', async () => {
+      wire.plan = plan('running');
+      wire.refuseSave = { status: 422, code: 'validation_failed', detail: 'The settings do not fit what the device reads.' };
+      const moves = () => sent('POST').map(call => (call.body as { kind: string }).kind);
+      const spell = device({ type: 'fridge', control: { ...CONTROL, mode: 'germination' } });
+      const { unmount } = draw(spell);
+      await screen.findByRole('table', { name: 'Targets' });
+      tap('Climate preset');
+      tap('End germination');
+      tap('Apply');
+      await waitFor(() => expect(moves()).toEqual(['pause', 'resume']));
+      unmount();
+
+      drawAt(
+        <Toast told={told}>
+          <ControlOffSheet device={device()} onClose={() => {}} />
+        </Toast>,
+      );
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Switch off' })).toBeEnabled());
+      tap('Switch off');
+      await waitFor(() => expect(moves()).toEqual(['pause', 'resume', 'pause', 'resume']));
+      expect(told).toHaveLength(0);
+    });
+
     it('says the pause and makes Speichern live from the first keystroke, before the field is left', async () => {
       wire.plan = plan('running');
       await drawn();
