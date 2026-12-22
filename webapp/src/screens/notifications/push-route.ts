@@ -37,8 +37,11 @@ export const pathOf = ({ subject, cameraId }: PushPayload): string => {
   return '/';
 };
 
-/** How long a page that is open is given to say that it takes a tap itself: one from before this was asked never does. */
-export const HAND_OVER_MS = 1_500;
+/**
+ * How long a page that is open is given to say that it takes a tap itself. Long, since a slow phone waking the page up
+ * would lose what is typed in it; only a page from before this was asked never answers and waits it out.
+ */
+export const HAND_OVER_MS = 5_000;
 
 /** The worker's half of a tap: whether the open page goes to `path` itself (`app/push-taps.ts`). Else it has to be loaded there. */
 export const handOver = (page: { postMessage: (message: unknown, transfer: Transferable[]) => void }, path: string): Promise<boolean> =>

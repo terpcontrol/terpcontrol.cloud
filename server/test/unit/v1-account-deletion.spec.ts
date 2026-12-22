@@ -265,6 +265,28 @@ describe('what belongs to somebody else', () => {
     expect((await db.grows.findOne({ id: 'their-grow' }).lean())?.phases[0].setBy).toBeNull();
   });
 
+  it('lets two go who sent a line with the same id into the same place', async () => {
+    const staying = await signUp('staying');
+    await db.spaces.create({ id: 'their-tent', ownerId: staying.id, kind: 'tent', name: 'Their tent' });
+    for (const name of ['first', 'second']) {
+      const leaving = await signUp(name);
+      await db.entries.create({
+        id: `entry-${name}`,
+        kind: 'note',
+        occurredAt: new Date(),
+        source: 'human',
+        authorId: leaving.id,
+        spaceId: 'their-tent',
+        sendId: 'a-script-with-one-id',
+        values: {},
+      });
+      await deletion.deleteAccount(leaving.id);
+    }
+
+    expect(await db.users.countDocuments({})).toBe(1);
+    expect(await db.entries.countDocuments({ authorId: null, sendId: { $exists: false } })).toBe(2);
+  });
+
   it('takes a line somebody else wrote on the deleted account´s own timeline', async () => {
     const leaving = await signUp('leaving');
     const staying = await signUp('staying');

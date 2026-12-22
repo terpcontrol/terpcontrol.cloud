@@ -557,7 +557,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   origin under a path (`/api` on the hosted cloud), everything below that path (`src/app/api-navigations.ts`) -, caches `/assets/` stale-while-revalidate once fetched, shows a
   push and opens its target (`src/screens/notifications/push-route.ts`). A tap leads an open page on by its own router:
   the worker asks it (`handOver`), the page answers and goes there (`src/app/push-taps.ts`), past the open sheet's
-  question (`ui/leave-sheet.ts`); only a page that does not answer within 1.5 s is loaded anew at the address, which
+  question (`ui/leave-sheet.ts`); only a page that does not answer within 5 s is loaded anew at the address, which
   is one from before this.
 - **A page the API serves itself on the app's origin is invisible to a browser that has opened the app** unless the
   worker leaves its path to the network: until December 2026 `/api/api-docs` showed the sign-in screen there, and a

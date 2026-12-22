@@ -169,8 +169,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   app makes once per line and repeats on every attempt (`lineSender`, `webapp/src/api/entries.ts`). The app sends a
   line again when the connection broke before the answer, and the diary held it twice. Never told by content: two
   cans of the same size, both dated to the same minute by hand, are two. A line without one (an app from before, a
-  script) is always written. Unique per author by a partial index, which also settles attempts that arrive together;
-  the CO₂ refill and a task ticked off send none.
+  script) is always written. Unique per author by an index partial by
+  `$exists` - MongoDB does not look an id up through one partial by `$type: 'string'` -, which also settles attempts
+  that arrive together; the CO₂ refill and a task ticked off send none.
 - **A grow's reminders rest while it is ended** (Chris, 2026-11-14): the harvest of its last plant or an `endedAt`
   set gives them `restingSince` (`GrowsService.restReminders`), which every list, task read and announcement leaves
   out (`AWAKE`, `due-tasks.ts`); `PATCH /reminders/{id}` refuses one of an ended grow (409 `grow_ended`), as
