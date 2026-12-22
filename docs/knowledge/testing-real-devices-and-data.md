@@ -143,6 +143,9 @@ reboot, firmware update, renaming and moving. The first pass that did found a bl
 - **Regulation switched off does not come back with a `PUT` of the settings**: `workmode: off` in the document leaves
   the device regulating. Switch it off with `PATCH /v1/devices/{id}/configuration` and `{"set": {"control": false}}`,
   and read `control.running` afterwards (2026-12-22, the development controller stands on off).
+- **`docker pause` on the server does not stall a firmware download on Docker Desktop**: its port forwarding has taken
+  the whole image within a second, and the update went from 20 % to the end with the server paused (2026-12-22). To
+  stall or cut one, put a small TCP proxy of your own on the API's port that holds the download back.
 - The user token is short-lived: a script that runs for minutes signs in again before every write, above all before
   the one that restores the settings (a 401 there left a plug on its test settings, 2026-12-22).
 - The development light has no working sensor (`message-ext-sensor-fail` after every boot), so it stays dark whatever
