@@ -123,7 +123,9 @@ export function StartFromTemplateSheet({
         ) : null}
 
         {templates.isPending ? <Waiting lines={2} /> : null}
-        {!templates.isPending && items.length === 0 && !ready ? <NothingHere icon={CalendarRange}>{t('space.control.template.none')}</NothingHere> : null}
+        {!templates.isPending && items.length === 0 && !ready ? (
+          <NothingHere icon={CalendarRange}>{t('space.control.template.none')}</NothingHere>
+        ) : null}
         {ready && items.length > 0 ? <span className="label">{t('readyPlans.saved')}</span> : null}
 
         <ul className={ui.list}>

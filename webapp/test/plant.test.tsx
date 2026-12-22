@@ -365,10 +365,16 @@ describe('a plant of a grow', () => {
 
     // What comes next is the page's one button; what is done now and then is behind the ⋯ beside the name.
     const actions = screen.getByRole('group', { name: 'What happens to this plant' });
-    expect(within(actions).getAllByRole('button').map(button => button.textContent)).toEqual(['Harvest this plant']);
+    expect(
+      within(actions)
+        .getAllByRole('button')
+        .map(button => button.textContent),
+    ).toEqual(['Harvest this plant']);
     expect(actions.querySelector('svg')).toBeNull();
     behindMore('Rename');
-    expect(['Move this plant', 'Split off from the rest', 'Rename', 'Delete plant'].filter(name => screen.queryByRole('button', { name }))).toHaveLength(4);
+    expect(
+      ['Move this plant', 'Split off from the rest', 'Rename', 'Delete plant'].filter(name => screen.queryByRole('button', { name })),
+    ).toHaveLength(4);
   });
 
   it('will not offer a harvest for a plant that is already down', async () => {
