@@ -1,6 +1,6 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
-updated: 2026-12-13
+updated: 2026-12-22
 source: socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
@@ -143,6 +143,10 @@ A socket outside the module's /24 is never found.
 - `socket_set` and overrides go only to `SOCKET_HOST_TYPES` (controller, fridge); any other type gets 409
   `not_for_this_device`. Removing and testing need a row the device reported.
 - A socket is a view of `devices.state.hardware` and never stored twice.
+- **An address is a host name or a whole IPv4 address**, with a port where the socket needs one, and nothing else
+  (`socketAddressOf`, `shared-types/src/v1/socket-report.ts`, which the app and the route both ask). The firmware
+  checks length and spaces alone and answers no refusal, so `http://192.168.1.57/` or `999.1.1.1` was stored and
+  every command to it failed. The app takes the scheme and the slash of a pasted address off; the API refuses them.
 - Capabilities (`decodeCapabilities()`): the roles are `''` plus what the build announced, or the five deployed
   roles for a build that announces nothing. `''` (unassigned) has to stay in that list - no build can announce it
   in a comma-separated list, and without it a socket could be given a role but never handed back (a 409 until
@@ -226,6 +230,12 @@ Both found reading the code on 2026-10-08, neither seen on a device:
   keeps them reports `hardware-info:protections=on`, and the app greys them out for any other.
 - The app sets it by named settings: `PATCH /v1/devices/{id}/configuration` with `set`; the names and ranges are
   `PLUG` in `shared-types/src/v1/configuration-fields.ts`.
+- **Two pairs of figures are refused together although each fits its range** (`settingConflict`, the same file; 422,
+  and said under the figure in the app): a CO2 window as long as its period, which doses without a pause
+  (`co2_never_pauses`), and an "off above" and "off below" that leave no temperature at which both have let go
+  (`protections_never_release`: off below plus its hysteresis reaches off above less its own), after which the
+  socket stays off for good. Only a change to one of those figures is asked, so a plug that already holds such a
+  pair can still be set otherwise. A write of the whole document and the plug's own menu are not asked.
 - **CO2 and an AIR fan**: `PUT /v1/devices/{id}/co2-fan` (`manage` on both devices) names the fan a socket slows
   while it doses CO2, and the speed it slows to (`co2inject.speed`, set by the owner, not a fixed figure); only
   `periodic` dosing slows one. Neither firmware knows the other: the server writes the fan's `co2inject` section
