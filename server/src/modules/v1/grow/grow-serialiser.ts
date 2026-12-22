@@ -26,9 +26,8 @@ import type { Moved } from './grow-moved';
  * What a grow's `phases[]` and `placements[]` mean, worked out here and nowhere
  * else.
  *
- * The day counter, the phase a plant stands in, the week the feeding grid is
- * read at, the groups a split leaves behind and where each plant is are all
- * implied by the same two lists. Every screen shows some of them, so a client
+ * The day counter, the phase a plant stands in, the groups a split leaves
+ * behind and where each plant is are all implied by the same two lists. Every screen shows some of them, so a client
  * that worked them out itself would work them out again per screen and per
  * client - and the first of them to count a day differently would be a bug
  * nobody could see in the data. They ride on every answer that carries a grow

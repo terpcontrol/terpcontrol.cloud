@@ -90,7 +90,12 @@ const seed = async (): Promise<void> => {
         plantType: 'soil',
         flipWeek: 4,
         edited: false,
-        grid: [{ week: 5, stage: 'flowering', amounts: [{ productKey: 'bio_bloom', name: 'Bio·Bloom', value: 2, unit: 'ml/l' }] }],
+        // In flower for two weeks: the scheme's flowering weeks 2 and 3, whichever the owner's midnight makes it.
+        grid: [5, 6].map(week => ({
+          week,
+          stage: 'flowering' as const,
+          amounts: [{ productKey: 'bio_bloom', name: 'Bio·Bloom', value: 2, unit: 'ml/l' }],
+        })),
       },
     },
   ]);

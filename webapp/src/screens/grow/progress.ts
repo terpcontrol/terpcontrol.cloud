@@ -1,4 +1,4 @@
-import { growWeekOfDay } from '@fg2/shared-types/v1-schemas/feeding.js';
+import { growWeekOfDay, plantsAtHead, schemeDayOf } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { useTranslation } from 'react-i18next';
 import type { GrowCard, GrowthStage } from '@fg2/shared-types/v1';
 import { useGrow } from '@/api/grows';
@@ -9,9 +9,10 @@ import { STAGES } from '@/ui/stages';
 const GROWING = STAGES.indexOf('drying');
 
 /**
- * How far along a grow is. Where it is fed by a scheme, the scheme's weeks are
- * the length it was planned at: `fill` is the days gone of the days planned,
- * and what is left to the scheme's last week is said. Without one nothing
+ * How far along a grow is. Where it is fed by a scheme, what is left of the
+ * scheme from the week the grow is on in it is the length it is planned at:
+ * `fill` is the days gone of the days planned, and what is left to the
+ * scheme's last week is said. Without one nothing
  * states a length and no harvest is promised: `fill` is null, and `reached` -
  * how many of the stages the grow has entered - is all there is to draw
  * (`GrowBar`).
@@ -21,10 +22,13 @@ export const useProgress = (grow: {
   stage: GrowthStage | null;
   dayNumber: number | null;
 }): { fill: number | null; reached: number; weeksLeft: number | null } => {
-  const weeks = useGrow(grow.growId).data?.scheme?.grid.length ?? null;
+  const fed = useGrow(grow.growId).data;
+  const weeks = fed?.scheme?.grid.length;
   const reached = grow.stage ? STAGES.indexOf(grow.stage) + 1 : 0;
-  if (weeks && grow.dayNumber !== null && reached <= GROWING) {
-    return { fill: Math.min(1, grow.dayNumber / (weeks * 7)), reached, weeksLeft: Math.max(0, weeks - growWeekOfDay(grow.dayNumber)) };
+  if (fed && weeks && grow.dayNumber !== null && reached <= GROWING) {
+    const schemeDay = schemeDayOf(fed, grow.dayNumber, fed.summary.zone, plantsAtHead(fed.summary));
+    const daysLeft = Math.max(0, weeks * 7 - schemeDay);
+    return { fill: grow.dayNumber / (grow.dayNumber + daysLeft), reached, weeksLeft: Math.max(0, weeks - growWeekOfDay(schemeDay)) };
   }
   return { fill: null, reached, weeksLeft: null };
 };

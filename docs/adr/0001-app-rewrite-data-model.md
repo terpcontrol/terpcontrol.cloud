@@ -1,6 +1,6 @@
 ---
 summary: The /v1 data model, the API conventions and routes, the access rule, the frozen device protocol and the migration from the old database - read before changing a collection, a route, a migration step or anything a device touches
-updated: 2026-12-17
+updated: 2026-12-22
 source: entries made at a fridge's display, nobody's (Chris, 2026-12-16); the lines of second-hand hardware (the review of the demo account, 2026-12-11); a demo account instead of demo devices (Chris, 2026-12-10); Ives on the exhaust and the humidifier (2026-12-01); the focused critic's amendments after the eleventh walk's fix round - a plan step ending a germination, a plan started for the lead grow, a save that names no preset (the redesign session's fix round of 2026-11-16); the eleventh walk's amendments - a plan step's climate, the bands a save answers and its undo sends, a spell's end, a plan's grow (the redesign session's fix round of 2026-11-16); the tenth whole-app walk's lists built - every climate written moves the bands by the settings writer, a spell's name kept, a day's devices, a place link's grows, a silence past a window's ends (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a place's bands follow the climate written, an alarm line the place's, a move to where a grow stands refused, a device called alike everywhere (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - a lane of the reading, the devices of a window, a grow's climate by its stays, a move taken back, a lamp's kept brightness (the redesign session's fix round of 2026-11-15); a lamp module dark while its place dries too (Chris, 2026-11-15); the seventh whole-app walk's lists built - a device's past where it stood, step 033 with its past, an alert's starting place, the plants still standing, an unnamed grow's plants, a reset code checked (the redesign session's fix round of 2026-11-15); a climate written only into the sections a document carries, step 034 (the redesign session's fix round of 2026-11-15); places holding two climates split by step 033 (Chris, 2026-11-14, after the fifth walk's fix round); the fifth whole-app walk's lists built - one climate a place and a grow reopened (Chris, 2026-11-14), a harvest line's weights, a line's deleted plant, a grow's days before a phase, a silence's seconds, a released device, an invitation's camera, a split's chapter (the redesign session's fix round of 2026-11-14, not Chris, but the first two); the fourth whole-app walk's lists built - one yield, a grow's end instant, an awaited climate, Verlauf's stretches, a grow's reminders (the redesign session's fix round of 2026-11-14, not Chris); the third whole-app walk's lists built - a correction's recorded doses, a task named by its line, a plant's harvest taken along, a followed grow's newest sign of life (the redesign session's fix round of 2026-11-14); a target changed by hand clears the preset's name (Chris, 2026-11-14); the second whole-app walk's lists built - a diary day's stage, a harvest's plants, the climate preset a device was put on, the watering's bound, a film of the dark refused (the redesign session's fix round of 2026-11-14); Chris's answers of 2026-11-14 (six kinds of a place, a stream's address tested by a route that makes no camera); Chris's answers of 2026-11-13 (what nothing asks removed, more kinds of a place, hand-set phases migrated to their person, plants named on a share link, a paired camera called Terp Cam); the final fix round's second part - refusals, a window link's curves (the redesign session of 2026-11-13, not Chris); Chris's confirmation of the amendment on places, rooms and where a device stood (2026-11-13); the final fix round's contract additions (the redesign session of 2026-11-13, not Chris); Chris (decisions 2026-09-17, backend sign-off 2026-09-19, a still's colour 2026-10-08, several climates per place 2026-10-11); rewrite sessions and the commits of PR #104 (2026-09-16..10-04); PR #141; checked against server/, shared-types/ and firmware/ on 2026-10-08; the diary read of the navigation redesign (2026-11-12); places, rooms and device placements: the redesign session of 2026-11-12 within Chris's brief for the redesign, confirmed by him on 2026-11-13; an ended place's refusals, the archive routes' `own` and alerts by `resolvedAt`: the redesign session's clearing-up round of 2026-11-13, confirmed by him the same day; the wider refusal of an ended place (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/src/database/**
@@ -316,6 +316,30 @@ rule that names an output and a threshold nothing would read cannot be written d
 - **`scheme`** `{ origin { type: asset · own, assetId, version, schemeId }, strength, waterEc, plantType,
   flipWeek, edited, grid }`. Shipped schemes are JSON assets in the client and the server never reads one, so
   the grow stores the effective grid. That also keeps a grow's history stable when a scheme is edited later.
+  *Amended 2026-12-22:* **the scheme shifts with the flip** (Chris, 2026-12-22: built at once, not postponed). A chart
+  is printed for a vegetative time nobody keeps to the day, so its flowering weeks begin where the grow's do: the day
+  the phase `flowering` was entered is day 1 of the grid's week `flipWeek`. An earlier flip skips the weeks left
+  before it, a later one stays on the last of them until it comes - Biobizz prints its growth column as lasting "as
+  long as needed". Nothing is stored for it and no grid is rewritten: `schemeDayOf` and `schemeWeekAt` in
+  `shared-types/src/v1/feeding.ts` work the week out from the phases, for the feed sheet, the entry writer, the
+  Düngung tab and what is left to the harvest alike. How single cases are read is the builder's decision
+  (2026-12-22), not Chris's word:
+  - *Only the phases say when the flip was* - set by hand, by a plan step or along with a climate, all alike. A
+    planned flip moves nothing until its step begins, and a phase dated ahead nothing until its day. One entered
+    later, corrected or withdrawn moves the week from then on; a feed already written keeps its `schemeWeek` and its
+    doses, and a new line dated back is dosed as that day reads now. The day of the flip is flower from its midnight.
+  - *Without a flip the grow's own weeks count*: `type: autoflower`, whatever its grid says (the tab asks an
+    autoflower for no flip), a scheme with `flipWeek: null` - which is also how a grower switches the shift off - and
+    a grow no phase was ever entered for.
+  - *A grow put back into veg* waits on the last week before the flip again and starts the flowering weeks anew.
+    A second phase of the same bloom (`preset`) and drying do not restart it.
+  - *A split* is read by the plants: a feed that names plants goes by the phases they went through, the least far
+    along of several; one for the whole grow goes by the plants the grow is headed by, as its page is
+    (`plantsAtHead`).
+  - *A scheme chosen in the middle of a grow* starts on the week the phases put it on. One whose grid begins with its
+    flowering has nothing to hold and stays on its first week until the flip.
+  - The strength is a factor on the doses and moves nothing. A share link and the public page show the week a feed was
+    written with; the report counts feedings and names no week.
 - **`measurements[]`** `{ key, name, unit, perPlant, targetMin, targetMax, chart }`, the definitions of this grow.
   *Amended 2026-09-22:* the single `target` became `targetMin` and `targetMax`, each nullable, because the boards
   draw a target as a band ("1.4-1.8"). Two nullable ends rather than an object leave one spelling of "no target";
@@ -575,7 +599,7 @@ test stack, a self-hosted one on master - are what the second and third are for)
   in the places the grow stood, while it stood there, for the people who keep the place - a curated list of keys,
   joined at read time by place and placement, so no line gained a `growId` and nothing stored changed.
 - **A feed stores what was poured** (2026-09-18), absolute and resolved, so the line reads the same after the
-  scheme is edited: litres without doses resolve against the scheme row of the week the feed happened in, doses
+  scheme is edited: litres without doses resolve against the scheme row the grow was on when the feed happened, doses
   given are stored as given, `schemeWeek` records the row, doses are rounded to two decimals. The arithmetic
   (`shared-types/src/v1/feeding.ts`) is shared by the sheet, which draws the figures before anybody taps, and the
   server, which resolves "log as planned". A correction of a feed sends the `schemeWeek` and the doses it
@@ -902,7 +926,7 @@ stays. Giving a device up now deletes its alerts, as it already deleted its rule
   phases[0].startedAt) / 1 d) + 1`; a plant's phase is the latest phase whose scope includes it; the headline is
   the largest plant group, and the groups are listed when they differ; `auto` is `source` in `{preset, plan}`.
   *Amended 2026-09-22 and 09-23:* the arithmetic is shared rather than the serialiser's - `growOriginOf`,
-  `growDayAt` and `growWeekAt` in `shared-types/src/v1/feeding.ts`, `stageSpansOf` and `stageWeekOf` in
+  `growDayAt` and `growWeekOfDay` in `shared-types/src/v1/feeding.ts`, `stageSpansOf` and `stageWeekOf` in
   `grow-days.ts`. Day 1 begins at the earlier of the grow's start and its first phase and is
   counted in elapsed 24-hour periods, so it is zone-free (*amended 2026-11-12:* no longer - a grow's day is a date
   on its owner's calendar, day 1 the date it began on, counted by `growDayAt(origin, at, zone)` in dates and never

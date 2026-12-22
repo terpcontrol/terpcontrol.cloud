@@ -1235,7 +1235,7 @@ exports.overviewCamera = (0, common_js_1.named)('OverviewCamera', zod_1.z.object
  * started.
  */
 exports.overviewGrow = (0, common_js_1.named)('OverviewGrow', exports.growCard.extend({
-    weekNumber: zod_1.z.number().int().nullable().describe("Counted like the day counter, so it lines up with the feeding scheme's grid."),
+    weekNumber: zod_1.z.number().int().nullable().describe('Counted like the day counter. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).'),
     placedAt: (0, common_js_1.instant)(),
     placedOnDay: zod_1.z
         .number()

@@ -6,6 +6,7 @@ import { Sheet } from '@/ui/Sheet';
 import { Refused } from '@/ui/PageState';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
+import { flipWeekOf } from './grid';
 import styles from './Scheme.module.css';
 
 interface SchemeSheetProps {
@@ -131,7 +132,7 @@ const ofOwn = (scheme: Scheme, was: GrowScheme | null): GrowScheme => ({
   strength: was?.strength ?? 1,
   waterEc: was?.waterEc ?? null,
   plantType: was?.plantType ?? '',
-  flipWeek: scheme.grid.find(week => week.stage === 'flowering')?.week ?? null,
+  flipWeek: flipWeekOf(scheme.grid),
   edited: false,
   grid: scheme.grid,
 });

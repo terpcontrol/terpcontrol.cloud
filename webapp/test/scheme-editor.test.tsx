@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import i18next from 'i18next';
 import { createMemoryRouter, Link, RouterProvider, useLocation } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GrowListItem, GrowScheme, SchemeWeek } from '@fg2/shared-types/v1';
+import type { GrowListItem, GrowScheme, GrowthStage, SchemeWeek } from '@fg2/shared-types/v1';
 import type { Told } from '@/log/log-context';
 import { Feeding } from '@/screens/grow/Feeding';
 import { forgetSchemeEdit } from '@/screens/grow/scheme/edit-store';
@@ -53,6 +53,9 @@ const SCHEME: GrowScheme = {
   grid: GRID,
 };
 
+const onDay = (day: number): string => new Date(Date.UTC(2026, 7, day, 9)).toISOString();
+const begun = (stage: GrowthStage, day: number) => ({ id: `${stage}-${day}`, stage, preset: null, startedAt: onDay(day), plantIds: null });
+
 const growOn = (scheme: GrowScheme | null): GrowListItem =>
   ({
     id: 'grow-1',
@@ -61,8 +64,10 @@ const growOn = (scheme: GrowScheme | null): GrowListItem =>
     type: 'photoperiod',
     scheme,
     measurements: [],
+    startedAt: onDay(1),
     endedAt: null,
-    summary: { dayNumber: 35, stage: 'flowering', preset: 'flower', phaseDay: 11, weekNumber: 5, isAuto: false, groups: [], locations: [] },
+    phases: [begun('vegetative', 1), begun('flowering', 25)],
+    summary: { dayNumber: 35, stage: 'flowering', preset: 'flower', phaseDay: 11, weekNumber: 5, zone: 'UTC', isAuto: false, groups: [], locations: [] },
   }) as unknown as GrowListItem;
 
 const INDEX = {
@@ -199,7 +204,7 @@ describe('the feeding tab', () => {
     expect(screen.getByRole('button', { name: 'Bio·Grow, week 5' })).toHaveTextContent('–');
 
     // Which week it is, and behind it how the grid is read: nothing is explained above the buttons.
-    expect(screen.getByRole('button', { name: 'Week 5 is this week.' })).toHaveAccessibleDescription(/A scheme on your own shelf is a copy/);
+    expect(screen.getByRole('button', { name: 'Scheme week 5 is this week.' })).toHaveAccessibleDescription(/A scheme on your own shelf is a copy/);
     expect(screen.queryByText(/The flip to flower is week 4/)).not.toBeInTheDocument();
   });
 
@@ -213,6 +218,36 @@ describe('the feeding tab', () => {
     expect(screen.getByRole('columnheader', { name: 'w5' })).not.toHaveAttribute('data-current', 'true');
     // How the grid is read and filled in is still a tap away.
     expect(screen.getByRole('button', { name: /The grid/ })).toBeInTheDocument();
+  });
+
+  /** The chart flips in week 4, on day 22; a grow rarely does. */
+  it('is on the scheme´s first flowering week from an early flip on, and says so', async () => {
+    const early = growOn(SCHEME);
+    await drawn({ ...early, phases: [begun('vegetative', 1), begun('flowering', 10)] as GrowListItem['phases'], summary: { ...early.summary, dayNumber: 12 } });
+
+    expect(screen.getByRole('columnheader', { name: 'w4' })).toHaveAttribute('data-current', 'true');
+    expect(screen.getByRole('button', { name: 'Scheme week 4 is this week: flower, week 1.' })).toBeInTheDocument();
+  });
+
+  it('holds the last week before the flip while the grow does not flower, and says until when', async () => {
+    await drawn({ ...growOn(SCHEME), phases: [begun('vegetative', 1)] as GrowListItem['phases'] });
+
+    expect(screen.getByRole('columnheader', { name: 'w3' })).toHaveAttribute('data-current', 'true');
+    expect(screen.getByRole('button', { name: 'Scheme week 3 holds until the grow goes into flower.' })).toBeInTheDocument();
+  });
+
+  it('reads an autoflower by the grow´s own weeks and asks for no flip', async () => {
+    await drawn({ ...growOn(SCHEME), type: 'autoflower', phases: [begun('vegetative', 1)] as GrowListItem['phases'] });
+
+    expect(screen.getByRole('button', { name: 'Scheme week 5 is this week.' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Flip' })).not.toBeInTheDocument();
+  });
+
+  it('puts the flip back with the grid it belongs to', async () => {
+    await drawn({ ...growOn({ ...SCHEME, flipWeek: 2 }) });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Reset to/ }));
+    expect(screen.getByRole('combobox', { name: 'Flip' })).toHaveValue('4');
   });
 
   it('sends the whole grid with the one figure changed, and nothing else moved', async () => {

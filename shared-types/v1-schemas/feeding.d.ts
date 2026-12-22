@@ -1,6 +1,8 @@
 import type { z } from 'zod';
-import type { schemeWeek } from './common.js';
+import type { growType, schemeWeek } from './common.js';
 import type { entryDose } from './diary.js';
+import type { StagePhase } from './grow-days.js';
+import type { growSummary } from './growing.js';
 type SchemeWeek = z.infer<typeof schemeWeek>;
 type EntryDose = z.infer<typeof entryDose>;
 /**
@@ -62,15 +64,34 @@ export declare const growDayUpTo: (origin: Date, endsAt: string | Date, zone: st
  * count, from the stage's start: `stageWeekOf`.
  */
 export declare const growWeekOfDay: (day: number) => number;
+/** As much of a grow as its place in its feeding scheme is read from. */
+export interface FedGrow {
+    type: z.infer<typeof growType>;
+    startedAt: string | Date;
+    phases: readonly StagePhase[];
+    scheme: {
+        flipWeek: number | null;
+    } | null;
+}
 /**
- * Which row of the grid the grow is on at that moment.
+ * Which day of its feeding scheme a day of the grow is.
  *
- * It is here rather than in either consumer for the same reason `dosesFor` is:
- * the sheet reads the row for the day a feed is dated to and the entry writer
- * reads it again as the line arrives, and a line somebody backdated is exactly
- * where two copies of this would disagree.
+ * A chart is printed for a vegetative time nobody keeps to the day, so its flowering weeks begin where the grow's do:
+ * the day the phase `flowering` was entered is the first day of the scheme's flip week. An earlier flip skips the
+ * vegetative weeks that are left, and a later one stays on the last of them until it comes. A grow with no phase to
+ * go by, an autoflower and a scheme without a flip are read by the grow's own days.
+ *
+ * `plantIds` are the plants the can is for, each read by the phases it went through itself; the can is mixed for the
+ * one least far along. None is what the whole grow went through - for a split, `plantsAtHead` says whose that is.
  */
-export declare const growWeekAt: (origin: Date, at: string | Date, zone: string | null) => number;
+export declare const schemeDayOf: (grow: FedGrow, day: number, zone: string | null, plantIds?: readonly string[]) => number;
+/**
+ * Which row of the grid a feed at that moment is dosed from: the sheet reads it for the day a feed is dated to and
+ * the entry writer reads it again as the line arrives.
+ */
+export declare const schemeWeekAt: (grow: FedGrow, at: string | Date, zone: string | null, plantIds?: readonly string[]) => number;
+/** The plants of a split grow that stand in the phase it is headed by - whose can the whole grow's is; none where every plant shares it. */
+export declare const plantsAtHead: (summary: Pick<z.infer<typeof growSummary>, "stage" | "preset" | "phaseDay" | "groups">) => string[];
 /**
  * The doses one can of water takes, at this week and this strength.
  *

@@ -430,7 +430,7 @@ export interface SchemeAmount {
 
 export interface SchemeWeek {
   /**
-   * 1-based, counted from the start of the grow.
+   * 1-based, laid out from the first day of a grow that is flipped in the grid’s flip week.
    */
   week: number;
   stage: GrowthStage | null;
@@ -2476,7 +2476,7 @@ export interface GrowScheme {
    */
   plantType: string;
   /**
-   * The week the light is flipped; null for an autoflower.
+   * The week of the grid its flowering begins in: the grow is fed from it from the day it enters `flowering`, sooner or later than the grid has it (`schemeDayOf`). Null, or an autoflower, is read by the weeks of the grow.
    */
   flipWeek: number | null;
   /**
@@ -2645,7 +2645,7 @@ export interface GrowSummary {
   preset: string | null;
   phaseDay: number | null;
   /**
-   * Counted like `dayNumber`, so it lines up with the feeding scheme's grid.
+   * Counted like `dayNumber`. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).
    */
   weekNumber: number | null;
   /**
@@ -4378,7 +4378,7 @@ export interface OverviewGrow {
    */
   stageGroups: GrowCardStageGroup[];
   /**
-   * Counted like the day counter, so it lines up with the feeding scheme's grid.
+   * Counted like the day counter. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).
    */
   weekNumber: number | null;
   placedAt: string;

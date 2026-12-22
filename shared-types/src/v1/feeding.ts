@@ -1,9 +1,12 @@
 import type { z } from 'zod';
-import type { schemeWeek } from './common.js';
+import type { growthStage, growType, schemeWeek } from './common.js';
 import type { entryDose } from './diary.js';
+import type { StagePhase } from './grow-days.js';
+import type { growSummary } from './growing.js';
 
 type SchemeWeek = z.infer<typeof schemeWeek>;
 type EntryDose = z.infer<typeof entryDose>;
+type GrowthStage = z.infer<typeof growthStage>;
 
 /**
  * Turning a feeding grid into the doses that go into the can, and working out
@@ -104,15 +107,68 @@ export const growDayUpTo = (origin: Date, endsAt: string | Date, zone: string | 
  */
 export const growWeekOfDay = (day: number): number => Math.floor((day - 1) / 7) + 1;
 
+/** As much of a grow as its place in its feeding scheme is read from. */
+export interface FedGrow {
+  type: z.infer<typeof growType>;
+  startedAt: string | Date;
+  phases: readonly StagePhase[];
+  scheme: { flipWeek: number | null } | null;
+}
+
+/** The stages before the light is flipped. Entered again after a bloom, they wait for another flip. */
+const BEFORE_FLIP: ReadonlySet<GrowthStage> = new Set(['germination', 'seedling', 'vegetative']);
+
+/** The day these phases went into flower, as far as that day of the grow knows; null while they have not. */
+const flippedOn = (phases: readonly StagePhase[], origin: Date, day: number, zone: string | null): number | null => {
+  let flip: number | null = null;
+  for (const phase of [...phases].sort((one, other) => moment(one.startedAt) - moment(other.startedAt))) {
+    const began = growDayAt(origin, phase.startedAt, zone);
+    if (began > day) break;
+    if (BEFORE_FLIP.has(phase.stage)) flip = null;
+    else if (phase.stage === 'flowering') flip ??= began;
+  }
+
+  return flip;
+};
+
 /**
- * Which row of the grid the grow is on at that moment.
+ * Which day of its feeding scheme a day of the grow is.
  *
- * It is here rather than in either consumer for the same reason `dosesFor` is:
- * the sheet reads the row for the day a feed is dated to and the entry writer
- * reads it again as the line arrives, and a line somebody backdated is exactly
- * where two copies of this would disagree.
+ * A chart is printed for a vegetative time nobody keeps to the day, so its flowering weeks begin where the grow's do:
+ * the day the phase `flowering` was entered is the first day of the scheme's flip week. An earlier flip skips the
+ * vegetative weeks that are left, and a later one stays on the last of them until it comes. A grow with no phase to
+ * go by, an autoflower and a scheme without a flip are read by the grow's own days.
+ *
+ * `plantIds` are the plants the can is for, each read by the phases it went through itself; the can is mixed for the
+ * one least far along. None is what the whole grow went through - for a split, `plantsAtHead` says whose that is.
  */
-export const growWeekAt = (origin: Date, at: string | Date, zone: string | null): number => growWeekOfDay(growDayAt(origin, at, zone));
+export const schemeDayOf = (grow: FedGrow, day: number, zone: string | null, plantIds: readonly string[] = []): number => {
+  const flipWeek = grow.scheme?.flipWeek ?? null;
+  if (flipWeek === null || grow.type === 'autoflower') return day;
+
+  const origin = growOriginOf(grow);
+  const vegetativeDays = Math.max(0, (flipWeek - 1) * 7);
+  const dayOf = (plantId: string | null): number => {
+    const phases = grow.phases.filter(phase => phase.plantIds === null || (plantId !== null && phase.plantIds.includes(plantId)));
+    if (phases.length === 0) return day;
+    const flip = flippedOn(phases, origin, day, zone);
+
+    return flip === null ? Math.max(1, Math.min(day, vegetativeDays)) : vegetativeDays + day - flip + 1;
+  };
+
+  return Math.min(...(plantIds.length > 0 ? plantIds : [null]).map(dayOf));
+};
+
+/**
+ * Which row of the grid a feed at that moment is dosed from: the sheet reads it for the day a feed is dated to and
+ * the entry writer reads it again as the line arrives.
+ */
+export const schemeWeekAt = (grow: FedGrow, at: string | Date, zone: string | null, plantIds: readonly string[] = []): number =>
+  growWeekOfDay(schemeDayOf(grow, growDayAt(growOriginOf(grow), at, zone), zone, plantIds));
+
+/** The plants of a split grow that stand in the phase it is headed by - whose can the whole grow's is; none where every plant shares it. */
+export const plantsAtHead = (summary: Pick<z.infer<typeof growSummary>, 'stage' | 'preset' | 'phaseDay' | 'groups'>): string[] =>
+  summary.groups.find(group => group.stage === summary.stage && group.preset === summary.preset && group.phaseDay === summary.phaseDay)?.plantIds ?? [];
 
 /**
  * The doses one can of water takes, at this week and this strength.

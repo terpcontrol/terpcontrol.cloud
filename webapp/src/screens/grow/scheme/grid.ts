@@ -116,6 +116,9 @@ export const withFlowerWeeks = (grid: readonly SchemeWeek[], count: number): Sch
   return next;
 };
 
+/** The week a grid's flowering begins in, as its stages state it; null for one that states none. */
+export const flipWeekOf = (grid: readonly SchemeWeek[]): number | null => grid.find(week => week.stage === 'flowering')?.week ?? null;
+
 /**
  * The flip moved, and the stages with it.
  *

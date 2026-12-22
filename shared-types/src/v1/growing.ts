@@ -210,7 +210,7 @@ export const growScheme = named(
     strength: z.number().describe('Multiplier on the printed amounts; 1 is the scheme as published.'),
     waterEc: z.number().nullable().describe("The tap water's own EC, which the scheme's figures are read on top of."),
     plantType: z.string().describe("The scheme's own selector, such as its medium or plant type; the server does not interpret it."),
-    flipWeek: z.number().int().nullable().describe('The week the light is flipped; null for an autoflower.'),
+    flipWeek: z.number().int().nullable().describe('The week of the grid its flowering begins in: the grow is fed from it from the day it enters `flowering`, sooner or later than the grid has it (`schemeDayOf`). Null, or an autoflower, is read by the weeks of the grow.'),
     edited: z.boolean().describe('The grid was changed by hand and no longer matches its origin.'),
     grid: z.array(schemeWeek),
   }),
@@ -416,7 +416,7 @@ export const growSummary = named(
     stage: growthStage.nullable().describe('The stage of the largest group of the plants still standing; of all of them where none stands.'),
     preset: z.string().nullable(),
     phaseDay: z.number().int().nullable(),
-    weekNumber: z.number().int().nullable().describe("Counted like `dayNumber`, so it lines up with the feeding scheme's grid."),
+    weekNumber: z.number().int().nullable().describe('Counted like `dayNumber`. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).'),
     zone: z
       .string()
       .describe('The zone whose calendar the days above are dates of: the owner’s. What a client counts for itself - the day a line is dated to - it counts in this zone (`growDayAt`).'),

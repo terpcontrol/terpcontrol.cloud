@@ -150,7 +150,7 @@ exports.growScheme = (0, common_js_1.named)('GrowScheme', zod_1.z.object({
     strength: zod_1.z.number().describe('Multiplier on the printed amounts; 1 is the scheme as published.'),
     waterEc: zod_1.z.number().nullable().describe("The tap water's own EC, which the scheme's figures are read on top of."),
     plantType: zod_1.z.string().describe("The scheme's own selector, such as its medium or plant type; the server does not interpret it."),
-    flipWeek: zod_1.z.number().int().nullable().describe('The week the light is flipped; null for an autoflower.'),
+    flipWeek: zod_1.z.number().int().nullable().describe('The week of the grid its flowering begins in: the grow is fed from it from the day it enters `flowering`, sooner or later than the grid has it (`schemeDayOf`). Null, or an autoflower, is read by the weeks of the grow.'),
     edited: zod_1.z.boolean().describe('The grid was changed by hand and no longer matches its origin.'),
     grid: zod_1.z.array(common_js_1.schemeWeek),
 }));
@@ -308,7 +308,7 @@ exports.growSummary = (0, common_js_1.named)('GrowSummary', zod_1.z.object({
     stage: common_js_1.growthStage.nullable().describe('The stage of the largest group of the plants still standing; of all of them where none stands.'),
     preset: zod_1.z.string().nullable(),
     phaseDay: zod_1.z.number().int().nullable(),
-    weekNumber: zod_1.z.number().int().nullable().describe("Counted like `dayNumber`, so it lines up with the feeding scheme's grid."),
+    weekNumber: zod_1.z.number().int().nullable().describe('Counted like `dayNumber`. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).'),
     zone: zod_1.z
         .string()
         .describe('The zone whose calendar the days above are dates of: the owner’s. What a client counts for itself - the day a line is dated to - it counts in this zone (`growDayAt`).'),

@@ -224,7 +224,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   // A feed that was recorded is corrected from what it recorded - the week its doses were read from and the doses -,
   // never from the week its date falls in now: the grid or the grow's start may have moved since.
   const recorded = entry?.values.kind === 'feed' ? entry.values : null;
-  const step = recorded ? null : schemeStep(grow, at);
+  const step = recorded ? null : schemeStep(grow, at, plantIds);
   const week = recorded ? recorded.schemeWeek : (step?.week ?? null);
   // What the line will say it is: the day it is dated to, not the day it is being written on.
   const filed = said ? { ...aimed, dayNumber: dayAt(grow, aimed, said) } : aimed;
@@ -233,7 +233,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   const showsText = kind === 'note' || kind === 'training' || kind === 'photo';
   // A note is its words: one without any says nothing and is not written.
   const nothingSaid = kind === 'note' && text.trim() === '';
-  const doses = recorded ? keptDoses(recorded, litres) : dosesOf(grow, litres, at);
+  const doses = recorded ? keptDoses(recorded, litres) : dosesOf(grow, litres, at, plantIds);
   // A reading that was typed and is no number is said to be none, by its name: left out silently it was a figure lost.
   const unread = showsReadings ? shown.find(slot => (readings[slot] ?? '').trim() !== '' && typedFigure(readings[slot]) === null) : undefined;
   const fieldName = (slot: string): string => {
