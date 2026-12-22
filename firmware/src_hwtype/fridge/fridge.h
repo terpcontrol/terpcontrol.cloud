@@ -121,6 +121,11 @@ namespace fg {
 
     static constexpr float MAX_SENSOR_DEVIATION = 15.0;
     static constexpr unsigned MAX_SENSOR_FAILS = 10;
+    // The SCD4x gives a sample every 5 s. One this old is no reading any more.
+    static constexpr TickType_t CO2_SAMPLE_MAX_AGE = configTICK_RATE_HZ * 10;
+    // The least time between two starts of its measurement; a start blocks the
+    // loop for half a second.
+    static constexpr TickType_t CO2_RESTART_INTERVAL = configTICK_RATE_HZ * 15;
 
     static constexpr TickType_t DIRECTMODE_TIMEOUT = configTICK_RATE_HZ * 60;
 
@@ -165,10 +170,14 @@ namespace fg {
     bool is_legacy_board = false;
     bool sensors_valid = false;
     bool co2_warning_triggered = false;
-    // The compressor's pin as trackCompressor() last saw it, and when it last
-    // went off, in uptimeSeconds(). 0 at boot: the rest runs from the boot.
-    bool compressor_was_on = false;
-    uint32_t compressor_off_since = 0;
+    CompressorRest compressor_rest;
+    // The last good SHT temperature, NAN before the first, and whether the
+    // SCD4x's temperature and humidity stand in for the SHT's: decided at each
+    // of its samples, and kept until the next one.
+    float sht_temperature = NAN;
+    bool scd_climate = false;
+    TickType_t co2_sampled_at = 0;
+    TickType_t co2_started_at = 0;
     // Whether each external sensor fault was there on the last pass, so that a
     // fault is reported when it appears rather than for as long as it lasts.
     bool sensor_deviation_seen = false;
@@ -218,6 +227,7 @@ namespace fg {
       return false;
     }
 
+    void startCo2Sensor();
     void updateSensors();
     void checkDayCycle();
     void controlCo2();
@@ -225,7 +235,6 @@ namespace fg {
     void controlDehumidifier();
     void controlDehumidifierExperimental();
     void controlCooling();
-    static uint32_t uptimeSeconds();
     void trackCompressor();
     bool compressorMayRun();
     void controlHumidifier();
@@ -245,7 +254,6 @@ namespace fg {
     void editDayNight(UserInterface* ui, bool day);
     void formatDayNight(bool day, char* buf, size_t size);
     void formatLightTimes(char* buf, size_t size);
-    bool modeHasDayNight() const;
     void editLightTimes(UserInterface* ui);
     // The menu, its cursor on "zurück" as every menu's.
     SelectMenu* buildSettingsMenu(UserInterface* ui);

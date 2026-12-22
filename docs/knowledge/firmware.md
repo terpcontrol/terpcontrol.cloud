@@ -1,6 +1,6 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
-updated: 2026-12-18
+updated: 2026-12-22
 source: a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
@@ -249,8 +249,17 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - The controller has no actuator but the light: heater, dehumidifier and CO2 are smart sockets since July 2026 (no
   relay pins, fans, test mode, direct control or custom MQTT). Its failsafe zeroes heater, dehumidifier, CO2 and light
   after 10 consecutive sensor failures (a failed read, an SCD tick without data, a failed re-init without a sensor).
-- The fridge takes the SCD4x readings once its SHT has failed 10 reads; its failsafe (heater, compressor, CO2, light)
+- The fridge takes the SCD4x readings once its SHT has failed 10 reads, and while the two are more than 15 °C apart -
+  all the time then, not only on the pass with a new SCD4x sample. Its failsafe (heater, compressor, CO2, light)
   trips when the SCD4x fails 10 times.
+- An SCD4x that lost its supply for a moment answers on the bus but measures only once it is told to. The fridge used
+  to start it at boot only and stayed in the failsafe until a restart. It now starts it again when no sample came for
+  10 s, at most every 15 s and only while the CO2 valve is shut, because the start blocks the loop for about 500 ms.
+  The controller looks for its sensor anew once its failsafe has tripped.
+- The controller regulates from the first reading of its sensor on, after a boot as after a failure. Until the first
+  reading after a boot its outputs are off and its sockets are told nothing, so they stay as they were for those
+  seconds; the dehumidifier's rest therefore counts from the first reading. Without a sensor the failsafe trips after
+  10 passes and reports every socket off.
 - The light's overheat protection (`max_temperature`, menu `Overheat Protection`) dims the lamp from full at that
   temperature to dark 1 °C above it, on the light's own SHT. Until the SHT has given a reading since boot, the light
   reports no temperature or humidity and does not dim. Before 2026-10-08 a placeholder of 20 °C and 20 % stood in
@@ -276,9 +285,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   target off, `running` included, as the OFF mode does; cloud overrides and the timer roles still apply. Until #145
   they reported nothing, and a heater socket that was on when the sensor failed kept heating.
 - **Known gaps (code reading, 2026-10-08):** a fridge reports no socket targets in test mode or under direct MQTT
-  control. The controller counts its first passes after boot as valid before any reading has arrived
-  (`sensor_fails` < 10, `state` still 0 °C / 0 %): a controller booted with a dead sensor switches the heater and
-  humidifier sockets on until the failsafe turns them off again, after about the 30 s socket send interval. The
+  control. A fridge booted with a dead SHT regulates on 0 °C / 0 % for the seconds until the first SCD4x sample. The
   controller's failsafe writes no diary line (`sensor_fail_logged` in `controller.h` is never used) and keeps
   sending its last temperature and humidity; only `sensor_type` 0 tells the cloud.
 
@@ -447,9 +454,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   sheet, Home with cards - is done now, in #302, rather than in a later phase; plug, fan and light, which never had
   a maintenance mode, keep their Home and menu plus the grow cards. What both share lives outside the types: `src/cardhome.*` is Home with its row of cards (each type says what
   its mode regulates and draws the top of Home), `src/devicemenu.*` the light window, the day/night editors and the
-  System menu. The controller's germination and drying keep no day (`checkDayCycle` holds them at night), so they
+  System menu. Germination and drying keep no day (`checkDayCycle` holds them at night), so on both they
   have no Tag/Nacht cards and their menu edits the night's targets as "Temperatur" and, in drying, "Luftfeuchte" -
-  the old list offered a day humidity in drying that nothing read. Home shows a humidity target only where the mode
+  the old list, and the fridge's until 2026-12-22, offered a day humidity in drying that nothing read. Home shows a humidity target only where the mode
   dehumidifies (`small`, `dry`), as the fridge's does: in `temp` and `breed` only a humidifier socket holds one, and
   in germination the server writes a night humidity of 0 while the humidifier rests (ADR 0007), so "Ziel 0%" would
   mislead (independent review of #302, 2026-12-17). CO2 appears only with a CO2 sensor, as before.

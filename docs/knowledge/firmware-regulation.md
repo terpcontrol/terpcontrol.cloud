@@ -1,6 +1,6 @@
 ---
 summary: Changing how a fridge or tent controller regulates, or explaining it in the app - day and night by UTC, the work modes, ramps, CO2 dosing, heat dimming of the lamp, the dehumidifier and cooling rules, and the quirks left as they are
-updated: 2026-12-17
+updated: 2026-12-22
 source: the compressor rest read in fridge.cpp after the PR #281 review (2026-12-13); Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
 paths:
   - firmware/src_hwtype/fridge/**
@@ -55,6 +55,11 @@ rest of at least 240 s.
   every 120 s. Fridge: a 0.2 s pulse every 120 s that doubles while CO2 stays low and halves once it is reached; with
   `co2.sunsetOff` no dosing during the evening ramp (a rule by day only: with `co2.night` dosing resumes at night). The reported `co2` output is valve-open time in ticks, not
   openings.
+- The valve never opens on a missing or frozen reading: once the last sample is 10 s old (the sensor gives one every
+  5 s) the mean is thrown away, and an empty mean keeps the valve shut. Before, it read as a real low value.
+- A controller keeps `co2.target` while it has no reading. It used to write 0 into its settings whenever a document
+  arrived before the sensor's first sample, so after a boot without the cloud, or a settings change during a sensor
+  fault, no CO2 was dosed until the cloud sent the target again - and a change at the device's menu uploaded the 0.
 
 ## Lamp
 
@@ -72,20 +77,21 @@ rest of at least 240 s.
 
 - Dehumidifying (on a fridge the compressor) starts when the humidity is above target + `targetHumidityDiff`, and
   stops when the mean of 100 readings (240 with `useLongHumidityAvg > 0`) is below target, or after
-  `maxDehumidifySeconds` (0 means no limit). It is held off once the air is more than 1 °C below the temperature
+  `maxDehumidifySeconds` (0 means no limit), counted from the start of the run. It was counted from the wish to run,
+  so the rest waited out first came off the run: a limit as long as the rest left runs of seconds. It is held off once the air is more than 1 °C below the temperature
   target, until it is back above it, because the compressor cools as it dries.
 - `minimalDehumidifierOffTime` is the least rest between runs, cooling included; it keeps the compressor from
   short-cycling. The firmware defaults to 240 s and clamps nothing; the cloud holds a fridge at 240 s or more
   (`MIN_COMPRESSOR_REST_SECONDS`).
-- On a fridge the rest counts from whatever stopped the compressor's pin - the regulation, maintenance, mode "Aus",
-  the sensor failsafe, test mode, direct control, or the loads switched off for pairing - so a mode that starts it
-  next waits too; only test mode and direct control switch it on by command, without waiting. It is kept on the
-  time since boot (`esp_timer_get_time()`), not on the time of day, so it holds across 00:00 UTC and a clock that
-  SNTP or the menu sets; `maxDehumidifySeconds` is measured the same way. After every boot the full rest runs
-  before the compressor's first start: the module cannot tell how long its power was gone, and a reset from a
-  supply dip under a running compressor (`POWERON`) must not be followed by the same inrush at once. The
-  controller still keeps both on the time of day, so there a stop shortly before 00:00 UTC lets the dehumidifier
-  start again at midnight.
+- The rest counts from whatever stopped the compressor (`CompressorRest` in `src/automation.h`, for both types): the
+  regulation, maintenance, mode "Aus", the sensor failsafe, on a fridge also test mode, direct control, or the loads
+  switched off for pairing - so a mode that starts it next waits too; only test mode and direct control switch it on
+  by command, without waiting. It is kept on the time since boot (`esp_timer_get_time()`), not on the time of day, so
+  it holds across 00:00 UTC and a clock that SNTP or the menu sets; `maxDehumidifySeconds` is measured the same way.
+  After every boot the full rest runs before the first start: the module cannot tell how long its power was gone, and
+  a reset from a supply dip under a running compressor (`POWERON`) must not be followed by the same inrush at once. A
+  controller does not know what hangs on the socket, so an exhaust waits the same rest as a dehumidifier. A socket
+  overridden from the cloud is outside this: the controller tracks its own output.
 - Cooling (`temp`, `breed`): on above target + 0.8 °C, off below target + 0.3 °C, with the same rest; the
   back-wall fan runs at 100 %.
 - Every dehumidifying mode on a fridge (`full`, `small`, `dry`) sets the back-wall fan's speeds for compressor run
@@ -107,5 +113,3 @@ rest of at least 240 s.
   ([device-protocol.md 7.3](../device-protocol.md#73-times-of-day)) - a controller's window across midnight UTC has
   no morning ramp, and an off time within one ramp length after 00:00 UTC or an on time within one ramp length
   before it cuts that ramp short - and an unknown work mode, or `exp`, regulating nothing.
-- Found by reading the code on 2026-10-08, not decided yet: the dehumidifier's rest and its maximum run (when set)
-  are measured in UTC seconds of the day, so both end early at 00:00 UTC.
