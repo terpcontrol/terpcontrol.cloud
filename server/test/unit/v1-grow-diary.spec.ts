@@ -5,6 +5,7 @@ import { AccessContext, Grant } from '@common/v1/access.types';
 import { DataService, DeviceHistory } from '@modules/data/data.service';
 import { diaryWeeksOf } from '@modules/v1/diary/grow-calendar';
 import { GrowClimateService } from '@modules/v1/diary/grow-climate.service';
+import { switchedOnAgain } from '@modules/v1/diary/diary-entries';
 import { GrowDiaryService } from '@modules/v1/diary/grow-diary.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { anonymous, session, visitor } from './support/callers';
@@ -989,6 +990,24 @@ describe('regulation switched off', () => {
       { kind: 'controlOff', at: berlin(12, '08:00').toISOString(), endedAt: berlin(12, '08:20').toISOString() },
       { kind: 'controlOff', at: berlin(12, '09:00').toISOString(), endedAt: null },
     ]);
+  });
+
+  it('is not told to a reader whose time ends before it was switched on again', async () => {
+    const cycle = { day: 21600, night: 64800, sunrise: 15, sunset: 15, glides: false };
+    await db.targetChanges.create({
+      id: 'cycle-on',
+      deviceId: CONTROLLER,
+      at: berlin(12, '08:20'),
+      targets: TARGETS,
+      cycle: { ...cycle, workmode: 'small' },
+    });
+    await db.entries.create(switched('off-unended', berlin(12, '08:00'), 'workmode: small → off'));
+    const lines = await db.entries.find({ id: 'off-unended' }).lean();
+    const until = async (endsAt: Date | null) => [...(await switchedOnAgain(db.targetChanges, lines, { startsAt: null, endsAt })).values()];
+
+    expect(await until(null)).toEqual([berlin(12, '08:20')]);
+    expect(await until(berlin(12, '08:20'))).toEqual([berlin(12, '08:20')]);
+    expect(await until(berlin(12, '08:10'))).toEqual([]);
   });
 });
 

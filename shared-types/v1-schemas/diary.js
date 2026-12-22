@@ -200,9 +200,7 @@ exports.entry = (0, common_js_1.named)('Entry', zod_1.z.object({
     text: zod_1.z.string().nullable().describe('What a human wrote.'),
     message: exports.entryMessage.nullable(),
     values: exports.entryValues,
-    firmware: exports.entryFirmware
-        .nullable()
-        .describe('The build the device ran when it wrote the line; null on every other entry and on lines from before builds were recorded.'),
+    firmware: exports.entryFirmware.nullable().describe('The build the device ran when it wrote the line; null on every other entry and on lines from before builds were recorded.'),
     mediaIds: zod_1.z.array((0, common_js_1.id)()),
     undoUntil: (0, common_js_1.instant)().nullable().describe('Until when the author may still take the entry back.'),
 }));

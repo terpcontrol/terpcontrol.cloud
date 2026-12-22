@@ -357,7 +357,7 @@ export class TimelineService {
     // still running. Each is told from its true start to its true end; only one that has not ended by now runs on.
     const told = toldOfRecord(machine, new Map());
     const switches = [...before, ...since];
-    const runs = toldOfRecord(switches, await switchedOnAgain(this.targetRecord, switches));
+    const runs = toldOfRecord(switches, await switchedOnAgain(this.targetRecord, switches, grant.range));
     const across = (run: Span) => run.startsAt <= window.endsAt && run.endsAt >= window.startsAt;
 
     return {

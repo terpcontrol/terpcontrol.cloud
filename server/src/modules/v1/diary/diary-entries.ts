@@ -227,11 +227,16 @@ const switchedBy = (entry: EntryDocument): 'off' | 'on' | null => {
 /**
  * When regulation came back on after a switch-off no line says the end of, by the switch-off's entry. A phase, a plan
  * step or the device's own menu switched it on without a line until the server wrote one for those as well; the target
- * record knows the work mode at every instant and says when. Asked only for a switch-off with no switch-on after it.
+ * record knows the work mode at every instant and says when. Asked only for a switch-off with no switch-on after it, and
+ * only as far as the reader sees: a link that ends before the switch-on is not told of it.
  */
 export type SwitchedOnAgain = ReadonlyMap<string, Date>;
 
-export const switchedOnAgain = async (record: Model<StoredTargetChange>, entries: readonly EntryDocument[]): Promise<SwitchedOnAgain> => {
+export const switchedOnAgain = async (
+  record: Model<StoredTargetChange>,
+  entries: readonly EntryDocument[],
+  range: AccessRange,
+): Promise<SwitchedOnAgain> => {
   const switching = entries
     .filter(entry => entry.deviceId !== null && switchedBy(entry) !== null)
     .sort((one, other) => one.occurredAt.getTime() - other.occurredAt.getTime());
@@ -245,7 +250,7 @@ export const switchedOnAgain = async (record: Model<StoredTargetChange>, entries
       const row = await record
         .findOne({
           deviceId: entry.deviceId!,
-          at: { $gt: entry.occurredAt, ...(before ? { $lt: before } : {}) },
+          at: { $gt: entry.occurredAt, ...(before ? { $lt: before } : {}), ...(range.endsAt ? { $lte: range.endsAt } : {}) },
           'cycle.workmode': { $nin: [null, 'off'] },
         })
         .sort({ at: 1, _id: 1 })
@@ -372,7 +377,7 @@ export const diaryTail = async (
     .sort({ occurredAt: -1, _id: -1 })
     .limit(limit * READ_PER_LINE)
     .lean<EntryDocument[]>();
-  const told = toldOf(read, await switchedOnAgain(record, read));
+  const told = toldOf(read, await switchedOnAgain(record, read, range));
   const lines = told.lines.slice(0, limit);
   // Where the lines fill the list, a maintenance from before the oldest of them is not among the newest either.
   const since = lines.length === limit ? lines[lines.length - 1].occurredAt : null;

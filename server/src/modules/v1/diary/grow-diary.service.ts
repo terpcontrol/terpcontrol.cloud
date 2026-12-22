@@ -406,7 +406,7 @@ export class GrowDiaryService {
     );
 
     const machine = [...before.flat(), ...machines];
-    const again = await switchedOnAgain(this.targetRecord, machine);
+    const again = await switchedOnAgain(this.targetRecord, machine, clampRange(grant));
     const inPlaces = spaceIds.map(spaceId => {
       const { maintenance, controlOff } = toldOf(
         machine.filter(entry => entry.spaceId === spaceId),
