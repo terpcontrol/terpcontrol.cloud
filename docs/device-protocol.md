@@ -1,6 +1,6 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-12-17
+updated: 2026-12-22
 source: the OTA download and the network task (2026-12-17); the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign), on every type with a display (Chris, 2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
@@ -215,8 +215,11 @@ What the firmware requires of the answer (`fridgecloud.cpp:605-681`):
 - `Content-Length` matters: `http.getSize()` sizes `Update.begin()` so only the bytes that will be written are
   erased (`:618`). A missing length means `UPDATE_SIZE_UNKNOWN` and a full ~2 MiB erase, during which a flaky
   link can stall the download.
-- The body is read in 128-byte chunks with the watchdog fed between them (`:623,632-657`), and `ESP.restart()`
-  follows a successful `Update.end(true)` (`:659-661`).
+- The body is read in 128-byte chunks with the watchdog fed between them, and given up after 30 s without a byte or
+  15 min in all (`DOWNLOAD_STALL_MS`, `DOWNLOAD_MAX_MS`). Only a whole body - as long as `Content-Length` said, or,
+  without one, ended by the server closing the connection - is handed to `Update.end(true)`, which checks the image
+  itself, and followed by `ESP.restart()`. Builds before 2026-12-22 wait for good for a server that went silent, with
+  every output off, and hand over a cut image too, which its checksum then turns away.
 
 Server side: `device-protocol.controller.ts`, which streams the row of `firmwareBinaries` that carries the
 build and the file name: `Content-Type: application/octet-stream`,
@@ -688,6 +691,9 @@ Rules a reader has to follow:
   tables. The seconds an override has left are deliberately not part of what counts as a change — they tick down
   every second — which is why a command is a reason of its own: a hold sent again with another length changes
   nothing else, and whoever sent it is waiting to see it taken. Builds before `light_hold` re-send only on a change.
+- **The table is a state, not an event**: without a connection, or without room for all of its lines in the log
+  queue, it waits and goes out once, as it is by then. Builds before 2026-12-22 queued it at every change, so an
+  outage filled the queue with old tables and what the diary should have had was dropped.
 - `light_hold` travels with every table, first, so it is as fresh as the rows: `on@<seconds>` or `off@<seconds>`
   while an override holds the module's own light output, `none` while none does — after a reboot always, the hold
   living in RAM. It is spelled like a row's override column without the name, and read the same way, against the
@@ -1075,7 +1081,7 @@ of the role for `socket_set` — which is all a command could mean back when a r
 `SOCKET_ADDRESS_MAX_LEN = 40` characters, an address containing a space, credentials over 48 characters, a timer
 that names one half without the other, is on for at least as long as its period or has a period over a day, a
 slot outside the table, a role that already holds several sockets when no `slot` was named and `append` was not
-set, or a full table. Three subtleties:
+set, or a full table. Four subtleties:
 
 - **Credentials are only touched when the command carries them.** The firmware keys that on
   `command.containsKey("password")` (`wifi.cpp:3200`), and the server only includes `user`/`password` in the
@@ -1092,6 +1098,10 @@ set, or a full table. Three subtleties:
   read back to send again. `timer { onS, everyS }` means on for `onS` seconds out of every `everyS`, is stored
   in the socket's own NVS row and so survives a restart, and is only consulted for `pump` and `custom_timer`.
   A restart starts the cycle again from its beginning.
+- **Another role or another address ends the row's override**, pairing the socket anew at the device included: a
+  hold was meant for the socket or the job it had, and one of a humidifier would otherwise hold a CO2 valve open for
+  up to a day. Credentials and a timer leave it. Builds before 2026-12-22 keep it, so the server sends
+  `socket_override` with `auto` for the slot first (`releaseHold`, `device-publisher.service.ts`).
 
 `socket_override` (`wifi.cpp:3114-3170`, `:3215-3226`) forces one socket, or an output the module drives itself, for
 `seconds`; the state `auto` hands it back and carries no duration. The override **lives in RAM with an expiry** and is
@@ -1414,9 +1424,13 @@ The `stream_relay` key is never cleared by older firmware: a device taken back t
 5. The update subject is what makes the OTA safe: the controller and the fridge zero every output, drop every
    socket override and flush every smart socket OFF **synchronously**, because the download holds the lock the socket
    sync needs until the reboot and nothing else would push the OFF command out (`controller.cpp:596-615`,
-   `fridge.cpp:743-764`, `wifiForceAllSmartSocketsOff`, `wifi.cpp:473-513`). The plug, fan and light have no
-   update handler. A download that fails fires the subject again with `false` and the device carries on
-   (`fridgecloud.cpp:680`).
+   `fridge.cpp:743-764`, `wifiForceAllSmartSocketsOff`, `wifi.cpp:473-513`). The plug switches its relay off (since
+   2026-12-22; before, a heater on it stayed on through the download); the fan and the light have no update
+   handler. A download that fails ([3.3](#33-get-devicefirmwarefirmware_idbinary) says when it is given up) fires
+   the subject again with `false`, the display says "update failed" for 10 s, and the device carries on: its next
+   control pass switches back on what regulation wants. An instruction for the same id that arrived during the
+   attempt is dropped, so that regulation gets its turn; the next one the server sends, twice as late each time,
+   starts the download from the beginning.
 6. On success the device restarts, and the new id goes out on `fetch` and as `hardware-info:firmware_version`.
 7. The server compares the reported id: equal to the one it was running, nothing happens; different from the
    pending one, `devices.state.firmwareId` is updated and no more; equal to the pending one, the update is closed
@@ -1510,7 +1524,9 @@ expiry does.
 
 Around that: at most one command per role per 30 s, except `co2`, `pump` and `custom_timer`, which are exempt at 1 s
 because their ON is a pulse of seconds a 30 s floor would stretch (`wifi.cpp:846-852`); three consecutive failures
-back a socket off for 300 s (`wifi.cpp:32-33,651-654`); ten failures trigger a LAN sweep that re-finds the socket by
+back a socket off for 300 s (`wifi.cpp:32-33,651-654`), except from an OFF that did not get through, which is sent
+again until the socket took it, with a pause of 10 s after the first three tries that doubles up to those 300 s
+(before 2026-12-22 a lost OFF waited for the next resend, 60 s later); ten failures trigger a LAN sweep that re-finds the socket by
 its MAC, with a 900 s cooldown (`wifi.cpp:39-42`); a reachable socket is asked for its hardware id every 600 s, and a
 mismatch clears the stored address and logs `message-smart-socket-address-lost` (`wifi.cpp:52,571-607`). One control
 pass spends at most 2 s on sockets, and the pre-OTA flush at most 20 s (`wifi.cpp:46,48`).

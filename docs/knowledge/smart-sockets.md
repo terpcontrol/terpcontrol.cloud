@@ -1,6 +1,6 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
-updated: 2026-12-17
+updated: 2026-12-22
 source: the network task and a hardware walk of it (2026-12-17); socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
@@ -124,14 +124,22 @@ from the network at the same time, so a single "0 of 1 found" does not prove the
   `state.out_co2`: that is a runtime accumulator cleared only when a sample is buffered, and following it kept the
   socket on long after the pulse. `co2`, `pump` and `custom_timer` skip the 30 s send floor for the same reason.
 - **Firmware update**: before the download every socket is told OFF at once, overrides dropped, bounded at 20 s
-  ([device-protocol.md 10](../device-protocol.md#10-the-ota-path), step 5); a socket not reached switches itself off
-  by `PulseTime`.
+  ([device-protocol.md 10](../device-protocol.md#10-the-ota-path), step 5), a lost OFF sent up to twice more within
+  them; a socket not reached switches itself off by `PulseTime`, one added by address does not.
+- **An OFF counts only once the socket took it** (`off_confirmed`, since 2026-12-22). Until then it is sent again at
+  the role's send interval, 1 s for `co2`, with pauses of 10 s doubling to 300 s after every three tries - also when
+  the answer to the ON before it was dropped because the table changed meanwhile. Before, a lost OFF waited for the
+  60 s resend, and three of them for the 300 s backoff, so one lost packet left a CO2 valve open for a minute and
+  three for seven, with no `PulseTime` to end it on a socket added by address. A failed ON keeps the 300 s, which do
+  not hold up the OFF that follows.
+- **Another role or address ends a hold** (`assignSocket()`; [device-protocol.md 8.4](../device-protocol.md#84-the-socket-commands)): the
+  hold used to stay with the row, so a humidifier held on became a CO2 valve held open.
 - **`PulseTime` is written only at pairing.** A socket given another role later keeps the failsafe of the role it
   was paired with; pair it again to change it. `socket_pulse` (`pulseSeconds` in the API) is that failsafe, not a
   minimum on-time, and must never narrow the hold durations the app offers - a screen once read 1800 s as a lamp's
   minimum on-time.
 - **`message-smart-socket-cmd-failed` is told when three commands in a row failed, and once until one gets through**
-  (since 2026-12-10). Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
+  (since 2026-12-10); for an OFF, which is repeated faster, after nine, about a minute. Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
   and one unreachable socket wrote thousands of lines. The state in the socket report turns unknown with the first
   failure all the same. A socket that answers again at its address is not told.
 - **Open: `-address-lost` with `-readdressed` 8-9 s later** (hosted data, 2026-12-10: one controller, two sockets, four

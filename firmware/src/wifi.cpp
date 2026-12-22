@@ -36,6 +36,11 @@ static constexpr TickType_t SMART_SOCKET_RESEND_PERIOD = configTICK_RATE_HZ * 60
 static constexpr TickType_t SMART_SOCKET_MIN_SEND_INTERVAL = configTICK_RATE_HZ * 30;
 static constexpr TickType_t SMART_SOCKET_FAILURE_BACKOFF = configTICK_RATE_HZ * 300;
 static constexpr uint8_t SMART_SOCKET_FAILURES_BEFORE_BACKOFF = 3;
+// An OFF that did not get through is what keeps a CO2 valve open, so its
+// backoff starts here and doubles up to the one above, and the diary is told
+// only after this many tries, about a minute of them.
+static constexpr TickType_t SMART_SOCKET_OFF_BACKOFF = configTICK_RATE_HZ * 10;
+static constexpr uint8_t SMART_SOCKET_OFF_FAILURES_TOLD = 9;
 
 // A socket that keeps refusing commands has most likely been handed a different
 // DHCP address. After this many failed commands it is looked up on the network
@@ -327,6 +332,10 @@ struct SmartSocket {
 
   bool initialized = false;
   bool last_target = false;
+  // The socket took an OFF and was sent no ON since. While it is not, a socket
+  // that should be off may still be on.
+  bool off_confirmed = false;
+  uint8_t missed_offs = 0;            // in a row, spaces the retries
   bool id_probed = false;
   // Whether the socket took the last command. A socket that stops answering
   // reports an unknown state rather than the last one it was told.
@@ -398,9 +407,10 @@ static uint8_t light_hold_reported_signature = 0;
 // When the socket table was last reported, which is what the re-report on a
 // state change is spaced out against.
 static TickType_t last_socket_report_tick = 0;
-// Set by an override command, so the next pass reports the table whatever the
-// spacing says: a hold sent again with another length changes nothing the
-// signature sees, and whoever sent it is waiting to see it taken.
+// The next pass reports the table whatever the spacing says. Set by an override
+// command - a hold sent again with another length changes nothing the signature
+// sees, and whoever sent it is waiting to see it taken - and by a report that
+// had to wait for the connection.
 static bool socket_report_due = false;
 
 static TickType_t socketRoleMinSendInterval(const std::string& role);
@@ -569,9 +579,13 @@ void wifiForceAllSmartSocketsOff() {
   // here still switches itself off — every socket is provisioned with a
   // PulseTime watchdog that expires once our resends stop.
   const TickType_t deadline = xTaskGetTickCount() + SMART_SOCKET_FLUSH_BUDGET;
-  for(auto& socket : smart_sockets) {
+  const auto sendOff = [](SmartSocket& socket) {
     esp_task_wdt_reset();
     socket.state_known = sendSocketPower(socket, false);
+    socket.off_confirmed = socket.off_confirmed || socket.state_known;
+  };
+  for(auto& socket : smart_sockets) {
+    sendOff(socket);
     socket.last_target = false;
     socket.last_send_tick = xTaskGetTickCount();
     socket.initialized = true;
@@ -590,7 +604,17 @@ void wifiForceAllSmartSocketsOff() {
     for(int waited = 0; smart_socket_in_flight == in_flight && waited < 7000; waited += 100) {
       delayWithWatchdog(100);
     }
-    smart_sockets[(size_t)in_flight].state_known = sendSocketPower(smart_sockets[(size_t)in_flight], false);
+    smart_sockets[(size_t)in_flight].off_confirmed = false;
+    sendOff(smart_sockets[(size_t)in_flight]);
+  }
+  // One lost on the way is sent again: the next chance comes only after the
+  // download, and a socket added by its address has no PulseTime to end it.
+  for(int again = 0; again < 2; ++again) {
+    for(auto& socket : smart_sockets) {
+      if(!socket.off_confirmed && (int32_t)(deadline - xTaskGetTickCount()) > 0) {
+        sendOff(socket);
+      }
+    }
   }
   esp_task_wdt_reset();
 }
@@ -688,20 +712,32 @@ static void verifySocketIdentity(SmartSocket& socket) {
   reportSocketsHardwareInfo();
 }
 
+// Whether a row is told its target at the next chance rather than with the
+// periodic resend: it changed, or the last OFF may not have got through.
+static bool socketTargetPending(const SmartSocket& socket, bool target_on) {
+  return !socket.initialized || socket.last_target != target_on || (!target_on && !socket.off_confirmed);
+}
+
 // False once the table changed during the request: `socket` may be gone.
 static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
   const TickType_t now = xTaskGetTickCount();
-  const bool state_changed = !socket.initialized || socket.last_target != target_on;
+  const bool pending = socketTargetPending(socket, target_on);
   const bool periodic_resend = socket.initialized && (now - socket.last_send_tick >= SMART_SOCKET_RESEND_PERIOD);
 
   // Tick comparisons are signed differences throughout: xTaskGetTickCount()
   // wraps every ~49 days, and comparing absolute values would leave a socket
-  // backed off for weeks across the wrap.
+  // backed off for weeks across the wrap. A backoff that failed ONs started
+  // does not hold up the OFF that follows them.
+  if(!target_on && socket.last_target) {
+    socket.disabled_until_tick = now;
+    socket.consecutive_failures = 0;
+    socket.missed_offs = 0;
+  }
   if((int32_t)(socket.disabled_until_tick - now) > 0) {
     return true;
   }
 
-  if(!state_changed && !periodic_resend) {
+  if(!pending && !periodic_resend) {
     return true;
   }
 
@@ -713,6 +749,12 @@ static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
     return true;
   }
 
+  // Noted before the request: what comes of it is dropped when the table
+  // changes meanwhile, but the socket may have switched on all the same.
+  if(target_on) {
+    socket.off_confirmed = false;
+    socket.missed_offs = 0;
+  }
   const uint32_t epoch = smart_sockets_epoch;
   smart_socket_in_flight = (int)(&socket - smart_sockets.data());
   const bool ok = sendSocketPower(socket, target_on);
@@ -721,7 +763,10 @@ static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
     return false;
   }
   socket.state_known = ok;
+  socket.last_send_tick = now;
   if(ok) {
+    socket.off_confirmed = !target_on;
+    socket.missed_offs = 0;
     socket.consecutive_failures = 0;
     socket.failures_since_seen = 0;
     socket.failure_told = false;
@@ -737,23 +782,36 @@ static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
     if(socket.failures_since_seen < 255) {
       ++socket.failures_since_seen;
     }
+    const bool off_missed = !target_on && !socket.off_confirmed;
+    if(off_missed && socket.missed_offs < 255) {
+      ++socket.missed_offs;
+    }
+    // Counted from the end of the request, so that a socket that times out
+    // leaves the others of the table their turn.
+    socket.last_send_tick = xTaskGetTickCount();
     if(socket.consecutive_failures >= SMART_SOCKET_FAILURES_BEFORE_BACKOFF) {
-      // A single command lost on the Wi-Fi is sent again by itself within a
-      // minute and is nothing to tell a grower. A socket that misses several in
-      // a row is, once, until it answers again.
-      if(!socket.failure_told && smart_socket_cloud_handle != nullptr) {
+      // A single command lost on the Wi-Fi is sent again by itself and is
+      // nothing to tell a grower. A socket that misses several in a row is,
+      // once, until it answers again.
+      if(!socket.failure_told && smart_socket_cloud_handle != nullptr &&
+         (!off_missed || socket.missed_offs >= SMART_SOCKET_OFF_FAILURES_TOLD)) {
         socket.failure_told = true;
         std::string message = std::string("message-smart-socket-cmd-failed:") + socket.role + ":" + (target_on ? "on" : "off");
         smart_socket_cloud_handle->log(message, 1);
       }
-      Serial.printf("[smart-socket] backing off role=%s ip=%s failures=%u\n",
-                    socket.role.c_str(), socket.ip.c_str(), (unsigned)socket.consecutive_failures);
-      socket.disabled_until_tick = now + SMART_SOCKET_FAILURE_BACKOFF;
+      TickType_t backoff = SMART_SOCKET_FAILURE_BACKOFF;
+      if(off_missed) {
+        const int doublings = std::min((socket.missed_offs - 1) / SMART_SOCKET_FAILURES_BEFORE_BACKOFF, 5);
+        backoff = std::min(SMART_SOCKET_FAILURE_BACKOFF, SMART_SOCKET_OFF_BACKOFF << doublings);
+      }
+      Serial.printf("[smart-socket] backing off role=%s ip=%s failures=%u for=%us\n",
+                    socket.role.c_str(), socket.ip.c_str(), (unsigned)socket.failures_since_seen,
+                    (unsigned)(backoff / configTICK_RATE_HZ));
+      socket.disabled_until_tick = socket.last_send_tick + backoff;
       socket.consecutive_failures = 0;
     }
   }
   socket.last_target = target_on;
-  socket.last_send_tick = now;
   socket.initialized = true;
   return true;
 }
@@ -867,7 +925,7 @@ static void syncSmartSockets() {
       releaseUndrivenSocket(socket);
       continue;
     }
-    if(socket.initialized && socket.last_target == target) {
+    if(!socketTargetPending(socket, target)) {
       continue;
     }
     esp_task_wdt_reset();
@@ -1053,6 +1111,25 @@ bool sendSmartSocketPower(const std::string& role, bool turn_on) {
   return ok;
 }
 
+// Gives a row its role and address, from the cloud or from pairing. What was
+// known of its state is no longer true of it, and a hold was meant for the
+// socket or the job it had: a humidifier held on must not become an open CO2
+// valve.
+static void assignSocket(SmartSocket& socket, const std::string& role, const std::string& ip) {
+  if(socket.role != role || socket.ip != ip) {
+    socket.override_active = false;
+  }
+  socket.role = role;
+  socket.ip = ip;
+  socket.initialized = false;
+  socket.off_confirmed = false;
+  socket.missed_offs = 0;
+  socket.consecutive_failures = 0;
+  socket.failures_since_seen = 0;
+  socket.failure_told = false;
+  socket.disabled_until_tick = 0;
+}
+
 // A socket that was just commanded by hand is in a known state and its backoff
 // is stale. `last_target` deliberately stays untouched, so the control loop
 // still sees a pending change and re-asserts what it actually wants.
@@ -1139,6 +1216,7 @@ static void showSmartSocketTestSelection(unsigned preselected_index) {
       bool ok = false;
       if(socket_index < smart_sockets.size()) {
         ok = sendSocketPower(smart_sockets[socket_index], action_selected == 1);
+        smart_sockets[socket_index].off_confirmed = ok && action_selected != 1;
         if(ok) {
           noteSocketCommandSent(smart_sockets[socket_index]);
         }
@@ -2857,6 +2935,7 @@ static bool applyDiscoveredSocketHost(const fg::LanScan::Host& host) {
       // Re-assert the target on the new address rather than waiting out the
       // resend period.
       socket.initialized = false;
+      socket.off_confirmed = false;
       // Whoever else still stores this address is not there: the socket that
       // answers it has just been identified as this one.
       releaseStaleSocketAddress(host.ip, &socket);
@@ -3119,6 +3198,16 @@ static std::string lightHoldValue() {
 
 static void reportSocketsHardwareInfo() {
   if(smart_socket_cloud_handle == nullptr) {
+    return;
+  }
+  // The table is a state and not an event: without a connection it waits and
+  // goes out once as it is then. Queued at every change it would fill the log
+  // queue within minutes, and what the diary should have would be dropped. The
+  // same when it does not fit as a whole.
+  const size_t lines = 4 + (smart_sockets.size() + SOCKETS_PER_REPORT_CHUNK - 1) / SOCKETS_PER_REPORT_CHUNK;
+  if(!smart_socket_cloud_handle->isConnected() ||
+     smart_socket_cloud_handle->logQueueSize() + lines > fg::Fridgecloud::logQueueCapacity()) {
+    socket_report_due = true;
     return;
   }
   last_socket_report_tick = xTaskGetTickCount();
@@ -3450,8 +3539,7 @@ bool wifiSetSmartSocket(const std::string& role, const std::string& ip, const st
     target->id.clear();
     target->id_probed = false;
   }
-  target->role = role;
-  target->ip = clean_ip;
+  assignSocket(*target, role, clean_ip);
   // The timer is part of the row a set writes, like the role beside it: a
   // command that carries none leaves the socket without one.
   target->timer_on_s = timer_on_s;
@@ -3467,11 +3555,6 @@ bool wifiSetSmartSocket(const std::string& role, const std::string& ip, const st
     target->user = clean_password.empty() ? std::string() : clean_user;
     target->password = clean_password;
   }
-  target->initialized = false;
-  target->consecutive_failures = 0;
-  target->failures_since_seen = 0;
-  target->failure_told = false;
-  target->disabled_until_tick = 0;
   releaseStaleSocketAddress(clean_ip, target);
 
   persistSmartSockets();
@@ -3498,7 +3581,9 @@ bool wifiTestSmartSocket(const std::string& role, int slot) {
     // within its regular resend window afterwards.
     ok = sendSocketPower(smart_sockets[index], true) && ok;
     delayWithWatchdog(2000);
-    ok = sendSocketPower(smart_sockets[index], false) && ok;
+    const bool off = sendSocketPower(smart_sockets[index], false);
+    smart_sockets[index].off_confirmed = off;
+    ok = off && ok;
     noteSocketCommandSent(smart_sockets[index]);
   }
   smart_socket_test_running = false;
@@ -3808,8 +3893,7 @@ bool provisionSmartSocket(const std::string& socket_role, const std::string& hom
     target = &smart_sockets.back();
   }
 
-  target->role = socket_role;
-  target->ip = socket_ip;
+  assignSocket(*target, socket_role, socket_ip);
   // A factory reset does not change a MAC, so an id the row already carries
   // still describes this socket — a pairing that could not read one keeps it.
   if(!socket_id.empty()) {
@@ -3820,11 +3904,6 @@ bool provisionSmartSocket(const std::string& socket_role, const std::string& hom
   // entered for it by hand no longer open it.
   target->user.clear();
   target->password.clear();
-  target->initialized = false;
-  target->consecutive_failures = 0;
-  target->failures_since_seen = 0;
-  target->failure_told = false;
-  target->disabled_until_tick = 0;
   releaseStaleSocketAddress(socket_ip, target);
   persistSmartSockets();
 
