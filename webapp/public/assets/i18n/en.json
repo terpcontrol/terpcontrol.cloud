@@ -2276,6 +2276,9 @@
     "low": "low",
     "high": "high",
     "comparedAt": "Compared {{value}}",
+    "plantsBetween": "{{low}} to {{high}}",
+    "plantsRead_one": "{{figures}} · {{count}} plant",
+    "plantsRead_other": "{{figures}} · {{count}} plants",
     "comparedWith": "Dashed: {{name}}",
     "comparedEnd": "End comparison",
     "plotAlt": "Curves over the window: {{names}}",
@@ -2356,7 +2359,7 @@
       "growUnread": "The grow in the address could not be loaded just now.",
       "growNoPlace": "“{{name}}” has no place and so no climate curves. What you measured by hand has its curves under",
       "toPlace": "Timeline of {{place}}",
-      "compare": "The comparison in the address is no longer there. Shown is the place alone."
+      "compare": "This comparison does not work here. Shown is the place alone."
     },
     "meanOver": "mean {{from}}–{{to}}",
     "every": {
@@ -2813,6 +2816,8 @@
     "expires": "Expires",
     "fromStart": "from the start",
     "toOpen": "open end",
+    "dayUnclear": "One date is only half typed. Complete it or clear the field.",
+    "endCurves": "With an end, the link also shows the place’s curves from that time.",
     "never": "never",
     "cameras": "Camera pictures",
     "camerasNote": "Without this the link carries the diary and its photos, but no still from the place.",

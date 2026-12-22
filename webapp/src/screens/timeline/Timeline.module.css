@@ -477,6 +477,12 @@
   margin-right: var(--gutter);
 }
 
+/* The canvas is 5 px wider than the plot at either side and draws that far inside itself (`INSET`, Panel.tsx): the dot
+   of a reading taken now is whole, and the cursor laid over the plot still stands on its time. */
+.plot > [role='img'] {
+  margin-inline: -5px;
+}
+
 /* One picture of several curves grows with them, as far as half the window goes: lines over each other want the height
    to be told apart. Never less than the pair of figures each has beside it. */
 .plot[data-many] {

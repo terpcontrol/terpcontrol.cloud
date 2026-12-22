@@ -43,6 +43,11 @@ export interface Plot {
   bands: readonly (PlotSpan & PlotScale)[];
   /** When an alarm on this reading was open. */
   alarms: readonly PlotSpan[];
+  /**
+   * Room in px at both ends, so the dot of a reading taken now is drawn whole. None where a cursor is laid over the
+   * plot by its share of the width.
+   */
+  inset?: number;
 }
 
 /**
@@ -84,7 +89,7 @@ const fillUnder = (colour: string) =>
  */
 export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
   animation: false,
-  grid: { left: 0, right: 0, top: 2, bottom: 2 },
+  grid: { left: plot.inset ?? 0, right: plot.inset ?? 0, top: 2, bottom: 2 },
   xAxis: { type: 'time', min: plot.from, max: plot.to, show: false },
   yAxis: plot.lines.map(line => ({ type: 'value' as const, min: line.scale.low, max: line.scale.high, show: false })),
   series: plot.lines.flatMap((line, index) => {

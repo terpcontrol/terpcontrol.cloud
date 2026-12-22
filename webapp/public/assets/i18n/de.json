@@ -2286,6 +2286,9 @@
     "low": "Tief",
     "high": "Hoch",
     "comparedAt": "Vergleich {{value}}",
+    "plantsBetween": "{{low}} bis {{high}}",
+    "plantsRead_one": "{{figures}} · {{count}} Pflanze",
+    "plantsRead_other": "{{figures}} · {{count}} Pflanzen",
     "comparedWith": "Gestrichelt: {{name}}",
     "comparedEnd": "Vergleich beenden",
     "plotAlt": "Kurven über den Zeitraum: {{names}}",
@@ -2366,7 +2369,7 @@
       "growUnread": "Der Grow aus dem Link ließ sich gerade nicht laden.",
       "growNoPlace": "„{{name}}“ hat keinen Ort und damit keine Klimakurven. Was du von Hand gemessen hast, steht als Kurve unter",
       "toPlace": "Verlauf von {{place}}",
-      "compare": "Den Vergleich aus dem Link gibt es nicht mehr. Gezeigt wird der Ort allein."
+      "compare": "Dieser Vergleich geht hier nicht. Gezeigt wird der Ort allein."
     },
     "meanOver": "Mittel {{from}}–{{to}}",
     "every": {
@@ -2823,6 +2826,8 @@
     "expires": "Läuft ab",
     "fromStart": "ab dem Anfang",
     "toOpen": "offenes Ende",
+    "dayUnclear": "Ein Datum ist nur halb eingegeben. Gib es ganz ein oder leere das Feld.",
+    "endCurves": "Mit einem Ende zeigt der Link auch die Kurven des Orts aus dieser Zeit.",
     "never": "nie",
     "cameras": "Kamerabilder",
     "camerasNote": "Ohne Kamerabilder zeigt der Link das Tagebuch mit seinen Fotos, aber kein Bild vom Ort.",

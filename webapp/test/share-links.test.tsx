@@ -449,7 +449,7 @@ describe('a link’s own sheet', () => {
   });
 
   /** Changing a link was offered in its grow's share sheet alone, so one onto a place could only be revoked. */
-  it('changes a live link´s pictures and keeps the hours its window was made with', async () => {
+  it('sends of a live link´s form what was changed alone, so its window keeps its hours and whatever it was given since', async () => {
     const range = { startsAt: '2026-09-22T09:17:00.000Z', endsAt: '2026-09-23T13:40:00.000Z' };
     server.links = [{ ...weekView, range }];
     await drawLoaded();
@@ -461,8 +461,48 @@ describe('a link’s own sheet', () => {
     fireEvent.click(within(sheet).getByRole('switch', { name: 'Camera pictures' }));
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(server.changed).toEqual([{ range, includeCameras: false, expiresAt: weekView.expiresAt }]));
+    await waitFor(() => expect(server.changed).toEqual([{ includeCameras: false }]));
     await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Revoke' })).toBeInTheDocument());
+  });
+
+  it('changes one end of a window and keeps the hour of the other', async () => {
+    server.links = [{ ...weekView, range: { startsAt: '2026-09-22T09:17:00.000Z', endsAt: '2026-09-23T13:40:00.000Z' } }];
+    await drawLoaded();
+    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · place/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · place' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Change' }));
+    // A place's link shows its curves with or without an end.
+    expect(within(sheet).queryByText(/With an end/)).not.toBeInTheDocument();
+    fireEvent.change(within(sheet).getByLabelText(/^To/, { selector: 'input' }), { target: { value: '' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(server.changed).toEqual([{ range: { startsAt: '2026-09-22T09:17:00.000Z', endsAt: null } }]));
+  });
+
+  /** A day deleted out of "To" left a field that reads as empty, and saving it opened the link for good. */
+  it('sends nothing while a day is typed by half, and says which field it is', async () => {
+    server.links = [{ ...weekView, range: { startsAt: '2026-09-22T09:17:00.000Z', endsAt: '2026-09-23T13:40:00.000Z' } }];
+    await drawLoaded();
+    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · place/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · place' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Change' }));
+
+    const to = within(sheet).getByLabelText(/^To/, { selector: 'input' });
+    Object.defineProperty(to, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.change(to, { target: { value: '' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('One date is only half typed.');
+    expect(to).toBeInvalid();
+    expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(server.changed).toEqual([]);
+
+    // Really empty is an open end, and may be saved.
+    Object.defineProperty(to, 'validity', { configurable: true, value: { badInput: false } });
+    fireEvent.keyUp(to);
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(server.changed).toHaveLength(1));
   });
 
   it('offers no change on a public page, which is what its grow is set to', async () => {

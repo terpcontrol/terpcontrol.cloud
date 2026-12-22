@@ -359,12 +359,7 @@ function LinkSheet({
           <Line parts={parts} />
         </p>
         {changing ? (
-          <ChangeLink
-            link={link}
-            cameras={pictures}
-            camerasNote={link.subject.type === 'space' ? 'sharing.camerasNotePlace' : 'sharing.camerasNote'}
-            onDone={() => setChanging(false)}
-          />
+          <ChangeLink link={link} cameras={pictures} onDone={() => setChanging(false)} />
         ) : (
           <p className={styles.sentence}>{t(dead ? 'me.shareLinks.forgetNote' : 'me.shareLinks.revokeNote')}</p>
         )}

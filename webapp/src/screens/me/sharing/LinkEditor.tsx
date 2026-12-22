@@ -1,6 +1,6 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ShareLink } from '@fg2/shared-types/v1';
+import type { ShareLink, ShareLinkUpdate } from '@fg2/shared-types/v1';
 import { useUpdateShareLink } from '@/api/sharing';
 import lifecycle from '@/screens/grow/Lifecycle.module.css';
 import styles from '@/screens/grow/ShareSheet.module.css';
@@ -26,8 +26,8 @@ interface EditorProps {
   initial?: Draft;
   /** Whether the account has a camera whose pictures the link could carry. */
   cameras?: boolean;
-  /** What the link still shows without them. */
-  camerasNote?: 'sharing.camerasNote' | 'sharing.camerasNotePlace';
+  /** What the link opens, which decides what it still shows without the pictures and what its end brings. */
+  onto?: ShareLink['subject']['type'];
   submitLabel: string;
   busy: boolean;
   error: unknown;
@@ -41,33 +41,64 @@ interface EditorProps {
  * is in somebody else's hands, and repointing it would show them something they
  * were never sent.
  */
-export function LinkEditor({
-  initial = EMPTY,
-  cameras = true,
-  camerasNote = 'sharing.camerasNote',
-  submitLabel,
-  busy,
-  error,
-  onSubmit,
-  onCancel,
-}: EditorProps) {
+export function LinkEditor({ initial = EMPTY, cameras = true, onto = 'grow', submitLabel, busy, error, onSubmit, onCancel }: EditorProps) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(initial);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(current => ({ ...current, [key]: value }));
+  const fields = useRef<HTMLDivElement>(null);
+  // A day typed by half reads as an empty field, which means no end at all, and a browser reports no change between the
+  // two. So the fields themselves are asked: as one is left, and before anything is sent. While one is typed in it is
+  // only cleared of the charge.
+  const [halfTyped, setHalfTyped] = useState<string[]>([]);
+  const look = () => {
+    const found = [...(fields.current?.querySelectorAll('input') ?? [])].flatMap(field => (field.validity.badInput ? [field.name] : []));
+    setHalfTyped(found);
+    return found;
+  };
+  const cleared = () => halfTyped.length > 0 && look();
 
   return (
     <div className={lifecycle.editor}>
-      <div className={styles.fields}>
-        <Field label={t('sharing.from')} value={draft.from} hint={t('sharing.fromStart')} help="shareWindow" onChange={value => set('from', value)} />
-        <Field label={t('sharing.to')} value={draft.to} hint={t('sharing.toOpen')} onChange={value => set('to', value)} />
-        <Field label={t('sharing.expires')} value={draft.expires} hint={t('sharing.never')} onChange={value => set('expires', value)} />
+      <div className={styles.fields} ref={fields} onInput={cleared} onKeyUp={cleared} onBlur={look}>
+        <Field
+          label={t('sharing.from')}
+          name="from"
+          value={draft.from}
+          half={halfTyped.includes('from')}
+          hint={t('sharing.fromStart')}
+          help="shareWindow"
+          onChange={value => set('from', value)}
+        />
+        <Field
+          label={t('sharing.to')}
+          name="to"
+          value={draft.to}
+          half={halfTyped.includes('to')}
+          hint={t('sharing.toOpen')}
+          onChange={value => set('to', value)}
+        />
+        <Field
+          label={t('sharing.expires')}
+          name="expires"
+          value={draft.expires}
+          half={halfTyped.includes('expires')}
+          hint={t('sharing.never')}
+          onChange={value => set('expires', value)}
+        />
       </div>
+      {halfTyped.length > 0 ? (
+        <p className={ui.problem} role="alert">
+          {t('sharing.dayUnclear')}
+        </p>
+      ) : null}
+      {/* The server gives a grow's link over days that end the curves of the place, which nobody would guess from a date. */}
+      {onto === 'grow' && draft.to ? <p className={ui.note}>{t('sharing.endCurves')}</p> : null}
 
       {cameras ? (
         <div className={ui.rowTop}>
           <div className={ui.textColumn}>
             <span>{t('sharing.cameras')}</span>
-            <span className={ui.note}>{t(camerasNote)}</span>
+            <span className={ui.note}>{t(onto === 'space' ? 'sharing.camerasNotePlace' : 'sharing.camerasNote')}</span>
           </div>
           <Switch label={t('sharing.cameras')} on={draft.includeCameras} onChange={on => set('includeCameras', on)} />
         </div>
@@ -76,7 +107,12 @@ export function LinkEditor({
       {error ? <Refused error={error} /> : null}
 
       <div className={ui.wrap}>
-        <button type="button" className={`${ui.button} ${ui.primary}`} disabled={busy} onClick={() => onSubmit(draft)}>
+        <button
+          type="button"
+          className={`${ui.button} ${ui.primary}`}
+          disabled={busy || halfTyped.length > 0}
+          onClick={() => look().length > 0 || onSubmit(draft)}
+        >
           {busy ? t('sharing.saving') : submitLabel}
         </button>
         <button type="button" className={ui.button} onClick={onCancel}>
@@ -88,57 +124,58 @@ export function LinkEditor({
 }
 
 /** A link that is already out, changed where it stands: in a grow's share sheet and in the list of every link. */
-export function ChangeLink({ link, onDone, ...pictures }: { link: ShareLink; onDone: () => void } & Pick<EditorProps, 'cameras' | 'camerasNote'>) {
+export function ChangeLink({ link, cameras, onDone }: { link: ShareLink; cameras?: boolean; onDone: () => void }) {
   const { t } = useTranslation();
   const zone = useZone();
   const update = useUpdateShareLink();
-  const initial = {
+  // As the form was opened: a change is measured against what stood in the fields, whatever reached the link since.
+  const [initial] = useState(() => ({
     from: fieldDay(link.range.startsAt, zone),
     to: fieldDay(link.range.endsAt, zone),
     expires: fieldDay(link.expiresAt, zone),
     includeCameras: link.includeCameras,
-  };
+  }));
 
   return (
     <LinkEditor
-      {...pictures}
+      cameras={cameras}
+      onto={link.subject.type}
       busy={update.isPending}
       error={update.error}
       initial={initial}
       submitLabel={t('sharing.save')}
       onCancel={onDone}
       onSubmit={draft => {
-        // A field left as it was keeps its instant: a link made in Verlauf begins and ends by the clock, and saving
-        // its pictures alone must not widen it to whole days.
+        // Only what was changed is sent: the rest may have been changed elsewhere since the form was opened. A day left
+        // as it was keeps its instant: a link made in Verlauf begins and ends by the clock, not at midnight.
         const range = rangeOf(draft, zone);
-        update.mutate(
-          {
-            id: link.id,
-            body: {
-              range: {
-                startsAt: draft.from === initial.from ? link.range.startsAt : range.startsAt,
-                endsAt: draft.to === initial.to ? link.range.endsAt : range.endsAt,
-              },
-              includeCameras: draft.includeCameras,
-              expiresAt: draft.expires === initial.expires ? link.expiresAt : dayEdgeInstant(draft.expires, endOfDayOn, zone),
-            },
-          },
-          { onSuccess: onDone },
-        );
+        const [from, to] = [draft.from !== initial.from, draft.to !== initial.to];
+        const body: ShareLinkUpdate = {
+          ...(from || to ? { range: { startsAt: from ? range.startsAt : link.range.startsAt, endsAt: to ? range.endsAt : link.range.endsAt } } : {}),
+          ...(draft.includeCameras === initial.includeCameras ? {} : { includeCameras: draft.includeCameras }),
+          ...(draft.expires === initial.expires ? {} : { expiresAt: dayEdgeInstant(draft.expires, endOfDayOn, zone) }),
+        };
+        if (Object.keys(body).length === 0) return onDone();
+        update.mutate({ id: link.id, body }, { onSuccess: onDone });
       }}
     />
   );
 }
 
 function Field({
+  name,
   label,
   value,
+  half,
   hint,
   help,
   onChange,
 }: {
+  name: keyof Draft;
   label: string;
   value: string;
+  /** Whether it was left with part of a day in it: its value is then empty, as if nobody had typed anything. */
+  half: boolean;
   hint: string;
   help?: HelpTopic;
   onChange: (value: string) => void;
@@ -154,14 +191,16 @@ function Field({
       </span>
       <input
         id={id}
+        name={name}
         className={`${ui.input} ${styles.date}`}
         type="date"
         value={value}
         placeholder={hint}
         aria-label={help ? label : undefined}
+        aria-invalid={half || undefined}
         onChange={event => onChange(event.target.value)}
       />
-      <span className={styles.hint}>{value ? '' : hint}</span>
+      <span className={styles.hint}>{value || half ? '' : hint}</span>
     </label>
   );
 }

@@ -14,6 +14,9 @@ import { Strips } from './Strips';
 import { fractionOf } from './window';
 import styles from './Timeline.module.css';
 
+/** How far the canvas reaches past its plot at either side (`.plot > [role='img']`): a dot on the edge is drawn whole. */
+const INSET = 5;
+
 /** How far the wheel turns for one width of the zoom: a notch of a mouse, a short pinch on a trackpad. */
 const WHEEL_STEP = 60;
 
@@ -70,7 +73,7 @@ export function Panel(props: PanelProps) {
   } = props;
   const { t } = useTranslation();
   const { from, to } = panel.plot;
-  const option = useMemo(() => (palette: ChartPalette) => plotOption(palette, panel.plot), [panel.plot]);
+  const option = useMemo(() => (palette: ChartPalette) => plotOption(palette, { ...panel.plot, inset: INSET }), [panel.plot]);
   const left = `${fractionOf(cursor, from, to) * 100}%`;
   const [first] = panel.curves;
   const alone = panel.curves.length === 1;

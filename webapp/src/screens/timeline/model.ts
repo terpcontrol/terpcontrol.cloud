@@ -372,8 +372,10 @@ export interface Curve {
   plants?: PlantPoints[];
 }
 
-/** What was read of one plant, under its label; null where there is nothing to tell it from, or its name is not read yet. */
+/** What was read of one plant, under its label; no name where there is nothing to tell it from, or it is not read yet. */
 export interface PlantPoints {
+  /** Null for a reading of the grow as a whole. */
+  id: string | null;
   name: string | null;
   points: PlotPoint[];
 }
@@ -581,9 +583,13 @@ export const measurementCurve = (
   };
 };
 
+/** Up to this many plants are said one by one at the cursor; of more it says how many there are and what they lie between. */
+export const PLANTS_NAMED = 5;
+
 /**
- * A grow's reading over the window, plant by plant, in the order the grow lists them and with plants deleted since
- * after them. As one list, two plants measured in one round were one figure: the other's was nowhere on the page.
+ * A grow's reading over the window, plant by plant, in the order the grow lists them, then plants deleted since, then
+ * what was read of the grow as a whole. As one list, two plants measured in one round were one figure: the other's
+ * was nowhere on the page.
  */
 const plantsOf = (
   t: Translate,
@@ -594,24 +600,26 @@ const plantsOf = (
 ): PlantPoints[] | undefined => {
   const rank = (id: string | null) => {
     const place = plants.findIndex(plant => plant.id === id);
-    return place < 0 ? plants.length : place;
+    return place >= 0 ? place : plants.length + (id === null ? 1 : 0);
   };
   const within = readings.filter(reading => at(reading.measuredAt) >= from && at(reading.measuredAt) <= to);
-  const read = [...new Set(within.map(reading => reading.plantId))]
-    .sort((one, other) => rank(one) - rank(other))
-    .map(id => {
-      const plant = plants.find(one => one.id === id);
-      return {
-        // A grow of one plant has nothing to tell apart; one deleted since is said as such once the plants are known.
-        name: id === null || plants.length === 0 || (plant && plants.length === 1) ? null : (plant?.label ?? t('log.plantGone', { count: 1 })),
-        points: within
-          .filter(reading => reading.plantId === id)
-          .map(reading => [at(reading.measuredAt), reading.value] as const)
-          .sort(([one], [other]) => one - other),
-      };
-    });
+  const ids = [...new Set(within.map(reading => reading.plantId))].sort((one, other) => rank(one) - rank(other));
+  // A grow of one plant has nothing to tell apart; before the plants are known none is called deleted.
+  const told = plants.length > 0 && (ids.length > 1 || ids.some(id => id !== null && !(plants.length === 1 && plants[0].id === id)));
+  if (!told && ids.length < 2) return undefined;
 
-  return read.length > 1 || read.some(one => one.name !== null) ? read : undefined;
+  return ids.map(id => ({
+    id,
+    name: !told
+      ? null
+      : id === null
+        ? t('grow.measurements.measure.wholeGrow')
+        : (plants.find(one => one.id === id)?.label ?? t('log.plantGone', { count: 1 })),
+    points: within
+      .filter(reading => reading.plantId === id)
+      .map(reading => [at(reading.measuredAt), reading.value] as const)
+      .sort(([one], [other]) => one - other),
+  }));
 };
 
 /** What is laid over: another answer's curves, moved by `shift` onto this window, dashed and without a band. */
@@ -781,7 +789,7 @@ export const readAt = (curves: readonly Curve[], cursor: number, reach: (curve: 
       const where = onReading && curve.lastAt !== null ? curve.lastAt : stood;
       const plants = curve.plants?.flatMap(one => {
         const point = nearestPoint(one.points, cursor, reach(curve));
-        return point ? [{ name: one.name, point }] : [];
+        return point ? [{ ...one, point }] : [];
       });
       if (plants) return { curve, point: plants[0]?.point ?? null, value: plants[0]?.point[1] ?? null, saidAt: null, plants };
       const point = line

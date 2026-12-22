@@ -232,6 +232,29 @@ describe('the share sheet', () => {
     expect(calls.created[0].range).toEqual({ startsAt: '2026-08-31T22:00:00.000Z', endsAt: '2026-09-23T21:59:59.999Z' });
   });
 
+  it('makes no link while a day is typed by half', () => {
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'New link' }));
+    const to = screen.getByLabelText(/^To/, { selector: 'input' });
+    Object.defineProperty(to, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.blur(to);
+
+    expect(screen.getByRole('button', { name: 'Create link' })).toBeDisabled();
+    expect(to).toBeInvalid();
+    expect(calls.created).toEqual([]);
+  });
+
+  /** An end brings the place's climate curves into a diary's link, and only the link's title said so, afterwards. */
+  it('says what an end brings into a grow´s link, once it has one', () => {
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'New link' }));
+    const brings = 'With an end, the link also shows the place’s curves from that time.';
+    expect(screen.queryByText(brings)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^To/, { selector: 'input' }), { target: { value: '2026-09-23' } });
+
+    expect(screen.getByText(brings)).toBeInTheDocument();
+  });
+
   it('shows a link´s stored window back as the days it was typed as', () => {
     account.zone = 'Europe/Berlin';
     links.items = [link({ range: { startsAt: '2026-08-31T22:00:00.000Z', endsAt: '2026-09-23T21:59:59.999Z' } })];

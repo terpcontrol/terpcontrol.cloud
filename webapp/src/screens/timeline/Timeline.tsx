@@ -61,6 +61,7 @@ import {
   nearestPoint,
   offeredOf,
   panelsOf,
+  PLANTS_NAMED,
   reachOf,
   readAt,
   restOf,
@@ -73,6 +74,7 @@ import {
   type Compared,
   type Curve,
   type OutputFigure,
+  type PlantPoints,
   type Strip,
 } from './model';
 import { Axis, Panel } from './Panel';
@@ -798,8 +800,16 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   // One point under a cursor, for the card and every head (`readAt`): a value from an older instant says when, and
   // on the reading each output is what the reading says - else what that point's samples came to.
   const figureOf = (curve: Curve, value: number) => `${curve.written(value)}\u00a0${curve.unit}`.trim();
-  // A label often ends on a number ("Amnesia 1"), so the figure stands behind a colon.
-  const ofPlant = (curve: Curve, name: string | null, point: PlotPoint) => (name === null ? '' : `${name}: `) + figureOf(curve, point[1] as number);
+  // A label often ends on a number ("Amnesia 1"), so the figure stands behind a colon. Of many plants one line says how
+  // many were read and what they lie between: twenty names were most of a phone. The table has every plant's.
+  const ofPlants = (curve: Curve, read: readonly (Pick<PlantPoints, 'id' | 'name'> & { point: PlotPoint })[]) => {
+    const each = (some: typeof read) => some.map(({ name, point }) => (name === null ? '' : `${name}: `) + figureOf(curve, point[1] as number));
+    const values = read.flatMap(one => (one.id === null ? [] : [one.point[1] as number]));
+    if ((curve.plants ?? []).length <= PLANTS_NAMED || values.length === 0) return each(read);
+    const [low, high] = [Math.min(...values), Math.max(...values)];
+    const figures = low === high ? figureOf(curve, low) : t('timeline.plantsBetween', { low: curve.written(low), high: figureOf(curve, high) });
+    return [t('timeline.plantsRead', { count: values.length, figures }), ...each(read.filter(one => one.id === null))];
+  };
   // A dash is never without its name, nor is a value with its own time, one of a shared unit or one of a plant - and
   // where one figure is named, every figure is: a card that named some of its curves left the reader to guess the rest.
   const readingsOf = (read: readonly { curve: Curve; value: number | null; saidAt: number | null; each: string[]; written: string }[]) =>
@@ -815,7 +825,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
     const { at: stood, onReading, points } = readAt(curves, time, curve => (quiet ? 0 : reachOf(data, curve)), heardAs);
     const read = points.map(one => {
       // Of each plant its own figure, under its name: "B1: 6,1 · B2: 7,4".
-      const each = one.plants?.map(plant => ofPlant(one.curve, plant.name, plant.point)) ?? [];
+      const each = ofPlants(one.curve, one.plants ?? []);
       const figure = each.length > 0 ? each.join(' · ') : one.value === null ? '—' : figureOf(one.curve, one.value);
       return { ...one, each, written: one.saidAt === null ? figure : `${figure} · ${timed(one.saidAt)}` };
     });
@@ -839,9 +849,12 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   const { stood, onReading } = under;
   // What the card and the heads say at rest holds their room, whatever the cursor reads.
   const calm = resting ? under : cardAt(rest);
-  // A reading taken plant by plant holds the room of every plant's figure, though at rest it mostly has none.
+  // A reading taken plant by plant holds the room of what is said of all its plants, though at rest it mostly has none.
   const held = calm.read.map(one => {
-    const each = (one.curve.plants ?? []).map(plant => ofPlant(one.curve, plant.name, plant.points[plant.points.length - 1]));
+    const each = ofPlants(
+      one.curve,
+      (one.curve.plants ?? []).map(plant => ({ ...plant, point: plant.points[plant.points.length - 1] })),
+    );
     return each.length > 0 ? { ...one, each, written: each.join(' · ') } : one;
   });
   const read = under.read.map((one, index) => ({ ...one, rest: held[index].written }));

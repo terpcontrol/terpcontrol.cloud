@@ -158,15 +158,15 @@ const drawn = (data: SpaceTimeline, keys: string[] | null = null, over: Partial<
   };
 };
 
-/** pH of two plants measured in one round, and later of the first and of one deleted since. */
+/** pH of two plants measured in one round, and later of the first, of one deleted since and of the grow as a whole. */
 const roundOfTwo = () => {
   const definition = { key: 'ph', name: 'pH', unit: '', perPlant: true, targetMin: null, targetMax: null, chart: true };
-  const read = (hours: number, value: number, plantId: string) => ({ measuredAt: at(hours), value, plantId, entryId: `${plantId}-${hours}` });
+  const read = (hours: number, value: number, plantId: string | null) => ({ measuredAt: at(hours), value, plantId, entryId: `${plantId}-${hours}` });
   const plants = [
     { id: 'a', label: 'B1' },
     { id: 'b', label: 'B2' },
   ] as Plant[];
-  const measured = [{ definition, points: [read(1, 7.4, 'b'), read(1, 6.1, 'a'), read(5, 5.9, 'gone'), read(5, 6.3, 'a')] }];
+  const measured = [{ definition, points: [read(1, 7.4, 'b'), read(1, 6.1, 'a'), read(5, 6.7, null), read(5, 5.9, 'gone'), read(5, 6.3, 'a')] }];
   return drawn(answer(), [], { shown: { ...drawn(answer()).shown, metrics: [], measurements: ['ph'] }, measured, plants });
 };
 
@@ -1034,9 +1034,9 @@ describe('the table', () => {
   it('has a column for each plant of a reading taken plant by plant', () => {
     const { panels } = roundOfTwo();
     expect(csvFor(t, panels, [], HOUR, null, new Map(), 'UTC', false).slice(1).split('\n')).toEqual([
-      '"Time","pH · B1","pH · B2","pH · deleted plant"',
-      '2026-11-11T15:30:00.000Z,6.1,7.4,',
-      '2026-11-11T19:30:00.000Z,6.3,,5.9',
+      '"Time","pH · B1","pH · B2","pH · deleted plant","pH · Whole grow"',
+      '2026-11-11T15:30:00.000Z,6.1,7.4,,',
+      '2026-11-11T19:30:00.000Z,6.3,,5.9,6.7',
     ]);
   });
 

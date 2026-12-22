@@ -1221,7 +1221,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     of a harvest and of the plant counts is the account's one setting, so it is one sentence under the list with the
     way to it, not a word on every card. "Ändern" is offered there as in a grow's share sheet, with the same form
     (`LinkEditor.tsx`): the days, the pictures and the end; a public page has none. A day left as it was keeps the
-    link's own hour, or saving the pictures alone would widen a window made in Verlauf to whole days. The share sheet lists the
+    link's own hour, or saving the pictures alone would widen a window made in Verlauf to whole days, and only what was
+    changed is sent, so a form that stood open undoes nothing done elsewhere. A date typed by half reads as an empty
+    field to the page, and empty means open: the field is marked and nothing can be saved until it is whole or really
+    empty (`validity.badInput`). Under a grow's days an end says what it brings, the curves of the place. The share sheet lists the
     links that open before those that stopped, and both say "3× geöffnet" alike (`opensOf`). "Zurückziehen" asks first,
     with the one danger yes, on Ich › Freigabelinks and in a grow's share sheet alike: nothing starts a link again
     (Chris, 2026-11-14). With none active above links that stopped, the page says "Gerade ist keiner aktiv", not
@@ -2140,10 +2143,18 @@ page the same day ("after the walk" below) - none of those is Chris's.
   decimals to a column, no row in which nothing is said, and a deficit's column named as worked out.
 - **A reading taken plant by plant is read plant by plant**: the head, the cursor card and the dots at the cursor say
   each plant's own figure under its label ("pH B1: 6,1 · B2: 7,4"), and the table has a column for each ("pH · B1"),
-  in the grow's order, a plant deleted since after them as "gelöschte Pflanze" (`plants` of a `Curve`, `plantsOf`,
-  `timeline/model.ts`). As one list, two plants of one round were one figure and the other's stood nowhere. A plant
+  in the grow's order, a plant deleted since after them as "gelöschte Pflanze" and a reading of the grow as a whole
+  last as "Ganzer Grow" (`plants` of a `Curve`, `plantsOf`, `timeline/model.ts`). Of more than five plants the head and
+  the card say one line, what they lie between and how many were read, "5,5 bis 7 · 20 Pflanzen", as Messwerte does
+  (`PLANTS_NAMED`): twenty
+  names were a thousand pixels of a phone, and empty room at rest. The table keeps a column for each. As one list, two plants of one round were one figure and the other's stood nowhere. A plant
   not read near the cursor is left out rather than given a dash, a grow of one plant names none, and at rest the
-  head and the card hold the room of every plant's figure.
+  head and the card hold the room of what they say of all plants.
+- **A dot on the plot's edge is whole**: Verlauf's canvas reaches 5 px past its plot at either side and draws that far
+  inside itself (`inset` of a `Plot`, `INSET` in `Panel.tsx`), so a reading taken now is not half a dot and the cursor,
+  laid over by its share of the plot's width, still stands on its time.
+- **A comparison the place does not offer says so without guessing why**: "Dieser Vergleich geht hier nicht." comes
+  after a stale link and after a saved view opened at another place alike.
 - **The diary of the window is told as the diary tells it** (`DiaryLine`): oldest first, as the curves run, a run
   of the same device line folded - standing at its first, "3× bis 01:03", the other end said in the form the
   list's stamps are in ("Do 00:39 … 3× bis Do 01:03"; `moment` of `DiaryLine` and `EntryWords`) - and an instant
