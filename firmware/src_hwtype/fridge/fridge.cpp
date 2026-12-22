@@ -238,7 +238,7 @@ namespace fg {
     bool sht_failed = sht_fails >= MAX_SENSOR_FAILS;
 
     if(scd_valid) {
-      sensors_deviate = !sht_failed && fabsf(temperature_scd - sht_temperature) > MAX_SENSOR_DEVIATION;
+      sensors_deviate = !sht_failed && fabsf(temperature_scd - sht_temperature) > (sensors_deviate ? SENSOR_DEVIATION_OVER : MAX_SENSOR_DEVIATION);
       scd_climate = sht_failed || sensors_deviate || isnan(sht_temperature);
       if(scd_climate) {
         state.humidity = humidity_scd;
@@ -262,7 +262,8 @@ namespace fg {
     }
 
     // Too far apart, one of the two is wrong, and which one cannot be told: what
-    // heats, cools, dries or humidifies then needs both to ask for it.
+    // heats, cools, dries or humidifies then needs both to ask for it, and the
+    // lamp dims by the warmer one.
     state.warmest = sensors_deviate ? fmaxf(state.temperature, sht_temperature) : state.temperature;
     state.coldest = sensors_deviate ? fminf(state.temperature, sht_temperature) : state.temperature;
     state.dampest = sensors_deviate ? fmaxf(state.humidity, sht_humidity) : state.humidity;
@@ -410,11 +411,11 @@ namespace fg {
       float t_max = t_min + LIGHT_TEMP_HYST;
 
       float out;
-      if (state.temperature > t_max + LIGHT_TEMP_OFF_OFFSET) {
+      if (state.warmest > t_max + LIGHT_TEMP_OFF_OFFSET) {
         out = 0.0f;
       }
       else {
-        out = 1.0f - (state.temperature - t_min) / (t_max - t_min) * (1.0f - LIGHT_MIN_DIM);
+        out = 1.0f - (state.warmest - t_min) / (t_max - t_min) * (1.0f - LIGHT_MIN_DIM);
         if (out < LIGHT_MIN_DIM) out = LIGHT_MIN_DIM;
       }
 
@@ -1022,6 +1023,13 @@ namespace fg {
     if(co2_socket_on && tickPassed(co2_socket_close)) {
       co2_socket_on = false;
     }
+    // Test mode and direct control report no socket targets, so a socket keeps
+    // the last one. A CO2 socket caught in its pulse would stay on.
+    if(socket_states.co2_on && (testmode_duration > 0 || settings.mqttcontrol)) {
+      co2_socket_on = false;
+      socket_states.co2_on = false;
+      wifiReportSmartSocketOutputs(socket_states);
+    }
 
     if(testmode_duration > 0) {
       testmode_duration--;
@@ -1058,7 +1066,8 @@ namespace fg {
       // A socket keeps the last target it was given, resent every minute, so
       // without this a heater socket that was on when the sensor failed would
       // go on heating with nothing measuring the air.
-      wifiReportSmartSocketOutputs(SmartSocketOutputStates());
+      socket_states = SmartSocketOutputStates();
+      wifiReportSmartSocketOutputs(socket_states);
     }
     else {
       if(settings.workmode == FridgeControllerSettings::MODE_FULL) {
@@ -1156,7 +1165,6 @@ namespace fg {
 
       const bool controlling = settings.workmode != FridgeControllerSettings::MODE_OFF && !isPaused();
 
-      SmartSocketOutputStates socket_states;
       socket_states.dehumidifier_on = state.out_dehumidifier > 0;
       socket_states.heater_on = state.out_heater > 0;
       socket_states.light_on = state.out_light > 0;

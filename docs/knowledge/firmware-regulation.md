@@ -64,7 +64,8 @@ rest of at least 240 s.
 ## Lamp
 
 - Heat dimming: from the day target (on a fridge the gliding target) + 1 °C it dims linearly to 15 % at + 2 °C, holds
-  15 %, and is off above + 7 °C. The output follows its target by 1 % of the gap per second.
+  15 %, and is off above + 7 °C. On a fridge whose two sensors are far apart the warmer one counts
+  ([firmware.md](firmware.md#safety-stops-and-failsafe)). The output follows its target by 1 % of the gap per second.
 - In maintenance the lamp is capped at 15 % by day; `lights.maintenanceOn` (read by the fridge only) holds it at 15 %
   whatever the time.
 - A second light on a `secondary_light` socket (typically an under-canopy bar) is not a copy of the lamp (Chris,

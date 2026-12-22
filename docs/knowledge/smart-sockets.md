@@ -212,7 +212,7 @@ Found reading the code on 2026-10-08, not seen on a device:
 
 - A fridge reports no socket targets in test mode or under direct MQTT control, so every socket keeps its last
   state and is re-sent ([firmware.md](firmware.md#safety-stops-and-failsafe); the failsafe reports them off since
-  #145).
+  #145). Only a `co2` socket is told off on entry, since 2026-12-22.
 
 ## The Plantalytix Socket (`plug`)
 

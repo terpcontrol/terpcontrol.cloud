@@ -8,6 +8,7 @@
 
 #include "fghmi.h"
 #include "pid.h"
+#include "wifi.h"
 #include "esp_timer.h"
 
 
@@ -123,6 +124,7 @@ namespace fg {
     static constexpr float CO2_OVERSWING_ABORT = 300.0;
 
     static constexpr float MAX_SENSOR_DEVIATION = 15.0;
+    static constexpr float SENSOR_DEVIATION_OVER = 12.0;
     static constexpr unsigned MAX_SENSOR_FAILS = 10;
     // The SCD4x gives a sample every 5 s. One this old is no reading any more.
     static constexpr TickType_t CO2_SAMPLE_MAX_AGE = configTICK_RATE_HZ * 10;
@@ -160,6 +162,8 @@ namespace fg {
     TickType_t co2_valve_close = 0;
     bool co2_socket_on = false;
     TickType_t co2_socket_close = 0;
+    // What the sockets were last told.
+    SmartSocketOutputStates socket_states;
     TickType_t pause_start_tick = 0;
     TickType_t pause_duration_ticks = 0;   // 0 == not paused
 

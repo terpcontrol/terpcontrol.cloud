@@ -315,7 +315,7 @@
   "message-device-firmware-update-title": "Update asked for",
   "message-device-firmware-update-text": "Your device was told to install new software. Whether it did is a separate line.",
   "message-ext-sensor-deviate-title": "External and internal sensor deviation",
-  "message-ext-sensor-deviate-text": "External and internal sensor differ! Check sensor placement!",
+  "message-ext-sensor-deviate-text": "The external and internal sensors read far apart. Until they agree again, your device heats, cools and dehumidifies only when both ask for it, and the light goes by the warmer one. Check where the sensors sit, and replace the one that reads wrong.",
   "message-ext-sensor-fail-title": "External sensor has failed!",
   "message-ext-sensor-fail-text": "The external sensor has failed!",
   "message-maintenance-mode-activated:0-title": "Maintenance ended",
