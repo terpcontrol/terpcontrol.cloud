@@ -237,6 +237,12 @@ namespace fg {
 
     void checkLimits(uint8_t output);
 
+    // Every switch of the relay goes through here: the least times count from
+    // when it really changed, whoever changed it.
+    void switchRelay(uint8_t value);
+    TickType_t last_turn_on = 0;
+    TickType_t last_turn_off = 0;
+
     // A timer window by its place in the list, null once the list is shorter:
     // settings from the cloud replace it while the menu is open.
     PlugControllerSettings::Timerslot* timerslot(size_t slot) {

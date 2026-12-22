@@ -274,7 +274,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   at `min_speed` under the default targets. A read that fails later holds the last good reading; the fan counts
   no failures and has no failsafe.
 - The Plantalytix Socket (`plug`) has its relay off until it has a reading and once its readings fail, in every
-  mode but `timer` ([smart-sockets.md](smart-sockets.md#the-plantalytix-socket-plug)).
+  mode but `timer`, and reports no climate then ([smart-sockets.md](smart-sockets.md#the-plantalytix-socket-plug)).
 - A socket keeps the last target reported to it (`wifiReportSmartSocketOutputs()`) and has it re-sent every minute,
   so every branch that zeroes outputs has to report too. The controller's and the fridge's failsafes report every
   target off, `running` included, as the OFF mode does; cloud overrides and the timer roles still apply. Until #145

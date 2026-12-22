@@ -222,8 +222,12 @@ Both found reading the code on 2026-10-08, neither seen on a device:
 - Protections - off above or below a temperature with a hysteresis, least on and off times in seconds - sit between
   every regulating mode and the relay (`checkLimits()`). Outside its temperatures the relay is off at once,
   whatever a least time says; least times only hold back a switch the mode asks for; all start disabled; the
-  `timer` mode is not held to them. Until 2026-10-04 the firmware read them and never applied them. A build that
-  keeps them reports `hardware-info:protections=on`, and the app greys them out for any other.
+  `timer` mode is not held to them. They count from when the relay really changed, whatever changed it - a lost
+  sensor, mode `off`, the timer, direct control (`switchRelay()`, the one place that sets the relay). Switching off
+  for a lost sensor or mode `off` never waits; the relay then rests its least off time before the mode has it back.
+  Until 2026-12-22 only the regulating modes' own switches counted, so a compressor was on again seconds after a
+  lost sensor came back. Until 2026-10-04 the firmware read the limits and never applied them. A build that keeps
+  them reports `hardware-info:protections=on`, and the app greys them out for any other.
 - **Without a reading the relay is off** in every mode but `timer`: from boot until the first reading, after ten
   failed reads in a row, and once an SCD4x has given no sample for 20 s. A sensor that is found again counts only
   with its next reading. Before 2026-12-22 a sensor merely missing at boot was no failure: the socket regulated on
@@ -231,12 +235,18 @@ Both found reading the code on 2026-10-08, neither seen on a device:
   the first five seconds of every start with an SCD4x. An SCD4x that lost its supply for a moment answers without
   measuring, which no read reports as an error; the socket went on with its last sample until it was restarted.
   Firmware from before still does both. Direct control (`mqttcontrol`) overrides it, as on the fridge.
+- **Without a reading it reports none**, only `sensor_type` and its relay. Firmware from before 2026-12-22 sends 0 °C
+  and 0 % until its first reading, and its last values with `sensor_type` 0 once the sensor failed - all day long
+  for a socket used only as a timer, which needs no sensor. The server takes both out at ingest (`socketSensors`),
+  before the store and the alarms: they made a place's card show 0 °C and raised its climate alarms. For the plug
+  alone: a controller repeats its last values too, and without them its alarms would fall silent with its sensor
+  ([firmware.md](firmware.md#safety-stops-and-failsafe)). Zeros stored before then stay in old curves.
 - **Two sockets wired together** (daisy chain): a socket without a sensor of its own takes temperature, humidity
-  and CO2 from the one it is plugged into, over I2C (`daisychain.cpp`), and reports `sensor_type` 3. One or two
-  growers use it, no new ones will come, and it has to go on working exactly as it does, on the wire and in what it
-  regulates (Chris, 2026-12-22) - so neither its payload nor its check byte is tidied up. A reading from the chain
-  counts like one of a sensor. The feeding socket sends its state whether it has a reading or not: one that started
-  without a sensor passes on 0 °C and 0 %, which the next one takes for air.
+  and CO2 from the one it is plugged into, over I2C (`daisychain.cpp`), and reports `sensor_type` 3. The feature
+  stays exactly as it is, on the wire and in what it regulates (Chris, 2026-12-22) - so neither its payload nor its
+  check byte is tidied up. A reading from the chain counts like one of a sensor. The feeding socket sends its state
+  whether it has a reading or not: one that started without a sensor passes on 0 °C and 0 %, which the next one
+  takes for air.
 - Without day and night the socket regulates by its `day` points. Its own menu wrote the `night` points instead
   until 2026-12-22, so a point set there changed nothing; what older firmware wrote stays in `night`, unused until
   day and night are switched on.
