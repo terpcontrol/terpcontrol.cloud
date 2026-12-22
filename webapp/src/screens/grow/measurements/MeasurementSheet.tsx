@@ -10,7 +10,7 @@ import { Refused } from '@/ui/PageState';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { useAnswered } from '../told';
-import { keyFor, toldOf } from './definitions';
+import { keyFor, nameTaken, toldOf } from './definitions';
 import styles from './Measurements.module.css';
 
 interface MeasurementSheetProps {
@@ -73,7 +73,8 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
     chart: definition?.chart ?? true,
   };
   // As the server judges: what is stored already is no reason to hold back a change beside it.
-  const taken = complete && takesName(written, grow.measurements, definition ?? undefined);
+  // A new one is told by its name alone: its key is made from it, and would pass for the other's own.
+  const taken = complete && (definition ? takesName(written, grow.measurements, definition) : nameTaken(grow.measurements, written.name));
   const inverted = invertsTarget(written, definition ?? undefined);
   const unread = (['from', 'to'] as const).find(field => draft[field].trim() !== '' && typedFigure(draft[field]) === null) ?? null;
   const badTarget = unread

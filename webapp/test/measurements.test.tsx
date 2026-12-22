@@ -424,6 +424,17 @@ describe('changing one measurement', () => {
     expect(save).toBeEnabled();
   });
 
+  it('refuses a new measurement under the name of one the grow has, whose key it would share', async () => {
+    await drawScreen();
+    fireEvent.click(templates().getByRole('button', { name: /own/ }));
+    const sheet = within(screen.getByRole('dialog'));
+
+    const name = sheet.getByRole('textbox', { name: 'Name' });
+    fireEvent.change(name, { target: { value: 'height' } });
+    expect(name).toHaveAccessibleDescription('Another measurement of this grow is already called “height”.');
+    expect(sheet.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
   it('says that an end is no number under the field, and keeps it from being dropped', async () => {
     await openSheet('EC · input');
     const sheet = within(screen.getByRole('dialog'));
