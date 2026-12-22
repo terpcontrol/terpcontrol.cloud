@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
+import { useState } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   AccessNeed,
@@ -50,8 +51,10 @@ const state = vi.hoisted(() => ({
   asked: [] as TimelapseCreate[],
   /** The film row a request is answered with; null is a request still out. */
   accepted: null as unknown,
-  /** What the server refused a request with. */
+  /** What the server refuses a request with. */
   askError: null as unknown,
+  /** Lets the refusal of a request come later; null where it comes at once. */
+  held: null as { answer: () => void } | null,
   /** The cameras standing where this one does, itself among them. */
   beside: [] as Camera[],
   film: null as unknown,
@@ -174,14 +177,21 @@ vi.mock('@/api/cameras', async importOriginal => ({
     error: state.captureError,
     isPending: state.capturing,
   }),
-  useRequestTimelapse: () => ({
-    mutate: (body: TimelapseCreate, options?: { onSuccess?: (accepted: { media: unknown }) => void }) => {
-      state.asked.push(body);
-      if (state.accepted) options?.onSuccess?.({ media: state.accepted });
-    },
-    error: state.askError,
-    isPending: false,
-  }),
+  useRequestTimelapse: () => {
+    const [error, setError] = useState<unknown>(null);
+    return {
+      mutate: (body: TimelapseCreate, options?: { onSuccess?: (accepted: { media: unknown }) => void }) => {
+        state.asked.push(body);
+        setError(null);
+        if (state.held) state.held.answer = () => setError(state.askError);
+        else setError(state.askError);
+        if (state.accepted) options?.onSuccess?.({ media: state.accepted });
+      },
+      reset: () => setError(null),
+      error,
+      isPending: false,
+    };
+  },
   useFilmsBegun: (_cameraId: string, instants: string[]) =>
     state.older.filter(film => instants.some(at => Date.parse(at) === Date.parse(film.capturedAt!))),
   useTimelapses: () => ({
@@ -297,6 +307,7 @@ beforeEach(() => {
   state.asked.length = 0;
   state.accepted = null;
   state.askError = null;
+  state.held = null;
   state.beside = [];
   state.film = null;
   window.history.replaceState(null, '', '/');
@@ -1841,6 +1852,90 @@ describe('the films', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
 
     expect(screen.getByRole('dialog', { name: 'Timelapse' })).toBeInTheDocument();
+  });
+
+  /** A film refused to the composer was said on the page under it, and the sheet stood there as if nothing had come. */
+  describe('refused to a sheet over the page', () => {
+    const refusal = (code: string, status = 422) => new ApiError({ status, code, title: 'Refused', detail: `The server says ${code}.`, errors: [] });
+    const TOO_FEW = 'That span holds too few pictures for a film.';
+    const openComposer = () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
+      return screen.getByRole('dialog', { name: 'Timelapse' });
+    };
+    const press = (sheet: HTMLElement, name: string) => fireEvent.click(within(sheet).getByRole('button', { name }));
+
+    it.each([
+      ['too_few_pictures', 422, /^That span holds too few pictures/],
+      ['all_dark', 422, /^Every picture in that span was taken with the light off/],
+      ['pictures_gone', 422, /^Pictures from the beginning of this film may be missing/],
+      ['needs_entitlement', 400, /^The server says needs_entitlement/],
+    ])('says %s in the composer alone, keeps what was chosen, and says it nowhere once that is closed', (code, status, words) => {
+      state.askError = refusal(code, status);
+      drawPage(delivering);
+      const sheet = openComposer();
+      press(sheet, 'Custom');
+      fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: '2026-09-10' } });
+      press(sheet, 'Render · SD');
+
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(words);
+      expect(within(sheet).getByLabelText('From')).toHaveValue('2026-09-10');
+
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(within(openComposer()).queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('takes it back with the next change of the span or of an option, and says the next one', () => {
+      state.askError = refusal('too_few_pictures');
+      drawPage(delivering);
+      const sheet = openComposer();
+      press(sheet, 'Custom');
+      const changes = [
+        () => press(sheet, 'Week'),
+        () => press(sheet, 'Custom'),
+        () => fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: '2026-09-10' } }),
+        () => press(sheet, '9 : 16 reel'),
+        () => fireEvent.click(within(sheet).getByRole('switch', { name: 'Day counter' })),
+      ];
+      for (const change of changes) {
+        state.askError = refusal('too_few_pictures');
+        press(sheet, 'Render · SD');
+        expect(within(sheet).getByRole('alert')).toHaveTextContent(TOO_FEW);
+        change();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      }
+    });
+
+    it('says on the page what comes only once the composer is closed', () => {
+      state.askError = refusal('too_few_pictures');
+      state.held = { answer: () => undefined };
+      drawPage(delivering);
+      const sheet = openComposer();
+      press(sheet, 'Render · SD');
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      act(() => state.held!.answer());
+
+      expect(screen.getByRole('alert')).toHaveTextContent(TOO_FEW);
+    });
+
+    it('says in the list of films what another try from there was refused with', () => {
+      const failed = { status: 'failed', error: 'making this film was interrupted three times, so it is not tried again by itself' };
+      state.films = [
+        { id: 'film-own', window: 'custom', capturedAt: '2026-09-10T00:00:00.000Z', endsAt: '2026-09-12T00:00:00.000Z', render: failed },
+      ];
+      state.askError = refusal('too_few_pictures');
+      drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'All films' }));
+      const sheet = screen.getByRole('dialog', { name: 'All films' });
+      press(sheet, 'Try again');
+
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(TOO_FEW);
+    });
   });
 });
 

@@ -1063,7 +1063,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     and the button plays it. Until then the film it replaces plays, and the rest is not offered a second time. Where
     retention has deleted pictures of the film, no rest is offered; a line says that it is kept and where newer pictures are filmed. A failed film's
     row under "Alle Filme" offers "Noch einmal versuchen" where another try can help. One the server refuses - a span whose every picture was taken in the dark - is said
-    under the buttons ([terp-cam.md](terp-cam.md)).
+    under the buttons ([terp-cam.md](terp-cam.md)), or in the sheet it was asked for in - the composer, the list of
+    films - until the next change there, and not again on the page once that is closed (`FilmRefused.tsx`).
   - *The settings are one sheet with one Save* (`CameraSettings.tsx`), behind their row. Fields, switches and the
     stream's Erweitert are a draft, a value put back leaves it, and nothing in the sheet writes on the tap;
     closing with something unsaved asks first. What changing a stream's address keeps - the login left empty,

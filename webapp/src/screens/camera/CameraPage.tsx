@@ -223,7 +223,11 @@ function Watch({
   const ask = useRequestTimelapse(camera.id);
   const [job, setJob] = useState<Media | null>(null);
   const [open, setOpen] = useState<'composer' | 'films' | 'settings' | null>(null);
-  const make = (body: TimelapseCreate) =>
+  // Where the film last asked for was asked for, which is where its refusal is said: in that sheet, or on the page.
+  const [askedIn, setAskedIn] = useState<typeof open>(null);
+  const refusedIn = (where: typeof open) => (askedIn === where ? ask.error : null);
+  const make = (body: TimelapseCreate) => {
+    setAskedIn(open);
     ask.mutate(body, {
       onSuccess: ({ media }) => {
         setJob(media);
@@ -233,6 +237,13 @@ function Watch({
           tell({ label: t('camera.film.asked', { film: t(`camera.film.kind.${media.window ?? 'custom'}`) }), undo: null });
       },
     });
+  };
+  // A refusal a sheet has said goes with the sheet; one still to come is then the page's to say.
+  const closeSheet = () => {
+    if (refusedIn(open)) ask.reset();
+    setAskedIn(null);
+    setOpen(null);
+  };
   // A picture taken is on the frame, and the toast says of when it is; one that failed is said under the button.
   const shoot = () =>
     test.mutate(undefined, {
@@ -346,7 +357,7 @@ function Watch({
           dayAt={day?.capturedAt ?? null}
           mayManage={mayManage}
           mayOwn={mayOwn}
-          ask={{ make, pending: ask.isPending, error: ask.error, job }}
+          ask={{ make, pending: ask.isPending, error: refusedIn(null), job }}
           beside={
             mayManage ? (
               // Held while the device is silent, and dropped from a press it fell silent under, which then never answers:
@@ -402,10 +413,25 @@ function Watch({
         />
       ) : null}
       {open === 'composer' ? (
-        <Composer camera={camera} grow={filmed} growFilms={growFilms} pending={ask.isPending} onRender={make} onClose={() => setOpen(null)} />
+        <Composer
+          camera={camera}
+          grow={filmed}
+          growFilms={growFilms}
+          pending={ask.isPending}
+          refused={refusedIn('composer')}
+          onRender={make}
+          onClose={closeSheet}
+        />
       ) : null}
       {open === 'films' ? (
-        <FilmsSheet camera={camera} me={me.data} mayOwn={mayOwn} onAgain={mayManage && !ask.isPending ? make : null} onClose={() => setOpen(null)} />
+        <FilmsSheet
+          camera={camera}
+          me={me.data}
+          mayOwn={mayOwn}
+          onAgain={mayManage && !ask.isPending ? make : null}
+          refused={refusedIn('films')}
+          onClose={closeSheet}
+        />
       ) : null}
       {open === 'settings' ? (
         <CameraSettings camera={camera} mayManage={mayManage} mayOwn={mayOwn} tell={tell} onClose={() => setOpen(null)} />
