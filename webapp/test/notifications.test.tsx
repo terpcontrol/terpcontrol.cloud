@@ -834,7 +834,8 @@ describe('the webhook', () => {
 
     await waitFor(() => expect(server.patched).toHaveLength(1));
     expect(lastPatch().channels.webhook).toEqual({ url: 'https://ha.local/api/webhook/terp', method: 'PUT', headers: { Authorization: 'Bearer x' } });
-    expect(await screen.findByText(reading('ha.local · JSON'))).toBeInTheDocument();
+    // Nothing is routed to it yet, and the card says so rather than that it sends JSON.
+    expect(await screen.findByText(reading('ha.local · nothing routed here yet'))).toBeInTheDocument();
     expect(toasts()).toEqual(['Webhook to ha.local']);
   });
 
@@ -852,7 +853,7 @@ describe('the webhook', () => {
     server.me = me({ channels: { email: null, telegram: null, webhook: headerless } });
     await drawLoaded();
 
-    expect(screen.getByText(reading('ha.local · JSON'))).toBeInTheDocument();
+    expect(screen.getByText(reading('ha.local · nothing routed here yet'))).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Webhook' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('switch', { name: 'Quiet hours' })).toBeInTheDocument();
 

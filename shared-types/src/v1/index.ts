@@ -23,6 +23,7 @@ export * from './feeding.js'; // the doses a feeding grid makes on a day of a gr
 export * from './grow-days.js'; // the days and weeks a stage covers
 export * from './climate-presets.js'; // the figures each growth stage asks of a tent
 export * from './alert-routing.js'; // which row of the routing grid an alarm falls in
+export * from './alarm-figures.js'; // the figures an alarm rule may be written with
 export * from './called.js'; // what a rule, an output and a device are called, by the app and in a message
 export * from './vpd.js'; // the curve a VPD is worked out along
 export * from './maintenance.js'; // how long after a maintenance window alarms stay held

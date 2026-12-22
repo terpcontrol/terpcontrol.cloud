@@ -1152,16 +1152,19 @@ export const alarmRulePage = named(
  */
 export const alarmRuleCreate = named(
   'AlarmRuleCreate',
-  alarmRule.pick({
-    name: true,
-    watch: true,
-    forSeconds: true,
-    severity: true,
-    enabled: true,
-    cooldownSeconds: true,
-    repeatSeconds: true,
-    delivery: true,
-  }),
+  alarmRule
+    .pick({
+      name: true,
+      watch: true,
+      forSeconds: true,
+      severity: true,
+      enabled: true,
+      cooldownSeconds: true,
+      repeatSeconds: true,
+      delivery: true,
+    })
+    .extend({ name: z.string().trim().min(1).describe('What a message and the lists call the rule, so it cannot be blank.') })
+    .describe('Limits and times outside what `alarm-figures.ts` allows are refused, unless the rule already holds them.'),
 );
 
 /**

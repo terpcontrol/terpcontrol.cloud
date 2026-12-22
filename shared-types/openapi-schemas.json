@@ -5238,7 +5238,9 @@
     "type": "object",
     "properties": {
       "name": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1,
+        "description": "What a message and the lists call the rule, so it cannot be blank."
       },
       "watch": {
         "$ref": "#/components/schemas/AlarmWatch"
@@ -5280,13 +5282,16 @@
       "cooldownSeconds",
       "repeatSeconds",
       "delivery"
-    ]
+    ],
+    "description": "Limits and times outside what `alarm-figures.ts` allows are refused, unless the rule already holds them."
   },
   "AlarmRuleUpdate": {
     "type": "object",
     "properties": {
       "name": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1,
+        "description": "What a message and the lists call the rule, so it cannot be blank."
       },
       "watch": {
         "$ref": "#/components/schemas/AlarmWatch"

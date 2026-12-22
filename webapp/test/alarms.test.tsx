@@ -10,7 +10,18 @@ import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import type { Translate } from '@/i18n/i18n';
 import { Alarms } from '@/screens/control/alarms/Alarms';
-import { boundLabel, repeatsEvery, scaleNote, watchLabel, willTell } from '@/screens/control/alarms/rules';
+import {
+  boundLabel,
+  draftOf,
+  emptyDraft,
+  figuresRefused,
+  nameOf,
+  repeatsEvery,
+  scaleNote,
+  watchLabel,
+  willTell,
+  type RuleDraft,
+} from '@/screens/control/alarms/rules';
 import { channelsLabel, routedChannels } from '@/screens/notifications/reach';
 import { ruleFor, templateBody, templatesFor } from '@/screens/control/alarms/templates';
 import type { Told } from '@/log/log-context';
@@ -1026,6 +1037,79 @@ describe('the rule sheet', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save the alarm' }));
 
     expect(await within(sheet).findByRole('alert')).toHaveTextContent('That would fire at every value');
+  });
+
+  /** Without one the save was answered with a fault, and "try again" could not help. */
+  it.each([
+    ['above', '31', { kind: 'reading', metric: 'temperature', upper: 31, lower: null }, 'Too hot', 'Too hot'],
+    ['below', '12', { kind: 'reading', metric: 'temperature', upper: null, lower: 12 }, 'Too cold', 'Too cold'],
+  ])('names a rule saved without a name after what it watches (%s), and says beforehand how', async (edge, value, watch, stored, shown) => {
+    const sheet = await openNew();
+    fireEvent.change(within(sheet).getByLabelText(new RegExp(`^${edge}`)), { target: { value } });
+    expect(within(sheet).getByRole('textbox', { name: 'Name' })).toHaveAttribute('placeholder', shown);
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save the alarm' }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/devices/device-1/alarm-rules', expect.objectContaining({ name: stored, watch })));
+  });
+
+  it('names an unnamed rule on anything else by the reading or the output alone, without a limit that may move', () => {
+    const t = i18next.t.bind(i18next) as Translate;
+    const draft = (watch: RuleDraft['watch'], over: Partial<RuleDraft> = {}) => ({ ...emptyDraft(watch), ...over });
+
+    expect(nameOf(t, draft({ kind: 'reading', metric: 'vpd' }, { upper: '1.6' }), 'controller')).toBe('VPD');
+    expect(nameOf(t, draft({ kind: 'reading', metric: 'temperature' }, { upper: '30', lower: '15' }), 'controller')).toBe('Temperature');
+    expect(nameOf(t, draft({ kind: 'output_running', output: 'dehumidifier' }), 'fridge')).toBe('Compressor running');
+    expect(nameOf(t, draft({ kind: 'output_level', output: 'heater' }, { upper: '0.8' }), 'controller')).toBe('Heater');
+  });
+
+  it('refuses a limit no reading reaches, in words, once its field is left', async () => {
+    const sheet = await openNew();
+    const above = within(sheet).getByLabelText(/^above/);
+    const save = within(sheet).getByRole('button', { name: 'Save the alarm' });
+
+    fireEvent.change(above, { target: { value: '265' } });
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.blur(above);
+
+    expect(within(sheet).getByRole('alert')).toHaveTextContent('Temperature: that has to be between -20 and 60 °C.');
+    expect(above).toBeInvalid();
+    expect(save).toBeDisabled();
+
+    fireEvent.change(above, { target: { value: '26.5' } });
+    fireEvent.blur(above);
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(save);
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+  });
+
+  it('refuses a time that is empty, negative or longer than a day instead of making it a nought', async () => {
+    const sheet = await openNew();
+    const time = within(sheet).getByRole('spinbutton', { name: /^For how long/ });
+    fireEvent.change(within(sheet).getByLabelText(/^above/), { target: { value: '30' } });
+
+    for (const [value, said] of [
+      ['', 'For how long: that is not a number.'],
+      ['-5', 'For how long: that has to be between 0 and 1440 min.'],
+      ['99999', 'For how long: that has to be between 0 and 1440 min.'],
+    ]) {
+      fireEvent.change(time, { target: { value } });
+      // Saved from the keyboard, with the field never left.
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Save the alarm' }));
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(said);
+      expect(time).toBeInvalid();
+    }
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('lets a rule keep the odd figures it was stored with, so the rest of it can still be changed', () => {
+    const t = i18next.t.bind(i18next) as Translate;
+    const stored = { ...RULES[0], watch: { kind: 'reading', metric: 'temperature', upper: 999, lower: null }, forSeconds: 5_999_940 } as AlarmRule;
+    const draft = draftOf(stored);
+
+    expect(figuresRefused(t, draft, stored)).toEqual([]);
+    expect(figuresRefused(t, { ...draft, upper: '998' }, stored).map(one => one.field)).toEqual(['upper']);
+    expect(figuresRefused(t, { ...draft, watch: { kind: 'reading', metric: 'humidity' } }, stored).map(one => one.field)).toEqual(['upper']);
   });
 
   it('creates a rule with exactly the body the contract names', async () => {

@@ -408,7 +408,9 @@ export function WebhookCard({ me, held }: CardProps) {
           t('notifications.webhook.urlNeeded')
         ) : (
           <Facts
-            facts={webhook ? [hostOf(webhook.url), t('notifications.webhook.json')] : [t('notifications.off'), t('notifications.notConfigured')]}
+            facts={
+              webhook ? [hostOf(webhook.url), <Carries me={me} channel="webhook" />] : [t('notifications.off'), t('notifications.notConfigured')]
+            }
           />
         )
       }
