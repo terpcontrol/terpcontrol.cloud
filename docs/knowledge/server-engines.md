@@ -97,8 +97,9 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   focused critic saw "Keimung · 3 Tage → Sämling", both steps without figures, keep germination's "Zu kalt unter
   20 °C · Kritisch" over a lit day and fire it at the 20 °C night target): a step that writes nothing but a stage, or
   nothing, ending a germination puts the device on the climate the spell came from, else on "Sämling · mit Licht" -
-  figures, name and bands; one with figures writes its own climate. A drying spell ended by such a step - a curing
-  step - keeps its bands, as a stage only recorded does. **Taking a save back puts the bands back** (the same session; the walk found "Widerrufen" of a preset over
+  figures, name and bands; one with figures writes its own climate. A drying spell ended by such a step gives the
+  figures, name and bands from before back too, except by a curing step: what dried goes into jars, so that keeps the
+  drying room's figures and bands and lights nothing. **Taking a save back puts the bands back** (the same session; the walk found "Widerrufen" of a preset over
   unnamed targets leaving the preset's bands): a save that moved them answers the climate they followed before
   (`bandsBefore`, `StageAlarms.climateHere`, the one most of the place's devices carry), and its undo sends it back as
   `bands`, which decides over `preset` - that climate's bands again, or none (`leaveClimate`) where there were none.
@@ -108,8 +109,8 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   reads the climate from the controller's rules before the write (`rulesClimate`). A spell ended by its own button -
   "Keimung beenden", "Trocknung beenden" - ends on the climate it came from: the name the device had when the spell
   began is kept with the figures (`climateBeforeSpell`) and comes back with them, and the bands follow it ("Veg"
-  before a germination is "Veg" after it; `namedAfter`; a spell begun at the device's own menu kept nothing and ends
-  on the name it still carries, `climateBefore`). **Where no climate had a name before it**, a germination begun
+  before a germination is "Veg" after it; `namedAfter`; a spell begun at the device's own menu keeps the name too, where
+  there is one, `climateBefore`). **Where no climate had a name before it**, a germination begun
   through the cloud ends on "Sämling · mit Licht" - its figures merged in by `store`, its name and its bands (Chris,
   2026-11-16, question 81) - and a drying spell gives the figures back and drops the stage bands until a climate is
   written (the session's analogue). **A spell nudged by hand while it ran ends the same way**, on the climate it came
@@ -119,7 +120,9 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   it on (`control.endsOn`, `spellEndsOn`), and the end sheet says it before the tap. **A spell ended at the device's own
   menu ends the same way**: the menu changes the work mode and nothing else, so the figures the spell wrote over, the
   climate's name and the bands come back from what the cloud kept, and go to the device (`endedAtMenu`,
-  `DeviceConfigurationService.endedAtDevice`). A figure the same document moved stays the grower's, and a germination
+  `DeviceConfigurationService.endedAtDevice`). Where nothing had a name, only the rules the spell itself put there go
+  (`StageAlarms.leaveSpell`): a drying tried at the menu put none, and once took every stage rule of the place with
+  it, a grower's changes included. A figure the same document moved stays the grower's, and a germination
   no climate had a name before gets its night back but no "Sämling", which nobody chose there. "Off" at the menu only
   pauses a drying spell (`inDrying`): dry - off - dry goes on at 18 °C, and any mode that regulates ends it; the app's
   own off ends it at once. A device left at a drying room's figures before the server did this is not put right by
@@ -179,11 +182,18 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   `document-figures.ts`; the redesign session of 2026-11-13): nothing clamps a hand's figure; a figure the device
   already holds and what the server writes itself (presets, drying) are not held to it again. A save answers what
   was stored, not what the device runs. It keeps the figures the
-  current work mode does not use (`idle-figures.ts`); drying and germination remember what to return to
-  (`drying-return.ts`, `germination-memory.ts`). Which modes end germination and get the night from before it back is
+  current work mode does not use (`idle-figures.ts`); drying and germination remember what to return to, and one
+  function says what is put aside and what comes back for every write, the app's and the menu's, however the two follow
+  on each other (`spellTurn`, `dark-spells.ts`): a figure the write brings itself stands, every other comes back - with
+  each spell settling its own, drying, then germination, then light left the drying room's day, CO₂ and a lamp at 0 %.
+  An AIR fan has no work mode; put on a drying or germination climate with its place, it keeps what it held before
+  (`beforeDrying`, `keptByAFan`) and gets it back when the place's controller or fridge leaves the dark, or when the
+  fan leaves the place (`lampsFollow`), unless it was given another climate or changed by hand since. In a place without
+  such a device the climate stays the fan's. Switched off at the menu while it dries, a device keeps its place's lamp
+  modules dark (`darkIn`). Which modes end germination and get the night from before it back is
   `SCHEDULED_MODES` in `day-night.ts`, the modes with a day and a night: a mode added there changes how germination
-  ends too. **One write of a device at a time** (`store`): each reads the document, changes it and stores the whole of it,
-  so of two at the same moment one was lost. A person's save writes one diary line naming what moved, a save that
+  ends too. **One write of a device at a time** (`store`, `inTurn`): each reads the document, changes it and stores the whole of it,
+  so of two at the same moment one was lost; what a device uploads and what a `fetch` is answered take their turn too. A person's save writes one diary line naming what moved, a save that
   moves nothing writes none; regulation going off or coming on is written down whoever did it - a phase, a plan step,
   the menu (`writeRegulation`) -, since the diary tells the time between the two as one stretch. A light
   window is named whole when either of its times moved - `daynight.day`/`night`, or a LIGHT's own `day`/`night` at

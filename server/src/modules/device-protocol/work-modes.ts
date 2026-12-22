@@ -2,7 +2,7 @@ import type { AppliedClimate, DeviceConfiguration, DeviceControl, GrowthStage, O
 import { workModesOf } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { germinationChoicesOf, type GerminationChoiceValues } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import { SCHEDULED_MODES } from '@fg2/shared-types/v1-schemas/day-night.js';
-import { dryingReturnOf, inDrying } from './drying-return';
+import { dryingReturnOf, inDrying } from './dark-spells';
 
 /**
  * The work mode: the one key of a fridge's or a controller's document that says
@@ -112,7 +112,7 @@ export const controlOf = (
   type: string,
   configuration: DeviceConfiguration | null,
   base: string | null | undefined,
-  /** What a drying spell put aside (`drying-return.ts`), which is told while it lasts. */
+  /** What a drying spell put aside (`dark-spells.ts`), which is told while it lasts. */
   beforeDrying: Record<string, number> | null = null,
   /** The night's figures germination put aside, told while the device germinates. */
   beforeGermination: Record<string, number> | null = null,
@@ -139,7 +139,8 @@ export const controlOf = (
 /** The first climate with light, which a germination ends on where no climate had a name before it (Chris, 2026-11-16). */
 export const SEEDLING: AppliedClimate = { stage: 'seedling', preset: null };
 
-const SPELL_STAGES: readonly GrowthStage[] = ['germination', 'drying'];
+/** The stages that keep a place dark. */
+export const SPELL_STAGES: readonly GrowthStage[] = ['germination', 'drying'];
 
 /**
  * The climate a device stood on before its spell: the one the spell kept, or - for a spell begun at the device's own
@@ -170,12 +171,17 @@ export const spellEndsOn = (
       : {};
 
 /**
- * Whether a climate device keeps its place dark: germinating - in the dark mode, or switched off from it, which goes
- * back to it - or drying.
+ * Whether a climate device keeps its place dark: germinating or drying, or switched off from either with the way back
+ * still open - the buds hang there all the same.
  */
-export const darkIn = (type: string, configuration: DeviceConfiguration | null, base: string | null | undefined): boolean => {
+export const darkIn = (
+  type: string,
+  configuration: DeviceConfiguration | null,
+  base: string | null | undefined,
+  beforeDrying: Record<string, number> | null | undefined = null,
+): boolean => {
   const control = controlOf(type, configuration, base);
-  return control?.mode === 'germination' || control?.drying === true;
+  return control !== null && (control.mode === 'germination' || inDrying(configuration, beforeDrying));
 };
 
 /** The standard mode a device comes back to from another: the one it last ran, energy saving included, which is a fridge's alone. */

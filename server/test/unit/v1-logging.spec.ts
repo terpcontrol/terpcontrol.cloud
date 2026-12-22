@@ -165,6 +165,7 @@ beforeEach(async () => {
     followClimate: async () => undefined,
     dropStage: async () => undefined,
     leaveClimate: async () => undefined,
+    leaveSpell: async () => undefined,
     climateHere: async () => null,
     stageOf: async () => null,
   };

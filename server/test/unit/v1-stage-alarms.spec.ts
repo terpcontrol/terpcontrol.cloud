@@ -323,6 +323,7 @@ describe('a device stood in a space', () => {
       followClimate: async () => undefined,
       dropStage: async deviceId => void dropped.push(deviceId),
       leaveClimate: async () => undefined,
+      leaveSpell: async () => undefined,
       climateHere: async () => null,
       stageOf: deviceIds => service.stageOf(deviceIds),
     };
