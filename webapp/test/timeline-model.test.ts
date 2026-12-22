@@ -178,6 +178,21 @@ describe('what is drawn', () => {
     expect(lines[0].scale).toBe(lines[1].scale);
     expect(new Set(lines.map(line => line.key)).size).toBe(2);
     expect(bands).toHaveLength(1);
+
+    // Of more than five plants the lines and dots lay over each other and the band.
+    const strokes = (plants: number) => {
+      const points = Array.from({ length: plants }, (_, plant) => [read(1, 6, `${plant}`), read(5, 6.3, `${plant}`)]).flat();
+      const { panels: many } = drawn(answer(), ['m.ph'], {
+        shown: { ...drawn(answer()).shown, metrics: [], measurements: ['ph'] },
+        measured: [{ definition, points }],
+      });
+      const { series } = plotOption({} as ChartPalette, many.find(panel => panel.key === 'm.ph')!.plot) as {
+        series: { symbol: string; lineStyle: { width: number } }[];
+      };
+      return [series[0].symbol, series[0].lineStyle.width];
+    };
+    expect(strokes(5)).toEqual(['circle', 1.8]);
+    expect(strokes(6)).toEqual(['none', 1]);
   });
 
   it('opens on temperature, humidity, VPD and CO2, with the strips and the diary, and leaves the rest to a tick', () => {

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
@@ -403,33 +403,45 @@ function SavingOver({ onUnder }: { onUnder: () => void }) {
   );
 }
 
+/** A tap on an element, dated by the finger: a busy page hands it on later than that. */
+const tapAt = (element: Element, timeStamp: number, over: MouseEventInit = {}) => {
+  const event = createEvent.click(element, { detail: 1, clientX: 200, clientY: 700, ...over });
+  Object.defineProperty(event, 'timeStamp', { value: timeStamp });
+  fireEvent(element, event);
+};
+
 /** A double tap on "Speichern" saved, and its second tap opened an empty Eintrag from the bar under the sheet. */
 describe('a second tap on a sheet´s Save', () => {
-  it('does nothing to the page the first tap uncovered', () => {
-    const tap = { detail: 1, clientX: 200, clientY: 700 };
+  /** Each test on a clock of its own: the wait for a second tap outlives the one before. */
+  const save = (timeStamp: number) => {
     const onUnder = vi.fn();
     render(<SavingOver onUnder={onUnder} />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }), tap);
+    tapAt(screen.getByRole('button', { name: 'Save' }), timeStamp);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Under the sheet' }), { ...tap, detail: 2, clientY: 706 });
+    return { onUnder, under: screen.getByRole('button', { name: 'Under the sheet' }) };
+  };
+
+  it('does nothing to the page the first tap uncovered', () => {
+    const { onUnder, under } = save(1000);
+    tapAt(under, 1300, { detail: 2, clientY: 706 });
     expect(onUnder).not.toHaveBeenCalled();
   });
 
   it('holds back neither a tap somewhere else, nor a key, nor one at that spot a moment later', () => {
-    const tap = { detail: 1, clientX: 100, clientY: 500 };
-    vi.useFakeTimers();
-    onTestFinished(() => void vi.useRealTimers());
-    const onUnder = vi.fn();
-    render(<SavingOver onUnder={onUnder} />);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }), tap);
-    const under = screen.getByRole('button', { name: 'Under the sheet' });
-    fireEvent.click(under, { ...tap, clientY: 440 });
+    const { onUnder, under } = save(10000);
+    tapAt(under, 10300, { clientY: 640 });
     fireEvent.click(under);
     expect(onUnder).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(500);
-    fireEvent.click(under, tap);
+    tapAt(under, 10450);
     expect(onUnder).toHaveBeenCalledTimes(3);
+  });
+
+  it('goes by when the finger came down, not by when a busy page got round to it', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const { onUnder, under } = save(20000);
+    vi.advanceTimersByTime(900);
+    tapAt(under, 20300);
+    expect(onUnder).not.toHaveBeenCalled();
   });
 });

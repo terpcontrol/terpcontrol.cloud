@@ -1461,6 +1461,7 @@
       "curve": {
         "alt": "{{name}} über den Grow: {{count}} Messwerte zwischen {{low}} und {{high}} {{unit}}",
         "span": "{{low}} bis {{high}} · zuletzt {{last}}",
+        "spanMany": "{{low}} bis {{high}} · {{count}} Pflanzen",
         "one": "Erst ein Messwert: {{last}}",
         "ofPlant": "{{plant}}: {{value}}",
         "alt_one": "{{name}} über den Grow: ein Messwert, {{low}} {{unit}}"
@@ -3993,7 +3994,7 @@
     },
     "stage": {
       "title": "Phase",
-      "text": "Die Phase sagt, wie weit die Pflanzen sind, von der Keimung bis zur Reifung. Keimung heißt überall dasselbe: Samen keimen im Dunkeln, und mit ihrem Klima schaltet das Gerät das Licht aus; der Sämling ist die erste Phase mit Licht. Beginnst du eine Phase, kommt sie mit Startdatum und einer Tagebuchzeile in den Grow – und mit ihrem Klima auch ihre Alarmregeln für die Geräte, bei denen die Pflanzen stehen (die Reifung hat keine). Trägst du sie nur ein, bleiben Klima und Alarme, wie sie sind: Die Alarme eines Orts richten sich nach dem Klima, das dort eingestellt ist – auch wenn dort ein zweiter Grow steht. Die Phase zählt die Tage und Wochen des Grows – danach richten sich Düngeplan und Kurven. Bei einem beendeten Grow berichtigt eine nachgetragene Phase nur, was er durchlaufen hat, und ändert sonst nichts."
+      "text": "Die Phase sagt, wie weit die Pflanzen sind, von der Keimung bis zur Reifung. Keimung heißt überall dasselbe: Samen keimen im Dunkeln, und mit ihrem Klima schaltet das Gerät das Licht aus; der Sämling ist die erste Phase mit Licht. Beginnst du eine Phase, kommt sie mit Startdatum und einer Tagebuchzeile in den Grow – und mit ihrem Klima auch ihre Alarmregeln für die Geräte, bei denen die Pflanzen stehen (die Reifung hat keine). Trägst du sie nur ein, bleiben Klima und Alarme, wie sie sind: Die Alarme eines Orts richten sich nach dem Klima, das dort eingestellt ist – auch wenn dort ein zweiter Grow steht. Die Phase zählt die Tage und Wochen des Grows – danach richten sich Düngeschema und Kurven. Bei einem beendeten Grow berichtigt eine nachgetragene Phase nur, was er durchlaufen hat, und ändert sonst nichts."
     },
     "stepPreset": {
       "title": "Ein Preset im Schritt",

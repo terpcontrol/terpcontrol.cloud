@@ -31,6 +31,8 @@ export interface PlotLine {
   scale: PlotScale;
   /** An earlier run or another place laid over: drawn as an intention rather than as this place's measurement. */
   dashed?: boolean;
+  /** One of so many that only the lot of them can be read: thin, muted and without its dots. */
+  faint?: boolean;
 }
 
 export interface Plot {
@@ -93,10 +95,10 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
   xAxis: { type: 'time', min: plot.from, max: plot.to, show: false },
   yAxis: plot.lines.map(line => ({ type: 'value' as const, min: line.scale.low, max: line.scale.high, show: false })),
   series: plot.lines.flatMap((line, index) => {
-    const colour = palette[line.dashed ? 'muted' : line.colour];
+    const colour = palette[line.dashed || line.faint ? 'muted' : line.colour];
     const spread = line.points.some(point => point[2] !== undefined);
     const base = { type: 'line' as const, yAxisIndex: index, silent: true, connectNulls: false, showSymbol: false };
-    const dotted = line.shape === 'points' || line.points.length <= DOTS_UNTIL;
+    const dotted = !line.faint && (line.shape === 'points' || line.points.length <= DOTS_UNTIL);
     const fall = plot.lines.length === 1 && line.shape === 'line' && !line.dashed ? fillUnder(colour) : undefined;
 
     return [
@@ -129,11 +131,11 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
         ),
         showSymbol: true,
         symbol: dotted ? 'circle' : 'none',
-        symbolSize: line.shape === 'points' ? 7 : 4,
+        symbolSize: line.shape === 'points' && !line.faint ? 7 : 4,
         ...(fall ? { areaStyle: fall } : {}),
-        itemStyle: line.shape === 'points' ? { color: palette.card, borderColor: colour, borderWidth: 1.5 } : { color: colour },
+        itemStyle: line.shape === 'points' && !line.faint ? { color: palette.card, borderColor: colour, borderWidth: 1.5 } : { color: colour },
         lineStyle: {
-          width: line.dashed ? 1.2 : 1.8,
+          width: line.faint ? 1 : line.dashed ? 1.2 : 1.8,
           type: line.dashed ? ('dashed' as const) : ('solid' as const),
           color: colour,
           join: 'round' as const,

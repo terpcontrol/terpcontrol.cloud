@@ -535,6 +535,9 @@ const metricCurve = (
   };
 };
 
+/** Up to this many plants a reading's lines are told apart; more of them, dots and all, were a black block over the band. */
+const LINES_APART = 5;
+
 /**
  * A grow's own reading over a stretch, as its curve is drawn: on Verlauf among the climate, and alone on the grow's
  * Messwerte. Read per plant it is a line for each (`lines`), all on the one scale: joined into one, two plants
@@ -557,11 +560,13 @@ export const measurementCurve = (
   const { low, high } = extremesOf(points);
   const scale = niceScale([...points.map(([, value]) => value), ...band.flatMap(one => [one.low, one.high])], SCALE_STEPS);
   const line: PlotLine = { key: MEASUREMENT + definition.key, colour: 'ink', shape: 'points', points, scale };
+  const read = [...new Set(readings.map(reading => reading.plantId))];
 
   return {
     bands: band,
-    lines: [...new Set(readings.map(reading => reading.plantId))].map(plantId => ({
+    lines: read.map(plantId => ({
       ...line,
+      ...(read.length > LINES_APART ? { faint: true } : {}),
       key: `${line.key}~${plantId ?? ''}`,
       points: pointsOf(readings.filter(reading => reading.plantId === plantId)),
     })),

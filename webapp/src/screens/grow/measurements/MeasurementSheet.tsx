@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GrowListItem, MeasurementDefinition } from '@fg2/shared-types/v1';
+import { invertsTarget, refusedMeasurement, takesName } from '@fg2/shared-types/v1-schemas/measurement-rules.js';
 import { useUpdateGrow } from '@/api/grows';
 import { Asking } from '@/ui/Asking';
 import { Sheet } from '@/ui/Sheet';
@@ -9,7 +10,7 @@ import { Refused } from '@/ui/PageState';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { useAnswered } from '../told';
-import { keyFor, nameTaken, toldOf } from './definitions';
+import { keyFor, toldOf } from './definitions';
 import styles from './Measurements.module.css';
 
 interface MeasurementSheetProps {
@@ -54,42 +55,52 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
   const { t } = useTranslation();
   const update = useUpdateGrow(grow.id);
   const write = useAnswered(update, `measurements-${grow.id}`);
-  const back = { measurements: grow.measurements };
   const [draft, setDraft] = useState<Draft>(() => draftOf(definition));
   const [askingDelete, setAskingDelete] = useState(false);
 
   const change = (over: Partial<Draft>) => setDraft(current => ({ ...current, ...over }));
   const settled = readings === null || readings > 0;
   const complete = draft.name.trim().length > 0;
-  const taken = complete && nameTaken(grow.measurements, draft.name, definition?.key);
-  const [from, to] = [typedFigure(draft.from), typedFigure(draft.to)];
-  const inverted = from !== null && to !== null && from > to;
-  const [takenId, invertedId] = [useId(), useId()];
+  const written: MeasurementDefinition = {
+    key: definition?.key ?? keyFor(draft.name),
+    name: draft.name.trim(),
+    unit: draft.unit.trim(),
+    // The scope of a measurement that has been written under is the one it
+    // already had, whatever the held control shows.
+    perPlant: settled && definition ? definition.perPlant : draft.perPlant,
+    targetMin: endOf(draft.from, definition?.targetMin ?? null),
+    targetMax: endOf(draft.to, definition?.targetMax ?? null),
+    chart: definition?.chart ?? true,
+  };
+  // As the server judges: what is stored already is no reason to hold back a change beside it.
+  const taken = complete && takesName(written, grow.measurements, definition ?? undefined);
+  const inverted = invertsTarget(written, definition ?? undefined);
+  const unread = (['from', 'to'] as const).find(field => draft[field].trim() !== '' && typedFigure(draft[field]) === null) ?? null;
+  const badTarget = unread
+    ? t('log.readingNoNumber', { name: t(`grow.measurements.sheet.${unread}`) })
+    : inverted
+      ? t('grow.measurements.sheet.targetInverted')
+      : null;
+  const [takenId, targetId] = [useId(), useId()];
+  const describes = (field: 'from' | 'to') =>
+    badTarget !== null && (unread === null || unread === field) ? { 'aria-invalid': true, 'aria-describedby': targetId } : {};
+  // The list as it stood is one write away - unless that would bring back what the server refuses now.
+  const backFrom = (measurements: MeasurementDefinition[], undone: string) =>
+    refusedMeasurement(grow.measurements, measurements) ? null : { to: { measurements: grow.measurements }, undone };
 
   const save = () => {
-    const written: MeasurementDefinition = {
-      key: definition?.key ?? keyFor(draft.name),
-      name: draft.name.trim(),
-      unit: draft.unit.trim(),
-      // The scope of a measurement that has been written under is the one it
-      // already had, whatever the held control shows.
-      perPlant: settled && definition ? definition.perPlant : draft.perPlant,
-      targetMin: from,
-      targetMax: to,
-      chart: definition?.chart ?? true,
-    };
     const measurements = definition ? grow.measurements.map(one => (one.key === definition.key ? written : one)) : [...grow.measurements, written];
 
     const name = definition?.name ?? written.name;
     const [label, undone] = definition
       ? [t('grow.measurements.told.saved', { name: written.name }), t('grow.measurements.told.back', { name })]
       : [toldOf(t, name, true), toldOf(t, name, false)];
-    write({ measurements }, label, { to: back, undone }, onClose);
+    write({ measurements }, label, backFrom(measurements, undone), onClose);
   };
 
   const remove = () => {
     const [measurements, name] = [grow.measurements.filter(one => one.key !== definition?.key), definition?.name ?? ''];
-    write({ measurements }, toldOf(t, name, false), { to: back, undone: toldOf(t, name, true) }, onClose);
+    write({ measurements }, toldOf(t, name, false), backFrom(measurements, toldOf(t, name, true)), onClose);
   };
 
   return (
@@ -143,8 +154,7 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
                 className={`figure ${styles.bandInput}`}
                 inputMode="decimal"
                 value={draft.from}
-                aria-invalid={inverted || undefined}
-                aria-describedby={inverted ? invertedId : undefined}
+                {...describes('from')}
                 onChange={event => change({ from: event.target.value })}
               />
             </label>
@@ -154,15 +164,14 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
                 className={`figure ${styles.bandInput}`}
                 inputMode="decimal"
                 value={draft.to}
-                aria-invalid={inverted || undefined}
-                aria-describedby={inverted ? invertedId : undefined}
+                {...describes('to')}
                 onChange={event => change({ to: event.target.value })}
               />
             </label>
           </div>
-          {inverted ? (
-            <p id={invertedId} className={ui.problem} role="alert">
-              {t('grow.measurements.sheet.targetInverted')}
+          {badTarget ? (
+            <p id={targetId} className={ui.problem} role="alert">
+              {badTarget}
             </p>
           ) : null}
           <p className={ui.note}>{t('grow.measurements.sheet.targetNote')}</p>
@@ -173,8 +182,8 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
         <button
           type="button"
           className={`${ui.button} ${ui.primary} ${styles.submit}`}
-          disabled={update.isPending || !complete || taken || inverted}
-          aria-describedby={[taken && takenId, inverted && invertedId].filter(Boolean).join(' ') || undefined}
+          disabled={update.isPending || !complete || taken || badTarget !== null}
+          aria-describedby={[taken && takenId, badTarget && targetId].filter(Boolean).join(' ') || undefined}
           onClick={save}
         >
           {update.isPending ? t('grow.measurements.sheet.saving') : t('grow.measurements.sheet.save')}
@@ -224,3 +233,6 @@ const draftOf = (definition: MeasurementDefinition | null): Draft => ({
  * figure the list above it shows - rather than on "5.8". `typedFigure` reads either.
  */
 const end = (value: number | null): string => (value === null ? '' : looseFigure(value));
+
+/** An end as it was typed - and as it was stored where nothing was, since the field shows it rounded. */
+const endOf = (typed: string, stored: number | null): number | null => (typed === end(stored) ? stored : typedFigure(typed));

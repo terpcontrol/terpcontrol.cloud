@@ -239,7 +239,8 @@ function Card({ definition, mayManage, onEdit, onFlip, points, plants, stretch }
  * One measurement over the grow, small: the readings as the dots they are,
  * the band aimed at behind them - the drawing Verlauf makes of it, a line for
  * each plant - and under it what it ran between and what was read last, of
- * each plant where the grow has more than one.
+ * each plant where the grow has more than one. Of many plants it says how many:
+ * their lines are not told apart, and whose is whose stands on the plant's page.
  */
 function Curve({ definition, points, plants, stretch }: Pick<CardProps, 'definition' | 'points' | 'plants' | 'stretch'>) {
   const { t } = useTranslation();
@@ -256,12 +257,15 @@ function Curve({ definition, points, plants, stretch }: Pick<CardProps, 'definit
   if (curve.low === null || curve.high === null) return null;
   const written = (value: number) => `${curve.written(value)}${curve.unit ? `\u00a0${curve.unit}` : ''}`;
   const within = points.filter(point => Date.parse(point.measuredAt) >= stretch.from && Date.parse(point.measuredAt) <= stretch.to);
-  const newest = newestOf(within, plants).map(one => ({
-    // A grow of one plant has nothing to tell apart; one deleted since is said as such once the grow's plants are known.
-    plant: !one.plantId || !plants || (one.plant && plants.length === 1) ? null : (one.plant?.label ?? t('log.plantGone', { count: 1 })),
-    value: written(one.value),
-  }));
-  const last = newest.map(one => (one.plant ? t('grow.measurements.curve.ofPlant', one) : one.value)).join(' · ');
+  const newest = newestOf(within, plants);
+  // A grow of one plant has nothing to tell apart, and before the grow's plants are known nobody is called deleted.
+  const told = plants !== undefined && (newest.length > 1 || (newest[0]?.plantId && !(newest[0].plant && plants.length === 1)));
+  const nameOf = (one: (typeof newest)[number]) =>
+    one.plantId === null ? t('grow.measurements.measure.wholeGrow') : (one.plant?.label ?? t('log.plantGone', { count: 1 }));
+  const last = newest
+    .map(one => (told ? t('grow.measurements.curve.ofPlant', { plant: nameOf(one), value: written(one.value) }) : written(one.value)))
+    .join(' · ');
+  const span = { low: curve.written(curve.low), high: curve.written(curve.high) };
 
   return (
     <figure className={styles.curve}>
@@ -272,8 +276,7 @@ function Curve({ definition, points, plants, stretch }: Pick<CardProps, 'definit
           ariaLabel={t('grow.measurements.curve.alt', {
             name: definition.name,
             count: curve.points.length,
-            low: curve.written(curve.low),
-            high: curve.written(curve.high),
+            ...span,
             unit: curve.unit,
           })}
         />
@@ -290,22 +293,25 @@ function Curve({ definition, points, plants, stretch }: Pick<CardProps, 'definit
       <figcaption>
         {curve.points.length === 1
           ? t('grow.measurements.curve.one', { last })
-          : t('grow.measurements.curve.span', { low: curve.written(curve.low), high: curve.written(curve.high), last })}
+          : lines.some(line => line.faint)
+            ? t('grow.measurements.curve.spanMany', { ...span, count: newest.filter(one => one.plantId !== null).length })
+            : t('grow.measurements.curve.span', { ...span, last })}
       </figcaption>
     </figure>
   );
 }
 
-/** The newest reading of each plant, in the order the grow lists them, with those of plants deleted since after them. */
+/** The newest reading of each plant, in the order the grow lists them, then those of plants deleted since, then the grow's own. */
 const newestOf = (points: readonly GrowSeriesPoint[], plants: readonly Plant[] = []): (GrowSeriesPoint & { plant: Plant | undefined })[] => {
   const newest = new Map<string | null, GrowSeriesPoint>();
   for (const point of points) {
     const known = newest.get(point.plantId);
     if (!known || Date.parse(known.measuredAt) <= Date.parse(point.measuredAt)) newest.set(point.plantId, point);
   }
-  const rank = (plant: Plant | undefined) => (plant ? plants.indexOf(plant) : plants.length);
+  const rank = (one: { plantId: string | null; plant: Plant | undefined }) =>
+    one.plant ? plants.indexOf(one.plant) : plants.length + (one.plantId === null ? 1 : 0);
 
   return [...newest.values()]
     .map(point => ({ ...point, plant: plants.find(plant => plant.id === point.plantId) }))
-    .sort((one, other) => rank(one.plant) - rank(other.plant));
+    .sort((one, other) => rank(one) - rank(other));
 };

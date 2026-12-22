@@ -259,7 +259,7 @@ from 42,771 to 43,599.
   route; a plant page's actions are words; a page's tab row fits from 320 px without a veil; a help term is a
   37 px box that does not grow its line (app-ux §2, §5, §9; app-wording; ADR 0001; ADR 0002).
 - A page that cannot be read says so in the one failed state under its own title - Meldungen, Aufgaben, Ich's
-  pages, Benachrichtigungen, Düngepläne, admin, the pages behind Steuerung's rows, a device's Erweitert and
+  pages, Benachrichtigungen, Düngeschemas, admin, the pages behind Steuerung's rows, a device's Erweitert and
   Technische Details - and keeps its title while it waits (Verlauf, Grow); an account without a device is not
   told that its devices regulate on (app-ux §3).
 - Behind a status that outranks an alert's sentence, Start counts the place's open alerts as Meldungen, the bell

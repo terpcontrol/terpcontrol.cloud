@@ -1451,6 +1451,7 @@
       "curve": {
         "alt": "{{name}} over the grow: {{count}} readings between {{low}} and {{high}} {{unit}}",
         "span": "{{low}} to {{high}} · last {{last}}",
+        "spanMany": "{{low}} to {{high}} · {{count}} plants",
         "one": "One reading so far: {{last}}",
         "ofPlant": "{{plant}}: {{value}}",
         "alt_one": "{{name}} over the grow: one reading, {{low}} {{unit}}"
