@@ -129,11 +129,20 @@
   margin-top: var(--space-2);
 }
 
-/* Dense rows, a rule apart: the plants, the scheme's weeks. */
+/* Dense rows, a rule apart, on one card as every other list of the app stands (`ui/Rows.module.css`): the plants. */
 .rows {
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
+  background: var(--card);
+  border: var(--rule-solid);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.rows:empty {
+  display: none;
 }
 
 .row {
@@ -141,8 +150,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-bottom: var(--rule-solid);
+  min-height: 58px;
+  padding: var(--space-2) var(--space-4);
+}
+
+.row + .row {
+  border-top: var(--rule-solid);
 }
 
 .row[data-current='true'] {

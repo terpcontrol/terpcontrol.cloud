@@ -97,9 +97,11 @@
 }
 
 /* How recently a device or a camera was heard from, as a pill with a dot: the
-   green wash and a ringed green dot while it is live, the warning ink once it
-   is late, and quiet grey when it has gone offline. `data-liveness` says
-   which; the dot is `.liveDot`. */
+   green wash and a green dot while it is live, the warning ink once it is
+   late, and quiet grey when it has gone offline. `data-liveness` says which.
+   Every status pill in the app is this size and opens with this dot - a
+   place's on Start (`.pill`, Start.module.css) and the climate's on Steuerung
+   (`.pill`, Control.module.css) repeat it. */
 .live {
   display: inline-block;
   flex: none;
@@ -112,14 +114,20 @@
   white-space: nowrap;
 }
 
-.liveDot {
+.live::before {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin: -2px var(--space-2) 0 0;
+  width: 7px;
+  height: 7px;
+  margin: -2px 6px 0 0;
   border-radius: 50%;
   background: currentcolor;
   vertical-align: middle;
+  content: '';
+}
+
+/* The dot every status pill opens with is the pill's own (`::before`), so the one a page drew itself gives way. */
+.liveDot {
+  display: none;
 }
 
 .live[data-liveness='live'] {
@@ -127,9 +135,8 @@
   color: var(--green-ink);
 }
 
-.live[data-liveness='live'] .liveDot {
+.live[data-liveness='live']::before {
   background: var(--green);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent);
 }
 
 /* Late is amber; offline keeps the quiet grey above - the colour of what asks for somebody is the box's and the
@@ -1144,6 +1151,7 @@
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 .cardHeading {
@@ -1163,6 +1171,7 @@
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   text-align: left;
   color: var(--ink);
 }
@@ -1174,7 +1183,7 @@
   background: var(--card);
   border: var(--rule-width) solid var(--rule-strong);
   border-radius: var(--radius);
-  color: var(--ink);
+  color: var(--brand);
   font-weight: var(--weight-medium);
 }
 

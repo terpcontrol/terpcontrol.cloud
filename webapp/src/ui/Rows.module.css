@@ -9,6 +9,7 @@
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -53,6 +54,7 @@
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 .text {
@@ -123,5 +125,6 @@
     background: var(--card);
     border: var(--rule-solid);
     border-radius: var(--radius);
+    box-shadow: var(--shadow);
   }
 }

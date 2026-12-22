@@ -419,7 +419,9 @@
 
 /* What the climate is doing as a whole, where a live place's age would stand. */
 .pill {
+  display: inline-flex;
   flex: 0 1 auto;
+  align-items: center;
   min-width: 0;
   padding: 3px 10px;
   border-radius: var(--radius-pill);
@@ -429,9 +431,25 @@
   font-weight: var(--weight-medium);
 }
 
+/* The dot every status pill opens with (`.live`, ui.module.css). */
+.pill::before {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  content: '';
+}
+
 .pill[data-tone='warn'] {
   background: var(--warning-wash);
   color: var(--warning);
+}
+
+.pill[data-tone='warn']::before {
+  background: currentcolor;
 }
 
 /* A state away from the standard day and night, with the one way out beside it. */

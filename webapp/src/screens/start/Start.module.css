@@ -12,6 +12,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  /* A row's two things stand at its two ends; one alone on a row - the pill under a sentence that took the line, or
+     under a name with no sentence - starts at the left edge with everything else, not at the right as an afterthought. */
+  justify-content: space-between;
   gap: 0 var(--space-2);
   min-height: var(--control-height);
 }
@@ -56,14 +59,13 @@
 }
 
 .head .statusFrame {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   order: 3;
 }
 
 .headEnd > [data-liveness] {
   flex: none;
   order: 4;
-  margin-left: auto;
 }
 
 /* The pill's word explains itself: a finger's room round it, inside the row's own height. */
@@ -91,6 +93,7 @@
      of its own under the name as soon as the name leaves it no room: the head
      wraps before anything in it overlaps. */
   .head {
+    justify-content: flex-start;
     gap: var(--space-2) var(--space-3);
   }
 
@@ -941,6 +944,10 @@ a.status {
   content: '';
 }
 
+.pill:is(:not([data-tone]), [data-tone='good'])::before {
+  background: var(--green);
+}
+
 .pill[data-tone='warn'] {
   background: var(--warning-wash);
   color: var(--warning);
@@ -981,15 +988,19 @@ a.status {
   }
 }
 
+/* Three and two, three and three stand in three columns, so the second row's figures are under the first row's:
+   shared out as a flex row's leftovers, CO₂ and the lamp stood between the columns above them. */
 @media (max-width: 429px) {
-  .placeFigures .figures:has(> :nth-child(5)) > .figure {
-    flex-basis: 28%;
+  .placeFigures .figures:has(> :nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 899px) {
-  .placeFigures .figures:has(> :nth-child(6)) > .figure {
-    flex-basis: 28%;
+  .placeFigures .figures:has(> :nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
