@@ -665,9 +665,44 @@ describe('the films of a camera that moved', () => {
     ]);
     expect(encoded).toBe(2);
 
-    // The day asked for by its button is the last place's, which is there.
-    const { film, queued } = await ask({ window: 'day', startsAt: iso(day + HOUR) });
-    expect([film.filmedIn, queued]).toEqual([[OTHER], false]);
+    // The day asked for by its button is the place's the picture on the screen was taken in, and both are there.
+    for (const [at, place] of [
+      [day + HOUR, TENT],
+      [day + 13 * HOUR, OTHER],
+    ] as const) {
+      const { film, queued } = await ask({ window: 'day', startsAt: iso(at) });
+      expect([film.filmedIn, queued]).toEqual([[place], false]);
+    }
+  });
+
+  it('are made again in the first place too, though the camera was only just in the second when the day ended', async () => {
+    const day = midnight(1);
+    await pictures(day + 6 * HOUR, day + 17 * HOUR, 10 * MINUTE);
+    await moveTo(OTHER, day + 23 * HOUR);
+    const works = builder.writeFilm;
+    builder.writeFilm = failing;
+    const failed = await make({ window: 'day', startsAt: iso(day + 7 * HOUR) });
+    expect([failed.filmedIn, failed.render?.status]).toEqual([[TENT], 'failed']);
+
+    builder.writeFilm = works;
+    const again = await make({ window: 'day', startsAt: iso(failed.capturedAt.getTime()) });
+    expect([again.filmedIn, again.render?.status]).toEqual([[TENT], 'ready']);
+    expect(await films()).toHaveLength(1);
+  });
+
+  it('name only the places a picture was taken in: not where the camera stood for a while without one', async () => {
+    const now = midnight(0);
+    await pictures(now - 10 * DAY, now - 5 * DAY, 4 * HOUR);
+    await pictures(now - 4 * DAY, now, 4 * HOUR);
+    await placeCameras(db.cameras, { id: 'a-camera' }, null, new Date(now - 5 * DAY));
+    await moveTo(TENT, now - 4 * DAY);
+    const span: TimelapseCreate = { window: 'custom', startsAt: iso(now - 10 * DAY), endsAt: iso(now) };
+
+    expect((await make(span)).filmedIn).toEqual([TENT]);
+
+    await pictures(now - 5 * DAY + HOUR, now - 5 * DAY + 2 * HOUR, HOUR);
+    await db.media.deleteMany({ kind: 'timelapse' });
+    expect((await make(span)).filmedIn).toEqual([TENT, null]);
   });
 
   it('take the place of a film from before they were cut where the camera moved', async () => {

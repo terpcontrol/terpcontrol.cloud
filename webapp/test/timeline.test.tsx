@@ -188,6 +188,8 @@ const server = {
   gone: false,
   /** Whether every read of the account's grows fails, as a server error does. */
   growsFail: false,
+  /** The cameras whose page the account can open. */
+  cameras: ['camera-1'],
   /** The grow the home's card of the place leads with: the newer, where two stand there. */
   homeGrow: null as ReturnType<typeof growOf> | null,
 };
@@ -232,6 +234,7 @@ const wire = async (input: RequestInfo | URL, init?: RequestInit) => {
       nextCursor: null,
     });
   }
+  if (path === '/cameras') return json({ items: server.cameras.map(id => ({ id, name: 'Zeltkamera' })), nextCursor: null });
   if (path === '/me') return json(meWith({ preferences: { ...meWith().preferences, timezone: 'UTC' } }));
   if (path === '/spaces/space-1/timeline' || (second && path === '/spaces/space-2/timeline')) {
     server.asked.push(url.searchParams);
@@ -334,6 +337,7 @@ beforeEach(() => {
     phases: [],
     gone: false,
     growsFail: false,
+    cameras: ['camera-1'],
     homeGrow: null,
   });
   opened.length = 0;
@@ -444,13 +448,24 @@ describe('Verlauf as it opens', () => {
     expect(lane('light', panel('CO₂'))).toBeNull();
   });
 
+  it('shows the pictures of a camera that was carried to a place that is not the reader´s, and leads to no page of it', async () => {
+    server.cameras = ['camera-2'];
+    draw();
+    await settled();
+    await waitFor(() => expect(server.askedFor).toContain('/cameras'));
+
+    const card = screen.getByRole('region', { name: 'Cursor' });
+    expect(within(card).getByRole('img', { name: /at the cursor/ })).toHaveAttribute('src', '/media/still-new');
+    expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('reads the cursor in a card that stays put: the newest picture, now, a figure per curve, each output', async () => {
     draw();
     await settled();
 
     const card = screen.getByRole('region', { name: 'Cursor' });
     expect(within(card).getByRole('img', { name: /at the cursor/ })).toHaveAttribute('src', '/media/still-new');
-    expect(within(card).getByRole('link')).toHaveAttribute('href', '/cameras/camera-1');
+    expect(await within(card).findByRole('link')).toHaveAttribute('href', '/cameras/camera-1');
     expect(card).toHaveTextContent(/Cursor · now, \d\d:\d\d/);
     expect(card).toHaveTextContent('25.2 °C · 58.0 % · 1.40 kPa');
     // The zoom stands with the card, which stays in sight while the page scrolls.

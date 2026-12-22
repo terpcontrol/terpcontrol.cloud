@@ -732,7 +732,17 @@ describe('a day of the diary', () => {
   const seen: string[] = [];
 
   /** The card as the grow's own page hands it its reader: the sheet that corrects a line, the curve of a moment. */
-  function Card({ one, live, cameras = true, devices }: { one: GrowDiaryDay; live: boolean; cameras?: boolean; devices?: TimelineDevice[] }) {
+  function Card({
+    one,
+    live,
+    cameras = ['camera-1'],
+    devices,
+  }: {
+    one: GrowDiaryDay;
+    live: boolean;
+    cameras?: string[];
+    devices?: TimelineDevice[];
+  }) {
     const correcting = useCorrecting();
     const reader: DiaryReader = {
       zone: null,
@@ -1436,8 +1446,11 @@ describe('a day of the diary', () => {
     expect(seen).toEqual(['still-1']);
   });
 
-  it('opens today´s picture too for a reader who has no way to the camera', () => {
-    draw(<Card one={day(0, { still: { mediaId: 'still-1', cameraId: 'camera-1', capturedAt: at(0, 9) } })} live cameras={false} />);
+  it.each([
+    ['no camera', []],
+    ['another one: this one was carried to a place that is not theirs', ['camera-2']],
+  ])('opens today´s picture too for a reader who has %s', (_, cameras) => {
+    draw(<Card one={day(0, { still: { mediaId: 'still-1', cameraId: 'camera-1', capturedAt: at(0, 9) } })} live cameras={cameras} />);
 
     expect(screen.queryByRole('link', { name: /Camera picture/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Camera picture of day 35/ }));

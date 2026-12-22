@@ -111,18 +111,22 @@ export const seenBeside = <T extends PlacedCamera & Pick<CameraDocument, 'id'>>(
 ): (T & { stays: CameraStay[] })[] =>
   cameras.map(camera => ({ ...camera, stays: staysBeside(camera, placements) })).filter(camera => camera.stays.length > 0);
 
-/** The stills of these views, inside a window whose ends both count where one is given. */
-export const stillsSeen = (views: readonly CameraView[], window: Partial<AccessRange> = {}): QueryFilter<MediaDocument> => {
-  const stills = views.flatMap(({ id, stays }) =>
-    stays.map(stay => ({
-      cameraId: id,
-      kind: 'still' as const,
-      capturedAt: {
-        $gte: window.startsAt && window.startsAt > stay.startsAt ? window.startsAt : stay.startsAt,
-        $lt: stay.endsAt,
-        ...(window.endsAt ? { $lte: window.endsAt } : {}),
-      },
-    })),
+/**
+ * The stills of these views, inside a window whose ends both count, or inside any of several. One flat list of stretches
+ * and none of an empty one, because each is a walk over the index of its own: beside a second condition on the time
+ * MongoDB walks a camera's whole stay instead.
+ */
+export const stillsSeen = (views: readonly CameraView[], ...windows: Partial<AccessRange>[]): QueryFilter<MediaDocument> => {
+  const stills = (windows.length > 0 ? windows : [{}]).flatMap(window =>
+    views.flatMap(({ id, stays }) =>
+      stays.flatMap(stay => {
+        const from = window.startsAt && window.startsAt > stay.startsAt ? window.startsAt : stay.startsAt;
+        if (from >= stay.endsAt || (window.endsAt && from > window.endsAt)) return [];
+
+        const capturedAt = { $gte: from, $lt: stay.endsAt, ...(window.endsAt ? { $lte: window.endsAt } : {}) };
+        return [{ cameraId: id, kind: 'still' as const, capturedAt }];
+      }),
+    ),
   );
   return stills.length > 0 ? { $or: stills } : { id: { $in: [] } };
 };

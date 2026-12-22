@@ -2567,6 +2567,7 @@
     "rtspTunnelled": "RTSP über das Gerät",
     "pill": {
       "never": "noch kein Bild",
+      "neverHere": "hier noch kein Bild",
       "live": "online · vor {{age}}",
       "late": "letztes Bild vor {{age}}",
       "waits": "wartet auf {{device}}",
@@ -2576,6 +2577,7 @@
       "last": "letztes Bild von {{time}}"
     },
     "noPicture": "Diese Kamera hat noch kein Bild geliefert.",
+    "noPictureHere": "Diese Kamera hat hier noch kein Bild geliefert.",
     "days": {
       "at": "Tag {{day}} von {{days}}",
       "note": "ein Bild pro Tag, jeweils mittags",
@@ -5425,10 +5427,10 @@
       "same": "so warm wie die Luft"
     },
     "camera": {
-      "none": "Noch kein Bild",
+      "none": "Hier noch kein Bild",
       "delivers": "{{name}} liefert · Bild vor {{age}}",
       "quietSince": "{{name}} ohne Bild · seit {{time}}",
-      "nothingYet": "{{name}} hat noch kein Bild geliefert"
+      "nothingYet": "{{name}} hat hier noch kein Bild geliefert"
     },
     "visiting": "Support-Ansicht eines Kundenorts: nur lesen. Zeiten stehen in deiner Zeitzone.",
     "noRoom": "Ohne Raum",
@@ -5662,7 +5664,7 @@
       "all": "{{name}}: alles Weitere"
     },
     "camera": {
-      "none": "noch kein Bild"
+      "none": "hier noch kein Bild"
     },
     "add": {
       "title": "Gerät oder Kamera hinzufügen",

@@ -61,20 +61,7 @@ export const stillsOfDays = async (
   if (cameras.length === 0 || days.length === 0) return new Map();
 
   const around = await media
-    .find(
-      {
-        $and: [
-          { lit: { $ne: false } },
-          stillsSeen(cameras, seen),
-          {
-            $or: days.map(day => ({
-              capturedAt: { $gte: new Date(day.nearest.getTime() - STILL_WINDOW_MS), $lte: new Date(day.nearest.getTime() + STILL_WINDOW_MS) },
-            })),
-          },
-        ],
-      },
-      PROJECTION,
-    )
+    .find({ lit: { $ne: false }, ...stillsSeen(cameras, ...days.map(day => aroundNearest(day, seen))) }, PROJECTION)
     .lean<DayStill[]>();
 
   const found = await Promise.all(
@@ -89,6 +76,12 @@ export const stillsOfDays = async (
 
   return new Map(found.flat());
 };
+
+/** What is read around a day's instant: the window either side, as far as the reader sees. */
+const aroundNearest = ({ nearest }: PicturedDay, seen: Span): Span => ({
+  startsAt: new Date(Math.max(nearest.getTime() - STILL_WINDOW_MS, seen.startsAt.getTime())),
+  endsAt: new Date(Math.min(nearest.getTime() + STILL_WINDOW_MS, seen.endsAt.getTime())),
+});
 
 /** The still nearest the day's instant among those read around it: inside the day, and no further off than the window. */
 const nearestTo = (rows: readonly DayStill[], day: PicturedDay): DayStill | null =>

@@ -428,15 +428,21 @@ way and what the code has to respect. Internal notes on the camera exist.
   place, and what is taken then is the owner's alone. A move noticed later cannot be corrected backwards.
 - A film names the places it shows in `media.filmedIn` and is for those who may see every one of them; one without the
   field is its owner's. A rolling film is cut where the camera moved, one a place. Asked for, a day, week or month
-  is filmed in the last place of the period, a phase or a grow in the places the grow stood in too, a chosen range in
-  all the asker may see. Where a film of that span shows a place the asker does not see, it is refused (403
+  is filmed in the place of the instant asked for, else the last of the period, a phase or a grow in the places the
+  grow stood in too, a chosen range in all the asker may see. A stay nothing was taken in is no place of a film: a
+  device given up and claimed again into the same tent stood nowhere in between, which kept the tent's people from
+  every film across that gap. Where a film of that span shows a place the asker does not see, it is refused (403
   `film_of_other_places`): made anew it would take that film's place.
 - The camera itself - its page, settings, list of films - opens for the people of the place it stands in now, and
-  shows them its pictures from there. Those of the old place find theirs in Verlauf and in the diary.
-- `lastStillAt` is null for anybody but the owner until the camera has delivered where it now stands.
+  shows them its pictures from there. Those of the old place find theirs in Verlauf and in the diary, where a picture
+  leads to its camera only if that is among the reader's own (`useCamerasToOpen`).
+- `lastStillAt` is null for anybody but the owner until the camera has delivered where it now stands, and in a place's
+  own answers for the owner too. The screens then say that no picture has come from **here** yet, not that none ever did.
 - Migration `044-camera-placements` could read past moves only off the device a camera hangs off. A stream camera moved
   by hand, a camera whose device was changed or given up, and a move from before devices kept their placements are
   taken as never moved: all their pictures so far are those of the place they stood in on the day of the migration.
+  Which stays a film shows it reads off the stills still there: a stay under an hour may have lost its few to thinning
+  and is then taken for one without pictures; where retention may have deleted them the film keeps every place.
 
 ## Deleting stills (`still-deletion.service.ts`, `screens/camera/pictures/`)
 Somebody may have been pictured who should not be, so a grower deletes single stills or a span of them, and they go

@@ -335,6 +335,14 @@ describe('Start of one place with a camera and a grow', () => {
     expect(row).toHaveTextContent(/second runBlue Dream · Fed 3 days agoDay 29/);
   });
 
+  it('says of a camera carried here just now that nothing has come from here yet', async () => {
+    onePlace(overviewOf({ cameras: [{ ...camera(), lastStillAt: null, stills: [] }], deviceIds: [], values: [] }), true);
+    draw();
+
+    expect(await screen.findByText('Terp Cam has not delivered a picture here yet')).toBeInTheDocument();
+    expect(screen.getByText(/No picture here yet/)).toBeInTheDocument();
+  });
+
   it('names the place with how fresh its readings are, and says in one sentence that all is well', async () => {
     draw();
 

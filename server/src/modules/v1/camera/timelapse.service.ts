@@ -357,7 +357,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     // A day, a phase and a grow are known by where they begin; a range of
     // somebody's choosing by both its ends.
-    const filmedIn = await this.placesToFilm(body.window, span, seen ? staysIn(camera, placesOf(seen), span) : staysOf(camera, span));
+    const filmedIn = await this.placesToFilm(body, camera, span, seen ? staysIn(camera, placesOf(seen), span) : staysOf(camera, span));
     const stays = staysIn(camera, filmedIn, span);
     const ofThisSpan = {
       cameraId: camera.id,
@@ -452,14 +452,34 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * The places a film somebody asked for shows, out of where the camera stood in its span. A day, a week and a month are
-   * the builder's own films, of one place each: the last it stood in. A phase's and a grow's follow the grow, so a
-   * camera that moved along with it is shown in both places, and one that came from another tent only since it came.
+   * the builder's own films, of one place each: the one of the instant asked for, else the last. A phase's and a grow's
+   * follow the grow, so a camera that moved along with it is shown in both places, and one that came from another tent
+   * only since it came. A stay without a picture shows nothing, and would only keep the film from the people of the rest.
    */
-  private async placesToFilm(window: TimelapseCreate['window'], span: Span, stays: readonly CameraStay[]): Promise<(string | null)[]> {
-    const places = placesOf(stays);
-    if (isRolling(window)) return stays.slice(-1).map(stay => stay.spaceId);
+  private async placesToFilm(
+    { window, startsAt }: TimelapseCreate,
+    camera: CameraDocument,
+    span: Span,
+    stays: readonly CameraStay[],
+  ): Promise<(string | null)[]> {
+    if (isRolling(window) && startsAt) {
+      const at = new Date(startsAt);
+      const then = stays.find(stay => at >= stay.startsAt && at < stay.endsAt);
+      if (then) return [then.spaceId];
+    }
 
+    const pictured = stays.length > 1 ? await this.withPictures(camera, stays) : stays;
+    if (isRolling(window)) return pictured.slice(-1).map(stay => stay.spaceId);
+
+    const places = placesOf(pictured);
     return window === 'custom' ? places : this.context.placesOfGrow(places, span);
+  }
+
+  /** The stays a still is left of, or all of them where none is left of any. */
+  private async withPictures(camera: CameraDocument, stays: readonly CameraStay[]): Promise<readonly CameraStay[]> {
+    const stills = await Promise.all(stays.map(stay => this.media.latestPositions({ cameraId: camera.id, kind: 'still', stays: [stay] }, 1)));
+    const pictured = stays.filter((_, index) => stills[index].length > 0);
+    return pictured.length > 0 ? pictured : stays;
   }
 
   /**

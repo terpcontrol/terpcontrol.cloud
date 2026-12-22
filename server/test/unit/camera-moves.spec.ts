@@ -1,8 +1,10 @@
+import { jest } from '@jest/globals';
 import { AccessService } from '@common/v1/access.service';
 import { AccessContext, SubjectType } from '@common/v1/access.types';
 import { placeAt, placeCameras, seenBeside, staysOf } from '@common/v1/camera-placements';
 import { ImageStore } from '@database/image-store';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { stillsOfDays } from '@modules/v1/diary/diary-pictures';
 import { CamerasController } from '@modules/v1/camera/cameras.controller';
 import { MediaService } from '@modules/v1/camera/media.service';
 import { StillDaylightService } from '@modules/v1/camera/still-daylight.service';
@@ -240,5 +242,54 @@ describe('the pictures of a camera that moved', () => {
       [SECOND, 12],
     ]);
     expect(beside.stays[0].endsAt).toEqual(at(MOVED));
+  });
+});
+
+describe('the picture of each day of a diary', () => {
+  const DAYS = 20;
+  const EVERY = 10;
+  const wholeTime = { startsAt: at(0), endsAt: at(DAYS) };
+  const days = Array.from({ length: DAYS }, (_, day) => ({ key: day, startsAt: at(day), endsAt: at(day + 1), nearest: at(day + 0.5) }));
+
+  it.each([
+    ['two cameras that never moved', [[wholeTime], [wholeTime]]],
+    [
+      'a camera that was there twice',
+      [
+        [
+          { startsAt: at(0), endsAt: at(8) },
+          { startsAt: at(9), endsAt: at(DAYS) },
+        ],
+      ],
+    ],
+  ])('is found without reading the rest of the days, of %s', async (_, stays) => {
+    const perDay = (24 * 60) / EVERY;
+    const views = stays.map((spans, index) => ({ id: `camera-${index}`, stays: spans }));
+    await db.media.createIndexes();
+    await db.media.insertMany(
+      views.flatMap(({ id }) =>
+        Array.from({ length: DAYS * perDay }, (_still, index) => ({
+          id: `${id}-${index}`,
+          kind: 'still',
+          mime: 'image/jpeg',
+          bytes: 1,
+          cameraId: id,
+          capturedAt: at(index / perDay),
+        })),
+      ),
+    );
+    const find = jest.spyOn(db.media, 'find');
+
+    const found = await stillsOfDays(db.media, views, days, wholeTime);
+
+    const asked = find.mock.calls[0][0];
+    find.mockRestore();
+    expect(found.get(3)?.capturedAt).toEqual(at(3.5));
+    const { executionStats } = (await db.media.find(asked).explain('executionStats')) as unknown as {
+      executionStats: { totalKeysExamined: number; nReturned: number };
+    };
+    // Three hours a day of every camera, and for each stretch the key its walk ends on.
+    expect(executionStats.nReturned).toBeGreaterThanOrEqual((DAYS - 1) * 18 * views.length);
+    expect(executionStats.totalKeysExamined).toBeLessThanOrEqual(executionStats.nReturned + 2 * DAYS * views.length);
   });
 });

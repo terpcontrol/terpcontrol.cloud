@@ -3287,6 +3287,7 @@ describe('where the cameras stood', () => {
     capturedAt: at(from),
     endsAt: to === null ? null : at(to),
   });
+  const still = (id: string, cameraId: string, days: number) => ({ id, cameraId, kind: 'still', capturedAt: at(days) });
   const stood = async (id: string) => (await one<Record<string, any>>('cameras', { id }))?.placements ?? null;
   const shows = async (id: string) => (await one<Record<string, any>>('media', { id }))?.filmedIn;
 
@@ -3312,7 +3313,9 @@ describe('where the cameras stood', () => {
       film('f-new', 'along', 5, null),
       film('f-alone', 'by-itself', 1, 2),
       film('f-nowhere', 'never-placed', 1, 2),
-      { id: 'a-still', cameraId: 'along', kind: 'still', capturedAt: at(1) },
+      still('a-still', 'along', 1),
+      still('across-old', 'along', 3.5),
+      still('across-new', 'along', 4.5),
     ]);
 
     const rehearsal = new MigrationContext(db(), true, at(9));
@@ -3348,6 +3351,39 @@ describe('where the cameras stood', () => {
     const again = new MigrationContext(db(), false, at(10));
     await cameraPlacements.run(again);
     expect(Object.values(again.stats).filter(count => count !== 0)).toEqual([]);
+  });
+
+  it('counts a time nothing was taken in as no place of a film, unless its stills may have been deleted for their age', async () => {
+    const away = { placements: [stay('tent', 0, 4), stay(null, 4, 5), stay('tent', 5, null)] };
+    await collection('cameras').insertMany([
+      camera('given-up', 'tent', away),
+      camera('used-outside', 'tent', away),
+      camera('swept', 'tent', away),
+      camera('unplaced-at-first', 'tent', { placements: [stay(null, 0, 2), stay('tent', 2, null)], state: { firstStillAt: at(3) } }),
+    ]);
+    await collection('media').insertMany([
+      film('f-given-up', 'given-up', 3, 6),
+      still('g1', 'given-up', 3.5),
+      still('g2', 'given-up', 5.5),
+      film('f-used-outside', 'used-outside', 3, 6),
+      still('u1', 'used-outside', 3.5),
+      still('u2', 'used-outside', 4.5),
+      still('u3', 'used-outside', 5.5),
+      film('f-swept', 'swept', 3, 6),
+      still('s1', 'swept', 5.5),
+      { ...film('f-marked', 'given-up', 2, 6), picturesGone: true },
+      film('f-first', 'unplaced-at-first', 1, 6),
+      still('f1', 'unplaced-at-first', 3),
+    ]);
+
+    await cameraPlacements.run(new MigrationContext(db(), false, at(9)));
+
+    expect([await shows('f-given-up'), await shows('f-first')]).toEqual([['tent'], ['tent']]);
+    expect([await shows('f-used-outside'), await shows('f-swept'), await shows('f-marked')]).toEqual([
+      ['tent', null],
+      ['tent', null],
+      ['tent', null],
+    ]);
   });
 });
 

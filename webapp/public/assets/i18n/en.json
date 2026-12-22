@@ -2557,6 +2557,7 @@
     "rtspTunnelled": "RTSP via the device",
     "pill": {
       "never": "no picture yet",
+      "neverHere": "no picture here yet",
       "live": "online · {{age}} ago",
       "late": "last picture {{age}} ago",
       "waits": "waiting for {{device}}",
@@ -2566,6 +2567,7 @@
       "last": "last picture from {{time}}"
     },
     "noPicture": "This camera has not delivered a picture yet.",
+    "noPictureHere": "This camera has not delivered a picture here yet.",
     "days": {
       "at": "Day {{day}} of {{days}}",
       "note": "one picture a day, from midday",
@@ -5415,10 +5417,10 @@
       "same": "as warm as the air"
     },
     "camera": {
-      "none": "No picture yet",
+      "none": "No picture here yet",
       "delivers": "{{name}} is delivering · picture {{age}} ago",
       "quietSince": "{{name}} not delivering · since {{time}}",
-      "nothingYet": "{{name}} has not delivered a picture yet"
+      "nothingYet": "{{name}} has not delivered a picture here yet"
     },
     "visiting": "Support view of a customer’s place: read only. Times are in your time zone.",
     "noRoom": "In no room",
@@ -5652,7 +5654,7 @@
       "all": "Everything about {{name}}"
     },
     "camera": {
-      "none": "no picture yet"
+      "none": "no picture here yet"
     },
     "add": {
       "title": "Add a device or a camera",
