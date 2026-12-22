@@ -7,7 +7,7 @@ import { seenGrows } from '@common/v1/grow-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { clampRange } from '@common/v1/range';
 import { zonesOfOwners } from '@common/v1/owner-zone';
-import { peopleNamed } from '@common/v1/people';
+import { peopleNamed, peopleOf } from '@common/v1/people';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
@@ -224,7 +224,7 @@ export class HomeService {
     const [followedGrows, people, layers] = await Promise.all([
       ctx.userId && !ctx.isDemo ? this.followed(ctx.userId, now) : Promise.resolve([]),
       peopleNamed(this.users, [
-        ...answers.flatMap(card => card.entries.map(entry => entry.authorId)),
+        ...answers.flatMap(card => card.entries.flatMap(peopleOf)),
         // Whose a place is, where it is not the reader's own: a guest's card says "von @handle". The tour names nobody.
         ...(ctx.isDemo ? [] : spaces.filter(space => space.ownerId !== ctx.userId).map(space => space.ownerId)),
       ]),

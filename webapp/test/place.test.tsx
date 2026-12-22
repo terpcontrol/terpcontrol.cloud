@@ -159,6 +159,7 @@ const overview: SpaceOverview = {
       occurredAt: at(3600),
       source: 'human',
       authorId: 'user-anna',
+      editedBy: null,
       growId: 'grow-1',
       spaceId: 'space-1',
       deviceId: null,

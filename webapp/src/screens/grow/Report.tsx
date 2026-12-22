@@ -2,7 +2,7 @@ import { Leaf } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { GrowListItem, GrowReportPhase, Space } from '@fg2/shared-types/v1';
+import type { GrowListItem, GrowReportPhase, Person, Space } from '@fg2/shared-types/v1';
 import { useExport } from '@/api/exports';
 import { useGrowPlants, useGrowReport } from '@/api/grows';
 import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
@@ -99,7 +99,7 @@ export function Report({
         />
       ))}
 
-      <Export growId={grow.id} mayOwn={mayOwn} />
+      <Export growId={grow.id} mayOwn={mayOwn} owner={grow.owner} />
     </div>
   );
 }
@@ -108,14 +108,20 @@ export function Report({
  * The grow as a file: its diary, its CSVs, its photos and its cameras' pictures in one zip.
  *
  * The demo is offered nothing, because a demo session owns none of this and the route
- * refuses it - a button that would be refused is not a button.
+ * refuses it - a button that would be refused is not a button. Somebody else's grow says who can export it.
  */
-function Export({ growId, mayOwn }: { growId: string; mayOwn: boolean }) {
+function Export({ growId, mayOwn, owner }: { growId: string; mayOwn: boolean; owner: Person | null }) {
   const { steering, cameras } = useShape();
   const { t } = useTranslation();
   const zip = useExport(growId, mayOwn);
 
-  if (!mayOwn) return null;
+  if (!mayOwn) {
+    return owner ? (
+      <p className={ui.note} data-print="omit">
+        {t('grow.report.export.ownerOnly', { handle: owner.handle })}
+      </p>
+    ) : null;
+  }
 
   return (
     <section className={`${ui.card} ${styles.export}`} data-print="omit">

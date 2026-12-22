@@ -119,6 +119,7 @@ const grow: GrowListItem = {
   endedAt: null,
   createdAt: daysAgo(34),
   updatedAt: daysAgo(0),
+  owner: null,
   summary: {
     dayNumber: 34,
     stage: 'flowering',
@@ -149,6 +150,7 @@ const lastWater: Entry = {
   occurredAt: daysAgo(3),
   source: 'human',
   authorId: 'user-1',
+  editedBy: null,
   growId: 'grow-1',
   spaceId: null,
   deviceId: null,

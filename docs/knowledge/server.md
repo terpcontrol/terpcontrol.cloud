@@ -345,6 +345,10 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `placements` to find readings, pictures or lines takes the narrowed grow: `GrowsService.requireFor(id, grant)`,
   `access.seen(grows, eyes)` where there is no grant. The stored row is for writing and for where the grow stands.
   Whatever ends a membership calls `endSight` or `endSightWith` first.
+- **The owner of a place manages a guest's grow in it and never owns it** (Chris, 2026-12-22; same section): the
+  grant says `asHost`. A route that deletes a part of a grow under `manage` calls `refuseTheHost(grant)`. A list that
+  prints a grow names its owner where that is not the reader (`ownersNamed`, `common/v1/people.ts`), and whatever
+  prints an entry hands on the people of `peopleOf(entry)`: its author and who changed it last.
 - A link or public reader must gain nothing. The window rule exists once, in `common/v1/range.ts`, as does whether a
   link or an invite still opens anything (`stillValid`); three private copies of the window had grown up and the grow
   report had none, which handed a fortnight's link the whole grow. Every route a link reaches clamps with it, applies

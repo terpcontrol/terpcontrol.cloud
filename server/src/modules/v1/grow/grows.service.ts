@@ -32,6 +32,7 @@ import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
+import { ownersNamed } from '@common/v1/people';
 import { badRequest, conflict, notFound, unprocessable } from '@common/v1/problem';
 import { refuseEndedId } from '@common/v1/rooms';
 import { PageQuery } from '@common/v1/validation';
@@ -154,9 +155,13 @@ export class GrowsService {
   }
 
   /** The grow with its plants, which the summary is worked out from. */
-  public async read(id: string, hide: Redaction): Promise<GrowListItem> {
-    const grow = await this.require(id);
-    return serialiseGrow(grow, await this.plantsOf(id), hide, await this.zoneOf(grow));
+  public async read(ctx: AccessContext, id: string, hide: Redaction): Promise<GrowListItem> {
+    return this.told(ctx, await this.require(id), hide);
+  }
+
+  private async told(ctx: AccessContext, grow: GrowDocument, hide: Redaction): Promise<GrowListItem> {
+    const owners = await ownersNamed(this.users, ctx, hide.authors ? [] : [grow.ownerId]);
+    return serialiseGrow(grow, await this.plantsOf(grow.id), hide, await this.zoneOf(grow), owners.get(grow.ownerId));
   }
 
   /** The zone a grow's days are dates of: its owner's. */
@@ -192,12 +197,19 @@ export class GrowsService {
       page.items.map(grow => grow.ownerId),
     );
 
+    const owners = await ownersNamed(
+      this.users,
+      ctx,
+      page.items.map(grow => grow.ownerId),
+    );
+
     return mapPage(page, grow =>
       serialiseGrow(
         grow,
         plants.filter(plant => plant.growId === grow.id),
         hide(grow.ownerId),
         zone(grow.ownerId),
+        owners.get(grow.ownerId),
       ),
     );
   }
@@ -316,7 +328,7 @@ export class GrowsService {
     return plants;
   }
 
-  public async update(id: string, body: GrowUpdate, hide: Redaction): Promise<GrowListItem> {
+  public async update(ctx: AccessContext, id: string, body: GrowUpdate, hide: Redaction): Promise<GrowListItem> {
     if (body.measurements !== undefined) await this.checkMeasurements(id, body.measurements);
     if (body.coverMediaId) await this.requireCover(await this.require(id), body.coverMediaId);
     const span = body.startedAt !== undefined || body.endedAt !== undefined ? requireSpan(await this.require(id), body) : null;
@@ -336,7 +348,7 @@ export class GrowsService {
     if (!changed) throw notFound('grow_not_found', 'There is no grow with that id.');
     if (body.endedAt !== undefined) await this.restReminders(id, changed.endedAt);
 
-    return serialiseGrow(changed, await this.plantsOf(id), hide, await this.zoneOf(changed));
+    return this.told(ctx, changed, hide);
   }
 
   /**

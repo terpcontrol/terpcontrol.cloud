@@ -45,6 +45,7 @@ export const entriesSchema = new Schema<EntryDocument>(
     occurredAt: { type: Date, required: true },
     source: { type: String, enum: entrySource.options, required: true },
     authorId: { type: String, default: null },
+    editedBy: { type: String, default: null },
     growId: { type: String, default: null },
     spaceId: { type: String, default: null },
     deviceId: { type: String, default: null },

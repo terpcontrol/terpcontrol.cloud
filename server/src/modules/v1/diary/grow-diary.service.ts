@@ -6,7 +6,7 @@ import type { Entry, GrowDayEvent, GrowDiaryDay, GrowDiaryPage, GrowDiaryWeek, G
 import { growDayAt, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { pageOf } from '@common/v1/pages';
-import { peopleNamed } from '@common/v1/people';
+import { peopleNamed, peopleOf } from '@common/v1/people';
 import { Span, clampRange, overlapsRange, seenOf } from '@common/v1/range';
 import { pageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
@@ -162,8 +162,8 @@ export class GrowDiaryService {
 
     const before = earlier.map(entry => serialiseDiaryEntry(entry, world.hide, grant));
     const people = await peopleNamed(this.users, [
-      ...weeks.flatMap(week => week.days.flatMap(day => day.entries.map(entry => entry.authorId))),
-      ...before.map(entry => entry.authorId),
+      ...weeks.flatMap(week => week.days.flatMap(day => day.entries.flatMap(peopleOf))),
+      ...before.flatMap(peopleOf),
     ]);
 
     // What the devices the lines name, and those they are named among, are called where they stood, for one the reader

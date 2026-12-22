@@ -10,7 +10,7 @@ import { Stood, arrivalOf, stayOf } from '@common/v1/device-placements';
 import { livedStays } from '@common/v1/grow-sight';
 import { badRequest, notFound } from '@common/v1/problem';
 import { zoneOfOwner } from '@common/v1/owner-zone';
-import { peopleNamed } from '@common/v1/people';
+import { peopleNamed, peopleOf } from '@common/v1/people';
 import { Span, storyEndsAt, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
@@ -298,10 +298,7 @@ export class TimelineService {
       // reads, so a line names its own as the owner's does.
       grows: !grant.redacted ? stood.map(one => growOf(one)) : grant.linkOn === 'space' ? inWindow.map(one => growOf(one)) : [],
       readingNames: readingNamesOf(known),
-      people: await peopleNamed(
-        this.users,
-        told.map(entry => entry.authorId),
-      ),
+      people: await peopleNamed(this.users, told.flatMap(peopleOf)),
     };
   }
 

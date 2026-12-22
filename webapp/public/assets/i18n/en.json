@@ -524,6 +524,8 @@
   },
   "home": {
     "entryRepeats": "{{count}}× since {{since}}",
+    "entryEditedBy": "changed by {{name}}",
+    "entryEditedByYou": "changed by you",
     "demoEmpty": {
       "title": "The demo is empty.",
       "text": "A demo is a grow somebody has left here to be looked at, and nothing has been left in this one. Your own account is missing nothing: the demo is a session of its own, and it holds only what this install has put in it.",
@@ -1172,6 +1174,7 @@
         "title": "Export",
         "note": "Everything about this grow in one zip: the diary, the readings and the climate – a row a minute, averaged – as CSV, and every photo of it.",
         "ask": "Export this grow",
+        "ownerOnly": "Only @{{handle}} can export this grow.",
         "cameras": "All pictures from its cameras are in it too, so the file can run to several gigabytes.",
         "noteNoClimate": "Everything about this grow in one zip: the diary and the readings as CSV, and every photo of it."
       },
@@ -1580,7 +1583,8 @@
     },
     "menu": {
       "label": "More about {{name}}",
-      "more": "More"
+      "more": "More",
+      "ownerOnly": "Only @{{handle}} can delete or share this grow."
     },
     "all": {
       "title": "Grows",
@@ -1969,14 +1973,18 @@
         "bodyKeepsRoom": "They keep this place through the room {{room}} and lose only their role here.",
         "yes": "Take them out",
         "alsoTheLink": "The link {{code}} they came in on stops working.",
-        "bodyRoom": "They lose every place of this room; what they wrote there stays."
+        "bodyRoom": "They lose every place of this room; what they wrote there stays.",
+        "grows_one": "The grow {{names}} stays here: you can go on running it, move it or end it.",
+        "grows_other": "The grows {{names}} stay here: you can go on running them, move them or end them."
       },
       "leave": {
         "title": "Leave {{place}}?",
         "body": "{{place}} disappears from Home and you can only come back in if you are let in again. What you wrote here stays here and goes on carrying your name.",
         "bodyKeepsRoom": "You keep this place through the room {{room}} and give up only the role you held here. What you wrote here stays here and goes on carrying your name.",
         "yes": "Leave",
-        "bodyRoom": "Every place of this room disappears from Home and you can only come back in if you are let in again. What you wrote there stays and goes on carrying your name."
+        "bodyRoom": "Every place of this room disappears from Home and you can only come back in if you are let in again. What you wrote there stays and goes on carrying your name.",
+        "grows_one": "Your grow {{names}} stays here: you keep its diary, and see the climate and the camera only up to now. If it is to come with you, move it first.",
+        "grows_other": "Your grows {{names}} stay here: you keep their diaries, and see the climate and the camera only up to now. If they are to come with you, move them first."
       },
       "join": {
         "label": "Invitation",
@@ -4018,6 +4026,10 @@
       "title": "automatic",
       "text": "This phase was set by a grow plan or a climate preset, which wrote the targets here along with it – it was not only recorded. It has nothing to do with autoflowers."
     },
+    "guestGrow": {
+      "title": "Somebody else’s grow",
+      "text": "The grow belongs to the person named here. Whoever is in on its place logs here too; whoever the place belongs to, or can manage it, also changes the phase, harvests, moves it and ends it. Only whoever it belongs to can delete, publish, share and export it. In your own place you go on seeing it after they have left: they then keep their diary, and see the climate and the camera only up to that moment."
+    },
     "phasePreset": {
       "title": "Targets with the phase",
       "text": "“Leave as they are” records only the phase: light, temperature and humidity stay as they are under Control. Choosing a climate switches the targets of the devices there right away – for Flower, for instance, the light goes to 12 hours, for “Germination · dark” the light goes off. That holds for every phase, germination and drying included: only recorded, it leaves the device and its alarms as they are. Out of germination or drying, only the climate of another phase brings the light back. Auto is for autoflowers, which keep long days. A new climate replaces the targets under Control; when the light comes on stays as it is. Drying holds the night figures round the clock, with no light and no CO₂. The alarms Too hot, Too cold and Too humid follow the climate of the phase that is set; in germination Too humid rests unless you switch it on."
@@ -4196,7 +4208,7 @@
     },
     "deleteAccount": {
       "title": "Deleting the account",
-      "text": "Lines you wrote in other people’s places stay, without your name, and the climate readings stay with the devices, which can then be added again. A single grow is deleted from the grow’s own page."
+      "text": "Lines you wrote in other people’s places stay, without your name, and the climate readings stay with the devices, which can then be added again. A single grow is deleted from the grow’s own page. A grow of yours in somebody else’s place is deleted too, with what others wrote about it there."
     },
     "passwordChange": {
       "title": "Changing the password",

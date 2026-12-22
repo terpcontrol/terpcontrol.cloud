@@ -627,6 +627,7 @@ subject -> { ownerId, isPublic, spaceIds[] }      device, space, grow, plant, ca
 admin                                    -> allow
 demo session                             -> allow view of what the demo account owns, redacted
 owner                                    -> allow
+owner of a place a guest's grow stands in -> view, log and manage; never own (amended 2026-12-22)
 member of one of subject.spaceIds        -> view and log; manage with can_manage; never own
 need != view                             -> deny
 a still or film taken where a grow of
@@ -673,6 +674,19 @@ serialised to anyone but the owner.
 
 - **The grow stays where it stands.** Its host goes on seeing it there; ending the guest's access ends no placement
   and moves nothing. (That the grow lost its place with its guest was proposed and refused.)
+- **Whoever invited runs it on, and owns none of it.** The owner of a place reads, logs in, ends and moves a guest's
+  grow there, while the guest is around as after they are gone; deleting, publishing, sharing and exporting it stays
+  its owner's (`own`). Read by the builder from this rule: the host is given what a member with `can_manage` has
+  (`AccessService.decide`, `Grant.asHost`), so they also rename it, set phases, harvest and correct lines. "Not
+  delete" covers its parts: a plant of it and a line somebody else wrote there are refused (`refuseTheHost`, 403
+  `not_yours_to_delete`). Which cameras its public page shows is publishing. Once it has moved out of their places
+  the host reads it still and manages it no longer, as a member would.
+- **A line changed by somebody else says who changed it last** (`Entry.editedBy`; null while its author alone wrote
+  it). Lines changed before 2026-12-22 name nobody: it was not written down.
+- **Notifications and tasks of the grow go to the people of the place it stands in** (builder), and to its owner only
+  while they can get to a place some of it stands in, or it stands in none (`RecipientsService.forGrow`).
+- **Whose account goes, goes with what it owns** (as before): a guest who deletes theirs takes the grow along, the
+  host's lines in it included; a host who deletes theirs ends the stay, and the guest keeps the grow.
 - **The guest keeps their diary, and of the place only what was there up to the moment their access ended**: its
   climate, its camera, its alarms and devices. Nothing newer, neither to them nor through anything of theirs - a link
   they made, the grow's public page, an export, a film. While they are a guest they may share the host's camera and

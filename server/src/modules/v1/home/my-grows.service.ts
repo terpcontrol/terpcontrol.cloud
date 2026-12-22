@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import type { MyGrowCard, MyGrowPage, MyGrowPlace, Person, StrainCount } from '@fg2/shared-types/v1';
+import type { MyGrowCard, MyGrowPage, MyGrowPlace, StrainCount } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
 import { CursorPage, decodeCursor, pageLimit, pageOf, PagePosition } from '@common/v1/pages';
 import { zonesOfOwners } from '@common/v1/owner-zone';
-import { peopleNamed } from '@common/v1/people';
+import { ownersNamed } from '@common/v1/people';
 import { PageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -80,7 +80,11 @@ export class MyGrowsService {
         ctx.isDemo,
         grows.map(grow => grow.ownerId),
       ),
-      this.ownersOf(ctx, grows),
+      ownersNamed(
+        this.users,
+        ctx,
+        grows.map(grow => grow.ownerId),
+      ),
       zonesOfOwners(
         this.users,
         grows.map(grow => grow.ownerId),
@@ -152,17 +156,6 @@ export class MyGrowsService {
       { $group: { _id: '$growId', mediaId: { $first: { $arrayElemAt: ['$mediaIds', 0] } } } },
     ]);
     return new Map(rows.map(row => [row._id, row.mediaId]));
-  }
-
-  /**
-   * Who runs the grows that are not the reader's own. The demo tour is shown
-   * its grows as its own, because whose they are is not what it is touring.
-   */
-  private async ownersOf(ctx: AccessContext, grows: GrowDocument[]): Promise<Map<string, Person>> {
-    if (ctx.isDemo || ctx.userId === null) return new Map();
-
-    const others = grows.map(grow => grow.ownerId).filter(ownerId => ownerId !== ctx.userId);
-    return new Map((await peopleNamed(this.users, others)).map(person => [person.id, person]));
   }
 }
 

@@ -4,6 +4,7 @@ import type { Plant, PlantUpdate } from '@fg2/shared-types/v1';
 import { plant as plantShape, plantUpdate } from '@fg2/shared-types/v1-schemas';
 import { AuthGuard } from '@common/auth/auth.guard';
 import { AccessGuard, CurrentGrant, Requires } from '@common/v1/access.guard';
+import { refuseTheHost } from '@common/v1/access.service';
 import { Grant } from '@common/v1/access.types';
 import { V1Body } from '@common/zod-validation.pipe';
 import { V1Answer } from '../answer-shape';
@@ -41,7 +42,9 @@ export class PlantsController {
   @Requires('manage', 'plant')
   @ApiOperation({ summary: 'Remove a plant from a grow' })
   @ApiNoContentResponse({ description: 'The plant is gone.' })
-  public remove(@Param('id') id: string): Promise<void> {
+  public async remove(@CurrentGrant() grant: Grant, @Param('id') id: string): Promise<void> {
+    refuseTheHost(grant);
+
     return this.grows.removePlant(id);
   }
 }

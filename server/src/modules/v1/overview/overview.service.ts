@@ -7,7 +7,7 @@ import { cycleOf } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { localOf } from '@common/v1/local-time';
 import { zonesOfOwners } from '@common/v1/owner-zone';
-import { peopleNamed } from '@common/v1/people';
+import { peopleNamed, peopleOf } from '@common/v1/people';
 import { clampRange, seenOf, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
@@ -235,10 +235,7 @@ export class OverviewService {
       // By name whatever the counts switch says: it hides how many there are, and a line about some of them says which.
       plants: grows.flatMap(grow => plants.filter(plant => plant.growId === grow.id).map(labelOf)),
       openAlerts: outsider ? [] : alerts.map(openAlertOf),
-      people: await peopleNamed(
-        this.users,
-        told.map(entry => entry.authorId),
-      ),
+      people: await peopleNamed(this.users, told.flatMap(peopleOf)),
     };
   }
 

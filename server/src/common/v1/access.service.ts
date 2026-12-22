@@ -41,6 +41,12 @@ const REFUSED: Readonly<Record<Need, string>> = { own: 'owned', manage: 'managed
 export const needToEditEntry = (ctx: AccessContext, authorId: string | null): Need =>
   !ctx.isDemo && ctx.userId !== null && ctx.userId === authorId ? 'log' : 'manage';
 
+/** The owner of a place runs a guest's grow in it and deletes nothing of it that somebody else put there (Chris, 2026-12-22). */
+export const refuseTheHost = (grant: Pick<Grant, 'asHost'>): void => {
+  if (grant.asHost)
+    throw forbidden('not_yours_to_delete', 'It belongs to a grow somebody else runs in your place: change it, but only they may delete it.');
+};
+
 /** What a read asks for beyond the ordinary: `throughGrow` is a place's read that can tell one grow's part of it, so that a link on the grow may reach it. */
 export interface Reach {
   throughGrow?: boolean;
@@ -108,11 +114,16 @@ export class AccessService {
     if (userId !== null && subject.ownerId === userId) return { ...this.grant(subject, need, 'owner'), seesAs: userId };
 
     if (userId !== null && subject.spaceIds.length > 0) {
-      const role = await this.roleIn(userId, subject.spaceIds);
+      // Whose place it stands in is no membership row, and runs what a guest has there as a managing member runs what the
+      // owner has.
+      const asHost = (await this.spaces.exists({ id: { $in: subject.spaceIds }, ownerId: userId })) !== null;
+      const role = asHost ? 'can_manage' : await this.roleIn(userId, subject.spaceIds);
       // A member logs and reads; managing takes the second role, and owning is
       // never a membership.
       if (role !== null)
-        return need === 'own' || (need === 'manage' && role !== 'can_manage') ? null : { ...this.grant(subject, need, 'member'), seesAs: userId };
+        return need === 'own' || (need === 'manage' && role !== 'can_manage')
+          ? null
+          : { ...this.grant(subject, need, 'member'), seesAs: userId, ...(asHost ? { asHost } : {}) };
     }
 
     if (need !== 'view') return null;

@@ -105,6 +105,7 @@ const measured: Entry = {
   occurredAt: at(3),
   source: 'human',
   authorId: 'user-1',
+  editedBy: null,
   growId: 'grow-1',
   spaceId: null,
   deviceId: null,

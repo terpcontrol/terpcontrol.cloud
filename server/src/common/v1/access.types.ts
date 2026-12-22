@@ -91,6 +91,11 @@ export interface Grant {
    * (`grow-sight.ts`).
    */
   seesAs?: string | null;
+  /**
+   * The caller is let in because the place is theirs, not the thing: a guest's grow in it, which they run and may not
+   * take anything out of that somebody else put there. Absent for every other grant.
+   */
+  asHost?: true;
   /** The account a `demo` grant shows: of a grow, only its time in that account's places. Absent for every other grant. */
   tourOf?: string;
 }

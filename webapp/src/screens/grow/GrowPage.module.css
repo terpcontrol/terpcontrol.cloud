@@ -129,6 +129,14 @@
   margin-top: var(--space-2);
 }
 
+/* What the menu does not offer on somebody else's grow, and who can. */
+.menuNote {
+  max-width: 260px;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
 /* Dense rows, a rule apart: the plants, the scheme's weeks. */
 .rows {
   margin: 0;

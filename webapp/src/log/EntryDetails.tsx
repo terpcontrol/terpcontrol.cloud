@@ -23,7 +23,7 @@ import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import { useGrow, useGrowPlants } from '@/api/grows';
 import { useHome } from '@/api/home';
-import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
+import { THUMBNAIL_WIDTH, mediaUrl, useSession } from '@/api/session';
 import type { Translate } from '@/i18n/i18n';
 import { slotOf } from '@/screens/grow/measurements/definitions';
 import { MeasureSheet } from '@/screens/grow/measurements/MeasureSheet';
@@ -48,7 +48,7 @@ import { looseFigure, typedFigure, unitShown } from '@/ui/figures';
 import { Help } from '@/ui/Help';
 import { PictureStrip, PictureViewer } from '@/ui/PictureViewer';
 import { refusalText } from '@/ui/refusal';
-import { useMayManage } from '@/ui/session-access';
+import { useHosts, useMayManage } from '@/ui/session-access';
 import { Choice, Choices } from '@/ui/SheetParts';
 import { STAGES } from '@/ui/stages';
 import ui from '@/ui/ui.module.css';
@@ -132,6 +132,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   const { t, i18n } = useTranslation();
   const { log, tell } = useLog();
   const client = useQueryClient();
+  const { user } = useSession();
+  const hosts = useHosts();
   const { data: grow } = useGrow(target.growId);
   const { data: plants } = useGrowPlants(target.growId);
   const { data: recent } = useRecentEntries(target.growId, target.spaceId);
@@ -599,9 +601,9 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       ) : null}
 
       {/* Only a line somebody wrote, in the app or at a device's display: what a
-          device or the server recorded by itself is not theirs to take back, and
-          the server refuses it. */}
-      {entry && byTheGrower(entry) ? (
+          device or the server recorded by itself is not theirs to take back, nor is
+          what somebody else wrote into a guest's grow its host's, and the server refuses both. */}
+      {entry && byTheGrower(entry) && !(grow && hosts(grow) && entry.authorId !== null && entry.authorId !== user?.id) ? (
         <div className={styles.takingBack}>
           {askingBack ? (
             <Asking

@@ -524,6 +524,8 @@
   },
   "home": {
     "entryRepeats": "{{count}}× seit {{since}}",
+    "entryEditedBy": "geändert von {{name}}",
+    "entryEditedByYou": "geändert von dir",
     "demoEmpty": {
       "title": "Die Demo ist leer.",
       "text": "Eine Demo ist ein Grow, den jemand hier zum Anschauen bereitgestellt hat – in dieser ist nichts. Deinem eigenen Konto fehlt nichts: Die Demo ist eine eigene Sitzung und zeigt nur, was auf diesem Server für sie hinterlegt ist.",
@@ -1182,6 +1184,7 @@
         "title": "Export",
         "note": "Alles zu diesem Grow in einem Zip: Tagebuch, Messwerte und Klima (gemittelt, eine Zeile pro Minute) als CSV, dazu alle Fotos.",
         "ask": "Diesen Grow exportieren",
+        "ownerOnly": "Exportieren kann diesen Grow nur @{{handle}}.",
         "cameras": "Auch alle Kamerabilder sind dabei, die Datei kann also mehrere Gigabyte groß werden.",
         "noteNoClimate": "Alles zu diesem Grow in einem Zip: Tagebuch und Messwerte als CSV, dazu alle Fotos."
       },
@@ -1590,7 +1593,8 @@
     },
     "menu": {
       "label": "Mehr zu {{name}}",
-      "more": "Mehr"
+      "more": "Mehr",
+      "ownerOnly": "Löschen und teilen kann diesen Grow nur @{{handle}}."
     },
     "all": {
       "title": "Grows",
@@ -1979,14 +1983,18 @@
         "bodyKeepsRoom": "Über den Raum {{room}} sehen sie diesen Ort weiter; sie verlieren nur ihre Rolle hier.",
         "yes": "Entfernen",
         "alsoTheLink": "Der Link {{code}}, über den sie dazugekommen sind, gilt dann nicht mehr.",
-        "bodyRoom": "Sie sehen dann keinen Ort dieses Raums mehr; was sie dort eingetragen haben, bleibt."
+        "bodyRoom": "Sie sehen dann keinen Ort dieses Raums mehr; was sie dort eingetragen haben, bleibt.",
+        "grows_one": "Der Grow {{names}} bleibt hier: Du kannst ihn weiterführen, umziehen oder beenden.",
+        "grows_other": "Die Grows {{names}} bleiben hier: Du kannst sie weiterführen, umziehen oder beenden."
       },
       "leave": {
         "title": "{{place}} verlassen?",
         "body": "{{place}} verschwindet von Start, und zurück kommst du nur mit einer neuen Einladung. Was du hier eingetragen hast, bleibt und trägt weiter deinen Namen.",
         "bodyKeepsRoom": "Über den Raum {{room}} siehst du diesen Ort weiter; du gibst nur deine Rolle hier auf. Was du hier eingetragen hast, bleibt und trägt weiter deinen Namen.",
         "yes": "Verlassen",
-        "bodyRoom": "Jeder Ort dieses Raums verschwindet von Start, und zurück kommst du nur mit einer neuen Einladung. Was du dort eingetragen hast, bleibt und trägt weiter deinen Namen."
+        "bodyRoom": "Jeder Ort dieses Raums verschwindet von Start, und zurück kommst du nur mit einer neuen Einladung. Was du dort eingetragen hast, bleibt und trägt weiter deinen Namen.",
+        "grows_one": "Dein Grow {{names}} bleibt hier stehen: Sein Tagebuch behältst du, Klima und Kamera siehst du nur bis jetzt. Soll er mitkommen, zieh ihn vorher um.",
+        "grows_other": "Deine Grows {{names}} bleiben hier stehen: Ihre Tagebücher behältst du, Klima und Kamera siehst du nur bis jetzt. Sollen sie mitkommen, zieh sie vorher um."
       },
       "join": {
         "label": "Einladung",
@@ -4028,6 +4036,10 @@
       "title": "von allein",
       "text": "Diese Phase hat ein Plan oder ein Klima-Preset gesetzt und dabei auch die Zielwerte am Gerät eingestellt – sie wurde nicht nur eingetragen. Mit Autoflowers hat das nichts zu tun."
     },
+    "guestGrow": {
+      "title": "Ein Grow von jemand anderem",
+      "text": "Der Grow gehört der Person, die hier steht. Wer an seinem Ort dabei ist, trägt auch hier ein; die Phase wechseln, ernten, umziehen und beenden kann, wer den Ort verwaltet oder dort steuern darf. Löschen, veröffentlichen, teilen und exportieren kann ihn nur, wem er gehört. An deinem eigenen Ort siehst du ihn weiter, auch wenn die Person dort nicht mehr dabei ist: Sie behält dann ihr Tagebuch und sieht Klima und Kamera nur bis zu diesem Moment."
+    },
     "phasePreset": {
       "title": "Zielwerte mit der Phase",
       "text": "„Lassen, wie sie sind“ trägt nur die Phase ein: Licht, Temperatur und Feuchte bleiben, wie sie unter Steuerung stehen. Wählst du ein Klima, stellt es die Zielwerte der Geräte dort sofort um – bei Blüte zum Beispiel das Licht auf 12 Stunden, bei „Keimung · dunkel“ das Licht ganz aus. Das gilt für jede Phase, auch für Keimung und Trocknung: Trägst du sie nur ein, bleiben Gerät und Alarme, wie sie sind. Aus der Keimung oder Trocknung heraus bringt erst das Klima einer anderen Phase das Licht zurück. „Auto“ ist für Autoflowers, die lange Tage behalten. Ein neues Klima ersetzt die Zielwerte unter Steuerung; wann das Licht angeht, bleibt. Die Trocknung hält die Nachtwerte rund um die Uhr, ohne Licht und ohne CO₂. Die Alarme „Zu warm“, „Zu kalt“ und „Zu feucht“ richten sich nach dem eingestellten Klima; in der Keimung ruht „Zu feucht“, solange du es nicht einschaltest."
@@ -4206,7 +4218,7 @@
     },
     "deleteAccount": {
       "title": "Das Konto löschen",
-      "text": "Einträge, die du an fremden Orten gemacht hast, bleiben – ohne deinen Namen –, und die Klimadaten bleiben bei den Geräten, die sich danach neu hinzufügen lassen. Einen einzelnen Grow löschst du auf seiner eigenen Seite."
+      "text": "Einträge, die du an fremden Orten gemacht hast, bleiben – ohne deinen Namen –, und die Klimadaten bleiben bei den Geräten, die sich danach neu hinzufügen lassen. Einen einzelnen Grow löschst du auf seiner eigenen Seite. Ein eigener Grow, der an einem fremden Ort steht, wird mitgelöscht, auch mit dem, was andere dort zu ihm eingetragen haben."
     },
     "passwordChange": {
       "title": "Das Passwort ändern",

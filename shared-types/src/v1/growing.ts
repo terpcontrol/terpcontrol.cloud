@@ -437,7 +437,15 @@ export const growSummary = named(
  * carries a grow - `GET /grows/{id}` as much as a page of them - and no client
  * counts days for itself.
  */
-export const growListItem = named('GrowListItem', grow.extend({ summary: growSummary }));
+export const growListItem = named(
+  'GrowListItem',
+  grow.extend({
+    owner: person
+      .nullable()
+      .describe('Whose grow it is, where it is not the reader’s own: a guest’s in the reader’s place, or one in a place they are a guest of. Null on their own, and wherever nobody is named.'),
+    summary: growSummary,
+  }),
+);
 
 /**
  * `POST /spaces`. A space is little more than a name and a kind; the room it

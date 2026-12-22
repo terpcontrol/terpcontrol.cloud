@@ -13,6 +13,7 @@ import { useEndPlace, useSpaceOverview, useSpaces, type EndNote } from '@/api/sp
 import { editPath, leaveUnderSheet, placesOf } from '@/app/places';
 import { useLog } from '@/log/log-context';
 import { newPlaceName } from '@/screens/claim/steps';
+import { growDay } from '@/screens/grow/progress';
 import { inSentence, mentionsOn } from '@/screens/space/members/people';
 import { camerasCalled } from '@/ui/camera-name';
 import { cameraTitle, deviceTitle } from '@/ui/naming';
@@ -88,7 +89,9 @@ export function RemovePlace() {
 
   const places = placesOf(spaces.data.items, space.ownerId);
   const back = { to: editPath(space.id), label: t('place.remove.back') };
-  const running = grows.data.items.filter(grow => grow.endedAt === null).map(grow => ({ id: grow.id, name: grow.name, day: grow.summary.dayNumber }));
+  const running = grows.data.items
+    .filter(grow => grow.endedAt === null)
+    .map(grow => ({ id: grow.id, name: grow.name, by: grow.owner?.handle ?? null, day: grow.summary.dayNumber }));
 
   return (
     <section className={`${ui.stack3} ${ui.page} ${styles.reading} ${styles.editing}`}>
@@ -259,7 +262,7 @@ function Removing({ space, places: listed, every, here, alive, letIn, reminders 
           option(NOWHERE, t('place.remove.grow.nowhere')),
           option(END, t('place.remove.grow.end')),
         ],
-        grow.day === null ? grow.name : `${grow.name} · ${t('home.card.dayN', { day: grow.day })}`,
+        [grow.name, grow.by && t('grow.all.sharedBy', { handle: grow.by }), growDay(t, { dayNumber: grow.day })].filter(Boolean).join(' · '),
       ),
     ),
   ].filter(Boolean);

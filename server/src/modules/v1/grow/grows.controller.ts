@@ -65,7 +65,7 @@ import { SHARED_READ_OPERATION } from '../../../openapi';
  * changing the grow or what is in it is `manage`, and deleting it or publishing
  * it is `own`. A plant is not among the things the record says an owner alone
  * may delete - a space, a grow and a camera are - so removing one is managing
- * the grow.
+ * the grow; only the owner of the place takes none out of a guest's grow.
  */
 const growListQuery = pageQuery.extend({
   spaceId: z.string().optional().describe('Only the grows standing in this space.'),
@@ -128,13 +128,13 @@ export class GrowsController {
   @Requires('view', 'grow')
   @ApiOperation({ summary: 'One grow' })
   @V1Answer(growListItem)
-  public async read(@CurrentGrant() grant: Grant, @Param('id') id: string): Promise<GrowListItem> {
-    return this.grows.read(id, await this.grows.redaction(grant));
+  public async read(@Caller() ctx: AccessContext, @CurrentGrant() grant: Grant, @Param('id') id: string): Promise<GrowListItem> {
+    return this.grows.read(ctx, id, await this.grows.redaction(grant));
   }
 
   /**
    * Everything about a grow that running it involves is `manage`, and
-   * `visibility` is the one field here that is not: it is what puts the diary at
+   * publishing is not (`visibility`, and whether the public page shows cameras): it is what puts the diary at
    * a public address, under the owner's handle and beside whatever else they
    * have published, and the record puts publishing with the share links and the
    * member list on the `own` line. A co-manager runs somebody's tent; deciding
@@ -153,9 +153,9 @@ export class GrowsController {
     @Param('id') id: string,
     @V1Body(growUpdate) body: GrowUpdate,
   ): Promise<GrowListItem> {
-    if (body.visibility !== undefined) await this.access.require(ctx, subjectRef('grow', id), 'own');
+    if (body.visibility !== undefined || body.publicCameras !== undefined) await this.access.require(ctx, subjectRef('grow', id), 'own');
 
-    return this.grows.update(id, body, await this.grows.redaction(grant));
+    return this.grows.update(ctx, id, body, await this.grows.redaction(grant));
   }
 
   @Delete(':id')

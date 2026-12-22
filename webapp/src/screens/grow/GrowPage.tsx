@@ -258,6 +258,12 @@ export function GrowHead({ grow, plants, spaces, children = null }: { grow: Grow
                 </Link>
               </>
             ) : null}
+            {grow.owner ? (
+              <>
+                {' · '}
+                <Term topic="guestGrow">{t('grow.all.sharedBy', { handle: grow.owner.handle })}</Term>
+              </>
+            ) : null}
           </span>
           {where.length > 0 ? (
             <span className={styles.where}>

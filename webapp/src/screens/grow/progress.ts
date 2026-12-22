@@ -58,9 +58,11 @@ export const splitWords = (
  * week - a split's stage by its plants, "Blüte · 1 von 2 Pflanzen" - and what is
  * left where a feeding scheme says how long it runs. A grow reopened after its
  * last plant came down has no stage to be in: that it is cut is what is true of it.
+ * `whose` names its owner where that is somebody else.
  */
-export const useGrowWords = (grow: GrowCard): { phase: string; left: string | null } => {
+export const useGrowWords = (grow: GrowCard): { phase: string; left: string | null; whose: string | null } => {
   const { t } = useTranslation();
+  const owner = useGrow(grow.growId).data?.owner;
   const { weeksLeft } = useProgress(grow);
   const cut = !!grow.plantCount && grow.standingCount === 0;
   const said = grow.stage ? t(`home.stage.${grow.stage}`) : t('home.card.noPhase');
@@ -75,5 +77,6 @@ export const useGrowWords = (grow: GrowCard): { phase: string; left: string | nu
       ? t('start.allCut')
       : (split ?? (grow.stage && grow.stageWeek !== null ? [said, t('start.week', { week: grow.stageWeek })].join(' · ') : said)),
     left: weeksLeft && !cut ? t('start.harvestIn', { count: weeksLeft }) : null,
+    whose: owner ? t('grow.all.sharedBy', { handle: owner.handle }) : null,
   };
 };

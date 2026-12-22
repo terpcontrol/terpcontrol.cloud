@@ -293,6 +293,7 @@ export declare const entry: z.ZodObject<{
         preset: "preset";
     }>;
     authorId: z.ZodNullable<z.ZodString>;
+    editedBy: z.ZodNullable<z.ZodString>;
     growId: z.ZodNullable<z.ZodString>;
     spaceId: z.ZodNullable<z.ZodString>;
     deviceId: z.ZodNullable<z.ZodString>;
@@ -423,6 +424,7 @@ export declare const entryPage: z.ZodObject<{
             preset: "preset";
         }>;
         authorId: z.ZodNullable<z.ZodString>;
+        editedBy: z.ZodNullable<z.ZodString>;
         growId: z.ZodNullable<z.ZodString>;
         spaceId: z.ZodNullable<z.ZodString>;
         deviceId: z.ZodNullable<z.ZodString>;
@@ -2937,6 +2939,7 @@ export declare const homeSpaceCard: z.ZodObject<{
             preset: "preset";
         }>;
         authorId: z.ZodNullable<z.ZodString>;
+        editedBy: z.ZodNullable<z.ZodString>;
         growId: z.ZodNullable<z.ZodString>;
         spaceId: z.ZodNullable<z.ZodString>;
         deviceId: z.ZodNullable<z.ZodString>;
@@ -3330,6 +3333,7 @@ export declare const homeAnswer: z.ZodObject<{
                 preset: "preset";
             }>;
             authorId: z.ZodNullable<z.ZodString>;
+            editedBy: z.ZodNullable<z.ZodString>;
             growId: z.ZodNullable<z.ZodString>;
             spaceId: z.ZodNullable<z.ZodString>;
             deviceId: z.ZodNullable<z.ZodString>;
@@ -4510,6 +4514,7 @@ export declare const spaceOverview: z.ZodObject<{
             preset: "preset";
         }>;
         authorId: z.ZodNullable<z.ZodString>;
+        editedBy: z.ZodNullable<z.ZodString>;
         growId: z.ZodNullable<z.ZodString>;
         spaceId: z.ZodNullable<z.ZodString>;
         deviceId: z.ZodNullable<z.ZodString>;
@@ -5417,6 +5422,7 @@ export declare const spaceTimeline: z.ZodObject<{
             preset: "preset";
         }>;
         authorId: z.ZodNullable<z.ZodString>;
+        editedBy: z.ZodNullable<z.ZodString>;
         growId: z.ZodNullable<z.ZodString>;
         spaceId: z.ZodNullable<z.ZodString>;
         deviceId: z.ZodNullable<z.ZodString>;
@@ -5743,6 +5749,7 @@ export declare const growDiaryDay: z.ZodObject<{
             preset: "preset";
         }>;
         authorId: z.ZodNullable<z.ZodString>;
+        editedBy: z.ZodNullable<z.ZodString>;
         growId: z.ZodNullable<z.ZodString>;
         spaceId: z.ZodNullable<z.ZodString>;
         deviceId: z.ZodNullable<z.ZodString>;
@@ -5962,6 +5969,7 @@ export declare const growDiaryWeek: z.ZodObject<{
                 preset: "preset";
             }>;
             authorId: z.ZodNullable<z.ZodString>;
+            editedBy: z.ZodNullable<z.ZodString>;
             growId: z.ZodNullable<z.ZodString>;
             spaceId: z.ZodNullable<z.ZodString>;
             deviceId: z.ZodNullable<z.ZodString>;
@@ -6183,6 +6191,7 @@ export declare const growDiaryPage: z.ZodObject<{
                     preset: "preset";
                 }>;
                 authorId: z.ZodNullable<z.ZodString>;
+                editedBy: z.ZodNullable<z.ZodString>;
                 growId: z.ZodNullable<z.ZodString>;
                 spaceId: z.ZodNullable<z.ZodString>;
                 deviceId: z.ZodNullable<z.ZodString>;
@@ -6320,6 +6329,7 @@ export declare const growDiaryPage: z.ZodObject<{
             preset: "preset";
         }>;
         authorId: z.ZodNullable<z.ZodString>;
+        editedBy: z.ZodNullable<z.ZodString>;
         growId: z.ZodNullable<z.ZodString>;
         spaceId: z.ZodNullable<z.ZodString>;
         deviceId: z.ZodNullable<z.ZodString>;
@@ -6468,6 +6478,7 @@ export declare const growPicturesDay: z.ZodObject<{
             preset: "preset";
         }>;
         authorId: z.ZodNullable<z.ZodString>;
+        editedBy: z.ZodNullable<z.ZodString>;
         growId: z.ZodNullable<z.ZodString>;
         spaceId: z.ZodNullable<z.ZodString>;
         deviceId: z.ZodNullable<z.ZodString>;
@@ -6627,6 +6638,7 @@ export declare const growPicturesWeek: z.ZodObject<{
                 preset: "preset";
             }>;
             authorId: z.ZodNullable<z.ZodString>;
+            editedBy: z.ZodNullable<z.ZodString>;
             growId: z.ZodNullable<z.ZodString>;
             spaceId: z.ZodNullable<z.ZodString>;
             deviceId: z.ZodNullable<z.ZodString>;
@@ -6792,6 +6804,7 @@ export declare const growPicturesPage: z.ZodObject<{
                     preset: "preset";
                 }>;
                 authorId: z.ZodNullable<z.ZodString>;
+                editedBy: z.ZodNullable<z.ZodString>;
                 growId: z.ZodNullable<z.ZodString>;
                 spaceId: z.ZodNullable<z.ZodString>;
                 deviceId: z.ZodNullable<z.ZodString>;
@@ -6969,6 +6982,7 @@ export declare const growReportPhase: z.ZodObject<{
             preset: "preset";
         }>;
         authorId: z.ZodNullable<z.ZodString>;
+        editedBy: z.ZodNullable<z.ZodString>;
         growId: z.ZodNullable<z.ZodString>;
         spaceId: z.ZodNullable<z.ZodString>;
         deviceId: z.ZodNullable<z.ZodString>;
@@ -7176,6 +7190,7 @@ export declare const growReport: z.ZodObject<{
                 preset: "preset";
             }>;
             authorId: z.ZodNullable<z.ZodString>;
+            editedBy: z.ZodNullable<z.ZodString>;
             growId: z.ZodNullable<z.ZodString>;
             spaceId: z.ZodNullable<z.ZodString>;
             deviceId: z.ZodNullable<z.ZodString>;
@@ -7641,6 +7656,7 @@ export declare const publicGrowPage: z.ZodObject<{
                     preset: "preset";
                 }>;
                 authorId: z.ZodNullable<z.ZodString>;
+                editedBy: z.ZodNullable<z.ZodString>;
                 growId: z.ZodNullable<z.ZodString>;
                 spaceId: z.ZodNullable<z.ZodString>;
                 deviceId: z.ZodNullable<z.ZodString>;
@@ -7879,6 +7895,7 @@ export declare const publicWeekPage: z.ZodObject<{
                     preset: "preset";
                 }>;
                 authorId: z.ZodNullable<z.ZodString>;
+                editedBy: z.ZodNullable<z.ZodString>;
                 growId: z.ZodNullable<z.ZodString>;
                 spaceId: z.ZodNullable<z.ZodString>;
                 deviceId: z.ZodNullable<z.ZodString>;
@@ -8198,6 +8215,7 @@ export declare const sharedGrow: z.ZodObject<{
                         preset: "preset";
                     }>;
                     authorId: z.ZodNullable<z.ZodString>;
+                    editedBy: z.ZodNullable<z.ZodString>;
                     growId: z.ZodNullable<z.ZodString>;
                     spaceId: z.ZodNullable<z.ZodString>;
                     deviceId: z.ZodNullable<z.ZodString>;
@@ -8805,6 +8823,7 @@ export declare const sharedSpace: z.ZodObject<{
                 preset: "preset";
             }>;
             authorId: z.ZodNullable<z.ZodString>;
+            editedBy: z.ZodNullable<z.ZodString>;
             growId: z.ZodNullable<z.ZodString>;
             spaceId: z.ZodNullable<z.ZodString>;
             deviceId: z.ZodNullable<z.ZodString>;
@@ -9149,6 +9168,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                         preset: "preset";
                     }>;
                     authorId: z.ZodNullable<z.ZodString>;
+                    editedBy: z.ZodNullable<z.ZodString>;
                     growId: z.ZodNullable<z.ZodString>;
                     spaceId: z.ZodNullable<z.ZodString>;
                     deviceId: z.ZodNullable<z.ZodString>;
@@ -9750,6 +9770,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                 preset: "preset";
             }>;
             authorId: z.ZodNullable<z.ZodString>;
+            editedBy: z.ZodNullable<z.ZodString>;
             growId: z.ZodNullable<z.ZodString>;
             spaceId: z.ZodNullable<z.ZodString>;
             deviceId: z.ZodNullable<z.ZodString>;
@@ -10111,6 +10132,7 @@ export declare const sharedResolution: z.ZodObject<{
                             preset: "preset";
                         }>;
                         authorId: z.ZodNullable<z.ZodString>;
+                        editedBy: z.ZodNullable<z.ZodString>;
                         growId: z.ZodNullable<z.ZodString>;
                         spaceId: z.ZodNullable<z.ZodString>;
                         deviceId: z.ZodNullable<z.ZodString>;
@@ -10712,6 +10734,7 @@ export declare const sharedResolution: z.ZodObject<{
                     preset: "preset";
                 }>;
                 authorId: z.ZodNullable<z.ZodString>;
+                editedBy: z.ZodNullable<z.ZodString>;
                 growId: z.ZodNullable<z.ZodString>;
                 spaceId: z.ZodNullable<z.ZodString>;
                 deviceId: z.ZodNullable<z.ZodString>;

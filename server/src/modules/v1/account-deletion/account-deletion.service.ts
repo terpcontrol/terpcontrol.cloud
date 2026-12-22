@@ -552,6 +552,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
       { authorId: userId, ...aboutSomething(['growId', 'spaceId', 'deviceId', 'cameraId']) },
       { $set: { authorId: null } },
     );
+    await this.entries.updateMany({ editedBy: userId }, { $set: { editedBy: null } });
     await this.media.updateMany({ uploadedBy: userId, ...aboutSomething(['cameraId', 'growId', 'spaceId']) }, { $set: { uploadedBy: null } });
     await this.memberships.updateMany({ invitedBy: userId }, { $set: { invitedBy: null } });
     await this.reminders.updateMany({ assigneeId: userId }, { $set: { assigneeId: null } });

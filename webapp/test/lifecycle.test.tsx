@@ -74,6 +74,7 @@ const grow: GrowListItem = {
   endedAt: null,
   createdAt: at(34),
   updatedAt: at(0),
+  owner: null,
   summary: {
     dayNumber: 35,
     stage: 'flowering',

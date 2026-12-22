@@ -15,7 +15,7 @@ import { useLog } from '@/log/log-context';
 import { Asking } from '@/ui/Asking';
 import { authorOf, growDayOf, headlineOf, KIND_ICON } from '@/ui/entries';
 import { LoadFailed, NoLongerHere, NothingHere, Refused, RefreshFailed, Waiting } from '@/ui/PageState';
-import { enough, growStanding, useMayWith } from '@/ui/session-access';
+import { enough, growStanding, useHosts, useMayWith } from '@/ui/session-access';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
 import { zoned, NARROW_DAY, useZone } from '@/ui/zone';
@@ -60,6 +60,7 @@ export function PlantPage() {
   );
   const spaces = useSpaces();
   const mayWith = useMayWith();
+  const hosts = useHosts();
   const [sheet, setSheet] = useState<PlantSheet | null>(null);
   const [removing, setRemoving] = useState(false);
   const remove = useRemovePlant();
@@ -215,9 +216,11 @@ export function PlantPage() {
           <button type="button" className={ui.button} onClick={() => setSheet('rename')}>
             {t('grow.plant.rename')}
           </button>
-          <button type="button" className={ui.button} onClick={() => setRemoving(true)}>
-            {t('grow.plant.remove')}
-          </button>
+          {hosts(grow.data) ? null : (
+            <button type="button" className={ui.button} onClick={() => setRemoving(true)}>
+              {t('grow.plant.remove')}
+            </button>
+          )}
         </div>
       ) : null}
       {/* A plant put in by mistake is taken out again. No one call brings it back - the phases and places that named

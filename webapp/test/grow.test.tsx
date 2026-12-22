@@ -106,6 +106,7 @@ const grow: GrowListItem = {
   endedAt: null,
   createdAt: at(34),
   updatedAt: at(0),
+  owner: null,
   summary: {
     dayNumber: 35,
     stage: 'flowering',
@@ -127,6 +128,7 @@ const entry = (over: Partial<Entry>): Entry => ({
   occurredAt: at(1),
   source: 'human',
   authorId: 'user-anna',
+  editedBy: null,
   growId: 'grow-1',
   spaceId: 'space-1',
   deviceId: null,

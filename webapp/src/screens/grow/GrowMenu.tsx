@@ -34,7 +34,8 @@ const TIP_NUMBERS = [1, 2, 3, 4];
  * On a desktop the two used most, the phase and sharing, stand as buttons of
  * their own and the menu holds the rest. A session that may only look is
  * offered none of what changes the grow - the server would refuse each of
- * them - and sharing a diary is its owner's alone. A grow that has ended takes
+ * them - and sharing a diary is its owner's alone; whoever runs somebody else's
+ * grow reads at the menu's foot who can. A grow that has ended takes
  * nothing that happens after its end, so it is offered neither a split nor a
  * harvest; phase and move stay, because their sheets are where its record is
  * repaired; and it can be opened again (Chris, 2026-11-14). Its owner may
@@ -90,6 +91,7 @@ export function GrowMenu({
         {mayManage && !running ? item('reopen', t('grow.lifecycle.actions.reopen')) : null}
         {tips ? item('tips', t('assistant.tipsTitle')) : null}
         {mayOwn ? item('delete', t('grow.lifecycle.actions.delete')) : null}
+        {mayManage && grow.owner ? <p className={styles.menuNote}>{t('grow.menu.ownerOnly', { handle: grow.owner.handle })}</p> : null}
       </Menu>
 
       {open === 'phase' ? <PhaseSheet grow={grow} onClose={close} /> : null}
