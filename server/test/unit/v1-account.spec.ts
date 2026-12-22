@@ -714,21 +714,22 @@ describe('what an account may name', () => {
   const picture = (over: Record<string, unknown>) =>
     database.media.create({ kind: 'photo', mime: 'image/jpeg', bytes: 1, capturedAt: new Date(), ...over } as never);
 
-  it('is a picture it uploaded itself as its face, and nobody else´s nor a camera´s', async () => {
+  it('is a picture it uploaded as its face, and no photo of a diary, nobody else´s and no camera´s', async () => {
     const user = await signUp('faced');
     const other = await signUp('faced-other');
-    await picture({ id: 'own-picture', uploadedBy: user.id });
-    await picture({ id: 'other-picture', uploadedBy: other.id });
+    await picture({ id: 'own-picture', kind: 'avatar', uploadedBy: user.id });
+    await picture({ id: 'own-photo', uploadedBy: user.id, growId: 'grow-of-a-host' });
+    await picture({ id: 'other-picture', kind: 'avatar', uploadedBy: other.id });
     await picture({ id: 'camera-picture', kind: 'still', cameraId: 'camera-1' });
 
-    for (const avatarMediaId of ['other-picture', 'camera-picture', 'no-picture']) {
+    for (const avatarMediaId of ['other-picture', 'own-photo', 'camera-picture', 'no-picture']) {
       expect((await refusal(() => accounts.updateOwn(user.id, { avatarMediaId }))).problem).toMatchObject({ status: 422, code: 'avatar_not_own' });
     }
     expect((await accounts.updateOwn(user.id, { avatarMediaId: 'own-picture' })).avatarMediaId).toBe('own-picture');
     expect((await accounts.updateOwn(user.id, { avatarMediaId: null })).avatarMediaId).toBeNull();
   });
 
-  it('is the Telegram chat it linked, which stays, goes and comes back with Undo - and no other', async () => {
+  it('is the Telegram chat it linked, which stays or goes - and no other, nor that one once it is gone', async () => {
     const user = await signUp('chatting');
     const linkedAt = new Date('2026-06-01T10:00:00.000Z');
     const chat = (chatId: string) => channels({ telegram: { chatId, linkedAt: '2026-12-01T00:00:00.000Z' } });
@@ -740,7 +741,7 @@ describe('what an account may name', () => {
     expect((await accounts.updateOwn(user.id, chat('815'))).notifications.channels.telegram).toMatchObject({ chatId: '815', linkedAt });
 
     expect((await accounts.updateOwn(user.id, channels({}))).notifications.channels.telegram).toBeNull();
-    expect((await accounts.updateOwn(user.id, chat('815'))).notifications.channels.telegram).toMatchObject({ chatId: '815', linkedAt });
+    expect((await refusal(() => accounts.updateOwn(user.id, chat('815')))).problem.code).toBe('telegram_not_linked');
   });
 
   it('is so many addresses for its alarms in a day, its login and one already named not counted', async () => {

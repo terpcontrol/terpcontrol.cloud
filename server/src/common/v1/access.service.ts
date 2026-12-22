@@ -271,6 +271,8 @@ export class AccessService {
         // for it owns it, and to everybody else - a member, a link, a public
         // reader - it is not there at all.
         if (picture.kind === 'export') return { ...this.blank(ref), ownerId: picture.uploadedBy, personal: true };
+        // An avatar hangs on nothing either; where it is shown beside a handle, the public page decides that for itself.
+        if (picture.kind === 'avatar') return { ...this.blank(ref), ownerId: picture.uploadedBy };
 
         const subject = await this.ofAttachment(ref, need, picture.growId, picture.spaceId, null, picture.cameraId, picture.capturedAt, picture);
         return { ...subject, ofACamera: picture.cameraId !== null };

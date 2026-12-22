@@ -190,7 +190,7 @@ describe('what keeps a person undisturbed', () => {
 describe('a channel nobody has configured', () => {
   beforeEach(() => {
     const mail = {
-      send: async (message: { to: string; subject: string }) => void mailed.push(message),
+      send: async (message: { to: string; subject: string; text: string }) => void mailed.push(message),
     } as unknown as MailService;
     const bot = new TelegramBotService(nothingConfigured, { secretKey: SECRET } as ConfigType<typeof authConfig>);
 

@@ -939,7 +939,9 @@ export class GrowsService {
    */
   private async requireCover(stored: GrowDocument, mediaId: string): Promise<void> {
     const [grow] = await this.access.seen([stored], null);
-    const picture = await this.media.findOne({ id: mediaId }, { growId: 1, cameraId: 1, kind: 1, capturedAt: 1 }).lean<MediaDocument | null>();
+    const picture = await this.media
+      .findOne({ id: mediaId }, { id: 1, growId: 1, cameraId: 1, kind: 1, capturedAt: 1, uploadedBy: 1 })
+      .lean<MediaDocument | null>();
     if (picture && picture.kind !== 'export' && picture.kind !== 'avatar' && (await this.showsTheGrow(grow, picture))) return;
     throw unprocessable('cover_not_of_grow', 'A cover is one of the pictures of this grow.', [
       { field: 'coverMediaId', code: 'not_allowed', detail: 'A picture of this grow, or a still of a camera where it stood.' },
@@ -952,7 +954,9 @@ export class GrowsService {
       const camera = await this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<{ spaceId: string | null } | null>();
       if (camera?.spaceId && shotDuring(grow.placements, camera.spaceId, picture)) return true;
     }
-    return (await this.entryRows.exists({ growId: grow.id, mediaIds: picture.id })) !== null;
+    // One a line shows counts where the line's writer uploaded it: a line can name a picture of somebody else's too.
+    if (picture.cameraId !== null || picture.uploadedBy === null) return false;
+    return (await this.entryRows.exists({ growId: grow.id, mediaIds: picture.id, authorId: picture.uploadedBy })) !== null;
   }
 
   /**

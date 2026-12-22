@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { AdminUserCreate, AdminUserUpdate, Me, MeUpdate, NotificationCategory, NotificationSettings, User } from '@fg2/shared-types/v1';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
+import { isAvatarOf } from '@common/v1/avatar';
 import { conflict, notFound, tooManyRequests, unprocessable } from '@common/v1/problem';
 import { isDuplicateKey } from '@database/duplicate-key';
 import { MODEL_V1 } from '@database/models';
@@ -65,8 +66,6 @@ export const requireNewPassword = (password: string, field: string): void => {
 /** How many addresses besides its login an account may name for its notifications in a day. */
 const ADDRESSES_A_DAY = 5;
 const ADDRESS_WINDOW_MS = 24 * 60 * 60 * 1000;
-/** How long a chat just disconnected can be put back without its link: well past the toast that offers it. */
-const UNLINK_UNDO_MS = 15 * 60 * 1000;
 
 @Injectable()
 export class AccountsService implements OnModuleInit {
@@ -88,9 +87,6 @@ export class AccountsService implements OnModuleInit {
 
   /** The addresses that are not its login each account named for its notifications today, and when. */
   private readonly named = new Map<string, Map<string, number>>();
-
-  /** The chat each account last disconnected, which it proved when it connected it: Undo puts it back. */
-  private readonly unlinked = new Map<string, { chat: NonNullable<StoredNotificationSettings['channels']['telegram']>; at: number }>();
 
   /**
    * The account the environment names is created on first start and has its
@@ -243,29 +239,25 @@ export class AccountsService implements OnModuleInit {
     return this.apply(id, changes);
   }
 
-  /** The face of an account is a picture it uploaded itself: the picture is shown with the account and deleted with it. */
   private async requireOwnPicture(userId: string, mediaId: string): Promise<void> {
-    if (await this.media.exists({ id: mediaId, uploadedBy: userId, cameraId: null, kind: { $in: ['avatar', 'photo'] } })) return;
+    if (isAvatarOf(await this.media.findOne({ id: mediaId }, { kind: 1, uploadedBy: 1 }).lean<MediaDocument>(), userId)) return;
 
-    throw unprocessable('avatar_not_own', 'An avatar is a picture the account uploaded itself.', [
-      { field: 'avatarMediaId', code: 'not_allowed', detail: 'Upload the picture first, then name it.' },
+    throw unprocessable('avatar_not_own', 'An avatar is a picture the account uploaded as one.', [
+      { field: 'avatarMediaId', code: 'not_allowed', detail: 'Upload the picture as an avatar first, then name it.' },
     ]);
   }
 
   /**
    * Where an account is told. A Telegram chat is only ever connected by the
    * signed link its owner opens in that chat (`telegram-link.ts`), so what a
-   * body says of it is that it stays or that it goes - or, for as long as the
-   * app offers to take that back, that it is the one just let go. A mail address may be
+   * body says of it is that it stays or that it goes. A mail address may be
    * any, because alarms may well go to another mailbox than the login; how many
    * of them an account may name in a day is bounded, and a mail to one says
    * whose account it comes from (`EmailChannel`).
    */
   private channelsFrom(user: StoredUser, wanted: NotificationSettings): StoredNotificationSettings['channels'] {
     const { email, telegram, webhook } = stored(wanted).channels;
-    const kept = user.notifications.channels.telegram;
-    const gone = this.unlinked.get(user.id);
-    const linked = kept ?? (gone && gone.at > Date.now() - UNLINK_UNDO_MS ? gone.chat : null);
+    const linked = user.notifications.channels.telegram;
     if (telegram !== null && telegram.chatId !== linked?.chatId) {
       throw unprocessable('telegram_not_linked', 'A Telegram chat is connected by opening the link in it.', [
         { field: 'notifications.channels.telegram', code: 'not_allowed', detail: 'Ask for the link and open it in Telegram.' },
@@ -273,8 +265,6 @@ export class AccountsService implements OnModuleInit {
     }
     if (email !== null && email !== user.notifications.channels.email && email.toLowerCase() !== user.email.toLowerCase())
       this.countAddress(user.id, email);
-
-    if (telegram === null && kept) this.unlinked.set(user.id, { chat: kept, at: Date.now() });
 
     return { email, telegram: telegram && linked, webhook };
   }

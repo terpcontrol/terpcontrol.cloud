@@ -223,6 +223,26 @@ describe('what belongs to somebody else', () => {
     expect(await db.media.countDocuments({ id: 'their-photo' })).toBe(1);
   });
 
+  /** A guest's photo in a host's diary is the diary's, though the guest took it and names it elsewhere. */
+  it('keeps the picture it uploaded to somebody else´s grow, named as its avatar or as a cover of its own grow', async () => {
+    const leaving = await signUp('leaving');
+    const staying = await signUp('staying');
+    const photo = { kind: 'photo', growId: 'host-grow', uploadedBy: leaving.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() } as const;
+    await db.grows.create([
+      { id: 'host-grow', ownerId: staying.id, name: 'Host', type: 'photoperiod', slug: 'host', startedAt: new Date() },
+      { id: 'own-grow', ownerId: leaving.id, name: 'Own', type: 'photoperiod', slug: 'own', startedAt: new Date(), coverMediaId: 'as-cover' },
+    ]);
+    await db.media.create([
+      { id: 'as-avatar', ...photo },
+      { id: 'as-cover', ...photo },
+    ]);
+    await db.users.updateOne({ id: leaving.id }, { $set: { avatarMediaId: 'as-avatar' } });
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect(await db.media.countDocuments({ growId: 'host-grow' })).toBe(2);
+  });
+
   it('keeps when a guest´s grow last saw the place that goes with its account', async () => {
     const leaving = await signUp('leaving');
     const staying = await signUp('staying');

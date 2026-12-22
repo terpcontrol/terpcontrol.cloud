@@ -1,7 +1,7 @@
 import { anonymous, createAccount, Session, unique } from '../support/api';
 import { seedMeasurements } from '../support/control';
 import { provisionDevice } from '../support/device';
-import { setRow, storeCameraStill } from '../support/fixtures';
+import { joinSpace, setRow, storeCameraStill } from '../support/fixtures';
 import { A_JPEG } from '../support/pictures';
 
 /**
@@ -596,6 +596,31 @@ describe('one still of a shared camera', () => {
     const notLooking = await storeCameraStill(otherCam, A_JPEG, daysAgo(0));
     await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: notLooking }).expect(422);
   });
+
+  /** A photo of the tent that a diary line carries is a picture of the grow; one that a line merely names is not. */
+  it('takes as a cover a picture its uploader put into a line of the diary', async () => {
+    const run = await startAGrow({ name: 'Covered by a line' });
+    const tent = (await owner.client.post('/v1/spaces').send({ kind: 'tent', name: 'Line tent' }).expect(201)).body.id;
+    const photoOf = async (session: Session, spaceId: string): Promise<string> =>
+      (await session.client.post('/v1/media').field('kind', 'photo').field('spaceId', spaceId).attach('file', A_JPEG, 'a.jpg').expect(201)).body.id;
+    const inALine = (mediaId: string) =>
+      owner.client
+        .post('/v1/entries')
+        .send({ kind: 'photo', growId: run.id, mediaIds: [mediaId], values: { kind: 'photo' } })
+        .expect(201);
+
+    const own = await photoOf(owner, tent);
+    await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: own }).expect(422);
+    await inALine(own);
+    await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: own }).expect(200);
+
+    const host = await createAccount('cover-host');
+    const shed = (await host.client.post('/v1/spaces').send({ kind: 'tent', name: 'Elsewhere' }).expect(201)).body.id;
+    const theirs = await photoOf(host, shed);
+    await joinSpace(host, shed, owner);
+    await inALine(theirs);
+    await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: theirs }).expect(422);
+  });
 });
 
 describe('the card and the shell', () => {
@@ -680,6 +705,28 @@ describe('a public profile', () => {
 
     const card = await anonymous().get(`/v1/public/users/${handle}/card.png`).expect(200);
     expect(card.headers['content-type']).toBe('image/png');
+  });
+
+  /** What an account named before it was asked is still stored, so the page asks again. */
+  it('serves the avatar the account uploaded beside its diary, and no other picture named as one', async () => {
+    const author = await createAccount('public-face');
+    await author.client.patch('/v1/me').send({ publicProfile: true }).expect(200);
+    const grow = (await author.client.post('/v1/grows').send({ name: 'Faced', type: 'autoflower', plants: [] }).expect(201)).body;
+    await author.client.patch(`/v1/grows/${grow.id}`).send({ visibility: 'public' }).expect(200);
+
+    const face = (await author.client.post('/v1/media').field('kind', 'avatar').attach('file', A_JPEG, 'a.jpg').expect(201)).body.id;
+    await author.client.patch('/v1/me').send({ avatarMediaId: face }).expect(200);
+    const served = (mediaId: string) => anonymous().get(`/v1/public/grows/${grow.slug}/media/${mediaId}`);
+    await served(face).expect(200);
+    await author.client.get(`/v1/media/${face}/content`).expect(200);
+    await owner.client.get(`/v1/media/${face}/content`).expect(404);
+
+    const tent = (await owner.client.post('/v1/spaces').send({ kind: 'tent', name: 'Private' }).expect(201)).body.id;
+    const photo = owner.client.post('/v1/media').field('kind', 'photo').field('spaceId', tent).attach('file', A_JPEG, 'a.jpg');
+    const theirs = (await photo.expect(201)).body.id;
+    await author.client.patch('/v1/me').send({ avatarMediaId: theirs }).expect(422);
+    await setRow('users', { id: author.userId }, { avatarMediaId: theirs });
+    await served(theirs).expect(404);
   });
 
   it('says of a diary that has ended that it has, wherever that card is listed', async () => {

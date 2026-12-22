@@ -285,18 +285,23 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   links are retired and the alarm address follows only where it was the old login address. The `ADMINUSER_*`
   account keeps its address (409 `admin_address_kept`, `Me.emailKept`): the next boot would create it again under
   the configured one. Addresses are stored as typed; an administrator's change under Verwaltung stays as it was.
-- **What an account names is checked to be its own** (2026-12-22). Its avatar is a photo or avatar it uploaded (422
-  `avatar_not_own`), because the picture is served and deleted with the account. A Telegram chat is only connected by
-  its signed link; `PATCH /v1/me` keeps it, drops it, or - for a quarter of an hour, so that Undo works - puts the
-  dropped one back (422 `telegram_not_linked`). A mail address for notifications may be any, unconfirmed: a mail to one
+- **What an account names is checked to be its own** (2026-12-22). Its avatar is a picture it uploaded as
+  `kind: avatar` (422 `avatar_not_own`); the public page and the export ask again (`isAvatarOf`), because what was
+  named before the check is still stored, and an account's deletion never looks a picture up by what the account or a
+  grow names: a guest's photo in a host's diary was uploaded by the guest and is the diary's. A Telegram chat is only
+  connected by its signed link; `PATCH /v1/me` keeps it or drops it (422 `telegram_not_linked`), so unlinking has no
+  Undo. A mail address for notifications may be any, unconfirmed: a mail to one
   that is not the login says in both languages which account entered it, and an account names at most five such a day
   (429 `too_many_addresses`, counted in memory). A confirmation by code, as the login address has, was left out as a
   feature of its own and is Chris's to decide. An alarm rule's and a plan's own mail address are not covered.
 - **An administrator's `isActive` drops the activation code**, so a code from the sign-up mail does not undo it, and
   such an account is refused with 403 `account_deactivated`; one that still waits for its code with
-  `account_not_activated`, and is sent it again.
+  `account_not_activated`, and is sent it again. Accounts switched off before that lost their code in
+  `041-ended-access` where they own, were let into or are signed in to anything; one without any of that cannot be told
+  from one still waiting, and has to be switched off once more.
 - **`taskId` on a diary line ticks the task off**, so it needs what ticking needs: `log` on the reminder's subject,
-  `manage` on a plan step's device. A line closes a due reminder of the place, and quietens its devices, only where its
+  `manage` on a plan step's device. A line that is not about the reminder's grow or place, or names a task that is
+  gone or already ticked off, is written without it, in `PATCH` too. A line closes a due reminder of the place, and quietens its devices, only where its
   author may log in that place.
 - `DELETE /v1/me` and `DELETE /v1/admin/users/{id}` run one resumable cascade (`account-deletion.service.ts`). It
   refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
@@ -345,7 +350,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   report had none, which handed a fortnight's link the whole grow. Every route a link reaches clamps with it, applies
   the grant's `redacted` and `includeCameras`, and is tested outside the window. A film is served only when it lies
   wholly inside the window (refused, not cut); a grow's cover and film are exempt. So a cover is checked when it is
-  set (422 `cover_not_of_grow`): a picture of the grow, one a line of its diary shows, or a still of a camera standing
+  set (422 `cover_not_of_grow`): a picture of the grow, one its uploader put into a line of its diary, or a still of a camera standing
   where the grow stood when it was taken - never another account's picture, an avatar or an export - and no public
   page serves an export whatever names it (`belongsToGrow`; review of 2026-12-16).
 - Redacted readers get pictures re-encoded without metadata (migrated photos carried GPS), `null` device ids and

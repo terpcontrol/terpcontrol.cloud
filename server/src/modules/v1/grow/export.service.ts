@@ -1,3 +1,4 @@
+import { isAvatarOf } from '@common/v1/avatar';
 import { linesHeldOf, staysWith, stoodIn } from '@common/v1/device-placements';
 import { Span } from '@common/v1/range';
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
@@ -556,8 +557,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   private async writeOwnPictures(zip: ZipWriter, user: StoredUser, elsewhere: Record<string, unknown>, directory: string): Promise<void> {
     const named: string[] = await this.entries.distinct('mediaIds', elsewhere);
     const avatar = user.avatarMediaId ? await this.media.byId(user.avatarMediaId) : null;
-    const face = avatar?.uploadedBy === user.id && avatar.cameraId === null ? avatar.id : null;
-    await this.writeFiles(zip, '', [...named, face], directory, user.createdAt);
+    await this.writeFiles(zip, '', [...named, isAvatarOf(avatar, user.id) ? user.avatarMediaId : null], directory, user.createdAt);
   }
 
   /**

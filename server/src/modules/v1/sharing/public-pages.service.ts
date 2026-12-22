@@ -14,6 +14,7 @@ import type {
 } from '@fg2/shared-types/v1';
 import { AccessService, stayInside, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { isAvatarOf } from '@common/v1/avatar';
 import { eyesOf, livedStays, shotDuring } from '@common/v1/grow-sight';
 import { CursorPage } from '@common/v1/pages';
 import { clampRange, isoRange, pictureOutsideRange, storyEndsAt } from '@common/v1/range';
@@ -354,8 +355,7 @@ export class PublicPagesService {
         : this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<Pick<CameraDocument, 'spaceId'>>(),
     ]);
 
-    // A face is a picture its account put there itself, whatever an account may name.
-    const face = picture.uploadedBy === grow.ownerId && picture.cameraId === null ? (owner?.avatarMediaId ?? null) : null;
+    const face = isAvatarOf(picture, grow.ownerId) ? (owner?.avatarMediaId ?? null) : null;
 
     if (!belongsToGrow({ ...seen, placements: livedStays(seen) }, grant, picture, face, camera?.spaceId ?? null)) {
       throw notFound('media_not_found', 'There is no picture of that grow with that id.');

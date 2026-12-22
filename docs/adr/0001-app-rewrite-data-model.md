@@ -687,7 +687,7 @@ serialised to anyone but the owner.
   see (the reader's own access or the grow's owner's, whichever is more) and everything counted from the stays -
   climate, stills, films, machine lines, report, export, share card - follows. Which reader's eyes a grant has is
   `Grant.seesAs`; a new read of `placements` takes the grow from `GrowsService.requireFor` or asks `access.seen`.
-- Grows of guests who left before this got the time of the upgrade as their moment (`041-sight-of-past-guests`): when
+- Grows of guests who left before this got the time of the upgrade as their moment (`041-ended-access`): when
   their access really ended was never written down.
 - **Writing a climate with a phase needs `manage` on the place**, not only on the grow: the grow can outlive its
   owner's access to the devices there.
