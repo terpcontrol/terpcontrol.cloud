@@ -11,7 +11,7 @@ import { NoLongerHere, Waiting } from '@/ui/PageState';
 import { useNow } from '@/ui/useNow';
 import { comingOf, judgedBy, livenessOf, measuredAtOf } from '@/screens/start/attention';
 import { deviceLiveness } from '@/ui/age';
-import { sensorFailed } from '@/ui/climate-hardware';
+import { airlessPlugOf, sensorFailed } from '@/ui/climate-hardware';
 import { leadValuesOf } from '@/screens/control/lead';
 import { deviceName } from '@/ui/naming';
 import { LivenessPill } from '@/ui/LivenessPill';
@@ -55,9 +55,9 @@ export function PlaceTitle({
   const now = useNow();
   const live = useDeviceLive(lead?.id ?? null).data;
   const { values } = leadValuesOf(lead, here.climates, here.values, live);
-  const failed = lead !== null && sensorFailed({ device: lead, level: lightLevel(live) }, now);
+  const unmeasured = airlessPlugOf(lead, live, now) !== null || (lead !== null && sensorFailed({ device: lead, level: lightLevel(live) }, now));
   // As on the place's Start: it lives and falls silent with its lead, and no value at all is a lead waiting for its first one.
-  const judging = judgedBy(values, devices, lead, now, failed);
+  const judging = judgedBy(values, devices, lead, now, unmeasured);
   // A lead heard whose first values have yet to reach the read is as alive as it was heard.
   const coming = comingOf(judging, lead, now);
   const silentSince = judging.silence && !judging.silence.waiting ? judging.silence.since : null;
@@ -80,7 +80,7 @@ export function PlaceTitle({
           explain
           waiting={waiting}
           awaited={waiting && lead && devices.length > 1 ? deviceName(lead, t) : null}
-          coming={coming !== null && !failed}
+          coming={coming !== null && !unmeasured}
         />
       )}
     </header>

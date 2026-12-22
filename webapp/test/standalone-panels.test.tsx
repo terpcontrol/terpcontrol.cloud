@@ -363,6 +363,38 @@ describe('an AIR fan', () => {
   });
 });
 
+describe('a Plantalytix Socket that measures nothing', () => {
+  const now = () => DateTime.now().toISO();
+  const reports = (relay: number, air: Record<string, number> = {}) => {
+    const at = { measuredAt: now(), state: 'live' };
+    live = {
+      metrics: Object.fromEntries(Object.entries(air).map(([metric, value]) => [metric, { ...at, value }])),
+      outputs: { relais: { ...at, value: relay } },
+    };
+  };
+  const answered = async (id: string) => {
+    await waitFor(() => expect(calls.some(call => call.path === `/devices/${id}/live`)).toBe(true));
+    await act(async () => {});
+  };
+
+  it('says so where it switches by a reading, and nothing of it on its timer or while it measures', async () => {
+    reports(0);
+    const heating = draw(device('plug-1', 'plug', PLUG));
+    expect(await screen.findByText(/^The sensor measures nothing, and that is what the Plantalytix Socket switches by here\./)).toBeInTheDocument();
+    heating.unmount();
+
+    const timed = draw(device('plug-2', 'plug', { ...PLUG, workmode: 'timer' }));
+    await answered('plug-2');
+    expect(screen.queryByText(/^The sensor measures nothing/)).not.toBeInTheDocument();
+    timed.unmount();
+
+    reports(1, { temperature: 21, humidity: 55 });
+    draw(device('plug-3', 'plug', PLUG));
+    await answered('plug-3');
+    expect(screen.queryByText(/^The sensor measures nothing/)).not.toBeInTheDocument();
+  });
+});
+
 describe('a LIGHT', () => {
   it('has the card a controller’s lamp has, and changes its times on the light plan’s sheet', async () => {
     draw(device('light-1', 'light', LIGHT));

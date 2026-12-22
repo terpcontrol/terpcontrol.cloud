@@ -25,7 +25,7 @@ import { ruleTitle } from '@/i18n/alarm-line';
 import type { Translate } from '@/i18n/i18n';
 import { fieldValue } from '@/ui/advanced/field-values';
 import { deviceLiveness, offlineLabel, silentSince, sinceLabel, valueAge } from '@/ui/age';
-import { darkReasonOf, darkSpellOf, figureOf, sensorFailed, statesTargets } from '@/ui/climate-hardware';
+import { type AirlessPlug, darkReasonOf, darkSpellOf, figureOf, sensorFailed, statesTargets } from '@/ui/climate-hardware';
 import type { Quiet } from '@/ui/maintenance';
 import { deviceTitle } from '@/ui/naming';
 import { alertLabel, asWritten, figureWithUnit, isSilence } from '@/ui/units';
@@ -384,6 +384,8 @@ export type Status =
   /** `since` is null for a run too short to count yet, and undefined where no verdict was at hand to say. */
   /** A lamp module here is dark because its sensor failed; `named` where another device stands beside it. */
   | { kind: 'sensorFailed'; device: Device; named: Device[] | null }
+  /** The socket this place is led by switches by a reading its sensor does not deliver. */
+  | { kind: 'plugAirless'; device: Device; on: boolean }
   | { kind: 'off'; metric: Steered; high: boolean; delta: number; since?: string | null }
   | { kind: 'stale'; at: string | null }
   | { kind: 'noTargets' }
@@ -469,6 +471,8 @@ interface StatusInput {
   mode?: ContradictedMode | null;
   /** A lamp module here that its failed sensor keeps dark (`failedLampOf`). */
   failedLamp?: FailedLamp | null;
+  /** The lead, where it is a socket that measures nothing (`airlessPlugOf`). */
+  airlessPlug?: AirlessPlug | null;
 }
 
 /** A lamp module of a place its failed sensor keeps dark, and the devices it stands among. */
@@ -499,8 +503,9 @@ export const statusOf = (place: StatusInput, now: DateTime): Status => {
   // A place with no sensor can still have something open: a camera that stopped delivering is its one way to go wrong.
   if (liveness === 'none') return alerted ?? { kind: 'none' };
   const failed = place.failedLamp ?? null;
-  // A lamp module that leads its place is heard while its sensor delivers nothing: the place is not silent.
-  if (liveness === 'offline' && (failed === null || failed.device.id !== place.leadId)) {
+  const plug = place.airlessPlug ?? null;
+  // A lead that is heard while it measures nothing leaves its place without values, and not silent.
+  if (liveness === 'offline' && !plug && (failed === null || failed.device.id !== place.leadId)) {
     if (place.values.length > 0) return { kind: 'offline', since: measuredAtOf(place.values), ...all };
     // No value at all: a device that has yet to send its first one, unless it is known to have been heard and gone quiet.
     return place.silentSince ? { kind: 'offline', since: place.silentSince, ...all } : { kind: 'waiting', ...all };
@@ -511,6 +516,7 @@ export const statusOf = (place: StatusInput, now: DateTime): Status => {
   if (alerted) return alerted;
   // Before any reading: plants standing in the dark by day are worse off than a degree beside its target.
   if (failed) return { kind: 'sensorFailed', device: failed.device, named: failed.among.length > 1 ? failed.among : null };
+  if (plug) return plug.needed ? { kind: 'plugAirless', device: plug.device, on: plug.on } : { kind: 'noTargets' };
 
   const verdicts = STEERED.map(metric => {
     const setpoint = setpointOf(place.setpoints, metric);
@@ -567,6 +573,7 @@ export const toneOf = (status: Status): 'good' | 'warn' | 'alarm' | 'quiet' => {
       return status.critical > 0 ? 'alarm' : 'warn';
     case 'off':
     case 'sensorFailed':
+    case 'plugAirless':
     case 'stale':
     case 'controlOff':
     case 'mode':
@@ -638,6 +645,8 @@ const statusWords = (t: Translate, status: Status, now: DateTime, zone: string |
       return t('start.status.stale', { time: status.at ? sinceLabel(status.at, now, zone) : '' });
     case 'sensorFailed':
       return [status.named && deviceTitle(status.device, t, status.named), t('start.status.sensorFailed')].filter(Boolean).join(' · ');
+    case 'plugAirless':
+      return t(`start.status.plugAirless.${status.on ? 'on' : 'off'}`);
     case 'mode':
       return t(`start.status.mode.${status.mode}`, { stage: t(`home.stage.${status.stage}`) });
     case 'changing':

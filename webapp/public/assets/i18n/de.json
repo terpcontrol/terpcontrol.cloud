@@ -4950,6 +4950,7 @@
     "waiting": "{{device}} hat seine Einstellungen noch nicht geschickt, darum lässt sich hier noch nichts ändern.",
     "unheard": "{{device}} hat sich noch nicht gemeldet. Sobald es online ist, schickt es seine Einstellungen, und hier lässt sich etwas ändern.",
     "status": "Werte kommen an · Plantalytix Socket: {{mode}}",
+    "statusAirless": "Plantalytix Socket: {{mode}}",
     "statusLight": "Werte kommen an · Licht {{on}}–{{off}}",
     "statusFan": "Werte kommen an · Lüfter läuft: {{mode}}"
   },
@@ -4997,6 +4998,7 @@
       "one": "Zeitfenster {{number}}",
       "removed": "Zeitfenster {{window}} entfernt"
     },
+    "airless": "Der Plantalytix Socket schaltet hier nach seinem Sensor, und der misst nichts. Prüfe, ob der Sensor richtig steckt. Die Zeitschaltung geht auch ohne ihn.",
     "summary": {
       "rising": "ein unter {{on}} · aus über {{off}}",
       "falling": "ein über {{on}} · aus unter {{off}}",
@@ -5364,6 +5366,10 @@
       "settling": "Wartung vorbei · Alarme ruhen noch bis {{until}}",
       "stale": "Letzte Werte von {{time}} · das Gerät meldet sich verzögert",
       "sensorFailed": "Sensor ausgefallen · Licht bleibt aus",
+      "plugAirless": {
+        "off": "Kein Sensorwert · Plantalytix Socket bleibt aus",
+        "on": "Kein Sensorwert · Plantalytix Socket läuft trotzdem"
+      },
       "noTargets": "Werte kommen an · noch keine Zielwerte",
       "waiting": "Wartet auf die ersten Werte",
       "controlOff": "Regelung aus: Das Gerät hält keine Zielwerte",

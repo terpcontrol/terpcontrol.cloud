@@ -39,6 +39,7 @@ import { ownStatusOf } from '@/screens/control/devices/own-summary';
 import { heldWords } from '@/screens/control/held-light';
 import { offNotTaken, onNotTaken } from '@/screens/control/rows';
 import { OWN_CLIMATE_TYPES } from '@fg2/shared-types/v1-schemas/socket-report.js';
+import { airlessPlugOf } from '@/ui/climate-hardware';
 import { MaintenanceControl } from '@/screens/devices/Maintenance';
 import { NotifyNotice } from '@/screens/notifications/NotifyNotice';
 import { EmptyPlace } from '@/screens/space/EmptyPlace';
@@ -142,9 +143,11 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const judged = judgedAt(now, failedAt);
   // A lamp module without a working sensor stays dark, and where it leads its place there are no first values to come.
   const failedLamp = failedLampOf(lamp.lit, device, here, judged);
-  const leadFailed = device !== null && failedLamp?.device.id === device.id;
+  // Nor are there where a socket leads it that measures nothing.
+  const airlessPlug = airlessPlugOf(device, lamp.live, judged);
+  const unmeasured = airlessPlug !== null || (device !== null && failedLamp?.device.id === device.id);
   // The place lives and falls silent with the device that holds its climate, whatever else of it still reports.
-  const judging = judgedBy(values, here, device, judged, leadFailed);
+  const judging = judgedBy(values, here, device, judged, unmeasured);
   // A lead heard whose first values have yet to reach the read - one just claimed - is as alive as it was heard.
   const coming = comingOf(judging, device, judged);
   const liveness = coming
@@ -156,7 +159,7 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const waiting = liveness === 'offline' && judging.values.length === 0 && silentSince === null;
   const offline = liveness === 'offline' && !waiting;
   // Either way the lead has no figures yet, and the place none of anything else's.
-  const unread = waiting || (coming !== null && !leadFailed);
+  const unread = waiting || (coming !== null && !unmeasured);
   const humidifierHold = useHumidifierHold(device);
   const openAlerts = usePlaceAlerts(overview.openAlerts, here, judged);
   const controlOff = controlOffOf(here);
@@ -179,6 +182,7 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
       silentSince,
       mode: contradictedModeOf(device, grow?.stage),
       failedLamp,
+      airlessPlug,
     },
     judged,
   );
@@ -190,9 +194,12 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const heldLamp = offline ? null : (lamp.lit.find(one => one.held) ?? null);
   // What only some places measure is the place's, whichever of its devices measures it; a lead with no figures yet
   // leaves the place without any: a socket's CO₂ is no reading of the place's.
-  const measured = unread
-    ? values
-    : [...values.filter(value => !SOME.includes(value.metric)), ...overview.values.filter(value => SOME.includes(value.metric))];
+  // A socket without a sensor has none either: what one left behind long ago is no reading of the place.
+  const measured = airlessPlug
+    ? []
+    : unread
+      ? values
+      : [...values.filter(value => !SOME.includes(value.metric)), ...overview.values.filter(value => SOME.includes(value.metric))];
   const readings = readingsOf(t, { values: measured, setpoints, device, lit: lamp.lit, hold: humidifierHold, now, zone });
   const measuredAt = measuredAtOf(judging.values) ?? silentSince ?? coming;
   // The day's curves are the lead's - CO₂, the leaf and the light whichever device here measures them, as the server
@@ -221,7 +228,17 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
     !declined &&
     !growPutOff(spaceId, now);
   const offerDevice = byHand && mayManage && me.data !== undefined && me.data.preferences.deviceOfferDeclined !== true;
-  const sentence = <StatusSentence status={status} overview={overview} camera={camera} mayManage={mayManage} device={device} parks={parks} />;
+  const sentence = (
+    <StatusSentence
+      status={status}
+      measures={airlessPlug === null}
+      overview={overview}
+      camera={camera}
+      mayManage={mayManage}
+      device={device}
+      parks={parks}
+    />
+  );
   // Somebody let in who may not manage the place has nothing behind the menu; who else is here is a tap on whose place it is.
   // The demo is shown it: its forms are there to be looked at, and only their save is refused.
   const menu = !visiting && mayManage;
@@ -258,7 +275,7 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
               explain
               waiting={waiting}
               awaited={waiting && device && here.length > 1 ? deviceName(device, t) : null}
-              coming={coming !== null && !leadFailed}
+              coming={coming !== null && !unmeasured}
             />
           ) : null}
           {menu ? (
@@ -426,6 +443,7 @@ function StatusSentence({
   mayManage,
   device,
   parks,
+  measures,
 }: {
   status: Status;
   overview: SpaceOverview;
@@ -434,6 +452,8 @@ function StatusSentence({
   device: Device | null;
   /** Whether the page draws the control maintenance is ended at, which then says it alone. */
   parks: boolean;
+  /** Whether the place's device measures anything: one that does not has no readings arriving. */
+  measures: boolean;
 }) {
   const { t } = useTranslation();
   const now = useNow();
@@ -469,7 +489,7 @@ function StatusSentence({
         ? t('start.allGood')
         : said
           ? ''
-          : ((status.kind === 'noTargets' ? ownStatusOf(t, device, offsetOf(now, zone)) : null) ?? statusText(t, status, now, zone, false));
+          : ((status.kind === 'noTargets' ? ownStatusOf(t, device, offsetOf(now, zone), measures) : null) ?? statusText(t, status, now, zone, false));
     to =
       status.kind === 'alert'
         ? status.alert.kind === 'camera_stale' && camera && status.more === 0
@@ -479,7 +499,7 @@ function StatusSentence({
           ? '/alerts'
           : status.kind === 'off'
             ? timelinePath(overview.spaceId, status.metric)
-            : status.kind === 'sensorFailed'
+            : status.kind === 'sensorFailed' || status.kind === 'plugAirless'
               ? devicePath(status.device.id)
               : (status.kind === 'noTargets' || status.kind === 'controlOff' || status.kind === 'mode') && mayManage
                 ? controlPath(overview.spaceId)

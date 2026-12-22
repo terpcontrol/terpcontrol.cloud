@@ -1,7 +1,7 @@
-import type { Device, DeviceConfiguration, DeviceSettings, OutputMetric } from '@fg2/shared-types/v1';
+import type { Device, DeviceConfiguration, DeviceLive, DeviceSettings, Metric, OutputMetric } from '@fg2/shared-types/v1';
 import { figureAt, workModeOf } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import type { DateTime } from 'luxon';
-import type { OutputLevel } from '@/api/devices';
+import { outlivesAir, type OutputLevel } from '@/api/devices';
 import { OWN_CLIMATE_TYPES } from '@fg2/shared-types/v1-schemas/socket-report.js';
 import { valueAge } from './age';
 
@@ -104,7 +104,33 @@ export const darkStage = (stage: string | null | undefined): DarkSpell | null =>
  * drives, and one that has not been heard, is not called so.
  */
 export const sensorFailed = (lamp: { device: Pick<Device, 'type'>; level: OutputLevel | null | undefined }, now: DateTime): boolean =>
-  lamp.device.type === 'light' && !!lamp.level && lamp.level.unmeasured === true && lamp.level.percent === 0 && valueAge(lamp.level, now) === 'live';
+  lamp.device.type === 'light' &&
+  !!lamp.level &&
+  lamp.level.unmeasured === true &&
+  lamp.level.percent === 0 &&
+  valueAge(lamp.level, now) !== 'offline';
+
+/** A Plantalytix Socket that reports itself and no air: whether what it switches by needs a sensor, and whether it is on. */
+export interface AirlessPlug {
+  device: Device;
+  needed: boolean;
+  on: boolean;
+}
+
+/** What a socket's sensor measures, whichever it carries. */
+const AIR: Metric[] = ['temperature', 'humidity', 'co2'];
+
+/**
+ * A socket that measures nothing, or null for every other device and one not heard. On its timer, and switched off, it
+ * needs no sensor and nothing is wrong with it; every other mode switches by a reading it does not have. Newer firmware
+ * keeps it off then, older one takes the missing reading for 0 and may run on, so what the relay does is read, not said.
+ */
+export const airlessPlugOf = (device: Device | null, live: DeviceLive | undefined, now: DateTime): AirlessPlug | null => {
+  const relay = device?.type === 'plug' ? live?.outputs?.relais : undefined;
+  if (!device || !relay || valueAge(relay, now) === 'offline' || !outlivesAir(live, relay, AIR)) return null;
+  const mode = device.configuration?.workmode;
+  return { device, needed: typeof mode === 'string' && mode !== 'timer' && mode !== 'off', on: (relay.value ?? 0) > 0 };
+};
 
 /**
  * What an output is called on this kind of hardware: one name per machine

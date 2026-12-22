@@ -11,6 +11,8 @@ import {
   type TimerWindow,
 } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { DAY_SECONDS, FIRMWARE_LIGHTS_OFF, FIRMWARE_LIGHTS_ON } from '@fg2/shared-types/v1-schemas/day-night.js';
+import { useDeviceLive } from '@/api/devices';
+import { airlessPlugOf } from '@/ui/climate-hardware';
 import { fieldValue, type FieldValue } from '@/ui/advanced/field-values';
 import ui from '@/ui/ui.module.css';
 import { UNIT } from '@/ui/units';
@@ -49,6 +51,7 @@ export function PlugPanel({ device, mayManage }: PanelProps) {
   const zone = useZone();
   const settings = useSettings(device);
   const offset = offsetOf(now, zone);
+  const airless = airlessPlugOf(device, useDeviceLive(device.id).data, now);
   const mode = String(fieldValue(device, 'plugMode') ?? 'off');
   const dayNight = fieldValue(device, 'dayNight') === true;
   const points = (PLUG_SWITCHING as readonly string[]).includes(mode) ? (mode as PlugSwitching) : mode === 'co2' ? 'co2' : null;
@@ -70,6 +73,7 @@ export function PlugPanel({ device, mayManage }: PanelProps) {
         ])}
       >
         <ChoiceSetting {...own} name="plugMode" label={t('plugSettings.mode.label')} help="plugMode" options={options} />
+        {airless?.needed ? <p className={climate.warn}>{t('plugSettings.airless')}</p> : null}
         {points ? <SwitchSetting {...own} name="dayNight" label={split} help="plugDayNight" /> : null}
         {points && dayNight ? (
           <>

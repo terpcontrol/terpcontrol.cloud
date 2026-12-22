@@ -4940,6 +4940,7 @@
     "waiting": "{{device}} has not sent its settings yet, so there is nothing to change here.",
     "unheard": "{{device}} has not been heard from yet. As soon as it is online it sends its settings, and they can be changed here.",
     "status": "Readings arriving · Plantalytix Socket: {{mode}}",
+    "statusAirless": "Plantalytix Socket: {{mode}}",
     "statusLight": "Readings arriving · light {{on}}–{{off}}",
     "statusFan": "Readings arriving · fan: {{mode}}"
   },
@@ -4987,6 +4988,7 @@
       "one": "Time window {{number}}",
       "removed": "Time window {{window}} removed"
     },
+    "airless": "The sensor measures nothing, and that is what the Plantalytix Socket switches by here. Check that the sensor is plugged in properly. The timer works without one.",
     "summary": {
       "rising": "on below {{on}} · off above {{off}}",
       "falling": "on above {{on}} · off below {{off}}",
@@ -5354,6 +5356,10 @@
       "settling": "Maintenance over · alarms held until {{until}}",
       "stale": "Last readings from {{time}} · the device is reporting late",
       "sensorFailed": "Sensor failed · light stays off",
+      "plugAirless": {
+        "off": "No sensor reading · Plantalytix Socket stays off",
+        "on": "No sensor reading · Plantalytix Socket is on all the same"
+      },
       "noTargets": "Readings arriving · no targets yet",
       "waiting": "Waiting for the first readings",
       "controlOff": "Control off: the device holds no targets",

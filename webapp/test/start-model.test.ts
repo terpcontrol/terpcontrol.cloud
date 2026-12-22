@@ -271,6 +271,8 @@ describe('which place needs a person first', () => {
     expect(sortedByAttention(cards, new Set(['b'])).map(card => card.name)).toEqual(['Alarm', 'Due', 'Silent', 'Fine', 'Fine too']);
     // What is due is the reader's list alone: without it nothing is due anywhere, and nothing moves.
     expect(sortedByAttention(cards).map(card => card.name)).toEqual(['Alarm', 'Silent', 'Fine', 'Due', 'Fine too']);
+    // A place that has measured nothing, a socket on its timer among them, is not one gone silent.
+    expect(sortedByAttention([...cards, { ...cards[0], name: 'No sensor', values: [], openAlerts: [] }]).at(-1)!.name).toBe('No sensor');
   });
 
   it('gathers the places of a room under its name, where its most urgent place stood, and leaves a room the reader cannot see ungrouped', () => {

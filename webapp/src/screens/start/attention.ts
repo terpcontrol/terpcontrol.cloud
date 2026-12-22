@@ -80,8 +80,8 @@ type Silence = ReturnType<typeof silenceOf>;
  * place is silent with it, since it was last heard, whatever else of the place reports: none of its values is judged.
  * The values themselves are still drawn, each with its own age.
  *
- * A lamp module whose sensor failed (`unmeasured`) is online and measures nothing: the values it left behind age, and
- * the place does not fall silent with them.
+ * A lead that is heard and measures nothing (`unmeasured`) - a lamp module or a socket without a working sensor - is
+ * online: the values it left behind age, and the place does not fall silent with them.
  */
 export const judgedBy = (
   values: CardValue[],
@@ -118,7 +118,8 @@ const NOTHING_DUE: ReadonlySet<string> = new Set();
 /** How badly a card wants a person: an alarm first - as bad as the one Meldungen would lead with -, then something due, then something offline. */
 const attentionOf = (card: HomeSpaceCard, due: boolean): number => {
   const worst = worstFirst(card.openAlerts)[0];
-  const offline = livenessOf(card) === 'offline' ? 1 : 0;
+  // One without any value has not measured yet or has no sensor to do it with; one gone silent keeps its last ones.
+  const offline = card.values.length > 0 && livenessOf(card) === 'offline' ? 1 : 0;
   return (worst ? (3 - WORST_FIRST[worst.severity]) * 10 : 0) + (due ? 5 : 0) + offline;
 };
 

@@ -663,9 +663,14 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   plants from the lamp's heat, and says so once in the diary, while Start said "erste Werte kommen" and "aus, an um
   08:00" in the middle of the light hours. The place's sentence, its card and its title say "Sensor ausgefallen · Licht
   bleibt aus" and lead to the device, the light's tile says "Sensor ausgefallen", and its light card under Steuerung
-  why and what to check (`sensorFailed`, `ui/climate-hardware.ts`: a live light output at 0 with no live temperature
-  beside it). The sentence stands after the alerts and before "Regelung aus", and not at all while the place is dark
-  for germination or drying. It is no alert: nothing is sent for it. Every reading on target
+  why and what to check (`sensorFailed`, `ui/climate-hardware.ts`: a light output at 0 that goes on being reported
+  while the temperature has aged past it). The sentence stands after "Regelung aus", maintenance and the alerts, and
+  not at all while the place is dark for germination or drying. It is no alert: nothing is sent for it. **A Plantalytix
+  Socket that measures nothing** is told apart by what it is set to (`airlessPlugOf`, read off its relay the same way):
+  on its timer, or switched off, it needs no sensor, so the place is online, says "Plantalytix Socket: Zeitschaltung"
+  and claims no fault; in a mode that switches by a reading the place says "Kein Sensorwert · Plantalytix Socket bleibt
+  aus", or "läuft trotzdem" where its relay is on, as older firmware leaves it, and its settings say why. A place that
+  has never measured anything is not sorted up as one gone silent. Every reading on target
   but one between day and night is "Temperatur im Übergang bis 18:16", never "Alles im Ziel"; a card beside its
   "Wartung" pill says only until when; "Zuletzt" says a stored switch-off without the time its stamp already
   says, and lists a critical alarm before a warning of the same minute; a place's targets card says a switch-off

@@ -1667,6 +1667,76 @@ describe('the states of Start', () => {
     });
   });
 
+  /**
+   * A Plantalytix Socket without a sensor sends 0 °C and 0 %, which the server drops as no reading. On its timer it needs
+   * none: no fault is claimed, and no first values are promised that never come.
+   */
+  describe('with a Plantalytix Socket that measures nothing', () => {
+    const socket = (workmode: string): Device =>
+      fridge({
+        id: 'plug-1',
+        type: 'plug',
+        name: null,
+        control: null,
+        configuration: { workmode, usedaynight: false, timer: { timeframes: [] } } as never,
+      });
+    const sends = (relay: number, metrics: Record<string, unknown> = {}, minutes = 0.2) => {
+      server.live = {
+        deviceId: 'plug-1',
+        pending: null,
+        metrics,
+        outputs: { relais: { value: relay, measuredAt: ago(minutes), state: minutes < 2 ? 'live' : 'stale' } },
+        setpoints: null,
+      } as never;
+    };
+    const drawn = (workmode: string, read: ReturnType<typeof values> = []) => {
+      server.devices = [socket(workmode)];
+      onePlace(overviewOf({ deviceIds: ['plug-1'], values: read, setpoints: [], targets: null }));
+      draw();
+    };
+    const pill = () => document.querySelector('[data-liveness]');
+
+    it('is online and set to its timer, with nothing wrong and nothing to wait for', async () => {
+      sends(1);
+      drawn('timer');
+
+      const sentence = await screen.findByText('Plantalytix Socket: Timer');
+      expect(sentence.closest('[data-tone="warn"]')).toBeNull();
+      expect(pill()).toHaveAttribute('data-liveness', 'live');
+      expect(pill()).not.toHaveTextContent('first values coming');
+      expect(screen.queryByText(/Readings arriving|No sensor reading|Waiting for/)).not.toBeInTheDocument();
+    });
+
+    it('promises no first values either once its last word is a few minutes old', async () => {
+      sends(0, {}, 5);
+      drawn('timer');
+
+      await screen.findByText('Plantalytix Socket: Timer');
+      expect(pill()).not.toHaveTextContent('first values coming');
+    });
+
+    it.each([
+      [0, /^No sensor reading.*stays.off$/],
+      [1, /^No sensor reading.*all.the.same$/],
+    ])('says that it switches without its reading, and what its relay does (%i)', async (relay, said) => {
+      sends(relay);
+      drawn('heater');
+
+      const sentence = await screen.findByRole('link', { name: said });
+      expect(sentence).toHaveAttribute('data-tone', 'warn');
+      expect(sentence).toHaveAttribute('href', '/devices/plug-1');
+    });
+
+    it('reads a server that still passes on its 0 °C and 0 %, and one that measures, as it did', async () => {
+      const at = { measuredAt: ago(0.2), state: 'live' as const };
+      sends(1, { temperature: { ...at, value: 0 }, humidity: { ...at, value: 0 } });
+      drawn('timer', values());
+
+      expect(await screen.findByText(/^Readings arriving/)).toBeInTheDocument();
+      expect(screen.queryByText(/No sensor reading/)).not.toBeInTheDocument();
+    });
+  });
+
   /** Regulation switched off is said once as a sentence, over the readings; the card of targets under it names the state and does not repeat it. */
   it('says once that control is off and that no targets are held, and names the state where the targets would stand', async () => {
     server.devices = [fridge({ control: { running: false, drying: false, mode: 'standard', energySaving: false } as never })];
