@@ -554,6 +554,7 @@ describe('the weekly recap', () => {
       notifications,
       new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows),
       db.users,
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
     );
   });
 
@@ -567,6 +568,16 @@ describe('the weekly recap', () => {
     expect(said[0]).toMatchObject({ category: 'weekly_timelapse', subject: { type: 'media', id: `film-${lastWeek.getTime()}` } });
     expect(said[0].title).toContain('Above the canopy');
     expect(said[0].body).toContain(`https://app.test.invalid/cameras/${CAMERA}?film=film-${lastWeek.getTime()}`);
+  });
+
+  it('names a camera nobody has named as the app does', async () => {
+    await db.devices.create({ id: 'carrier-1', type: 'controller', ownerId: OWNER, spaceId: SPACE });
+    await db.cameras.updateOne({ id: CAMERA }, { $set: { name: 'controller', deviceId: 'carrier-1', did: 'TEST-0000-4XYZ' } });
+    await film(lastWeek);
+
+    await recaps.run();
+
+    expect(said[0].title).toContain('Terp Cam · 4XYZ: the week to');
   });
 
   it('says nothing about a week that is older than the one just gone', async () => {
@@ -604,6 +615,7 @@ describe('the weekly recap', () => {
       notifications,
       new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows),
       db.users,
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
     );
     await film(lastWeek);
 

@@ -35,6 +35,8 @@ export interface AlertSubject {
   spaceId: string | null;
 }
 
+const ALARM_OVER = 'message-alarm-resolved';
+
 @Injectable()
 export class AlertService {
   constructor(
@@ -96,6 +98,10 @@ export class AlertService {
     return alert;
   }
 
+  public byId(id: string): Promise<StoredAlert | null> {
+    return this.alerts.findOne({ id }).lean<StoredAlert>();
+  }
+
   /**
    * It is over. The worst of it stays on the alert, which is the record of the episode. `told` false ends it while
    * somebody works on the device, or where nobody was told of it: the diary says it is over, and no all-clear is sent.
@@ -106,6 +112,20 @@ export class AlertService {
     await this.alerts.updateOne({ id: alert.id }, { $set: { resolvedAt: at, extremeValue } });
     if (told) await this.announce('resolved', subject, settled, value);
     else await this.writeEntry('resolved', subject, settled, value);
+  }
+
+  /** The end `settle` wrote down without a word, said to whoever was told of the alarm. */
+  public async tellOver(subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
+    await this.delivery.deliver('resolved', alert, subject.rule, subject.name, value);
+  }
+
+  /**
+   * An end nobody was told of did not hold: the alert is open again as if it had never been written, and the diary's
+   * line of it goes. It stands where its device stands now and is as severe as its rule is now, as every open one is.
+   */
+  public async reopen(subject: AlertSubject, alert: StoredAlert): Promise<void> {
+    await this.alerts.updateOne({ id: alert.id }, { $set: { resolvedAt: null, spaceId: subject.spaceId, severity: subject.severity } });
+    await this.entries.takeBack(alert.id, ALARM_OVER);
   }
 
   /**
@@ -138,7 +158,7 @@ export class AlertService {
   }
 
   private async writeEntry(event: AlarmEvent, subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
-    const key = event === 'triggered' ? 'message-alarm-triggered' : 'message-alarm-resolved';
+    const key = event === 'triggered' ? 'message-alarm-triggered' : ALARM_OVER;
 
     await this.entries.write({
       source: 'alarm',

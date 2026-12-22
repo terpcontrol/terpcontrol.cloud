@@ -3,6 +3,7 @@ import { ConfigType } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { BackgroundWork } from '@common/background-work';
+import { NamesService } from '@common/v1/names.service';
 import { appConfig } from '@config/configuration';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -46,6 +47,7 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
     private readonly notifications: NotificationService,
     private readonly recipients: RecipientsService,
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
+    private readonly names: NamesService,
   ) {}
 
   public onModuleInit(): void {
@@ -71,7 +73,8 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
       const film = await this.filmOfTheWeek(camera.id, { from: last.startsAt, before: last.endsAt });
       if (!film) continue;
 
-      const message = weeklyTimelapseAnnouncement(film, camera, this.linkTo(camera.id, film.id), zone);
+      const called = { id: camera.id, name: (await this.names.of({ cameraId: camera.id })).camera ?? camera.name };
+      const message = weeklyTimelapseAnnouncement(film, called, this.linkTo(camera.id, film.id), zone);
       for (const userId of await this.recipients.forCamera(camera.id)) await this.notifications.tellOnce(userId, message);
     }
   }

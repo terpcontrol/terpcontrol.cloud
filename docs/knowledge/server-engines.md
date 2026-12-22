@@ -52,8 +52,18 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   stamps, not from their arrival, which is seconds for hours of them. **An alarm that is already over when they
   arrive goes to the diary and Meldungen only** - no push, mail, Telegram or webhook (Chris, 2026-12-22). One that
   still holds at the first current reading is said then, once, with "seit" and its start; until then its rule
-  carries `state.untold`. A stamp counts as replayed when it lies more than 15 s back and further back than the
-  device's readings have been steadily arriving, so a device whose clock is slow is judged as before.
+  carries `state.untold`. **An alarm people know of is not told "over" by the buffer**: one good reading in it says
+  nothing about now, and "over" went out for a tent that had long been out again.
+  Its end is written to the record at its own time, and the rule keeps the alert's id in `state.endHeld` - stored, so
+  a restart in between changes nothing - until the first current reading: in the band, it is said then; out of the
+  band, or out again within the buffer, the alert is opened again (`AlertService.reopen`, which takes the diary's
+  "over" line back) and goes on as one, without a second patience. A device that never comes back leaves the end in
+  the record and nobody told; switching the rule off, pointing it at another reading or a rest in germination drops
+  the message. A reading counts as replayed when it is more than 15 s older than the device's readings usually are
+  when they arrive steadily one after the other, so a clock that is slow or fast does not matter, and times out of the
+  buffer are put right by how far it is off. That usual age is in memory only: after a restart it is learned from the
+  first two current readings, and until then a buffer from a fast clock is recognised only where it is older than
+  that clock is ahead.
 - The health loop (`alarm-health.service.ts`, every 60 s) raises what no reading reports: the `offline` rule every
   device carries (critical, repeating every 30 min) and a camera's stale warning (on unless the camera turns it off).
   Silence counts from `heardAt`, the later of `state.lastSeenAt` and the newest stored sample

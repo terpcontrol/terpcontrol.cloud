@@ -82,6 +82,11 @@ export class EntryWriterService {
     @Optional() @InjectModel(MODEL_V1.firmware) private readonly firmwares: Model<StoredFirmware> | null = null,
   ) {}
 
+  /** Takes a line of an alert out again, because what it said did not hold. */
+  public async takeBack(alertId: string, messageKey: string): Promise<void> {
+    await this.entries.deleteMany({ alertId, 'message.key': messageKey });
+  }
+
   public async write(draft: EntryDraft): Promise<EntryDocument> {
     const createdAt = new Date();
     const entry: EntryDocument = {

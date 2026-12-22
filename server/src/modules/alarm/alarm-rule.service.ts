@@ -83,6 +83,11 @@ export class AlarmRuleService {
     refuseOutOfRange(body, rule);
     if (body.watch !== undefined) refuseContradiction(body.watch);
 
+    // An end still held back is of what the rule watched before: no reading of something else can confirm it.
+    if (body.watch !== undefined && !watchesTheSame(body.watch, rule.watch)) {
+      await this.rules.updateOne({ id: rule.id }, { $set: { 'state.endHeld': null } });
+    }
+
     const switchedOff = body.enabled === false && rule.enabled;
     const changed = await this.change(rule, body);
     if (body.severity !== undefined && body.severity !== rule.severity) {
@@ -92,7 +97,7 @@ export class AlarmRuleService {
     // has open: that goes quiet as a deleted rule's does, and switching it on
     // again starts from a clean state rather than from an episode nobody holds.
     if (switchedOff) {
-      await this.rules.updateOne({ id: rule.id }, { $set: { 'state.triggered': false, 'state.extremeValue': null } });
+      await this.rules.updateOne({ id: rule.id }, { $set: { 'state.triggered': false, 'state.extremeValue': null, 'state.endHeld': null } });
       await this.alerts.updateMany({ ruleId: rule.id, resolvedAt: null }, { $set: { resolvedAt: new Date() } });
       return { ...changed, state: { ...changed.state, triggered: false, extremeValue: null } };
     }
