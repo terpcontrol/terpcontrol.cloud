@@ -115,6 +115,9 @@ rest of at least 240 s.
     `startPeriodicMeasurement` is only called in `init()`. The controller starts the measurement again by itself.
   - A lamp module (`light`) whose window passes midnight UTC skips its sunrise ramp and is at about 90 % after four
     minutes; the app draws the full ramp.
+- A controller forgets the dehumidifier's rest when it restarts: with a rest of 240 s it ran again 30 s after its
+  last run, 15 s after a remote reboot; without a restart it kept the rest (measured on the development controller,
+  2026-12-22). Take this line out with the fix.
 - A lamp module without a working sensor stays dark by design (heat protection). The device writes one
   `message-ext-sensor-fail` line, but the app shows "online", "erste Werte kommen" and the lamp as off by
   schedule, without an alert (seen on the development light, 2026-12-22).
