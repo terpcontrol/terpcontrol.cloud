@@ -688,6 +688,10 @@ export interface PasswordChange {
   newPassword: string;
 }
 
+export interface AccountDeletion {
+  currentPassword: string;
+}
+
 export interface EmailChange {
   currentPassword: string;
   email: string;

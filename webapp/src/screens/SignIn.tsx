@@ -104,11 +104,11 @@ export function SignIn() {
   return (
     <Door page={t('login.signIn')} onSubmit={() => void submit()}>
       {ended ? (
-        <p className={ui.note} role="status">
+        <p className={`${ui.note} ${styles.arrival}`} role="status">
           {t('login.sessionEnded')}
         </p>
       ) : welcome ? (
-        <p className={ui.note} role="status">
+        <p className={`${ui.note} ${styles.arrival}`} role="status">
           {t(welcome)}
         </p>
       ) : null}

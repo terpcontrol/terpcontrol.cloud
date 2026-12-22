@@ -377,6 +377,12 @@ export const passwordChange = named(
 );
 
 /**
+ * `DELETE /me`. The current password, for the same reason as at `PUT /me/password`: an open browser is not its owner,
+ * and nothing here can be undone less than this.
+ */
+export const accountDeletion = named('AccountDeletion', z.object({ currentPassword: password() }));
+
+/**
  * `PUT /me/email`: the login address this account should move to. The current
  * password is asked for again, for the same reason as at `PUT /me/password`: a
  * session somebody else is holding must not be able to take the account by

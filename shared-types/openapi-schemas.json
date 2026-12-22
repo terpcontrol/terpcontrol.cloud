@@ -1288,6 +1288,18 @@
       "newPassword"
     ]
   },
+  "AccountDeletion": {
+    "type": "object",
+    "properties": {
+      "currentPassword": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "currentPassword"
+    ]
+  },
   "EmailChange": {
     "type": "object",
     "properties": {

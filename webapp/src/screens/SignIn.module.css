@@ -44,6 +44,11 @@
   color: var(--muted);
 }
 
+/* What sent somebody here - a session that ended, an account that is gone -, a line above the fields and not part of them. */
+.arrival {
+  margin-bottom: var(--space-4);
+}
+
 /* The one step that may stand between an account and its first sign-in. */
 .step {
   margin-top: calc(var(--space-4) - var(--space-6));

@@ -302,7 +302,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   change. A sign-up's address must be one a mail can reach (400 `validation_failed` naming `email`); signing in and
   an administrator's account take any text, for logins that never were an address (`ADMINUSER_USERNAME=admin`).
 - `DELETE /v1/me` and `DELETE /v1/admin/users/{id}` run one resumable cascade (`account-deletion.service.ts`). It
-  refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
+  refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway. Deleting
+  one's own needs the password (Chris, 2026-12-22), as moving the address and changing the password do: `DELETE
+  /v1/me {currentPassword}`, ten a minute, 401 `current_password_wrong`.
 
 ## Demo mode
 - `POST /v1/sessions/demo` opens a session without an account (user id `demo`, never admin, its own rate budget).

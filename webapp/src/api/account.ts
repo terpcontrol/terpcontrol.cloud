@@ -1,6 +1,7 @@
 import { useIsMutating, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useRead, useReadPages } from './read';
 import type {
+  AccountDeletion,
   EmailChange,
   Me,
   MeUpdate,
@@ -177,7 +178,8 @@ export const useTelegramLink = () => useMutation({ mutationFn: () => api.post<Te
  * end what it no longer knows. Forgetting it empties the cache too: every
  * query still held is a question nobody will answer.
  */
-export const useDeleteAccount = () => useMutation({ mutationFn: () => api.delete('/me'), onSuccess: () => session.logOut(true) });
+export const useDeleteAccount = () =>
+  useMutation({ mutationFn: (body: AccountDeletion) => api.delete('/me', body), onSuccess: () => session.logOut(true) });
 
 /**
  * A new password. The current one travels with it, because a stolen session
