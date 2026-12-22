@@ -15,6 +15,7 @@ import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { AccessContext, AccessRange, Grant, Grantee, Need, ResolvedSubject, SubjectRef, SubjectType } from './access.types';
 import { readsFromOf } from './device-placements';
 import { Eyes, livedStays, seenGrows, shotDuring } from './grow-sight';
+import { LineModels, LineReader, seenLines, withoutHidden } from './line-sight';
 import { forbidden, notFound } from './problem';
 import { overlapsRange, stillValid } from './range';
 
@@ -91,8 +92,18 @@ export class AccessService {
    * The grows with their stays narrowed to what these eyes may see of the places (`grow-sight.ts`): the other half of
    * the decision for a grow, which says which grow is read and not how much of somebody else's place comes with it.
    */
-  public seen<T extends Pick<GrowDocument, 'ownerId' | 'placements'>>(grows: readonly T[], eyes: Eyes): Promise<T[]> {
-    return seenGrows({ spaces: this.spaces, memberships: this.memberships }, grows, eyes);
+  public async seen<T extends Pick<GrowDocument, 'ownerId' | 'placements'> & Partial<GrowDocument>>(grows: readonly T[], eyes: Eyes): Promise<T[]> {
+    const seen = await seenGrows(this.sight, grows, eyes);
+    return typeof eyes === 'string' ? withoutHidden(this.sight, seen, eyes) : seen;
+  }
+
+  /** The lines of grows as the reader of this grant may read them (`line-sight.ts`): what `seen` is for the grows. */
+  public seenLines(lines: readonly EntryDocument[], grant: LineReader): Promise<EntryDocument[]> {
+    return seenLines(this.sight, lines, grant);
+  }
+
+  private get sight(): LineModels {
+    return { spaces: this.spaces, memberships: this.memberships, grows: this.grows, devices: this.devices, cameras: this.cameras, media: this.media };
   }
 
   // -------------------------------------------------------------------------
@@ -165,6 +176,7 @@ export class AccessService {
       redacted: !full,
       includeCameras: link ? link.includeCameras : grantee === 'public' ? subject.publicCameras : true,
       ...(link ? { linkOn: link.subject.type } : {}),
+      ...(link?.subject.type === 'space' ? { linkTo: link.subject.id } : {}),
     };
   }
 

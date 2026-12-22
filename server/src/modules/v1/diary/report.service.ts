@@ -259,12 +259,13 @@ export class GrowReportService {
     );
   }
 
-  private diaryOf(growId: string, grant: Grant): Promise<EntryDocument[]> {
-    return this.entries
+  private async diaryOf(growId: string, grant: Grant): Promise<EntryDocument[]> {
+    const lines = await this.entries
       .find({ $and: [{ growId, kind: { $in: DIARY_KINDS } }, withinRange('occurredAt', clampRange(grant)), writtenFor(grant)] })
       .sort({ occurredAt: 1, id: 1 })
       .limit(MAX_ENTRIES)
       .lean<EntryDocument[]>();
+    return this.grows.linesFor(lines, grant);
   }
 
   /**

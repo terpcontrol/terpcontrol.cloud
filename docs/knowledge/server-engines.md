@@ -157,7 +157,8 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   most one mail per rule every 5 minutes, for a rule's own mail delivery only).
 - What concerns a grow is told to the people of the places it stands in; its owner is told only while they are one of
   them, or while some of it stands in no place (`RecipientsService.forGrow`). A guest whose access ended hears nothing
-  more about the grow they left in a host's place (builder's reading of Chris's rule of 2026-12-22, ADR 0001, "Access").
+  more about the grow they left in a host's place, and a task given to them goes to the
+  people of the place (builder's reading of Chris's rule of 2026-12-22, ADR 0001, "Access").
 - The login address gets nothing unless the person asks: `POST /v1/me/email-alarms` routes to it in one tap. Channels
   (mail, webhook, Web Push, one Telegram bot per install) are off until configured; a Telegram reply under a message
   about an alert or a task becomes a diary entry - text only. Anything else a linked chat sends (a message of its own,

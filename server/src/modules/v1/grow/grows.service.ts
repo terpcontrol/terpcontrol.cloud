@@ -25,9 +25,10 @@ import type {
   SplitResult,
 } from '@fg2/shared-types/v1';
 import { nameKey } from '@fg2/shared-types/v1-schemas';
-import { AccessService, subjectRef } from '@common/v1/access.service';
+import { AccessService, refuseTheHost, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
-import { eyesOf, shotDuring } from '@common/v1/grow-sight';
+import { EVERYWHERE, Eyes, eyesIn, eyesOf, isHidden, shotDuring } from '@common/v1/grow-sight';
+import { LineReader } from '@common/v1/line-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
@@ -134,9 +135,25 @@ export class GrowsService {
     return seen({ ...grow, placements: grow.placements.filter(placement => shown.has(placement.spaceId)) });
   }
 
-  /** Several grows as this caller reads them in a list of their own: the places in them as far as they, or each grow's owner, may see. */
+  /** Several grows as this caller reads them in a list of their own: the places in them as far as they may see. */
   public seenBy(ctx: AccessContext, grows: readonly GrowDocument[]): Promise<GrowDocument[]> {
-    return this.access.seen(grows, ctx.isDemo ? ctx.demoOwnerId : ctx.userId);
+    return this.access.seen(grows, eyesIn(ctx));
+  }
+
+  /** The lines of a grow as the reader of this grant may read them. */
+  public linesFor(lines: readonly EntryDocument[], grant: LineReader): Promise<EntryDocument[]> {
+    return this.access.seenLines(lines, grant);
+  }
+
+  /**
+   * The grows as they are answered themselves: whole to their owner, who knows where they stood, and to anybody else
+   * without the stays in places that are not open to them.
+   */
+  public async shownTo(eyes: Eyes, grows: readonly GrowDocument[]): Promise<GrowDocument[]> {
+    const seen = await this.access.seen(grows, eyes);
+    return grows.map((grow, index) =>
+      grow.ownerId === eyes ? grow : { ...seen[index], placements: seen[index].placements.filter(stay => !isHidden(stay)) },
+    );
   }
 
   /**
@@ -155,11 +172,12 @@ export class GrowsService {
   }
 
   /** The grow with its plants, which the summary is worked out from. */
-  public async read(ctx: AccessContext, id: string, hide: Redaction): Promise<GrowListItem> {
-    return this.told(ctx, await this.require(id), hide);
+  public async read(ctx: AccessContext, id: string, hide: Redaction, eyes: Eyes = eyesIn(ctx)): Promise<GrowListItem> {
+    return this.told(ctx, await this.require(id), hide, eyes);
   }
 
-  private async told(ctx: AccessContext, grow: GrowDocument, hide: Redaction): Promise<GrowListItem> {
+  private async told(ctx: AccessContext, stored: GrowDocument, hide: Redaction, eyes: Eyes): Promise<GrowListItem> {
+    const [grow] = await this.shownTo(eyes, [stored]);
     const owners = await ownersNamed(this.users, ctx, hide.authors ? [] : [grow.ownerId]);
     return serialiseGrow(grow, await this.plantsOf(grow.id), hide, await this.zoneOf(grow), owners.get(grow.ownerId));
   }
@@ -203,9 +221,11 @@ export class GrowsService {
       page.items.map(grow => grow.ownerId),
     );
 
+    const shown = new Map((await this.shownTo(eyesIn(ctx), page.items)).map(grow => [grow.id, grow]));
+
     return mapPage(page, grow =>
       serialiseGrow(
-        grow,
+        shown.get(grow.id)!,
         plants.filter(plant => plant.growId === grow.id),
         hide(grow.ownerId),
         zone(grow.ownerId),
@@ -348,7 +368,7 @@ export class GrowsService {
     if (!changed) throw notFound('grow_not_found', 'There is no grow with that id.');
     if (body.endedAt !== undefined) await this.restReminders(id, changed.endedAt);
 
-    return this.told(ctx, changed, hide);
+    return this.told(ctx, changed, hide, ctx.isAdmin ? EVERYWHERE : eyesIn(ctx));
   }
 
   /**
@@ -742,6 +762,14 @@ export class GrowsService {
     });
 
     return serialisePhase(corrected, hide);
+  }
+
+  /**
+   * A phase or a move taken back takes its line with it, so the owner of the place takes back their own and what no
+   * person wrote, and none of a guest's: a wrong one they correct.
+   */
+  public async refuseTakingBack(ctx: AccessContext, grant: Grant, line: QueryFilter<EntryDocument>): Promise<void> {
+    if (grant.asHost && !(await this.entryRows.exists({ ...line, authorId: { $in: [ctx.userId, null] } }))) refuseTheHost(grant);
   }
 
   public removePhase(growId: string, phaseId: string): Promise<void> {

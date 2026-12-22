@@ -2,7 +2,7 @@ import { Model } from 'mongoose';
 import { GrowDocument, PlacementDocument } from '@database/schemas/v1/grows.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { Grant } from './access.types';
+import { AccessContext, Grant } from './access.types';
 import { withSpacesInside } from './rooms';
 
 /**
@@ -19,6 +19,10 @@ import { withSpacesInside } from './rooms';
  * stored; what is stored is only the moment it ended (`seenUntil` on the stay).
  * A guest invited again therefore sees all of it again, and one who has no
  * access and no such moment sees nothing of the place.
+ *
+ * It holds the other way round as well: a host or a member reads the grow in the
+ * places that are open to them, and is told nothing of one that is not - the
+ * home a guest took their grow to.
  */
 
 /** Whose access the places are read with: a user, nobody in particular, or an administrator, to whom every place is open. */
@@ -27,64 +31,97 @@ export const EVERYWHERE = Symbol('every place');
 
 export const eyesOf = (grant: Pick<Grant, 'grantee' | 'seesAs'>): Eyes => (grant.grantee === 'admin' ? EVERYWHERE : (grant.seesAs ?? null));
 
+/** The same for a caller's own lists, which an administrator's are as well. */
+export const eyesIn = (ctx: AccessContext): string | null => (ctx.isDemo ? ctx.demoOwnerId : ctx.userId);
+
 type Stay = Pick<PlacementDocument, 'spaceId' | 'startedAt' | 'endedAt' | 'seenUntil'>;
 
-/**
- * The grows with their stays narrowed to what these eyes may see: a stay in a
- * place open to neither the reader nor the grow's owner ends where the owner's
- * access did, and one they never had access to names no place. A stay that was
- * cut keeps `seenUntil`, every other has none - which is how a read tells the
- * two apart. The stays keep their number and their order, because the first of
- * them reaches back past its beginning (`staysWith`).
- */
-export const seenGrows = async <T extends { ownerId: string; placements: Stay[] }>(
-  models: { spaces: Model<SpaceDocument>; memberships: Model<MembershipDocument> },
-  grows: readonly T[],
-  eyes: Eyes,
-): Promise<T[]> => {
-  const spaceIds = [...new Set(grows.flatMap(grow => grow.placements.flatMap(stay => (stay.spaceId === null ? [] : [stay.spaceId]))))];
-  if (eyes === EVERYWHERE || spaceIds.length === 0) return grows.map(grow => ({ ...grow, placements: grow.placements.map(uncut) }));
+export interface SightModels {
+  spaces: Model<SpaceDocument>;
+  memberships: Model<MembershipDocument>;
+}
 
-  const people = [...new Set([...grows.map(grow => grow.ownerId), ...(eyes === null ? [] : [eyes])])];
+/** Which of these places are open to which of these people - their own, or one they are a member of, by itself or by its room -, and the room each stands in. */
+export const placesFor = async (
+  models: SightModels,
+  people: readonly string[],
+  spaceIds: readonly string[],
+): Promise<{ open: (userId: string, spaceId: string) => boolean; roomOf: (spaceId: string) => string | null }> => {
   const places = await models.spaces
-    .find({ id: { $in: spaceIds } }, { id: 1, ownerId: 1, roomId: 1 })
+    .find({ id: { $in: [...new Set(spaceIds)] } }, { id: 1, ownerId: 1, roomId: 1 })
     .lean<Pick<SpaceDocument, 'id' | 'ownerId' | 'roomId'>[]>();
-  const rows = await models.memberships
-    .find(
-      { userId: { $in: people }, spaceId: { $in: places.flatMap(place => (place.roomId ? [place.id, place.roomId] : [place.id])) } },
-      { userId: 1, spaceId: 1 },
-    )
-    .lean<Pick<MembershipDocument, 'userId' | 'spaceId'>[]>();
+  const rows =
+    people.length === 0
+      ? []
+      : await models.memberships
+          .find(
+            { userId: { $in: [...people] }, spaceId: { $in: places.flatMap(place => (place.roomId ? [place.id, place.roomId] : [place.id])) } },
+            { userId: 1, spaceId: 1 },
+          )
+          .lean<Pick<MembershipDocument, 'userId' | 'spaceId'>[]>();
 
   const member = new Set(rows.map(row => `${row.userId} ${row.spaceId}`));
   const placeOf = new Map(places.map(place => [place.id, place]));
-  const open = (userId: string, spaceId: string): boolean => {
-    const place = placeOf.get(spaceId);
-    return (
-      place !== undefined &&
-      (place.ownerId === userId || member.has(`${userId} ${place.id}`) || (place.roomId !== null && member.has(`${userId} ${place.roomId}`)))
-    );
-  };
 
-  return grows.map(grow => ({
-    ...grow,
-    placements: grow.placements.map(stay =>
-      stay.spaceId === null || open(grow.ownerId, stay.spaceId) || (eyes !== null && open(eyes, stay.spaceId)) ? uncut(stay) : cut(stay),
-    ),
-  }));
+  return {
+    open: (userId, spaceId) => {
+      const place = placeOf.get(spaceId);
+      return (
+        place !== undefined &&
+        (place.ownerId === userId || member.has(`${userId} ${place.id}`) || (place.roomId !== null && member.has(`${userId} ${place.roomId}`)))
+      );
+    },
+    roomOf: spaceId => placeOf.get(spaceId)?.roomId ?? null,
+  };
+};
+
+/**
+ * The grows with their stays narrowed to what these eyes may see. To the grow's
+ * owner, and to nobody in particular - their link, the public page -, a stay in
+ * a place the owner lost their access to ends where that access did, and one
+ * they never had access to names no place. To anybody else a stay is told
+ * whole where the place is open to them, and names no place where it is not. A
+ * stay that was cut keeps `seenUntil`, every other has none - which is how a
+ * read tells the two apart. The stays keep their number and their order,
+ * because the first of them reaches back past its beginning (`staysWith`).
+ */
+export const seenGrows = async <T extends { ownerId: string; placements: Stay[] }>(
+  models: SightModels,
+  grows: readonly T[],
+  eyes: Eyes,
+): Promise<T[]> => {
+  const spaceIds = grows.flatMap(grow => grow.placements.flatMap(stay => (stay.spaceId === null ? [] : [stay.spaceId])));
+  if (eyes === EVERYWHERE || spaceIds.length === 0) return grows.map(grow => ({ ...grow, placements: grow.placements.map(uncut) }));
+
+  const { open } = await placesFor(models, [...new Set([...grows.map(grow => grow.ownerId), ...(eyes === null ? [] : [eyes])])], spaceIds);
+
+  return grows.map(grow => {
+    const reader = eyes === null || eyes === grow.ownerId ? null : eyes;
+    return {
+      ...grow,
+      placements: grow.placements.map(stay =>
+        stay.spaceId === null || open(reader ?? grow.ownerId, stay.spaceId) ? uncut(stay) : reader === null ? cut(stay) : hide(stay),
+      ),
+    };
+  });
 };
 
 const uncut = <T extends Stay>(stay: T): T => ({ ...stay, seenUntil: null });
 
 const cut = <T extends Stay>(stay: T): T => {
   const until = stay.seenUntil ?? stay.startedAt;
-  if (until <= stay.startedAt) return { ...stay, spaceId: null, seenUntil: stay.startedAt };
+  if (until <= stay.startedAt) return hide(stay);
 
   return { ...stay, endedAt: stay.endedAt !== null && stay.endedAt < until ? stay.endedAt : until, seenUntil: until };
 };
 
+const hide = <T extends Stay>(stay: T): T => ({ ...stay, spaceId: null, seenUntil: stay.startedAt });
+
 /** Whether anything of the places was cut for this reader (`seenGrows`). */
 export const isCut = (stay: Pick<Stay, 'seenUntil'>): boolean => (stay.seenUntil ?? null) !== null;
+
+/** A stay whose place is not told at all; one with no fixed place has none to tell. */
+export const isHidden = (stay: Pick<Stay, 'spaceId' | 'seenUntil'>): boolean => stay.spaceId === null && isCut(stay);
 
 /**
  * The stays of a grow as what was seen of the places during them: a grow that

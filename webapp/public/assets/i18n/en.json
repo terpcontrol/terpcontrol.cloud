@@ -3892,6 +3892,7 @@
       "demo_is_read_only": "The demo saves nothing. Sign in with your own account to keep a change.",
       "no_account": "The demo has no account of its own. Sign in with your own account.",
       "insufficient_access": "You may read this but not change it.",
+      "not_yours_to_delete": "This belongs to somebody else’s grow. You can change it, but not delete it.",
       "claim_code_unknown": "No device is showing that code. Read it off the display again.",
       "device_already_yours": "You have already added this device. You find it under Control.",
       "device_claimed": "That device already belongs to somebody else. It has to be removed there first.",

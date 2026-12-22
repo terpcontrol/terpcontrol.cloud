@@ -3,6 +3,8 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { MyGrowCard, MyGrowPage, MyGrowPlace, StrainCount } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
+import { eyesIn } from '@common/v1/grow-sight';
+import { keeperOf } from '@common/v1/line-sight';
 import { CursorPage, decodeCursor, pageLimit, pageOf, PagePosition } from '@common/v1/pages';
 import { zonesOfOwners } from '@common/v1/owner-zone';
 import { ownersNamed } from '@common/v1/people';
@@ -71,7 +73,7 @@ export class MyGrowsService {
       this.spaces.find({ id: { $in: spaceIds } }, { id: 1, name: 1 }).lean<Pick<SpaceDocument, 'id' | 'name'>[]>(),
       // A camera that has since been removed is a tombstone whose pictures keep their link, so it is asked as well.
       this.cameras.find({ spaceId: { $in: spaceIds } }, { id: 1, spaceId: 1 }).lean<Pick<CameraDocument, 'id' | 'spaceId'>[]>(),
-      this.newestPhotos(ids),
+      this.newestPhotos(ctx, ids),
       // The list only ever holds what the reader owns or is a member where it
       // stands, so the demo tour is the one reader anything is hidden from - as
       // on the grow list.
@@ -90,10 +92,10 @@ export class MyGrowsService {
         grows.map(grow => grow.ownerId),
       ),
     ]);
-    const seen = await this.growing.seenBy(ctx, grows);
+    const [seen, shown] = await Promise.all([this.growing.seenBy(ctx, grows), this.growing.shownTo(eyesIn(ctx), grows)]);
     const stills = new Map(await Promise.all(seen.map(async grow => [grow.id, await this.newestLitStill(grow, cameras, now)] as const)));
 
-    const cards = grows.map((grow): MyGrowCard => {
+    const cards = shown.map((grow): MyGrowCard => {
       const own = plants.filter(plant => plant.growId === grow.id);
       const hidden = hide(grow.ownerId);
       const summary = summaryOf(grow, own, hidden, zone(grow.ownerId), now);
@@ -148,14 +150,18 @@ export class MyGrowsService {
     return still?.id ?? null;
   }
 
-  /** The newest picture written into each grow's diary, on whatever line carries it. */
-  private async newestPhotos(growIds: string[]): Promise<Map<string, string>> {
-    const rows = await this.entries.aggregate<{ _id: string; mediaId: string }>([
+  /** The newest picture written into each grow's diary, on whatever line carries it, where the reader may open it. */
+  private async newestPhotos(ctx: AccessContext, growIds: string[]): Promise<Map<string, string>> {
+    const rows = await this.entries.aggregate<{ line: EntryDocument }>([
       { $match: { growId: { $in: growIds }, 'mediaIds.0': { $exists: true } } },
       { $sort: { occurredAt: -1, _id: -1 } },
-      { $group: { _id: '$growId', mediaId: { $first: { $arrayElemAt: ['$mediaIds', 0] } } } },
+      { $group: { _id: '$growId', line: { $first: '$$ROOT' } } },
     ]);
-    return new Map(rows.map(row => [row._id, row.mediaId]));
+    const lines = await this.growing.linesFor(
+      rows.map(row => row.line),
+      keeperOf(ctx),
+    );
+    return new Map(lines.flatMap(line => (line.growId && line.mediaIds[0] ? [[line.growId, line.mediaIds[0]] as const] : [])));
   }
 }
 
@@ -200,14 +206,15 @@ const pageAfter = (ordered: Ordered[], query: PageQuery): CursorPage<Ordered> =>
  * Where a card says the grow is: the places its plants stand in now, else - for
  * a grow whose placements have all been closed - the one it stood in last. A
  * place that is gone altogether, not even kept as a tombstone, is left out
- * rather than named wrongly.
+ * rather than named wrongly, and so is where a running grow went that its
+ * reader is not let into.
  */
 const placesOf = (grow: GrowDocument, locations: { spaceId: string | null }[], spaces: Pick<SpaceDocument, 'id' | 'name'>[]): MyGrowPlace[] => {
   const last = grow.placements.reduce<PlacementDocument | null>(
     (latest, placement) => (latest && (latest.endedAt?.getTime() ?? 0) >= (placement.endedAt?.getTime() ?? 0) ? latest : placement),
     null,
   );
-  const spaceIds = locations.length > 0 ? locations.map(location => location.spaceId) : last ? [last.spaceId] : [];
+  const spaceIds = locations.length > 0 ? locations.map(location => location.spaceId) : last && grow.endedAt !== null ? [last.spaceId] : [];
 
   return [...new Set(spaceIds)].flatMap((spaceId): MyGrowPlace[] => {
     if (spaceId === null) return [{ spaceId: null, name: null }];

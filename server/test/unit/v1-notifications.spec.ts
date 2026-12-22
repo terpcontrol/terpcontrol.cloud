@@ -368,6 +368,14 @@ describe('announcing a task that is due', () => {
     expect(sent.map(one => one.userId)).toEqual([MEMBER]);
   });
 
+  it('tells the people of the place once the person it was given to no longer gets there', async () => {
+    await rhythm({ assigneeId: 'user-gone' });
+
+    await announcer.run();
+
+    expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
+  });
+
   describe('about a guest´s grow', () => {
     const GUEST = 'user-guest';
     const stay = (id: string, spaceId: string | null) => ({ id, spaceId, startedAt: new Date(), endedAt: null, plantIds: null });

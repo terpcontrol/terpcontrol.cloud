@@ -3902,6 +3902,7 @@
       "demo_is_read_only": "Die Demo speichert nichts. Melde dich mit deinem eigenen Konto an, um Änderungen zu behalten.",
       "no_account": "Die Demo hat kein eigenes Konto. Melde dich mit deinem eigenen Konto an.",
       "insufficient_access": "Du darfst das lesen, aber nicht ändern.",
+      "not_yours_to_delete": "Das gehört zum Grow von jemand anderem. Du kannst es ändern, aber nicht löschen.",
       "claim_code_unknown": "Kein Gerät zeigt gerade diesen Code. Lies ihn noch einmal vom Display ab.",
       "device_already_yours": "Dieses Gerät hast du schon hinzugefügt. Du findest es unter Steuerung.",
       "device_claimed": "Dieses Gerät gehört schon jemand anderem. Wer es hat, muss es erst abgeben.",

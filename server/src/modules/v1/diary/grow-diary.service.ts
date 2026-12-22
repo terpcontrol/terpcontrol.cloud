@@ -377,14 +377,14 @@ export class GrowDiaryService {
       ),
     );
 
-    return toldOf([...diary, ...there]);
+    return toldOf([...(await this.grows.linesFor(diary, grant)), ...there]);
   }
 
   /** What was written to the grow for a moment before the date it began on, newest first, inside the reader's window. */
-  private earlierThan(grow: GrowDocument, grant: Grant, firstDate: Date, range: AccessRange): Promise<EntryDocument[]> {
-    if (range.endsAt && range.endsAt <= (range.startsAt ?? firstDate)) return Promise.resolve([]);
+  private async earlierThan(grow: GrowDocument, grant: Grant, firstDate: Date, range: AccessRange): Promise<EntryDocument[]> {
+    if (range.endsAt && range.endsAt <= (range.startsAt ?? firstDate)) return [];
 
-    return this.entries
+    const lines = await this.entries
       .find({
         growId: grow.id,
         kind: { $in: DIARY_KINDS },
@@ -394,6 +394,7 @@ export class GrowDiaryService {
       .sort({ occurredAt: -1, id: -1 })
       .limit(MAX_EARLIER)
       .lean<EntryDocument[]>();
+    return this.grows.linesFor(lines, grant);
   }
 
   /** A removed camera is included: it is a tombstone and its pictures keep their link. */

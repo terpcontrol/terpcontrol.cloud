@@ -46,6 +46,7 @@ import { AuthGuard, OptionalSessionGuard } from '@common/auth/auth.guard';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { eyesOf } from '@common/v1/grow-sight';
 import { V1Query, inOrder, instantQuery, pageQuery, repeated } from '@common/v1/validation';
 import { V1Body } from '@common/zod-validation.pipe';
 import { V1Answer } from '../answer-shape';
@@ -129,7 +130,7 @@ export class GrowsController {
   @ApiOperation({ summary: 'One grow' })
   @V1Answer(growListItem)
   public async read(@Caller() ctx: AccessContext, @CurrentGrant() grant: Grant, @Param('id') id: string): Promise<GrowListItem> {
-    return this.grows.read(ctx, id, await this.grows.redaction(grant));
+    return this.grows.read(ctx, id, await this.grows.redaction(grant), eyesOf(grant));
   }
 
   /**
@@ -249,7 +250,14 @@ export class GrowsController {
   @Requires('manage', 'grow')
   @ApiOperation({ summary: 'Take back a phase the grow never entered' })
   @ApiNoContentResponse({ description: 'The phase is gone, and so is the line that announced it.' })
-  public removePhase(@Param('id') id: string, @Param('phaseId') phaseId: string): Promise<void> {
+  public async removePhase(
+    @Caller() ctx: AccessContext,
+    @CurrentGrant() grant: Grant,
+    @Param('id') id: string,
+    @Param('phaseId') phaseId: string,
+  ): Promise<void> {
+    await this.grows.refuseTakingBack(ctx, grant, { growId: id, kind: 'phase', 'values.phaseId': phaseId });
+
     return this.grows.removePhase(id, phaseId);
   }
 
@@ -290,7 +298,14 @@ export class GrowsController {
   @Requires('manage', 'grow')
   @ApiOperation({ summary: 'Take back a move that never happened' })
   @ApiNoContentResponse({ description: 'The placement is gone, and so is the line that announced it.' })
-  public removePlacement(@Param('id') id: string, @Param('placementId') placementId: string): Promise<void> {
+  public async removePlacement(
+    @Caller() ctx: AccessContext,
+    @CurrentGrant() grant: Grant,
+    @Param('id') id: string,
+    @Param('placementId') placementId: string,
+  ): Promise<void> {
+    await this.grows.refuseTakingBack(ctx, grant, { growId: id, kind: 'move', 'values.placementId': placementId });
+
     return this.grows.removePlacement(id, placementId);
   }
 

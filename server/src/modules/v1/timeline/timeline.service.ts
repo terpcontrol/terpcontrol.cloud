@@ -7,7 +7,7 @@ import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant, isOutsider } from '@common/v1/access.types';
 import { calledIn } from '@common/v1/device-called';
 import { Stood, arrivalOf, stayOf } from '@common/v1/device-placements';
-import { livedStays } from '@common/v1/grow-sight';
+import { eyesOf, livedStays } from '@common/v1/grow-sight';
 import { badRequest, notFound } from '@common/v1/problem';
 import { zoneOfOwner } from '@common/v1/owner-zone';
 import { peopleNamed, peopleOf } from '@common/v1/people';
@@ -29,6 +29,7 @@ import {
   MACHINE_KINDS,
   TOLD_AS_STRETCHES,
   readingNamesOf,
+  linesNaming,
   serialiseDiaryEntry,
   stretchEvent,
   toldOfRecord,
@@ -178,7 +179,6 @@ export class TimelineService {
     // Somebody who asked for one device is shown that device, not the place's climate through time.
     const before = asked.deviceId ? [] : predecessorsOf(present, steering?.id ?? null, [spaceId]);
     const inWindow = known.filter(one => stoodDuring(one, spaceId, window));
-    const growIds = inWindow.map(one => one.id);
 
     const [read, alerts, recorded, cameras, aimed] = await Promise.all([
       Promise.all(
@@ -206,7 +206,7 @@ export class TimelineService {
         })
         .sort({ startedAt: 1 })
         .lean<StoredAlert[]>(),
-      this.eventsOf(grant, spaceId, growIds, window, now),
+      this.eventsOf(grant, spaceId, inWindow, window, now),
       shownCameras(this.cameras, [spaceId], grant.includeCameras).then(all => camerasOfDevice(all, asked.deviceId)),
       recordAcross(this.targetRecord, present.find(one => one.device.id === steering?.id) ?? null, before, window),
     ]);
@@ -218,7 +218,7 @@ export class TimelineService {
       this.silenceEnds(alerts),
       this.raisedBefore(grant, alerts, window),
     ]);
-    const told = [...raised, ...recorded.entries].map(entry => serialiseDiaryEntry(entry, hide, grant));
+    const told = (await this.access.seenLines([...raised, ...recorded.entries], grant)).map(entry => serialiseDiaryEntry(entry, hide, grant));
     // The curve and the strips of the leading device begin where it took the place over.
     const series = read.map(one => (one.series.deviceId === steering?.id ? fromHandover(one, before) : one));
     const leading = ownOf(devices, series);
@@ -326,8 +326,11 @@ export class TimelineService {
    * and the page drew two hundred of them with nothing on the screen to say that
    * the first months carried more than nothing.
    */
-  private async eventsOf(grant: Grant, spaceId: string, growIds: string[], window: TimelineWindow, now: Date): Promise<SpaceEvents> {
-    const recordedHere = grant.onlyGrow === undefined ? { $or: [{ spaceId }, { growId: { $in: growIds } }] } : { growId: grant.onlyGrow };
+  private async eventsOf(grant: Grant, spaceId: string, grows: GrowDocument[], window: TimelineWindow, now: Date): Promise<SpaceEvents> {
+    const recordedHere =
+      grant.onlyGrow === undefined
+        ? { $or: [{ spaceId }, ...(await this.access.seen(grows, eyesOf(grant))).map(linesNaming)] }
+        : { growId: grant.onlyGrow };
     const of = (kinds: readonly string[]) => ({
       $and: [recordedHere, { kind: { $in: kinds } }, withinRange('occurredAt', window), writtenFor(grant)],
     });

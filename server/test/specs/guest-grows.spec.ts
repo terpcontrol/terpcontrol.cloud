@@ -1,5 +1,6 @@
 import { createAccount, Session } from '../support/api';
 import { provisionDevice } from '../support/device';
+import { A_JPEG } from '../support/pictures';
 
 /**
  * A guest's grow in a host's place, as the host meets it.
@@ -52,6 +53,15 @@ const world = async (name: string): Promise<World> => {
 
   return { host, guest, tent, other, device: deviceId, grow, note };
 };
+
+const uploaded = async (session: Session, growId: string): Promise<string> =>
+  (
+    await session.client
+      .post('/v1/media')
+      .field({ kind: 'photo', growId })
+      .attach('file', A_JPEG, { filename: 'a.jpg', contentType: 'image/jpeg' })
+      .expect(201)
+  ).body.id;
 
 const listed = async (session: Session, query = ''): Promise<{ id: string; owner: unknown }[]> =>
   (await session.client.get(`/v1/grows${query}`).expect(200)).body.items;
@@ -113,6 +123,42 @@ describe.each([
       .expect(403);
     await one.host.client.post(`/v1/grows/${one.grow}/export`).expect(403);
     await one.host.client.delete(`/v1/plants/${plant}`).expect(403);
+  });
+
+  it('takes nothing out of what the guest recorded by another way either', async () => {
+    const [theirs, mine] = [await uploaded(one.guest, one.grow), await uploaded(one.host, one.grow)];
+    const line = (
+      await one.guest.client
+        .post('/v1/entries')
+        .send({ kind: 'photo', growId: one.grow, text: 'My bud', mediaIds: [theirs], occurredAt: daysAgo(2), values: { kind: 'photo' } })
+        .expect(201)
+    ).body.id;
+    const own = (
+      await one.host.client
+        .post('/v1/grows')
+        .send({ name: 'Own run', type: 'photoperiod', startedAt: daysAgo(10), plants: [{ strain: 'Haze', count: 1 }], spaceId: one.other })
+        .expect(201)
+    ).body.id;
+    const { phases } = (await one.host.client.get(`/v1/grows/${one.grow}`).expect(200)).body;
+
+    expect((await one.host.client.delete(`/v1/media/${theirs}`).expect(403)).body.code).toBe('not_yours_to_delete');
+    for (const less of [{ growId: own }, { mediaIds: [] }, { mediaIds: [mine] }, { text: null }, { text: ' ' }]) {
+      expect((await one.host.client.patch(`/v1/entries/${line}`).send(less).expect(403)).body.code).toBe('not_yours_to_delete');
+    }
+    await one.host.client.delete(`/v1/grows/${one.grow}/phases/${phases[0].id}`).expect(403);
+
+    // More is no less, and what is the host's own stays theirs to take back.
+    await one.host.client
+      .patch(`/v1/entries/${line}`)
+      .send({ mediaIds: [theirs, mine], occurredAt: daysAgo(3) })
+      .expect(200);
+    await one.guest.client
+      .patch(`/v1/entries/${line}`)
+      .send({ mediaIds: [theirs] })
+      .expect(200);
+    await one.host.client.delete(`/v1/media/${mine}`).expect(204);
+    await one.guest.client.get(`/v1/media/${theirs}`).expect(200);
+    await one.host.client.delete(`/v1/grows/${own}`).expect(204);
   });
 
   it('is told of its tasks', async () => {

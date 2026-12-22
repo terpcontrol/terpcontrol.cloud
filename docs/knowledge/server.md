@@ -346,8 +346,12 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `update` take any; each read through it is cut anew to what the grow's owner may see then (`guest-sight.spec.ts`).
   A phase set in a place the grow's owner has no access to - by the host's preset or plan too - records the stage
   alone, no targets and no controller (`PhaseWriterService.setPhase`); the host's bands come from the device's record.
+  It holds the other way round too: anybody but the grow's owner gets a stay in a place closed to them without the
+  place. Whatever answers lines of a grow passes them through `access.seenLines(lines, grant)` before serialising
+  (`common/v1/line-sight.ts`), which also leaves out the ids of pictures the reader may not open.
 - **The owner of a place manages a guest's grow in it and never owns it** (Chris, 2026-12-22; same section): the
-  grant says `asHost`. A route that deletes a part of a grow under `manage` calls `refuseTheHost(grant)`. A list that
+  grant says `asHost`. A route that deletes a part of a grow under `manage` calls `refuseTheHost(grant)`
+  where somebody else put it there, and so does one that can empty it. A list that
   prints a grow names its owner where that is not the reader (`ownersNamed`, `common/v1/people.ts`), and whatever
   prints an entry hands on the people of `peopleOf(entry)`: its author and who changed it last.
 - A link or public reader must gain nothing. The window rule exists once, in `common/v1/range.ts`, as does whether a

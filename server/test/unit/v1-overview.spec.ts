@@ -96,6 +96,7 @@ const build = (): OverviewService => {
     new SpaceLiveService(db.devices, db.cameras, fakeData),
     fakeData,
     db.targetChanges,
+    accessOn(db),
   );
 };
 

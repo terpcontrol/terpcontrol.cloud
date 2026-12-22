@@ -80,6 +80,8 @@ export interface Grant {
    * link on one grow is not. Absent for every other grant.
    */
   linkOn?: SubjectType;
+  /** The place such a link is on, where it is on a place. Absent for every other grant. */
+  linkTo?: string;
   /**
    * The one grow a link is on, where it reaches a place through it: the place is then told as that grow's, and no other
    * grow standing there is part of the answer. Absent for every other grant.

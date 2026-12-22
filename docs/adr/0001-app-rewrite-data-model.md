@@ -678,13 +678,24 @@ serialised to anyone but the owner.
   grow there, while the guest is around as after they are gone; deleting, publishing, sharing and exporting it stays
   its owner's (`own`). Read by the builder from this rule: the host is given what a member with `can_manage` has
   (`AccessService.decide`, `Grant.asHost`), so they also rename it, set phases, harvest and correct lines. "Not
-  delete" covers its parts: a plant of it and a line somebody else wrote there are refused (`refuseTheHost`, 403
-  `not_yours_to_delete`). Which cameras its public page shows is publishing. Once it has moved out of their places
-  the host reads it still and manages it no longer, as a member would.
+  delete" covers its parts: a plant of it, and a line, a picture or a phase somebody else put there, are refused
+  (`refuseTheHost`, 403 `not_yours_to_delete`). So is a correction that leaves less of somebody else's line than there
+  was: out of its grow or past its end, without its words, a picture, a reading or a figure (`takesOut`). Its reminders
+  are what is to be done next and not its record, so the host may delete those. Which cameras its public page shows is
+  publishing. Once it has moved out of their places the host reads its diary still and manages it no longer, as a
+  member would.
+- **A place closed to a reader is not told to them** (decided in review on the careful side, not by Chris). To a
+  reader other than the grow's owner - a former host, a member of one of its places - a stay in a place they are not
+  let into names no place and gives no climate, no controller and no picture; the lines people wrote stay readable,
+  without the place, the hardware and the camera pictures. The stays in the reader's own places stay whole. The
+  owner's links and public page are read with the owner's access and never named a place.
+- **A line names no picture its reader may not open** (builder; `access.seenLines`, `common/v1/line-sight.ts`). What a
+  correction does not see it leaves where it is.
 - **A line changed by somebody else says who changed it last** (`Entry.editedBy`; null while its author alone wrote
   it). Lines changed before 2026-12-22 name nobody: it was not written down.
 - **Notifications and tasks of the grow go to the people of the place it stands in** (builder), and to its owner only
-  while they can get to a place some of it stands in, or it stands in none (`RecipientsService.forGrow`).
+  while they can get to a place some of it stands in, or it stands in none (`RecipientsService.forGrow`). A task given
+  to one person goes to those people once that person is no longer among them.
 - **Whose account goes, goes with what it owns** (as before): a guest who deletes theirs takes the grow along, the
   host's lines in it included; a host who deletes theirs ends the stay, and the guest keeps the grow.
 - **The guest keeps their diary, and of the place only what was there up to the moment their access ended**: its
@@ -698,9 +709,9 @@ serialised to anyone but the owner.
 - **Whether they have access now is asked, never stored.** A guest invited again therefore sees all of it again, the
   weeks between included, as any new guest sees a place's past. No access and no moment reads as nothing of the place.
 - **Every read of a grow's days goes through one function**, `seenGrows`: it narrows the stays to what the reader may
-  see (the reader's own access or the grow's owner's, whichever is more) and everything counted from the stays -
-  climate, stills, films, machine lines, report, export, share card - follows. Which reader's eyes a grant has is
-  `Grant.seesAs`; a new read of `placements` takes the grow from `GrowsService.requireFor` or asks `access.seen`.
+  see (the owner's access for the owner, their links and the public page, else the reader's own) and everything
+  counted from the stays - climate, stills, films, machine lines, report, export, share card - follows. Which reader's
+  eyes a grant has is `Grant.seesAs`; a new read of `placements` takes the grow from `GrowsService.requireFor` or asks `access.seen`.
 - Grows of guests who left before this got the time of the upgrade as their moment (`041-ended-access`): when
   their access really ended was never written down.
 - **Writing a climate with a phase needs `manage` on the place**, not only on the grow: the grow can outlive its

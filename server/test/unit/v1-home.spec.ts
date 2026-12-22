@@ -86,6 +86,7 @@ const build = (): HomeService => {
     spaces,
     live,
     fakeData,
+    accessOn(db),
   );
 };
 

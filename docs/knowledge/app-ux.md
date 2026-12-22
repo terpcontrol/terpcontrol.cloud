@@ -1592,7 +1592,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   hardware) stays closed to it, since it has no account those would belong to. A diary line is corrected by its
   author with log, anybody else's needs manage, machine lines never; shared and public rows stay words
   (`log/corrections.ts`). **A line somebody else changed says "geändert von …"** (Chris, 2026-12-22; `ui/EntryWords.tsx`),
-  and the host of a guest's grow corrects a line there and does not delete one another person wrote.
+  and the host of a guest's grow corrects a line there and does not delete one another person wrote, nor take back a
+  phase another person set.
 - **Offer only what exists**, derived from the hardware the device reports, never stored or asked: a setting for
   optional hardware only when `hardwareInfo` reports it (PPFD factor only with `ppfd: on`, CO₂ rows only with a
   sensor, the humidifier choice only with a socket paired as humidifier); without a camera no Premium door, Cam-Bild

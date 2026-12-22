@@ -2,12 +2,13 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { DateTime } from 'luxon';
 import { Route, Routes } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Entry, GrowListItem, Plant } from '@fg2/shared-types/v1';
+import type { Entry, GrowListItem, Phase, Plant } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
 import { EntryDetails } from '@/log/EntryDetails';
 import { LogProvider } from '@/log/LogProvider';
 import { GrowHead } from '@/screens/grow/GrowPage';
 import { GrowMenu } from '@/screens/grow/GrowMenu';
+import { PhaseSheet } from '@/screens/grow/PhaseSheet';
 import { PlantPage } from '@/screens/grow/plant/PlantPage';
 import { Report } from '@/screens/grow/Report';
 import { RemoveSheet } from '@/screens/space/members/RemoveSheet';
@@ -131,6 +132,18 @@ describe('its page', () => {
     expect(screen.getByRole('button', { name: 'Move' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete grow' })).not.toBeInTheDocument();
     expect(screen.getByText('Only @lea can delete or share this grow.')).toBeInTheDocument();
+  });
+
+  it('offers to take back a phase the host set, and not one somebody else did', async () => {
+    const by = (setBy: string, id: string) => ({ ...phase, id, setBy }) as Phase;
+    drawAt(
+      <LogProvider>
+        <PhaseSheet grow={{ ...grow, phases: [by(GUEST.id, 'phase-1'), by(YOU, 'phase-2')] }} onClose={() => undefined} />
+      </LogProvider>,
+    );
+
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Withdraw' })).toHaveLength(1));
+    expect(screen.getAllByRole('button', { name: 'Correct' })).toHaveLength(2);
   });
 
   it('says in the report who can export it', async () => {

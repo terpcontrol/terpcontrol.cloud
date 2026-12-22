@@ -160,9 +160,14 @@ export class EntryWritesService {
   /** One's own, and only what it says: the kind an entry is is what it is, and nothing here writes a second one. */
   public async update(ctx: AccessContext, id: string, body: EntryUpdate): Promise<Entry> {
     const entry = await this.require(id);
-    await this.access.require(ctx, subjectRef('entry', id), needToEditEntry(ctx, entry.authorId));
+    const grant = await this.access.require(ctx, subjectRef('entry', id), needToEditEntry(ctx, entry.authorId));
 
     if (body.values) requireMatchingKind(entry.kind, body.values);
+
+    // A picture its reader is not shown is not one they took off: a list of pictures leaves it where it is.
+    const [shown] = await this.access.seenLines([entry], grant);
+    const kept = entry.mediaIds.filter(mediaId => !shown.mediaIds.includes(mediaId));
+    const mediaIds = body.mediaIds === undefined ? undefined : [...new Set([...(body.mediaIds ?? []), ...kept])];
 
     // What it is about after the edit, which is what has to be writable - moving
     // a line onto somebody else's grow is writing to that grow.
@@ -172,14 +177,14 @@ export class EntryWritesService {
       deviceId: body.deviceId ?? entry.deviceId,
       cameraId: body.cameraId ?? entry.cameraId,
       plantIds: body.plantIds ?? entry.plantIds,
-      mediaIds: body.mediaIds ?? entry.mediaIds,
+      mediaIds: mediaIds ?? entry.mediaIds,
     };
     // A plant deleted since the line was written is still what the line recorded: the line is corrected with it, and
     // only a plant it is newly about has to be there to be written to. Refused, such a line could never be put right.
     const gone = await this.goneOf(entry.plantIds);
-    // Nor is a line that stays in its grow asked for the place it names already: a guest whose access ended corrects the
-    // diary they kept.
-    const stays = entry.growId !== null && targets.growId === entry.growId;
+    // Nor is a line that stays in its grow asked for the place and the pictures it names already: a guest whose access
+    // ended corrects the diary they kept.
+    const stays = entry.growId !== null && (body.growId === undefined || body.growId === entry.growId);
     const asked = <T>(now: T, was: T): T | null => (stays && now === was ? null : now);
     await requireLogOn(this.access, ctx, {
       ...targets,
@@ -187,6 +192,7 @@ export class EntryWritesService {
       deviceId: asked(targets.deviceId, entry.deviceId),
       cameraId: asked(targets.cameraId, entry.cameraId),
       plantIds: targets.plantIds.filter(plantId => !gone.has(plantId)),
+      mediaIds: targets.mediaIds.filter(mediaId => !stays || !entry.mediaIds.includes(mediaId)),
     });
     // Moved onto an ended place it would be a new line there; a line that already stands on one stays correctable.
     if (body.spaceId && body.spaceId !== entry.spaceId) await refuseEndedId(this.spaces, body.spaceId);
@@ -206,10 +212,12 @@ export class EntryWritesService {
       ...(body.plantIds !== undefined ? { plantIds: body.plantIds ?? [] } : {}),
       ...(closes !== undefined ? { taskId: closes } : {}),
       ...(body.text !== undefined ? { text: body.text } : {}),
-      ...(body.mediaIds !== undefined ? { mediaIds: body.mediaIds ?? [] } : {}),
+      ...(mediaIds !== undefined ? { mediaIds } : {}),
       ...(body.occurredAt !== undefined ? { occurredAt } : {}),
       ...(body.values ? { values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)) } : {}),
     };
+
+    if (writtenByAnother(ctx, entry) && takesOut(entry, changed, grow)) refuseTheHost(grant);
 
     await this.entries.updateOne({ id }, { $set: changed }).catch(error => {
       if (!isDuplicateKey(error)) throw error;
@@ -218,7 +226,7 @@ export class EntryWritesService {
       return this.entries.updateOne({ id }, { $set: changed });
     });
     if (entry.values.kind === 'harvest' && changed.values?.kind === 'harvest') await this.reshare(entry, entry.values, changed.values);
-    return serialiseEntry({ ...entry, ...changed });
+    return serialiseEntry((await this.access.seenLines([{ ...entry, ...changed }], grant))[0]);
   }
 
   /**
@@ -251,7 +259,7 @@ export class EntryWritesService {
   public async remove(ctx: AccessContext, id: string, now: Date = new Date()): Promise<void> {
     const entry = await this.require(id);
     const grant = await this.access.require(ctx, subjectRef('entry', id), this.needToRemove(ctx, entry, now));
-    if (entry.authorId !== null && entry.authorId !== ctx.userId) refuseTheHost(grant);
+    if (writtenByAnother(ctx, entry)) refuseTheHost(grant);
 
     // The pictures are left where they are: the daily sweep removes what nothing
     // points at any more, which is also what makes a picture uploaded and then
@@ -361,6 +369,30 @@ export class EntryWritesService {
     return entry;
   }
 }
+
+/** Whether somebody else wrote it; one whose writer has left has no author any more and is still theirs. A machine's line is nobody's. */
+const writtenByAnother = (ctx: AccessContext, entry: Pick<EntryDocument, 'authorId' | 'source'>): boolean =>
+  entry.authorId !== ctx.userId && (entry.authorId !== null || entry.source === 'human');
+
+/**
+ * Whether a correction leaves less of a line than there was, which is deleting by another name: out of its grow or past
+ * its end, without its words, a picture, a reading or a figure.
+ */
+const takesOut = (was: EntryDocument, now: Partial<EntryDocument>, grow: Pick<GrowDocument, 'endedAt'> | null): boolean => {
+  const values = now.values as unknown as Record<string, unknown> | undefined;
+  const end = grow?.endedAt ?? null;
+
+  return (
+    (now.growId !== undefined && now.growId !== was.growId) ||
+    (end !== null && now.occurredAt !== undefined && now.occurredAt > end && was.occurredAt <= end) ||
+    (now.text !== undefined && lost(was.text?.trim(), now.text?.trim())) ||
+    (now.mediaIds !== undefined && was.mediaIds.some(mediaId => !now.mediaIds!.includes(mediaId))) ||
+    (values !== undefined && Object.entries(was.values).some(([field, value]) => lost(value, values[field])))
+  );
+};
+
+const lost = (was: unknown, now: unknown): boolean =>
+  Array.isArray(was) ? was.length > (Array.isArray(now) ? now.length : 0) : Boolean(was) && !now;
 
 /**
  * Every line a person writes carries its author, which is what the undo window
