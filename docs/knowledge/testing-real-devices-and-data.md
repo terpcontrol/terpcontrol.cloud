@@ -1,7 +1,7 @@
 ---
 summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, reading a device's screen and turning its knob over USB, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
-updated: 2026-12-17
-source: recovering the development fridge from a crash-looping test build over USB (the menu redesign, 2026-12-16); a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-12-12, dated inline); the serial console for screen and knob (2026-12-12), used while a menu action blocks (2026-12-13); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
+updated: 2026-12-22
+source: driving the development devices for the audit (2026-12-22); recovering the development fridge from a crash-looping test build over USB (the menu redesign, 2026-12-16); a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-12-12, dated inline); the serial console for screen and knob (2026-12-12), used while a menu action blocks (2026-12-13); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
 paths:
   - .claude/skills/firmware-check/**
   - build-fw.sh
@@ -132,6 +132,19 @@ reboot, firmware update, renaming and moving. The first pass that did found a bl
   alone. Drive a device as an account (the `ADMINUSER_*` one may manage every device): the automation session reaches
   `/v1/admin/*` only. Firmware update and reboot go to one device, once, with the firmware id noted before and after;
   anything that would need physical re-pairing, such as a factory reset, is described, not done.
+- **A climate preset changes more than the settings** (2026-12-22): `POST /v1/spaces/{id}/preset-applications` also adds
+  a phase to the grow standing there and moves the bounds and the `presetId` of the device's alarm rules. To put it
+  back: delete the phase with `DELETE /v1/grows/{id}/phases/{phaseId}` (deleting its diary entry alone left the phase),
+  apply the old phase's preset - the only thing that gives the rules their old `presetId` -, then write the
+  configuration and the rules' `watch` from the snapshot.
+- **A schedule with 24 hours of light has no night**, so the server leaves the night's figures as they are, also in
+  a `PUT` of the whole document (`idle-figures.ts`). To restore them, write the document once with a real night and
+  then with the old schedule (2026-12-22, the development fridge runs on such a schedule).
+- The user token is short-lived: a script that runs for minutes signs in again before every write, above all before
+  the one that restores the settings (a 401 there left a plug on its test settings, 2026-12-22).
+- The development light has no working sensor (`message-ext-sensor-fail` after every boot), so it stays dark whatever
+  its schedule says: nothing about its lamp can be tested on it. The controller and the plug have no CO2 sensor
+  (2026-12-22).
 - **On any deployed environment, check whose device it is first:** a change there (a grow plan started) reaches the
   hardware at once (Chris, 2026-10-05).
 
@@ -182,7 +195,8 @@ must boot and stay silent, the one with it answer.
   EN/RST to start; later OTA updates go to `ota_0`/`ota_1` as usual.
 - `device-console.sh start` can stop logging while still holding the port (seen after the device was reset under
   it): `log` shows nothing new and `key` gets no answer though the device reports to the server. `stop` and `start`
-  again.
+  again. It also happens to one left running for days (four days, log silent for one, 2026-12-22): when another
+  session started it, ask Chris before stopping it.
 - Development only, behind its own switch (Chris, 2026-12-12): the firmware is tight on flash, and a development tool
   must not change the release image. Without `FW_SERIAL_CONSOLE` the image is the size it was before (fridge
   1,486,496 bytes either way); with it about 2.3 KB larger. `DEVELOPMENT_BUILD` could not serve as the switch:
