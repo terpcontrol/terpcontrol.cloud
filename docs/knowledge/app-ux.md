@@ -664,7 +664,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   own title, its box saying it runs on its last settings. A place kept by hand whose grow ended offers "Was wächst
   hier?" again, and its last lines name their plants. A grow split into stages is said by the stage at its head with
   how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head, Start's grow row, a place's card, in Alle
-  Grows and on the shared pages (`splitWords` and `insteadOfPhase`, `screens/grow/progress.ts`), and the Bericht gives the split a chapter of its own, counting only the lines about
+  Grows and, where the owner shows the counts, on the shared pages (`splitWords` and `insteadOfPhase`, `screens/grow/progress.ts`), and the Bericht gives the split a chapter of its own, counting only the lines about
   its plants and the whole grow's and taking its cover from them. A grow is in the stage of its plants still
   standing (`summary.stage`; Start's card counts its split by them, `standingCount`): with the drying plant cut, the
   one left in flower is what the head, "Alle Grows" and Eintrag's "jetzt" say. A running grow whose plants are all
