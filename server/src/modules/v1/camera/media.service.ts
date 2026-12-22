@@ -44,11 +44,16 @@ interface MediaDraft {
   lengthSeconds?: number | null;
   render?: MediaDocument['render'];
   filmFormat?: number | null;
+  spanEndsAt?: Date | null;
+  replaces?: string | null;
   exportJob?: MediaDocument['exportJob'];
   lit?: boolean | null;
   monochrome?: boolean | null;
   orientation?: MediaDocument['orientation'];
 }
+
+/** What makes a film the film of a span (see the unique index of `media`). */
+export type FilmSpan = Pick<MediaDocument, 'cameraId' | 'window' | 'capturedAt'> & { spanEndsAt: Date | null };
 
 /** What a camera holds of one kind, which is what an account's export says about the stills it cannot carry. */
 export interface MediaTally {
@@ -152,6 +157,14 @@ export class MediaService {
     return this.media.findOne(where(filter)).sort({ capturedAt: -1 }).lean<MediaDocument>();
   }
 
+  /**
+   * The films of one span, the last asked for first: one, or beside it the
+   * version that is to replace it and is still being made or has failed.
+   */
+  public filmsOfSpan({ cameraId, window, capturedAt, spanEndsAt }: FilmSpan): Promise<MediaDocument[]> {
+    return this.media.find({ cameraId, kind: 'timelapse', window, capturedAt, spanEndsAt }).sort({ createdAt: -1 }).lean<MediaDocument[]>();
+  }
+
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {
     // Nothing is held back here: this lists a camera's own stills and films, and
     // neither carries a space or an uploader.
@@ -211,6 +224,8 @@ export class MediaService {
       monochrome: draft.monochrome ?? null,
       orientation: draft.orientation ?? null,
       filmFormat: draft.filmFormat ?? null,
+      spanEndsAt: draft.spanEndsAt ?? null,
+      replaces: draft.replaces ?? null,
     };
 
     await this.media.create(row);
@@ -264,6 +279,15 @@ export class MediaService {
 
   public queued(limit: number): Promise<MediaDocument[]> {
     return this.media.find({ 'render.status': 'queued' }).sort({ createdAt: 1 }).limit(limit).lean<MediaDocument[]>();
+  }
+
+  /** The films a stopped server left half made, back into the queue. Only for a process that renders none itself yet. */
+  public async requeueRendering(): Promise<number> {
+    const { modifiedCount } = await this.media.updateMany(
+      { 'render.status': 'rendering' },
+      { $set: { 'render.status': 'queued', 'render.startedAt': null } },
+    );
+    return modifiedCount;
   }
 
   public async setRender(id: string, render: MediaDocument['render']): Promise<void> {
@@ -334,14 +358,22 @@ export class MediaService {
     return this.store.copyToFile(id, path);
   }
 
-  public async delete(id: string): Promise<void> {
-    await this.media.deleteOne({ id });
+  public delete(id: string): Promise<void> {
+    return this.deleteMany([id]);
   }
 
-  /** A film, and the grow it stood for as the film of the whole run. */
-  public async deleteFilm(id: string): Promise<void> {
-    await this.media.deleteOne({ id });
-    await this.grows.updateMany({ filmMediaId: id }, { $set: { filmMediaId: null } });
+  /** Films given up for another one, sparing one finished since it was read. */
+  public async deleteUnfinishedFilms(ids: readonly string[]): Promise<void> {
+    if (ids.length > 0) await this.media.deleteMany({ id: { $in: [...ids] }, 'render.status': { $ne: 'ready' } });
+  }
+
+  /** A film just made takes the place of the one it was to replace, and of any other version of its span. */
+  public async takePlace(film: MediaDocument): Promise<void> {
+    if (!film.replaces) return;
+
+    const versions = await this.filmsOfSpan({ ...film, spanEndsAt: film.spanEndsAt ?? null });
+    await this.deleteMany(versions.map(version => version.id).filter(id => id !== film.id));
+    await this.media.updateOne({ id: film.id }, { $set: { replaces: null } });
   }
 
   public count(filter: MediaFilter): Promise<number> {
@@ -364,11 +396,16 @@ export class MediaService {
       .lean<MediaDocument[]>();
   }
 
-  /** In batches, for the sweeps: one round trip per batch rather than per picture. */
+  /**
+   * In batches, for the sweeps: one round trip per batch rather than per
+   * picture. A grow whose film of the whole run goes names none any more: its
+   * public page would play one that is not there.
+   */
   public async deleteMany(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
 
     await this.media.deleteMany({ id: { $in: ids } });
+    await this.grows.updateMany({ filmMediaId: { $in: ids } }, { $set: { filmMediaId: null } });
   }
 
   /**

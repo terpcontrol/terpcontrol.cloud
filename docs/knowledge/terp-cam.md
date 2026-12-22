@@ -1,6 +1,6 @@
 ---
 summary: Cameras in this software - Terp Cam pairing on a device, a Terp Cam read off its own RTSP stream, the cloud's P2P client behind the device relay, RTSP cameras, polling, stills, deleting stills, timelapses, camera records, limits, failure modes and env variables; read before changing camera code
-updated: 2026-12-17
+updated: 2026-12-22
 source: the camera's spoken announcements muted at pairing, without an option in the app (Chris, 2026-12-17); the compressor rest and the reported loads after pairing, from the PR #281 review (2026-12-13); modules restarting at pairing and with every still, read in the hosted data and the code (2026-12-12), the fix's pairing tried over the knob on the development fridge (2026-12-13); false "camera not found" lines, read in the code and the development fridge's diary and the hosted data (2026-12-10); the quality of new and repacked films, measured with VMAF against a real grow day's stills (Chris, 2026-12-09, #259); films that did not play on Windows, and a start that must not read every film from the store (Chris, 2026-12-08/09, #259); a Wi-Fi that keeps devices apart, given as a possible cause only where the camera is not found (Chris, 2026-12-07); films that did not play on Apple devices (bug report, 2026-12-07; the cause read with AVFoundation on a real film); the date a camera first delivered (Chris, 2026-12-01); a stream read through a device over a relay instead of the MQTT tunnel (Chris, 2026-12-01); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); deleting stills - Chris's decisions, the concept and the page agreed with him (2026-11-27); camera orientation and the display stamp (Chris, 2026-09-29, PR #132); the OSD switch and orientation tried on the development fridge's Terp Cam, the caption without a second time and the portrait card (Chris, 2026-11-26); the OSD switch on the setup AP confirmed on that camera (2026-11-27); a film's day from the grow's origin (the redesign session's fix round of 2026-11-16); a Terp Cam judged from its controller's return, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); one picture time for a silent place (the redesign session's fix round of 2026-11-15); a film's caption by the nearest line and measured widths, a film of too few pictures refused at the request, the rest of today filmed from the camera page, a public card drawn over its newest picture (the fourth whole-app walk's fix round, 2026-11-14); a stream test's details, the film's caption, curve and type by the frame, the dark film's refusal worded (the third whole-app walk's fix round, 2026-11-14); a claimed controller's Terp Cam made at the claim, a film of the dark refused at the request, a late device said once on the camera page, the overlay's curve under its readings (the redesign session's fix round of 2026-11-14); a stream's address tested by a route that makes no camera (Chris, 2026-11-14); a paired camera called Terp Cam (Chris, 2026-11-13); a stream address checked before anything is added, a test that adds nothing, a guest without a place of his own (the redesign session of 2026-11-13, after the whole-app walk's third report); the test button on a device that is not live (the redesign session of 2026-11-13); the camera page's reads (the redesign session of 2026-11-12); its day in the address, the film asked for and the settings' one Save, after that session's critic's walk (2026-11-12); Chris (decisions, PR reviews 2026-08..10; the reset on a camera report 2026-11-25); PRs #10-#140 and their sessions; commits since 2026-01; codebase cleanup (2026-10-08); checked against the code 2026-10-08; an HTTP snapshot read with the server image's ffmpeg (2026-10-08); the stream path measured on a development camera on the LAN and through the tunnel (2026-11-25)
 paths:
   - firmware/src/terpcam.*
@@ -356,10 +356,24 @@ way and what the code has to respect. Internal notes on the camera exist.
 - The composer (`POST /v1/cameras/{id}/timelapses`) queues a render and answers 202 (200 when that film exists);
   overlays and the mark are SVG composited with sharp, because ffmpeg's text filter needs fonts and freetype. A film
   of a span still running ends at its last frame, so the hourly pass carries it on and a later tap films the rest:
-  where today's film stops more than 10 minutes short of the camera's newest still (the server's own
-  `STILL_FRESH_FILM_MS`), the camera page offers "Rest ab 08:55 filmen" under its buttons (`filmReachesTo`), which
-  asks for the same day again.
-  The climate overlay draws its curves and cursor below its row of readings (`timelapse-overlays.ts`), so a spike
+  where the film of today, of the phase or of the grow stops more than 10 minutes short of the newest still in its
+  span (the server's own `STILL_FRESH_FILM_MS`), the camera page offers "Rest ab 08:55 filmen" under its buttons
+  (`filmReachesTo`), which asks for the same span up to now, put together as the film there is (`restOf`).
+- **What a film is a film of** (`filmsOfSpan`): a day, week, month, phase or grow is known by where it begins, a
+  `custom` range by both ends, kept in `media.spanEndsAt` because `endsAt` moves to the last frame. Asked for again
+  while no newer still lies in its span, it is answered as it is. Otherwise a new version is queued beside it and
+  names it in `media.replaces`: a phase's, a grow's and a chosen range's film plays until the new one is made
+  (`takePlace`), and stays where that fails. A rolling film goes at once, since the builder, the diary and the weekly
+  mail read one per period.
+- **A render cut off by a stop** is queued again by the first drain after the start (`requeueRendering`), before this
+  process renders anything itself, and drops what bytes the first try left under its id. **A film that failed** is
+  never the answer to a request: the next tap makes it. The builder makes a failed rolling film again too, at most
+  once a day and after every start, so one that always fails does not cost an encode an hour.
+- **A film of a whole grow becomes the film of the grow that begins where it does** (`attachGrowFilm`), not of the
+  youngest one in the space; one no grow begins with belongs to none. A camera that hangs off no device has the
+  climate of the device that steers its place drawn in (`steeringOf`, as the place's curves), read only while that
+  device stood there.
+- The climate overlay draws its curves and cursor below its row of readings (`timelapse-overlays.ts`), so a spike
   does not run through a figure. Type, plates and margins are sized by the frame's short side, so a portrait
   (9:16) film reads as a landscape one does; a frame's caption is the diary line nearest it within half an hour
   (`captionAt`; the first in that hour hid a line written ten minutes after another), and over the climate box it
@@ -406,13 +420,13 @@ How it works:
   builder-made rolling film (`render: null`) as the plain film of its whole period with the dark frames kept, so the
   render path frames it (1500 frames, not the builder's spacing) until the builder refreshes an open period. A
   queued film is left alone: it renders from what is left. Fewer than 13 stills left in the span: no new film, and
-  a grow whose `filmMediaId` named it loses it (`MediaService.deleteFilm`).
+  a grow whose `filmMediaId` named it loses it, as with every film deleted (`MediaService.deleteMany`).
 - The renders are queued by the deletion because the builder's walk stops at the first up-to-date period
   (Timelapses, above) and would never reach an older film.
 - Races: `stillsErased` counts a camera's deletions, and a rolling film encoded from frames read before one is not
   stored - the period is encoded again. A render whose row was deleted while it ran keeps nothing: `MediaService.fill`
   drops the bytes when the row is gone, and no grow is told of it.
-- Backups, finished exports (gone after 7 days) and a browser's cache keep what they hold.
+- Backups, finished exports (gone after 24 hours) and a browser's cache keep what they hold.
 
 The page, as Chris agreed it before it was built: a row "Bilder löschen ›" on the camera page for `manage` only, opening `/cameras/:id/pictures` on the
 slider's day (`?date=`, else today). From/to with date and time; the strip newest first, one row per hour that

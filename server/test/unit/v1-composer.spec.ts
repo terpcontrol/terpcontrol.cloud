@@ -312,9 +312,9 @@ describe('asking twice', () => {
 
     // The second tap read before the first had written its row: its read misses
     // once, and its insert is the one the index refuses.
-    const found = media.newest.bind(media);
+    const found = media.filmsOfSpan.bind(media);
     let misses = 1;
-    media.newest = filter => (misses-- > 0 ? Promise.resolve(null) : found(filter));
+    media.filmsOfSpan = span => (misses-- > 0 ? Promise.resolve([]) : found(span));
 
     const raced = await compose(PHASE);
 

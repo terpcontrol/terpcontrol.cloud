@@ -908,9 +908,9 @@ export const timelapseCreate = named(
  * request, so the media row comes back with `render.status: queued` and is
  * polled through `GET /media/{id}`.
  *
- * Camera media is unique on its camera, kind, window and instant, so asking
- * twice for the same span answers the render that already exists rather than
- * making a second one: `queued` is what says which of the two happened, and with
+ * A camera keeps one film per span, so asking twice for the same span answers
+ * the render that already exists rather than making a second one, unless there
+ * are newer pictures in it or the render failed: `queued` is what says which of the two happened, and with
  * it the 202 from the 200.
  */
 export const timelapseAccepted = named(
