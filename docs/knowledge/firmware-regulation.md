@@ -1,7 +1,7 @@
 ---
 summary: Changing how a fridge or tent controller regulates, or explaining it in the app - day and night by UTC, the work modes, ramps, CO2 dosing, heat dimming of the lamp, the dehumidifier and cooling rules, and the quirks left as they are
-updated: 2026-12-17
-source: the compressor rest read in fridge.cpp after the PR #281 review (2026-12-13); Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
+updated: 2026-12-22
+source: the audit session's firmware runs and the development light (2026-12-22); the compressor rest read in fridge.cpp after the PR #281 review (2026-12-13); Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
 paths:
   - firmware/src_hwtype/fridge/**
   - firmware/src_hwtype/controller/**
@@ -109,3 +109,12 @@ rest of at least 240 s.
   before it cuts that ramp short - and an unknown work mode, or `exp`, regulating nothing.
 - Found by reading the code on 2026-10-08, not decided yet: the dehumidifier's rest and its maximum run (when set)
   are measured in UTC seconds of the day, so both end early at 00:00 UTC.
+- Open faults found on 2026-12-22 by running the real sources on a computer, not on a device; delete each line with
+  its fix:
+  - A fridge whose CO2 sensor lost its supply for a moment stays in the failsafe until it is restarted:
+    `startPeriodicMeasurement` is only called in `init()`. The controller starts the measurement again by itself.
+  - A lamp module (`light`) whose window passes midnight UTC skips its sunrise ramp and is at about 90 % after four
+    minutes; the app draws the full ramp.
+- A lamp module without a working sensor stays dark by design (heat protection). The device writes one
+  `message-ext-sensor-fail` line, but the app shows "online", "erste Werte kommen" and the lamp as off by
+  schedule, without an alert (seen on the development light, 2026-12-22).
