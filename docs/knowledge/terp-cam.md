@@ -320,7 +320,8 @@ way and what the code has to respect. Internal notes on the camera exist.
   up-to-date film, so a gap is a wall later passes never cross. A one-shot 30-day backfill after a start (Chris,
   2026-09-23) exists only on the hotfix branch `patch-2026-09-23`, not in this builder.
 - The open period is rebuilt only after 1 h (day), 4 h (week) or 12 h (month) of new stills past the film's end, a
-  closed one once. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg
+  closed one once - it counts as unfinished only while a still lies a whole frame interval past its film's end, since
+  that end is the last frame and stills come closer together than frames do. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg
   `-threads 1`, libx264; SD bounds the longer edge at 1280 (a portrait camera's film is 720x1280, not upscaled), HD as
   captured; cameras without Premium get SD and a mark.
 - **Encoded and packed for every browser** (`film-container.ts`, `PLAYABLE_EVERYWHERE`): `libx264 -crf 23 -pix_fmt
@@ -363,16 +364,32 @@ way and what the code has to respect. Internal notes on the camera exist.
   `custom` range by both ends, kept in `media.spanEndsAt` because `endsAt` moves to the last frame. Asked for again
   while no newer still lies in its span, it is answered as it is. Otherwise a new version is queued beside it and
   names it in `media.replaces`: a phase's, a grow's and a chosen range's film plays until the new one is made
-  (`takePlace`), and stays where that fails. A rolling film goes at once, since the builder, the diary and the weekly
+  (`takePlace`), and stays where that fails. Where a grow still names the old one after the new one is made - the new
+  one did not become that grow's film - the grow keeps it and both stand; the page plays the one made last. The bytes
+  and `ready` are one write, and a film that was made but had not taken its place when the server stopped takes it at
+  the next start (`filmsWithoutTheirPlace`). A rolling film goes at once, since the builder, the diary and the weekly
   mail read one per period.
+- **A film whose pictures retention has deleted is never made again** (Chris, 2026-12-22: filming the rest must not
+  replace a film by one that lost its beginning, whatever the retention switch says). `sweep` writes
+  `media.picturesGone` on the films of a phase, a grow or a chosen range that begin before what it deletes, also
+  those that show the camera as their second, so it holds once the switch is off again. Asked for as it is, such a
+  film is the answer; put together differently it is refused (422 `pictures_gone`); a version already waiting fails
+  rather than replace it. The page offers no rest and says why. Films from before were marked by migration 043 where
+  their first day holds fewer than 13 stills. The builder's open month is not held back: it is made of what is left.
 - **A render cut off by a stop** is queued again by the first drain after the start (`requeueRendering`), before this
-  process renders anything itself, and drops what bytes the first try left under its id. **A film that failed** is
+  process renders anything itself, and drops what bytes the first try left under its id. **After three starts it is
+  given up** (Chris, 2026-12-22; `media.renderStarts`, `gaveUp`), since the render itself may be what ends the
+  process: it is failed, the builder leaves it alone, and only a tap tries it again - the button of its span, or
+  "Noch einmal versuchen" on its row under "Alle Filme". **A film that failed** is
   never the answer to a request: the next tap makes it. The builder makes a failed rolling film again too, at most
   once a day and after every start, so one that always fails does not cost an encode an hour.
 - **A film of a whole grow becomes the film of the grow that begins where it does** (`attachGrowFilm`), not of the
   youngest one in the space; one no grow begins with belongs to none. The climate drawn in is the camera's own
   device's where that stood in the filmed place too, else that of the device that steered the place (`steeringOf`,
-  as the place's curves), read only while that device stood there.
+  as the place's curves), read only while that device stood there. A frame is left out as dark only where a light value lies near it - within two steps of the
+  series, at least an hour (`lightReachMs`) - so a controller moved out at night does not darken every picture after.
+- **A reader with a time window sees a film only if all of it lies inside**, so a phase filmed on past the end of
+  a guest's stay or a link's window is no longer shown to them, where the shorter film was.
 - The climate overlay draws its curves and cursor below its row of readings (`timelapse-overlays.ts`), so a spike
   does not run through a figure. Type, plates and margins are sized by the frame's short side, so a portrait
   (9:16) film reads as a landscape one does; a frame's caption is the diary line nearest it within half an hour
@@ -410,14 +427,14 @@ way and what the code has to respect. Internal notes on the camera exist.
 - A film names the places it shows in `media.filmedIn` and is for those who may see every one of them; one without the
   field is its owner's. A rolling film is cut where the camera moved, one a place. Asked for, a day, week or month
   is filmed in the last place of the period, a phase or a grow in the places the grow stood in too, a chosen range in
-  all the asker may see.
+  all the asker may see. Where a film of that span shows a place the asker does not see, it is refused (403
+  `film_of_other_places`): made anew it would take that film's place.
 - The camera itself - its page, settings, list of films - opens for the people of the place it stands in now, and
   shows them its pictures from there. Those of the old place find theirs in Verlauf and in the diary.
 - `lastStillAt` is null for anybody but the owner until the camera has delivered where it now stands.
 - Migration `044-camera-placements` could read past moves only off the device a camera hangs off. A stream camera moved
   by hand, a camera whose device was changed or given up, and a move from before devices kept their placements are
-  taken as never moved: all their pictures so far are those of the place they
-  stood in on the day of the migration.
+  taken as never moved: all their pictures so far are those of the place they stood in on the day of the migration.
 
 ## Deleting stills (`still-deletion.service.ts`, `screens/camera/pictures/`)
 Somebody may have been pictured who should not be, so a grower deletes single stills or a span of them, and they go

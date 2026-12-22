@@ -48,6 +48,9 @@ export interface TimelapseContext {
   zone?: string | null;
 }
 
+/** The least a light value speaks for on either side: a short outage in the night leaves the pictures of it dark. */
+const LIGHT_REACH_MS = 60 * 60 * 1000;
+
 /** Enough points for a curve a thumb-sized chart can draw, whatever the span. */
 const CURVE_POINTS = 240;
 
@@ -74,7 +77,7 @@ export class TimelapseContextService {
     stays: readonly CameraStay[],
     span: Span,
     wants: { dayCounter: boolean; climate: boolean; captions: boolean; light: boolean },
-  ): Promise<TimelapseContext> {
+  ): Promise<TimelapseContext & { lightReachMs: number }> {
     const grow = wants.dayCounter || wants.captions ? await this.growIn(placesOf(stays), span) : null;
     const [climate, captions] = await Promise.all([
       this.climateOf(camera, stays, span, wants.climate, wants.light),
@@ -84,6 +87,7 @@ export class TimelapseContextService {
     return {
       growOrigin: grow ? growOriginOf(grow) : null,
       ...climate,
+      lightReachMs: Math.max(2 * stepSecondsOf(span) * 1000, LIGHT_REACH_MS),
       captions,
     };
   }
@@ -146,8 +150,7 @@ export class TimelapseContextService {
     const { series } = this;
     if (!series || (!climate && !light)) return { temperature: [], humidity: [], light: [] };
 
-    const stepSeconds = Math.max(Math.round((span.endsAt.getTime() - span.startsAt.getTime()) / 1000 / CURVE_POINTS), 60);
-    const parts = await Promise.all(stays.map(stay => this.climateDuring(series, camera, stay, stepSeconds, climate, light)));
+    const parts = await Promise.all(stays.map(stay => this.climateDuring(series, camera, stay, stepSecondsOf(span), climate, light)));
 
     return {
       temperature: parts.flatMap(part => part.temperature),
@@ -229,6 +232,9 @@ export class TimelapseContextService {
 /** Of the grows a film may be of, the one that, or a phase of which, begins where the film does. */
 const begunAt = (grows: readonly GrowDocument[], at: Date): GrowDocument | undefined =>
   grows.find(grow => beginsAt(grow, at)) ?? grows.find(grow => grow.phases.some(phase => phase.startedAt.getTime() === at.getTime()));
+
+/** How far apart the readings of a span are asked for. */
+const stepSecondsOf = (span: Span): number => Math.max(Math.round((span.endsAt.getTime() - span.startsAt.getTime()) / 1000 / CURVE_POINTS), 60);
 
 /** Whether a grow begins at this instant: its start as it was set, or its day 1 where a phase was dated before that. */
 const beginsAt = (grow: GrowDocument, at: Date): boolean =>

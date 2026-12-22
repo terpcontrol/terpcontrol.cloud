@@ -9,7 +9,7 @@ import { RENDER_FAILURE_TEXT } from '@fg2/shared-types/v1-schemas';
 import { logger } from '@utils/logger';
 import { BackgroundWork } from '@common/background-work';
 import { CameraStay, placesOf, staysIn, staysOf } from '@common/v1/camera-placements';
-import { badRequest, unprocessable } from '@common/v1/problem';
+import { badRequest, forbidden, unprocessable } from '@common/v1/problem';
 import { Span } from '@common/v1/range';
 import { isDuplicateKey } from '@database/duplicate-key';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -256,12 +256,15 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       // was rendered.
       const coveredUntil = existing ? coveredBy(existing) : null;
       const failed = existing !== null && existing.render?.status === 'failed';
+      // One given up may be what stopped the server: only a tap tries it again.
+      if (existing?.render?.error === RENDER_FAILURE_TEXT.gaveUp) return false;
       const stale =
         !existing ||
         (failed && Date.now() - (this.retried.get(existing.id) ?? 0) >= RETRY_INTERVAL_MS) ||
         (!failed &&
           coveredUntil !== null &&
-          (isOpen ? newest.capturedAt.getTime() - coveredUntil.getTime() >= rolling.refreshMs : coveredUntil < newest.capturedAt));
+          // A closed period ends at its last frame, and a still closer to it than two frames lie apart would be none.
+          newest.capturedAt.getTime() - coveredUntil.getTime() >= (isOpen ? rolling.refreshMs : rolling.frameIntervalMs));
 
       if (!stale) return false;
 
@@ -364,6 +367,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       spanEndsAt: window === 'custom' ? span.endsAt : null,
     };
     const films = await this.media.filmsOfSpan(ofThisSpan);
+    // What somebody may not see they may not replace either: it shows a place that is not theirs.
+    const held = seen && placesOf(seen);
+    if (held && films.some(film => !film.filmedIn?.every(spaceId => held.includes(spaceId)))) {
+      throw forbidden('film_of_other_places', 'There is a film of that span already, and it shows places you do not see.');
+    }
+
     const existing = films.find(film => film.render?.status !== 'failed') ?? null;
 
     // A span that is still going - today, this week, a phase asked for up to
@@ -378,11 +387,18 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       return { film: existing, queued: false };
     }
 
+    const standing = isRolling(window) ? null : (films.find(film => (film.render?.status ?? 'ready') === 'ready') ?? null);
+    if (standing?.picturesGone) {
+      if (!composed || sameFilm(standing, render, quality)) return { film: standing, queued: false };
+
+      throw unprocessable('pictures_gone', 'Some pictures of the film of that span are gone, so it is kept as it is.');
+    }
+
     // A span that leaves the film nothing - too few pictures, or every one taken in the dark - is said now, by the
     // render's own rule, rather than by a render that fails after somebody was told it was being made.
     const light = render.includeLightsOff
       ? null
-      : (await this.context.contextFor(camera, stays, span, { dayCounter: false, climate: false, captions: false, light: true })).light;
+      : await this.context.contextFor(camera, stays, span, { dayCounter: false, climate: false, captions: false, light: true });
     const { all, frames } = await this.framesFor(camera.id, stays, span, render.framesPerSecond, light);
     const nothing = frames.length >= MINIMUM_FRAMES ? null : whyNoFilm(all.length, frames.length);
     if (nothing === RENDER_FAILURE_TEXT.allDark) {
@@ -399,7 +415,6 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     // meanwhile, a grow's public page too, and it is all there is where the new
     // one fails. A day's or a week's goes at once, since the builder and the
     // diary read those as one a period; the builder makes one that failed again.
-    const standing = isRolling(window) ? null : (films.find(film => (film.render?.status ?? 'ready') === 'ready') ?? null);
     if (isRolling(window)) await this.media.deleteMany(films.map(film => film.id));
     else await this.media.deleteUnfinishedFilms(films.filter(film => film.id !== standing?.id).map(film => film.id));
 
@@ -473,6 +488,10 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         const left = await this.media.requeueRendering();
         this.resumed = true;
         if (left > 0) logger.warn(`${left} films were left half made and are queued again`);
+        for (const film of await this.media.filmsWithoutTheirPlace()) {
+          const camera = film.cameraId ? await this.cameras.byId(film.cameraId) : null;
+          if (camera) await this.takePlace(film, camera, { startsAt: film.capturedAt, endsAt: film.endsAt ?? new Date() });
+        }
       }
       for (const job of await this.media.queued(RENDERS_PER_PASS)) {
         if (this.work.isStopped) return;
@@ -481,6 +500,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     } finally {
       this.draining = false;
     }
+  }
+
+  /** The grow is told of its new film before the old one goes, so its page never names one that is not there. */
+  private async takePlace(film: MediaDocument, camera: CameraDocument, span: Span): Promise<void> {
+    if (film.window === 'grow') await this.context.attachGrowFilm(placesOf(filmedDuring(camera, film, span)), span, film.id);
+    await this.media.takePlace(film);
   }
 
   private async render(job: MediaDocument): Promise<void> {
@@ -498,12 +523,13 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     // replaces the whole object: rebuilding it from the queued row would take
     // back the moment the render started.
     const render = { ...queued, startedAt: new Date(), error: null };
-    await this.media.setRender(job.id, { ...render, status: 'rendering' });
+    await this.media.beginRender(job.id, { ...render, status: 'rendering' });
 
     const endsAt = job.endsAt ?? new Date();
     const span = { startsAt: job.capturedAt, endsAt };
     const stays = filmedDuring(camera, job, span);
     const open = endsAt.getTime() > Date.now();
+    let filled = false;
 
     try {
       const quality = job.quality ?? 'sd';
@@ -527,12 +553,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         stays,
         span,
         render.framesPerSecond,
-        render.includeLightsOff ? null : context.light,
+        render.includeLightsOff ? null : context,
       );
       const second = render.secondCameraId ? await this.cameras.byId(render.secondCameraId) : null;
       const beside = second ? await this.framesOf(second.id, filmedDuring(second, job, span), 0) : [];
 
-      let filled = false;
+      let kept = false;
       const built = await this.encode(
         camera,
         frames,
@@ -553,10 +579,16 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
               : null,
         },
         async path => {
+          // The film it was to replace lost pictures since the request, and this one may lack them.
+          kept = job.replaces ? (await this.media.byId(job.replaces))?.picturesGone === true : false;
+          if (kept) return;
+
           // A render cut off by a stop may have left bytes under this id already.
           filled = await this.media.replaceFile(job.id, path, {
             lengthSeconds: Math.round(frames.length / render.framesPerSecond),
             filmFormat: FILM_FORMAT,
+            // In the one write with its bytes: a request in between would take a film that is made for one that is not.
+            render: { ...render, status: 'ready', endedAt: new Date() },
             // A film of a span still going ends at its last frame, as the
             // rolling ones do: that is what lets the hourly pass carry a day
             // film asked for this morning on into the evening, and a later tap
@@ -566,16 +598,17 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         },
       );
 
-      // The grow is told of its new film before the old one goes, so its page never names one that is not there.
-      if (filled && job.window === 'grow') await this.context.attachGrowFilm(placesOf(stays), span, job.id);
-      if (filled) await this.media.takePlace(job);
-      await this.media.setRender(job.id, {
-        ...render,
-        status: built ? 'ready' : 'failed',
-        endedAt: new Date(),
-        error: built ? null : whyNoFilm(all.length, frames.length),
-      });
+      if (filled) await this.takePlace(job, camera, span);
+      if (!built || kept) {
+        const error = kept ? RENDER_FAILURE_TEXT.picturesGone : whyNoFilm(all.length, frames.length);
+        await this.media.setRender(job.id, { ...render, status: 'failed', endedAt: new Date(), error });
+      }
     } catch (e) {
+      // The film is made: what failed after it is tried again at the next start (`filmsWithoutTheirPlace`).
+      if (filled) {
+        logger.error(`Film ${job.id} is made and did not take its place: ${e}`);
+        return;
+      }
       await this.media.setRender(job.id, { ...render, status: 'failed', endedAt: new Date(), error: String((e as Error)?.message ?? e) });
     }
   }
@@ -674,19 +707,19 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * The frames a film of a span is made of: enough for a film of a sensible length however long the span is, and
-   * those taken in the dark left out where the light it was read with (`light`) is given.
+   * those taken in the dark left out where the light it was read with (`lit`) is given.
    */
   private async framesFor(
     cameraId: string,
     stays: readonly Span[],
     span: Span,
     framesPerSecond: number,
-    light: SeriesPoint[] | null,
+    lit: { light: SeriesPoint[]; lightReachMs: number } | null,
   ): Promise<{ all: MediaPosition[]; frames: MediaPosition[]; frameInterval: number }> {
     const frameInterval = Math.max(Math.round((span.endsAt.getTime() - span.startsAt.getTime()) / (framesPerSecond * 60)), 1000);
     const all = await this.framesOf(cameraId, stays, frameInterval);
 
-    return { all, frames: light === null ? all : all.filter(frame => !wasDark(frame.capturedAt, light)), frameInterval };
+    return { all, frames: lit === null ? all : all.filter(frame => !wasDark(frame.capturedAt, lit.light, lit.lightReachMs)), frameInterval };
   }
 
   /** The stills of some stretches, no closer together than `minIntervalMs`, oldest first. */
@@ -958,7 +991,11 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     await this.deleteBefore(camera.id, 'still', stillDays, async ids => {
       if (ids.length === 0) return;
       const inDiaries = await held();
-      await this.media.deleteMany(ids.filter(id => !inDiaries.has(id)));
+      const gone = ids.filter(id => !inDiaries.has(id));
+      if (gone.length === 0) return;
+
+      await this.media.losePicturesBefore(camera.id, new Date(Date.now() - stillDays * MS_IN_A_DAY));
+      await this.media.deleteMany(gone);
     });
 
     if (free?.timelapseDays) await this.deleteBefore(camera.id, 'timelapse', free.timelapseDays, ids => this.media.deleteMany(ids));

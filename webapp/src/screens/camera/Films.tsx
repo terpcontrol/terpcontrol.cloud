@@ -16,7 +16,7 @@ import ui from '@/ui/ui.module.css';
 import { sinceLabel } from '@/ui/age';
 import { DATED_CLOCK, zoned } from '@/ui/zone';
 import { Film } from './Film';
-import { filmOf, filmReachesTo, filmSpans, filmUnderway, filmsOfEachSpan, phaseStart, restOf, type Span } from './film-spans';
+import { filmOf, filmReachesTo, filmSpans, filmUnderway, filmsOfEachSpan, againOf, phaseStart, restOf, type Span } from './film-spans';
 import styles from './CameraPage.module.css';
 
 /**
@@ -122,7 +122,10 @@ export function Films({
           {beside}
         </div>
       ) : null}
-      {film && rest && span ? (
+      {film?.picturesGone && rest ? (
+        // Made again it would lack the pictures that are gone, so the server keeps it, and no rest is offered.
+        <p className={ui.note}>{t('problem.code.pictures_gone')}</p>
+      ) : film && rest && span ? (
         <button type="button" className={styles.textLink} disabled={ask.pending} onClick={() => ask.make(restOf(span, film, camera))}>
           {t('camera.film.filmTheRest', { time: sinceLabel(rest, now, zone) })}
         </button>
@@ -140,7 +143,7 @@ export function Films({
       ) : null}
       {/* A span filmed in the dark, or one holding too few pictures, is no fault: it is said in the warning's colour, and
           in the app's own words in any language, since they name the controls where such a film is put together. */}
-      {refused === 'all_dark' || refused === 'too_few_pictures' ? (
+      {refused === 'all_dark' || refused === 'too_few_pictures' || refused === 'pictures_gone' ? (
         <p className={styles.spanRefused} role="alert">
           {t(`problem.code.${refused}`)}
         </p>
@@ -158,9 +161,23 @@ export function Films({
 /**
  * Every film the camera has, newest first, each played where it is listed;
  * "Frühere Filme" follows the cursor for those before. The week's film can
- * come by itself every Monday, which is said here, where films are.
+ * come by itself every Monday, which is said here, where films are. One that
+ * failed is asked for once more from its row, by whoever may (`onAgain`): a
+ * film of one's own has no button on the page.
  */
-export function FilmsSheet({ camera, me, mayOwn, onClose }: { camera: Camera; me: Me | undefined; mayOwn: boolean; onClose: () => void }) {
+export function FilmsSheet({
+  camera,
+  me,
+  mayOwn,
+  onAgain,
+  onClose,
+}: {
+  camera: Camera;
+  me: Me | undefined;
+  mayOwn: boolean;
+  onAgain: ((body: TimelapseCreate) => void) | null;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const films = useTimelapses(camera.id);
   const made = filmsOfEachSpan(itemsOf(films.data));
@@ -171,7 +188,7 @@ export function FilmsSheet({ camera, me, mayOwn, onClose }: { camera: Camera; me
         <ul className={ui.group} aria-label={t('camera.allFilms')}>
           {made.map(film => (
             <li key={film.id}>
-              <Film mediaId={film.id} mayOwn={mayOwn} collapsed />
+              <Film mediaId={film.id} mayOwn={mayOwn} collapsed onAgain={onAgain ? one => onAgain(againOf(one, camera)) : undefined} />
             </li>
           ))}
         </ul>

@@ -67,6 +67,8 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
   filmedIn?: (string | null)[] | null;
   /** The film this one takes the place of once it is made, which is kept until then; null once it stands alone. */
   replaces?: string | null;
+  /** How often a render of this row was begun, which is how one that takes the server down with it is told. */
+  renderStarts?: number;
 };
 
 const overlaysSchema = new Schema<MediaOverlays>(
@@ -145,6 +147,8 @@ export const mediaSchema = new Schema<MediaDocument>(
     spanEndsAt: { type: Date, default: null },
     filmedIn: { type: [String], default: null },
     replaces: { type: String, default: null },
+    picturesGone: { type: Boolean },
+    renderStarts: { type: Number },
   },
   { collection: 'media', versionKey: false },
 );

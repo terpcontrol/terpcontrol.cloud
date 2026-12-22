@@ -908,6 +908,7 @@ export declare const media: z.ZodObject<{
         endedAt: z.ZodNullable<z.ZodISODateTime>;
         error: z.ZodNullable<z.ZodString>;
     }, z.core.$strip>>;
+    picturesGone: z.ZodOptional<z.ZodBoolean>;
     exportJob: z.ZodNullable<z.ZodObject<{
         status: z.ZodEnum<{
             failed: "failed";
@@ -993,6 +994,7 @@ export declare const exportState: z.ZodObject<{
             endedAt: z.ZodNullable<z.ZodISODateTime>;
             error: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>>;
+        picturesGone: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -1078,6 +1080,7 @@ export declare const mediaPage: z.ZodObject<{
             endedAt: z.ZodNullable<z.ZodISODateTime>;
             error: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>>;
+        picturesGone: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -1809,6 +1812,7 @@ export declare const timelapseAccepted: z.ZodObject<{
             endedAt: z.ZodNullable<z.ZodISODateTime>;
             error: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>>;
+        picturesGone: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
