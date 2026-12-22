@@ -202,6 +202,9 @@ namespace fg {
       // The average is what the valve is opened on: none is left of a sensor
       // that has gone quiet.
       co2_avg.clear();
+      // Nor do its temperature and humidity stand in for the SHT's any longer.
+      scd_climate = false;
+      sensors_deviate = false;
 
       // A sensor that lost its supply for a moment answers again but measures
       // only once it is told to. Not while the valve is open: the start blocks
@@ -229,18 +232,19 @@ namespace fg {
 
     if(sht_valid) {
       sht_temperature = temperature_sht;
+      sht_humidity = humidity_sht;
     }
 
     bool sht_failed = sht_fails >= MAX_SENSOR_FAILS;
 
     if(scd_valid) {
-      const bool deviates = !sht_failed && fabsf(temperature_scd - sht_temperature) > MAX_SENSOR_DEVIATION;
-      scd_climate = sht_failed || deviates || isnan(sht_temperature);
+      sensors_deviate = !sht_failed && fabsf(temperature_scd - sht_temperature) > MAX_SENSOR_DEVIATION;
+      scd_climate = sht_failed || sensors_deviate || isnan(sht_temperature);
       if(scd_climate) {
         state.humidity = humidity_scd;
         state.temperature = temperature_scd;
       }
-      if(deviates) {
+      if(sensors_deviate) {
         if(!sensor_deviation_seen) {
           sensor_deviation_seen = logSensorFault(cloud, "message-ext-sensor-deviate", sensorFaultStamps().deviate_logged);
         }
@@ -256,6 +260,13 @@ namespace fg {
       state.humidity = humidity_sht;
       state.temperature = temperature_sht;
     }
+
+    // Too far apart, one of the two is wrong, and which one cannot be told: what
+    // heats, cools, dries or humidifies then needs both to ask for it.
+    state.warmest = sensors_deviate ? fmaxf(state.temperature, sht_temperature) : state.temperature;
+    state.coldest = sensors_deviate ? fminf(state.temperature, sht_temperature) : state.temperature;
+    state.dampest = sensors_deviate ? fmaxf(state.humidity, sht_humidity) : state.humidity;
+    state.driest = sensors_deviate ? fminf(state.humidity, sht_humidity) : state.humidity;
 
     // The fault is reported when it appears and not again until it has cleared
     // and returned. The flag is cleared by a working sensor and by nothing
@@ -342,6 +353,12 @@ namespace fg {
     }
   }
 
+  void FridgeController::stopCo2() {
+    co2_valve_close = 0;
+    out_co2.set(0);
+    co2_socket_on = false;
+  }
+
   void FridgeController::controlCo2() {
     if (out_co2.get()) {
       state.out_co2 += xTaskGetTickCount() - co2_inject_start;
@@ -350,8 +367,7 @@ namespace fg {
 
     // Without a reading of the CO2 the valve stays shut.
     if(co2_avg.empty()) {
-      co2_valve_close = 0;
-      out_co2.set(0);
+      stopCo2();
       return;
     }
 
@@ -359,7 +375,12 @@ namespace fg {
       if(tickPassed(co2_inject_end)) {
         if((co2_avg.avg() < settings.co2.target && !isPaused()) && (!state.is_day || settings.co2.sunsetOff <= 0 || state.sunset_factor >= 1)) {
           out_co2.set(1);
-          co2_valve_close = co2_inject_start + co2_inject_count * CO2_INJECT_DURATION;
+          const TickType_t pulse = co2_inject_count * CO2_INJECT_DURATION;
+          co2_valve_close = co2_inject_start + pulse;
+          co2_socket_on = true;
+          // Half a second early, so that a pass a little late or early does not
+          // change the number of passes.
+          co2_socket_close = co2_inject_start + (pulse / CO2_SOCKET_STEP + 1) * CO2_SOCKET_STEP - configTICK_RATE_HZ / 2;
           co2_inject_count = co2_inject_count < CO2_INJECT_MAX_COUNT ? co2_inject_count * 2 : co2_inject_count;
         }
         else {
@@ -370,13 +391,11 @@ namespace fg {
     }
     else {
       co2_inject_end = xTaskGetTickCount();
-      co2_valve_close = 0;
-      out_co2.set(0);
+      stopCo2();
     }
 
     if(co2_avg.avg() > settings.co2.target + CO2_OVERSWING_ABORT) {
-      co2_valve_close = 0;
-      out_co2.set(0);
+      stopCo2();
     }
   }
 
@@ -453,8 +472,8 @@ namespace fg {
   }
 
   void FridgeController::controlDehumidifier() {
-    humidity_avg_short.push(state.humidity);
-    humidity_avg_long.push(state.humidity);
+    humidity_avg_short.push(state.driest);
+    humidity_avg_long.push(state.driest);
 
     float temp_limit = state.target_temperature - 1;
     float humidity_avg = settings.daynight.useLongHumidityAvg > 0 ? humidity_avg_long.avg() : humidity_avg_short.avg();
@@ -467,10 +486,10 @@ namespace fg {
     static uint32_t dehumidify_start_time = 0;
     const bool running = out_dehumidifier.get() != 0;
 
-    if(state.temperature < temp_limit) {
+    if(state.coldest < temp_limit) {
       temperature_override = 0;
     }
-    if(state.temperature > temp_limit + 1) {
+    if(state.coldest > temp_limit + 1) {
       temperature_override = 1;
     }
 
@@ -480,7 +499,7 @@ namespace fg {
       }
     }
     else {
-      if(state.humidity > (state.target_humidity + settings.daynight.targetHumidityDiff)) {
+      if(state.driest > (state.target_humidity + settings.daynight.targetHumidityDiff)) {
         dehumidify = 1;
         dehumidify_start_time = uptimeSeconds();
         humidity_avg_short.clear();
@@ -507,10 +526,10 @@ namespace fg {
 
     static uint8_t cool = 0;
 
-    if(state.temperature > state.target_temperature + 0.8) {
+    if(state.coldest > state.target_temperature + 0.8) {
       cool = 1;
     }
-    if(state.temperature < state.target_temperature + 0.3) {
+    if(state.coldest < state.target_temperature + 0.3) {
       cool = 0;
     }
 
@@ -546,7 +565,7 @@ namespace fg {
     heater_turn_off = xTaskGetTickCount();
     out_heater.set(0);
     out_dehumidifier.set(0);
-    out_co2.set(0);
+    stopCo2();
     out_light.set(0);
     // The status reports what the pins do. In test mode and direct control
     // compressor and light stay off until the next command, so they must not
@@ -575,10 +594,10 @@ namespace fg {
     if(isPaused()) {
       state.out_humidifier = 0;
     }
-    else if(state.humidity < state.target_humidity - settings.daynight.targetHumidityDiff) {
+    else if(state.dampest < state.target_humidity - settings.daynight.targetHumidityDiff) {
       state.out_humidifier = 1;
     }
-    else if(state.humidity >= state.target_humidity) {
+    else if(state.dampest >= state.target_humidity) {
       state.out_humidifier = 0;
     }
   }
@@ -589,13 +608,13 @@ namespace fg {
       state.out_heater = 0;
     }
     else if(state.is_day) {
-      state.out_heater = heater_day_pid.tick(state.temperature, state.target_temperature);
+      state.out_heater = heater_day_pid.tick(state.warmest, state.target_temperature);
     }
     else {
-      state.out_heater = heater_night_pid.tick(state.temperature, state.target_temperature);
+      state.out_heater = heater_night_pid.tick(state.warmest, state.target_temperature);
     }
 
-    if(state.temperature > state.target_temperature + HEATER_OVERTEMP_MARGIN) {
+    if(state.warmest > state.target_temperature + HEATER_OVERTEMP_MARGIN) {
       state.out_heater = 0;
     }
 
@@ -1000,6 +1019,9 @@ namespace fg {
     trackCompressor();
     updateSensors();
     checkDayCycle();
+    if(co2_socket_on && tickPassed(co2_socket_close)) {
+      co2_socket_on = false;
+    }
 
     if(testmode_duration > 0) {
       testmode_duration--;
@@ -1030,7 +1052,7 @@ namespace fg {
       out_dehumidifier.set(0);
       state.out_dehumidifier = 0;
       state.out_humidifier = 0;
-      out_co2.set(0);
+      stopCo2();
       out_light.set(0);
       state.out_light = 0;
       // A socket keeps the last target it was given, resent every minute, so
@@ -1086,7 +1108,7 @@ namespace fg {
         controlDehumidifier();
         controlHeater();
         state.out_humidifier = 0;
-        out_co2.set(0);
+        stopCo2();
         out_light.set(0);
         state.out_light = 0;
         out_fan_external.set(settings.fans.external * 2.55);
@@ -1096,7 +1118,7 @@ namespace fg {
         controlHeater();
         controlCooling();
         controlHumidifier();
-        out_co2.set(0);
+        stopCo2();
         out_light.set(0);
         state.out_light = 0;
         out_fan_external.set(settings.fans.external * 2.55);
@@ -1108,7 +1130,7 @@ namespace fg {
         out_dehumidifier.set(0);
         state.out_dehumidifier = 0;
         state.out_humidifier = 0;
-        out_co2.set(0);
+        stopCo2();
         out_light.set(0);
         state.out_light = 0;
 
@@ -1145,12 +1167,12 @@ namespace fg {
       socket_states.secondary_light_on = light_overridden
           ? light_forced_on
           : state.out_light > 0 && !isPaused() && state.sunrise_factor >= 0.5f && state.sunset_factor >= 0.5f;
-      socket_states.co2_on = state.out_co2 > 0;
+      socket_states.co2_on = co2_socket_on;
       socket_states.humidifier_on = state.out_humidifier > 0;
       socket_states.running = controlling;
       // The same cut controlHeater applies to the heater, for the heater
       // sockets that something other than the heater output could hold on.
-      socket_states.heater_too_warm = state.temperature > state.target_temperature + HEATER_OVERTEMP_MARGIN;
+      socket_states.heater_too_warm = state.warmest > state.target_temperature + HEATER_OVERTEMP_MARGIN;
       wifiReportSmartSocketOutputs(socket_states);
 
       if(state.co2 < CO2_LEVEL_CRITICAL) {

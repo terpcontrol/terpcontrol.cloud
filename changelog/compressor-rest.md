@@ -4,4 +4,4 @@ devices: fridge, controller
 type: fixed
 important: true
 ---
-A fridge's compressor, or a dehumidifier on a tent controller's smart socket, could start again right after it stopped: around midnight, after a restart, or after maintenance, off mode or a sensor fault. The minimum rest now holds in all these cases, and after a restart the full rest runs first. A limited run time no longer loses the minutes spent waiting.
+A fridge's compressor, or a tent's dehumidifier on a smart socket, could start again right after it stopped: around midnight, after a restart or after maintenance. The minimum rest now always holds. After every restart the controller's "Dehumidifier" and "Exhaust" sockets therefore stay off for the full rest, 4 minutes unless set otherwise. A limited run time now counts from the start of the run.

@@ -52,8 +52,8 @@ export const climateLanding = (device: Device): ClimateLanding =>
   statesTargets(device.configuration) ? 'document' : awaitingClimate(device) ? 'awaited' : 'nowhere';
 
 /**
- * Whether the device may have a CO2 sensor, without which the firmware zeroes the
- * CO2 target. Read as the server's `common/v1/sentinels.ts` reads it: only an
+ * Whether the device may have a CO2 sensor, without which it doses no CO2 whatever
+ * the target. Read as the server's `common/v1/sentinels.ts` reads it: only an
  * explicit `off` means none, while a missing key is firmware too old to say.
  */
 export const hasCo2Sensor = (device: Device): boolean => device.state.hardware.co2 !== 'off';

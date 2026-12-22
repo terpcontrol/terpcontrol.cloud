@@ -24,11 +24,11 @@ import { DAY_SECONDS } from '@fg2/shared-types/v1-schemas/day-night.js';
  * zero, and a time of day is unsigned seconds, which 24 hours of light write two
  * days on (`lightWindowTimes`). Where documents in the field carry more than a
  * menu offers, the range takes them in rather than lock their owners out of
- * every later save: a controller without a CO2 sensor writes a target of 0
- * itself, the old app offered CO2 up to 10,000 ppm and a dehumidifier band of
- * -10 to +10, and the server rests a humidifier with a band of 100. Every range
- * here takes in what `CONFIGURATION_FIELDS` lets a person set by name, which a
- * test holds it to.
+ * every later save: a controller without a CO2 sensor wrote a target of 0
+ * itself until December 2026, the old app offered CO2 up to 10,000 ppm and a
+ * dehumidifier band of -10 to +10, and the server rests a humidifier with a band
+ * of 100. Every range here takes in what `CONFIGURATION_FIELDS` lets a person set
+ * by name, which a test holds it to.
  */
 
 interface NumberFigure {

@@ -1,6 +1,6 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
-updated: 2026-12-13
+updated: 2026-12-22
 source: socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
@@ -118,7 +118,11 @@ A socket outside the module's /24 is never found.
 - **CO2 on a controller**: the valve is a socket, and sub-second pulses do not survive HTTP, so it gets a fixed
   2 s pulse per 120 s window, timed in the 1 s control loop. The socket follows `co2_valve_open`, not
   `state.out_co2`: that is a runtime accumulator cleared only when a sample is buffered, and following it kept the
-  socket on long after the pulse. `co2`, `pump` and `custom_timer` skip the 30 s send floor for the same reason.
+  socket on long after the pulse. **On a fridge** a `co2` socket runs beside the built-in valve, on for the valve's
+  pulse rounded up to the next 5 s (5, 10 or 15 s), on a time of its own (`co2_socket_close`), and off at once when
+  the valve is shut for a reason. Until 2026-12-22 it followed the fridge's accumulator, which gave the same 5 s steps
+  while samples were buffered but left the socket on for good once the sample buffer was full, about ten minutes after
+  the connection was lost. `co2`, `pump` and `custom_timer` skip the 30 s send floor for the same reason.
 - **Firmware update**: before the download every socket is told OFF at once, overrides dropped, bounded at 20 s
   ([device-protocol.md 10](../device-protocol.md#10-the-ota-path), step 5); a socket not reached switches itself off
   by `PulseTime`.
@@ -204,14 +208,11 @@ A socket outside the module's /24 is never found.
 
 ## Open
 
-Both found reading the code on 2026-10-08, neither seen on a device:
+Found reading the code on 2026-10-08, not seen on a device:
 
 - A fridge reports no socket targets in test mode or under direct MQTT control, so every socket keeps its last
   state and is re-sent ([firmware.md](firmware.md#safety-stops-and-failsafe); the failsafe reports them off since
   #145).
-- A fridge's `co2` socket follows `state.out_co2 > 0`, the accumulator the controller stopped using. It is cleared
-  with every buffered sample (5 s), but not while the sample buffer is full (no MQTT for about ten minutes), so the
-  socket can stay on and be re-sent ON every 60 s.
 
 ## The Plantalytix Socket (`plug`)
 

@@ -56,7 +56,7 @@ rest of at least 240 s.
   `co2.sunsetOff` no dosing during the evening ramp (a rule by day only: with `co2.night` dosing resumes at night). The reported `co2` output is valve-open time in ticks, not
   openings.
 - The valve never opens on a missing or frozen reading: once the last sample is 10 s old (the sensor gives one every
-  5 s) the mean is thrown away, and an empty mean keeps the valve shut. Before, it read as a real low value.
+  5 s) the mean is thrown away, and an empty mean keeps the valve shut, a fridge's CO2 socket with it. Before, it read as a real low value.
 - A controller keeps `co2.target` while it has no reading. It used to write 0 into its settings whenever a document
   arrived before the sensor's first sample, so after a boot without the cloud, or a settings change during a sensor
   fault, no CO2 was dosed until the cloud sent the target again - and a change at the device's menu uploaded the 0.

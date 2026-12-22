@@ -250,7 +250,10 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   relay pins, fans, test mode, direct control or custom MQTT). Its failsafe zeroes heater, dehumidifier, CO2 and light
   after 10 consecutive sensor failures (a failed read, an SCD tick without data, a failed re-init without a sensor).
 - The fridge takes the SCD4x readings once its SHT has failed 10 reads, and while the two are more than 15 °C apart -
-  all the time then, not only on the pass with a new SCD4x sample. Its failsafe (heater, compressor, CO2, light)
+  all the time then, not only on the pass with a new SCD4x sample - until the SCD4x goes quiet. Apart, one of the two
+  is wrong and the firmware cannot tell which, so each load needs both to ask for it: it heats only with both below
+  the target, cools and dries only with both above (`state.warmest`, `coldest`, `dampest`, `driest`). Display, chart
+  and the lamp's heat dimming go by the SCD4x. Its failsafe (heater, compressor, CO2, light)
   trips when the SCD4x fails 10 times.
 - An SCD4x that lost its supply for a moment answers on the bus but measures only once it is told to. The fridge used
   to start it at boot only and stayed in the failsafe until a restart. It now starts it again when no sample came for

@@ -115,6 +115,9 @@ namespace fg {
     static constexpr TickType_t CO2_INJECT_DURATION = configTICK_RATE_HZ * 0.2;
     static constexpr TickType_t CO2_INJECT_MAX_DURATION = configTICK_RATE_HZ * 10;
     static constexpr TickType_t CO2_INJECT_DELAY = configTICK_RATE_HZ * 120.0;
+    // A CO2 smart socket cannot follow pulses this short: it is on for the
+    // valve's pulse rounded up to the next 5 s.
+    static constexpr TickType_t CO2_SOCKET_STEP = configTICK_RATE_HZ * 5;
     static constexpr uint32_t CO2_INJECT_MAX_COUNT = CO2_INJECT_MAX_DURATION / CO2_INJECT_DURATION;
     static constexpr float CO2_LEVEL_CRITICAL = 200.0;
     static constexpr float CO2_OVERSWING_ABORT = 300.0;
@@ -155,6 +158,8 @@ namespace fg {
     TickType_t co2_inject_start = 0;
     TickType_t co2_inject_end = 0;
     TickType_t co2_valve_close = 0;
+    bool co2_socket_on = false;
+    TickType_t co2_socket_close = 0;
     TickType_t pause_start_tick = 0;
     TickType_t pause_duration_ticks = 0;   // 0 == not paused
 
@@ -171,11 +176,14 @@ namespace fg {
     bool sensors_valid = false;
     bool co2_warning_triggered = false;
     CompressorRest compressor_rest;
-    // The last good SHT temperature, NAN before the first, and whether the
-    // SCD4x's temperature and humidity stand in for the SHT's: decided at each
-    // of its samples, and kept until the next one.
+    // The last good SHT readings, NAN before the first; whether the SCD4x's
+    // temperature and humidity stand in for the SHT's, and whether that is
+    // because the two are too far apart. Both are decided at each SCD4x sample
+    // and kept until the next one or until it goes quiet.
     float sht_temperature = NAN;
+    float sht_humidity = NAN;
     bool scd_climate = false;
+    bool sensors_deviate = false;
     TickType_t co2_sampled_at = 0;
     TickType_t co2_started_at = 0;
     // Whether each external sensor fault was there on the last pass, so that a
@@ -196,6 +204,12 @@ namespace fg {
       float target_temperature = 0;
       float humidity = 0;
       float target_humidity = 0;
+      // What the loads go by: the readings above, or of two sensors too far
+      // apart the one that asks for less.
+      float warmest = 0;
+      float coldest = 0;
+      float dampest = 0;
+      float driest = 0;
       float co2 = 0;
 
       float out_heater = 0;
@@ -231,6 +245,7 @@ namespace fg {
     void updateSensors();
     void checkDayCycle();
     void controlCo2();
+    void stopCo2();
     void controlLight();
     void controlDehumidifier();
     void controlDehumidifierExperimental();
