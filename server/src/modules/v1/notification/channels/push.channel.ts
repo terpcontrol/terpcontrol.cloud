@@ -18,8 +18,8 @@ import { StoredUser } from '@database/schemas/v1/users.schema';
 import { logger } from '@utils/logger';
 import { Announcement, Delivered, NotificationChannelSender } from '../notification.types';
 
-/** How many browsers one account is pushed to. */
-const SUBSCRIPTIONS_PER_ACCOUNT = 20;
+/** More browsers than anybody has: one that goes does not notice, its switch in the app stays on. */
+const SUBSCRIPTIONS_PER_ACCOUNT = 100;
 
 /** And how many of them at a time, whatever it is told at that moment. */
 const PUSHES_AT_ONCE = 5;

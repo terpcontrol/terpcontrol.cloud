@@ -143,16 +143,16 @@ describe('a receiver that never answers', () => {
     expect(connections.length).toBeLessThan(20);
   });
 
-  it('is not collected without end: the oldest browser goes for the twenty-first', async () => {
-    const channel = await browsers(20);
+  it('is not collected without end: the oldest browser goes for the hundred-and-first', async () => {
+    const channel = await browsers(100);
     const again = await channel.subscribe(OWNER, { endpoint: `https://127.0.0.1:${port}/0`, keys: { p256dh: 'p', auth: 'a' } });
     expect(again.id).toBe('browser-0');
-    expect(await db.pushSubscriptions.countDocuments({})).toBe(20);
+    expect(await db.pushSubscriptions.countDocuments({})).toBe(100);
 
     const added = await channel.subscribe(OWNER, { endpoint: 'https://push.test.invalid/new', keys: { p256dh: 'p', auth: 'a' } });
 
     const kept = (await db.pushSubscriptions.find({}).lean()).map(one => one.id);
-    expect(kept).toHaveLength(20);
+    expect(kept).toHaveLength(100);
     expect(kept).toContain(added.id);
     expect(kept).not.toContain('browser-0');
   });
@@ -298,7 +298,7 @@ describe('an alarm whose receiver never answers', () => {
     expect(said).toEqual(['triggered', 'resolved']);
   });
 
-  it('is not said any more once it has stood in line for ten minutes', async () => {
+  it('gives way to a newer one after ten minutes in line, and the last one is always said', async () => {
     await db.devices.create(device('device-1', new Date()));
     await db.alarmRules.create(rule() as unknown as StoredAlarmRule);
     const said: string[] = [];
@@ -312,16 +312,17 @@ describe('an alarm whose receiver never answers', () => {
     const reads = (temperature: number, agoMs: number) =>
       engine.onSample({ deviceId: 'device-1', measuredAt: new Date(Date.now() - agoMs), values: { temperature }, outputs: {} });
     await reads(32, 3000);
-    await reads(25, 2000);
+    await reads(25, 2500);
+    await reads(32, 2000);
+    await reads(25, 1500);
 
     const now = Date.now.bind(Date);
     jest.spyOn(Date, 'now').mockImplementation(() => now() + 601_000);
     answer();
-    await new Promise(resolve => setTimeout(resolve, 50));
-    await reads(32, 0);
 
     await until(() => said.length === 2);
-    expect(said).toEqual(['triggered', 'triggered']);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(said).toEqual(['triggered', 'resolved']);
   });
 
   const callsItsWebhook = async () => {
@@ -351,6 +352,22 @@ describe('an alarm whose receiver never answers', () => {
     await until(() => connections.length === 1 && connections[0].closed);
     await new Promise(resolve => setTimeout(resolve, 100));
     expect(await reported()).toBeNull();
+  });
+
+  it('is followed by its all-clear though its webhook answers by switching protocols', async () => {
+    let calls = 0;
+    mute.on('connection', (socket: net.Socket) =>
+      socket.once('data', () => {
+        calls += 1;
+        socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n');
+      }),
+    );
+    const engine = await callsItsWebhook();
+    await engine.onSample({ deviceId: 'device-1', measuredAt: new Date(Date.now() + 1000), values: { temperature: 25 }, outputs: {} });
+
+    await until(() => calls === 2);
+    await until(async () => !!(await reported()));
+    expect((await reported())?.message?.params).toEqual(['Too warm - Closed without an answer']);
   });
 
   it('is followed by its all-clear at its own webhook too, however long that takes to answer', async () => {

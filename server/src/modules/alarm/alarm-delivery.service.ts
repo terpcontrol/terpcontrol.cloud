@@ -33,7 +33,7 @@ import { statedBand, watchedOf } from './alarm.watch';
 /** Two targets in one field: what to tell when it triggers, and what to tell when it is over. */
 const TARGET_SEPARATOR = '|';
 
-/** How long a message may stand in line behind others of its rule. A receiver slower than that would only hear old news. */
+/** After this long in line a message gives way to a newer one of its rule. The last one is always said: it is the one that counts. */
 const IN_LINE_MS = 600_000;
 
 @Injectable()
@@ -65,8 +65,8 @@ export class AlarmDeliveryService {
     const before = this.goingOut.get(about);
     const since = Date.now();
     const send = async () => {
-      if (Date.now() - since <= IN_LINE_MS) await this.send(event, alert, rule, name, value);
-      else logger.error(`Not sent, as those before it took too long: the alarm ${name} ${event} for device ${alert.deviceId}`);
+      if (Date.now() - since <= IN_LINE_MS || this.goingOut.get(about) === last) await this.send(event, alert, rule, name, value);
+      else logger.error(`Not sent, as it is old and a newer one waits: the alarm ${name} ${event} for device ${alert.deviceId}`);
     };
     const last = before ? before.then(send) : send();
 
@@ -216,6 +216,8 @@ export class AlarmDeliveryService {
     const failure = await new Promise<Error | null>(resolve => {
       call.once('response', () => resolve(null));
       call.on('error', resolve);
+      // Neither comes for an answer that switches protocols.
+      call.once('close', () => resolve(new Error('Closed without an answer')));
     });
     if (!failure) return;
 
