@@ -1487,6 +1487,7 @@
       "readingsUnread": "Die Messwerte ließen sich gerade nicht laden, deshalb fehlen sie hier.",
       "rename": "Umbenennen",
       "actionsLabel": "Was mit dieser Pflanze geschieht",
+      "menuLabel": "Mehr zu {{name}}",
       "move": "Diese Pflanze umziehen",
       "split": "Vom Rest abspalten",
       "harvest": "Diese Pflanze ernten",

@@ -1477,6 +1477,7 @@
       "readingsUnread": "The readings could not be read just now, so nothing is said about what was measured.",
       "rename": "Rename",
       "actionsLabel": "What happens to this plant",
+      "menuLabel": "More for {{name}}",
       "move": "Move this plant",
       "split": "Split off from the rest",
       "harvest": "Harvest this plant",

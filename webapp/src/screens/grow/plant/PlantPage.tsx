@@ -16,6 +16,7 @@ import { Asking } from '@/ui/Asking';
 import { authorOf, growDayOf, headlineOf, KIND_ICON } from '@/ui/entries';
 import { LoadFailed, NoLongerHere, NothingHere, Refused, RefreshFailed, Waiting } from '@/ui/PageState';
 import { enough, growStanding, useMayWith } from '@/ui/session-access';
+import { Menu } from '@/ui/Menu';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
 import { zoned, NARROW_DAY, useZone } from '@/ui/zone';
@@ -130,6 +131,27 @@ export function PlantPage() {
           {' · '}
           {t('grow.plant.ofCount', { index: all.indexOf(plant) + 1, count: all.length })}
         </span>
+        {mayManage ? (
+          <div className={styles.more}>
+            <Menu label={t('grow.plant.menuLabel', { name: plant.label })} words={t('grow.menu.more')}>
+              <button type="button" onClick={() => setSheet('move')}>
+                {t('grow.plant.move')}
+              </button>
+              {/* Splitting every plant out of a grow splits nothing - the sheet refuses it, so it is not offered. */}
+              {all.length > 1 ? (
+                <button type="button" onClick={() => setSheet('split')}>
+                  {t('grow.plant.split')}
+                </button>
+              ) : null}
+              <button type="button" onClick={() => setSheet('rename')}>
+                {t('grow.plant.rename')}
+              </button>
+              <button type="button" onClick={() => setRemoving(true)}>
+                {t('grow.plant.remove')}
+              </button>
+            </Menu>
+          </div>
+        ) : null}
       </header>
 
       <RefreshFailed failedAt={grow.isError ? grow.dataUpdatedAt : null} now={now} />
@@ -187,20 +209,10 @@ export function PlantPage() {
         </ul>
       )}
 
-      {/* One form for the plant's actions: words alone, as a grow's own. */}
-      {mayManage ? (
+      {/* What comes next for this plant stands under its record as the one button of the page: the cut while it stands,
+          the weights once it is down. Everything done to it now and then is behind the ⋯ beside its name. */}
+      {mayManage && (standing(plant) || (plant.harvest !== null && harvests.isSuccess)) ? (
         <div className={ui.wrap} role="group" aria-label={t('grow.plant.actionsLabel')}>
-          <button type="button" className={ui.button} onClick={() => setSheet('move')}>
-            {t('grow.plant.move')}
-          </button>
-          {/* Splitting every plant out of a grow splits nothing, and a plant
-              already down cannot come down again - the sheets refuse both, so
-              neither is offered. */}
-          {all.length > 1 ? (
-            <button type="button" className={ui.button} onClick={() => setSheet('split')}>
-              {t('grow.plant.split')}
-            </button>
-          ) : null}
           {standing(plant) ? (
             <button type="button" className={ui.button} onClick={() => setSheet('harvest')}>
               {t('grow.plant.harvest')}
@@ -212,12 +224,6 @@ export function PlantPage() {
               {t(Object.values(weighed).includes(null) ? 'grow.plant.weigh' : 'grow.plant.reweigh')}
             </button>
           ) : null}
-          <button type="button" className={ui.button} onClick={() => setSheet('rename')}>
-            {t('grow.plant.rename')}
-          </button>
-          <button type="button" className={ui.button} onClick={() => setRemoving(true)}>
-            {t('grow.plant.remove')}
-          </button>
         </div>
       ) : null}
       {/* A plant put in by mistake is taken out again. No one call brings it back - the phases and places that named
