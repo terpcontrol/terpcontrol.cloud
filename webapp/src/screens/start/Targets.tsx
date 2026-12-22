@@ -32,9 +32,9 @@ interface Row {
   figures: Partial<Record<Steered, number>>;
 }
 
-const figuresOf = (row: CardSetpoint[], withCo2: boolean): Row['figures'] =>
+const figuresOf = (row: CardSetpoint[]): Row['figures'] =>
   Object.fromEntries(
-    (['temperature', 'humidity', ...(withCo2 ? ['co2'] : [])] as Steered[]).flatMap(metric => {
+    (['temperature', 'humidity', 'co2'] as Steered[]).flatMap(metric => {
       const value = setpointOf(row, metric)?.value;
       return value == null ? [] : [[metric, value]];
     }),
@@ -42,10 +42,11 @@ const figuresOf = (row: CardSetpoint[], withCo2: boolean): Row['figures'] =>
 
 /**
  * What a place's climate is set to, as a table: the halves of the day down,
- * the readings across. CO₂ is in the day's row because it is only dosed by
- * day. Where the device has no day and night there is one row, named by what
- * it holds - a drying room's, a germination's, with the humidity a humidifier
- * holds there, the one climate held round the clock. Null where nothing is set.
+ * the readings across. CO₂ is dosed by day only, unless the device doses at
+ * night as well, so the night's row names it only then. Where the device has
+ * no day and night there is one row, named by what it holds - a drying room's,
+ * a germination's, with the humidity a humidifier holds there, the one climate
+ * held round the clock. Null where nothing is set.
  */
 const tableOf = (t: Translate, targets: OverviewTargets | null, device: Device | null, hold: HumidifierHold | null): Row[] | null => {
   if (!targets) return null;
@@ -55,16 +56,16 @@ const tableOf = (t: Translate, targets: OverviewTargets | null, device: Device |
       ? [
           {
             label: t(`start.targets.${regime}`),
-            figures: { ...figuresOf(targets.night, false), ...(regime === 'germination' && hold ? { humidity: hold.target } : {}) },
+            figures: { ...figuresOf(targets.night), ...(regime === 'germination' && hold ? { humidity: hold.target } : {}) },
           },
         ]
       : regime === 'always'
-        ? [{ label: t('start.targets.roundTheClock'), figures: figuresOf(targets.day, true) }]
+        ? [{ label: t('start.targets.roundTheClock'), figures: figuresOf(targets.day) }]
         : regime === 'never'
-          ? [{ label: t('start.targets.roundTheClock'), figures: figuresOf(targets.night, false) }]
+          ? [{ label: t('start.targets.roundTheClock'), figures: figuresOf(targets.night) }]
           : [
-              { label: t('start.targets.day'), half: 'day', figures: figuresOf(targets.day, true) },
-              { label: t('start.targets.night'), half: 'night', figures: figuresOf(targets.night, false) },
+              { label: t('start.targets.day'), half: 'day', figures: figuresOf(targets.day) },
+              { label: t('start.targets.night'), half: 'night', figures: figuresOf(targets.night) },
             ];
   const shape = storedShapeOf(device);
   // A shape that holds no humidity leaves its column out, whatever an old document still carries.

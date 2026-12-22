@@ -3,7 +3,7 @@ import i18next from 'i18next';
 import { DateTime, Settings } from 'luxon';
 import { useState, type ReactNode } from 'react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GERMINATION_CHOICES } from '@fg2/shared-types/v1-schemas/climate-presets.js';
+import { climatePreset, GERMINATION_CHOICES } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import type { Device, Plan, PlanReplace, PlanStep, PlanTemplate, PlanTransition } from '@fg2/shared-types/v1';
 import { ApiError } from '@/api/problem';
 import type { Told } from '@/log/log-context';
@@ -221,6 +221,60 @@ describe('light hours in a step', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /^Edit / })[1]);
     expect(screen.getByText(/This step only ends the germination before it/)).toBeInTheDocument();
     expect(screen.queryByText(/This step writes nothing/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * "Klima-Preset" named the phase and set no figure, so a step on "Späte Blüte" changed nothing at all. It fills in the
+   * step's figures now (Chris, 2026-12-22), which stay the grower's to change.
+   */
+  it('are filled in with the figures by a climate preset, and each can be changed after', () => {
+    drawAt(<PlanEditor device={device()} plan={null} draft={draft({ stage: 'flowering' })} onClose={() => {}} />);
+    const save = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save the plan' }));
+      return state.saved.at(-1)!.steps[0];
+    };
+    const figures = (preset: string | null) => {
+      const one = climatePreset('flowering', preset)!;
+      return {
+        lightHours: one.lightHours,
+        settings: {
+          day: { temperature: one.dayTemperature, humidity: one.dayHumidity },
+          night: { temperature: one.nightTemperature, humidity: one.nightHumidity },
+          co2: { target: one.co2 },
+          lights: { limit: one.lightLimit },
+        },
+      };
+    };
+    const row = within(screen.getByRole('group', { name: 'Climate preset' }));
+    // A phase alone holds no climate, and none is said to be chosen.
+    expect(screen.getByText(/This step writes nothing/)).toBeInTheDocument();
+    expect(row.getAllByRole('button').filter(one => one.getAttribute('aria-pressed') === 'true')).toHaveLength(0);
+
+    fireEvent.click(row.getByRole('button', { name: 'Late flower' }));
+    expect(save()).toMatchObject({ stage: 'flowering', preset: 'late_flowering', ...figures('late_flowering') });
+    expect(screen.queryByText(/The figures below differ/)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Light on for' }), { target: { value: '10' } });
+    expect(screen.getByText('The figures below differ from “Late flower”. Tap it again to take them over.')).toBeInTheDocument();
+    expect(save()).toMatchObject({ preset: 'late_flowering', lightHours: 10 });
+
+    // The stage's own climate is one of them.
+    fireEvent.click(row.getByRole('button', { name: 'Flower' }));
+    expect(row.getByRole('button', { name: 'Flower' })).toHaveAttribute('aria-pressed', 'true');
+    expect(save()).toMatchObject({ preset: null, ...figures(null) });
+  });
+
+  it('are filled in for a stage nothing refines, and with nothing a drying room does not hold', () => {
+    drawAt(<PlanEditor device={device()} plan={null} draft={draft({ stage: 'drying' })} onClose={() => {}} />);
+
+    fireEvent.click(within(screen.getByRole('group', { name: 'Climate preset' })).getByRole('button', { name: 'Drying' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save the plan' }));
+    const drying = climatePreset('drying', null)!;
+    expect(state.saved[0].steps[0]).toMatchObject({
+      lightHours: null,
+      settings: { night: { temperature: drying.nightTemperature, humidity: drying.nightHumidity } },
+    });
+    expect(Object.keys(state.saved[0].steps[0].settings)).toEqual(['night']);
   });
 
   it('are typed into the step and saved with it, and an empty field leaves the photoperiod alone', () => {

@@ -1790,6 +1790,7 @@
         "stage": "Phase",
         "stageNote": "The step puts the grow here into this phase; with none it stays in its own.",
         "preset": "Climate preset",
+        "presetApart": "The figures below differ from “{{name}}”. Tap it again to take them over.",
         "duration": "How long",
         "durationValue": "How long, as a number",
         "durationUnit": "How long, the unit",
@@ -3092,7 +3093,7 @@
     "confirm": {
       "ask": "This confirms the step and starts {{name}}; it cannot be taken back.",
       "askEnds": "This confirms the last step and completes the plan; it cannot be taken back.",
-      "askUnnamed": "This confirms the step and starts the next one; it cannot be taken back.",
+      "askUnnamed": "This confirms the step; it cannot be taken back.",
       "yes": "Confirm the step"
     },
     "stepIsManaged": "Confirming a step moves the plan on and sends the next step’s targets to the device. Only whoever manages the place can do that.",
@@ -3978,7 +3979,7 @@
     },
     "stepPreset": {
       "title": "A preset in a step",
-      "text": "Here a preset only names the phase more closely – “Auto” for an autoflower, “Late flower” for the last weeks. It sends no targets: the step writes the figures below and nothing else."
+      "text": "A preset fills in the figures below, with light hours, light limit and CO₂. You can change each of them afterwards: the step writes what stands below. “Auto” and “Late flower” name the phase more closely as well."
     },
     "plan": {
       "title": "Grow plan",
@@ -5217,8 +5218,10 @@
       "dark": {
         "off": "off · control off",
         "drying": "off · drying",
-        "germination": "off · germination"
+        "germination": "off · germination",
+        "sensorFailed": "off · sensor failed"
       },
+      "sensorFailed": "sensor failed",
       "darkWhy": {
         "off": "control off",
         "drying": "drying",
@@ -5351,6 +5354,7 @@
       "maintenanceUntil": "until {{until}} · control and alarms paused",
       "settling": "Maintenance over · alarms held until {{until}}",
       "stale": "Last readings from {{time}} · the device is reporting late",
+      "sensorFailed": "Sensor failed · light stays off",
       "noTargets": "Readings arriving · no targets yet",
       "waiting": "Waiting for the first readings",
       "controlOff": "Control off: the device holds no targets",
@@ -5539,6 +5543,7 @@
         "germination": "dark while the place germinates",
         "drying": "dark while the place dries"
       },
+      "sensorFailed": "The sensor measures nothing. Without it the lamp module cannot tell when it gets too hot under the light, and keeps it off until the sensor measures again. Check that it is plugged in properly.",
       "darkenedBack": "then {{level}} again"
     },
     "preset": {

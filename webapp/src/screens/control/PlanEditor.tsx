@@ -14,7 +14,7 @@ import { Sheet } from '@/ui/Sheet';
 import { awaitingClimate, germinates, hasCo2Sensor } from '@/ui/climate-hardware';
 import { StageClimates } from '@/screens/grow/ClimatePick';
 import { Help } from '@/ui/Help';
-import { keptPreset, presetsOf, stageChoiceName } from '@/ui/presets';
+import { climateChoiceName, keptPreset, stageChoiceName, writesClimate } from '@/ui/presets';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import { STAGES } from '@/ui/stages';
 import { SwitchRow } from '@/ui/Switch';
@@ -37,6 +37,7 @@ import {
   figuresRefused,
   figureOf,
   heldByStage,
+  holdsPreset,
   isDarkStage,
   LIGHT_HOURS,
   lightHoursFit,
@@ -51,6 +52,7 @@ import {
   storedSettings,
   withFigure,
   withoutStepLightsOn,
+  withPreset,
   withStepLightsOn,
   writesNothing,
   type Figure,
@@ -377,7 +379,9 @@ function StepFields({
       </Choices>
       {diary ? <p className={ui.note}>{t('space.control.step.stageNote')}</p> : null}
 
-      {step.stage && presetsOf(step.stage).length > 0 ? (
+      {/* A climate of the stage fills in the figures below, which stay to be changed. Germination has the one its stage
+          fills in by itself. */}
+      {step.stage && step.stage !== 'germination' && writesClimate(step.stage) ? (
         <>
           <span className="label">
             {t('space.control.step.preset')}
@@ -386,10 +390,15 @@ function StepFields({
           <StageClimates
             label={t('space.control.step.preset')}
             stage={step.stage}
-            chosen={step.preset}
-            onPick={preset => onChange({ preset })}
-            keep
+            chosen={step.preset ?? (holdsPreset(step, device, step.stage, null) ? null : undefined)}
+            onPick={preset => step.stage && onChange(withPreset(step, device, step.stage, preset))}
+            alone
           />
+          {step.preset !== null && !holdsPreset(step, device, step.stage, step.preset) ? (
+            <p className={ui.note} role="status">
+              {t('space.control.step.presetApart', { name: climateChoiceName(t, { stage: step.stage, preset: step.preset }) })}
+            </p>
+          ) : null}
         </>
       ) : null}
 

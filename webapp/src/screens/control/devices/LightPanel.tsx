@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { Device, DeviceConfiguration } from '@fg2/shared-types/v1';
 import { FIRMWARE_LIGHTS_OFF, FIRMWARE_LIGHTS_ON, lightsOffOf } from '@fg2/shared-types/v1-schemas/day-night.js';
-import { useDevices, useHeardAt } from '@/api/devices';
-import { darkSpellAmong } from '@/ui/climate-hardware';
+import { useDevices, useHeardAt, useLiveReads } from '@/api/devices';
+import { darkSpellAmong, sensorFailed } from '@/ui/climate-hardware';
 import { standingWith } from '@/ui/naming';
 import { fieldValue } from '@/ui/advanced/field-values';
 import { offlineLabel } from '@/ui/age';
@@ -37,6 +37,7 @@ export function LightPanel({ device, mayManage }: { device: Device; mayManage: b
   const settings = useSettings(device);
   const spell = darkSpellAmong(standingWith(device, useDevices().data?.items) ?? []);
   const heard = useHeardAt(device);
+  const level = useLiveReads([device.id]).levels.get(device.id);
   const offset = offsetOf(now, zone);
   const figure = (name: string, fallback: number): number => {
     const value = fieldValue(device, name);
@@ -74,6 +75,7 @@ export function LightPanel({ device, mayManage }: { device: Device; mayManage: b
       pending={new Map([...settings.pending].map(([path, held]) => [AS_LAMP[path] ?? path, held]))}
       longest={LONGEST_HOURS}
       dark={spell ? lampInTheDark(t, spell, device, now, zone) : null}
+      failed={sensorFailed({ device, level }, now)}
       mayManage={mayManage}
       busy={settings.busy}
       error={settings.error}

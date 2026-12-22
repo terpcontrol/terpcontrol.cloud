@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { timelinePath, type PlaceCard } from '@/app/places';
 import type { Device } from '@fg2/shared-types/v1';
-import { useDeviceLive } from '@/api/devices';
+import { lightLevel, useDeviceLive } from '@/api/devices';
 import { noLongerThere } from '@/api/problem';
 import { useSession } from '@/api/session';
 import { useEndedSpaces, useSpaceOverview } from '@/api/spaces';
@@ -11,6 +11,7 @@ import { NoLongerHere, Waiting } from '@/ui/PageState';
 import { useNow } from '@/ui/useNow';
 import { comingOf, judgedBy, livenessOf, measuredAtOf } from '@/screens/start/attention';
 import { deviceLiveness } from '@/ui/age';
+import { sensorFailed } from '@/ui/climate-hardware';
 import { leadValuesOf } from '@/screens/control/lead';
 import { deviceName } from '@/ui/naming';
 import { LivenessPill } from '@/ui/LivenessPill';
@@ -52,9 +53,11 @@ export function PlaceTitle({
 }) {
   const { t } = useTranslation();
   const now = useNow();
-  const { values } = leadValuesOf(lead, here.climates, here.values, useDeviceLive(lead?.id ?? null).data);
+  const live = useDeviceLive(lead?.id ?? null).data;
+  const { values } = leadValuesOf(lead, here.climates, here.values, live);
+  const failed = lead !== null && sensorFailed({ device: lead, level: lightLevel(live) }, now);
   // As on the place's Start: it lives and falls silent with its lead, and no value at all is a lead waiting for its first one.
-  const judging = judgedBy(values, devices, lead, now);
+  const judging = judgedBy(values, devices, lead, now, failed);
   // A lead heard whose first values have yet to reach the read is as alive as it was heard.
   const coming = comingOf(judging, lead, now);
   const silentSince = judging.silence && !judging.silence.waiting ? judging.silence.since : null;
@@ -77,7 +80,7 @@ export function PlaceTitle({
           explain
           waiting={waiting}
           awaited={waiting && lead && devices.length > 1 ? deviceName(lead, t) : null}
-          coming={coming !== null}
+          coming={coming !== null && !failed}
         />
       )}
     </header>

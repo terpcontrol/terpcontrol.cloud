@@ -1,7 +1,7 @@
 import type { CardTransition, Metric, Setpoints, SetpointsTransition, TargetBand } from '@fg2/shared-types/v1';
 import { cycleAt, cycleOf, glidingTarget, type CycleMoment } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { targetsOf } from '../phase/phase-targets';
-import { bandAround, FAN_HOLDS, halvesHeldBy, HELD, unionOf, type Figures, type Held, type Settling } from './held-targets';
+import { bandAround, FAN_HOLDS, halvesHeldBy, HELD, unionOf, type Figures, type Settling } from './held-targets';
 
 /**
  * Whose figures hold now is worked out the way the device works it out.

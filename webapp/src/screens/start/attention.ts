@@ -79,8 +79,18 @@ type Silence = ReturnType<typeof silenceOf>;
  * still reporting kept a place "online" whose controller had gone quiet. Where the lead is known and silent, the
  * place is silent with it, since it was last heard, whatever else of the place reports: none of its values is judged.
  * The values themselves are still drawn, each with its own age.
+ *
+ * A lamp module whose sensor failed (`unmeasured`) is online and measures nothing: the values it left behind age, and
+ * the place does not fall silent with them.
  */
-export const judgedBy = (values: CardValue[], here: Device[], lead: Device | null, now: DateTime): { values: CardValue[]; silence: Silence } => {
+export const judgedBy = (
+  values: CardValue[],
+  here: Device[],
+  lead: Device | null,
+  now: DateTime,
+  unmeasured = false,
+): { values: CardValue[]; silence: Silence } => {
+  if (unmeasured) return { values: [], silence: { waiting: true } };
   const steers = lead !== null && (statesTargets(lead.configuration) || awaitingClimate(lead));
   const heard = lead?.state.lastSeenAt ?? null;
   if (!steers || (heard !== null && deviceLiveness(heard, now) !== 'offline')) return { values, silence: silenceOf(values, here, now) };

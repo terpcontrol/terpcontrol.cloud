@@ -50,7 +50,18 @@ import { DeviceOffer, GrowOffer } from './Offers';
 import { growPutOff } from './loaded';
 import { Picture } from './Picture';
 import { GrowRow } from './Rows';
-import { contradictedModeOf, controlOffOf, openWords, statusOf, statusText, toneOf, valueOf, type HumidifierHold, type Status } from './place';
+import {
+  contradictedModeOf,
+  controlOffOf,
+  failedLampOf,
+  openWords,
+  statusOf,
+  statusText,
+  toneOf,
+  valueOf,
+  type HumidifierHold,
+  type Status,
+} from './place';
 import { Menu, MenuLink } from '@/ui/Menu';
 import { readingsOf } from './readings';
 import { useLastDay, usePlace, useHumidifierHold, useLamp, usePlaceAlerts } from './reads';
@@ -129,8 +140,11 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const also = diary ? overview.grows.filter(one => one !== grow) : [];
   // A refresh that fails ages the page, not the device: the place is judged as the last answer left it.
   const judged = judgedAt(now, failedAt);
+  // A lamp module without a working sensor stays dark, and where it leads its place there are no first values to come.
+  const failedLamp = failedLampOf(lamp.lit, device, here, judged);
+  const leadFailed = device !== null && failedLamp?.device.id === device.id;
   // The place lives and falls silent with the device that holds its climate, whatever else of it still reports.
-  const judging = judgedBy(values, here, device, judged);
+  const judging = judgedBy(values, here, device, judged, leadFailed);
   // A lead heard whose first values have yet to reach the read - one just claimed - is as alive as it was heard.
   const coming = comingOf(judging, device, judged);
   const liveness = coming
@@ -142,7 +156,7 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const waiting = liveness === 'offline' && judging.values.length === 0 && silentSince === null;
   const offline = liveness === 'offline' && !waiting;
   // Either way the lead has no figures yet, and the place none of anything else's.
-  const unread = waiting || coming !== null;
+  const unread = waiting || (coming !== null && !leadFailed);
   const humidifierHold = useHumidifierHold(device);
   const openAlerts = usePlaceAlerts(overview.openAlerts, here, judged);
   const controlOff = controlOffOf(here);
@@ -164,6 +178,7 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
       humidifierHold,
       silentSince,
       mode: contradictedModeOf(device, grow?.stage),
+      failedLamp,
     },
     judged,
   );
@@ -243,7 +258,7 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
               explain
               waiting={waiting}
               awaited={waiting && device && here.length > 1 ? deviceName(device, t) : null}
-              coming={coming !== null}
+              coming={coming !== null && !leadFailed}
             />
           ) : null}
           {menu ? (
@@ -464,9 +479,11 @@ function StatusSentence({
           ? '/alerts'
           : status.kind === 'off'
             ? timelinePath(overview.spaceId, status.metric)
-            : (status.kind === 'noTargets' || status.kind === 'controlOff' || status.kind === 'mode') && mayManage
-              ? controlPath(overview.spaceId)
-              : null;
+            : status.kind === 'sensorFailed'
+              ? devicePath(status.device.id)
+              : (status.kind === 'noTargets' || status.kind === 'controlOff' || status.kind === 'mode') && mayManage
+                ? controlPath(overview.spaceId)
+                : null;
   }
 
   // What stands open behind a status that is not an alert's own is said in words, in the alarm's colour where one of

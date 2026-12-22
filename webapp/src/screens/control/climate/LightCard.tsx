@@ -51,6 +51,7 @@ export function LightCard({
   owned = NOTHING,
   plan = null,
   dark = null,
+  failed = false,
   longest,
   switchesOn = false,
   mayManage,
@@ -79,6 +80,8 @@ export function LightCard({
   plan?: { name: string; sets: LightSchedule | null } | null;
   /** A lamp module its place keeps dark (`lampInTheDark`): "dunkel, solange der Ort keimt · danach wieder 100 %". */
   dark?: string | null;
+  /** A lamp module its failed sensor keeps dark (`sensorFailed`). */
+  failed?: boolean;
   longest?: number;
   /** The control is switched off, and saving switches it on. */
   switchesOn?: boolean;
@@ -241,6 +244,7 @@ export function LightCard({
           {limitRefused}
         </p>
       ) : null}
+      {failed && !dark ? <p className={styles.warn}>{t('control.light.sensorFailed')}</p> : null}
       {dark ? (
         <p className={baseline.lightLimit > 0 ? styles.warn : styles.note}>{dark}</p>
       ) : hasDay(regime) && baseline.lightLimit <= 0 ? (

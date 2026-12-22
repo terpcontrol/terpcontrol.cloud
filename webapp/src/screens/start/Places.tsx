@@ -24,7 +24,6 @@ import { Figures, type Figure } from './Figures';
 import { placeOutputs, outputWords } from './outputs';
 import { toneOf, type Status } from './place';
 import { readingsOf } from './readings';
-import { useLamp } from './reads';
 import { startOrder } from './rooms';
 import { useHumidifiers } from '@/screens/control/germination/germination-choices';
 import { growDay } from '@/screens/grow/progress';
@@ -211,8 +210,8 @@ function PlaceCard({
 }) {
   const { t } = useTranslation();
   const zone = useZone();
-  const { here, device, values, setpoints, status, words, behind } = useCardStatus(card, devices, judged);
-  const { lit, live } = useLamp(device, here, now);
+  const { device, lamp, values, setpoints, status, words, behind } = useCardStatus(card, devices, judged);
+  const { lit, live } = lamp;
   const tone = toneOf(status);
   const asks = tone === 'warn' || tone === 'alarm';
   const offline = status.kind === 'offline';

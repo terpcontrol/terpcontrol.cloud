@@ -106,6 +106,8 @@ export interface OutputLevel {
   measuredAt: string;
   /** The server's verdict on that instant: live, stale or long offline. */
   state: ValueState;
+  /** The device reported its lamp and no temperature with it: its sensor delivers nothing. */
+  unmeasured?: true;
 }
 
 /**
@@ -171,11 +173,12 @@ export const useHourMeans = (deviceId: string | null, enabled = true) =>
   });
 
 /** A device that has never driven a light output answers none, which is not the same as one at nothing. */
-const lightLevel = (live: DeviceLive | undefined): OutputLevel | null => {
+export const lightLevel = (live: DeviceLive | undefined): OutputLevel | null => {
   const light = live?.outputs?.light;
+  const airless = light?.state === 'live' && live?.metrics?.temperature?.state !== 'live';
 
   return light && light.value !== null && light.measuredAt !== null
-    ? { percent: light.value, measuredAt: light.measuredAt, state: light.state }
+    ? { percent: light.value, measuredAt: light.measuredAt, state: light.state, ...(airless ? { unmeasured: true as const } : {}) }
     : null;
 };
 

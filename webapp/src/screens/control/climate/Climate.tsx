@@ -19,6 +19,7 @@ import { choicesOf, choicesSaid, useHumidifier } from '../germination/germinatio
 import { stepLightHours, stepLightsOn } from '../plan-edit';
 import {
   changedFields,
+  dosesAtNight,
   halvesOf,
   hasDay,
   heldOf,
@@ -268,14 +269,18 @@ export function Climate({
   const kept = device.control?.preset ?? null;
   const named = kept && (kept.stage === 'drying' || kept.stage === 'germination' ? kept.stage === spell : spell === null) ? kept : null;
   const preset = named ? (CLIMATE_CHOICES.find(chip => chip.stage === named.stage && chip.preset === named.preset) ?? null) : null;
+  // CO₂ is dosed by day only, unless "CO₂ auch nachts" is on: the one target then holds in both halves.
+  const co2Night = dosesAtNight(stored, regime);
   const rows = [
     { key: 'temperature', label: t('targets.table.temperature'), fields: { day: 'dayTemperature', night: 'nightTemperature' } },
     ...(holdsHumidity(shape)
       ? [{ key: 'humidity', label: t('targets.table.humidity'), fields: { day: 'dayHumidity', night: 'nightHumidity' } }]
       : []),
-    ...(hasDay(regime) && hasCo2 ? [{ key: 'co2', label: t('targets.table.co2'), fields: { day: 'co2', night: null } }] : []),
+    ...(hasCo2 && (hasDay(regime) || co2Night)
+      ? [{ key: 'co2', label: t('targets.table.co2'), fields: { day: 'co2', night: co2Night ? 'co2' : null } }]
+      : []),
   ] as { key: string; label: string; fields: Record<Half, FigureField | null> }[];
-  const shown = rows.flatMap(row => halves.flatMap(half => (row.fields[half] ? [row.fields[half]] : [])));
+  const shown = [...new Set(rows.flatMap(row => halves.flatMap(half => (row.fields[half] ? [row.fields[half]] : []))))];
   const mode = off ? null : pendingMode(t, device, pending);
   const waiting: PendingItem[] = [
     // A mode stored for a silent device changes what this card shows, while the device still runs the mode it had.
@@ -418,7 +423,7 @@ export function Climate({
             <PlanMark legend /> {t('targets.planTable.legend', { name: planName })}
           </p>
         ) : null}
-        <Kept shape={shape} baseline={baseline} hasCo2={hasCo2} />
+        <Kept shape={shape} baseline={baseline} hasCo2={hasCo2 && !co2Night} />
         <PendingNote items={waiting} />
       </section>
 

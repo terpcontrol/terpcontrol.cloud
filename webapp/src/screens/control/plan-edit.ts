@@ -10,7 +10,7 @@ import type {
   PlanStep,
   StepDuration,
 } from '@fg2/shared-types/v1';
-import { GERMINATION_HUMIDITY, GERMINATION_TEMPERATURE } from '@fg2/shared-types/v1-schemas/climate-presets.js';
+import { climatePreset, GERMINATION_HUMIDITY, GERMINATION_TEMPERATURE, type ClimatePreset } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import { figureAt, sectionOf, TARGET_RANGES, type TargetPath } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { lightWindowOf, roundTheClock } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { hasCo2Sensor } from '@/ui/climate-hardware';
@@ -215,6 +215,47 @@ const DRYING_FIGURES: Figure[] = CLIMATE_FIGURES.filter(figure => figure.section
  * holds no day, no light and no CO2.
  */
 const GERMINATION_FIGURES: Figure[] = CLIMATE_FIGURES.filter(figure => figure.key === 'nightTemperature' || figure.key === 'nightHumidity');
+
+/** What a preset calls each of a step's figures. */
+const PRESET_FIGURES: Readonly<Record<string, keyof ClimatePreset>> = { light: 'lightLimit' };
+
+/** The figures of a step a preset sets on this device: a fan drives no lamp and doses no CO2, whatever the preset says of them. */
+const setByPreset = (device: Device, stage: GrowthStage, preset: ClimatePreset): { figure: Figure; value: number }[] =>
+  figuresFor(device, stage).flatMap(figure => {
+    const value = preset[PRESET_FIGURES[figure.key] ?? (figure.key as keyof ClimatePreset)];
+    return typeof value !== 'number' || (device.type === 'fan' && (figure.section === 'co2' || figure.section === 'lights'))
+      ? []
+      : [{ figure, value }];
+  });
+
+const presetHours = (device: Device, stage: GrowthStage, preset: ClimatePreset): number | null =>
+  isDarkStage(stage) || device.type === 'fan' ? null : (preset.lightHours ?? null);
+
+/**
+ * A step put on one of its stage's climates (Chris, 2026-12-22): the preset names the phase more closely and fills in
+ * the step's figures and its light hours, which stay the grower's to change. A figure the preset leaves out stays as
+ * the step has it.
+ */
+export const withPreset = (step: StepDraft, device: Device, stage: GrowthStage, preset: string | null): Partial<StepDraft> => {
+  const climate = climatePreset(stage, preset);
+  if (!climate) return { preset };
+  return {
+    preset,
+    settings: setByPreset(device, stage, climate).reduce((settings, { figure, value }) => withFigure(settings, figure, value), step.settings),
+    lightHours: presetHours(device, stage, climate) ?? step.lightHours,
+  };
+};
+
+/** Whether a step holds the figures and the light hours of a climate of its stage as the preset sets them. */
+export const holdsPreset = (step: StepDraft, device: Device, stage: GrowthStage, preset: string | null): boolean => {
+  const climate = climatePreset(stage, preset);
+  if (!climate) return false;
+  const hours = presetHours(device, stage, climate);
+  return (
+    setByPreset(device, stage, climate).every(({ figure, value }) => figureOf(step.settings, figure) === value) &&
+    (hours === null || stepLightHours(step) === hours)
+  );
+};
 
 /** What a germination step is given where it names nothing: the germination climate's own two figures. */
 const GERMINATION_DEFAULTS: Readonly<Record<string, number>> = {

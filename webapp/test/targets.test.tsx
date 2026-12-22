@@ -314,6 +314,38 @@ describe('the climate under Steuerung', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
   });
 
+  /** "CO₂ auch nachts" was read by its own switch and by nothing else: the night's column went on saying "kein CO₂". */
+  it('states the CO₂ target at night too where the device doses then, and as the one figure in the dark', async () => {
+    const dosing = (over: Record<string, unknown> = {}) =>
+      device({ configuration: { ...CONFIGURATION, co2: { ...CONFIGURATION.co2, night: 1 }, ...over } as Device['configuration'] });
+    const { unmount } = draw(dosing());
+    await screen.findByRole('table', { name: 'Targets' });
+    expect(screen.queryByText('no CO₂')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /CO₂ target/ })).toHaveLength(2);
+    unmount();
+
+    await drawn(dosing({ daynight: { day: 21600, night: 21600 } }));
+    expect(figure('CO₂ target')).toHaveTextContent('800 ppm');
+    // What holds is not said to wait for a day.
+    expect(screen.getByText(/^Day figures/).textContent).not.toContain('CO₂');
+  });
+
+  /** A fan cannot make it dark, and neither the end of a germination nor its choices were offered for one it was put into. */
+  it('offers a fan every climate but germination', async () => {
+    await drawn(
+      device({
+        type: 'fan',
+        control: null,
+        configuration: { mode: 1, day: { temperature: 25, humidity: 60 }, night: { temperature: 21, humidity: 55 } },
+      }),
+    );
+
+    tap('Climate preset');
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByRole('button', { name: 'Flower' })).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: /^Germination/ })).not.toBeInTheDocument();
+  });
+
   it('marks the half that holds now on the device’s word', async () => {
     wire.live = { active: 'night', period: 'night' };
     await drawn();
@@ -942,6 +974,8 @@ describe('the climate under Steuerung', () => {
       ).toBeInTheDocument();
       const back = within(screen.getByRole('dialog')).getByRole('list', { name: 'What applies again afterwards' });
       expect(within(back).getByText('Day humidity').parentElement).toHaveTextContent('60 % → 70 %');
+      // That climate brings its light hours with it, which ending wrote without a word.
+      expect(within(back).getByText('Light on for').parentElement).toHaveTextContent('12 → 18 h');
       germinating.unmount();
 
       await drawn(device({ type: 'fridge', control: { ...CONTROL, drying: true, endsOn: null } }));

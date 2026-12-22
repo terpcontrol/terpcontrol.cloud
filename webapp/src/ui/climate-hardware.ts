@@ -1,6 +1,9 @@
 import type { Device, DeviceConfiguration, DeviceSettings, OutputMetric } from '@fg2/shared-types/v1';
 import { figureAt, workModeOf } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
+import type { DateTime } from 'luxon';
+import type { OutputLevel } from '@/api/devices';
 import { OWN_CLIMATE_TYPES } from '@fg2/shared-types/v1-schemas/socket-report.js';
+import { valueAge } from './age';
 
 /**
  * Whether a climate could land anywhere in a tent, asked of the hardware in it:
@@ -95,6 +98,15 @@ export const darkSpellAmong = (devices: readonly Device[]): DarkSpell | null => 
 export const darkStage = (stage: string | null | undefined): DarkSpell | null => (stage === 'drying' || stage === 'germination' ? stage : null);
 
 /**
+ * Whether a lamp module is dark because its sensor delivers nothing: without a reading nothing guards the plants from
+ * the lamp's heat, so its firmware keeps it off, whatever its light times say, until the sensor measures again
+ * (docs/knowledge/firmware.md). The device itself is online all the while and reports its lamp at nothing. One a hand
+ * drives, and one that has not been heard, is not called so.
+ */
+export const sensorFailed = (lamp: { device: Pick<Device, 'type'>; level: OutputLevel | null | undefined }, now: DateTime): boolean =>
+  lamp.device.type === 'light' && !!lamp.level && lamp.level.unmeasured === true && lamp.level.percent === 0 && valueAge(lamp.level, now) === 'live';
+
+/**
  * What an output is called on this kind of hardware: one name per machine
  * wherever it is met. A fridge module drives one compressor that both cools and
  * dries, on the output the firmware calls the dehumidifier, so on a fridge that
@@ -122,13 +134,12 @@ export const outputsOf = (device: Pick<Device, 'type'>): OutputMetric[] => OUTPU
 
 /**
  * The figures the cloud works a device's readings out with that it has a use for: the leaf offsets where Start and
- * the targets draw its VPD - a fridge and a tent controller always, an AIR fan only where its figures are its
- * place's (`read`: it leads the place, or stands in none); a plug and a lamp measure the air too, and so does a fan
- * beside a controller, but their VPD is not the one anybody reads - and the lux factor where its light sensor
- * reports lux. The device page offers these and support's view lists these - a fan's listed leaf offsets and a lux
+ * the targets draw its VPD - a fridge and a tent controller always, every other device only where its figures are its
+ * place's (`read`: it leads the place, or stands in none); beside a controller a fan, a plug and a lamp module measure
+ * the air too, but their VPD is not the one anybody reads - and the lux factor where its light sensor reports lux. The device page offers these and support's view lists these - a fan's listed leaf offsets and a lux
  * factor it had no use for.
  */
 export const sensorFactorsOf = (device: Pick<Device, 'type' | 'state'>, read = false): (keyof DeviceSettings)[] => [
-  ...(OWN_CLIMATE_TYPES.includes(device.type) || (device.type === 'fan' && read) ? (['vpdLeafOffsetDay', 'vpdLeafOffsetNight'] as const) : []),
+  ...(OWN_CLIMATE_TYPES.includes(device.type) || read ? (['vpdLeafOffsetDay', 'vpdLeafOffsetNight'] as const) : []),
   ...(device.state?.hardware?.ppfd === 'on' ? (['ppfdLuxFactor'] as const) : []),
 ];

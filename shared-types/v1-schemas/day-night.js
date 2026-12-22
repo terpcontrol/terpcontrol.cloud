@@ -180,11 +180,7 @@ exports.cycleKindOf = cycleKindOf;
 const utcSecondsOf = (at) => wrap(Math.floor(at / 1000));
 exports.utcSecondsOf = utcSecondsOf;
 /** Whether the firmware calls this second of the clock day, by its own strict comparisons. Only the times; the work mode is the caller's. */
-const isDayAt = (cycle, seconds) => cycle.day > cycle.night
-    ? seconds > cycle.day || seconds < cycle.night
-    : cycle.day < cycle.night
-        ? seconds > cycle.day && seconds < cycle.night
-        : false;
+const isDayAt = (cycle, seconds) => cycle.day > cycle.night ? seconds > cycle.day || seconds < cycle.night : cycle.day < cycle.night ? seconds > cycle.day && seconds < cycle.night : false;
 exports.isDayAt = isDayAt;
 /**
  * The day and night a smart plug keeps, or null where it keeps none: the two

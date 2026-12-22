@@ -5,9 +5,10 @@ import i18next from 'i18next';
 import { DateTime } from 'luxon';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Route, Routes } from 'react-router';
-import type { SpaceOverview, SpaceTimeline } from '@fg2/shared-types/v1';
+import type { Device, SpaceOverview, SpaceTimeline } from '@fg2/shared-types/v1';
 import { session } from '@/api/session';
 import { DayCurve } from '@/screens/start/DayCurve';
+import { failedLampOf, statusOf, statusText } from '@/screens/start/place';
 import { readingsOf } from '@/screens/start/readings';
 import { Start, StartOfPlace } from '@/screens/start/Start';
 import { drawAt, reading } from './harness';
@@ -560,6 +561,8 @@ describe('Start of one place with a camera and a grow', () => {
     expect(button.closest('li')).toHaveTextContent(`Late flowergrow plan · due since ${hhmm(ago(10))}Confirm`);
     fireEvent.click(button);
     expect(log.complete).not.toHaveBeenCalled();
+    // Whether a step follows is not read here, so none is promised: the last one was said to start the next.
+    expect(screen.getByText('This confirms the step; it cannot be taken back.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm the step' }));
     // What it moves - the plan and the device's targets - is read again once it has landed.
     expect(log.complete).toHaveBeenCalledWith('step-1', 'Step confirmed · Late flower', { undoable: false, changed: expect.any(Function) });
@@ -1602,6 +1605,66 @@ describe('the states of Start', () => {
     expect(pill).toHaveTextContent(/ · first values coming$/);
     expect(screen.queryByText('waiting for first values')).not.toBeInTheDocument();
     expect(screen.queryByText(/has not reported since/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * A lamp module whose sensor delivers nothing keeps its lamp off by design, and reports that once a minute: Start said
+   * it was online with "first values coming", and "off · on at 08:00" in the middle of its light hours.
+   */
+  describe('with a lamp module whose sensor failed', () => {
+    const lamp = (over: Partial<Device> = {}) =>
+      fridge({ id: 'lamp-1', type: 'light', name: null, control: null, configuration: { day: 0, night: 86_399, limit: 100 } as never, ...over });
+    const dark = { light: { value: 0, measuredAt: ago(0.2), state: 'live' as const } };
+
+    it('says that it is online and stays dark for its sensor, where it stands alone', async () => {
+      server.devices = [lamp()];
+      server.live = { deviceId: 'lamp-1', pending: null, metrics: {}, outputs: dark, setpoints: null } as never;
+      onePlace(overviewOf({ deviceIds: ['lamp-1'], values: [], setpoints: [], targets: null }));
+      draw();
+
+      const sentence = await screen.findByRole('link', { name: /^Sensor failed.*light.stays.off$/ });
+      expect(sentence).toHaveAttribute('data-tone', 'warn');
+      expect(sentence).toHaveAttribute('href', '/devices/lamp-1');
+      const pill = document.querySelector('[data-liveness]');
+      expect(pill).toHaveAttribute('data-liveness', 'live');
+      expect(pill).not.toHaveTextContent('first values coming');
+      const tile = await tileOf('Light');
+      expect(tile).toHaveTextContent('sensor failed');
+      expect(tile).not.toHaveTextContent(/on at/);
+    });
+
+    it('is not called silent for the values its sensor left behind', async () => {
+      server.devices = [lamp()];
+      server.live = {
+        deviceId: 'lamp-1',
+        pending: null,
+        metrics: { temperature: { value: 24, measuredAt: ago(42), state: 'offline' } },
+        outputs: dark,
+        setpoints: null,
+      } as never;
+      onePlace(overviewOf({ deviceIds: ['lamp-1'], values: values(42), setpoints: [], targets: null }));
+      draw();
+
+      expect(await screen.findByRole('link', { name: /^Sensor failed.*light.stays.off$/ })).toBeInTheDocument();
+      expect(document.querySelector('[data-liveness]')).toHaveAttribute('data-liveness', 'live');
+      expect(screen.queryByText(/has not reported since/)).not.toBeInTheDocument();
+    });
+
+    it('is named beside a controller, and says nothing where the place is dark for germination', () => {
+      const t = i18next.t.bind(i18next);
+      const now = DateTime.now();
+      const unmeasured = { percent: 0, measuredAt: ago(0.2), state: 'live' as const, unmeasured: true as const };
+      const here = [fridge(), lamp()];
+      const lit = [{ device: lamp(), level: unmeasured }];
+      const place = { values: values(), setpoints, deviceIds: ['device-1', 'lamp-1'], openAlerts: [], leadId: 'device-1', quiet: null };
+
+      const status = statusOf({ ...place, failedLamp: failedLampOf(lit, fridge(), here, now) }, now);
+      expect(statusText(t, status, now, null)).toBe('Lamp module · Sensor failed · light stays off');
+      const germinating = fridge({ control: { running: true, drying: false, mode: 'germination', energySaving: false } as never });
+      expect(failedLampOf(lit, germinating, here, now)).toBeNull();
+      // One that measures and is off by its schedule has not failed.
+      expect(failedLampOf([{ device: lamp(), level: { percent: 0, measuredAt: ago(0.2), state: 'live' } }], fridge(), here, now)).toBeNull();
+    });
   });
 
   /** Regulation switched off is said once as a sentence, over the readings; the card of targets under it names the state and does not repeat it. */
