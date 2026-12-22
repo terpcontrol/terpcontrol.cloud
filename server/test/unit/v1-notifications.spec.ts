@@ -473,8 +473,25 @@ describe('asking somebody to confirm a plan step', () => {
     );
   });
 
+  /** Asked, and what is sent for it out: the asking itself does not wait for that. */
+  const ask = async (plan: StoredPlan, tells = 0): Promise<boolean> => {
+    const before = await db.notificationLog.countDocuments({});
+    const settled = await announcer.askedToConfirm(plan, step);
+    for (let look = 0; look < 200 && (await db.notificationLog.countDocuments({})) < before + tells; look += 1)
+      await new Promise(resolve => setTimeout(resolve, 10));
+    return settled;
+  };
+
+  it('does not wait for a receiver that does not answer: the pass asking walks every account´s plans', async () => {
+    const recipients = new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows);
+    announcer = new PlanAnnouncerService(db.devices, db.spaces, build([silent('email')]), recipients);
+
+    const waited = new Promise(resolve => setTimeout(() => resolve('still waiting'), 2000).unref());
+    expect(await Promise.race([announcer.askedToConfirm(waiting(), step), waited])).toBe(true);
+  });
+
   it('tells everybody who keeps the tent, and nobody else', async () => {
-    await announcer.askedToConfirm(waiting(), step);
+    await ask(waiting(), 2);
 
     expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
     expect(said[0]).toMatchObject({ category: 'plan', severity: 'info' });
@@ -485,39 +502,39 @@ describe('asking somebody to confirm a plan step', () => {
   it('asks once, however often the step is read again while it waits', async () => {
     const plan = waiting();
 
-    await announcer.askedToConfirm(plan, step);
-    await announcer.askedToConfirm(plan, step);
-    await announcer.askedToConfirm(plan, step);
+    await ask(plan, 2);
+    await ask(plan);
+    await ask(plan);
 
     expect(sent).toHaveLength(2);
   });
 
   it('asks again when the plan comes round to the same step a second time', async () => {
-    await announcer.askedToConfirm(waiting(), step);
-    await announcer.askedToConfirm(waiting({ stepStartedAt: new Date('2026-09-29T08:00:00.000Z') }), step);
+    await ask(waiting(), 2);
+    await ask(waiting({ stepStartedAt: new Date('2026-09-29T08:00:00.000Z') }), 2);
 
     expect(sent).toHaveLength(4);
   });
 
   it('is settled once everybody has heard it, and once for somebody who wanted to hear nothing', async () => {
-    expect(await announcer.askedToConfirm(waiting(), step)).toBe(true);
+    expect(await ask(waiting(), 2)).toBe(true);
 
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.routing.plan': [] } });
     await db.notificationLog.deleteMany({});
 
-    expect(await announcer.askedToConfirm(waiting(), step)).toBe(true);
+    expect(await ask(waiting(), 1)).toBe(true);
   });
 
   it('stays outstanding while somebody´s night holds it back, and reaches them once the night is over', async () => {
     const allDay = { fromMinute: 0, toMinute: 1439 };
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.quietHours': allDay } });
 
-    expect(await announcer.askedToConfirm(waiting(), step)).toBe(false);
+    expect(await ask(waiting(), 1)).toBe(false);
     expect(sent.map(one => one.userId)).toEqual([OWNER]);
 
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.quietHours': null } });
 
-    expect(await announcer.askedToConfirm(waiting(), step)).toBe(true);
+    expect(await ask(waiting(), 1)).toBe(true);
     expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
   });
 });

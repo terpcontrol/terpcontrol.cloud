@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { createTransport } from 'nodemailer';
 import pLimit from 'p-limit';
+import { answeredWithin } from '@common/answer-limit';
 import { mailConfig } from '../../config/configuration';
 
 /**
@@ -9,6 +10,9 @@ import { mailConfig } from '../../config/configuration';
  * server may take its time over a greeting or a message it scans, so this is longer than others get.
  */
 const SILENCE_MS = 30_000;
+
+/** And how long a mail may take altogether, before the next in line gets its place. */
+const MAIL_WITHIN_MS = 120_000;
 
 /** Alarms go out beside each other, and a mail server takes only so many connections from one client. */
 const MAILS_AT_ONCE = 5;
@@ -44,6 +48,6 @@ export class MailService {
   }
 
   public send(mail: Mail): Promise<unknown> {
-    return this.slot(() => this.transport.sendMail({ from: this.config.sender, ...mail }));
+    return this.slot(() => answeredWithin(this.transport.sendMail({ from: this.config.sender, ...mail }), MAIL_WITHIN_MS));
   }
 }

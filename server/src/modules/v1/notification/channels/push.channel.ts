@@ -8,7 +8,7 @@ import { Model } from 'mongoose';
 import webPush, { type VapidDetails } from 'web-push';
 import { v4 as uuidv4 } from 'uuid';
 import type { PushPayload, PushSubscription, PushSubscriptionCreate } from '@fg2/shared-types/v1';
-import { ANSWER_WITHIN_MS } from '@common/answer-limit';
+import { ANSWER_WITHIN_MS, answeredWithin } from '@common/answer-limit';
 import { notFound } from '@common/v1/problem';
 import { notificationsConfig, pushAvailable } from '../../../../config/configuration';
 import { MODEL_V1 } from '@database/models';
@@ -117,14 +117,12 @@ export class PushChannel implements NotificationChannelSender {
    */
   private async push(subscription: StoredPushSubscription, payload: string, vapidDetails: VapidDetails): Promise<void> {
     const agent = new Agent();
-    const limit = AbortSignal.timeout(ANSWER_WITHIN_MS);
-    const late = new Promise<never>((_, reject) => limit.addEventListener('abort', () => reject(limit.reason), { once: true }));
 
     try {
-      await Promise.race([
+      await answeredWithin(
         webPush.sendNotification({ endpoint: subscription.endpoint, keys: subscription.keys }, payload, { vapidDetails, agent }),
-        late,
-      ]);
+        ANSWER_WITHIN_MS,
+      );
     } finally {
       agent.destroy();
     }

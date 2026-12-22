@@ -46,6 +46,8 @@ let appliedFor: (string | null | undefined)[];
 let presetsFor: ({ stage: string; preset: string | null } | null | undefined)[];
 let choicesFor: unknown[];
 let mailed: { to: string; subject: string; text: string }[];
+/** What the mail server does with a mail it has taken: it answers, unless a test says otherwise. */
+let mailAnswers: () => Promise<void>;
 let stages: { deviceId: string; stage: string; preset: string | null }[];
 
 const step = (partial: Partial<PlanStep> & Pick<PlanStep, 'id' | 'name'>): PlanStep => ({
@@ -115,6 +117,12 @@ const stored = async (): Promise<StoredPlan> => (await db.plans.findOne({ id: 'p
 
 const grow = async () => (await db.grows.findOne({ id: GROW }).lean().exec())!;
 
+/** The mails once that many have gone out: the engine does not wait for them. */
+const posted = async (count: number) => {
+  for (let look = 0; look < 200 && mailed.length < count; look += 1) await new Promise(resolve => setTimeout(resolve, 10));
+  return mailed;
+};
+
 const entries = () => db.entries.find({}).sort({ createdAt: 1 }).lean().exec();
 
 beforeEach(async () => {
@@ -124,6 +132,7 @@ beforeEach(async () => {
   presetsFor = [];
   choicesFor = [];
   mailed = [];
+  mailAnswers = async () => undefined;
   stages = [];
 
   const configuration: DeviceConfigurationWriter = {
@@ -147,7 +156,7 @@ beforeEach(async () => {
     climateHere: async () => null,
     stageOf: async () => null,
   };
-  const mail = { send: async (message: (typeof mailed)[number]) => void mailed.push(message) } as unknown as MailService;
+  const mail = { send: (message: (typeof mailed)[number]) => (mailed.push(message), mailAnswers()) } as unknown as MailService;
 
   const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, alarms);
   const progressWith = (announcer: PlanAnnouncer | null) =>
@@ -180,7 +189,17 @@ describe('the pass over the running plans', () => {
     expect(written).toHaveLength(1);
     expect(written[0].message).toEqual({ key: 'message-recipe-advanced', params: ['2 (Flower)'] });
     expect(written[0].values).toEqual({ kind: 'plan', planId: 'plan-1', stepIndex: 1, transition: null });
-    expect(mailed.map(message => message.to)).toEqual(['grower@example.com']);
+    expect((await posted(1)).map(message => message.to)).toEqual(['grower@example.com']);
+  });
+
+  it('moves on though the mail server never answers: the pass walks the plans of every account', async () => {
+    mailAnswers = () => new Promise(() => undefined);
+    await aDevice();
+    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower' })]);
+
+    const waited = new Promise(resolve => setTimeout(() => resolve('still waiting'), 2000).unref());
+    expect(await Promise.race([engine.run(at(24 * HOUR)), waited])).toBeUndefined();
+    expect((await stored()).state.activeStepIndex).toBe(1);
   });
 
   it('completes a plan that has run out of steps, and loops one that says so', async () => {
@@ -452,7 +471,7 @@ describe('a step that waits for a person', () => {
     await engine.run(at(25 * HOUR));
 
     expect((await stored()).state).toMatchObject({ activeStepIndex: 0, confirmationNotifiedAt: at(24 * HOUR) });
-    expect(mailed).toHaveLength(1);
+    expect(await posted(1)).toHaveLength(1);
     expect(mailed[0].text).toContain('Cut the plants');
     expect((await entries()).map(entry => entry.message?.key)).toEqual(['message-recipe-step-awaiting-confirmation']);
   });
@@ -485,7 +504,7 @@ describe('a step that waits for a person', () => {
     expect(asked).toHaveLength(2);
 
     // What the plan itself sends stays a once-only thing throughout.
-    expect(mailed).toHaveLength(1);
+    expect(await posted(1)).toHaveLength(1);
     expect(await entries()).toHaveLength(1);
   });
 

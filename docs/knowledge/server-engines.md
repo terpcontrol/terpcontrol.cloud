@@ -155,9 +155,11 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   connection and never answered would have stopped the health loop, and with it every offline alarm of the install.
   `AlarmDeliveryService.deliver` returns at once and keeps only what one rule or camera says in order, the all-clear
   after its alarm; `NotificationService` asks a person's channels, and the people of an alert, beside each other, and
-  so does the task announcer. Every message has a limit: push, webhooks and Telegram 10 s for the whole answer
+  so does the task announcer. The plan engine sends its mail and its ask to confirm the same way (whether an ask is
+  settled depends on who is being kept quiet, not on what became of the message), and a device whose judging fails is
+  counted as `unjudged` instead of ending the pass. Every message has a limit: push, webhooks and Telegram 10 s for the whole answer
   (`ANSWER_WITHIN_MS`, `common/answer-limit.ts`), a webhook through the tunnel 5 min because it may wait there for a
-  camera, the mail server 30 s of silence at any step (`mail.service.ts`). `web-push`'s own `timeout` is not enough:
+  camera, the mail server 30 s of silence at any step and 2 min a mail (`mail.service.ts`). `web-push`'s own `timeout` is not enough:
   it starts over with every byte and an answer cut off halfway never settles its promise. Because alarms now go out
   beside each other - a whole fleet at once when the broker was away - mail takes 5 connections at a time and the
   Telegram bot 3 messages. A new sender needs its limit too.

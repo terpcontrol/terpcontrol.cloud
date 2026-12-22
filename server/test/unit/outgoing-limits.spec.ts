@@ -183,6 +183,20 @@ describe('an alarm whose receiver never answers', () => {
     expect(await db.alerts.countDocuments({ kind: 'offline', resolvedAt: null })).toBe(2);
   });
 
+  it('is judged though a device before it cannot be', async () => {
+    const gone = new Date(Date.now() - 20 * 60_000);
+    await db.devices.insertMany([device('device-1', gone), device('device-2', gone)]);
+    const { engine, health } = build({ deliver: async () => undefined });
+    const judge = engine.onVerdict.bind(engine);
+    jest.spyOn(engine, 'onVerdict').mockImplementation(async (rule, about, ...rest) => {
+      if (about.id === 'device-1') throw new Error('waited too long for device-1');
+      await judge(rule, about, ...rest);
+    });
+
+    expect(await health.run()).toEqual({ devices: 2, unjudged: 1 });
+    expect(await db.alerts.countDocuments({ deviceId: 'device-2', kind: 'offline' })).toBe(1);
+  });
+
   it('is followed by its all-clear, never overtaken by it', async () => {
     await db.devices.create(device('device-1', new Date()));
     await db.alarmRules.create(rule() as unknown as StoredAlarmRule);

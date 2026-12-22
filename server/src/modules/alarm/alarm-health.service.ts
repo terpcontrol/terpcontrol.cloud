@@ -9,6 +9,7 @@ import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { BackgroundWork } from '@common/background-work';
 import { isOffline } from '@common/v1/value-age';
+import { errorText } from '@utils/error-text';
 import { logger } from '@utils/logger';
 import { DataService, NewestSamples } from '../data/data.service';
 import { AlarmEngineService } from './alarm-engine.service';
@@ -38,8 +39,8 @@ interface AlarmHealthPass {
   devices: number;
   /**
    * Devices it could not decide about, because the store did not say whether
-   * they had written anything since the cloud last heard them. Their rules were
-   * kept and their alarms were left exactly as they stood.
+   * they had written anything since the cloud last heard them, or because
+   * judging them failed. Their alarms were left as they stood.
    */
   unjudged: number;
 }
@@ -122,10 +123,19 @@ export class AlarmHealthService implements OnModuleInit, OnApplicationShutdown {
     const heard = await this.spokeAt(devices, at);
 
     await this.keepStaleWarningOptOut();
-    for (const device of devices) await this.checkDevice(device, at, heard);
+    const unjudged = new Set(heard.unread);
+    for (const device of devices) {
+      // One device must not end the pass for every one after it.
+      try {
+        await this.checkDevice(device, at, heard);
+      } catch (error) {
+        unjudged.add(device.id);
+        logger.error(`Failed judging whether device ${device.id} is offline: ${errorText(error)}`);
+      }
+    }
     await this.checkCameras(new Map(devices.map(device => [device.id, device])), at, heard);
 
-    return { devices: devices.length, unjudged: heard.unread.size };
+    return { devices: devices.length, unjudged: unjudged.size };
   }
 
   /**

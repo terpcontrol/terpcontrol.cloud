@@ -190,6 +190,8 @@ export class AlarmDeliveryService {
           ...(webhook?.headers ?? {}),
         },
         signal: limit,
+        // A connection kept for a next call would keep the device's only tunnel.
+        agent: tunnelled ? false : undefined,
       },
       response => {
         answered = true;
