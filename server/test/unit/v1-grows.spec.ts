@@ -719,6 +719,24 @@ describe('moving a grow´s start', () => {
   });
 });
 
+describe('what a grow measures', () => {
+  const ec = { key: 'ec', name: 'EC', unit: 'mS/cm', perPlant: false, targetMin: 50, targetMax: 10, chart: true };
+  const runoff = { ...ec, key: 'runoff', name: 'ec' };
+
+  /** The list is sent whole: refused for what was stored before, a switch of any other measurement could not be saved. */
+  it('leaves a list stored with a target running downwards and one name twice open to every other change', async () => {
+    const grow = await started();
+    await db.grows.updateOne({ id: grow.id }, { $set: { measurements: [ec, runoff] } });
+
+    const changed = await grows.update(grow.id, { measurements: [{ ...ec, chart: false }, runoff] }, NOTHING_HIDDEN);
+    expect(changed.measurements[0].chart).toBe(false);
+
+    await expect(grows.update(grow.id, { measurements: [{ ...ec, targetMin: 60 }, runoff] }, NOTHING_HIDDEN)).rejects.toThrow('A target runs');
+    const third = { ...ec, key: 'third', targetMin: null };
+    await expect(grows.update(grow.id, { measurements: [ec, runoff, third] }, NOTHING_HIDDEN)).rejects.toThrow('cannot share a name');
+  });
+});
+
 describe('a grow´s first phase, written a moment after the grow', () => {
   it('begins with the grow, so the two stand on one instant and move with each other', async () => {
     const made = await grows.create(session(OWNER), {

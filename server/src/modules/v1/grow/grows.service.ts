@@ -249,6 +249,7 @@ export class GrowsService {
 
     await this.requireSpaceFor(ctx, body.spaceId);
     requireDistinctKeys(body.measurements ?? []);
+    requireClearMeasurements(body.measurements ?? [], []);
 
     const startedAt = body.startedAt ? notInTheFuture(new Date(body.startedAt), 'startedAt') : new Date();
     const id = uuidv4();
@@ -401,6 +402,7 @@ export class GrowsService {
     requireDistinctKeys(wanted);
 
     const grow = await this.require(growId);
+    requireClearMeasurements(wanted, grow.measurements);
     const kept = new Map(wanted.map(definition => [definition.key, definition]));
     const gone = grow.measurements.filter(was => !kept.has(was.key)).map(was => was.key);
     const rescoped = grow.measurements.filter(was => kept.get(was.key)?.perPlant === !was.perPlant).map(was => was.key);
@@ -1135,6 +1137,37 @@ const requireDistinctKeys = (definitions: MeasurementDefinition[]): void => {
   throw unprocessable('measurement_key_twice', 'Two measurements of a grow cannot share a key.', [
     { field: 'measurements', code: 'duplicate', detail: twice },
   ]);
+};
+
+/**
+ * Two measurements of one name cannot be told apart in a line or a curve, and a target that runs from its higher end
+ * down holds no reading. Refused is only what this write brings: the list is sent whole, so one stored before either
+ * was refused would otherwise hold back every change to the others.
+ */
+const requireClearMeasurements = (wanted: readonly MeasurementDefinition[], stored: readonly MeasurementDefinition[]): void => {
+  const was = new Map(stored.map(definition => [definition.key, definition]));
+
+  const inverted = wanted.find(({ key, targetMin, targetMax }) => {
+    const before = was.get(key);
+    const same = before !== undefined && before.targetMin === targetMin && before.targetMax === targetMax;
+    return targetMin !== null && targetMax !== null && targetMin > targetMax && !same;
+  });
+  if (inverted) {
+    throw unprocessable('measurement_target_inverted', 'A target runs from the lower value to the higher.', [
+      { field: 'measurements', code: 'inverted', detail: inverted.name },
+    ]);
+  }
+
+  const twice = wanted.find(({ key, name }) => {
+    const before = was.get(key);
+    const renamed = before === undefined || nameKey(before.name) !== nameKey(name);
+    return renamed && wanted.some(other => other.key !== key && nameKey(other.name) === nameKey(name));
+  });
+  if (twice) {
+    throw unprocessable('measurement_name_taken', 'Two measurements of a grow cannot share a name.', [
+      { field: 'measurements', code: 'duplicate', detail: twice.name },
+    ]);
+  }
 };
 
 const storedHarvestOf = (harvest: PlantUpdate['harvest']): PlantDocument['harvest'] =>

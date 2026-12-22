@@ -14,6 +14,7 @@ import { EntitlementService } from '@modules/v1/camera/entitlement.service';
 import { MediaDeliveryService } from '@modules/v1/camera/media-delivery.service';
 import { MediaPresentationService } from '@modules/v1/camera/media-presentation.service';
 import { MediaService } from '@modules/v1/camera/media.service';
+import { csvRows } from '@modules/v1/grow/export-csv';
 import { unzip } from '../support/zip';
 import { demo, session, visitor } from './support/callers';
 import { seriesOf } from './support/fake-data';
@@ -570,6 +571,12 @@ describe('what is in the zip', () => {
     // The line written in the tent belongs to no grow and is in the account's
     // export rather than in this one.
     expect(diary).not.toContain('entry-in-the-tent');
+  });
+
+  it('writes words that begin as a formula as words, and leaves a figure below zero a figure', () => {
+    const rows = csvRows([['=HYPERLINK("https://example.test")', '+1+1', '-1 leaf', '@home', '-4', -4, 'pH = 6', null]]).toString('utf8');
+
+    expect(rows).toBe(`"'=HYPERLINK(""https://example.test"")",'+1+1,'-1 leaf,'@home,-4,-4,pH = 6,\r\n`);
   });
 
   /** A settings line keeps an empty place for the mode a device holds none of; the sheet left a double space there. */

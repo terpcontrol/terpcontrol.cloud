@@ -31,10 +31,14 @@ import { rounded } from '../timeline/timeline-series';
  * chosen and already redacted; this only lays them out.
  */
 
-/** RFC 4180: quotes where a value could otherwise be misread, doubled quotes inside them. */
+/**
+ * RFC 4180: quotes where a value could otherwise be misread, doubled quotes inside them. Words that begin as a formula
+ * does stand behind an apostrophe, which a spreadsheet reads as "these are words" - a name or a note is never run.
+ */
 const cell = (value: unknown): string => {
   if (value === null || value === undefined) return '';
-  const text = value instanceof Date ? value.toISOString() : String(value);
+  const written = value instanceof Date ? value.toISOString() : String(value);
+  const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(written) && !Number.isFinite(Number(written)) ? `'${written}` : written;
 
   return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
