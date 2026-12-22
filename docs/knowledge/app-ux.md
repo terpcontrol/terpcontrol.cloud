@@ -2536,6 +2536,12 @@ The app has to be usable by somebody who cannot see it, above all the place's cu
   the harvest's weights, a grid cell, which keeps what it had and says so; a moment the pop-up refuses keeps Save
   disabled. A disabled Save says beside it what it still waits for (the reminder sheet, whose Save stands in the
   sheet's foot).
+- **A number field keeps what is typed, an empty field included**, and Save waits for a figure it can take. Put
+  right on every key, "every 3 days" could not be cleared: backspace and 7 made 17.
+- **A form closes when its save is stored, not when it is sent**: closed before, a refused save takes what was typed
+  with it (the webhook and the e-mail address, `done` in `screens/notifications/write.ts`).
+- **A button that shows a value has the value in its name.** An `aria-label` that says only what the tap does hides
+  what stands on the button; the deed follows as hidden words after the content (`, Correct this line`).
 - A stepper or a slider moved step by step is sent once it rests (1.5 s), not on every step: the first step would
   already pause a running plan (the light limit, `useResting` in `screens/control/climate/LightCard.tsx`). The
   camera's slider is local and its address follows it. Closing the plan editor with edits asks first, since screen
