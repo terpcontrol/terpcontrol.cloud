@@ -188,9 +188,13 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   it is taken, and falls back to the device's name, then to "Tent" / "Fridge" - never part of an id. The place is of
   the kind its name says: a fridge module's a fridge, anything else's a tent (a fan's "Zelt" was of the kind "Sonstiges"
   on its share page, the ninth whole-app walk).
+- **A device given up forgets what its owner had set about it** (Chris, 2026-12-22): the sensor factors, the choices of
+  its germination and the update channel go back to the defaults (`releaseClaim`), as the plan, the rules and the name
+  go. The device goes on running what it runs, so a humidifier the choices had rested gets its band back first
+  (`forgetGerminationChoices`).
 - **A device given up keeps its name for the places it stood in**: `releaseClaim` clears `name` and keeps who held it
-  and what they called it in `state.released` (`ownerId`, `name`; not served, and not kept where the account is being
-  deleted), so Verlauf, the overview and the diary
+  and what they called it in `state.released` (`ownerId`, `name`; not served, and not kept once the account is
+  deleted, whenever it had given the device up), so Verlauf, the overview and the diary
   page, which answer what the devices of their lines are called (`calledIn`, `common/v1/device-called.ts`), still
   name it to that place's owner while nobody holds it; one claimed by somebody else since is called by its type. A day
   of the diary says which devices stood where the grow stood that day (`GrowDiaryDay.deviceIds`, from

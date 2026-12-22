@@ -114,6 +114,7 @@ const presetsOf = (): PresetApplicationsService => {
     },
     lampsFollow: async () => undefined,
     awaitClimate: async () => undefined,
+    forgetGerminationChoices: async () => undefined,
   };
   const grows = growsOn(db, access, { phases, writer: written });
   const plans = new PlanService(

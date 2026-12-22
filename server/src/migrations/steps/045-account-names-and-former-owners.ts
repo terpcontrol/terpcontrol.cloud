@@ -13,6 +13,11 @@ interface Account {
   deletionStartedAt?: Date | null;
 }
 
+/** A device nobody holds, and who held it last. */
+interface Released {
+  state?: { released?: { ownerId?: string | null; name?: string | null } | null };
+}
+
 /**
  * Gives every account the keys its address and its username are compared by
  * from now on, whatever their case.
@@ -30,6 +35,10 @@ interface Account {
  * administrator to sort out with its owner; the address stays out of the log.
  *
  * A key that is given stays where it is, so a second run writes nothing.
+ *
+ * And takes an account that is gone off the devices it had given up before: the
+ * deletion of an account does that itself since, and left its id and what it had
+ * called the device behind until now.
  */
 export const accountNamesAndFormerOwners: MigrationStep = {
   name: '045-account-names-and-former-owners',
@@ -85,5 +94,12 @@ export const accountNamesAndFormerOwners: MigrationStep = {
         for (const { id, value } of written) await users.updateOne({ id }, { $set: { [key]: value } });
       }
     }
+
+    const devices = context.db.collection<Released>('devices');
+    const heldBefore = (await devices.distinct('state.released.ownerId')).filter((id): id is string => typeof id === 'string');
+    const known = new Set(await users.distinct('id', { id: { $in: heldBefore } }));
+    const gone = { 'state.released.ownerId': { $in: heldBefore.filter(id => !known.has(id)) } };
+    context.count('devices.formerOwnersForgotten', await devices.countDocuments(gone));
+    if (!context.dryRun) await devices.updateMany(gone, { $set: { 'state.released.ownerId': null, 'state.released.name': null } });
   },
 };

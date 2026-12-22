@@ -3306,13 +3306,13 @@ describe('the keys addresses and usernames are compared by', () => {
       { user_id: 'old', username: 'old@test.invalid' },
     ]);
 
-    expect(await run(true)).toEqual({ 'users.addressesKeyed': 2, 'users.usernamesKeyed': 2, rejected: 0 });
+    expect(await run(true)).toMatchObject({ 'users.addressesKeyed': 2, 'users.usernamesKeyed': 2, rejected: 0 });
     expect(await keysOf('plain')).toEqual(['plain@test.invalid', undefined, 'plain', undefined]);
 
     await run();
     expect(await keysOf('plain')).toEqual(['plain@test.invalid', 'plain@test.invalid', 'plain', 'plain']);
     expect(await keysOf('capital')).toEqual(['Capital@Test.invalid', 'capital@test.invalid', 'Capital Name', 'capital name']);
-    expect(await run()).toEqual({ 'users.addressesKeyed': 0, 'users.usernamesKeyed': 0, rejected: 0 });
+    expect(await run()).toEqual({ 'users.addressesKeyed': 0, 'users.usernamesKeyed': 0, 'devices.formerOwnersForgotten': 0, rejected: 0 });
   });
 
   it('gives a shared one to the account in use, keeps every other as it is, and leaves the unique indexes buildable', async () => {
@@ -3332,6 +3332,7 @@ describe('the keys addresses and usernames are compared by', () => {
       'users.addressesKeyed': 6,
       'users.usernamesShared': 3,
       'users.usernamesKeyed': 6,
+      'devices.formerOwnersForgotten': 0,
       rejected: 0,
     });
     expect(await keysOf('with-device')).toEqual(['Max@test.invalid', 'max@test.invalid', 'Max', 'max']);
@@ -3346,5 +3347,27 @@ describe('the keys addresses and usernames are compared by', () => {
     expect(await run()).toMatchObject({ 'users.addressesKeyed': 0, 'users.usernamesKeyed': 0 });
 
     for (const [fields, options] of usersSchema.indexes()) await collection('users').createIndex(fields as never, options as never);
+  });
+
+  it('takes an account that is gone off the devices it had given up, and leaves one that is there', async () => {
+    await collection('users').deleteMany({});
+    await collection('devices').deleteMany({});
+    await collection('users').insertOne(account('here', 'here@test.invalid', 'here'));
+    const released = (ownerId: string | null, name: string | null) => ({ state: { released: { at: new Date(AT), by: 'given_up', ownerId, name } } });
+    await collection('devices').insertMany([
+      { id: 'of-nobody', ownerId: null, ...released('gone', 'My fan') },
+      { id: 'of-somebody', ownerId: null, ...released('here', 'My lamp') },
+      { id: 'never-released', ownerId: 'here', state: { released: null } },
+    ]);
+    const releasedOf = async (id: string) => (await one<{ id: string; state: { released: unknown } }>('devices', { id }))?.state.released;
+
+    expect(await run(true)).toMatchObject({ 'devices.formerOwnersForgotten': 1 });
+    expect(await releasedOf('of-nobody')).toMatchObject({ ownerId: 'gone' });
+
+    expect(await run()).toMatchObject({ 'devices.formerOwnersForgotten': 1 });
+    expect(await releasedOf('of-nobody')).toEqual({ at: new Date(AT), by: 'given_up', ownerId: null, name: null });
+    expect(await releasedOf('of-somebody')).toMatchObject({ ownerId: 'here', name: 'My lamp' });
+    expect(await releasedOf('never-released')).toBeNull();
+    expect(await run()).toMatchObject({ 'devices.formerOwnersForgotten': 0 });
   });
 });

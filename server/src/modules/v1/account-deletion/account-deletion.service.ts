@@ -232,6 +232,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     await this.eraseOwnRowsElsewhere(user, tally);
     await this.handOverWhatIsLeftElsewhere(userId);
     await this.forgetTheAuthor(userId);
+    await this.forgetFormerOwner(userId);
 
     await this.accounts.remove(userId);
 
@@ -349,6 +350,11 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
 
     for (const id of deviceIds) await this.devices.releaseClaim(id, 'account_deleted');
     tally.devices += deviceIds.length;
+  }
+
+  /** A device given up before keeps who held it and what they called it, for places that go with the account. */
+  private async forgetFormerOwner(userId: string): Promise<void> {
+    await this.deviceRows.updateMany({ 'state.released.ownerId': userId }, { $set: { 'state.released.ownerId': null, 'state.released.name': null } });
   }
 
   private async eraseGrows(userId: string, tally: Tally): Promise<void> {

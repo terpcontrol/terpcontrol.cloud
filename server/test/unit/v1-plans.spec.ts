@@ -136,6 +136,7 @@ beforeEach(async () => {
     },
     lampsFollow: async () => undefined,
     awaitClimate: async () => undefined,
+    forgetGerminationChoices: async () => undefined,
   };
   const alarms: StageAlarms = {
     applyStage: async (deviceId, stage, preset) => {

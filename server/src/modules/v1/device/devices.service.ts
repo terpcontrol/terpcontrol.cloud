@@ -28,7 +28,7 @@ import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { StoredClaimCode } from '@database/schemas/v1/claim-codes.schema';
-import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { DEFAULT_DEVICE_SETTINGS, DEFAULT_FIRMWARE_CHANNEL, StoredDevice } from '@database/schemas/v1/devices.schema';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
@@ -365,7 +365,9 @@ export class DevicesService {
    * and claimable, and the readings it took stay where they are. What goes is
    * what the previous owner decided about it - their plan, their alarm rules,
    * the camera their controller answered for, the clock its light schedule was
-   * kept on - because the next person to claim it must not inherit any of it.
+   * kept on, the sensor factors, what germination does about the humidity and
+   * the update channel - because the next person to claim it must not inherit
+   * any of it.
    *
    * The alerts it and its camera raised go too. Nothing watches the device for
    * the previous owner any more, so an open one would stay open on their bell
@@ -378,8 +380,11 @@ export class DevicesService {
    * deleted with it is not somebody giving one device up.
    */
   public async releaseClaim(id: string, by: DeviceRelease = 'given_up'): Promise<void> {
+    const held = await this.devices
+      .findOne({ id }, { ownerId: 1, name: 1, germinationChoices: 1 })
+      .lean<Pick<StoredDevice, 'ownerId' | 'name' | 'germinationChoices'> | null>();
+    if (held?.germinationChoices) await this.forgetGerminationChoices(id);
     await this.place(id, null);
-    const held = await this.devices.findOne({ id }, { ownerId: 1, name: 1 }).lean<Pick<StoredDevice, 'ownerId' | 'name'> | null>();
     const released = await this.devices
       .findOneAndUpdate(
         { id },
@@ -389,6 +394,9 @@ export class DevicesService {
             spaceId: null,
             name: null,
             scheduleClock: null,
+            settings: DEFAULT_DEVICE_SETTINGS,
+            germinationChoices: null,
+            'firmware.channel': DEFAULT_FIRMWARE_CHANNEL,
             'state.claimedAt': null,
             'state.readsFrom': null,
             // The places it stood in go on calling it what its holder did (`calledIn`) - unless that account is
@@ -415,6 +423,16 @@ export class DevicesService {
     await this.plans.deleteOne({ deviceId: id });
     await this.alarmRules.deleteMany({ deviceId: id });
     await this.alerts.deleteMany({ $or: [{ deviceId: id }, { cameraId: { $in: cameraIds } }] });
+  }
+
+  /** The device goes on running what it runs, a germination too, so a humidifier the choices rested has to be told. */
+  private async forgetGerminationChoices(id: string): Promise<void> {
+    try {
+      await this.configuration?.forgetGerminationChoices(id);
+    } catch (error) {
+      // The claim ends all the same; the band is put right by the next write of the device's settings.
+      logger.error(`Could not put the germination of device ${id} back on its defaults: ${error}`);
+    }
   }
 
   /**
