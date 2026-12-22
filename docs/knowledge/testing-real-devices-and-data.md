@@ -140,6 +140,11 @@ reboot, firmware update, renaming and moving. The first pass that did found a bl
 - **A schedule with 24 hours of light has no night**, so the server leaves the night's figures as they are, also in
   a `PUT` of the whole document (`idle-figures.ts`). To restore them, write the document once with a real night and
   then with the old schedule (2026-12-22, the development fridge runs on such a schedule).
+- **Drying started and ended takes a device's stage alarm rules with it** when its climate had no name (`control.preset`
+  null, targets set by hand): the end drops the thresholds until a climate is written (`namedAfter` in
+  `device-configuration.service.ts`). Before a drying test save the rules as well; to put them back, apply the grow's
+  own stage as a preset - a phase the grow already stands in is not added again - and write the old configuration after
+  it (2026-12-22, the development fridge).
 - **Regulation switched off does not come back with a `PUT` of the settings**: `workmode: off` in the document leaves
   the device regulating. Switch it off with `PATCH /v1/devices/{id}/configuration` and `{"set": {"control": false}}`,
   and read `control.running` afterwards (2026-12-22, the development controller stands on off).
