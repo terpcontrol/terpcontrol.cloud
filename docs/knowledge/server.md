@@ -1,6 +1,6 @@
 ---
 summary: How the server is put together and what every route obeys - process and boot, configuration and env variables, the /v1 contract and status codes, sessions and accounts, demo mode, share links, the broker side of MQTT, security decisions
-updated: 2026-12-16
+updated: 2026-12-22
 source: API tokens and the sign-in flow (Chris, 2026-12-16); the docs page behind the /api prefix (2026-12-12); a demo account instead of demo devices (Chris, 2026-12-10); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/**
@@ -158,6 +158,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   what a person asks for is refused: the machines' lines (`EntryWriterService.write`) are still written, and a
   camera or a line that already stands there stays changeable. The place's part is the redesign session's of 2026-11-13,
   the wider refusals after its critic's walk of the clearing-up round and in its consolidation pass, all awaiting Chris's confirmation.
+- `POST /entries` answers a line that is sent a second time with the one already written: same author, kind, subject and
+  content at the same `occurredAt` to the millisecond (`EntryWritesService.create`). The app sends a line again when the
+  connection broke before the answer, and the diary held it twice.
   "Ended" is `archivedAt` set, so it holds for a place that was removed and for one put away - the data cannot
   tell them apart; bringing a place back and removing one are unaffected. **Left as it is**, with the question
   what "put away" means ([handover](../app-rewrite-handover.md#open-for-chris)): a put-away place's old share

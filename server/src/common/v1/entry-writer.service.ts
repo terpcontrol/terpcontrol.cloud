@@ -41,7 +41,7 @@ interface EntrySubject {
   plantIds?: string[];
 }
 
-interface EntryDraft extends EntrySubject {
+export interface EntryDraft extends EntrySubject {
   source: EntrySource;
   /** Null for everything a device, the plan engine or an alarm wrote. */
   authorId: string | null;

@@ -8,7 +8,7 @@ import { AccessContext, Need } from '@common/v1/access.types';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { serialiseEntry } from '@common/v1/entries';
 import { zoneOfOwner } from '@common/v1/owner-zone';
-import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { EntryDraft, EntryWriterService } from '@common/v1/entry-writer.service';
 import { badRequest, forbidden, notFound, unauthenticated } from '@common/v1/problem';
 import { refuseEndedId } from '@common/v1/rooms';
 import { isDuplicateKey } from '@database/duplicate-key';
@@ -95,6 +95,9 @@ export class EntryWritesService {
       mediaIds: body.mediaIds ?? [],
       values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)),
     };
+    const written = await this.writtenAlready(line);
+    if (written) return serialiseEntry(written);
+
     const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, occurredAt);
 
     const entry = await this.writer.write({ ...line, taskId: closes }).catch(error => {
@@ -107,6 +110,18 @@ export class EntryWritesService {
     if (entry.kind === 'visit') await this.quietenTheTent(entry, grow);
 
     return serialiseEntry(entry);
+  }
+
+  /**
+   * The line as it stands where this very one was written before. An app whose connection broke before the answer sends
+   * the line again, and cannot know that it had arrived: the same person, the same moment to the millisecond and the
+   * same content is that line, not a second one.
+   */
+  private async writtenAlready({ values, mediaIds, plantIds, ...line }: Omit<EntryDraft, 'taskId'>): Promise<EntryDocument | null> {
+    const same = await this.entries.find({ ...line, kind: values.kind }).lean<EntryDocument[]>();
+    const content = (one: Pick<EntryDocument, 'values' | 'mediaIds' | 'plantIds'>) => JSON.stringify([one.values, one.mediaIds, one.plantIds]);
+
+    return same.find(entry => content(entry) === content({ values, mediaIds: mediaIds ?? [], plantIds: plantIds ?? [] })) ?? null;
   }
 
   /**

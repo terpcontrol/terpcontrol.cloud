@@ -182,6 +182,33 @@ describe('writing the diary', () => {
     expect(page.items.map((line: { id: string }) => line.id)).toEqual([written.id]);
   });
 
+  /** The app sends a line again when the connection broke before the answer, and the diary held it twice. */
+  it('writes a line that is sent again once, and a different one of the same moment beside it', async () => {
+    const occurredAt = new Date(now - 60_000).toISOString();
+    const send = async (body: object) =>
+      (
+        await owner.client
+          .post('/v1/entries')
+          .send({ growId, occurredAt, ...body })
+          .expect(201)
+      ).body;
+    const water = (litres: number) => ({ kind: 'water', values: { kind: 'water', litres } });
+
+    const first = await send(water(2));
+    expect(await send(water(2))).toEqual(first);
+    const feed = { kind: 'feed', values: { kind: 'feed', litres: 2 } };
+    expect((await send(feed)).id).toBe((await send(feed)).id);
+
+    const more = await send(water(3));
+    expect(more.id).not.toBe(first.id);
+    const lines = (await owner.client.get(`/v1/entries?growId=${growId}&kinds=water`).expect(200)).body.items;
+    expect(lines.map((line: { id: string }) => line.id).sort()).toEqual([first.id, more.id].sort());
+
+    // Taken back, it is no longer there, and sent once more it is written again.
+    await owner.client.delete(`/v1/entries/${first.id}`).expect(204);
+    expect((await send(water(2))).id).not.toBe(first.id);
+  });
+
   it('takes a picture in whatever the phone took it as, and stores one JPEG of it', async () => {
     // A PNG, so the JPEG that comes back proves the conversion rather than the passthrough.
     const picture = (
