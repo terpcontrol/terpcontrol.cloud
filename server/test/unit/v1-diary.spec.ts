@@ -601,6 +601,16 @@ describe('the report', () => {
     expect([flowering.waterCount, vegetative.waterCount]).toEqual([3, 2]);
   });
 
+  /** The diary keeps such a line under "before the start"; the first chapter counted it on day 1. */
+  it('counts in no chapter what was done before the grow began', async () => {
+    const before = entry({ id: 'before', growId: GROW, kind: 'water', occurredAt: onDay(-4, 8), values: { kind: 'water', litres: 1 } as never });
+    const read = async () => (await report.read(GROW, await grantFor(session(OWNER)), NOW)).phases.map(chapter => chapter.waterCount);
+    const counted = await read();
+    await db.entries.create(before);
+
+    expect(await read()).toEqual(counted);
+  });
+
   it('divides the lines of a day two phases began on at the hour the second did, and counts none twice', async () => {
     await db.grows.updateOne({ id: GROW }, { $set: { 'phases.1.startedAt': onDay(23, 2), 'phases.2.startedAt': onDay(23, 6) } });
     const water = (id: string, at: Date) => entry({ id, growId: GROW, kind: 'water', occurredAt: at, values: { kind: 'water', litres: 1 } as never });

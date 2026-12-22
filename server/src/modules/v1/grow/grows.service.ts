@@ -1044,6 +1044,21 @@ export class GrowsService {
   }
 
   /**
+   * A harvest whose line is taken back: the plants cut with it stand again, and a grow that ended with it runs on, as
+   * one reopened does. A plant corrected on its own since keeps its harvest.
+   */
+  public async takeHarvestBack(line: Pick<EntryDocument, 'growId' | 'plantIds' | 'occurredAt'>): Promise<void> {
+    const stood = await this.plants.updateMany(
+      { growId: line.growId, id: { $in: line.plantIds }, 'harvest.harvestedAt': line.occurredAt },
+      { $set: { status: 'active', harvest: null } },
+    );
+    if (stood.matchedCount === 0) return;
+
+    const ended = await this.grows.exists({ id: line.growId, endedAt: line.occurredAt });
+    if (ended) await this.update(line.growId!, { endedAt: null }, NOTHING_HIDDEN);
+  }
+
+  /**
    * Some plants go their own way while the rest of the grow carries on: a mother
    * kept back, a clone run started beside its parents, four drying in the fridge
    * while four go on flowering.

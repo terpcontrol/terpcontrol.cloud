@@ -166,6 +166,10 @@ export const growUpTo = (grow: GrowDocument, at: Date): GrowDocument => ({
   endedAt: grow.endedAt !== null && grow.endedAt <= at ? grow.endedAt : null,
 });
 
+/** Its plants at that instant: one cut later stood then. */
+export const plantsUpTo = (plants: PlantDocument[], at: Date): PlantDocument[] =>
+  plants.map(plant => (plant.harvest && plant.harvest.harvestedAt > at ? { ...plant, status: 'active', harvest: null } : plant));
+
 /**
  * The stages the grow as a whole has been through, oldest first, with the one
  * it stands in now. It is what a phase bar fills, and the grow page's bar and
@@ -234,14 +238,19 @@ export const plantsIn = (grow: Pick<GrowDocument, 'placements'>, plants: PlantDo
 
 /**
  * How many plants a card counts, and in which stages: those still standing, as the grow's head counts them - a group
- * cut down is no stage of the grow.
+ * cut down is no stage of the grow. That none stands any more is no count, and said to everybody.
  */
-export const standingOf = (summary: GrowSummary, plants: PlantDocument[], hide: Redaction): Pick<GrowCard, 'standingCount' | 'stageGroups'> => {
+export const standingOf = (
+  summary: GrowSummary,
+  plants: PlantDocument[],
+  hide: Redaction,
+): Pick<GrowCard, 'standingCount' | 'allCut' | 'stageGroups'> => {
   const standing = new Set(plants.filter(plant => plant.status === 'active').map(plant => plant.id));
   const counted = (plantIds: string[]): number => (standing.size === 0 ? plantIds.length : plantIds.filter(id => standing.has(id)).length);
 
   return {
     standingCount: hide.counts ? null : standing.size,
+    allCut: plants.length > 0 && standing.size === 0,
     stageGroups: summary.groups.map(group => ({ stage: group.stage, plantCount: hide.counts ? null : counted(group.plantIds) })),
   };
 };

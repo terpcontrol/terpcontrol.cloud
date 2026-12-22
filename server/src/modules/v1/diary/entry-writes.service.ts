@@ -195,7 +195,11 @@ export class EntryWritesService {
       ...(body.values ? { values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)) } : {}),
     };
 
-    if (entry.kind === 'harvest' && occurredAt.getTime() !== entry.occurredAt.getTime()) await this.growing.redateHarvest(entry, occurredAt);
+    if (entry.kind === 'harvest' && occurredAt.getTime() !== entry.occurredAt.getTime()) {
+      // The day of a harvest is the grow's: its plants come down on it and the grow may end with it.
+      if (entry.growId !== null) await this.access.require(ctx, subjectRef('grow', entry.growId), 'manage');
+      await this.growing.redateHarvest(entry, occurredAt);
+    }
     await this.entries.updateOne({ id }, { $set: changed });
     if (entry.values.kind === 'harvest' && changed.values?.kind === 'harvest') await this.reshare(entry, entry.values, changed.values);
     return serialiseEntry({ ...entry, ...changed });
@@ -240,12 +244,17 @@ export class EntryWritesService {
   }
 
   /**
-   * A phase or a move and the line that announces it are one fact, whichever of the two is taken back: the line of
-   * one that still stands in its grow takes it along, and asks for what withdrawing it asks for. Left behind, the
-   * grow would be in a stage its diary does not know of.
+   * A phase, a move or a harvest and the line that announces it are one fact, whichever of the two is taken back: the
+   * line of one that still stands in its grow takes it along, and asks for what withdrawing it asks for. Left behind,
+   * the grow would be in a stage its diary does not know of.
    */
   private async withdrawn(ctx: AccessContext, entry: EntryDocument): Promise<boolean> {
     const { values, growId } = entry;
+    if (growId !== null && values.kind === 'harvest') {
+      await this.access.require(ctx, subjectRef('grow', growId), 'manage');
+      await this.growing.takeHarvestBack(entry);
+      return false;
+    }
     if (growId === null || (values.kind !== 'phase' && values.kind !== 'move')) return false;
 
     const grow = await this.grows.findOne({ id: growId }, { 'phases.id': 1, 'placements.id': 1 }).lean<Pick<GrowDocument, 'phases' | 'placements'>>();

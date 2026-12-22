@@ -12677,6 +12677,10 @@
         ],
         "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
       },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
+      },
       "strains": {
         "type": "array",
         "items": {
@@ -12716,6 +12720,7 @@
       "isAuto",
       "plantCount",
       "standingCount",
+      "allCut",
       "strains",
       "coverMediaId",
       "stageGroups"
@@ -13685,6 +13690,10 @@
         ],
         "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
       },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
+      },
       "strains": {
         "type": "array",
         "items": {
@@ -13755,6 +13764,7 @@
       "isAuto",
       "plantCount",
       "standingCount",
+      "allCut",
       "strains",
       "coverMediaId",
       "stageGroups",
@@ -15942,6 +15952,10 @@
         ],
         "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
       },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
+      },
       "stageGroups": {
         "type": "array",
         "items": {
@@ -15993,6 +16007,7 @@
       "owner",
       "plantCount",
       "standingCount",
+      "allCut",
       "stageGroups",
       "strains",
       "coverMediaId",
@@ -16274,6 +16289,17 @@
         ],
         "description": "Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today."
       },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
+      },
+      "stageGroups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GrowCardStageGroup"
+        },
+        "description": "Each stage the plants still standing are in, with how many; every plant’s where none stands."
+      },
       "plantCount": {
         "anyOf": [
           {
@@ -16374,6 +16400,8 @@
       "stage",
       "preset",
       "stageWeek",
+      "allCut",
+      "stageGroups",
       "plantCount",
       "strains",
       "coverMediaId",

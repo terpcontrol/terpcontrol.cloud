@@ -35,7 +35,17 @@ import { GrowReportService } from '../diary/report.service';
 import { GrowDiaryService } from '../diary/grow-diary.service';
 import { coveredBy, growsMoved } from '../grow/grow-moved';
 import { spacesDuring } from '../grow/grow-places';
-import { growUpTo, harvestLinesOf, harvestOf, labelOf, redactionOf, serialisePublicCard, summaryOf } from '../grow/grow-serialiser';
+import {
+  growUpTo,
+  harvestLinesOf,
+  harvestOf,
+  labelOf,
+  plantsUpTo,
+  redactionOf,
+  serialisePublicCard,
+  standingOf,
+  summaryOf,
+} from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { OverviewService } from '../overview/overview.service';
 import { CardCache, baseUrlOf, cardWords, growSentence, renderCard } from './link-card';
@@ -122,7 +132,9 @@ export class PublicPagesService {
       this.grows.zoneOf(grow),
     ]);
 
-    const summary = summaryOf(seen, plants, hide, zone, until);
+    const stood = plantsUpTo(plants, until);
+    const summary = summaryOf(seen, stood, hide, zone, until);
+    const { allCut, stageGroups } = standingOf(summary, stood, hide);
 
     return {
       slug: grow.slug,
@@ -145,6 +157,8 @@ export class PublicPagesService {
       // owner's own header states and the newest week of the diary carries,
       // worked out against the reader's window like everything else here.
       stageWeek: summary.stageWeek,
+      allCut,
+      stageGroups,
       plantCount: hide.counts ? null : plants.length,
       strains: [...new Set(plants.map(plant => plant.strain))],
       coverMediaId: grow.coverMediaId,

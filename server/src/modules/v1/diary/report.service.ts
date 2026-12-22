@@ -17,7 +17,7 @@ import { spacesDuring } from '../grow/grow-places';
 import { Redaction, growUpTo, harvestOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { DIARY_KINDS, serialiseDiaryEntry, writtenFor } from './diary-entries';
-import { horizonOf } from './grow-calendar';
+import { dateStartOf, horizonOf } from './grow-calendar';
 import { GrowClimateService } from './grow-climate.service';
 
 /**
@@ -379,11 +379,13 @@ interface ReportWorld {
  * files its lines under those same days, so its lines are the ones of its days and not of the hours its phase ran: a
  * watering in the morning of the day the grow went into flower in the evening is on the first day of the flowering
  * chapter. Where two phases of the same plants began on one day, that day's lines are divided at the hour the second
- * began. The harvest that ends a grow at midnight is on its last day, as in the diary.
+ * began. The harvest that ends a grow at midnight is on its last day, as in the diary, and a line from before the grow
+ * began is in no chapter: the diary keeps those under a heading of their own.
  */
 const tellsOf = (chapter: Chapter, at: Date, { grow, horizon, zone, chapters }: ReportWorld): boolean => {
   if (at > horizon) return false;
   const origin = growOriginOf(grow);
+  if (at < dateStartOf(origin, zone)) return false;
   const day = Math.min(growDayAt(origin, at, zone), growDayUpTo(origin, horizon, zone));
   const plantIds = chapter.phase.plantIds;
   const thatDay = chapters.filter(

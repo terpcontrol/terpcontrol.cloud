@@ -728,6 +728,20 @@ describe('who may read it', () => {
     expect((await readAs(session(MEMBER))).spaceId).toBe(TENT);
   });
 
+  /** The owner's own card says "Every plant harvested"; the link's reader was told a stage of plants long cut. */
+  it('tells a reader without the counts that every plant is cut, from the day it was within the window', async () => {
+    const token = await linkFor({});
+    const cutOn = (harvestedAt: Date) =>
+      db.plants.updateMany({ growId: GROW }, { $set: { status: 'harvested', harvest: { harvestedAt, wetWeightG: null, dryWeightG: null } } });
+    const card = async () => (await readAs(visitor(token))).grows.find(grow => grow.growId === GROW);
+
+    await cutOn(new Date('2026-06-07T00:00:00.000Z'));
+    expect(await card()).toMatchObject({ allCut: true, plantCount: null, standingCount: null });
+
+    await cutOn(new Date('2026-06-08T12:00:00.000Z'));
+    expect(await card()).toMatchObject({ allCut: false });
+  });
+
   it('is not there at all for somebody with nothing to do with the tent', async () => {
     await expect(readAs(session(STRANGER))).rejects.toMatchObject({ problem: { status: 404, code: 'space_not_found' } });
   });

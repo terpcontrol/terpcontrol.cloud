@@ -947,6 +947,20 @@ describe('a diary read through a window that has closed', () => {
     expect(seen.stageWeek).toBe(Math.floor((seen.dayNumber - 1) / 7) + 1);
   });
 
+  it('says every plant is cut of a grow that runs on, and not inside a window they still stood in', async () => {
+    const cut = await startAGrow({ name: 'All cut', startedAt: daysAgo(40).toISOString() });
+    const plants = (await owner.client.get(`/v1/grows/${cut.id}/plants`).expect(200)).body.items as { id: string }[];
+    await owner.client
+      .post(`/v1/grows/${cut.id}/harvests`)
+      .send({ plantIds: plants.map(plant => plant.id), harvestedAt: daysAgo(2).toISOString() })
+      .expect(201);
+    await owner.client.patch(`/v1/grows/${cut.id}`).send({ visibility: 'public', endedAt: null }).expect(200);
+    const link = await linkOnto({ type: 'grow', id: cut.id }, { range: { startsAt: null, endsAt: daysAgo(10).toISOString() } });
+
+    expect((await anonymous().get(`/v1/public/grows/${cut.slug}`).expect(200)).body).toMatchObject({ endedAt: null, allCut: true });
+    expect((await anonymous().get(`/v1/shared/${link.token}`).expect(200)).body.subject.grow).toMatchObject({ allCut: false });
+  });
+
   it('states no harvest at all, because it happened after the reader´s window', async () => {
     const seen = (await anonymous().get(`/v1/shared/${closed.token}`).expect(200)).body.subject.grow;
     const whole = await anonymous().get(`/v1/public/grows/${longRun.slug}`).expect(200);

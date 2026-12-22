@@ -399,7 +399,7 @@ describe('when a line says it happened', () => {
   });
 });
 
-describe('a harvest dated anew', () => {
+describe('a harvest dated anew or taken back', () => {
   const at = (daysAgo: number) => new Date(Date.now() - daysAgo * DAY_MS);
   const [first, last] = [at(6), at(2)];
 
@@ -455,6 +455,45 @@ describe('a harvest dated anew', () => {
 
     expect(await cutOn(PLANT)).toEqual(earlier);
     expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toEqual(last);
+  });
+
+  it('takes managing the grow, whose plants and end it moves', async () => {
+    await db.entries.updateOne({ id: 'cut-last' }, { $set: { authorId: LOGGER } });
+
+    expect(await problem(entries.update(session(LOGGER), 'cut-last', { occurredAt: at(4).toISOString() }))).toEqual({
+      status: 403,
+      code: 'insufficient_access',
+    });
+    expect((await db.entries.findOne({ id: 'cut-last' }).lean())?.occurredAt).toEqual(last);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toEqual(last);
+    // What it says of the harvest is still its author's to correct.
+    expect((await entries.update(session(LOGGER), 'cut-last', { text: 'Dense.' })).text).toBe('Dense.');
+  });
+
+  it('stands its plants up again with the line taken back, and leaves a grow it did not end where it is', async () => {
+    await entries.remove(session(OWNER), 'cut-first');
+
+    expect(await db.plants.findOne({ id: PLANT }).lean()).toMatchObject({ status: 'active', harvest: null });
+    expect(await cutOn('plant-last')).toEqual(last);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toEqual(last);
+    expect(await db.entries.exists({ id: 'cut-first' })).toBeNull();
+  });
+
+  it('runs the grow on, and its reminders with it, once the line of the harvest that ended it is taken back', async () => {
+    await entries.remove(session(OWNER), 'cut-last');
+
+    expect(await db.plants.findOne({ id: 'plant-last' }).lean()).toMatchObject({ status: 'active', harvest: null });
+    expect(await cutOn(PLANT)).toEqual(first);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toBeNull();
+    expect((await db.reminders.findOne({ id: 'reminder-rests' }).lean())?.restingSince ?? null).toBeNull();
+  });
+
+  it('is taken back by nobody who may only write in the diary', async () => {
+    await db.entries.updateOne({ id: 'cut-last' }, { $set: { authorId: LOGGER, undoUntil: new Date(Date.now() + 60_000) } });
+
+    expect(await problem(entries.remove(session(LOGGER), 'cut-last'))).toEqual({ status: 403, code: 'insufficient_access' });
+    expect(await cutOn('plant-last')).toEqual(last);
+    expect(await db.entries.exists({ id: 'cut-last' })).not.toBeNull();
   });
 
   it('is refused from before the grow began, and leaves the line as it was', async () => {

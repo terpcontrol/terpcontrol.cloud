@@ -2619,6 +2619,7 @@ export declare const growCard: z.ZodObject<{
     isAuto: z.ZodBoolean;
     plantCount: z.ZodNullable<z.ZodNumber>;
     standingCount: z.ZodNullable<z.ZodNumber>;
+    allCut: z.ZodBoolean;
     strains: z.ZodArray<z.ZodString>;
     coverMediaId: z.ZodNullable<z.ZodString>;
     stageGroups: z.ZodArray<z.ZodObject<{
@@ -2897,6 +2898,7 @@ export declare const homeSpaceCard: z.ZodObject<{
         isAuto: z.ZodBoolean;
         plantCount: z.ZodNullable<z.ZodNumber>;
         standingCount: z.ZodNullable<z.ZodNumber>;
+        allCut: z.ZodBoolean;
         strains: z.ZodArray<z.ZodString>;
         coverMediaId: z.ZodNullable<z.ZodString>;
         stageGroups: z.ZodArray<z.ZodObject<{
@@ -3290,6 +3292,7 @@ export declare const homeAnswer: z.ZodObject<{
             isAuto: z.ZodBoolean;
             plantCount: z.ZodNullable<z.ZodNumber>;
             standingCount: z.ZodNullable<z.ZodNumber>;
+            allCut: z.ZodBoolean;
             strains: z.ZodArray<z.ZodString>;
             coverMediaId: z.ZodNullable<z.ZodString>;
             stageGroups: z.ZodArray<z.ZodObject<{
@@ -3758,6 +3761,7 @@ export declare const overviewGrow: z.ZodObject<{
     isAuto: z.ZodBoolean;
     plantCount: z.ZodNullable<z.ZodNumber>;
     standingCount: z.ZodNullable<z.ZodNumber>;
+    allCut: z.ZodBoolean;
     strains: z.ZodArray<z.ZodString>;
     coverMediaId: z.ZodNullable<z.ZodString>;
     stageGroups: z.ZodArray<z.ZodObject<{
@@ -4454,6 +4458,7 @@ export declare const spaceOverview: z.ZodObject<{
         isAuto: z.ZodBoolean;
         plantCount: z.ZodNullable<z.ZodNumber>;
         standingCount: z.ZodNullable<z.ZodNumber>;
+        allCut: z.ZodBoolean;
         strains: z.ZodArray<z.ZodString>;
         coverMediaId: z.ZodNullable<z.ZodString>;
         stageGroups: z.ZodArray<z.ZodObject<{
@@ -7347,6 +7352,7 @@ export declare const myGrowCard: z.ZodObject<{
     }, z.core.$strip>>;
     plantCount: z.ZodNullable<z.ZodNumber>;
     standingCount: z.ZodNullable<z.ZodNumber>;
+    allCut: z.ZodBoolean;
     stageGroups: z.ZodArray<z.ZodObject<{
         stage: z.ZodEnum<{
             germination: "germination";
@@ -7405,6 +7411,7 @@ export declare const myGrowPage: z.ZodObject<{
         }, z.core.$strip>>;
         plantCount: z.ZodNullable<z.ZodNumber>;
         standingCount: z.ZodNullable<z.ZodNumber>;
+        allCut: z.ZodBoolean;
         stageGroups: z.ZodArray<z.ZodObject<{
             stage: z.ZodEnum<{
                 germination: "germination";
@@ -7538,6 +7545,18 @@ export declare const publicGrowPage: z.ZodObject<{
     }>>;
     preset: z.ZodNullable<z.ZodString>;
     stageWeek: z.ZodNullable<z.ZodNumber>;
+    allCut: z.ZodBoolean;
+    stageGroups: z.ZodArray<z.ZodObject<{
+        stage: z.ZodEnum<{
+            germination: "germination";
+            seedling: "seedling";
+            vegetative: "vegetative";
+            flowering: "flowering";
+            drying: "drying";
+            curing: "curing";
+        }>;
+        plantCount: z.ZodNullable<z.ZodNumber>;
+    }, z.core.$strip>>;
     plantCount: z.ZodNullable<z.ZodNumber>;
     strains: z.ZodArray<z.ZodString>;
     coverMediaId: z.ZodNullable<z.ZodString>;
@@ -8095,6 +8114,18 @@ export declare const sharedGrow: z.ZodObject<{
         }>>;
         preset: z.ZodNullable<z.ZodString>;
         stageWeek: z.ZodNullable<z.ZodNumber>;
+        allCut: z.ZodBoolean;
+        stageGroups: z.ZodArray<z.ZodObject<{
+            stage: z.ZodEnum<{
+                germination: "germination";
+                seedling: "seedling";
+                vegetative: "vegetative";
+                flowering: "flowering";
+                drying: "drying";
+                curing: "curing";
+            }>;
+            plantCount: z.ZodNullable<z.ZodNumber>;
+        }, z.core.$strip>>;
         plantCount: z.ZodNullable<z.ZodNumber>;
         strains: z.ZodArray<z.ZodString>;
         coverMediaId: z.ZodNullable<z.ZodString>;
@@ -8773,6 +8804,7 @@ export declare const sharedSpace: z.ZodObject<{
             isAuto: z.ZodBoolean;
             plantCount: z.ZodNullable<z.ZodNumber>;
             standingCount: z.ZodNullable<z.ZodNumber>;
+            allCut: z.ZodBoolean;
             strains: z.ZodArray<z.ZodString>;
             coverMediaId: z.ZodNullable<z.ZodString>;
             stageGroups: z.ZodArray<z.ZodObject<{
@@ -9046,6 +9078,18 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
         }>>;
         preset: z.ZodNullable<z.ZodString>;
         stageWeek: z.ZodNullable<z.ZodNumber>;
+        allCut: z.ZodBoolean;
+        stageGroups: z.ZodArray<z.ZodObject<{
+            stage: z.ZodEnum<{
+                germination: "germination";
+                seedling: "seedling";
+                vegetative: "vegetative";
+                flowering: "flowering";
+                drying: "drying";
+                curing: "curing";
+            }>;
+            plantCount: z.ZodNullable<z.ZodNumber>;
+        }, z.core.$strip>>;
         plantCount: z.ZodNullable<z.ZodNumber>;
         strains: z.ZodArray<z.ZodString>;
         coverMediaId: z.ZodNullable<z.ZodString>;
@@ -9718,6 +9762,7 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
             isAuto: z.ZodBoolean;
             plantCount: z.ZodNullable<z.ZodNumber>;
             standingCount: z.ZodNullable<z.ZodNumber>;
+            allCut: z.ZodBoolean;
             strains: z.ZodArray<z.ZodString>;
             coverMediaId: z.ZodNullable<z.ZodString>;
             stageGroups: z.ZodArray<z.ZodObject<{
@@ -10008,6 +10053,18 @@ export declare const sharedResolution: z.ZodObject<{
             }>>;
             preset: z.ZodNullable<z.ZodString>;
             stageWeek: z.ZodNullable<z.ZodNumber>;
+            allCut: z.ZodBoolean;
+            stageGroups: z.ZodArray<z.ZodObject<{
+                stage: z.ZodEnum<{
+                    germination: "germination";
+                    seedling: "seedling";
+                    vegetative: "vegetative";
+                    flowering: "flowering";
+                    drying: "drying";
+                    curing: "curing";
+                }>;
+                plantCount: z.ZodNullable<z.ZodNumber>;
+            }, z.core.$strip>>;
             plantCount: z.ZodNullable<z.ZodNumber>;
             strains: z.ZodArray<z.ZodString>;
             coverMediaId: z.ZodNullable<z.ZodString>;
@@ -10680,6 +10737,7 @@ export declare const sharedResolution: z.ZodObject<{
                 isAuto: z.ZodBoolean;
                 plantCount: z.ZodNullable<z.ZodNumber>;
                 standingCount: z.ZodNullable<z.ZodNumber>;
+                allCut: z.ZodBoolean;
                 strains: z.ZodArray<z.ZodString>;
                 coverMediaId: z.ZodNullable<z.ZodString>;
                 stageGroups: z.ZodArray<z.ZodObject<{

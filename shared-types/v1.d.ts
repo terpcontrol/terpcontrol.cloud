@@ -4125,6 +4125,10 @@ export interface GrowCard {
    */
   standingCount: number | null;
   /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
+  /**
    * Each strain once, in the order it was planted.
    */
   strains: string[];
@@ -4368,6 +4372,10 @@ export interface OverviewGrow {
    * How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.
    */
   standingCount: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
   /**
    * Each strain once, in the order it was planted.
    */
@@ -5078,6 +5086,10 @@ export interface MyGrowCard {
    */
   standingCount: number | null;
   /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
+  /**
    * Each stage the plants still standing are in, with how many; every plant’s where none stands.
    */
   stageGroups: GrowCardStageGroup[];
@@ -5160,6 +5172,14 @@ export interface PublicGrowPage {
    * Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today.
    */
   stageWeek: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
+  /**
+   * Each stage the plants still standing are in, with how many; every plant’s where none stands.
+   */
+  stageGroups: GrowCardStageGroup[];
   plantCount: number | null;
   strains: string[];
   coverMediaId: string | null;

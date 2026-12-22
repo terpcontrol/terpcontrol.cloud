@@ -25,7 +25,7 @@ import { setpointsOf } from '../device/setpoints';
 import { climateOf, recordOf, settlingsOf } from '../phase/target-record';
 import { diaryTail, readingNamesOf, serialiseDiaryEntry } from '../diary/diary-entries';
 import { standingIn } from '../grow/grow-places';
-import { Redaction, growCardOf, growUpTo, labelOf, plantsIn, redactionOf, summaryOf } from '../grow/grow-serialiser';
+import { Redaction, growCardOf, growUpTo, labelOf, plantsIn, plantsUpTo, redactionOf, summaryOf } from '../grow/grow-serialiser';
 import { ownerRedactions } from '../grow/redactions';
 import { alertsRaisedIn, openAlertReader } from '../home/open-alerts';
 import { climatesOf, mergeLive, setpointOf } from '../space/space-live';
@@ -215,7 +215,10 @@ export class OverviewService {
         growHere(
           growUpTo(grow, until),
           spaceId,
-          plants.filter(plant => plant.growId === grow.id),
+          plantsUpTo(
+            plants.filter(plant => plant.growId === grow.id),
+            until,
+          ),
           hide(grow.ownerId),
           zone(grow.ownerId),
           until,
