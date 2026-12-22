@@ -1,6 +1,6 @@
 ---
 summary: The Garmin Connect IQ widget in garmin/ - trying it in the simulator, which API routes it calls, the watch platform's limits, releasing it, build pitfalls beyond AGENTS.md and the README, and what is still open
-updated: 2026-12-17
+updated: 2026-12-22
 source: API tokens and the sign-in flow (Chris, 2026-12-16); Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm, the webcam picture works in production and its 404 in a test setup is expected); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
 paths:
   - garmin/**
@@ -70,6 +70,32 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).
 
+- `garmin-run.sh --test` builds the app from `garmin/test.jungle`, which adds the unit tests of `garmin/test/`, and
+  runs them in the simulator. CI builds from `monkey.jungle` and runs none. The simulator serves one `monkeydo` at a
+  time: while an earlier run still follows its console, or one was killed and left its `shell` process behind, the
+  next one waits without a word (2026-12-22). Runs hung the same way while the simulator sat in the background, and no
+  longer once it was started with `-NSAppSleepDisabled YES`, as the script does now; one started by hand sleeps. A
+  static function that reads a private field of an object crashes monkeyc 9.2.0 with nothing but "A critical error has
+  occurred"; `--debug-log-level 3 --debug-log-output <zip>`
+  names the symbol.
+
+## Old values and failures
+
+- **A reading is shown by the state the server gives it**, as in the app ([app-ux.md](app-ux.md), "Every value carries
+  an age"): the live read answers readings of up to 30 days ago. From stale on a value is grey; once the newest
+  one is offline, the values page is headed "Offline for 3 d", the glance says it in place of its last line, and both
+  leave the outputs out, which nobody reports then. One sensor that went silent while the others report carries its
+  age on the values page and is "n/a" on the glance, which has no room for it. The camera picture says how old it is.
+  `TerpControlReading.mc` holds all of it. The page does not age a value while it stays open: Start reads it anew.
+- **No reading is `null`, never a figure.** The server drops the devices' "no sensor" figures (`sentinels.ts`), so a
+  missing sensor is missing in the answer. Neither that nor an offline reading turns the glance red.
+- **A failure belongs to the page that asked.** `onError` takes the view a request was started for and drops the
+  failure when another page has taken its place - except a 401, which concerns them all. Start on a chart that shows
+  an error loads it again; otherwise it moves the highlight.
+- **"No camera" is said only after the list was read for it.** The cached device list keeps no `camera` key when the
+  camera list could not be read, and the webcam page reads the list again before it says that there is none, which
+  also finds a camera paired since.
+
 ## Releasing
 
 - Publishing to the Connect IQ store is manual and Chris's; an agent never uploads. He takes the `.iq` the deploy
@@ -91,9 +117,9 @@ device-protocol routes are never used.
 | --- | --- |
 | `GET /oauth/authorize` (opened on the phone), `POST /oauth/token` (form-encoded) | the API token, by the sign-in flow below |
 | `GET /v1/devices`, `GET /v1/cameras` | the device list and which camera hangs where; cached in `Storage` |
-| `GET /v1/devices/{id}/live` | the values page and the glance |
+| `GET /v1/devices/{id}/live` | the values page and the glance, each value with its `state` and `measuredAt` |
 | `GET /v1/devices/{id}/series` | charts, one series per request and at most 25 points; the outputs' latest state |
-| `GET /v1/cameras/{id}/frames?limit=1`, then `GET /v1/media/{id}/content?token=<API token>&width=&height=` | the webcam page |
+| `GET /v1/cameras/{id}/frames?limit=1`, then `GET /v1/media/{id}/content?token=<API token>&width=&height=` | the webcam page; the frame's `capturedAt` is the age on the picture |
 | `POST /v1/devices/{id}/commands` with `{"kind": "maintenance", "forSeconds": n}` | start a maintenance window, or end it with 0 |
 
 Check the status code each route answers, not only 200: the commands route answers 202. The widget took 200 and 201

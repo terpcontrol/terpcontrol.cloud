@@ -9,6 +9,7 @@ import Toybox.Math;
 
 class TerpControlWebcamView extends WatchUi.View {
     private var _image as Graphics.BitmapReference or WatchUi.BitmapResource or Null;
+    private var _capturedAt as Time.Moment?;
     private var _error as String?;
 
     function initialize() {
@@ -31,6 +32,11 @@ class TerpControlWebcamView extends WatchUi.View {
             dc.drawText(dc.getWidth() / 2, dc.getHeight() / 2, Graphics.FONT_XTINY, "Error: " + _error, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         } else if (_image != null) {
             dc.drawBitmap((dc.getWidth() - _image.getWidth()) / 2, (dc.getHeight() - _image.getHeight()) / 2, _image);
+            if (_capturedAt != null) {
+                // Over the picture, on a ground of its own to stay legible.
+                dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+                dc.drawText(dc.getWidth() / 2, dc.getHeight() * 7 / 8, Graphics.FONT_XTINY, " " + TerpControlUtils.ageOf(_capturedAt) + " ago ", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            }
         } else {
             dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(dc.getWidth() / 2, dc.getHeight() / 2, Graphics.FONT_XTINY, "Loading...", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
@@ -49,8 +55,9 @@ class TerpControlWebcamView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
-    function onImageLoaded(data as Graphics.BitmapReference or WatchUi.BitmapResource) as Void {
+    function onImageLoaded(data as Graphics.BitmapReference or WatchUi.BitmapResource, capturedAt as Time.Moment?) as Void {
         _image = data;
+        _capturedAt = capturedAt;
         _error = null;
         WatchUi.requestUpdate();
     }

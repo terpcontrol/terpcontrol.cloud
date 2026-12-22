@@ -91,14 +91,29 @@ class TerpControlUtils {
             + "T" + at.hour.format("%02d") + ":" + at.min.format("%02d") + ":" + at.sec.format("%02d") + "Z";
     }
 
+    // How long ago an instant is, in its largest whole unit.
     (:glance)
-    static function valueToDisplay(value as Number, type as String, longUnit as Boolean) as String {
-        var unit = TYPE_TO_UNIT[type] as String;
-        if (value == null) {
-            return "...";
-        } else if (value < 0) {
-            return "n/a" + (longUnit || unit.length() < 3 ? " " + unit : "");
+    static function ageOf(instant as Time.Moment) as String {
+        var minutes = (Time.now().value() - instant.value()) / 60;
+        if (minutes < 60) {
+            return (minutes > 0 ? minutes : 0) + " min";
         }
+        return minutes < 24 * 60 ? minutes / 60 + " h" : minutes / (24 * 60) + " d";
+    }
+
+    // reading is null while it is still loading.
+    (:glance)
+    static function readingToDisplay(reading as TerpControlReading?, type as String) as String {
+        if (reading == null) {
+            return "...";
+        }
+        var value = reading.value;
+        return value != null ? valueToDisplay(value, type, true) : "n/a " + (TYPE_TO_UNIT as Dictionary<String, String>)[type];
+    }
+
+    (:glance)
+    static function valueToDisplay(value as Numeric, type as String, longUnit as Boolean) as String {
+        var unit = TYPE_TO_UNIT[type] as String;
         var scale = TYPE_TO_SCALE[type] as Number;
         if (scale == null || scale > 1) {
             var roundedValue;

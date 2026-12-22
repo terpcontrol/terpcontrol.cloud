@@ -50,7 +50,8 @@ Requirements* in the simulator, and say that this hides what a real watch would 
 
 Run it in the background: it ends in the simulator's console (the app's `System.println` output) and keeps
 following it. Read its output until `Running on fenix8solar47mm`; a build error ends it before that. `-d <device>`
-runs another product of `garmin/manifest.xml`, when someone asks for a different watch.
+runs another product of `garmin/manifest.xml`, when someone asks for a different watch. `--test` runs the unit tests of
+`garmin/test/` in the simulator instead of the app; stop an earlier run first, since the simulator serves one at a time.
 
 The first run on a Mac takes a few minutes and needs Docker and `GARMIN_USERNAME`, `GARMIN_PASSWORD` and
 `GARMIN_SDK_AGREEMENT_ACCEPTED=1` - from this checkout's `.env`, or the main checkout's in a worktree. It compiles the
@@ -68,7 +69,7 @@ selects it, then the start key opens the app. A person uses the keyboard or clic
 | Watch | Key | In the app |
 | --- | --- | --- |
 | Down / Up | Down / Up arrow | next / previous page; in a menu, the next / previous entry |
-| Start (upper right) | Return | values: reload; chart: highlight the next series, after the last none; webcam: reload the picture; maintenance: open the durations; menu: choose |
+| Start (upper right) | Return | values: reload; chart: highlight the next series, after the last none, or reload after an error; webcam: reload the picture; maintenance: open the durations; menu: choose |
 | Back (lower right) | Escape | close a menu; leave the app |
 | Menu (long Up) | M | the device menu: the account's devices and *Reload devices* |
 

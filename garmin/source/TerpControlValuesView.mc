@@ -39,16 +39,37 @@ class TerpControlValuesView extends WatchUi.View {
             return;
         }
 
+        var newest = TerpControlReading.newestOf(_latestValues);
+        var offline = newest != null && newest.isOffline();
         var types = TerpControlDevices.valueTypes(_deviceType);
-        var lines = [];
+        var lines = [] as Array<String>;
+        var colors = [] as Array<Number>;
+        if (offline) {
+            lines.add("Offline for " + newest.age());
+            colors.add(Graphics.COLOR_WHITE);
+        }
         for (var i = 0; i < types.size(); i++) {
             var type = types[i];
-            lines.add(TerpControlDevices.label(type) + ": " + TerpControlUtils.valueToDisplay(_latestValues[type], type, true));
+            var reading = _latestValues[type] as TerpControlReading?;
+            if (offline && TerpControlDevices.isOutput(type)) {
+                continue;
+            }
+            var line = TerpControlDevices.label(type) + ": " + TerpControlUtils.readingToDisplay(reading, type);
+            if (!offline && reading != null && reading.isOffline()) {
+                // One sensor that has gone silent while the others report.
+                line += " (" + reading.age() + " ago)";
+            }
+            lines.add(line);
+            colors.add(reading != null && !reading.isLive() ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_WHITE);
         }
-        var message = TerpControlUtils.join(lines, "\n");
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-        dc.drawText((dc.getWidth() - dc.getTextWidthInPixels("Temperature: 00°C", Graphics.FONT_XTINY)) / 2, dc.getHeight() / 2, Graphics.FONT_XTINY, message, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        var x = (dc.getWidth() - dc.getTextWidthInPixels("Temperature: 00°C", Graphics.FONT_XTINY)) / 2;
+        var lineHeight = dc.getFontHeight(Graphics.FONT_XTINY);
+        var y = (dc.getHeight() - lines.size() * lineHeight) / 2;
+        for (var i = 0; i < lines.size(); i++) {
+            dc.setColor(colors[i], Graphics.COLOR_BLACK);
+            dc.drawText(x, y + i * lineHeight, Graphics.FONT_XTINY, lines[i], Graphics.TEXT_JUSTIFY_LEFT);
+        }
     }
 
     function onHide() as Void {

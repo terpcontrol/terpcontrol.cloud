@@ -1,0 +1,3 @@
+# The app with its unit tests: `/garmin-run --test`. The app itself is built from monkey.jungle.
+project.manifest = manifest.xml
+base.sourcePath = source;test

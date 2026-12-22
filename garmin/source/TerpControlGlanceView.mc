@@ -48,7 +48,9 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
         } else if (_latestValues == null) {
             message += "\nLoading...\n";
         } else {
-            if (TerpControlDevices.supports(_deviceType, "out_dehumidifier")) {
+            var newest = TerpControlReading.newestOf(_latestValues);
+            var offline = newest != null && newest.isOffline();
+            if (!offline && TerpControlDevices.supports(_deviceType, "out_dehumidifier")) {
                 message += " (" + display("out_dehumidifier") + ")";
             }
 
@@ -64,11 +66,15 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
             }
 
             var outputs = [];
-            if (TerpControlDevices.supports(_deviceType, "out_light")) {
-                outputs.add("Lights: " + display("out_light"));
-            }
-            if (TerpControlDevices.supports(_deviceType, "vpd")) {
-                outputs.add("VPD: " + display("vpd"));
+            if (offline) {
+                outputs.add("Offline for " + newest.age());
+            } else {
+                if (TerpControlDevices.supports(_deviceType, "out_light")) {
+                    outputs.add("Lights: " + display("out_light"));
+                }
+                if (TerpControlDevices.supports(_deviceType, "vpd")) {
+                    outputs.add("VPD: " + display("vpd"));
+                }
             }
 
             message += "\n" + TerpControlUtils.join(sensors, " | ") + "\n" + TerpControlUtils.join(outputs, " | ");
@@ -77,6 +83,8 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
                 || isOutOfBounds("humidity", "threshold_humidity_min_prop", "threshold_humidity_max_prop")
                 || isOutOfBounds("co2", "threshold_co2_min_prop", "threshold_co2_max_prop")) {
                 dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_BLACK);
+            } else if (newest != null && !newest.isLive()) {
+                dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_BLACK);
             }
         }
 
@@ -107,14 +115,18 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
     }
 
     private function display(type as String) as String {
-        return TerpControlUtils.valueToDisplay(_latestValues[type], type, true);
+        var reading = _latestValues[type] as TerpControlReading?;
+        var newest = TerpControlReading.newestOf(_latestValues);
+        if (reading != null && reading.isOffline() && newest != null && !newest.isOffline()) {
+            // One sensor that has gone silent while the others report. There is
+            // no room for its age here; the values page says it.
+            reading = new TerpControlReading(null, null, "live");
+        }
+        return TerpControlUtils.readingToDisplay(reading, type);
     }
 
     private function isOutOfBounds(type as String, minProperty as String, maxProperty as String) as Boolean {
-        var value = _latestValues[type];
-        if (value == null) {
-            return false;
-        }
-        return value <= Properties.getValue(minProperty) || value >= Properties.getValue(maxProperty);
+        var reading = _latestValues[type] as TerpControlReading?;
+        return reading != null && reading.isOutside(Properties.getValue(minProperty) as Numeric, Properties.getValue(maxProperty) as Numeric);
     }
 }
