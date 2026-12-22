@@ -79,12 +79,12 @@ export function Composer({ camera, grow, growFilms = true, pending, refused = nu
   // turned down by the server.
   const refusal = span.reason ? t(span.reason) : free && range === 'grow' ? t('camera.needsPremium') : null;
 
-  // The server's refusal is of the film as it was chosen when it came, so it goes with the next change.
+  // The server's refusal is of the film as it was asked for, and is not said of one changed since.
   const chosen = JSON.stringify([range, from, to, secondCameraId, overlays, includeLightsOff, aspect]);
-  const [heard, setHeard] = useState({ refused: null as unknown, chosen });
-  if (heard.refused !== refused) setHeard({ refused, chosen });
+  const [asked, setAsked] = useState<string | null>(null);
 
-  const render = (quality: MediaQuality) =>
+  const render = (quality: MediaQuality) => {
+    setAsked(chosen);
     onRender({
       window: range,
       ...(span.startsAt ? { startsAt: span.startsAt } : {}),
@@ -95,6 +95,7 @@ export function Composer({ camera, grow, growFilms = true, pending, refused = nu
       includeLightsOff: includeLightsOff && measured,
       aspect,
     });
+  };
 
   return (
     <Sheet
@@ -109,7 +110,7 @@ export function Composer({ camera, grow, growFilms = true, pending, refused = nu
               {refusal}
             </p>
           ) : null}
-          {heard.chosen === chosen ? <FilmRefused error={refused} /> : null}
+          {asked === chosen ? <FilmRefused error={refused} /> : null}
           <div className={styles.renderRow}>
             <button
               type="button"

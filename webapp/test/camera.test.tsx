@@ -53,7 +53,7 @@ const state = vi.hoisted(() => ({
   accepted: null as unknown,
   /** What the server refuses a request with. */
   askError: null as unknown,
-  /** Lets the refusal of a request come later; null where it comes at once. */
+  /** Lets the answer to a request come later; null where it comes at once. */
   held: null as { answer: () => void } | null,
   /** The cameras standing where this one does, itself among them. */
   beside: [] as Camera[],
@@ -183,9 +183,12 @@ vi.mock('@/api/cameras', async importOriginal => ({
       mutate: (body: TimelapseCreate, options?: { onSuccess?: (accepted: { media: unknown }) => void }) => {
         state.asked.push(body);
         setError(null);
-        if (state.held) state.held.answer = () => setError(state.askError);
-        else setError(state.askError);
-        if (state.accepted) options?.onSuccess?.({ media: state.accepted });
+        const answer = () => {
+          setError(state.askError);
+          if (state.accepted) options?.onSuccess?.({ media: state.accepted });
+        };
+        if (state.held) state.held.answer = answer;
+        else answer();
       },
       reset: () => setError(null),
       error,
@@ -1578,7 +1581,7 @@ describe('the films', () => {
       expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
       // It claims nothing the server cannot know, and names the control that films the rest.
-      expect(screen.getByText(/may be missing by now.*“Custom” under “Put together your own timelapse”/)).toBeInTheDocument();
+      expect(screen.getByText(/may be missing by now.*make your own timelapse with the range “Custom”/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /^Put together your own timelapse/ })).toBeInTheDocument();
     });
 
@@ -1800,7 +1803,7 @@ describe('the films', () => {
     expect(state.told).toEqual([]);
     const refused = screen.getByRole('alert');
     expect(refused).toHaveTextContent(
-      'Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.',
+      'Every picture in that span was taken with the light off. To film them, make your own timelapse with “Lights-off frames” on.',
     );
     expect(refused).not.toHaveClass(ui.problem);
     expect(refused.className).toMatch(/spanRefused/);
@@ -1852,6 +1855,47 @@ describe('the films', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
 
     expect(screen.getByRole('dialog', { name: 'Timelapse' })).toBeInTheDocument();
+  });
+
+  /** A film accepted late closed whatever sheet stood open by then, with what was typed in it. */
+  it('closes only the composer that asked once the film is accepted, not a sheet opened since', () => {
+    const film = { id: 'film-new', window: 'day', capturedAt: '2026-09-19T00:00:00.000Z', endsAt: '2026-09-19T12:00:00.000Z', quality: 'sd' };
+    state.accepted = { ...film, render: { status: 'queued', error: null } };
+    state.held = { answer: () => undefined };
+    drawPage(delivering);
+    fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Render · SD' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Camera settings/ }));
+    const typed = screen.getByRole('dialog').querySelector('input')!;
+    fireEvent.change(typed, { target: { value: 'By the door' } });
+    act(() => state.held!.answer());
+    expect(state.told).toHaveLength(1);
+    expect(screen.getByDisplayValue('By the door')).toBeInTheDocument();
+  });
+
+  it('leaves a composer opened anew as it was chosen, and closes the one that waited', () => {
+    const film = { id: 'film-new', window: 'day', capturedAt: '2026-09-19T00:00:00.000Z', endsAt: '2026-09-19T12:00:00.000Z', quality: 'sd' };
+    state.accepted = { ...film, render: { status: 'queued', error: null } };
+    state.held = { answer: () => undefined };
+    drawPage(delivering);
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
+      return screen.getByRole('dialog', { name: 'Timelapse' });
+    };
+    const first = open();
+    fireEvent.click(within(first).getByRole('button', { name: 'Render · SD' }));
+    fireEvent.click(within(first).getByRole('button', { name: 'Close' }));
+    const second = open();
+    fireEvent.click(within(second).getByRole('button', { name: 'Custom' }));
+    fireEvent.change(within(second).getByLabelText('From'), { target: { value: '2026-09-10' } });
+
+    act(() => state.held!.answer());
+    expect(screen.getByLabelText('From')).toHaveValue('2026-09-10');
+
+    fireEvent.click(within(second).getByRole('button', { name: 'Render · SD' }));
+    act(() => state.held!.answer());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   /** A film refused to the composer was said on the page under it, and the sheet stood there as if nothing had come. */
@@ -1920,6 +1964,21 @@ describe('the films', () => {
       act(() => state.held!.answer());
 
       expect(screen.getByRole('alert')).toHaveTextContent(TOO_FEW);
+    });
+
+    it('says nothing of a span changed since the film was asked for', () => {
+      state.askError = refusal('too_few_pictures');
+      state.held = { answer: () => undefined };
+      drawPage(delivering);
+      const sheet = openComposer();
+      press(sheet, 'Render · SD');
+      press(sheet, 'Custom');
+
+      act(() => state.held!.answer());
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      press(sheet, 'Today');
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(TOO_FEW);
     });
 
     it('says in the list of films what another try from there was refused with', () => {

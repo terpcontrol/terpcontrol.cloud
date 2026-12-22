@@ -225,13 +225,16 @@ function Watch({
   const [open, setOpen] = useState<'composer' | 'films' | 'settings' | null>(null);
   // Where the film last asked for was asked for, which is where its refusal is said: in that sheet, or on the page.
   const [askedIn, setAskedIn] = useState<typeof open>(null);
+  // Whether the sheet it was asked for in still stands. Only that one closes with the answer: another may hold typed input.
+  const askerStands = useRef(false);
   const refusedIn = (where: typeof open) => (askedIn === where ? ask.error : null);
   const make = (body: TimelapseCreate) => {
     setAskedIn(open);
+    askerStands.current = open !== null;
     ask.mutate(body, {
       onSuccess: ({ media }) => {
         setJob(media);
-        setOpen(null);
+        if (askerStands.current) setOpen(null);
         // A film that was there already plays at once, which the button then says.
         if (filmStatus(media) !== 'ready')
           tell({ label: t('camera.film.asked', { film: t(`camera.film.kind.${media.window ?? 'custom'}`) }), undo: null });
@@ -242,6 +245,7 @@ function Watch({
   const closeSheet = () => {
     if (refusedIn(open)) ask.reset();
     setAskedIn(null);
+    askerStands.current = false;
     setOpen(null);
   };
   // A picture taken is on the frame, and the toast says of when it is; one that failed is said under the button.

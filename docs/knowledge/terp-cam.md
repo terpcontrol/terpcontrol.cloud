@@ -411,9 +411,9 @@ way and what the code has to respect. Internal notes on the camera exist.
   is queued that would fail later; asked with the lights-off frames it is made. **A span with fewer than 13
   frames is refused the same way** (422 `too_few_pictures`, lights-off frames or not): a day film asked for early
   was said to be on its way and failed 8 ms later. The camera page says either reason where the film was asked for, in
-  the warning's colour and in the app's own words, naming where the dark pictures are chosen ("Eigenen Zeitraffer
-  zusammenstellen" › "Bilder aus der Dunkelphase"). The button is still offered: no
-  route says beforehand whether a span is dark. While a film plays on a desktop it is as wide as the still beside
+  the warning's colour and in the app's own words, naming what films them - a
+  timelapse of one's own with "Bilder aus der Dunkelphase" - in words that hold on the page and in the composer. The
+  button is still offered: no route says beforehand whether a span is dark. While a film plays on a desktop it is as wide as the still beside
   it.
 - A good pass logs nothing; check `media` rows of kind `timelapse` per `window` instead.
 
