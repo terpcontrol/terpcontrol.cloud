@@ -281,6 +281,7 @@ describe('the rows', () => {
       '/me/diary',
       '/me/privacy',
       '/me/premium',
+      '/me/news',
       '/me/about',
     ]);
     // Premium and About say what they are and nothing under it.

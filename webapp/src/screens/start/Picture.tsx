@@ -16,6 +16,7 @@ import { growDay, useGrowWords } from '@/screens/grow/progress';
 import { shownStill } from './place';
 import ui from '@/ui/ui.module.css';
 import styles from './Start.module.css';
+import { byTheGrower } from '@/ui/grower-entry';
 
 /**
  * The place as it looks, master's way: the camera's picture across the
@@ -87,7 +88,7 @@ function PictureGrow({ grow, entries }: { grow: GrowCard; entries: Entry[] }) {
   const { t } = useTranslation();
   const now = useNow();
   const { phase, left } = useGrowWords(grow);
-  const done = entries.find(entry => entry.growId === grow.growId && entry.source === 'human');
+  const done = entries.find(entry => entry.growId === grow.growId && byTheGrower(entry));
 
   return (
     <Link to={GROW} className={styles.pictureGrow}>

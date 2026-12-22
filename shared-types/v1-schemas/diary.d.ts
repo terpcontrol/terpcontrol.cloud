@@ -252,6 +252,12 @@ export declare const entryMessage: z.ZodObject<{
     key: z.ZodString;
     params: z.ZodArray<z.ZodString>;
 }, z.core.$strip>;
+/** The build a device line was written under. On a finished update it is the new build, and `previousId` the one before. */
+export declare const entryFirmware: z.ZodObject<{
+    id: z.ZodString;
+    version: z.ZodString;
+    previousId: z.ZodNullable<z.ZodString>;
+}, z.core.$strip>;
 /**
  * One timeline. A human's watering, a device's log line and an alarm are all
  * entries, told apart by `kind` and `source`.
@@ -381,6 +387,11 @@ export declare const entry: z.ZodObject<{
             goto: "goto";
         }>>;
     }, z.core.$strip>], "kind">;
+    firmware: z.ZodNullable<z.ZodObject<{
+        id: z.ZodString;
+        version: z.ZodString;
+        previousId: z.ZodNullable<z.ZodString>;
+    }, z.core.$strip>>;
     mediaIds: z.ZodArray<z.ZodString>;
     undoUntil: z.ZodNullable<z.ZodISODateTime>;
 }, z.core.$strip>;
@@ -506,6 +517,11 @@ export declare const entryPage: z.ZodObject<{
                 goto: "goto";
             }>>;
         }, z.core.$strip>], "kind">;
+        firmware: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            version: z.ZodString;
+            previousId: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>;
         mediaIds: z.ZodArray<z.ZodString>;
         undoUntil: z.ZodNullable<z.ZodISODateTime>;
     }, z.core.$strip>>;
@@ -3015,6 +3031,11 @@ export declare const homeSpaceCard: z.ZodObject<{
                 goto: "goto";
             }>>;
         }, z.core.$strip>], "kind">;
+        firmware: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            version: z.ZodString;
+            previousId: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>;
         mediaIds: z.ZodArray<z.ZodString>;
         undoUntil: z.ZodNullable<z.ZodISODateTime>;
     }, z.core.$strip>>;
@@ -3403,6 +3424,11 @@ export declare const homeAnswer: z.ZodObject<{
                     goto: "goto";
                 }>>;
             }, z.core.$strip>], "kind">;
+            firmware: z.ZodNullable<z.ZodObject<{
+                id: z.ZodString;
+                version: z.ZodString;
+                previousId: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>;
             mediaIds: z.ZodArray<z.ZodString>;
             undoUntil: z.ZodNullable<z.ZodISODateTime>;
         }, z.core.$strip>>;
@@ -4578,6 +4604,11 @@ export declare const spaceOverview: z.ZodObject<{
                 goto: "goto";
             }>>;
         }, z.core.$strip>], "kind">;
+        firmware: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            version: z.ZodString;
+            previousId: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>;
         mediaIds: z.ZodArray<z.ZodString>;
         undoUntil: z.ZodNullable<z.ZodISODateTime>;
     }, z.core.$strip>>;
@@ -5480,6 +5511,11 @@ export declare const spaceTimeline: z.ZodObject<{
                 goto: "goto";
             }>>;
         }, z.core.$strip>], "kind">;
+        firmware: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            version: z.ZodString;
+            previousId: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>;
         mediaIds: z.ZodArray<z.ZodString>;
         undoUntil: z.ZodNullable<z.ZodISODateTime>;
     }, z.core.$strip>>;
@@ -5801,6 +5837,11 @@ export declare const growDiaryDay: z.ZodObject<{
                 goto: "goto";
             }>>;
         }, z.core.$strip>], "kind">;
+        firmware: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            version: z.ZodString;
+            previousId: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>;
         mediaIds: z.ZodArray<z.ZodString>;
         undoUntil: z.ZodNullable<z.ZodISODateTime>;
     }, z.core.$strip>>;
@@ -6015,6 +6056,11 @@ export declare const growDiaryWeek: z.ZodObject<{
                     goto: "goto";
                 }>>;
             }, z.core.$strip>], "kind">;
+            firmware: z.ZodNullable<z.ZodObject<{
+                id: z.ZodString;
+                version: z.ZodString;
+                previousId: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>;
             mediaIds: z.ZodArray<z.ZodString>;
             undoUntil: z.ZodNullable<z.ZodISODateTime>;
         }, z.core.$strip>>;
@@ -6231,6 +6277,11 @@ export declare const growDiaryPage: z.ZodObject<{
                         goto: "goto";
                     }>>;
                 }, z.core.$strip>], "kind">;
+                firmware: z.ZodNullable<z.ZodObject<{
+                    id: z.ZodString;
+                    version: z.ZodString;
+                    previousId: z.ZodNullable<z.ZodString>;
+                }, z.core.$strip>>;
                 mediaIds: z.ZodArray<z.ZodString>;
                 undoUntil: z.ZodNullable<z.ZodISODateTime>;
             }, z.core.$strip>>;
@@ -6363,6 +6414,11 @@ export declare const growDiaryPage: z.ZodObject<{
                 goto: "goto";
             }>>;
         }, z.core.$strip>], "kind">;
+        firmware: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            version: z.ZodString;
+            previousId: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>;
         mediaIds: z.ZodArray<z.ZodString>;
         undoUntil: z.ZodNullable<z.ZodISODateTime>;
     }, z.core.$strip>>;
@@ -6506,6 +6562,11 @@ export declare const growPicturesDay: z.ZodObject<{
                 goto: "goto";
             }>>;
         }, z.core.$strip>], "kind">;
+        firmware: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            version: z.ZodString;
+            previousId: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>;
         mediaIds: z.ZodArray<z.ZodString>;
         undoUntil: z.ZodNullable<z.ZodISODateTime>;
     }, z.core.$strip>>;
@@ -6660,6 +6721,11 @@ export declare const growPicturesWeek: z.ZodObject<{
                     goto: "goto";
                 }>>;
             }, z.core.$strip>], "kind">;
+            firmware: z.ZodNullable<z.ZodObject<{
+                id: z.ZodString;
+                version: z.ZodString;
+                previousId: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>;
             mediaIds: z.ZodArray<z.ZodString>;
             undoUntil: z.ZodNullable<z.ZodISODateTime>;
         }, z.core.$strip>>;
@@ -6820,6 +6886,11 @@ export declare const growPicturesPage: z.ZodObject<{
                         goto: "goto";
                     }>>;
                 }, z.core.$strip>], "kind">;
+                firmware: z.ZodNullable<z.ZodObject<{
+                    id: z.ZodString;
+                    version: z.ZodString;
+                    previousId: z.ZodNullable<z.ZodString>;
+                }, z.core.$strip>>;
                 mediaIds: z.ZodArray<z.ZodString>;
                 undoUntil: z.ZodNullable<z.ZodISODateTime>;
             }, z.core.$strip>>;
@@ -6992,6 +7063,11 @@ export declare const growReportPhase: z.ZodObject<{
                 goto: "goto";
             }>>;
         }, z.core.$strip>], "kind">;
+        firmware: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            version: z.ZodString;
+            previousId: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>;
         mediaIds: z.ZodArray<z.ZodString>;
         undoUntil: z.ZodNullable<z.ZodISODateTime>;
     }, z.core.$strip>>;
@@ -7194,6 +7270,11 @@ export declare const growReport: z.ZodObject<{
                     goto: "goto";
                 }>>;
             }, z.core.$strip>], "kind">;
+            firmware: z.ZodNullable<z.ZodObject<{
+                id: z.ZodString;
+                version: z.ZodString;
+                previousId: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>;
             mediaIds: z.ZodArray<z.ZodString>;
             undoUntil: z.ZodNullable<z.ZodISODateTime>;
         }, z.core.$strip>>;
@@ -7654,6 +7735,11 @@ export declare const publicGrowPage: z.ZodObject<{
                         goto: "goto";
                     }>>;
                 }, z.core.$strip>], "kind">;
+                firmware: z.ZodNullable<z.ZodObject<{
+                    id: z.ZodString;
+                    version: z.ZodString;
+                    previousId: z.ZodNullable<z.ZodString>;
+                }, z.core.$strip>>;
                 mediaIds: z.ZodArray<z.ZodString>;
                 undoUntil: z.ZodNullable<z.ZodISODateTime>;
             }, z.core.$strip>>;
@@ -7887,6 +7973,11 @@ export declare const publicWeekPage: z.ZodObject<{
                         goto: "goto";
                     }>>;
                 }, z.core.$strip>], "kind">;
+                firmware: z.ZodNullable<z.ZodObject<{
+                    id: z.ZodString;
+                    version: z.ZodString;
+                    previousId: z.ZodNullable<z.ZodString>;
+                }, z.core.$strip>>;
                 mediaIds: z.ZodArray<z.ZodString>;
                 undoUntil: z.ZodNullable<z.ZodISODateTime>;
             }, z.core.$strip>>;
@@ -8201,6 +8292,11 @@ export declare const sharedGrow: z.ZodObject<{
                             goto: "goto";
                         }>>;
                     }, z.core.$strip>], "kind">;
+                    firmware: z.ZodNullable<z.ZodObject<{
+                        id: z.ZodString;
+                        version: z.ZodString;
+                        previousId: z.ZodNullable<z.ZodString>;
+                    }, z.core.$strip>>;
                     mediaIds: z.ZodArray<z.ZodString>;
                     undoUntil: z.ZodNullable<z.ZodISODateTime>;
                 }, z.core.$strip>>;
@@ -8803,6 +8899,11 @@ export declare const sharedSpace: z.ZodObject<{
                     goto: "goto";
                 }>>;
             }, z.core.$strip>], "kind">;
+            firmware: z.ZodNullable<z.ZodObject<{
+                id: z.ZodString;
+                version: z.ZodString;
+                previousId: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>;
             mediaIds: z.ZodArray<z.ZodString>;
             undoUntil: z.ZodNullable<z.ZodISODateTime>;
         }, z.core.$strip>>;
@@ -9142,6 +9243,11 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                             goto: "goto";
                         }>>;
                     }, z.core.$strip>], "kind">;
+                    firmware: z.ZodNullable<z.ZodObject<{
+                        id: z.ZodString;
+                        version: z.ZodString;
+                        previousId: z.ZodNullable<z.ZodString>;
+                    }, z.core.$strip>>;
                     mediaIds: z.ZodArray<z.ZodString>;
                     undoUntil: z.ZodNullable<z.ZodISODateTime>;
                 }, z.core.$strip>>;
@@ -9738,6 +9844,11 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                     goto: "goto";
                 }>>;
             }, z.core.$strip>], "kind">;
+            firmware: z.ZodNullable<z.ZodObject<{
+                id: z.ZodString;
+                version: z.ZodString;
+                previousId: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>;
             mediaIds: z.ZodArray<z.ZodString>;
             undoUntil: z.ZodNullable<z.ZodISODateTime>;
         }, z.core.$strip>>;
@@ -10094,6 +10205,11 @@ export declare const sharedResolution: z.ZodObject<{
                                 goto: "goto";
                             }>>;
                         }, z.core.$strip>], "kind">;
+                        firmware: z.ZodNullable<z.ZodObject<{
+                            id: z.ZodString;
+                            version: z.ZodString;
+                            previousId: z.ZodNullable<z.ZodString>;
+                        }, z.core.$strip>>;
                         mediaIds: z.ZodArray<z.ZodString>;
                         undoUntil: z.ZodNullable<z.ZodISODateTime>;
                     }, z.core.$strip>>;
@@ -10690,6 +10806,11 @@ export declare const sharedResolution: z.ZodObject<{
                         goto: "goto";
                     }>>;
                 }, z.core.$strip>], "kind">;
+                firmware: z.ZodNullable<z.ZodObject<{
+                    id: z.ZodString;
+                    version: z.ZodString;
+                    previousId: z.ZodNullable<z.ZodString>;
+                }, z.core.$strip>>;
                 mediaIds: z.ZodArray<z.ZodString>;
                 undoUntil: z.ZodNullable<z.ZodISODateTime>;
             }, z.core.$strip>>;

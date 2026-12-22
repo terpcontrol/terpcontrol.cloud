@@ -171,7 +171,7 @@ const requireStandingOn = (plan: StoredPlan, stepIndex: number): void => {
  * against the contract here rather than believed - and a default that no longer
  * matches the kind falls back to the empty shape rather than refusing a tick.
  */
-const valuesFor = (kind: EntryCreate['kind'], values: unknown): EntryValuesDraft => {
+export const valuesFor = (kind: EntryCreate['kind'], values: unknown): EntryValuesDraft => {
   if (values === null || values === undefined) return { kind } as EntryValuesDraft;
 
   const parsed = entryValuesDraft.safeParse(values);

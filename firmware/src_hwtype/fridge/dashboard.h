@@ -1,34 +1,35 @@
 #pragma once
 
-#include "userinterface.h"
+#include "cardhome.h"
 
 namespace fg {
 
-  class Dashboard: public MenuItem {
-    float* temperature;
-    float* humidity;
-    float* co2;
-    float* out_heater;
-    float* out_dehumidifier;
-    float* out_light;
-    uint32_t* out_co2;
-    bool* day;
+  class FridgeController;
 
-    std::function<void(void)> callback = nullptr;
+  /** The fridge's Home (cardhome.h): temperature and humidity large with
+   *  their targets, CO2 and the light beneath, the cards round it. */
+  class Dashboard: public CardHome {
+    FridgeController& fridge;
+
+  protected:
+    bool dayNightTemperature() override;
+    bool dayNightHumidity() override;
+    float targetTemperature(bool day) override;
+    float targetHumidity(bool day) override;
+    bool hasLight() override;
+    void formatLightTimes(char* buf, size_t size) override;
+    float lightOutput() override;
+    bool isDay() override;
+    unsigned int maintenanceMinutesLeft() override;
+    void drawHome() override;
+    void openMenu() override;
+    void openMaintenance() override;
+    void openDayNight(bool day) override;
+    void openLightTimes() override;
 
   public:
-    Dashboard(float* temperature, float* humidity, float* co2, float* out_heater, float* out_dehumidifier, float* out_light, uint32_t* out_co2, bool* day);
-
-    void draw() override;
-    void prev() override;
-    void next() override;
-    void enter() override;
-    void hold() override;
-
-    template<class T>
-    void onEnter(T&& cb) {
-      callback = cb;
-    }
+    // A pointer, not a reference: UserInterface::push copies its arguments.
+    Dashboard(FridgeController* fridge, UserInterface* ui);
   };
 
 }

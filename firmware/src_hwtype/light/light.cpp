@@ -1,5 +1,7 @@
 #include "light.h"
 #include "dashboard.h"
+#include "grow.h"
+#include "growui.h"
 #include "wifi.h"
 #include "language.h"
 #include <MCP7940.h>
@@ -90,6 +92,7 @@ namespace fg {
 
   void LightController::loop() {
 
+  grow::loop(cloud);
   updateSensors();
   checkDayCycle();
 
@@ -167,8 +170,15 @@ std::string LightController::serializeSettings() {
     return stream.str();
 }
 
+// A setting saved unchanged writes nothing: an editor saves on a press,
+// and a button that presses itself must not wear the flash out or upload
+// the same document over and over.
 void LightController::saveAndUploadSettings() {
     std::string config = serializeSettings();
+    if(config == saved_config) {
+      return;
+    }
+    saved_config = config;
 
     Serial.println(config.c_str());
     fg::settings().setStr("config", config.c_str());
@@ -230,7 +240,7 @@ void LightController::saveAndUploadSettings() {
   }
 
   void LightController::initStatusMenu(UserInterface* ui) {
-    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.out_light, &state.is_day)
+    ui->push<Dashboard>(&state.temperature, &state.humidity, &state.out_light, &state.is_day, ui)
     ->onEnter([ui, this](){
       initSettingsMenu(ui);
     });
@@ -238,12 +248,18 @@ void LightController::saveAndUploadSettings() {
 
   void LightController::initSettingsMenu(UserInterface* ui) {
 
-    auto menu = ui->push<SelectMenu>();
+    auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
-    menu->addOption("Dashboard", ICON_DASHBOARD, [ui, this](){ ui->pop(); });
+    menu->addBack(ui);
+    addGrowRow(menu, ui);
 
-    menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON_DAY, [ui, this](){
-      ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this](uint32_t value) {
+    menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
+      ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
+        // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
+        if(value / 60 == shown) {
+          ui->pop();
+          return;
+        }
         struct timeval time_now;
         time_now.tv_sec = value;
         time_now.tv_usec = 0;
@@ -257,7 +273,7 @@ void LightController::saveAndUploadSettings() {
       });
     });
 
-    menu->addOption(tr(Text::DAYRISE), ICON_DAY, [ui, this](){
+    menu->addOption(tr(Text::DAYRISE), ICON8_SUN, [ui, this](){
       ui->push<TimeEntry>(tr(Text::DAYRISE), settings.day, [ui, this](uint32_t value) {
         settings.day = value;
         saveAndUploadSettings();
@@ -265,7 +281,7 @@ void LightController::saveAndUploadSettings() {
       });
     });
 
-    menu->addOption(tr(Text::NIGHTFALL), ICON_NIGHT, [ui, this](){
+    menu->addOption(tr(Text::NIGHTFALL), ICON8_MOON, [ui, this](){
       ui->push<TimeEntry>(tr(Text::NIGHTFALL), settings.night, [ui, this](uint32_t value) {
         settings.night = value;
         saveAndUploadSettings();
@@ -273,7 +289,7 @@ void LightController::saveAndUploadSettings() {
       });
     });
 
-    menu->addOption(tr(Text::POWER_LIMIT), ICON_DAY, [ui, this](){
+    menu->addOption(tr(Text::POWER_LIMIT), ICON8_SUN, [ui, this](){
       ui->push<FloatInput>(tr(Text::POWER_LIMIT), settings.limit, "%", 0, 100, 5, 0, [ui, this](float value) {
         settings.limit = value;
         saveAndUploadSettings();
@@ -281,7 +297,7 @@ void LightController::saveAndUploadSettings() {
       });
     });
 
-    menu->addOption(tr(Text::OVERHEAT_PROTECTION), ICON_TEMPERATURE, [ui, this](){
+    menu->addOption(tr(Text::OVERHEAT_PROTECTION), ICON8_THERMO, [ui, this](){
       ui->push<FloatInput>(tr(Text::OVERHEAT_PROTECTION), settings.max_temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
         settings.max_temperature = value;
         saveAndUploadSettings();
@@ -289,7 +305,7 @@ void LightController::saveAndUploadSettings() {
       });
     });
 
-    menu->addOption(tr(Text::SUNRISE), ICON_DAY, [ui, this](){
+    menu->addOption(tr(Text::SUNRISE), ICON8_SUN, [ui, this](){
       ui->push<FloatInput>(tr(Text::SUNRISE), settings.sunrise, "min", 0, 60, 1, 0, [ui, this](float value) {
         settings.sunrise = value;
         saveAndUploadSettings();
@@ -297,7 +313,7 @@ void LightController::saveAndUploadSettings() {
       });
     });
 
-    menu->addOption(tr(Text::SUNSET), ICON_NIGHT, [ui, this](){
+    menu->addOption(tr(Text::SUNSET), ICON8_MOON, [ui, this](){
       ui->push<FloatInput>(tr(Text::SUNSET), settings.sunset, "min", 0, 60, 1, 0, [ui, this](float value) {
         settings.sunset = value;
         saveAndUploadSettings();
@@ -305,15 +321,15 @@ void LightController::saveAndUploadSettings() {
       });
     });
 
-    menu->addOption("Terp Cam", ICON_SETTINGS, [ui, this](){
+    menu->addOption("Terp Cam", ICON8_GEAR, [ui, this](){
       showTerpCamUi(ui, &cloud);
     });
 
-    menu->addOption(tr(Text::WIFI_CONNECTION), ICON_WIFI_FULL, [ui, this](){
+    menu->addOption(tr(Text::WIFI_CONNECTION), ICON8_WIFI, [ui, this](){
       showWifiUi(ui, &cloud);
     });
 
-    menu->addOption(tr(Text::SETTINGS), ICON_SETTINGS, [ui, this](){
+    menu->addOption(tr(Text::SETTINGS), ICON8_GEAR, [ui, this](){
       showSettingsUi(ui, [ui, this](){ initSettingsMenu(ui); });
     });
   }
@@ -376,6 +392,7 @@ void LightController::saveAndUploadSettings() {
 
     auto saved_settings = fg::settings().getStr("config");
     loadSettings(saved_settings.c_str());
+    saved_config = serializeSettings();
 
     cloud.reportConfigWith([this]() { return serializeSettings(); });
 
@@ -391,6 +408,7 @@ void LightController::saveAndUploadSettings() {
       else {
         fg::settings().setStr("config", payload.c_str());
         fg::settings().commit();
+        saved_config = serializeSettings();
       }
 
       loop();
@@ -413,9 +431,13 @@ void LightController::saveAndUploadSettings() {
       // else if(command["action"] && command["action"] == std::string("stoptest")) {
       //   testmode_duration = 0;
       // }
-      wifiHandleTerpCamCommand(command);
+      // The grow standing in the place, for the grow screens.
+      if(!grow::handleCommand(command)) {
+        wifiHandleTerpCamCommand(command);
+      }
     });
 
+    wifiAddCapability(grow::CAP);
     wifiInitTerpCamCloudReporting(&cloud);
   }
 

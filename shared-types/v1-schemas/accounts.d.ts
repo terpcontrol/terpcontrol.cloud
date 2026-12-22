@@ -57,6 +57,7 @@ export declare const userPreferences: z.ZodObject<{
         diary: z.ZodBoolean;
         places: z.ZodBoolean;
     }, z.core.$strip>>>;
+    newsSeenAt: z.ZodOptional<z.ZodNullable<z.ZodISODateTime>>;
     deviceOfferDeclined: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 /** How long raw climate points are kept; `null` keeps them for as long as the install does. */
@@ -238,6 +239,7 @@ export declare const user: z.ZodObject<{
             diary: z.ZodBoolean;
             places: z.ZodBoolean;
         }, z.core.$strip>>>;
+        newsSeenAt: z.ZodOptional<z.ZodNullable<z.ZodISODateTime>>;
         deviceOfferDeclined: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>;
     retention: z.ZodObject<{
@@ -410,6 +412,7 @@ export declare const me: z.ZodObject<{
             diary: z.ZodBoolean;
             places: z.ZodBoolean;
         }, z.core.$strip>>>;
+        newsSeenAt: z.ZodOptional<z.ZodNullable<z.ZodISODateTime>>;
         deviceOfferDeclined: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>;
     retention: z.ZodObject<{
@@ -531,6 +534,7 @@ export declare const meUpdate: z.ZodObject<{
             diary: z.ZodBoolean;
             places: z.ZodBoolean;
         }, z.core.$strip>>>>;
+        newsSeenAt: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodISODateTime>>>;
         deviceOfferDeclined: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -875,6 +879,7 @@ export declare const adminUserPage: z.ZodObject<{
                 diary: z.ZodBoolean;
                 places: z.ZodBoolean;
             }, z.core.$strip>>>;
+            newsSeenAt: z.ZodOptional<z.ZodNullable<z.ZodISODateTime>>;
             deviceOfferDeclined: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>;
         retention: z.ZodObject<{

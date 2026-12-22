@@ -1,12 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.socketOverrideCommand = exports.maintenanceCommand = exports.rebootCommand = exports.socketPage = exports.lightHold = exports.deviceCapabilities = exports.socket = exports.socketTimer = exports.socketOverride = exports.socketOverrideState = exports.socketState = exports.deviceClaimResult = exports.deviceClaimCreate = exports.claimCode = exports.firmwareBinaryUpload = exports.firmwareBinary = exports.firmwareUpdate = exports.firmwareCreate = exports.deviceFirmwarePage = exports.deviceFirmware = exports.firmwarePage = exports.firmware = exports.deviceClassUpdate = exports.deviceClassCreate = exports.deviceClassPage = exports.deviceClass = exports.deviceClassRollout = exports.deviceClassFirmwareIds = exports.provisionedDevice = exports.adminDeviceProvision = exports.adminDeviceCreate = exports.deviceConfigurationReading = exports.co2FanCoupling = exports.deviceConfigurationPatch = exports.timerWindow = exports.deviceConfigurationEnvelope = exports.deviceUpdate = exports.deviceSettingsWritten = exports.devicePage = exports.device = exports.deviceState = exports.deviceRelease = exports.deviceControl = exports.appliedClimate = exports.dryingReturn = exports.operatingMode = exports.deviceSettings = exports.deviceFirmwareTarget = exports.deviceConfiguration = exports.firmwareChannel = void 0;
-exports.fleetFirmwareStats = exports.deviceSeries = exports.seriesQuery = exports.outputSeries = exports.metricSeries = exports.deviceLive = exports.pendingSettings = exports.pendingSetting = exports.setpoints = exports.setpointsTransition = exports.alertPage = exports.alert = exports.alertWatched = exports.alarmSilence = exports.alarmRuleUpdate = exports.alarmRuleCreate = exports.alarmRulePage = exports.alarmRule = exports.alarmRuleState = exports.alarmWatch = exports.outputRunningWatch = exports.outputLevelWatch = exports.readingWatch = exports.alarmDelivery = exports.alarmDeliveryCustom = exports.alarmDeliveryChannel = exports.alarmWebhook = exports.alarmDeliveryMode = exports.alarmOrigin = exports.planTransition = exports.planTemplateUpdate = exports.planTemplateCreate = exports.planTemplatePage = exports.planTemplate = exports.planReplace = exports.planStepInput = exports.plan = exports.planState = exports.planNotify = exports.planNotifyMode = exports.planStep = exports.stepDuration = exports.durationUnit = exports.socketTestCreate = exports.socketOverrideUpdate = exports.socketUpdate = exports.deviceCommandResult = exports.deviceCommand = exports.socketSetCommand = exports.socketCredentials = void 0;
-exports.adminLogPage = exports.adminLogLine = exports.adminLogLevel = exports.adminStats = exports.adminAlarmWatch = exports.adminRetentionRun = exports.adminRenderStats = exports.adminContentStats = exports.adminCameraStats = exports.adminDeviceStats = exports.adminUserStats = exports.fleet = exports.fleetClass = void 0;
+exports.maintenanceCommand = exports.rebootCommand = exports.socketPage = exports.lightHold = exports.deviceCapabilities = exports.socket = exports.socketTimer = exports.socketOverride = exports.socketOverrideState = exports.socketState = exports.deviceClaimResult = exports.deviceClaimCreate = exports.claimCode = exports.firmwareBinaryUpload = exports.firmwareBinary = exports.firmwareUpdate = exports.firmwareCreate = exports.deviceFirmwarePage = exports.deviceFirmware = exports.firmwarePage = exports.firmware = exports.deviceClassUpdate = exports.deviceClassCreate = exports.deviceClassPage = exports.deviceClass = exports.deviceClassRollout = exports.deviceClassFirmwareIds = exports.provisionedDevice = exports.adminDeviceProvision = exports.adminDeviceCreate = exports.deviceConfigurationReading = exports.co2FanCoupling = exports.deviceConfigurationPatch = exports.timerWindow = exports.deviceConfigurationEnvelope = exports.deviceUpdate = exports.deviceFirmwareChange = exports.deviceSettingsWritten = exports.devicePage = exports.device = exports.deviceState = exports.deviceRelease = exports.deviceControl = exports.appliedClimate = exports.dryingReturn = exports.operatingMode = exports.deviceSettings = exports.deviceFirmwareTarget = exports.deviceConfiguration = exports.firmwareChannel = void 0;
+exports.deviceSeries = exports.seriesQuery = exports.outputSeries = exports.metricSeries = exports.deviceLive = exports.pendingSettings = exports.pendingSetting = exports.setpoints = exports.setpointsTransition = exports.alertPage = exports.alert = exports.alertWatched = exports.alarmSilence = exports.alarmRuleUpdate = exports.alarmRuleCreate = exports.alarmRulePage = exports.alarmRule = exports.alarmRuleState = exports.alarmWatch = exports.outputRunningWatch = exports.outputLevelWatch = exports.readingWatch = exports.alarmDelivery = exports.alarmDeliveryCustom = exports.alarmDeliveryChannel = exports.alarmWebhook = exports.alarmDeliveryMode = exports.alarmOrigin = exports.planTransition = exports.planTemplateUpdate = exports.planTemplateCreate = exports.planTemplatePage = exports.planTemplate = exports.planReplace = exports.planStepInput = exports.plan = exports.planState = exports.planNotify = exports.planNotifyMode = exports.planStep = exports.stepDuration = exports.durationUnit = exports.socketTestCreate = exports.socketOverrideUpdate = exports.socketUpdate = exports.deviceCommandResult = exports.deviceCommand = exports.socketSetCommand = exports.socketCredentials = exports.socketOverrideCommand = void 0;
+exports.adminLogPage = exports.adminLogLine = exports.adminLogLevel = exports.adminStats = exports.adminAlarmWatch = exports.adminRetentionRun = exports.adminRenderStats = exports.adminContentStats = exports.adminCameraStats = exports.adminDeviceStats = exports.adminUserStats = exports.fleet = exports.fleetClass = exports.fleetFirmwareStats = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 const configuration_fields_js_1 = require("./configuration-fields.js");
 const firmware_channels_js_1 = require("./firmware-channels.js");
+const changes_js_1 = require("./changes.js");
 const socket_report_js_1 = require("./socket-report.js");
 /**
  * The device half of the `/v1` contract: what a device is, what it runs and what
@@ -166,14 +167,23 @@ exports.deviceSettingsWritten = (0, common_js_1.named)('DeviceSettingsWritten', 
     ppfdLuxFactor: withinRange('ppfdLuxFactor'),
 }));
 /**
+ * How a device updates, as `PATCH /devices/{id}` changes it. Without `targetId`
+ * the build the device is to run stays whatever the server holds: a channel
+ * chosen alone. The rollout moves a device's target on its own, a few seconds
+ * after it joins a release channel, so a client that sent back the target it
+ * last read would undo that step - and anybody but an administrator would be
+ * refused for pinning a build.
+ */
+exports.deviceFirmwareChange = (0, common_js_1.named)('DeviceFirmwareChange', exports.deviceFirmwareTarget.extend({ targetId: exports.deviceFirmwareTarget.shape.targetId.optional() }));
+/**
  * `PATCH /devices/{id}`: what a person decides about a device. What it is, who
  * owns it and everything under `state` are not a client's to write, and the
  * configuration document has routes of its own: replaced whole with the
  * targets, or changed a named setting at a time.
  */
 exports.deviceUpdate = (0, common_js_1.named)('DeviceUpdate', exports.device
-    .pick({ name: true, spaceId: true, firmware: true })
-    .extend({ settings: exports.deviceSettingsWritten })
+    .pick({ name: true, spaceId: true })
+    .extend({ firmware: exports.deviceFirmwareChange, settings: exports.deviceSettingsWritten })
     .partial());
 /**
  * `PUT /devices/{id}/configuration`, and what it answers: a `PUT` replaces the
@@ -323,6 +333,9 @@ exports.firmware = (0, common_js_1.named)('Firmware', zod_1.z.object({
         .string()
         .describe('What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.'),
     wasStable: zod_1.z.boolean().describe('Once true it stays true, so a build can be rolled back to knowingly.'),
+    changes: zod_1.z
+        .array(changes_js_1.changeNote)
+        .describe('The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.'),
 }));
 exports.firmwarePage = (0, common_js_1.named)('FirmwarePage', (0, common_js_1.page)(exports.firmware));
 /**
@@ -345,7 +358,7 @@ exports.firmwareCreate = (0, common_js_1.named)('FirmwareCreate', exports.firmwa
  * version is the uuid its build container stamped it with, and a human name is
  * how it is told apart in a list.
  */
-exports.firmwareUpdate = (0, common_js_1.named)('FirmwareUpdate', exports.firmwareCreate.partial());
+exports.firmwareUpdate = (0, common_js_1.named)('FirmwareUpdate', exports.firmwareCreate.partial().extend({ changes: exports.firmware.shape.changes.optional() }));
 /** One file of a build. The bytes are what OTA streams; no listing carries them. */
 exports.firmwareBinary = (0, common_js_1.named)('FirmwareBinary', zod_1.z.object({
     id: (0, common_js_1.id)(),

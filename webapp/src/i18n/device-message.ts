@@ -3,6 +3,7 @@ import type { Entry, EntryMessage } from '@fg2/shared-types/v1';
 import { alarmLineText } from './alarm-line';
 import { configurationChange, configurationTitle, type ChangeContext } from './configuration-change';
 import { timeWords } from '@/ui/age';
+import { atTheDevice } from '../ui/grower-entry';
 
 /**
  * A device does not write sentences; it writes keys. The server parses a log
@@ -83,7 +84,7 @@ export const resolveDeviceMessage = (i18n: I18n, message: EntryMessage, part: Me
 };
 
 /** As much of an entry as it takes to say what it says. */
-type EntryWords = Pick<Entry, 'source' | 'text' | 'message'>;
+type EntryWords = Pick<Entry, 'source' | 'text' | 'message'> & Partial<Pick<Entry, 'kind'>>;
 
 /**
  * What somebody wrote themselves, where they wrote anything.
@@ -95,7 +96,7 @@ type EntryWords = Pick<Entry, 'source' | 'text' | 'message'>;
  * says, while the sentence a grower typed about their grow exists nowhere else
  * and is the reason the line was written at all.
  */
-const ownWords = (entry: EntryWords): string | null => (entry.source === 'human' && entry.text ? entry.text : null);
+const ownWords = (entry: EntryWords): string | null => ((entry.source === 'human' || atTheDevice(entry)) && entry.text ? entry.text : null);
 
 /** What the migration joined a title and a body with, and what cuts them apart again. */
 const PARAGRAPH = '\n\n';

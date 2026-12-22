@@ -224,6 +224,7 @@ describe('a device on its own page', () => {
     name: 'controller',
     version: 'a1b2c3d',
     wasStable: true,
+    changes: [],
     channels: [],
   };
   const NEWER = { ...BUILD, id: 'fw-new', createdAt: '2026-09-15T10:00:00.000Z', version: 'e4f5a6b', channels: ['stable'] };
@@ -375,7 +376,7 @@ describe('a device on its own page', () => {
       expect(screen.queryByText(/New firmware/)).toBeNull();
     });
 
-    it('switches automatic updates on the stable channel, re-sending the build it is pinned to, and says what holds now', async () => {
+    it('switches automatic updates on the stable channel, sending the channel alone, and says what holds now', async () => {
       wire.devices = [controller({ firmware: { channel: 'manual', targetId: 'fw-old' } })];
       vi.mocked(api.patch).mockImplementation((_path, body) => Promise.resolve({ ...wire.devices[0], ...(body as object) }) as never);
       await draw();
@@ -386,11 +387,11 @@ describe('a device on its own page', () => {
       expect(screen.queryByRole('combobox', { name: 'Update channel' })).not.toBeInTheDocument();
       fireEvent.click(toggle);
 
-      await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1', { firmware: { channel: 'stable', targetId: 'fw-old' } }));
+      await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1', { firmware: { channel: 'stable' } }));
       await waitFor(() => expect(said()).toEqual(['Automatic updates on · stable versions']));
       // Taken back, the device is on no channel again.
       await told[0].undo!();
-      expect(api.patch).toHaveBeenLastCalledWith('/devices/device-1', { firmware: { channel: 'manual', targetId: 'fw-old' } });
+      expect(api.patch).toHaveBeenLastCalledWith('/devices/device-1', { firmware: { channel: 'manual' } });
     });
 
     /**
@@ -439,7 +440,7 @@ describe('a device on its own page', () => {
       expect(screen.queryByRole('combobox', { name: 'Firmware version' })).not.toBeInTheDocument();
       fireEvent.change(channel, { target: { value: 'beta' } });
 
-      await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1', { firmware: { channel: 'beta', targetId: null } }));
+      await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1', { firmware: { channel: 'beta' } }));
       expect(channel).toBeEnabled();
       await waitFor(() => expect(said()).toEqual(['Automatic updates on · beta too']));
     });

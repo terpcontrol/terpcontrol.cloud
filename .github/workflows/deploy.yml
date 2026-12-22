@@ -64,6 +64,7 @@ jobs:
       firmware_needed: ${{ steps.resolve.outputs.firmware_needed }}
       garmin_needed: ${{ steps.resolve.outputs.garmin_needed }}
       description: ${{ steps.resolve.outputs.description }}
+      notes: ${{ steps.notes.outputs.notes }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -77,10 +78,13 @@ jobs:
       # Only push runs count: a manual run may have built a hand-picked subset.
       # A run whose production release is going or waiting for its turn counts
       # too - should it fail, the run after this one catches up on it. Finding
-      # none, every variant is built.
+      # none, every variant is built. A manual run of master looks too, for the
+      # change notes below, and goes on without them where the look fails; which
+      # variants it builds is its own input.
       - name: Find the last firmware release
         id: released
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' || github.ref == 'refs/heads/master'
+        continue-on-error: ${{ github.event_name != 'push' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -134,6 +138,44 @@ jobs:
               - 'firmware/src_hwtype/fan/**'
             light:
               - 'firmware/src_hwtype/light/**'
+
+      # The change notes added or edited since that release, per device type
+      # (changelog/README.md): the release attaches each type's to its build.
+      # Base64, so the JSON crosses the ssh command line to the host unquoted.
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        continue-on-error: true
+        with:
+          node-version: 24
+
+      - name: Collect the firmware change notes
+        id: notes
+        env:
+          BASE: ${{ steps.released.outputs.base }}
+        run: |
+          set -euo pipefail
+          # Without an earlier release there is no telling what is new: every note
+          # ever written would ride along, a payload that only grows. A note that
+          # does not parse costs the release its notes, not the release. A run of
+          # another branch attaches none: its notes are not master's, and the
+          # builds of master after it would list them.
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "Not master; this release attaches no change notes"
+            JSON='{}'
+          elif [ -z "${BASE:-}" ]; then
+            echo "::warning::No earlier firmware release found; this release attaches no change notes"
+            JSON='{}'
+          elif ! JSON="$(node scripts/changelog.mjs firmware --from "$BASE" --to "$GITHUB_SHA")"; then
+            echo "::warning::The change notes could not be collected; this release attaches none"
+            JSON='{}'
+          fi
+          NOTES="$(printf '%s' "$JSON" | base64 -w0)"
+          # The notes cross ssh and docker as one argument, which Linux caps at 128 KiB.
+          if [ "${#NOTES}" -gt 96000 ]; then
+            echo "::warning::The change notes since the last release are too many to pass on (${#NOTES} bytes); this release attaches none"
+            NOTES="$(printf '{}' | base64 -w0)"
+          fi
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
 
       # The Garmin app is always built whole, so this push's changes are enough.
       - name: Detect changed Garmin paths
@@ -254,6 +296,7 @@ jobs:
       environment: staging-firmware
       description: ${{ needs.detect.outputs.description }}
       hardwares: ${{ needs.detect.outputs.hardwares }}
+      notes: ${{ needs.detect.outputs.notes }}
       # Staging runs what it just built: the upload goes straight onto the alpha
       # channel of its device class. Production keeps the build on the shelf.
       set_alpha: true
@@ -274,6 +317,7 @@ jobs:
       environment: production-firmware
       description: ${{ needs.detect.outputs.description }}
       hardwares: ${{ needs.detect.outputs.hardwares }}
+      notes: ${{ needs.detect.outputs.notes }}
     secrets: inherit
 
   production-cloud:

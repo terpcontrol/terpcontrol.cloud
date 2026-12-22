@@ -588,6 +588,7 @@
     "author": {
       "you": "du",
       "youLead": "Du",
+      "atDevice": "Am Gerät",
       "device": "Gerät",
       "plan": "von allein",
       "preset": "von allein",
@@ -2624,12 +2625,17 @@
           "text": "In WLAN-Reichweite des Geräts. Das blaue Licht blinkt, sobald sie bereit zum Koppeln ist."
         },
         "two": {
-          "title": "{{at}}: Knopf drücken, dann Terp Cam › connect cam",
+          "title": "{{at}}: im Gerätemenü {{entry}} öffnen, dann „Cam verbinden“",
           "text": "Keine App, kein WLAN-Passwort: Das Gerät gibt der Kamera sein WLAN. Eine Kamera pro Gerät. In einem Gast-WLAN oder mit Client-Isolation erreicht das Gerät die Kamera meist nicht."
         },
         "three": {
           "title": "Sie taucht hier auf",
           "text": "Das Display zeigt „cam ready“, das erste Bild kommt nach etwa einer Minute. Gib ihr einen Namen und sag, worauf sie zeigt."
+        },
+        "entry": {
+          "accessories": "„Zubehör“ › „Terp Cam“",
+          "top": "„Terp Cam“",
+          "either": "„Terp Cam“ (am Kühlschrank­modul und am Controller unter „Zubehör“)"
         },
         "watching": "Noch nichts Neues. Diese Liste füllt sich von selbst, solange sie offen ist.",
         "at": {
@@ -4408,7 +4414,7 @@
     },
     "socketAddress": {
       "title": "Per IP koppeln",
-      "text": "Hier koppelst du eine Tasmota-Steckdose – etwa von NOUS, Athom oder eine selbst geflashte Shelly – im selben WLAN wie das Gerät, über ihre IP-Adresse oder ihren Namen im lokalen Netz. Geschaltet wird im lokalen Netz, vom Gerät aus: Die Steckdose muss nur für das Gerät erreichbar sein, nicht aus dem Internet. Benutzer und Passwort braucht es nur, wenn die Steckdose ein Web-Passwort hat; beim Ändern behält sie ihre Zugangsdaten, wenn die Felder leer bleiben. Eine Steckdose von Terp Control koppelst du am Gerät selbst: Knopf drücken, dann Smart Sockets."
+      "text": "Hier koppelst du eine Tasmota-Steckdose – etwa von NOUS, Athom oder eine selbst geflashte Shelly – im selben WLAN wie das Gerät, über ihre IP-Adresse oder ihren Namen im lokalen Netz. Geschaltet wird im lokalen Netz, vom Gerät aus: Die Steckdose muss nur für das Gerät erreichbar sein, nicht aus dem Internet. Benutzer und Passwort braucht es nur, wenn die Steckdose ein Web-Passwort hat; beim Ändern behält sie ihre Zugangsdaten, wenn die Felder leer bleiben. Eine Steckdose von Terp Control koppelst du am Gerät selbst, im Gerätemenü unter „Zubehör“ › „Smarte Steckdosen“."
     },
     "deviceName": {
       "title": "Name",
@@ -5721,5 +5727,47 @@
     "anew": "Neu erstellen",
     "cancel": "Export abbrechen",
     "kept": "Die Datei wird 24 Stunden nach dem Erstellen gelöscht."
+  },
+  "news": {
+    "title": "Neuigkeiten",
+    "notice_one": "1 Änderung in der App seit deinem letzten Besuch.",
+    "notice_other": "{{count}} Änderungen in der App seit deinem letzten Besuch.",
+    "open": "Neuigkeiten ansehen",
+    "dismiss": "Ausblenden",
+    "unread_one": "1 neu",
+    "unread_other": "{{count}} neu",
+    "empty": "In den letzten 90 Tagen gab es in der App nichts Neues.",
+    "important": "Wichtig",
+    "build": "Firmware {{build}}",
+    "whatChanged": "Was sich geändert hat",
+    "earlier": "Frühere Änderungen zeigen",
+    "action": "Einmal zu tun",
+    "type": {
+      "new": "Neu",
+      "changed": "Geändert",
+      "fixed": "Behoben",
+      "removed": "Entfernt",
+      "security": "Sicherheit"
+    }
+  },
+  "firmware": {
+    "changes": {
+      "title": "Firmware-Änderungen",
+      "firmware": "Firmware",
+      "openBuild": "die eigenen Änderungen dieser Version",
+      "made": "gebaut am {{day}}",
+      "none": "Für Grower ist keine Änderung vermerkt.",
+      "unread": "Die Änderungen ließen sich nicht laden.",
+      "kicker": {
+        "get": "Was du bekommst",
+        "lose": "Was du verlierst",
+        "same": "Diese Version läuft auf dem Gerät",
+        "stable": "Alles seit der letzten stabilen Version",
+        "previous": "Seit der Version, die vorher lief",
+        "wentBack": "Zurück auf eine ältere Version: was wegfiel",
+        "own": "Die eigenen Änderungen dieser Version",
+        "onlyOwn": "Keine frühere Version zum Vergleich: was diese mitbrachte"
+      }
+    }
   }
 }

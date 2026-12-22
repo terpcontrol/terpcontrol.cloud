@@ -78,6 +78,9 @@ namespace fg {
     void controlLight();
     std::string serializeSettings();
     void saveAndUploadSettings();
+    // The settings as stored, in this device's own form: what the save wrote
+    // last, or what was loaded and stored.
+    std::string saved_config;
     void loadSettings(const String& settings);
 
   public:

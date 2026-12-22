@@ -248,6 +248,14 @@ void setup()
   control->init();
 
   ui.init();
+  fg::UserInterface::status_provider = []() -> uint8_t {
+    uint8_t status = 0;
+    if(wifiIsConfigured()) status |= fg::STATUS_WIFI_CONFIGURED;
+    if(wifiIsConnected()) status |= fg::STATUS_WIFI;
+    if(fgc.isConnected()) status |= fg::STATUS_CLOUD;
+    if(control->maintenanceActive()) status |= fg::STATUS_MAINTENANCE;
+    return status;
+  };
   wifiSetUserInterface(&ui);
   wifiSetLoadsOffHook([]() { control->switchLoadsOff(); });
 

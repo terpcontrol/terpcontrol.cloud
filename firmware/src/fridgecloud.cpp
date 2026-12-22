@@ -531,6 +531,11 @@ namespace fg {
     log_queue.push({std::move(message), severity});
   }
 
+  size_t Fridgecloud::logQueueSize() {
+    BoxLock lock(box);
+    return log_queue.size();
+  }
+
   void Fridgecloud::netLoop() {
     // Feed the WDT at the start of our loop so a temporarily blocking
     // MQTT/WiFiClient write (errno 11 / EAGAIN on a stuck send buffer) does

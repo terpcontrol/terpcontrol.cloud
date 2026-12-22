@@ -1,40 +1,36 @@
 #pragma once
 
-#include "userinterface.h"
+#include "cardhome.h"
 
 namespace fg {
 
-  class Dashboard: public MenuItem {
-    float* temperature;
-    float* humidity;
-    float* co2;
-    float* out_heater;
-    float* out_dehumidifier;
-    float* out_light;
-    uint32_t* out_co2;
-    bool* day;
-	uint8_t* sensor_type; //plug
+  class ControllerController;
 
-    std::function<void(void)> callback = nullptr;
-	
-	
-	static constexpr uint8_t SENSOR_TYPE_NONE = 0;
-    static constexpr uint8_t SENSOR_TYPE_SHT = 1;
-    static constexpr uint8_t SENSOR_TYPE_SCD = 2;
+  /** The controller's Home (cardhome.h), as the fridge's: temperature and
+   *  humidity large with their targets, CO2 and the light beneath, the cards
+   *  round it. */
+  class Dashboard: public CardHome {
+    ControllerController& controller;
+
+  protected:
+    bool dayNightTemperature() override;
+    bool dayNightHumidity() override;
+    float targetTemperature(bool day) override;
+    float targetHumidity(bool day) override;
+    bool hasLight() override;
+    void formatLightTimes(char* buf, size_t size) override;
+    float lightOutput() override;
+    bool isDay() override;
+    unsigned int maintenanceMinutesLeft() override;
+    void drawHome() override;
+    void openMenu() override;
+    void openMaintenance() override;
+    void openDayNight(bool day) override;
+    void openLightTimes() override;
 
   public:
-    Dashboard(float* temperature, float* humidity, float* co2, float* out_heater, float* out_dehumidifier, float* out_light, uint32_t* out_co2, bool* day, uint8_t* sensor_type);
-
-    void draw() override;
-    void prev() override;
-    void next() override;
-    void enter() override;
-    void hold() override;
-
-    template<class T>
-    void onEnter(T&& cb) {
-      callback = cb;
-    }
+    // A pointer, not a reference: UserInterface::push copies its arguments.
+    Dashboard(ControllerController* controller, UserInterface* ui);
   };
 
 }

@@ -230,6 +230,10 @@ namespace fg {
     bool registerWithCloud(std::string url, std::string password);
     inline bool directMode() { return custom_mqtt; }
     inline bool isConnected() const { return connected; }
+    /** Lines waiting to be published; the queue drops what comes past MAX_LOG_QUEUE_LEN.
+     *  Under `box`: the network task pops while the loop task asks. */
+    size_t logQueueSize();
+    static constexpr size_t logQueueCapacity() { return MAX_LOG_QUEUE_LEN; }
   };
 
 }

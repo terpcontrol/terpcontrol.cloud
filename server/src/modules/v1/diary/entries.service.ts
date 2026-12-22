@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { byTheGrower } from '@common/v1/entries';
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model } from 'mongoose';
 import type { Entry, EntryKind, EntryPage } from '@fg2/shared-types/v1';
@@ -79,7 +80,7 @@ export class EntriesService {
     const grant = await this.access.require(ctx, subjectRef('entry', id), 'view');
     const entry = await this.entries.findOne({ id }).lean<EntryDocument>();
     // Nor is a line no page would have shown this reader: what a device or an alarm wrote is not a stranger's by its id either.
-    if (!entry || outsideRange(entry.occurredAt, clampRange(grant)) || (isOutsider(grant) && entry.source !== 'human')) {
+    if (!entry || outsideRange(entry.occurredAt, clampRange(grant)) || (isOutsider(grant) && !byTheGrower(entry))) {
       throw notFound('entry_not_found', 'There is no entry with that id.');
     }
 
