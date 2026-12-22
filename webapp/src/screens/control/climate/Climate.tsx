@@ -142,7 +142,9 @@ export function Climate({
   const step = runningStep(plan.data);
   const owned = ownedBy(step);
   const planName = plan.data?.name ?? '';
-  const busy = save.isPending || move.isPending || configure.isPending;
+  /** From the tap to the answer: the device is read before anything is written, and that is work too. */
+  const [saving, setSaving] = useState(false);
+  const busy = saving || save.isPending || move.isPending || configure.isPending;
   const refused = save.error ?? move.error ?? configure.error;
 
   /** Whether writing `next` puts back by hand what the running plan's step writes, so the plan has to pause first. */
@@ -173,6 +175,7 @@ export function Climate({
         : undefined;
 
     let paused = false;
+    setSaving(true);
     try {
       // Built on the document as it stands at the tap: what somebody else, or the device's menu, set since the page
       // read it stays as it is. A read that fails is said by the write that follows it.
@@ -252,6 +255,8 @@ export function Climate({
       // Said under the control that asked, from the write that was refused. A plan paused for it goes on.
       if (paused) await move.mutateAsync({ kind: 'resume' }).catch(() => undefined);
       return false;
+    } finally {
+      setSaving(false);
     }
   };
 

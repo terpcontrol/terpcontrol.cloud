@@ -28,6 +28,14 @@ if (typeof document !== 'undefined') {
   document.addEventListener('change', onType, true);
 }
 
+/** What stands in the fields inside `root` is saved, and they go on standing: only what is typed from here on is a draft. */
+export const typingSaved = (root: Node | null): void =>
+  touched.forEach(field => {
+    if (!root?.contains(field)) return;
+    touched.delete(field);
+    entered.set(field, field.value);
+  });
+
 /** Whether a field inside `root` holds something typed since it was entered. */
 export const typedIn = (root: Node): boolean =>
   [...touched].some(field => {

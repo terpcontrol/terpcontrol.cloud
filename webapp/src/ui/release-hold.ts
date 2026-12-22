@@ -19,3 +19,19 @@ export const useHoldsRelease = (holds = true): void => {
 };
 
 export const releaseHeld = (): boolean => holding > 0 || typedIn(document);
+
+/** Whether a new release has waited long enough for a form to say so (`ReleaseWaits.tsx`). */
+let waits = false;
+const heard = new Set<() => void>();
+
+export const releaseWaits = (): boolean => waits;
+
+export const onReleaseWaits = (hear: () => void): (() => void) => {
+  heard.add(hear);
+  return () => void heard.delete(hear);
+};
+
+export const sayReleaseWaits = (now = true): void => {
+  waits = now;
+  heard.forEach(hear => hear());
+};

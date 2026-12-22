@@ -1,10 +1,13 @@
 import { ChevronLeft, X } from 'lucide-react';
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { UNSAFE_DataRouterContext, useBlocker } from 'react-router';
 import { Unsaved } from '@/ui/Asking';
 import { useHeldPage } from '@/ui/held-page';
+import { useLeftBy } from '@/ui/leave-sheet';
 import { useModalFocus } from '@/ui/modal-focus';
 import { useHoldsRelease } from '@/ui/release-hold';
+import { ReleaseWaits } from '@/ui/ReleaseWaits';
 import { useBackCloses } from '@/ui/sheet-back';
 import { typedIn } from '@/ui/typed';
 import styles from './Sheet.module.css';
@@ -26,9 +29,9 @@ import styles from './Sheet.module.css';
  * opening, and never again - a screen that re-renders on a clock would
  * otherwise take the cursor out of the field being typed in every few seconds.
  *
- * Something typed is not thrown away by a slip: put away by the cross, the backdrop, the handle, Escape, Back or the way
- * back to its tiles, a sheet that was typed in asks first, in its foot (Chris, 2026-12-22). It reads that off its own
- * fields (`typed.ts`), so a sheet does nothing for it; `onClose` called by the sheet's own buttons - saved, "Abbrechen" -
+ * Something typed is not thrown away by a slip: put away by the cross, the backdrop, the handle, Escape, Back, the way
+ * back to its tiles, a link in it or a tapped push, a sheet that was typed in asks first, in its foot (Chris,
+ * 2026-12-22). It reads that off its own fields (`typed.ts`), so a sheet does nothing for it; `onClose` called by the sheet's own buttons - saved, "Abbrechen" -
  * asks nothing.
  *
  * The panel never grows past the window, so what does not fit scrolls. Only
@@ -65,8 +68,8 @@ export function Sheet({
   /** The way back to what this sheet was chosen from, where it was: the tiles a diary line's detail was picked on. */
   onBack?: (() => void) | null;
   /**
-   * True where Back is not the sheet's to take: it is an address of its own, which Back leaves, or it is the
-   * question a navigation held back asks, which stands on the step the router is taking back.
+   * True where Back is not the sheet's to take: it is an address of its own, which Back leaves - held back by the
+   * router while the sheet was typed in.
    */
   noEntry?: boolean;
   /**
@@ -80,8 +83,22 @@ export function Sheet({
   const scrim = useRef<HTMLDivElement>(null);
   /** What was asked for while something unsaved stood here, done once it may be thrown away. */
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const leave = (go: () => void) => ((dirty ?? (scrim.current !== null && typedIn(scrim.current))) ? setLeaving(() => go) : go());
+  /** Said to be thrown away: the way that was asked for is gone without a second question. */
+  const given = useRef(false);
+  const unsaved = () => !given.current && (dirty ?? (scrim.current !== null && typedIn(scrim.current)));
+  const leave = (go: () => void) => (unsaved() ? setLeaving(() => go) : go());
   const close = () => leave(onClose);
+  // A sheet that is an address closes by going back, which would race the way that is taken instead.
+  useLeftBy(go => leave(() => (noEntry || onClose(), go())));
+  // A link opens another page over what was typed. Followed later, it is tapped again, so whatever it does itself it does then.
+  const followLink = (event: MouseEvent) => {
+    const link = (event.target as Element).closest('a');
+    const elsewhere = event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link?.target === '_blank';
+    if (!link || elsewhere || link.hasAttribute('download') || !unsaved()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setLeaving(() => () => link.click());
+  };
   const panel = useModalFocus<HTMLDivElement>(close);
   useBackCloses(close, !noEntry);
   useHeldPage();
@@ -105,6 +122,10 @@ export function Sheet({
     follow(event.currentTarget, 0);
     if (pulled > PULL_AWAY) close();
   };
+
+  // Only a data router can hold a step back, which the app's is and a test's may not be.
+  const routed = useContext(UNSAFE_DataRouterContext) !== null;
+  const foot = actions ? <footer className={styles.actions}>{actions}</footer> : null;
 
   return (
     <div
@@ -144,17 +165,43 @@ export function Sheet({
             <X size={18} strokeWidth={1.75} aria-hidden />
           </button>
         </header>
-        <div className={styles.body}>{children}</div>
+        <div className={styles.body} onClickCapture={followLink}>
+          {children}
+        </div>
+        <ReleaseWaits />
         {/* Where a toast stands while the window has no room for it beside the sheet (`log/Toasts.tsx`). */}
         <div className={styles.toasts} data-toasts />
         {leaving ? (
           <footer className={styles.actions}>
-            <Unsaved onDiscard={() => (setLeaving(null), leaving())} onStay={() => setLeaving(null)} />
+            <Unsaved onDiscard={() => ((given.current = true), setLeaving(null), leaving())} onStay={() => setLeaving(null)} />
           </footer>
-        ) : actions ? (
-          <footer className={styles.actions}>{actions}</footer>
-        ) : null}
+        ) : noEntry && routed ? (
+          <BackHeld unsaved={unsaved}>{foot}</BackHeld>
+        ) : (
+          foot
+        )}
       </div>
     </div>
+  );
+}
+
+/** The browser's Back from a sheet that is an address: held while something typed stands in it, with the same question in its foot. */
+function BackHeld({ unsaved, children }: { unsaved: () => boolean; children: ReactNode }) {
+  const back = useBlocker(({ historyAction }) => historyAction === 'POP' && unsaved());
+  // Opened by its address, the step back leaves the document, which the router never hears of: the browser asks.
+  useEffect(() => {
+    const hold = (event: BeforeUnloadEvent) => {
+      if (unsaved()) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', hold);
+    return () => window.removeEventListener('beforeunload', hold);
+  });
+
+  return back.state === 'blocked' ? (
+    <footer className={styles.actions}>
+      <Unsaved onDiscard={back.proceed} onStay={back.reset} />
+    </footer>
+  ) : (
+    children
   );
 }

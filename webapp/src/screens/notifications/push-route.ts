@@ -36,3 +36,26 @@ export const pathOf = ({ subject, cameraId }: PushPayload): string => {
   if (subject?.type === 'media' && cameraId) return `/cameras/${cameraId}?film=${subject.id}`;
   return '/';
 };
+
+/** How long a page that is open is given to say that it takes a tap itself: one from before this was asked never does. */
+export const HAND_OVER_MS = 1_500;
+
+/** The worker's half of a tap: whether the open page goes to `path` itself (`app/push-taps.ts`). Else it has to be loaded there. */
+export const handOver = (page: { postMessage: (message: unknown, transfer: Transferable[]) => void }, path: string): Promise<boolean> =>
+  new Promise(resolve => {
+    const { port1, port2 } = new MessageChannel();
+    const answer = (taken: boolean) => {
+      clearTimeout(late);
+      port1.close();
+      resolve(taken);
+    };
+    const late = setTimeout(() => answer(false), HAND_OVER_MS);
+    port1.onmessage = () => answer(true);
+    page.postMessage({ tapped: path }, [port2]);
+  });
+
+/** The path a worker's message asks the page to go to; null for any other message. */
+export const tappedPath = (message: unknown): string | null => {
+  const tapped = (message as { tapped?: unknown } | null)?.tapped;
+  return typeof tapped === 'string' && /^\/(?!\/)/.test(tapped) ? tapped : null;
+};

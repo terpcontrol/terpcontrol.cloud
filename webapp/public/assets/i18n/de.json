@@ -450,6 +450,10 @@
     "feedback": "Feedback",
     "feedbackHint": "Feedback senden – es wird ein öffentliches Issue auf GitHub",
     "feedbackContext": "Debug-Infos für die Entwickler. Sie stehen auch im öffentlichen Issue: lösche, was du nicht teilen willst.",
+    "release": {
+      "ready": "Neue Version bereit. Sie lädt nach dem Speichern oder Schließen.",
+      "reload": "Ohne Speichern neu laden"
+    },
     "signInFailed": "Anmeldung nicht möglich. Bitte E-Mail und Passwort prüfen.",
     "signInTooMany": "Zu viele Anmeldeversuche. Bitte einen Moment warten und es erneut versuchen.",
     "tabs": {

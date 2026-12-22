@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 import { nameKey } from '@fg2/shared-types/v1-schemas/place-names.js';
@@ -24,6 +24,7 @@ import rows from '@/ui/Rows.module.css';
 import { useMayIn, useMayManage } from '@/ui/session-access';
 import { Sheet } from '@/ui/Sheet';
 import { useHoldsRelease } from '@/ui/release-hold';
+import { typingSaved } from '@/ui/typed';
 import ui from '@/ui/ui.module.css';
 import { PlaceGone } from './PlaceTitle';
 import styles from './Place.module.css';
@@ -93,6 +94,7 @@ function Editing({ space, listed }: { space: Space; listed: readonly Space[] }) 
   const [roomChoice, setRoomChoice] = useState<string | null>(null);
   const [roomTyped, setRoomTyped] = useState('');
   const [asking, setAsking] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
 
   const name = (typed ?? space.name).trim().replace(/\s+/g, ' ');
   const chosenKind = kind ?? space.kind;
@@ -189,6 +191,7 @@ function Editing({ space, listed }: { space: Space; listed: readonly Space[] }) 
         undone: said(now, was, seesNoMore, sees),
         from: `place-${space.id}`,
       });
+      typingSaved(form.current);
       setTyped(null);
       setKind(null);
       setRoomChoice(null);
@@ -213,6 +216,7 @@ function Editing({ space, listed }: { space: Space; listed: readonly Space[] }) 
       {/* Its own form: the people below have fields of their own, and one form does not stand in another. */}
       <form
         id="place-edit"
+        ref={form}
         className={ui.stack3}
         noValidate
         onSubmit={event => {

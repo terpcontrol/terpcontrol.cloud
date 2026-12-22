@@ -212,10 +212,11 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
     where the button that asked stays filled beside it), and every question's yes with "Abbrechen" beside it is
     `Answer` there, which the asks that are not inline use too. Typed input is not thrown away unasked
     (`Unsaved` there): `ui/Sheet.tsx` asks it by itself on every way out that is not a button of the sheet's own -
-    cross, backdrop, handle, Escape, Back, the arrow to the step before - once a field in it reads differently than
+    cross, backdrop, handle, Escape, Back, the arrow to the step before, a link in it, a tapped push - once a field in it reads differently than
     when it was entered (`ui/typed.ts`). A new sheet does nothing for it; it passes `dirty` only where its fields do
     not tell (pictures picked, a keypad, a draft compared as a whole), and marks a field that is no draft - saved as
-    it is stepped, a handle typed to confirm - with `data-no-draft`. Edits on a page are guarded by `LeaveGuard`
+    it is stepped, a handle typed to confirm - with `data-no-draft`. A form that goes on standing once it is saved says so with
+    `typingSaved(<its element>)`, or its fields hold a new release until the page is left. Edits on a page are guarded by `LeaveGuard`
     (`screens/grow/scheme/LeaveGuard.tsx`: the router's `useBlocker` and `beforeunload`); a sheet opened from an admin table's row renders outside the row (`OutOfTheRow`,
     `screens/admin/parts.tsx` - the pinned actions cell is a stacking context, and a sheet inside it lay under the
     later rows' pinned cells), a name put right `ui/NameSheet.tsx` (a grow's, a plant's, a firmware build's; `refused` says under the
@@ -554,7 +555,10 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   push handler. It precaches the shell (js, css, html, woff2 without the non-latin font subsets) and both
   catalogues, answers navigations with `index.html` - except `/v1/` and, where `VITE_API_URL` is on the app's own
   origin under a path (`/api` on the hosted cloud), everything below that path (`src/app/api-navigations.ts`) -, caches `/assets/` stale-while-revalidate once fetched, shows a
-  push and opens its target (`src/screens/notifications/push-route.ts`).
+  push and opens its target (`src/screens/notifications/push-route.ts`). A tap leads an open page on by its own router:
+  the worker asks it (`handOver`), the page answers and goes there (`src/app/push-taps.ts`), past the open sheet's
+  question (`ui/leave-sheet.ts`); only a page that does not answer within 1.5 s is loaded anew at the address, which
+  is one from before this.
 - **A page the API serves itself on the app's origin is invisible to a browser that has opened the app** unless the
   worker leaves its path to the network: until December 2026 `/api/api-docs` showed the sign-in screen there, and a
   fresh browser the docs - so check such a page in a browser that has the app installed. After a release changes
@@ -572,7 +576,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   comes back to the front, since a page that never navigates never looks - which is when a half-filled form is
   waiting, so the reload waits while one is open (`releaseHeld`, `ui/release-hold.ts`): an open sheet, a field
   typed into on any page, a line still on its way, and a page form answered by taps that says so with
-  `useHoldsRelease`. An address the cached release does not know may be one a newer release brings - `/connect`, where
+  `useHoldsRelease`. After ten seconds the page and the open sheet say "Neue Version bereit" with a button that
+  reloads at once (`ui/ReleaseWaits.tsx`). An address the cached release does not know may be one a newer release brings - `/connect`, where
   the API page and the Garmin widget send people, met "Seite nicht gefunden" on the first visit after a release and
   worked on a reload (2026-12-16) - so `NotFound` first asks the worker for an update (`useLookingForRelease`, same
   file) and stays empty while a new one installs; `followReleases` then reloads onto it. No newer release, a failed

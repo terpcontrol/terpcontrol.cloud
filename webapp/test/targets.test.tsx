@@ -428,6 +428,18 @@ describe('the climate under Steuerung', () => {
     expect(put()).toMatchObject({ night: { temperature: 20 }, lights: { sunrise: 30 } });
   });
 
+  /** The device is read before it is written, and Save stood ready meanwhile: a second tap wrote a second time. */
+  it('is busy from the tap on, while the device is still being read', async () => {
+    await drawn();
+    fireEvent.click(figure('Day temperature'));
+    type('Day temperature', 24);
+    save();
+    expect(sent('PUT')).toHaveLength(0);
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /^Sav/ })).toBeDisabled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent('PUT')).toHaveLength(1);
+  });
+
   it('says why a save was refused in the sheet that asked, and keeps the sheet', async () => {
     wire.refuseSave = { status: 422, code: 'validation_failed', detail: 'The settings do not fit what the device reads.' };
     await drawn();

@@ -1,6 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
+import { createMemoryRouter, Link, RouterProvider } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { leaveSheet } from '@/ui/leave-sheet';
+import { sayReleaseWaits } from '@/ui/release-hold';
 import { Sheet } from '@/ui/Sheet';
 import { translate } from './translations';
 
@@ -100,4 +103,82 @@ it('asks for what only the sheet knows of, where it says so', () => {
   render(<Form dirty />);
   WAYS[0][1]();
   expect(screen.getByText(ASKED)).toBeInTheDocument();
+});
+
+describe('another page asked for over a sheet', () => {
+  /** The page under the sheet, a page to go to, and a sheet that is an address of its own. */
+  const pages = async (noEntry = false) => {
+    const sheet = (
+      <Sheet title="Form" noEntry={noEntry} onClose={onClose}>
+        <input aria-label="Name" defaultValue="Tent" />
+        <Link to="/there">There</Link>
+      </Sheet>
+    );
+    const router = createMemoryRouter(
+      [
+        { path: '/', element: <h1>Start</h1> },
+        { path: '/form', element: sheet },
+        { path: '/there', element: <h1>There</h1> },
+      ],
+      { initialEntries: ['/', '/form'] },
+    );
+    render(<RouterProvider router={router} />);
+    await screen.findByRole('dialog');
+    return router;
+  };
+  const there = () => screen.findByRole('heading', { name: 'There' });
+
+  it('asks before a link in it is followed, and follows it once told to', async () => {
+    await pages();
+    type('Name', 'Tent by the window');
+    fireEvent.click(screen.getByRole('link', { name: 'There' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Tent by the window');
+
+    fireEvent.click(screen.getByRole('link', { name: 'There' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    await there();
+  });
+
+  it('follows a link at once where nothing was typed', async () => {
+    await pages();
+    fireEvent.click(screen.getByRole('link', { name: 'There' }));
+    await there();
+  });
+
+  it('asks before a tapped push leads on, closes, and lets it', async () => {
+    const router = await pages();
+    type('Name', 'Tent by the window');
+    act(() => leaveSheet(() => void router.navigate('/there')));
+    expect(router.state.location.pathname).toBe('/form');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await there();
+  });
+
+  /** Back is the router's from a sheet that is an address: it left, and the name typed was gone. */
+  it('holds the browser´s Back from a sheet that is an address, and lets it once told to', async () => {
+    const router = await pages(true);
+    // Opened by its address, the step leaves the document, and the browser is told to ask.
+    const asks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(asks()).toBe(false);
+    type('Name', 'Tent by the window');
+    expect(asks()).toBe(true);
+    act(() => void router.navigate(-1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(router.state.location.pathname).toBe('/form');
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Tent by the window');
+
+    act(() => void router.navigate(-1));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+  });
+});
+
+it('says in the sheet that a new release waits for it, with a way to it at once', () => {
+  render(<Form />);
+  act(() => sayReleaseWaits());
+  expect(screen.getByRole('button', { name: 'Reload without saving' })).toBeInTheDocument();
+  act(() => sayReleaseWaits(false));
+  expect(screen.queryByRole('button', { name: 'Reload without saving' })).not.toBeInTheDocument();
 });

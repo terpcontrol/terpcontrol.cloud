@@ -1326,7 +1326,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
 - **Where nothing grows** in the chosen place, Grow offers to start a grow, and to move one there only where one
   runs somewhere else. After a harvest it says that the grow has ended and leads to its report.
 - **A release waits for a form, and a line survives its plant**: a new release reloads the page only once no sheet is
-  open and no field holds something typed (Chris, 2026-12-22; webapp.md, PWA). A line naming a plant
+  open and no field holds something typed (Chris, 2026-12-22; webapp.md, PWA). Where that takes longer than ten
+  seconds it says "Neue Version bereit. Sie lädt nach dem Speichern oder Schließen." with "Ohne Speichern neu
+  laden", so a sheet left open on a tablet does not keep the old release without a word. A line naming a plant
   deleted since is corrected as any other: the sheet calls that plant "gelöschte Pflanze", the diary its reading
   "pH 5,9 · gelöschte Pflanze", and a refusal is said in its own words. A new line refused because a plant it names
   was deleted while its sheet stood open is not offered again as it was: the sheet opens again on what was typed,
@@ -1768,7 +1770,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
 - **A sheet asks before it throws away what was typed** (Chris, 2026-12-22), every sheet with the one sentence "Was du
   hier eingegeben hast, ist noch nicht gespeichert." and "Verwerfen" / "Abbrechen" in the place of its buttons, and
   only where something was typed: opened and closed, or typed and put back, it goes at once. The slips ask - a tap
-  beside it, Escape, Back, the cross, the pull at its handle; a button of the sheet's own ("Abbrechen", "Fertig")
+  beside it, Escape, Back, the cross, the pull at its handle, a link in it, a tapped push; a button of the sheet's own ("Abbrechen", "Fertig")
   is an answer and asks nothing (`ui/Sheet.tsx`; webapp.md, "asking and answering").
 - **A phase without its climate writes no device, whatever the stage** (the redesign session of 2026-11-13, after
   the whole-app walk's blocker: Trocknung under "Lassen, wie sie sind" put the tent into drying and its light off):

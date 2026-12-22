@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { followReleases, RELEASE_WAIT_MS, useLookingForRelease } from '@/app/update';
-import { useHoldsRelease } from '@/ui/release-hold';
+import { releaseWaits, sayReleaseWaits, useHoldsRelease } from '@/ui/release-hold';
 
 /**
  * A new release: the page reloads once its worker has taken over, but not on
@@ -22,6 +22,7 @@ const fakeWorker = (controller: object | null) => {
 const original = { location: window.location };
 
 afterEach(() => {
+  sayReleaseWaits(false);
   vi.useRealTimers();
   Reflect.deleteProperty(navigator, 'serviceWorker');
   Object.defineProperty(window, 'location', { configurable: true, value: original.location });
@@ -58,8 +59,12 @@ describe('followReleases', () => {
     const form = renderHook(() => useHoldsRelease());
     followReleases();
     worker.dispatchEvent(new Event('controllerchange'));
+    // A form saved in a moment needs no word; one left open does.
+    vi.advanceTimersByTime(5_000);
+    expect(releaseWaits()).toBe(false);
     vi.advanceTimersByTime(600_000);
     expect(reload).not.toHaveBeenCalled();
+    expect(releaseWaits()).toBe(true);
 
     form.unmount();
     vi.advanceTimersByTime(5_000);
