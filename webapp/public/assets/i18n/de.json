@@ -5213,6 +5213,7 @@
     "harvestIn_other": "Ernte in etwa {{count}} Wochen",
     "allCut": "Alle Pflanzen geerntet",
     "curve": "{{metric}} der letzten 24 Stunden, zwischen {{low}} und {{high}}",
+    "curveSince": "{{metric}} seit {{time}}, zwischen {{low}} und {{high}}",
     "waiting": "Start lädt",
     "addPlace": "Ort hinzufügen",
     "menu": {

@@ -2120,11 +2120,11 @@ describe('Start with several places', () => {
   });
 
   /**
-   * Where the cards pair up each carries its place's last day as two small curves, which is one read per place that
+   * From a desktop's width each card carries its place's last day as two small curves, which is one read per place that
    * Start made for nothing before (Chris, 2026-12-22, taking the look as built): the read a place's own Start and
    * Verlauf open on, and only where the curves are drawn.
    */
-  it('draws the last day on a card where the cards stand side by side, and reads it only there', async () => {
+  it('draws the last day on a card from 1100 px, and reads it only there', async () => {
     const asked = () => server.calls.filter(call => call.endsWith('/timeline'));
     const windowOf = (width: number) =>
       vi.stubGlobal('matchMedia', (query: string) => ({
@@ -2174,6 +2174,8 @@ describe('Start with several places', () => {
     const card = (await screen.findByText(/Dehumidifier running/)).closest('a')!;
     await waitFor(() => expect(card).toHaveTextContent(`Temperature · since ${hhmm(ago(120))}Humidity · since ${hhmm(ago(120))}`));
     expect(card).not.toHaveTextContent('24 h');
+    // A reader who hears the curve is told the same reach as the one who sees its caption.
+    expect(within(card).getAllByRole('img')[0]).toHaveAccessibleName(new RegExp(`^Temperature since ${hhmm(ago(120))}, between `));
   });
 
   /** In the order every page leads with them: the card's answer carries the newer, the mothers have stood there longer. */

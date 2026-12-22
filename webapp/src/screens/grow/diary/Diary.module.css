@@ -203,13 +203,14 @@ a.dayClimate::after,
   border-radius: var(--radius-sm);
 }
 
-/* A phone's first look at today: the place as it stands now across the head of the card, the day's name a size up
-   under it, then the day as every card says it. The days before keep the small picture beside their name, so the
-   page opens on one picture and reads on as a list. */
+/* A phone's first look at today on the grower's own page: the place as it stands now across the head of the card,
+   the day's name a size up under it, then the day as every card says it. The days before keep the small picture
+   beside their name, so the page opens on one picture and reads on as a list. A shared page opens on its cover,
+   which is that picture, and keeps today's small (`opensOnToday`). */
 @media (max-width: 599px) {
   /* Out to the card's edge on three sides, in the card's own corners - the card clips nothing, so a ring drawn
      round what is focused in it stays whole. */
-  .day[data-today] > .dayPicture {
+  .day[data-lead] > .dayPicture {
     --inner-radius: calc(var(--radius) - var(--rule-width));
 
     grid-column: 1 / -1;
@@ -220,11 +221,11 @@ a.dayClimate::after,
     border-radius: var(--inner-radius) var(--inner-radius) 0 0;
   }
 
-  .day[data-today] > .dayHead {
+  .day[data-lead] > .dayHead {
     grid-column: 1 / -1;
   }
 
-  .day[data-today] .dayTitle {
+  .day[data-lead] .dayTitle {
     font-size: var(--text-xl);
   }
 }

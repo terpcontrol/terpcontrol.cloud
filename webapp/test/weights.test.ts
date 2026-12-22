@@ -41,6 +41,18 @@ describe('the status pill´s dot', () => {
   });
 });
 
+/** Beside the rail a grid of rows is a card each: the list around them gives up its ground, edge, corners - and its shadow. */
+describe('a grid of rows', () => {
+  it('leaves no shadow of the list it no longer is', () => {
+    const rows = readFileSync(join(SOURCE, 'ui/Rows.module.css'), 'utf8');
+    const grid = /\.rows\[data-grid\] \{([^}]*)\}/.exec(rows)?.[1] ?? '';
+
+    expect(/\.rows \{([^}]*)\}/.exec(rows)?.[1]).toMatch(/box-shadow:\s*var\(--shadow\)/);
+    expect(grid).toMatch(/background:\s*none/);
+    expect(grid).toMatch(/box-shadow:\s*none/);
+  });
+});
+
 describe('the weights', () => {
   it('are only ever the three tokens', () => {
     // The faces' own declarations name the weight each file is cut at; everything else names a token.
