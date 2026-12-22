@@ -92,8 +92,10 @@ change anything and name the variable (`scripts/database-values.sh`), each for t
   is right as it stands - the install was set up with today's scripts or with plain `docker compose` - run
   `DATABASE_VALUES_CHECKED=1 ./up.sh`. In the env file the same variable ends the question for good. It has no effect
   while the container still tells otherwise: if the password was changed inside the database since, `./down.sh` first.
-- **`DOCKER_COMPOSE_NAME` had no effect until now**: the scripts could not load the file at all (an apostrophe did
-  that), and the stack runs under its folder's name. With the name in effect a second, empty stack would start.
+- **`DOCKER_COMPOSE_NAME` may have had no effect until now**: the scripts could not load the file at all (an apostrophe
+  did that), and a stack runs under the folder's name. If the env file is that stack's, take the line out: with the
+  name in effect an empty stack would start beside it. If it is for a new stack, leave the line in and run
+  `DATABASE_VALUES_CHECKED=1 ./up.sh` the first time; without the line it would change the stack that runs.
 - A deploy's log, which may be public, only names the variable; how to write it is said on a terminal.
 - Other values (SMTP, for example) are read in full from now on without a stop.
 

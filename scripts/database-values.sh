@@ -47,9 +47,10 @@ terpcontrol_check_database_values() {
     local name service variable volume raw now before held short blank=$' \t\n' failed=''
     [ -f "$ENV_FILE" ] || return 0
 
-    if [ -n "${DOCKER_COMPOSE_NAME:-}" ] && ! env_loaded_before && ! database_volume_exists mongodata &&
+    if [ -n "${DOCKER_COMPOSE_NAME:-}" ] && [ -z "${DATABASE_VALUES_CHECKED:-}" ] && ! env_loaded_before && ! database_volume_exists mongodata &&
         (unset COMPOSE_PROJECT_NAME; database_volume_exists mongodata); then
-        echo "Error: DOCKER_COMPOSE_NAME in the env file had no effect until now and would start a second, empty stack; take the line out to keep the existing one." >&2
+        echo "Error: DOCKER_COMPOSE_NAME in the env file may have had no effect until now, and would start an empty stack beside the one that runs under the folder's name." >&2
+        echo "  If this env file belongs to that stack, take the line out. If it is for a new stack, run this again with DATABASE_VALUES_CHECKED=1 in front." >&2
         return 1
     fi
 

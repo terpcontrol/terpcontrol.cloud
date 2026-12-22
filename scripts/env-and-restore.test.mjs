@@ -185,7 +185,9 @@ test('up.sh does not start a second stack when DOCKER_COMPOSE_NAME takes effect 
   const line = "DOCKER_COMPOSE_NAME=named\nSMTP_SENDER=it's";
   const { pulled, said } = run(line);
   assert.ok(!pulled);
-  assert.match(said, /DOCKER_COMPOSE_NAME .* second, empty stack/);
+  assert.match(said, /DOCKER_COMPOSE_NAME .* empty stack beside/);
+  assert.match(said, /belongs to that stack, take the line out.* new stack, .*DATABASE_VALUES_CHECKED=1/);
+  assert.ok(run(line, { env: CHECKED }).pulled);
   assert.ok(run(line, { project: 'named' }).pulled);
   assert.ok(run(line, { project: 'none' }).pulled);
   assert.ok(run('DOCKER_COMPOSE_NAME=named').pulled);
