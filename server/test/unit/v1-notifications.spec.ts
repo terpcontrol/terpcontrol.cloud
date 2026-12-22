@@ -187,6 +187,28 @@ describe('what keeps a person undisturbed', () => {
  * configured. These are the real senders rather than the spies, because what is
  * being asserted is exactly what they do when nobody has set them up.
  */
+/** A channel whose receiver takes the message and never answers. */
+const silent = (name: NotificationChannel): NotificationChannelSender => ({ name, send: () => new Promise(() => undefined) });
+
+describe('a receiver that does not answer', () => {
+  const reached = async (count: number) => {
+    for (let look = 0; look < 200 && sent.length < count; look += 1) await new Promise(resolve => setTimeout(resolve, 10));
+    return sent.map(one => `${one.userId} ${one.channel}`).sort();
+  };
+
+  it('holds up neither the other channels of its person nor anybody else', async () => {
+    await account(OWNER, routed(['push', 'email']));
+    await account(MEMBER, routed(['email']));
+    await db.spaces.create({ id: SPACE, name: 'Tent', kind: 'tent', ownerId: OWNER });
+    await db.memberships.create({ id: 'membership-1', spaceId: SPACE, userId: MEMBER, role: 'can_log', invitedBy: OWNER, inviteId: null });
+    notifications = build([silent('push'), spyChannel('email')]);
+
+    void notifications.deliver('triggered', { id: 'alert-1', kind: 'offline', severity: 'critical', spaceId: SPACE } as StoredAlert, null);
+
+    expect(await reached(2)).toEqual([`${MEMBER} email`, `${OWNER} email`]);
+  });
+});
+
 describe('a channel nobody has configured', () => {
   beforeEach(() => {
     const mail = {
@@ -345,6 +367,22 @@ describe('announcing a task that is due', () => {
     await announcer.run();
 
     expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
+  });
+
+  it('tells the next person though the one before cannot be reached', async () => {
+    await db.users.updateOne({ id: OWNER }, { $set: { 'notifications.routing.tasks': ['push'] } });
+    await rhythm({ assigneeId: OWNER, createdAt: new Date(Date.now() - 9 * DAY_MS) });
+    await rhythm({ id: 'reminder-2', assigneeId: MEMBER });
+    const reached = new Promise<void>(resolve => {
+      const answering = { name: 'email' as const, send: async (to: StoredUser) => (sent.push({ channel: 'email', userId: to.id }), resolve(), null) };
+      notifications = build([silent('push'), answering]);
+    });
+    const recipients = new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows);
+
+    void new TaskAnnouncerService(db.reminders, db.entries, db.spaces, db.grows, notifications, recipients).run();
+    await Promise.race([reached, new Promise(resolve => setTimeout(resolve, 2000))]);
+
+    expect(sent.map(one => one.userId)).toEqual([MEMBER]);
   });
 
   it('tells the person it was given to and nobody else', async () => {

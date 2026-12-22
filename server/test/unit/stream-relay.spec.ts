@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import { createCipheriv, createDecipheriv } from 'node:crypto';
@@ -168,5 +169,33 @@ describe('a stream carried over a relay', () => {
     await new Promise(resolve => reader.once('close', resolve));
     expect(proxy.failure()?.message).toMatch('could not ask the controller');
     proxy.close();
+  });
+
+  it('outlives connections its proxy could not accept', async () => {
+    const listen = jest.spyOn(net.Server.prototype, 'listen');
+    const { proxy } = await setUp();
+    const server = listen.mock.contexts.at(-1) as unknown as net.Server;
+    listen.mockRestore();
+
+    // Node raises an error nobody listens for as an uncaught exception, which ends the process.
+    for (let refused = 0; refused < 2; refused += 1) expect(() => server.emit('error', new Error('accept EMFILE'))).not.toThrow();
+    proxy.close();
+  });
+});
+
+describe('an upgrade that is reset by its sender', () => {
+  it.each([
+    ['of a relay', '/terpcam/relay', 'terpcam-relay'],
+    ['nothing here answers', '/nowhere', 'websocket'],
+  ])('ends that connection alone, one %s', (_which, url, upgrade) => {
+    const direct = new TerpCamDirectService({} as never, {} as never, { relayUrl: '' } as never, {} as never);
+    const conn = new net.Socket();
+    const answered = jest.spyOn(conn, 'write').mockReturnValue(true);
+    const ended = jest.spyOn(conn, 'end').mockReturnValue(conn);
+    (direct as unknown as { onUpgrade: Upgrade }).onUpgrade({ url, headers: { upgrade } } as unknown as http.IncomingMessage, conn, Buffer.alloc(0));
+
+    expect(answered.mock.calls.length + ended.mock.calls.length).toBe(1);
+    expect(() => conn.emit('error', new Error('read ECONNRESET'))).not.toThrow();
+    conn.destroy();
   });
 });

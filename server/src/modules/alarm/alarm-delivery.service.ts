@@ -7,12 +7,13 @@ import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { ANSWER_WITHIN_MS } from '@common/answer-limit';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { logIfItFails } from '@common/background-work';
 import { logger } from '@utils/logger';
 import { applyWebhookTemplate } from '@utils/webhookTemplate';
 import { MailService } from '../mail/mail.service';
-import { TunnelService } from '../tunnel/tunnel.service';
+import { TUNNEL_WAIT_MS, TunnelService } from '../tunnel/tunnel.service';
 import { ALARM_ROUTING, AlarmEvent, AlarmRouting } from './alarm.types';
 import { statedBand, watchedOf } from './alarm.watch';
 
@@ -34,6 +35,9 @@ const TARGET_SEPARATOR = '|';
 
 @Injectable()
 export class AlarmDeliveryService {
+  /** Per rule or camera, what is still going out. */
+  private readonly goingOut = new Map<string, Promise<void>>();
+
   constructor(
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
     private readonly entries: EntryWriterService,
@@ -45,10 +49,28 @@ export class AlarmDeliveryService {
   /**
    * A rule that is silenced sends nothing. The alert is still opened and still
    * written to the diary: a silence says "do not tell me", not "do not watch".
+   *
+   * The caller does not wait for it: the health loop judges every device of the
+   * install one after another and the engine holds a device's readings, and
+   * neither may stand still for a receiver that does not answer. What one rule
+   * says still goes out in its order, the all-clear after the alarm.
    */
-  public async deliver(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null, name: string, value: number | null): Promise<void> {
+  public deliver(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null, name: string, value: number | null): void {
     if (rule && rule.silencedUntil && rule.silencedUntil.getTime() > Date.now()) return;
 
+    const about = alert.ruleId ?? alert.cameraId ?? alert.id;
+    const before = this.goingOut.get(about);
+    const send = () => this.send(event, alert, rule, name, value);
+    const last = before ? before.then(send) : send();
+
+    this.goingOut.set(about, last);
+    void last.then(() => {
+      if (this.goingOut.get(about) === last) this.goingOut.delete(about);
+    });
+  }
+
+  /** Never rejects: nobody is waiting who could be told. */
+  private async send(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null, name: string, value: number | null): Promise<void> {
     const custom = rule?.delivery.mode === 'custom' ? rule.delivery.custom : null;
     if (!custom) {
       await this.route(event, alert, rule);
@@ -145,10 +167,15 @@ export class AlarmDeliveryService {
     }
 
     const originalUrl = new URL(target);
-    const targetUrl =
-      webhook?.tunnel && alert.deviceId ? new URL(await this.tunnel.createTunnelProxyServer(originalUrl, alert.deviceId)) : originalUrl;
+    const tunnelled = webhook?.tunnel && alert.deviceId;
+    const targetUrl = tunnelled ? new URL(await this.tunnel.createTunnelProxyServer(originalUrl, tunnelled)) : originalUrl;
     const isHttps = originalUrl.protocol?.startsWith('https');
     const send = isHttps ? httpsRequest : httpRequest;
+    // Through the tunnel it may first have to wait for a camera being read there.
+    const limitMs = tunnelled ? TUNNEL_WAIT_MS : ANSWER_WITHIN_MS;
+    const limit = AbortSignal.timeout(limitMs);
+
+    let answered = false;
 
     const call = send(
       {
@@ -162,8 +189,12 @@ export class AlarmDeliveryService {
           'Content-Length': Buffer.byteLength(payload),
           ...(webhook?.headers ?? {}),
         },
+        signal: limit,
       },
       response => {
+        answered = true;
+        // Read to its end, so the connection is given back.
+        response.resume();
         if (response.statusCode && response.statusCode >= 200 && response.statusCode < 300) {
           logger.info(`Webhook triggered successfully for device ${alert.deviceId} and alarm ${name}.`);
         } else {
@@ -173,7 +204,10 @@ export class AlarmDeliveryService {
     );
 
     call.on('error', error => {
-      const message = error.message || String(error) || 'Unknown error';
+      // The status is what counts, not an answer that broke off after it.
+      if (answered) return;
+
+      const message = limit.aborted ? `No answer within ${limitMs / 1000} s` : error.message || String(error) || 'Unknown error';
       logger.error(`Failed to trigger webhook for device ${alert.deviceId} and alarm ${name}: ${message}`);
       if (webhook?.reportErrors) logIfItFails(`Recording the webhook error for device ${alert.deviceId}`, this.reportError(alert, name, message));
     });

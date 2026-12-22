@@ -1,12 +1,14 @@
+import { Agent } from 'node:https';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 // A default import: the package is CommonJS, and a named import cannot be
 // linked from it by a static module reader.
-import webPush from 'web-push';
+import webPush, { type VapidDetails } from 'web-push';
 import { v4 as uuidv4 } from 'uuid';
 import type { PushPayload, PushSubscription, PushSubscriptionCreate } from '@fg2/shared-types/v1';
+import { ANSWER_WITHIN_MS } from '@common/answer-limit';
 import { notFound } from '@common/v1/problem';
 import { notificationsConfig, pushAvailable } from '../../../../config/configuration';
 import { MODEL_V1 } from '@database/models';
@@ -91,19 +93,41 @@ export class PushChannel implements NotificationChannelSender {
       privateKey: this.config.pushPrivateKey!,
     };
 
-    let delivered = 0;
-    for (const subscription of subscriptions) {
-      try {
-        await webPush.sendNotification({ endpoint: subscription.endpoint, keys: subscription.keys }, JSON.stringify(payload), { vapidDetails });
-        delivered += 1;
-      } catch (error) {
-        await this.forget(subscription, error);
-      }
-    }
+    // Beside each other: an account has as many subscriptions as it asks for, and any of them may not answer.
+    const delivered = await Promise.all(
+      subscriptions.map(async subscription => {
+        try {
+          await this.push(subscription, JSON.stringify(payload), vapidDetails);
+          return true;
+        } catch (error) {
+          await this.forget(subscription, error);
+          return false;
+        }
+      }),
+    );
 
     // Every browser having gone is the same as there being none: nothing was
     // said, and the log should not claim otherwise.
-    return delivered > 0 ? { externalMessageId: null } : null;
+    return delivered.includes(true) ? { externalMessageId: null } : null;
+  }
+
+  /**
+   * One push, given up after the limit. The library's own `timeout` does not end it: that one starts over with every
+   * byte, and an answer cut off halfway settles nothing. An agent of its own is what lets the connection be closed.
+   */
+  private async push(subscription: StoredPushSubscription, payload: string, vapidDetails: VapidDetails): Promise<void> {
+    const agent = new Agent();
+    const limit = AbortSignal.timeout(ANSWER_WITHIN_MS);
+    const late = new Promise<never>((_, reject) => limit.addEventListener('abort', () => reject(limit.reason), { once: true }));
+
+    try {
+      await Promise.race([
+        webPush.sendNotification({ endpoint: subscription.endpoint, keys: subscription.keys }, payload, { vapidDetails, agent }),
+        late,
+      ]);
+    } finally {
+      agent.destroy();
+    }
   }
 
   private async forget(subscription: StoredPushSubscription, error: unknown): Promise<void> {

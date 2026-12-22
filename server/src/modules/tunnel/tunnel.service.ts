@@ -10,7 +10,8 @@ import { Semaphore, SemaphoreInterface, withTimeout } from 'async-mutex';
 const TUNNEL_CHUNK_SIZE = 128;
 const MAX_PACKET_LENGTH = 1000;
 const PARALLEL_TUNNEL_CONNECTIONS = 1;
-const TUNNEL_SERVER_TIMEOUT_MS = 300_000;
+/** How long a connection waits for its turn at the device, and how long a proxy takes connections. */
+export const TUNNEL_WAIT_MS = 300_000;
 const TUNNEL_INACTIVITY_TIMEOUT_MS = 30_000;
 
 /** The port a stream URL that names none is reached on, by its scheme; anything else is 80. */
@@ -127,7 +128,7 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
 
         let semaphore = this.deviceIdToSemaphore.get(device_id);
         if (!semaphore) {
-          semaphore = withTimeout(new Semaphore(PARALLEL_TUNNEL_CONNECTIONS), TUNNEL_SERVER_TIMEOUT_MS, new Error('Tunnel device mutex timeout'));
+          semaphore = withTimeout(new Semaphore(PARALLEL_TUNNEL_CONNECTIONS), TUNNEL_WAIT_MS, new Error('Tunnel device mutex timeout'));
           this.deviceIdToSemaphore.set(device_id, semaphore);
         }
         let connections = this.deviceIdToTunnelConnection.get(device_id);
@@ -165,6 +166,12 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
 
         connections.set(connectionId, connection);
 
+        // A turn that never came ends the connection, also one that has sent nothing yet.
+        connection.acquire.catch((error: Error) => {
+          logger.warn(`Tunnel connection to ${streamUrl.hostname}:${port} through device ${device_id} given up: ${error.message}`);
+          client.destroy(error);
+        });
+
         let timeoutHandle: NodeJS.Timeout;
         const timeoutAfterActivity = () => {
           if (timeoutHandle) {
@@ -195,8 +202,9 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
         // mangling every byte above 0x7f (RTCP reports on an interleaved RTSP session,
         // TLS records, binary webhook bodies).
         client.on('data', data => {
-          this.onClientDataReceived(device_id, { connection_id: connectionId, host: streamUrl.hostname, port }, data).then(() =>
-            timeoutAfterActivity(),
+          this.onClientDataReceived(device_id, { connection_id: connectionId, host: streamUrl.hostname, port }, data).then(
+            () => timeoutAfterActivity(),
+            (error: Error) => client.destroy(error),
           );
         });
 
@@ -233,7 +241,7 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
           }
         });
         reject(new Error('Timeout creating tunnel proxy server'));
-      }, TUNNEL_SERVER_TIMEOUT_MS);
+      }, TUNNEL_WAIT_MS);
     });
   }
 

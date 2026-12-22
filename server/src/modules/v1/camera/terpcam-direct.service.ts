@@ -428,6 +428,9 @@ export class TerpCamDirectService implements OnApplicationBootstrap, OnApplicati
    * whatever is not a relay is answered and closed rather than left hanging.
    */
   private readonly onUpgrade = (req: IncomingMessage, conn: net.Socket, head: Buffer): void => {
+    // The HTTP server has let go of the socket, so a peer that resets it, before or after its answer, is an error
+    // nobody else hears.
+    conn.on('error', () => undefined);
     const path = (req.url ?? '').split('?')[0];
     if (!path.endsWith(RELAY_PATH) || req.headers.upgrade?.toLowerCase() !== RELAY_PROTOCOL) {
       conn.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
@@ -447,7 +450,6 @@ export class TerpCamDirectService implements OnApplicationBootstrap, OnApplicati
     conn.setNoDelay(true);
     // The HTTP server's idle timeout would otherwise end a relay mid-still.
     conn.setTimeout(0);
-    conn.on('error', () => undefined);
     let buf: Buffer = Buffer.alloc(0);
     const drop = setTimeout(() => conn.destroy(), RELAY_HEADER_MS);
     const onHeader = (chunk: Buffer) => {
