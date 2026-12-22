@@ -26,7 +26,12 @@
       "forInvitation": "Eine Einladung wartet: {{name}}. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "forInvitationUnnamed": "Eine Einladung wartet. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "handle": "Benutzername",
-      "handleNote": "Andere sehen hier nur diesen Namen.",
+      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–z, 0–9 und . _ -",
+      "needed": {
+        "email": "Gib deine E-Mail-Adresse ein.",
+        "handle": "Wähle einen Benutzernamen.",
+        "password": "Wähle ein Passwort."
+      },
       "passwordNote": "Mindestens 8 Zeichen.",
       "create": "Konto anlegen",
       "creating": "Wird angelegt …",
@@ -3645,7 +3650,7 @@
       "camerasOwn": "Kameras zeigt die Liste nur, soweit dieses Konto sie sehen kann – anders als die Zahl auf der Zustandskarte, die für den ganzen Server gilt",
       "loadMore": "Rest laden",
       "noMatch": "Kein Gerät passt zu diesen Filtern.",
-      "noMatchSearch": "Kein Gerät passt zu „{{search}}“. Gesucht wird in ID, Seriennummer, Name und Handle des Besitzers, nicht im Ort.",
+      "noMatchSearch": "Kein Gerät passt zu „{{search}}“. Gesucht wird in ID, Seriennummer, Name und Benutzername des Besitzers, nicht im Ort.",
       "clearFilters": "Alles zeigen",
       "empty": "Auf diesem Server hat sich noch kein Gerät registriert.",
       "column": {
@@ -3777,7 +3782,7 @@
       "title": "Benutzer",
       "search": "Suchen",
       "create": "+ Konto",
-      "noMatch": "Kein Konto passt zu „{{search}}“. Gesucht wird in Handles und E-Mail-Adressen.",
+      "noMatch": "Kein Konto passt zu „{{search}}“. Gesucht wird in Benutzernamen und E-Mail-Adressen.",
       "showing": "{{shown}} von {{loaded}} geladenen gezeigt",
       "active": "aktiv",
       "notActivated": "nicht aktiviert",
@@ -3813,7 +3818,7 @@
       "typeHandle": "Tippe zur Bestätigung {{handle}} ein",
       "deleteIt": "Konto löschen",
       "column": {
-        "handle": "Handle",
+        "handle": "Benutzername",
         "address": "Adresse",
         "state": "Zustand",
         "created": "Angelegt",
@@ -3916,6 +3921,7 @@
       "account_not_active": "Ein Konto, mit dem sich niemand anmelden kann, kann nicht das Demo-Konto sein.",
       "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
+      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
       "not_a_stream_address": "Eine Stream-Adresse beginnt mit rtsp:// oder rtsps:// und nennt die Kamera, etwa rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Jedes Bild in diesem Zeitraum wurde bei ausgeschaltetem Licht aufgenommen. Einen Film daraus stellst du unter „Eigenen Zeitraffer zusammenstellen“ mit „Bilder aus der Dunkelphase“ zusammen.",
@@ -5192,7 +5198,7 @@
       },
       "deleting": {
         "title": "Löschen:",
-        "text": "Unter Ich › Konto löschen entfernst du dein Konto mit allem, was dazu gehört."
+        "text": "Unter Ich › Konto › Mein Konto löschen entfernst du dein Konto mit allem, was dazu gehört."
       }
     },
     "operator": "Verantwortlich für diese Daten ist, wer diesen Server betreibt.",

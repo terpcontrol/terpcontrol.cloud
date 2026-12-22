@@ -295,6 +295,12 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   logged their ids. A lookup takes the exact spelling first, so each still signs in as before; any other
   spelling means the holder of the key. An account without a key gets one when its address is changed; when the
   holder goes, it is not handed on.
+- **A username is letters a-z, digits and `. _ -`, with at least one letter or digit, at most 30 characters** (Chris,
+  2026-12-22), because it is an address (`/@name`) and the only name others see: 422 `handle_invalid`, by
+  `usernameFits` (`shared-types/src/v1/usernames.ts`), which the forms ask too. It is asked of a name being taken, by
+  a sign-up, its owner or an administrator; a name from before the rule stays, and a write that repeats it is no
+  change. A sign-up's address must be one a mail can reach (400 `validation_failed` naming `email`); signing in and
+  an administrator's account take any text, for logins that never were an address (`ADMINUSER_USERNAME=admin`).
 - `DELETE /v1/me` and `DELETE /v1/admin/users/{id}` run one resumable cascade (`account-deletion.service.ts`). It
   refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
 

@@ -409,6 +409,9 @@ const accountCreate = user.pick({ email: true, handle: true }).extend({ password
 export const userCreate = named(
   'UserCreate',
   accountCreate.extend({
+    // The one address nobody has vouched for yet, and the only way back in: it has to be one a mail can reach. Signing
+    // in and what an administrator creates stay free text, for the accounts whose login never was an address.
+    email: z.string().trim().pipe(z.email()),
     acceptTerms: z.literal(true).optional().describe('Confirms being at least 18 and accepting the install\'s terms of use, which it asks for where it has any.'),
   }),
 );

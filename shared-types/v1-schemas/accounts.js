@@ -319,6 +319,9 @@ const accountCreate = exports.user.pick({ email: true, handle: true }).extend({ 
  * `terms_not_accepted`, and the acceptance is recorded with the account.
  */
 exports.userCreate = (0, common_js_1.named)('UserCreate', accountCreate.extend({
+    // The one address nobody has vouched for yet, and the only way back in: it has to be one a mail can reach. Signing
+    // in and what an administrator creates stay free text, for the accounts whose login never was an address.
+    email: zod_1.z.string().trim().pipe(zod_1.z.email()),
     acceptTerms: zod_1.z.literal(true).optional().describe('Confirms being at least 18 and accepting the install\'s terms of use, which it asks for where it has any.'),
 }));
 /**

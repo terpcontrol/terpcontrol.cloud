@@ -359,6 +359,18 @@ describe('the username', () => {
     expect(server.patched[1]).toEqual({ handle: 'you' });
   });
 
+  it('says what a username may be made of while the one typed is not, and does not send it', async () => {
+    await drawLoaded();
+    await rename('new grower/1');
+
+    expect(screen.getByLabelText('New username')).toHaveAccessibleDescription(/^A username is made of the letters a–z/);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('New username'), { target: { value: 'new_grower.1' } });
+    expect(screen.getByLabelText('New username')).toBeValid();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(server.patched).toEqual([]);
+  });
+
   it('warns that links to the public profile end, and only while there is a public profile and the name moves', async () => {
     server.me = meWith({ publicProfile: true });
     await drawLoaded();
@@ -664,11 +676,11 @@ describe('taking everything away', () => {
 
     fireEvent.change(field, { target: { value: 'yo' } });
     expect(confirm).toBeDisabled();
-    expect(screen.getByText('That is not your handle.')).toBeInTheDocument();
+    expect(screen.getByText('That is not your username.')).toBeInTheDocument();
 
     fireEvent.change(field, { target: { value: 'YOU' } });
     expect(confirm).toBeEnabled();
-    expect(screen.queryByText('That is not your handle.')).not.toBeInTheDocument();
+    expect(screen.queryByText('That is not your username.')).not.toBeInTheDocument();
 
     fireEvent.change(field, { target: { value: ' @You ' } });
     expect(confirm).toBeEnabled();

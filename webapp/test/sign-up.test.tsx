@@ -234,10 +234,48 @@ describe('the stranger an invitation was sent to', () => {
       await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Für diese Adresse gibt es schon ein Konto. Anmelden ›'));
       expect(within(screen.getByRole('alert')).getByRole('link', { name: 'Anmelden ›' })).toHaveAttribute('href', '/sign-in');
 
-      server.refuseSignUp = refusal('handle_taken', 'That handle is taken.');
+      server.refuseSignUp = refusal('handle_taken', 'That username is taken.');
       fireEvent.click(screen.getByRole('button', { name: 'Konto anlegen' }));
       await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Diesen Benutzernamen hat schon ein anderes Konto.'));
       expect(screen.queryByRole('link', { name: 'Anmelden ›' })).not.toBeInTheDocument();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('says at each empty field what belongs in it, tied to the field, and sends nothing', async () => {
+    draw('/sign-up');
+    fireEvent.click(screen.getByRole('button', { name: 'Create the account' }));
+
+    await waitFor(() => expect(screen.getByLabelText('E-mail')).toHaveAccessibleDescription('Enter your e-mail address.'));
+    expect(screen.getByLabelText('E-mail')).toBeInvalid();
+    expect(screen.getByLabelText('Username')).toHaveAccessibleDescription('Choose a username.');
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Choose a password.');
+    expect(server.wrote).toEqual([]);
+  });
+
+  it('refuses at their fields an address no mail can reach and a username that cannot stand in an address', async () => {
+    await i18next.changeLanguage('de');
+    try {
+      draw('/sign-up');
+      fillIn('E-Mail', 'mara');
+      fillIn('Benutzername', 'mara/grow?');
+      fillIn('Passwort', 'a long enough secret');
+      fireEvent.click(screen.getByRole('button', { name: 'Konto anlegen' }));
+
+      await waitFor(() => expect(screen.getByLabelText('E-Mail')).toHaveAccessibleDescription('Das ist keine E-Mail-Adresse.'));
+      expect(screen.getByLabelText('Benutzername')).toHaveAccessibleDescription(/^Ein Benutzername besteht aus den Buchstaben a–z/);
+      expect(server.wrote).toEqual([]);
+
+      // What only the server sees through is said in the same words at the same field.
+      const detail = 'Invalid email address';
+      server.refuseSignUp = { ...refusal('validation_failed', detail, 400), errors: [{ field: 'email', code: 'invalid_format', detail }] };
+      fillIn('E-Mail', 'mara@-example.com');
+      fillIn('Benutzername', '@mara.grow_1');
+      fireEvent.click(screen.getByRole('button', { name: 'Konto anlegen' }));
+      await waitFor(() => expect(server.wrote).toHaveLength(1));
+      expect(server.wrote[0].body).toMatchObject({ handle: 'mara.grow_1' });
+      await waitFor(() => expect(screen.getByLabelText('E-Mail')).toHaveAccessibleDescription('Das ist keine E-Mail-Adresse.'));
     } finally {
       await act(() => i18next.changeLanguage('en'));
     }

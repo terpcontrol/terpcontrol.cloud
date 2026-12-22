@@ -1,4 +1,5 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import i18next from 'i18next';
 import { Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Device, DevicePage, Problem } from '@fg2/shared-types/v1';
@@ -20,6 +21,9 @@ import { translate } from './translations';
  */
 
 const problem = (status: number, code: string): Problem => ({ status, code, title: 'Refused', detail: '', errors: [] });
+
+const detail = 'A new password needs at least 8 characters.';
+const TOO_SHORT: Problem = { ...problem(422, 'password_too_short'), detail, errors: [{ field: 'password', code: 'too_small', detail }] };
 
 const server = {
   wrote: [] as { method: string; path: string; body: unknown }[],
@@ -47,7 +51,9 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
   if (method === 'POST' && path.startsWith('/email-changes/'))
     return server.confirm === 204 ? new Response(null, { status: 204 }) : json(problem(404, 'email_change_unknown'), 404);
   if (method === 'POST' && path.endsWith('/redemptions'))
-    return server.redeem === 204 ? new Response(null, { status: 204 }) : json(problem(404, 'reset_unknown'), 404);
+    return server.redeem === 204
+      ? new Response(null, { status: 204 })
+      : json(server.redeem === 422 ? TOO_SHORT : problem(404, 'reset_unknown'), server.redeem);
   if (method === 'POST' && path === '/users/activations')
     return server.activate === 204 ? new Response(null, { status: 204 }) : json(problem(404, 'activation_unknown'), 404);
   if (method === 'POST' && path === '/sessions/refresh') return json(problem(401, 'session_gone'), 401);
@@ -89,7 +95,7 @@ const draw = (at: string | { pathname: string; state: unknown }) =>
 
 const fillIn = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-beforeAll(() => translate());
+beforeAll(() => translate(['en', 'de']));
 
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchStub);
@@ -176,6 +182,21 @@ describe('a forgotten password', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set password' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('has been used already or has run out');
+  });
+
+  it('says in the reader´s language that the new password is too short', async () => {
+    server.codes = ['tok-1'];
+    server.redeem = 422;
+    await i18next.changeLanguage('de');
+    try {
+      draw('/recover/tok-1');
+      fillIn('Neues Passwort', 'kurz');
+      fireEvent.click(screen.getByRole('button', { name: 'Passwort setzen' }));
+
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Ein neues Passwort braucht mindestens 8 Zeichen.'));
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
   });
 });
 

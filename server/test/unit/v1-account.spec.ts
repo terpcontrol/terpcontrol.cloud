@@ -186,6 +186,22 @@ describe('a new password', () => {
     expect((await accounts.updateOwn(other.id, { handle: 'CaseTwo' })).handle).toBe('CaseTwo');
   });
 
+  it('takes a new username of letters, digits and . _ - only, and leaves one from before the rule alone', async () => {
+    const user = await signUp('ruled');
+
+    for (const handle of ['a b', 'a/b?c#d', '<b>x</b>', '../me', '..', 'müller', ' ruled-2', 'x'.repeat(31)]) {
+      const refused = await refusal(() => accounts.updateOwn(user.id, { handle }));
+      expect([handle, refused.problem.code, refused.problem.errors[0]?.field]).toEqual([handle, 'handle_invalid', 'handle']);
+      expect((await refusal(() => accounts.signUp('unruled@test.invalid', handle, PASSWORD))).problem.code).toBe('handle_invalid');
+    }
+    for (const handle of ['Ruled.2', '_x_', 'x'.repeat(30)]) expect((await accounts.updateOwn(user.id, { handle })).handle).toBe(handle);
+
+    const old = 'Old Name / 1';
+    await database.users.updateOne({ id: user.id }, { $set: { handle: old, handleKey: 'old name / 1' } });
+    expect(await accounts.updateOwn(user.id, { handle: old, bio: 'Kept.' })).toMatchObject({ handle: old, bio: 'Kept.' });
+    expect(await accounts.updateAsAdmin(user.id, { handle: old, isActive: true })).toMatchObject({ handle: old });
+  });
+
   it('answers the second of two that ask for one name at once as taken', async () => {
     const outcomes = async (requests: Promise<unknown>[]) =>
       (await Promise.allSettled(requests)).map(one => (one.status === 'fulfilled' ? 'made' : (one.reason as ProblemException).problem.code)).sort();

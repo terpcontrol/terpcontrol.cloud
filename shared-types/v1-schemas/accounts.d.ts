@@ -582,9 +582,9 @@ export declare const emailChange: z.ZodObject<{
  * `terms_not_accepted`, and the acceptance is recorded with the account.
  */
 export declare const userCreate: z.ZodObject<{
-    email: z.ZodString;
     handle: z.ZodString;
     password: z.ZodString;
+    email: z.ZodPipe<z.ZodString, z.ZodEmail>;
     acceptTerms: z.ZodOptional<z.ZodLiteral<true>>;
 }, z.core.$strip>;
 /**

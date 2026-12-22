@@ -5,7 +5,7 @@ import { compare, hash } from 'bcrypt';
 import { Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { AdminUserCreate, AdminUserUpdate, Me, MeUpdate, NotificationCategory, NotificationSettings, User } from '@fg2/shared-types/v1';
-import { nameKey } from '@fg2/shared-types/v1-schemas';
+import { nameKey, USERNAME_MAX_LENGTH, usernameFits } from '@fg2/shared-types/v1-schemas';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
@@ -616,6 +616,10 @@ export class AccountsService implements OnModuleInit {
       const detail = 'A username cannot be empty.';
       throw unprocessable('handle_required', detail, [{ field: 'handle', code: 'required', detail }]);
     }
+    if (!usernameFits(handle)) {
+      const detail = `A username is made of the letters a-z, digits and . _ - and has at most ${USERNAME_MAX_LENGTH} characters.`;
+      throw unprocessable('handle_invalid', detail, [{ field: 'handle', code: 'invalid_format', detail }]);
+    }
     if (await this.users.exists({ id: { $ne: ownedBy }, ...namedLike('handle', handle) })) throw handleTaken();
   }
 
@@ -626,11 +630,13 @@ export class AccountsService implements OnModuleInit {
    * thing that fails.
    */
   private async freeHandle(email: string): Promise<string> {
-    const wanted =
-      email
-        .split('@')[0]
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]/g, '') || 'admin';
+    const local = email
+      .split('@')[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      // With room for the suffix.
+      .slice(0, USERNAME_MAX_LENGTH - 9);
+    const wanted = usernameFits(local) ? local : 'admin';
     const taken = await this.users.exists(namedLike('handle', wanted));
 
     return taken ? `${wanted}-${randomUUID().slice(0, 8)}` : wanted;
