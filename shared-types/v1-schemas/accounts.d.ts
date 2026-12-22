@@ -698,6 +698,10 @@ export declare const sessionUser: z.ZodObject<{
     isAdmin: z.ZodBoolean;
     isDemo: z.ZodBoolean;
 }, z.core.$strip>;
+/** `GET /sessions/demo`: whether the install has a demo to open. An app offers it only then; opened without one it is empty. */
+export declare const demoOffer: z.ZodObject<{
+    available: z.ZodBoolean;
+}, z.core.$strip>;
 /** What `POST /sessions` and `POST /sessions/demo` answer. The id is how this session revokes itself. */
 export declare const sessionResult: z.ZodObject<{
     userToken: z.ZodObject<{

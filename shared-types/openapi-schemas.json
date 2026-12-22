@@ -1542,6 +1542,17 @@
       "isDemo"
     ]
   },
+  "DemoOffer": {
+    "type": "object",
+    "properties": {
+      "available": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "available"
+    ]
+  },
   "SessionResult": {
     "type": "object",
     "properties": {

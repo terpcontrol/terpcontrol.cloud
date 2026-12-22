@@ -520,6 +520,9 @@ export const sessionUser = named(
   }),
 );
 
+/** `GET /sessions/demo`: whether the install has a demo to open. An app offers it only then; opened without one it is empty. */
+export const demoOffer = named('DemoOffer', z.object({ available: z.boolean() }));
+
 /** What `POST /sessions` and `POST /sessions/demo` answer. The id is how this session revokes itself. */
 export const sessionResult = named(
   'SessionResult',

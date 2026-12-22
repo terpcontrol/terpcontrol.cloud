@@ -1484,6 +1484,16 @@ describe('the states of Start', () => {
     ]);
   });
 
+  it('offers no demo where the server has none', async () => {
+    server.demo = false;
+    server.home = homeOf([]);
+    const { client } = draw();
+
+    expect(await screen.findByRole('link', { name: /^Add a device/ })).toBeInTheDocument();
+    await waitFor(() => expect(client.getQueryData(['demo-offer'])).toEqual({ available: false }));
+    expect(screen.queryByRole('button', { name: /^Look at the demo/ })).not.toBeInTheDocument();
+  });
+
   it('says what the demo costs, and asks before it takes it', async () => {
     server.home = homeOf([]);
     draw();

@@ -767,6 +767,10 @@ export interface SessionUser {
   isDemo: boolean;
 }
 
+export interface DemoOffer {
+  available: boolean;
+}
+
 export interface SessionResult {
   userToken: AuthToken;
   refreshToken: AuthToken;

@@ -316,6 +316,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   account under Benutzer, asked first; on the wire it is `isDemo` in `PATCH /v1/admin/users/{id}`, which takes it off
   the account before. Deactivating or deleting the account ends it for good. `GET /v1/me` does not tell it. Without one the demo is empty, and step `039-demo-account` picks none: whoever
   put one device into the demo agreed to that device and not to the whole account.
+- `GET /v1/sessions/demo` says whether there is a demo (`{available}`), openly and never whose it is. The app offers
+  one, on the sign-in and on the Start of an empty account, only on a yes: a self-hosted install has none until an
+  administrator picks an account, and an administrator can end it at any time, so it is no build setting.
 - A demo session reads everything the account owns, ended and archived included, and a grow of somebody else's only
   while it runs in one of the account's places (Chris, 2026-10-17: that place's Start shows it, so its page and charts
   have to open). What others share with the account is not shown: a grow's time in a place of somebody else is left out

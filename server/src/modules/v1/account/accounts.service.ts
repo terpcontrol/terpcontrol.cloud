@@ -18,7 +18,7 @@ import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { StoredPushSubscription } from '@database/schemas/v1/push-subscriptions.schema';
 import { StoredSession } from '@database/schemas/v1/sessions.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { namedLike, StoredNotificationSettings, StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, SHOWN_AS_DEMO, StoredNotificationSettings, StoredUser } from '@database/schemas/v1/users.schema';
 import { authConfig, notificationsConfig, premiumConfig, pushAvailable, retentionConfig, telegramAvailable } from '@config/configuration';
 import { climateWindowOf } from '@modules/retention/climate-window';
 import { alertCategory } from '@fg2/shared-types/v1-schemas/alert-routing.js';
@@ -151,6 +151,11 @@ export class AccountsService implements OnModuleInit {
     if (!user || user.deletionStartedAt) return null;
 
     return (await compare(password, user.passwordHash)) ? user : null;
+  }
+
+  /** Whether there is a demo to open; never whose account it is. */
+  public async hasDemo(): Promise<boolean> {
+    return (await this.users.exists(SHOWN_AS_DEMO)) !== null;
   }
 
   public async list(query: PageQuery): Promise<CursorPage<User>> {

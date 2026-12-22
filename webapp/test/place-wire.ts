@@ -269,6 +269,8 @@ export const server = {
   means: {} as Record<string, number>,
   /** The alarm rules of the place's devices, each answered to its own device's route. */
   rules: [] as Record<string, unknown>[],
+  /** Whether this install has a demo to look at. */
+  demo: true,
   /** Every request the page sent, as "METHOD /path". */
   calls: [] as string[],
   /** The bodies of what it wrote, by "METHOD /path". */
@@ -293,6 +295,7 @@ export const resetServer = () => {
   server.grow = new Map();
   server.means = {};
   server.rules = [];
+  server.demo = true;
   server.calls = [];
   server.bodies = new Map();
 };
@@ -315,6 +318,7 @@ export const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestIn
   }
 
   if (path === '/me') return json(server.me);
+  if (path === '/sessions/demo') return json({ available: server.demo });
   if (path === '/spaces' && searchParams.get('archived') === 'true') return json(spacePage(...server.ended));
   if (path === '/spaces')
     return json(spacePage(...(server.spaces ?? [spaceWhere(server.youMay), spaceWhere(server.youMay, { id: 'space-2', name: 'Tent 2' })])));

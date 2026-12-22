@@ -1344,7 +1344,13 @@ describe('who a token still answers for', () => {
   it('shows a demo session the one account an administrator made the demo, from its next request on', async () => {
     const [first, second] = [await signUp('demo-first'), await signUp('demo-second')];
     const claims = claimsOf((await sessions.openDemo(null)).userToken.token);
-    const shown = async () => (await tokens.resolve(claims))?.demoOwnerId;
+    // What is offered before anybody opens it is the same answer, without whose it is.
+    const shown = async () => {
+      const owner = (await tokens.resolve(claims))?.demoOwnerId;
+      expect(await sessions.demoOffer()).toEqual({ available: owner !== null });
+      return owner;
+    };
+    expect(await shown()).toBeNull();
 
     await accounts.updateAsAdmin(first.id, { isDemo: true });
     expect(await shown()).toBe(first.id);

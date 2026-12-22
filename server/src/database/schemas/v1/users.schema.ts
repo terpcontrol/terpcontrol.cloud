@@ -58,6 +58,9 @@ export const namedLike = (field: 'email' | 'handle', typed: string): QueryFilter
   $or: [{ [field]: typed }, { [`${field}Key`]: nameKey(typed) }],
 });
 
+/** The account the demo shows: the one marked as it, while it can be signed in to and is not being deleted. */
+export const SHOWN_AS_DEMO = { isDemo: true, isActive: true, deletionStartedAt: null } as const;
+
 const termsAcceptanceSchema = new Schema<StoredTermsAcceptance>(
   {
     url: { type: String, required: true },
