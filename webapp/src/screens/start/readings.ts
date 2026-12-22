@@ -182,11 +182,8 @@ export const readingsOf = (t: Translate, { values, setpoints, device, lit, hold,
       switches: next?.at ?? null,
     };
     // The figure says the level; the line what goes with it, as one phrase: "Licht an bis 20:00", "Licht aus · Keimung".
-    const more =
-      byHand ??
-      despite ??
-      (failed ? t('start.light.dark.sensorFailed') : null) ??
-      (!on && dark && age === 'live' ? t(`start.light.dark.${dark}`) : window);
+    // Why a failed sensor keeps it off is the card's own sentence.
+    const more = byHand ?? despite ?? (!on && dark && age === 'live' ? t(`start.light.dark.${dark}`) : window);
     reading.said = more ? `${label} ${more}` : null;
     readings.push(reading);
   }

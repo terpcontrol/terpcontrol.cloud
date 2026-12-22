@@ -5218,8 +5218,7 @@
       "dark": {
         "off": "off · control off",
         "drying": "off · drying",
-        "germination": "off · germination",
-        "sensorFailed": "off · sensor failed"
+        "germination": "off · germination"
       },
       "sensorFailed": "sensor failed",
       "darkWhy": {
@@ -5543,7 +5542,7 @@
         "germination": "dark while the place germinates",
         "drying": "dark while the place dries"
       },
-      "sensorFailed": "The sensor measures nothing. Without it the lamp module cannot tell when it gets too hot under the light, and keeps it off until the sensor measures again. Check that it is plugged in properly.",
+      "sensorFailed": "The sensor measures nothing. Without it the lamp module cannot tell when it gets too hot under the light, so the light stays off until it measures again. Check that it is plugged in properly.",
       "darkenedBack": "then {{level}} again"
     },
     "preset": {

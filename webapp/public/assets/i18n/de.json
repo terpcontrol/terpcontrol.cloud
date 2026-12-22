@@ -5228,8 +5228,7 @@
       "dark": {
         "off": "aus · Regelung aus",
         "drying": "aus · Trocknung",
-        "germination": "aus · Keimung",
-        "sensorFailed": "aus · Sensor ausgefallen"
+        "germination": "aus · Keimung"
       },
       "sensorFailed": "Sensor ausgefallen",
       "darkWhy": {
@@ -5553,7 +5552,7 @@
         "germination": "dunkel, solange der Ort keimt",
         "drying": "dunkel, solange der Ort trocknet"
       },
-      "sensorFailed": "Der Sensor misst nichts. Ohne ihn merkt das Lampenmodul nicht, wenn es unter dem Licht zu heiß wird, und lässt es aus, bis er wieder misst. Prüfe, ob er richtig steckt.",
+      "sensorFailed": "Der Sensor misst nichts. Ohne ihn merkt das Lampenmodul nicht, wenn es unter dem Licht zu heiß wird. Deshalb bleibt das Licht aus, bis er wieder misst. Prüfe, ob er richtig steckt.",
       "darkenedBack": "danach wieder {{level}}"
     },
     "preset": {
