@@ -291,6 +291,10 @@ A round is one pass of building or fixing with its checks, ending in a short rep
   main checkout's, and its simulators and dev servers are stopped by PID; keep one whose commits match nothing until
   someone confirms. `.claude/skills/`, `.claude/hooks/`, `.claude/rules/` and `.claude/settings.json` are tracked and
   must survive a cleanup; `.claude/launch.json` describes one machine's preview server and is never committed.
+- **A throwaway merge teaches git its resolutions.** `rerere` is on in the main checkout's config and its memory
+  (`rr-cache` in the shared `.git`) belongs to all worktrees, so a quick "ours" in a trial merge is applied again,
+  silently, when the same conflict comes up in the real one. Do trial merges with
+  `git -c rerere.enabled=false merge ...` and the same switch on the commit that ends them.
 
 ## Background
 - The history starts on 2025-10-28 with the original developer's public release of the Plantalytix stack; Chris
