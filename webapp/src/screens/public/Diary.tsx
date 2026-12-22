@@ -1,4 +1,4 @@
-import { ChevronRight, Leaf } from 'lucide-react';
+import { ChevronRight, Leaf, NotebookPen } from 'lucide-react';
 import { DateTime } from 'luxon';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { initials } from '@/ui/handle';
 import ui from '@/ui/ui.module.css';
 import { Days } from '@/screens/grow/diary/Diary';
 import { harvestWord, picturesOfDay, type DiaryReader } from '@/screens/grow/diary/days';
+import { NothingHere } from '@/ui/PageState';
 import { Photo } from '@/ui/Photo';
 import { PictureViewer } from '@/ui/PictureViewer';
 import { calendarDay, DAY } from '@/ui/zone';
@@ -128,7 +129,7 @@ export function Diary({ page, picture, now, banner, aside, curves, earlier }: Di
       {page.harvest ? <Harvest harvest={page.harvest} plants={page.plants} /> : null}
 
       <section className={ui.stack3} aria-label={t('publicPage.weeks')}>
-        {weeks.length === 0 ? <p className={`${ui.cardDashed} ${ui.note}`}>{t('publicPage.nothingInWindow')}</p> : null}
+        {weeks.length === 0 ? <NothingHere icon={NotebookPen}>{t('publicPage.nothingInWindow')}</NothingHere> : null}
         {weeks.length > 0 ? (
           <Days
             weeks={weeks}

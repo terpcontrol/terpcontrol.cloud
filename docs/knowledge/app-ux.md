@@ -2138,6 +2138,11 @@ page the same day ("after the walk" below) - none of those is Chris's.
   in, so the reading stands once (after the whole-app walk) -, at the step on screen: with
   semicolons and decimal commas where the reader's figures have commas, a byte-order mark, one number of
   decimals to a column, no row in which nothing is said, and a deficit's column named as worked out.
+- **A reading taken plant by plant is read plant by plant**: the head, the cursor card and the dots at the cursor say
+  each plant's own figure under its label ("pH B1 6,1 · B2 7,4"), and the table has a column for each ("pH · B1"),
+  in the grow's order, a plant deleted since after them as "gelöschte Pflanze" (`plants` of a `Curve`, `plantsOf`,
+  `timeline/model.ts`). As one list, two plants of one round were one figure and the other's stood nowhere. A plant
+  not read near the cursor is left out rather than given a dash, and a grow of one plant names none.
 - **The diary of the window is told as the diary tells it** (`DiaryLine`): oldest first, as the curves run, a run
   of the same device line folded - standing at its first, "3× bis 01:03", the other end said in the form the
   list's stamps are in ("Do 00:39 … 3× bis Do 01:03"; `moment` of `DiaryLine` and `EntryWords`) - and an instant

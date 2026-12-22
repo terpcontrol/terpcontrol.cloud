@@ -440,6 +440,12 @@
   white-space: nowrap;
 }
 
+/* A figure for each plant, wrapping between the plants. */
+.panelValue[data-plants] {
+  grid-column: 1 / -1;
+  white-space: normal;
+}
+
 /* All curves in one picture: each is named in its colour with its figure, and they wrap between the names. */
 .panelHead .panelMany {
   flex-wrap: wrap;
@@ -449,6 +455,11 @@
 
 .panelMany span {
   white-space: nowrap;
+}
+
+.panelMany [data-plants],
+.panelMany [data-plants] span {
+  white-space: normal;
 }
 
 .panelMany strong {

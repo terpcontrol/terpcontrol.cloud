@@ -21,7 +21,7 @@ interface PanelProps {
   panel: PanelModel;
   cursor: number;
   /** What the cursor reads of each curve: the page reads it once, for the card and for every head. */
-  read: { curve: PanelModel['curves'][number]; point: PlotPoint | null; written: string; rest: string }[];
+  read: { curve: PanelModel['curves'][number]; point: PlotPoint | null; written: string; rest: string; plants?: readonly { point: PlotPoint }[] }[];
   /** Both ends of the window as the axis writes them. */
   ends: readonly [string, string];
   /** What the cursor is called to a screen reader: its instant. */
@@ -136,14 +136,15 @@ export function Panel(props: PanelProps) {
                 />
               </span>
             </span>
-            <strong className={styles.panelValue} data-rest={read[0].rest}>
+            {/* A figure for each plant is a row of its own under the name: beside it they had no room. */}
+            <strong className={styles.panelValue} data-plants={first.plants ? true : undefined} data-rest={read[0].rest}>
               <span>{read[0].written}</span>
             </strong>
           </>
         ) : (
           <h2 className={styles.panelMany}>
             {read.map(({ curve, written, rest }) => (
-              <span key={curve.key} style={inked(curve)}>
+              <span key={curve.key} style={inked(curve)} data-plants={curve.plants ? true : undefined}>
                 {curve.name}{' '}
                 <strong data-rest={rest}>
                   <span>{written}</span>
@@ -205,20 +206,20 @@ export function Panel(props: PanelProps) {
             <span className={styles.selection} style={{ left: `${selection.from * 100}%`, width: `${(selection.to - selection.from) * 100}%` }} />
           ) : null}
           {resting ? null : <span className={styles.cursor} style={{ left }} />}
-          {read.map(({ curve, point }) => {
+          {read.flatMap(({ curve, point, plants }) => {
             const { low, high } = curve.line.scale;
-            if (!point || high === low) return null;
-            return (
+            if (high === low) return [];
+            return (plants?.map(one => one.point) ?? (point ? [point] : [])).map((one, index) => (
               <span
-                key={curve.key}
+                key={`${curve.key}-${index}`}
                 className={styles.dot}
                 style={{
                   ...inked(curve),
-                  left: `${fractionOf(point[0], from, to) * 100}%`,
-                  top: `${(1 - ((point[1] as number) - low) / (high - low)) * 100}%`,
+                  left: `${fractionOf(one[0], from, to) * 100}%`,
+                  top: `${(1 - ((one[1] as number) - low) / (high - low)) * 100}%`,
                 }}
               />
-            );
+            ));
           })}
         </div>
       </div>

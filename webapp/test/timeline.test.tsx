@@ -182,6 +182,9 @@ const server = {
   grows: null as unknown[] | null,
   /** The plants of the grow standing here, where a test reads them. */
   plants: null as unknown[] | null,
+  /** What that grow measures by hand, and what was read of it. */
+  measurements: [] as unknown[],
+  series: [] as unknown[],
   /** The phases of the grow standing here, oldest first. */
   phases: [] as { id: string; stage: string; preset: string | null; startedAt: string; plantIds: null }[],
   /** Whether the account has a place that has ended, "Old tent", where an ended grow stood last. */
@@ -248,7 +251,7 @@ const wire = async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({
       id: 'grow-1',
       name: 'Amnesia',
-      measurements: [],
+      measurements: server.measurements,
       placements,
       startedAt: ago(28 * 24),
       phases: server.phases,
@@ -267,6 +270,7 @@ const wire = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (path === '/chart-views') return json({ items: server.views, nextCursor: null });
   if (path === '/grows' && server.grows) return json({ items: server.grows, nextCursor: null });
+  if (path === '/grows/grow-1/series') return json({ measurements: server.series });
   if (path === '/grows/grow-1/plants' && server.plants) return json({ items: server.plants, nextCursor: null });
   return json(NOT_FOUND, 404);
 };
@@ -331,6 +335,8 @@ beforeEach(() => {
     lamp: false,
     grows: null,
     plants: null,
+    measurements: [],
+    series: [],
     phases: [],
     gone: false,
     growsFail: false,
@@ -2011,6 +2017,25 @@ describe('the diary of the window', () => {
     expect(line()).not.toHaveTextContent(/6\.1 pH/);
   });
 
+  /** Two plants measured in one round were one figure without a name, and the other's was nowhere on the page. */
+  it('says a measurement taken plant by plant of each plant, in the head, on the card and as a dot', async () => {
+    const plant = { growId: 'grow-1', strain: 'Haze', status: 'active', harvest: null, createdAt: ago(28 * 24) };
+    server.plants = [
+      { ...plant, id: 'plant-1', label: 'B1' },
+      { ...plant, id: 'plant-2', label: 'B2' },
+    ];
+    server.measurements = [{ key: 'ph', name: 'pH', unit: '', perPlant: true, targetMin: null, targetMax: null, chart: true }];
+    const read = (value: number, plantId: string) => ({ measuredAt: ago(3), value, plantId, entryId: 'entry-round' });
+    server.series = [{ key: 'ph', points: [read(6.1, 'plant-1'), read(7.4, 'plant-2')] }];
+    draw(`/timeline?show=temperature,m.ph&at=${ago(3)}`);
+    await settled();
+
+    const panel = await screen.findByRole('region', { name: 'pH' });
+    await waitFor(() => expect(panel.querySelector('header')).toHaveTextContent(/B1.6\.1 · B2.7\.4/));
+    expect(within(panel).getByRole('slider').querySelectorAll('[class*="dot"]')).toHaveLength(2);
+    expect(screen.getByRole('region', { name: 'Cursor' })).toHaveTextContent(/Temperature .*°C · pH B1.6\.1 · B2.7\.4/);
+  });
+
   /** A note corrected from Verlauf was headed "Note · Tent 1", the place; from the grow's diary "Note · Amnesia · Day 10". */
   it('heads a line´s correction with its grow and the grow´s day, wherever it is opened', async () => {
     const note = entry('entry-grow-note', { growId: 'grow-1', occurredAt: ago(3) });
@@ -2306,7 +2331,9 @@ describe('Verlauf with nothing to draw', () => {
     server.over = { panels: [], outputs: [], cameras: [], deviceIds: [] };
     draw();
 
-    expect(await screen.findByText('No device measures here, so there are no curves.')).toBeInTheDocument();
+    const none = await screen.findByText('No device measures here, so there are no curves.');
+    // In the middle of its shape under a mark, as every empty page says it.
+    expect(none.closest('p')!.querySelector('svg')).toBeInTheDocument();
   });
 
   it('rests the cursor on the last reading of a place gone quiet, and says that it is the last', async () => {

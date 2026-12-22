@@ -13,6 +13,7 @@ import { livenessOf, measuredAtOf } from '@/screens/start/attention';
 import { LivenessPill } from '@/ui/LivenessPill';
 import { figure, targetFigure, UNIT } from '@/ui/units';
 import { Lines } from '@/ui/Lines';
+import { NothingHere } from '@/ui/PageState';
 import { Photo } from '@/ui/Photo';
 import { PictureViewer } from '@/ui/PictureViewer';
 import { dayLines } from '@/screens/grow/diary/days';
@@ -76,7 +77,7 @@ export function SharedSpace({
 
       {shown.length === 0 ? (
         windowIsCurrent(space.verdict.endsAt, now) ? (
-          <p className={`${ui.cardDashed} ${ui.note}`}>{t('space.noReadingsYet')}</p>
+          <NothingHere>{t('space.noReadingsYet')}</NothingHere>
         ) : (
           <WindowClimate verdict={space.verdict} />
         )
@@ -219,7 +220,7 @@ function WindowClimate({ verdict }: { verdict: ClimateVerdict }) {
   const heard = TILES.flatMap(metric => verdict.metrics.filter(row => row.metric === metric && row.averageValue !== null));
   const at = (instant: string) => DateTime.fromISO(instant).toFormat(DATED_CLOCK);
 
-  if (heard.length === 0) return <p className={`${ui.cardDashed} ${ui.note}`}>{t('publicPage.windowClimate.none')}</p>;
+  if (heard.length === 0) return <NothingHere>{t('publicPage.windowClimate.none')}</NothingHere>;
 
   return (
     <section className={ui.stack2}>

@@ -1,4 +1,4 @@
-import type { CardValue, SpaceTimeline } from '@fg2/shared-types/v1';
+import type { CardValue, Plant, SpaceTimeline } from '@fg2/shared-types/v1';
 import { beforeAll, describe, expect, it } from 'vitest';
 import i18next from 'i18next';
 import { csvOf, plotOption, type Plot, type PlotLine } from '@/charts/series';
@@ -156,6 +156,18 @@ const drawn = (data: SpaceTimeline, keys: string[] | null = null, over: Partial<
     strips,
     ...panelsOf(t, data, strips, { shown, one: false, vpdHalf: 'all', measured: [], compared: null, now: null, restUnderLast: false, ...over }),
   };
+};
+
+/** pH of two plants measured in one round, and later of the first and of one deleted since. */
+const roundOfTwo = () => {
+  const definition = { key: 'ph', name: 'pH', unit: '', perPlant: true, targetMin: null, targetMax: null, chart: true };
+  const read = (hours: number, value: number, plantId: string) => ({ measuredAt: at(hours), value, plantId, entryId: `${plantId}-${hours}` });
+  const plants = [
+    { id: 'a', label: 'B1' },
+    { id: 'b', label: 'B2' },
+  ] as Plant[];
+  const measured = [{ definition, points: [read(1, 7.4, 'b'), read(1, 6.1, 'a'), read(5, 5.9, 'gone'), read(5, 6.3, 'a')] }];
+  return drawn(answer(), [], { shown: { ...drawn(answer()).shown, metrics: [], measurements: ['ph'] }, measured, plants });
 };
 
 beforeAll(() => translate());
@@ -685,6 +697,21 @@ describe('the cursor', () => {
     expect(restOf([], [], TO, HOUR, null)).toBe(TO);
   });
 
+  /** Of two plants measured in one round the cursor read one figure and nobody's name. */
+  it('reads a measurement taken plant by plant of each plant at the cursor', () => {
+    const { panels } = roundOfTwo();
+    const readings = (hours: number) =>
+      readAt(panels[0].curves, FROM + hours * HOUR, () => HOUR / 4, null).points[0].plants?.map(one => [one.name, one.point[1]]);
+
+    expect(readings(1)).toEqual([
+      ['B1', 6.1],
+      ['B2', 7.4],
+    ]);
+    // Between two readings of one plant stands its nearer one; the other was not read there.
+    expect(readings(3.5)).toEqual([['B1', 6.3]]);
+    expect(readings(12)).toEqual([]);
+  });
+
   it('reads one point for every curve: the figures under one stamp are of the same instant, and a curve without one says so', () => {
     // The leaf sensor is sparse: it has the hours 1 to 12 and 20, the air every hour but a silence from 13 to 16.
     const sparse = answer({
@@ -1002,6 +1029,15 @@ describe('the table', () => {
     expect(csvFor(t, panels, [], HOUR, null, new Map(), 'UTC', false).slice(1).split('\n')[0]).toBe(
       '"Time","VPD, worked out from leaf temperature and humidity (kPa)"',
     );
+  });
+
+  it('has a column for each plant of a reading taken plant by plant', () => {
+    const { panels } = roundOfTwo();
+    expect(csvFor(t, panels, [], HOUR, null, new Map(), 'UTC', false).slice(1).split('\n')).toEqual([
+      '"Time","pH · B1","pH · B2","pH · deleted plant"',
+      '2026-11-11T15:30:00.000Z,6.1,7.4,',
+      '2026-11-11T19:30:00.000Z,6.3,,5.9',
+    ]);
   });
 
   it('is written with semicolons and decimal commas where figures are written with a comma, so a spreadsheet there reads columns', () => {
