@@ -63,7 +63,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
   // the shell on that would send every screen behind it to an API that has just
   // refused to answer.
   if (asking || (restored && !user && unreachable)) return <CannotReach asking={asking} onAskAgain={askAgain} from={from} />;
-  if (!restored) return null;
+  if (!restored) return <Restoring />;
   if (!user) return <Navigate to="/sign-in" replace state={{ from, ended }} />;
   return (
     <Fragment key={user.id}>
@@ -76,6 +76,22 @@ function UnlessTermsAreNew({ children }: { children: ReactNode }) {
   const terms = useAccountMe().data?.termsToAccept;
 
   return terms ? <TermsGate url={terms} /> : children;
+}
+
+/** The stored sign-in is being checked. A server that answers at once is told nothing of; past a second the page says what it waits for. */
+function Restoring() {
+  const { t } = useTranslation();
+
+  return (
+    <section className={`${styles.screen} ${styles.late}`}>
+      <div className={styles.wordmark} aria-hidden>
+        <Logo />
+      </div>
+      <p className={ui.note} role="status">
+        {t('shell.restoring')}
+      </p>
+    </section>
+  );
 }
 
 /** What is said instead of the screens when the session could not be checked: that it is kept, and what to do. */

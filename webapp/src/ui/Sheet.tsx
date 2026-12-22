@@ -3,6 +3,7 @@ import { useRef, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHeldPage } from '@/ui/held-page';
 import { useModalFocus } from '@/ui/modal-focus';
+import { useSecondTapDropped } from '@/ui/second-tap';
 import { useBackCloses } from '@/ui/sheet-back';
 import styles from './Sheet.module.css';
 
@@ -66,6 +67,7 @@ export function Sheet({
   const panel = useModalFocus<HTMLDivElement>(onClose);
   useBackCloses(onClose, !noEntry);
   useHeldPage();
+  useSecondTapDropped();
   // A tap on the backdrop closes on its release, once the browser has taken the
   // focus off the sheet: closed on the press, the focus handed back to what
   // opened the sheet was lost to the page again. A press that began inside the

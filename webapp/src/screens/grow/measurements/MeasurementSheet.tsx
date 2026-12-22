@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GrowListItem, MeasurementDefinition } from '@fg2/shared-types/v1';
 import { useUpdateGrow } from '@/api/grows';
@@ -9,7 +9,7 @@ import { Refused } from '@/ui/PageState';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { useAnswered } from '../told';
-import { keyFor, toldOf } from './definitions';
+import { keyFor, nameTaken, toldOf } from './definitions';
 import styles from './Measurements.module.css';
 
 interface MeasurementSheetProps {
@@ -61,6 +61,10 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
   const change = (over: Partial<Draft>) => setDraft(current => ({ ...current, ...over }));
   const settled = readings === null || readings > 0;
   const complete = draft.name.trim().length > 0;
+  const taken = complete && nameTaken(grow.measurements, draft.name, definition?.key);
+  const [from, to] = [typedFigure(draft.from), typedFigure(draft.to)];
+  const inverted = from !== null && to !== null && from > to;
+  const [takenId, invertedId] = [useId(), useId()];
 
   const save = () => {
     const written: MeasurementDefinition = {
@@ -70,8 +74,8 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
       // The scope of a measurement that has been written under is the one it
       // already had, whatever the held control shows.
       perPlant: settled && definition ? definition.perPlant : draft.perPlant,
-      targetMin: typedFigure(draft.from),
-      targetMax: typedFigure(draft.to),
+      targetMin: from,
+      targetMax: to,
       chart: definition?.chart ?? true,
     };
     const measurements = definition ? grow.measurements.map(one => (one.key === definition.key ? written : one)) : [...grow.measurements, written];
@@ -100,9 +104,16 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
             value={draft.name}
             placeholder={t('grow.measurements.sheet.namePlaceholder')}
             aria-label={t('grow.measurements.sheet.name')}
+            aria-invalid={taken || undefined}
+            aria-describedby={taken ? takenId : undefined}
             autoComplete="off"
             onChange={event => change({ name: event.target.value })}
           />
+          {taken ? (
+            <p id={takenId} className={ui.problem} role="alert">
+              {t('grow.measurements.sheet.nameTaken', { name: draft.name.trim() })}
+            </p>
+          ) : null}
           <input
             className={ui.input}
             value={draft.unit}
@@ -132,6 +143,8 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
                 className={`figure ${styles.bandInput}`}
                 inputMode="decimal"
                 value={draft.from}
+                aria-invalid={inverted || undefined}
+                aria-describedby={inverted ? invertedId : undefined}
                 onChange={event => change({ from: event.target.value })}
               />
             </label>
@@ -141,16 +154,29 @@ export function MeasurementSheet({ grow, definition, readings, onClose }: Measur
                 className={`figure ${styles.bandInput}`}
                 inputMode="decimal"
                 value={draft.to}
+                aria-invalid={inverted || undefined}
+                aria-describedby={inverted ? invertedId : undefined}
                 onChange={event => change({ to: event.target.value })}
               />
             </label>
           </div>
+          {inverted ? (
+            <p id={invertedId} className={ui.problem} role="alert">
+              {t('grow.measurements.sheet.targetInverted')}
+            </p>
+          ) : null}
           <p className={ui.note}>{t('grow.measurements.sheet.targetNote')}</p>
         </Block>
 
         <Refused error={update.error} />
 
-        <button type="button" className={`${ui.button} ${ui.primary} ${styles.submit}`} disabled={update.isPending || !complete} onClick={save}>
+        <button
+          type="button"
+          className={`${ui.button} ${ui.primary} ${styles.submit}`}
+          disabled={update.isPending || !complete || taken || inverted}
+          aria-describedby={[taken && takenId, inverted && invertedId].filter(Boolean).join(' ') || undefined}
+          onClick={save}
+        >
           {update.isPending ? t('grow.measurements.sheet.saving') : t('grow.measurements.sheet.save')}
         </button>
 

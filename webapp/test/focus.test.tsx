@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { Asking as Question } from '@/ui/Asking';
 import { useFocusRescue } from '@/ui/focus-rescue';
@@ -381,5 +381,56 @@ describe('a sheet', () => {
     expect(backdrop).toHaveAttribute('data-scrim');
     expect(sheet).toHaveAccessibleName('Question');
     expect(sheet).toHaveTextContent('for the whole tent');
+  });
+});
+
+/** A page whose action stands where the sheet's Save stood, as the bar's "Eintrag" does on a phone. */
+function SavingOver({ onUnder }: { onUnder: () => void }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <MemoryRouter>
+      <button type="button" onClick={onUnder}>
+        Under the sheet
+      </button>
+      {open ? (
+        <Sheet title="Note" onClose={() => setOpen(false)}>
+          <button type="button" onClick={() => setOpen(false)}>
+            Save
+          </button>
+        </Sheet>
+      ) : null}
+    </MemoryRouter>
+  );
+}
+
+/** A double tap on "Speichern" saved, and its second tap opened an empty Eintrag from the bar under the sheet. */
+describe('a second tap on a sheet´s Save', () => {
+
+  it('does nothing to the page the first tap uncovered', () => {
+    const tap = { detail: 1, clientX: 200, clientY: 700 };
+    const onUnder = vi.fn();
+    render(<SavingOver onUnder={onUnder} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }), tap);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Under the sheet' }), { ...tap, detail: 2, clientY: 706 });
+    expect(onUnder).not.toHaveBeenCalled();
+  });
+
+  it('holds back neither a tap somewhere else, nor a key, nor one at that spot a moment later', () => {
+    const tap = { detail: 1, clientX: 100, clientY: 500 };
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const onUnder = vi.fn();
+    render(<SavingOver onUnder={onUnder} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }), tap);
+    const under = screen.getByRole('button', { name: 'Under the sheet' });
+    fireEvent.click(under, { ...tap, clientY: 440 });
+    fireEvent.click(under);
+    expect(onUnder).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(500);
+    fireEvent.click(under, tap);
+    expect(onUnder).toHaveBeenCalledTimes(3);
   });
 });

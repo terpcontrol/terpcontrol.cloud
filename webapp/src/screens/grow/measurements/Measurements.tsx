@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import type { GrowSeriesPoint, MeasurementDefinition } from '@fg2/shared-types/v1';
+import type { GrowSeriesPoint, MeasurementDefinition, Plant } from '@fg2/shared-types/v1';
 import { usePageOfGrow } from '@/app/places';
-import { useGrow, useMeasurementSeries, useUpdateGrow } from '@/api/grows';
+import { useGrow, useGrowPlants, useMeasurementSeries, useUpdateGrow } from '@/api/grows';
 import { noLongerThere } from '@/api/problem';
 import { Chart } from '@/charts/Chart';
 import { plotOption } from '@/charts/series';
@@ -17,7 +17,7 @@ import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
 import { DAY_IN_YEAR, useZone, zonedAt } from '@/ui/zone';
 import { BackLink } from '@/ui/BackLink';
-import { bandOf, fromTemplate, readingCounts, ruleOf, TEMPLATES, toldOf } from './definitions';
+import { bandOf, fromTemplate, nameTaken, readingCounts, ruleOf, TEMPLATES, toldOf } from './definitions';
 import { useAnswered } from '../told';
 import { MeasurementSheet } from './MeasurementSheet';
 import styles from './Measurements.module.css';
@@ -45,6 +45,7 @@ export function Measurements() {
   const grow = useGrow(growId);
   usePageOfGrow(grow.data);
   const definitions = grow.data?.measurements ?? [];
+  const plants = useGrowPlants(growId).data?.items;
   const series = useMeasurementSeries(
     growId,
     'grow',
@@ -125,6 +126,7 @@ export function Measurements() {
               onEdit={() => setEditing(definition)}
               onFlip={() => flip(definition)}
               points={definition.chart ? (series.data?.measurements.find(one => one.key === definition.key)?.points ?? []) : []}
+              plants={plants}
               stretch={stretch}
             />
           ))}
@@ -141,7 +143,9 @@ export function Measurements() {
           </header>
           <div className={`${ui.wrap} ${styles.templates}`} role="group" aria-label={t('grow.measurements.templates')}>
             {TEMPLATES.map(template => {
-              const here = definitions.some(definition => definition.key === template.key);
+              const name = t(`grow.measurements.template.${template.key}`);
+              // One made by hand under the template's name is that measurement, whatever its key.
+              const here = definitions.some(definition => definition.key === template.key) || nameTaken(definitions, name);
               return (
                 <button
                   key={template.key}
@@ -151,7 +155,7 @@ export function Measurements() {
                   title={here ? t('grow.measurements.alreadyHere') : undefined}
                   onClick={() => add(fromTemplate(t, template))}
                 >
-                  {t(`grow.measurements.template.${template.key}`)}
+                  {name}
                   {template.unit ? <span className={styles.chipUnit}>{template.unit}</span> : null}
                 </button>
               );
@@ -188,6 +192,8 @@ interface CardProps {
   onFlip: () => void;
   /** What was written under it, where its curve is switched on, and the stretch of the grow it is drawn over. */
   points: readonly GrowSeriesPoint[];
+  /** The grow's plants, which name whose a reading is; undefined while they are not read. */
+  plants: readonly Plant[] | undefined;
   stretch: { from: number; to: number; ended: boolean };
 }
 
@@ -197,7 +203,7 @@ interface CardProps {
  * thing about a definition that is changed often enough to be worth a tap of
  * its own.
  */
-function Card({ definition, mayManage, onEdit, onFlip, points, stretch }: CardProps) {
+function Card({ definition, mayManage, onEdit, onFlip, points, plants, stretch }: CardProps) {
   const { t } = useTranslation();
   const band = bandOf(t, definition);
   const facts = [
@@ -224,31 +230,38 @@ function Card({ definition, mayManage, onEdit, onFlip, points, stretch }: CardPr
       {/* Held rather than hidden for a session that may only look: which
           measurements a grow draws is part of reading it. */}
       <Switch label={t('grow.measurements.onTheChart', { name: definition.name })} on={definition.chart} disabled={!mayManage} onChange={onFlip} />
-      {points.length > 0 ? <Curve definition={definition} points={points} stretch={stretch} /> : null}
+      {points.length > 0 ? <Curve definition={definition} points={points} plants={plants} stretch={stretch} /> : null}
     </li>
   );
 }
 
 /**
  * One measurement over the grow, small: the readings as the dots they are,
- * the band aimed at behind them - the drawing Verlauf makes of it - and under
- * it what it ran between and what was read last.
+ * the band aimed at behind them - the drawing Verlauf makes of it, a line for
+ * each plant - and under it what it ran between and what was read last, of
+ * each plant where the grow has more than one.
  */
-function Curve({ definition, points, stretch }: Pick<CardProps, 'definition' | 'points' | 'stretch'>) {
+function Curve({ definition, points, plants, stretch }: Pick<CardProps, 'definition' | 'points' | 'plants' | 'stretch'>) {
   const { t } = useTranslation();
   const zone = useZone();
-  const { curve, bands } = useMemo(
+  const { curve, bands, lines } = useMemo(
     () => measurementCurve(definition, points, stretch.from, stretch.to),
     [definition, points, stretch.from, stretch.to],
   );
   const option = useMemo(
-    () => (palette: ChartPalette) => plotOption(palette, { ...stretch, nights: [], bands, alarms: [], lines: [curve.line] }),
+    () => (palette: ChartPalette) => plotOption(palette, { ...stretch, nights: [], bands, alarms: [], lines, inset: 4 }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the stretch is its two ends
-    [curve, bands, stretch.from, stretch.to],
+    [lines, bands, stretch.from, stretch.to],
   );
-  const last = curve.points.at(-1)?.[1];
-  if (curve.low === null || curve.high === null || last == null) return null;
+  if (curve.low === null || curve.high === null) return null;
   const written = (value: number) => `${curve.written(value)}${curve.unit ? `\u00a0${curve.unit}` : ''}`;
+  const within = points.filter(point => Date.parse(point.measuredAt) >= stretch.from && Date.parse(point.measuredAt) <= stretch.to);
+  const newest = newestOf(within, plants).map(one => ({
+    // A grow of one plant has nothing to tell apart; one deleted since is said as such once the grow's plants are known.
+    plant: !one.plantId || !plants || (one.plant && plants.length === 1) ? null : (one.plant?.label ?? t('log.plantGone', { count: 1 })),
+    value: written(one.value),
+  }));
+  const last = newest.map(one => (one.plant ? t('grow.measurements.curve.ofPlant', one) : one.value)).join(' · ');
 
   return (
     <figure className={styles.curve}>
@@ -276,9 +289,23 @@ function Curve({ definition, points, stretch }: Pick<CardProps, 'definition' | '
       </p>
       <figcaption>
         {curve.points.length === 1
-          ? t('grow.measurements.curve.one', { last: written(last) })
-          : t('grow.measurements.curve.span', { low: curve.written(curve.low), high: curve.written(curve.high), last: written(last) })}
+          ? t('grow.measurements.curve.one', { last })
+          : t('grow.measurements.curve.span', { low: curve.written(curve.low), high: curve.written(curve.high), last })}
       </figcaption>
     </figure>
   );
 }
+
+/** The newest reading of each plant, in the order the grow lists them, with those of plants deleted since after them. */
+const newestOf = (points: readonly GrowSeriesPoint[], plants: readonly Plant[] = []): (GrowSeriesPoint & { plant: Plant | undefined })[] => {
+  const newest = new Map<string | null, GrowSeriesPoint>();
+  for (const point of points) {
+    const known = newest.get(point.plantId);
+    if (!known || Date.parse(known.measuredAt) <= Date.parse(point.measuredAt)) newest.set(point.plantId, point);
+  }
+  const rank = (plant: Plant | undefined) => (plant ? plants.indexOf(plant) : plants.length);
+
+  return [...newest.values()]
+    .map(point => ({ ...point, plant: plants.find(plant => plant.id === point.plantId) }))
+    .sort((one, other) => rank(one.plant) - rank(other.plant));
+};

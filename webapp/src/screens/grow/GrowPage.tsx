@@ -132,20 +132,26 @@ function NewGrow() {
 }
 
 /** Grow where no grow is drawn: the page's own heading with the way to every grow, over what it says instead. */
-export function NoGrow({ children }: { children: ReactNode }) {
+export function NoGrow({
+  children,
+  startsBelow = false,
+}: {
+  children: ReactNode;
+  /** Whether the page itself offers to start a grow. */ startsBelow?: boolean;
+}) {
   const { t } = useTranslation();
 
   return (
     <section className={`${ui.stack3} ${styles.page}`}>
       <header className={styles.head}>
         <div className={styles.title}>
-          <h1>{t('shell.tabs.grow')}</h1>
           <div className={styles.actions}>
             <Link to={ALL_GROWS} className={`${ui.pill} ${styles.pill}`}>
               {t('grow.all.pill')}
             </Link>
-            <NewGrow />
+            {startsBelow ? null : <NewGrow />}
           </div>
+          <h1>{t('shell.tabs.grow')}</h1>
         </div>
       </header>
       {children}

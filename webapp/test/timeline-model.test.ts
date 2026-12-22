@@ -161,6 +161,25 @@ const drawn = (data: SpaceTimeline, keys: string[] | null = null, over: Partial<
 beforeAll(() => translate());
 
 describe('what is drawn', () => {
+  /** pH 6,1 and 7,4 of two plants measured in one round were one line with a stroke straight up between them. */
+  it('draws a measurement read per plant as a line for each plant, on one scale', () => {
+    const definition = { key: 'ph', name: 'pH', unit: '', perPlant: true, targetMin: 5.8, targetMax: 6.4, chart: true };
+    const read = (hours: number, value: number, plantId: string) => ({
+      measuredAt: new Date(FROM + hours * HOUR).toISOString(),
+      value,
+      plantId,
+      entryId: `${plantId}-${hours}`,
+    });
+    const measured = [{ definition, points: [read(1, 6.1, 'a'), read(1, 7.4, 'b'), read(5, 6.3, 'a')] }];
+    const { panels } = drawn(answer(), ['m.ph'], { shown: { ...drawn(answer()).shown, metrics: [], measurements: ['ph'] }, measured });
+
+    const { lines, bands } = panels.find(panel => panel.key === 'm.ph')!.plot;
+    expect(lines.map(line => line.points.map(([, value]) => value))).toEqual([[6.1, 6.3], [7.4]]);
+    expect(lines[0].scale).toBe(lines[1].scale);
+    expect(new Set(lines.map(line => line.key)).size).toBe(2);
+    expect(bands).toHaveLength(1);
+  });
+
   it('opens on temperature, humidity, VPD and CO2, with the strips and the diary, and leaves the rest to a tick', () => {
     const { shown } = drawn(answer());
 
@@ -995,6 +1014,11 @@ describe('the table', () => {
   it('writes a heading without the soft hyphens of a screen', () => {
     const column = { label: 'Licht · Lampen­modul (%)', decimals: 0, points: [[FROM, 100] as [number, number]] };
     expect(csvOf([column], 'UTC', 'Zeit').slice(1).split('\n')[0]).toBe('"Zeit","Licht · Lampenmodul (%)"');
+  });
+
+  it('writes a heading that begins as a formula as the words it is', () => {
+    const column = { label: '=1+1', points: [[FROM, -1] as [number, number]] };
+    expect(csvOf([column], 'UTC', 'Zeit').slice(1).split('\n')).toEqual([`"Zeit","'=1+1"`, expect.stringMatching(/,-1$/)]);
   });
 
   it('says of the deficit`s column that it is worked out', () => {

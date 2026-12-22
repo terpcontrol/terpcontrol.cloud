@@ -238,7 +238,7 @@ describe('a plant of a grow', () => {
     await drawLoaded();
 
     expect(screen.getByText('58')).toBeInTheDocument();
-    expect(screen.getByText('cm · +6 in 3 d')).toBeInTheDocument();
+    expect(screen.getByText('Height · cm · +6 in 3 d')).toBeInTheDocument();
     expect(screen.getAllByText('D 19')[0]).toHaveClass(/figureValue/);
     expect(screen.getByText('Day 35')).toBeInTheDocument();
   });
@@ -438,7 +438,10 @@ describe('a harvest´s weights, later', () => {
     expect(within(sheet).getByText(/^Amnesia 1, Amnesia 2 · harvested on/)).toBeInTheDocument();
     expect((within(sheet).getByLabelText('Wet') as HTMLInputElement).value).toMatch(/^1,?000$/);
     fireEvent.change(within(sheet).getByLabelText('Wet'), { target: { value: '100' } });
+    fireEvent.change(within(sheet).getByLabelText('Dry'), { target: { value: '220' } });
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Dry weighs more than wet here.');
     fireEvent.change(within(sheet).getByLabelText('Dry'), { target: { value: '22' } });
+    expect(within(sheet).queryByRole('status')).not.toBeInTheDocument();
     expect(within(sheet).getByText(/100 g wet shared over 2 plants/)).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
 

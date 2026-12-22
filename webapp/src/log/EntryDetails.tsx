@@ -240,7 +240,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
     const [key, plantId] = slot.split('|');
     const name = definitions.find(one => one.key === key)?.name ?? key;
     // A reading of a plant deleted since is said as such: a bare "pH" stood beside "pH · Gorilla Glue 1".
-    if (plantId && !there(plantId)) return `${name} · ${t('log.plantGone')}`;
+    if (plantId && !there(plantId)) return `${name} · ${t('log.plantGone', { count: 1 })}`;
     // A reading of one plant on a line about more than that plant says whose it is.
     const plant = plantId && plantIds.join() !== plantId ? plants?.items.find(one => one.id === plantId) : undefined;
     return plant ? `${name} · ${plant.label}` : name;
@@ -740,8 +740,8 @@ const readingsFrom = (typedIn: Record<string, string>, shown: string[]): EntryRe
   });
 
 /**
- * The dose rows a feed shows: for a new line, the grid's week with each product's rate and what this can takes - a
- * product the week leaves out says when it starts or stopped -; for a line that was recorded, the doses it recorded,
+ * The dose rows a feed shows: for a new line, the grid's week with each product's rate at the grow's strength and what
+ * this can takes - a product the week leaves out says when it starts or stopped -; for a line that was recorded, the doses it recorded,
  * each at the rate it was given in.
  */
 const doseRows = (
@@ -766,7 +766,7 @@ const doseRows = (
     const until = amount.value === null && from === null ? stoppedAfter(grow, amount.productKey) : null;
     const rate =
       amount.value !== null
-        ? `${looseFigure(amount.value)} ${unitShown(amount.unit)}`
+        ? `${looseFigure(Math.round(amount.value * (grow?.scheme?.strength ?? 1) * 100) / 100)} ${unitShown(amount.unit)}`
         : from !== null
           ? t('log.startsIn', { week: from })
           : until === null || until >= step!.week

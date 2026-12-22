@@ -18,7 +18,7 @@ import { factsOf } from '@/ui/fact-text';
 import { serverNow } from '@/api/clock';
 import { decimalMark, looseFigure, typedFigure } from '@/ui/figures';
 import { Refused } from '@/ui/PageState';
-import { Choice } from '@/ui/SheetParts';
+import { Choice, Choices } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
 import { bandOf, lastReadings, slotOf, withUnit } from './definitions';
@@ -169,35 +169,37 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
 
   return (
     <Sheet title={t('grow.measurements.measure.title')} corner={<Moment at={at} onChange={setAt} />} onBack={onBack} onClose={onClose}>
-      {standing.length > 0 && perPlant ? (
-        <div className={styles.chips} role="group" aria-label={t('grow.measurements.measure.whichPlant')}>
-          {standing.map(plant => (
-            <Choice key={plant.id} chosen={plant.id === plantId} onChoose={() => setChosenPlant(plant.id)}>
-              {plant.label}
+      <div className={`${ui.stack3} ${styles.chips}`}>
+        {standing.length > 0 && perPlant ? (
+          <Choices label={t('grow.measurements.measure.whichPlant')}>
+            {standing.map(plant => (
+              <Choice key={plant.id} chosen={plant.id === plantId} onChoose={() => setChosenPlant(plant.id)}>
+                {plant.label}
+              </Choice>
+            ))}
+            <Choice chosen={plantId === null} onChoose={() => setChosenPlant(null)}>
+              {t('grow.measurements.measure.wholeGrow')}
             </Choice>
-          ))}
-          <Choice chosen={plantId === null} onChoose={() => setChosenPlant(null)}>
-            {t('grow.measurements.measure.wholeGrow')}
-          </Choice>
-        </div>
-      ) : null}
-
-      <div className={styles.chips} role="group" aria-label={t('grow.measurements.measure.whatLabel')}>
-        {offered.map(one => {
-          const typedHere = typed[slotOf(one.key, one.perPlant ? plantId : null)];
-          const shown = typedHere ? writtenDraft(typedHere) : figureOf(last.get(slotOf(one.key, one.perPlant ? plantId : null)));
-          return (
-            <Choice key={one.key} chosen={one.key === definition?.key} onChoose={() => setKey(one.key)}>
-              {one.name}
-              {shown ? <span className={styles.chipValue}> · {shown}</span> : null}
-            </Choice>
-          );
-        })}
-        {target.growId ? (
-          <Link className={`${ui.chip} ${styles.newOne}`} to={`/grows/${target.growId}/measurements`} onClick={onClose}>
-            {t('grow.measurements.measure.newOne')}
-          </Link>
+          </Choices>
         ) : null}
+
+        <Choices label={t('grow.measurements.measure.whatLabel')}>
+          {offered.map(one => {
+            const typedHere = typed[slotOf(one.key, one.perPlant ? plantId : null)];
+            const shown = typedHere ? writtenDraft(typedHere) : figureOf(last.get(slotOf(one.key, one.perPlant ? plantId : null)));
+            return (
+              <Choice key={one.key} chosen={one.key === definition?.key} onChoose={() => setKey(one.key)}>
+                {one.name}
+                {shown ? <span className={styles.chipValue}> · {shown}</span> : null}
+              </Choice>
+            );
+          })}
+          {target.growId ? (
+            <Link className={`${ui.chip} ${styles.newOne}`} to={`/grows/${target.growId}/measurements`} onClick={onClose}>
+              {t('grow.measurements.measure.newOne')}
+            </Link>
+          ) : null}
+        </Choices>
       </div>
 
       {definition ? (

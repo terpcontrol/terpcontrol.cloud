@@ -410,6 +410,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   5xx or a proxy's 502 set `unreachable` and keep the tokens: `RequireSession` shows "cannot reach the server" with
   Try again and a way to the sign-in form, so an outage signs nobody out (Chris already ruled in the old app,
   2025-11, that a failed refresh must not sign out).
+- While the stored session is being checked `RequireSession` draws nothing for a second and then says that it is
+  (`.late`, `RouteError.module.css`): a server slow to answer left a blank page for as long as the request ran.
 - `RequireSession` carries the whole address (`pathname + search + hash`) through sign-in and `SignIn` replays it,
   so deep links keep their subject. Sign-out forgets locally first, then sends `DELETE /v1/sessions/:id`.
 - **The query cache belongs to one account.** Query keys carry no user (`['home']`, `['me']`), so the store empties

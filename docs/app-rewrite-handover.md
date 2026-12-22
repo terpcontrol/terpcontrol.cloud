@@ -677,7 +677,7 @@ fix round after it built all of it (where it is described now in brackets).
 - The public page and a share link draw the day cards; a reader from outside gets no device lines, no alarm
   lines (a rule's name is the owner's own words) and no share of the day inside its targets. A member let into
   a place still sees device lines and alarms.
-- The doors Düngepläne, Freigabelinks and Abonniert live under `/grows/`; the row "Gerät hinzufügen" under Ich
+- The doors Düngeschemas, Freigabelinks and Abonniert live under `/grows/`; the row "Gerät hinzufügen" under Ich
   went - the way is Start ("+ Ort hinzufügen") and a place's ⋯.
 - "Wartung · 15 Min" starts with one tap, from Start and a device's card and from nowhere else - not from an
   alert's card.

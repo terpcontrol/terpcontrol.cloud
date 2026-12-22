@@ -535,24 +535,36 @@ const metricCurve = (
   };
 };
 
-/** A grow's own reading over a stretch, as its curve is drawn: on Verlauf among the climate, and alone on the grow's Messwerte. */
+/**
+ * A grow's own reading over a stretch, as its curve is drawn: on Verlauf among the climate, and alone on the grow's
+ * Messwerte. Read per plant it is a line for each (`lines`), all on the one scale: joined into one, two plants
+ * measured in one round were a stroke straight up that nobody measured.
+ */
 export const measurementCurve = (
   definition: MeasurementDefinition,
   readings: readonly GrowSeriesPoint[],
   from: number,
   to: number,
-): { curve: Curve; bands: Plot['bands'] } => {
-  const points = readings
-    .map(reading => [at(reading.measuredAt), reading.value] as const)
-    .filter(([time]) => time >= from && time <= to)
-    .sort(([one], [other]) => one - other);
+): { curve: Curve; bands: Plot['bands']; lines: PlotLine[] } => {
+  const pointsOf = (some: readonly GrowSeriesPoint[]) =>
+    some
+      .map(reading => [at(reading.measuredAt), reading.value] as const)
+      .filter(([time]) => time >= from && time <= to)
+      .sort(([one], [other]) => one - other);
+  const points = pointsOf(readings);
   const band =
     definition.targetMin !== null && definition.targetMax !== null ? [{ from, to, low: definition.targetMin, high: definition.targetMax }] : [];
   const { low, high } = extremesOf(points);
   const scale = niceScale([...points.map(([, value]) => value), ...band.flatMap(one => [one.low, one.high])], SCALE_STEPS);
+  const line: PlotLine = { key: MEASUREMENT + definition.key, colour: 'ink', shape: 'points', points, scale };
 
   return {
     bands: band,
+    lines: [...new Set(readings.map(reading => reading.plantId))].map(plantId => ({
+      ...line,
+      key: `${line.key}~${plantId ?? ''}`,
+      points: pointsOf(readings.filter(reading => reading.plantId === plantId)),
+    })),
     curve: {
       key: MEASUREMENT + definition.key,
       name: definition.name,
@@ -564,7 +576,7 @@ export const measurementCurve = (
       low,
       high,
       lastAt: null,
-      line: { key: MEASUREMENT + definition.key, colour: 'ink', shape: 'points', points, scale },
+      line,
     },
   };
 };
@@ -624,7 +636,7 @@ export const panelsOf = (
     ...input.shown.metrics.flatMap(metric => {
       const last = input.now?.values.find(value => value.metric === metric && value.value !== null) ?? null;
       const made = metricCurve(t, data, metric, input.vpdHalf, heardUntil, input.compared, last);
-      return made ? [{ ...made, metric: metric as Metric | null }] : [];
+      return made ? [{ ...made, lines: [made.curve.line], metric: metric as Metric | null }] : [];
     }),
     ...input.measured
       .filter(one => input.shown.measurements.includes(one.definition.key))
@@ -649,7 +661,7 @@ export const panelsOf = (
         from: at(alarm.startedAt),
         to: alarm.endedAt ? at(alarm.endedAt) : to,
       })),
-      lines: of.flatMap(one => [one.curve.line, ...comparedLine(one.curve, input.compared)]),
+      lines: of.flatMap(one => [...one.lines, ...comparedLine(one.curve, input.compared)]),
     },
     strips: own,
   });

@@ -43,6 +43,11 @@ export interface Plot {
   bands: readonly (PlotSpan & PlotScale)[];
   /** When an alarm on this reading was open. */
   alarms: readonly PlotSpan[];
+  /**
+   * Room in px at both ends, so the dot of a reading taken now is drawn whole. None where a cursor is laid over the
+   * plot by its share of the width.
+   */
+  inset?: number;
 }
 
 /**
@@ -84,7 +89,7 @@ const fillUnder = (colour: string) =>
  */
 export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
   animation: false,
-  grid: { left: 0, right: 0, top: 2, bottom: 2 },
+  grid: { left: plot.inset ?? 0, right: plot.inset ?? 0, top: 2, bottom: 2 },
   xAxis: { type: 'time', min: plot.from, max: plot.to, show: false },
   yAxis: plot.lines.map(line => ({ type: 'value' as const, min: line.scale.low, max: line.scale.high, show: false })),
   series: plot.lines.flatMap((line, index) => {
@@ -269,6 +274,11 @@ const measured = (points: readonly [number, number | null][], times: readonly nu
 
 /**
  * A name a grower gave a measurement may hold a comma, so every heading is quoted and its own quotes doubled - and
- * written without the soft hyphens a screen breaks a long word at, which a spreadsheet shows as a character.
+ * written without the soft hyphens a screen breaks a long word at, which a spreadsheet shows as a character. One that
+ * begins as a formula does stands behind an apostrophe, so a spreadsheet reads it as the words it is.
  */
-const quoted = (cell: string): string => `"${cell.replace(/\u00ad/g, '').replace(/"/g, '""')}"`;
+const quoted = (cell: string): string =>
+  `"${cell
+    .replace(/\u00ad/g, '')
+    .replace(/^[=+\-@\t\r]/, "'$&")
+    .replace(/"/g, '""')}"`;

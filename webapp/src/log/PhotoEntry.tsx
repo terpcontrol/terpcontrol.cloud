@@ -31,8 +31,11 @@ import styles from './Log.module.css';
  * has been changed by hand no later picture moves it again.
  */
 
-/** What the board offers to tag a picture with. Anything else is typed as "own". */
-const TAGS = ['watered', 'fed', 'topped', 'defoliated', 'transplanted', 'pestCheck'];
+/**
+ * What the board offers to tag a picture with. Anything else is typed as "own". Watering and feeding are none of
+ * them: each is an entry of its own, which the report counts and a rhythm waits for, and a word on a picture is neither.
+ */
+const TAGS = ['topped', 'defoliated', 'transplanted', 'pestCheck'];
 
 /**
  * How many pictures go up at once. One after another, nine phone pictures held

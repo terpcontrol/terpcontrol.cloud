@@ -440,6 +440,19 @@ describe('the log sheet', () => {
     expect(await screen.findByText(reading('Watered · Spring run · Day 34'))).toBeInTheDocument();
   });
 
+  /** At half strength "4,5 ml/L" stood beside 4,5 ml of a two-litre can: the printed rate over the reduced dose. */
+  it('says the rate of a scheme fed at half strength as it is dosed', async () => {
+    const half = { ...grow, scheme: { ...grow.scheme!, strength: 0.5 } };
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(path === '/grows/grow-1' ? half : answers(path)));
+    await openSheet();
+    fireEvent.click(screen.getByRole('button', { name: /^Feed/ }));
+
+    const details = await screen.findByRole('dialog', { name: 'Feed' });
+    expect(await within(details).findByText('1 ml/L')).toBeInTheDocument();
+    expect(within(details).getByText('0.5 ml/L')).toBeInTheDocument();
+    expect(within(details).getByText('4 ml')).toBeInTheDocument();
+  });
+
   it('opens a feed on a tap, where the doses follow the water and the line is logged as planned', async () => {
     await openSheet();
     fireEvent.click(screen.getByRole('button', { name: /^Feed/ }));
@@ -686,6 +699,9 @@ describe('the log sheet', () => {
 
     const entry = await screen.findByRole('dialog', { name: 'Photo entry' });
     expect(within(entry).queryByText(/cam still/i)).not.toBeInTheDocument();
+    // Watering and feeding are entries of their own: said on a picture they counted as neither.
+    const tags = within(entry).getAllByRole('button', { pressed: false });
+    expect(tags.map(tag => tag.textContent)).toEqual(['Topped', 'Defoliated', 'Transplanted', 'Pest check']);
     const input = entry.querySelector('input[type="file"]') as HTMLInputElement;
     expect(input).toHaveAttribute('multiple');
     const picture = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
@@ -1635,7 +1651,7 @@ describe('correcting a line that was recorded', () => {
       new ApiError({ status: 404, code: 'plant_not_found', title: 'Not found', detail: 'There is no plant with that id.', errors: [] }),
     );
     sheet = await opened(watered);
-    expect(await within(sheet).findByText('And one deleted plant: the line still names it, as written.')).toBeInTheDocument();
+    expect(await within(sheet).findByText('And one deleted plant, which is also how the line names it.')).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save the correction' }));
     expect(await within(sheet).findByRole('alert')).toHaveTextContent('There is no plant with that id.');
   });
