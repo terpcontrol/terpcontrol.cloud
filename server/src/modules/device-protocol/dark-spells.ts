@@ -127,7 +127,6 @@ export const spellTurn = ({
   seedsHumidity: boolean;
 }): SpellMemory & { configuration: DeviceConfiguration; origin: DeviceConfiguration | null } => {
   const dried = inDrying(before, memory.beforeDrying);
-  const origin = before && withFigures(before, Object.entries(kept));
   const given = (figures: Record<string, number>) => Object.entries(figures).filter(([path]) => !brings(path));
   const lit = withFigures(asked, given(kept));
 
@@ -136,6 +135,7 @@ export const spellTurn = ({
   // Ended while switched off, it is over with that write too: the device comes back on in a mode with a day and a night.
   const next = workmode === 'off' ? base : workmode;
   const back = night !== null && !dries && typeof next === 'string' && SCHEDULED_MODES.includes(next);
+  const origin = before && withFigures(before, [...Object.entries(kept), ...(back ? Object.entries(night) : [])]);
   // A drying spell begun out of germination for good - the drying chip, a drying stage - ends it too, and puts aside the
   // night from before germination, not germination's 75 %. One begun while germinating that goes back to germination (its
   // base stays `breed`) keeps the memory for then.

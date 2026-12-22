@@ -771,6 +771,69 @@ describe('the targets a mode leaves alone', () => {
   });
 });
 
+describe('drying and germination by hours of light', () => {
+  const DEVICE = 'sim-fridge-1';
+  const db = useV1TestDatabase();
+  let configuration: DeviceConfigurationService;
+
+  const day = { temperature: 24, humidity: 70 };
+  const night = { temperature: 21, humidity: 65 };
+  const SPELLS = {
+    dry: { asked: { temperature: 18, humidity: 58 }, tuned: { temperature: 17, humidity: 56 } },
+    breed: { asked: { temperature: 24, humidity: 75 }, tuned: { temperature: 25, humidity: 72 } },
+  };
+
+  beforeEach(async () => {
+    await db.reset();
+    ({ configuration } = deviceStackOn(db));
+  });
+
+  const stored = async () => (await db.devices.findOne({ id: DEVICE }).lean<{ configuration: DeviceConfiguration }>())!.configuration;
+
+  for (const [mode, { asked, tuned }] of Object.entries(SPELLS))
+    for (const lightHours of [24, 12, 0]) {
+      const lit = () =>
+        fridge({ day, night, daynight: { ...lightWindowTimes({ lightsOn: 6 * HOUR, lightHours }), linearChange: 1 }, lights: { limit: 80 } });
+      // A page shows the one climate a dark mode holds and sends it for the day as well.
+      const save = async (figures: object, workmode: string) =>
+        configuration.replace(DEVICE, { ...(await stored()), day: figures, night: figures }, 'user-1', workmode === 'dry', workmode === 'breed');
+
+      it(`${mode} at ${lightHours} h holds what is asked of the night, and gives back what stood there before`, async () => {
+        await db.devices.create({
+          id: DEVICE,
+          type: 'fridge',
+          ownerId: 'user-1',
+          configuration: lit(),
+          appliedClimate: { stage: 'vegetative', preset: null },
+        });
+
+        await save(asked, mode);
+        expect(await stored()).toMatchObject({ workmode: mode, night: asked });
+        await save(tuned, mode);
+        expect(await stored()).toMatchObject({ workmode: mode, night: tuned });
+
+        await configuration.configure(DEVICE, mode === 'dry' ? { drying: false } : { mode: 'standard' }, 'user-1');
+        expect(await stored()).toMatchObject({ workmode: 'small', day, night });
+      });
+
+      it(`${mode} at ${lightHours} h, ended by a save of the targets, leaves nothing of it in the half the schedule does not hold`, async () => {
+        await db.devices.create({
+          id: DEVICE,
+          type: 'fridge',
+          ownerId: 'user-1',
+          configuration: lit(),
+          appliedClimate: { stage: 'vegetative', preset: null },
+        });
+        await save(asked, mode);
+        await save(tuned, mode);
+
+        const set = { temperature: 26, humidity: 60 };
+        await save(set, 'small');
+        expect(await stored()).toMatchObject({ workmode: 'small', day: lightHours === 0 ? day : set, night: lightHours === 24 ? night : set });
+      });
+    }
+});
+
 describe('a save of the targets', () => {
   const DEVICE = 'sim-fridge-1';
   const db = useV1TestDatabase();
