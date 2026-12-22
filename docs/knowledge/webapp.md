@@ -364,7 +364,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
 
 - `src/api/client.ts` is the only way to call the API: it attaches the bearer token, retries a 401 once behind a
   fresh token, turns every failure into an `ApiError` carrying the problem document (`fieldErrors` for forms) and
-  aborts each attempt after 30 s - a server that accepted and never answered held screens in "refreshing". Only
+  aborts each attempt after 30 s - a server that accepted and never answered held screens in "refreshing" - with, on
+  top, the time what it carries needs at 128 kbit/s, so a photo on a slow uplink is not cut off. Only
   `src/api/` imports it, and every query key lives there: a read used in several places is a query factory
   (`devicesQuery`, `camerasQuery`, ...), so a second key cannot split the cache.
 - A list in a query goes out as its name repeated (`metrics=a&metrics=b`), as the series routes read it
@@ -374,6 +375,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   shape reads spread `FOLLOWED` (no beat) over the screens' query factories and so share their cache entries.
 - Writes are `useWrite` / `useWriteSettled` (`src/api/write.ts`): what `then` returns is what `mutateAsync` waits
   for, so return the `invalidate(...)` to finish only once the re-reads are back.
+  What changes a device or a camera returns `placeChanged` there: a place's Start draws both, under keys of its own.
 - Every read goes through `useRead` / `useReadPages` (`src/api/read.ts`): a read that failed once is no longer a
   first load (`hasFailed`, `isFirstLoad`, via `errorUpdateCount`, which survives the retry that clears the error),
   and the last error is kept to tell a 404 from a dropped connection. What a screen then says: app-ux.md §3.
