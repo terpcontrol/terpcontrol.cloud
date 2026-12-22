@@ -3913,7 +3913,7 @@
       "all_dark": "Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.",
       "too_few_pictures": "That span holds too few pictures for a film.",
       "film_of_other_places": "There is a film of that span already, and it also shows places you don’t see.",
-      "pictures_gone": "Some of this film’s pictures are no longer there, so it is kept as it is.",
+      "pictures_gone": "Pictures from the beginning of this film may be missing by now, so it is kept as it is. To film newer pictures, choose “Custom” under “Put together your own timelapse”.",
       "place_holds_a_climate": "A place has one climate, and a controller or fridge module already holds that one. Give this device a place of its own.",
       "grow_stands_nowhere": "This is where the grow first stood – there is no place before it for it to stand in again.",
       "grow_already_there": "The grow already stands there. Pick another place.",

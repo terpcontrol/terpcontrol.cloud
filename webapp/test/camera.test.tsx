@@ -1566,7 +1566,9 @@ describe('the films', () => {
 
       expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
-      expect(screen.getByText(/Some of this film’s pictures are no longer there/)).toBeInTheDocument();
+      // It claims nothing the server cannot know, and names the control that films the rest.
+      expect(screen.getByText(/may be missing by now.*“Custom” under “Put together your own timelapse”/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Put together your own timelapse/ })).toBeInTheDocument();
     });
 
     it('plays the later made of two that stand, where a grow kept the older one', () => {

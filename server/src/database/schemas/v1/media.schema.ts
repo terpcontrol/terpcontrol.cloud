@@ -172,6 +172,9 @@ mediaSchema.index({ spaceId: 1, capturedAt: -1 });
 // The films still to be encoded again, which a start asks for (`filmsToRepack`):
 // films only, so a start does not walk the stills to find none.
 mediaSchema.index({ filmFormat: 1 }, { partialFilterExpression: { kind: 'timelapse' } });
+// The films that show a camera as their second one, for retention and the deletion of stills. Partial on the kind, which
+// both ask for: a filter on the field itself is one MongoDB does not see fulfilled.
+mediaSchema.index({ 'render.secondCameraId': 1 }, { partialFilterExpression: { kind: 'timelapse' } });
 // The composer's queue: the hourly builder drains what is queued, oldest first.
 mediaSchema.index({ 'render.status': 1, createdAt: 1 });
 // The same for the export worker, and what answers "is there one already?" -

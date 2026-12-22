@@ -299,6 +299,87 @@ describe('a phase filmed on once retention has taken its beginning', () => {
   });
 });
 
+describe('the sweep of a camera with more stills than one batch', () => {
+  const now = Date.now();
+  const rows = (count: number, cameraId: string, from: number) =>
+    db.media.collection.insertMany(
+      Array.from({ length: count }, (_, index) => ({
+        id: `${cameraId}-${from + index}`,
+        kind: 'still',
+        mime: 'image/jpeg',
+        bytes: 1,
+        cameraId,
+        createdAt: new Date(from),
+        capturedAt: new Date(from + index * MINUTE),
+      })) as never,
+    );
+  const film = (id: string, cameraId: string, secondCameraId: string | null) =>
+    db.media.collection.insertOne({
+      id,
+      kind: 'timelapse',
+      window: 'phase',
+      cameraId,
+      capturedAt: new Date(now - 20 * DAY),
+      endsAt: new Date(now - 15 * DAY),
+      render: { status: 'ready', secondCameraId },
+    } as never);
+
+  beforeEach(async () => {
+    premium = { ...PREMIUM, enforced: true, freeRetention: true, freeStillDays: 7 };
+    builder = start();
+    await rows(1200, 'a-camera', now - 20 * DAY);
+    await film('its-own', 'a-camera', null);
+    await film('beside', 'another', 'a-camera');
+    await film('not-its', 'a-third', null);
+  });
+
+  it('marks its films once, before the first still goes, so also where it stops half way', async () => {
+    const lose = media.losePicturesBefore.bind(media);
+    let marks = 0;
+    media.losePicturesBefore = async (...asked) => {
+      expect(await db.media.countDocuments({ kind: 'still' })).toBe(1200);
+      marks++;
+      return lose(...asked);
+    };
+    const remove = media.deleteMany.bind(media);
+    let batches = 0;
+    media.deleteMany = async ids => {
+      if (++batches === 2) throw new Error('the server stopped');
+      return remove(ids);
+    };
+
+    await expect(builder.sweep(camera)).rejects.toThrow('the server stopped');
+
+    expect(await db.media.countDocuments({ kind: 'still' })).toBe(700);
+    expect((await db.media.distinct('id', { picturesGone: true })).sort()).toEqual(['beside', 'its-own']);
+
+    media.deleteMany = remove;
+    marks = 0;
+    media.losePicturesBefore = async (...asked) => {
+      marks++;
+      return lose(...asked);
+    };
+    await builder.sweep(camera);
+    expect(await db.media.countDocuments({ kind: 'still' })).toBe(0);
+    expect(marks).toBe(1);
+  });
+
+  it('finds them without a walk over the stills', async () => {
+    const mongo = db.connection.db!;
+    await mongo.command({ profile: 2 });
+    await media.losePicturesBefore('a-camera', new Date(now - 7 * DAY));
+    await mongo.command({ profile: 0 });
+
+    const [read] = await mongo
+      .collection('system.profile')
+      .find({ op: 'update', ns: `${mongo.databaseName}.media` })
+      .toArray();
+    await mongo.dropCollection('system.profile');
+    expect(read).toMatchObject({ nModified: 2 });
+    expect(read.docsExamined).toBeLessThan(10);
+  });
+});
+
 describe('a film whose place is not taken yet', () => {
   const now = Date.now();
   const phase = (over: Partial<TimelapseCreate> = {}): TimelapseCreate => ({
