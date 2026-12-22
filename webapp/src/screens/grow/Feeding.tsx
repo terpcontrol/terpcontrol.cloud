@@ -187,10 +187,16 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
     grow.endedAt === null && dayNumber !== null ? schemePlaceOf({ ...grow, scheme: draft }, dayNumber, zone, grow.summary.headPlantIds) : null;
   const currentWeek = place === null ? null : growWeekOfDay(place.day);
   // The flip used to be read as the week of the grower's own, and set to it: the bloom feed then comes too early or too
-  // late. A flip that is not the scheme's is said and can be put back; "none" is a choice and is left alone.
+  // late. A flip that is not the scheme's is said and can be put back; "none" is a choice and is left alone, and so is
+  // the flip of a grid with figures of the grower's own, whose bloom may well begin elsewhere.
   const schemeFlip = published ? flipWeekOf(published) : null;
   const flipMoved =
-    grow.endedAt === null && grow.type !== 'autoflower' && draft.flipWeek !== null && schemeFlip !== null && draft.flipWeek !== schemeFlip;
+    !draft.edited &&
+    grow.endedAt === null &&
+    grow.type !== 'autoflower' &&
+    draft.flipWeek !== null &&
+    schemeFlip !== null &&
+    draft.flipWeek !== schemeFlip;
   const strengths = [...new Set([...STRENGTHS, draft.strength])].sort((a, b) => a - b);
 
   return (

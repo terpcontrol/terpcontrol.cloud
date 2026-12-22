@@ -339,7 +339,8 @@ rule that names an output and a threshold nothing would read cannot be written d
     says who they are (`summary.headPlantIds`): `groups` is empty again once one group is left, and read by the phases
     of the whole grow alone two plants in flower went back to their vegetative feed when the third was taken out.
   - *A flip week that is not the scheme's own* cannot be told from one a grower set to the week of his own flip, as the
-    old help text could be read, so nothing is migrated: the Düngung tab says it and offers the scheme's back.
+    old help text could be read, so nothing is migrated: the Düngung tab says it and offers the scheme's back -
+    except on a grid the grower edited, whose flowering may begin elsewhere on purpose.
   - *A scheme chosen in the middle of a grow* starts on the week the phases put it on. One whose grid begins with its
     flowering has nothing to hold and stays on its first week until the flip.
   - The strength is a factor on the doses and moves nothing. A share link and the public page show the week a feed was

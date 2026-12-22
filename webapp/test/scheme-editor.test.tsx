@@ -275,6 +275,12 @@ describe('the feeding tab', () => {
     expect(screen.queryByRole('button', { name: /^Reset to/ })).not.toBeInTheDocument();
   });
 
+  it('says nothing of the flip of a grid the grower edited, which is right for that grid', async () => {
+    await drawn(growOn({ ...SCHEME, edited: true, flipWeek: 3 }));
+
+    expect(screen.queryByText(/The scheme begins flower/)).not.toBeInTheDocument();
+  });
+
   it('leaves "none" alone, which is a choice', async () => {
     await drawn(growOn({ ...SCHEME, edited: false, flipWeek: null }));
 
