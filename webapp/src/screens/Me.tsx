@@ -1,3 +1,17 @@
+import {
+  Bell,
+  Info,
+  KeyRound,
+  Newspaper,
+  NotebookPen,
+  Palette,
+  ShieldCheck,
+  Sparkles,
+  Sprout,
+  UserRound,
+  Wrench,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccountMe } from '@/api/account';
@@ -62,7 +76,13 @@ function Frame({
   return (
     <section className={`${ui.stack3} ${styles.page}`} aria-busy={busy || undefined}>
       <PageHead back={{ to: '/', label: t('me.back') }} title={t('me.title')} />
-      <p className={styles.handle}>@{user?.handle ?? '?'}</p>
+      {/* Who is signed in, as the head of the page: the handle's first letter in the brand's round, the handle beside it. */}
+      <div className={styles.who}>
+        <span className={styles.avatar} aria-hidden>
+          {(user?.handle ?? '?').slice(0, 1).toUpperCase()}
+        </span>
+        <p className={styles.handle}>@{user?.handle ?? '?'}</p>
+      </div>
       {failed}
 
       <Rows>
@@ -70,10 +90,11 @@ function Frame({
           <Row
             key="appearance"
             to="/me/appearance"
+            lead={mark(Palette)}
             title={t('me.appearance.title')}
             line={appearanceLine(t, choice, i18n.resolvedLanguage ?? i18n.language)}
           />,
-          <Row key="about" to="/me/about" title={t('me.about.title')} />,
+          <Row key="about" to="/me/about" lead={mark(Info)} title={t('me.about.title')} />,
         ]}
       </Rows>
       {note ? <p className={`${ui.cardDashed} ${ui.note}`}>{t('me.demo')}</p> : null}
@@ -84,6 +105,13 @@ function Frame({
     </section>
   );
 }
+
+/** What stands before a row's title: its subject as a small picture in a soft round, so ten rows read as ten things. */
+const mark = (Icon: LucideIcon): ReactNode => (
+  <span className={styles.mark} aria-hidden>
+    <Icon size={18} strokeWidth={1.75} />
+  </span>
+);
 
 /** The rows of an account, each line read from what the server answers about it. */
 function AccountRows() {
@@ -107,24 +135,38 @@ function AccountRows() {
       failed={failed.length > 0 ? <LoadFailed read={together(...failed)} /> : null}
       busy={[me, grows].some(read => read.data === undefined && read.isPending)}
     >
-      <Row to="/me/notifications" title={t('notifications.title')} line={line([me], () => notificationsLine(t, me.data!, now, language))} />
-      <Row to="/me/account" title={t('me.account.title')} line={t('me.door.account')} />
-      <Row to="/me/api-tokens" title={t('me.apiTokens.title')} line={t('me.door.apiTokens')} />
-      <Row to="/me/appearance" title={t('me.appearance.title')} line={appearanceLine(t, choice, language)} />
-      <Row to="/me/diary" title={t('me.diary.title')} line={line([me], () => diaryLine(t, me.data!))} />
-      {!diary && (mine.data?.items.length ?? 0) > 0 ? <Row to={ALL_GROWS} title={t('grow.all.pill')} line={growsLine(t, mine.data!.items)} /> : null}
-      <Row to="/me/privacy" title={t('me.privacy.title')} line={line([grows, me], () => profileLine(t, grows.data!.items, me.data!))} />
+      <Row
+        to="/me/notifications"
+        lead={mark(Bell)}
+        title={t('notifications.title')}
+        line={line([me], () => notificationsLine(t, me.data!, now, language))}
+      />
+      <Row to="/me/account" lead={mark(UserRound)} title={t('me.account.title')} line={t('me.door.account')} />
+      <Row to="/me/api-tokens" lead={mark(KeyRound)} title={t('me.apiTokens.title')} line={t('me.door.apiTokens')} />
+      <Row to="/me/appearance" lead={mark(Palette)} title={t('me.appearance.title')} line={appearanceLine(t, choice, language)} />
+      <Row to="/me/diary" lead={mark(NotebookPen)} title={t('me.diary.title')} line={line([me], () => diaryLine(t, me.data!))} />
+      {!diary && (mine.data?.items.length ?? 0) > 0 ? (
+        <Row to={ALL_GROWS} lead={mark(Sprout)} title={t('grow.all.pill')} line={growsLine(t, mine.data!.items)} />
+      ) : null}
+      <Row
+        to="/me/privacy"
+        lead={mark(ShieldCheck)}
+        title={t('me.privacy.title')}
+        line={line([grows, me], () => profileLine(t, grows.data!.items, me.data!))}
+      />
       {/* Premium is what a camera can do beyond its free tier, so it is a row only for an account that has one of its own - a host's is the host's. */}
-      {ownsCamera(ownCameras) ? <Row to="/me/premium" title={t('me.premium.title')} /> : null}
+      {ownsCamera(ownCameras) ? <Row to="/me/premium" lead={mark(Sparkles)} title={t('me.premium.title')} /> : null}
       <Row
         to="/me/news"
+        lead={mark(Newspaper)}
         title={t('news.title')}
         tag={unread > 0 ? <span className={styles.tag}>{t('news.unread', { count: unread })}</span> : null}
       />
-      <Row to="/me/about" title={t('me.about.title')} />
+      <Row to="/me/about" lead={mark(Info)} title={t('me.about.title')} />
       {user?.isAdmin ? (
         <Row
           to="/admin/fleet"
+          lead={mark(Wrench)}
           title={t('admin.section')}
           line={t('me.door.admin')}
           tag={<span className={styles.tag}>{t('me.door.adminOnly')}</span>}
