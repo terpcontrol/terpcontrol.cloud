@@ -1,6 +1,6 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-12-17
+updated: 2026-12-22
 source: the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign), on every type with a display (Chris, 2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
@@ -838,7 +838,7 @@ does not parse at all resets every setting to its defaults (`controller.cpp:463-
 | `daynight.targetHumidityDiff` | float | 5.0 |
 | `daynight.useLongHumidityAvg` | float, `> 0` = long average | 1.0 |
 | `daynight.minimalDehumidifierOffTime` | uint32, seconds | 240 |
-| `co2.target` | float ppm; forced to 0 without an SCD sensor | 300 |
+| `co2.target` | float ppm; kept without an SCD sensor, where nothing doses | 300 |
 | `co2.night` | float, `> 0` = dose in the dark period too | 0 |
 | `day.temperature` / `day.humidity` | float | 25.0 / 60.0 |
 | `night.temperature` / `night.humidity` | float | 25.0 / 60.0 |
@@ -939,8 +939,10 @@ right in every controller and fridge document it stores, the device's own upload
 - **0 hours** is `day == night`.
 
 A controller's window across midnight UTC also comes on without its morning ramp, because the evening-ramp branch
-overwrites it (`controller.cpp:289-291`); a fridge works the two ramps out separately. A stored legacy pair is
-rewritten on the next write: `night = day - 1` becomes the 24-hour form, `night = 0` becomes `86399`.
+overwrites it (`controller.cpp:289-291`); a fridge works the two ramps out separately. A light counts both ramps
+round the clock and takes the lower one, so they hold across midnight UTC and with `night = 0`
+(`LightController::controlLight`; Chris, 2026-12-22); older builds came on at once like the controller. A stored
+legacy pair is rewritten on the next write: `night = day - 1` becomes the 24-hour form, `night = 0` becomes `86399`.
 
 The grower sets these times on a wall clock that moves twice a year, so the server moves every time of day in the
 document by the change of the owner's UTC offset (summer time, another zone chosen) and sends it again; the
