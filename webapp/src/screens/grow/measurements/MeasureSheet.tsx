@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Delete } from 'lucide-react';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { EntryCreate, EntryReading, MeasurementDefinition, Plant } from '@fg2/shared-types/v1';
-import { diaryChanged, useRecentEntries, writeEntry } from '@/api/entries';
+import { diaryChanged, useRecentEntries, lineSender } from '@/api/entries';
 import { useGrow, useGrowPlants } from '@/api/grows';
 import type { Translate } from '@/i18n/i18n';
 import { dayAt } from '@/log/defaults';
@@ -145,7 +145,8 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   /** The line goes through the queue, so the sheet closes and the toast offers Undo, as every logged line does. */
   const save = () => {
     const written = body();
-    log({ label: lineLabel(t, 'measurement', filed), details: { kind: 'measurement', target }, send: () => writeEntry(written) });
+    const send = lineSender();
+    log({ label: lineLabel(t, 'measurement', filed), details: { kind: 'measurement', target }, send: () => send(written) });
   };
 
   /**
@@ -153,11 +154,19 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
    * rather than acknowledging: the next plant is typed over what was just
    * written, so a line that never landed has to be said here and now.
    */
+  const trying = useRef<{ said: string; send: () => Promise<unknown> } | null>(null);
   const saveAndNext = async () => {
     setSaving(true);
     setFailure(null);
     try {
-      await writeEntry(body());
+      // Tried again unchanged it is the same line, in case only the answer was lost; put right first, it is another.
+      const said = JSON.stringify([target, at, readings]);
+      if (trying.current?.said !== said) {
+        const [written, send] = [body(), lineSender()];
+        trying.current = { said, send: () => send(written) };
+      }
+      await trying.current.send();
+      trying.current = null;
       diaryChanged(client);
       setTyped({});
       setChosenPlant(nextPlant(standing, plantId));

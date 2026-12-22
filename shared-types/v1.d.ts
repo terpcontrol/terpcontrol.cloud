@@ -3313,6 +3313,10 @@ export interface EntryCreate {
   mediaIds?: string[];
   kind: HumanEntryKind;
   values: EntryValuesDraft;
+  /**
+   * An id the sender makes once per line and repeats when it sends the line again: a line already written under it is answered, not written twice.
+   */
+  sendId?: string;
 }
 
 export interface EntryUpdate {

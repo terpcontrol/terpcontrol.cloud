@@ -2,7 +2,7 @@ import { Camera, Plus, RotateCw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { serverNow } from '@/api/clock';
-import { uploadPhoto, writeEntry } from '@/api/entries';
+import { uploadPhoto, lineSender } from '@/api/entries';
 import { useGrow } from '@/api/grows';
 import { Choice } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
@@ -115,6 +115,7 @@ export function PhotoEntry({
 
     // Outlives one attempt, so Try again sends only the pictures that did not arrive.
     const mediaIds: (string | null)[] = pictures.map(() => null);
+    const send = lineSender();
 
     // Dated when it was written: an upload that only gets through later is still of this moment.
 
@@ -135,7 +136,7 @@ export function PhotoEntry({
           return upload();
         };
         await Promise.all(Array.from({ length: Math.min(PARALLEL_UPLOADS, waiting.length) }, upload));
-        return writeEntry({
+        return send({
           kind: 'photo',
           ...about(target),
           ...occurredAt(written),

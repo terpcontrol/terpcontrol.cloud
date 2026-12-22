@@ -18,7 +18,7 @@ import type {
 } from '@fg2/shared-types/v1';
 import { MAX_LITRES } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { serverNow } from '@/api/clock';
-import { correctEntry, diaryChanged, startPhase, takeEntryBack, useRecentEntries, writeEntry } from '@/api/entries';
+import { correctEntry, diaryChanged, startPhase, takeEntryBack, useRecentEntries, lineSender } from '@/api/entries';
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import { useGrow, useGrowPlants } from '@/api/grows';
@@ -376,7 +376,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       values: values(),
       ...(taskId ? { taskId } : {}),
     };
-    log({ label: lineLabel(t, kind, filed), details: { kind, target }, send: () => writeEntry(body) });
+    const send = lineSender();
+    log({ label: lineLabel(t, kind, filed), details: { kind, target }, send: () => send(body) });
   };
 
   const add = (key: string) => setShown(current => [...current, slotOf(key, perPlantSlot(definitions, key, aimed))]);

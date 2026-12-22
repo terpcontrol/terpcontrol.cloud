@@ -399,6 +399,7 @@ describe('the Measure sheet', () => {
       growId: 'grow-1',
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
+      sendId: expect.any(String),
       values: { kind: 'measurement', readings: [{ key: 'height', value: 62, plantId: 'plant-1' }] },
     });
   });
@@ -428,6 +429,25 @@ describe('the Measure sheet', () => {
     expect(screen.getByRole('button', { name: /EC · input/ })).toBeInTheDocument();
     // A round of plants is over: there is one figure to take, and Save takes it.
     expect(screen.queryByRole('button', { name: 'Save and next plant' })).not.toBeInTheDocument();
+  });
+
+  it('tries a round´s line again as the same line, and as another once it was put right', async () => {
+    await openMeasure();
+    const next = () => fireEvent.click(screen.getByRole('button', { name: 'Save and next plant' }));
+    const ids = () => vi.mocked(api.post).mock.calls.map(([, body]) => (body as { sendId: string }).sendId);
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('lost')).mockRejectedValueOnce(new Error('lost'));
+
+    fireEvent.click(screen.getByRole('button', { name: '6' }));
+    next();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save and next plant' })).toBeEnabled());
+    next();
+    await waitFor(() => expect(ids()).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save and next plant' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    next();
+    await waitFor(() => expect(ids()).toHaveLength(3));
+    expect(ids()[1]).toBe(ids()[0]);
+    expect(ids()[2]).not.toBe(ids()[0]);
   });
 
   it('sends nothing at all until something has been typed', async () => {

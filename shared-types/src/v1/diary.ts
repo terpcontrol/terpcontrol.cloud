@@ -339,6 +339,11 @@ export const entryValuesDraft = named(
  * Both `kind` and `values.kind` are given and have to agree. `values` narrows on
  * its own wherever it travels, and the server checks the pair against each other
  * rather than believing one of them.
+ *
+ * `sendId` is the sender's own name for this one line, made once and repeated
+ * when the line is sent again because no answer came: the line already written
+ * under it is the answer then. Two lines that say the same are two, by two
+ * ids, and a line without one is always written.
  */
 export const entryCreate = named(
   'EntryCreate',
@@ -355,7 +360,16 @@ export const entryCreate = named(
       mediaIds: true,
     })
     .partial()
-    .extend({ kind: humanEntryKind, values: entryValuesDraft }),
+    .extend({
+      kind: humanEntryKind,
+      values: entryValuesDraft,
+      sendId: z
+        .string()
+        .min(16)
+        .max(64)
+        .optional()
+        .describe('An id the sender makes once per line and repeats when it sends the line again: a line already written under it is answered, not written twice.'),
+    }),
 );
 
 /**
@@ -368,7 +382,7 @@ export const entryCreate = named(
 export const entryUpdate = named(
   'EntryUpdate',
   entryCreate
-    .omit({ kind: true })
+    .omit({ kind: true, sendId: true })
     .partial()
     .extend({ values: z.union([entryValuesDraft, harvestEntryValues]).optional() }),
 );

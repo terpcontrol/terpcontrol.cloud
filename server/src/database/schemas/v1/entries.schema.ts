@@ -16,6 +16,8 @@ export type EntryDocument = Omit<Entry, 'createdAt' | 'occurredAt' | 'undoUntil'
   createdAt: Date;
   occurredAt: Date;
   undoUntil: Date | null;
+  /** The id its sender gave the line (`EntryCreate.sendId`), for a line that is sent again. Never leaves the server. */
+  sendId?: string;
 };
 
 /** A device's `message-key:param` line, parsed once on the way in. */
@@ -61,6 +63,7 @@ export const entriesSchema = new Schema<EntryDocument>(
     firmware: { type: firmwareSchema, default: null },
     mediaIds: { type: [String], required: true, default: [] },
     undoUntil: { type: Date, default: null },
+    sendId: { type: String },
   },
   { collection: 'entries', versionKey: false },
 );
@@ -77,6 +80,9 @@ entriesSchema.index({ deviceId: 1, occurredAt: -1 });
 // before either writes, so the second is refused here rather than by a check.
 // Partial, because every other entry has no task at all.
 entriesSchema.index({ taskId: 1 }, { unique: true, partialFilterExpression: { taskId: { $type: 'string' } } });
+// A line sent again because no answer came is the one already written, also where the two arrive together. Partial,
+// because only a line the app wrote since 2026-12-22 has one.
+entriesSchema.index({ authorId: 1, sendId: 1 }, { unique: true, partialFilterExpression: { sendId: { $type: 'string' } } });
 // Everything logged about one plant, which is what a split grow is read by.
 entriesSchema.index({ plantIds: 1, occurredAt: -1 });
 // Whether somebody has ever written a line themselves, which decides whether the

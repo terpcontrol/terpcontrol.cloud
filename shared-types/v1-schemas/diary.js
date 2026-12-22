@@ -240,6 +240,11 @@ exports.entryValuesDraft = (0, common_js_1.named)('EntryValuesDraft', zod_1.z.di
  * Both `kind` and `values.kind` are given and have to agree. `values` narrows on
  * its own wherever it travels, and the server checks the pair against each other
  * rather than believing one of them.
+ *
+ * `sendId` is the sender's own name for this one line, made once and repeated
+ * when the line is sent again because no answer came: the line already written
+ * under it is the answer then. Two lines that say the same are two, by two
+ * ids, and a line without one is always written.
  */
 exports.entryCreate = (0, common_js_1.named)('EntryCreate', exports.entry
     .pick({
@@ -254,7 +259,16 @@ exports.entryCreate = (0, common_js_1.named)('EntryCreate', exports.entry
     mediaIds: true,
 })
     .partial()
-    .extend({ kind: exports.humanEntryKind, values: exports.entryValuesDraft }));
+    .extend({
+    kind: exports.humanEntryKind,
+    values: exports.entryValuesDraft,
+    sendId: zod_1.z
+        .string()
+        .min(16)
+        .max(64)
+        .optional()
+        .describe('An id the sender makes once per line and repeats when it sends the line again: a line already written under it is answered, not written twice.'),
+}));
 /**
  * `PATCH /entries/{id}`: the same fields, each only if it changes. An entry's
  * `kind` is what the entry is and is not patched - correcting a reading is
@@ -263,7 +277,7 @@ exports.entryCreate = (0, common_js_1.named)('EntryCreate', exports.entry
  * plants it names take their shares of them; no harvest is written this way.
  */
 exports.entryUpdate = (0, common_js_1.named)('EntryUpdate', exports.entryCreate
-    .omit({ kind: true })
+    .omit({ kind: true, sendId: true })
     .partial()
     .extend({ values: zod_1.z.union([exports.entryValuesDraft, exports.harvestEntryValues]).optional() }));
 // ---------------------------------------------------------------------------

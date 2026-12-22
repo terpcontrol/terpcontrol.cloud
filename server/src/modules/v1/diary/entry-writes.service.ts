@@ -8,7 +8,7 @@ import { AccessContext, Need } from '@common/v1/access.types';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { serialiseEntry } from '@common/v1/entries';
 import { zoneOfOwner } from '@common/v1/owner-zone';
-import { EntryDraft, EntryWriterService } from '@common/v1/entry-writer.service';
+import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { badRequest, forbidden, notFound, unauthenticated } from '@common/v1/problem';
 import { refuseEndedId } from '@common/v1/rooms';
 import { isDuplicateKey } from '@database/duplicate-key';
@@ -75,6 +75,8 @@ export class EntryWritesService {
     const authorId = authorOf(ctx);
     const occurredAt = momentOf(body.occurredAt);
     await requireLogOn(this.access, ctx, body);
+    const sent = await this.sentAlready(authorId, body.sendId);
+    if (sent) return serialiseEntry(sent);
     // A line somebody writes about a place that has ended would be read on no
     // screen. What a machine writes - an alarm, a device's message, a plan -
     // goes through the writer itself and is not asked: it records what
@@ -94,18 +96,21 @@ export class EntryWritesService {
       text: body.text ?? null,
       mediaIds: body.mediaIds ?? [],
       values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)),
+      sendId: body.sendId,
     };
-    const written = await this.writtenAlready(line);
-    if (written) return serialiseEntry(written);
-
     const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, occurredAt);
 
-    const entry = await this.writer.write({ ...line, taskId: closes }).catch(error => {
-      // Ticked off by somebody else in the same moment - the task the sheet was opened from too: the watering is
-      // still written.
-      if (closes !== null && isDuplicateKey(error)) return this.writer.write({ ...line, taskId: null });
-      throw error;
-    });
+    const write = (taskId: string | null): Promise<EntryDocument> =>
+      this.writer.write({ ...line, taskId }).catch(async error => {
+        if (!isDuplicateKey(error)) throw error;
+        const same = await this.sentAlready(authorId, body.sendId);
+        if (same) return same;
+        // Ticked off by somebody else in the same moment - the task the sheet was opened from too: the watering is
+        // still written.
+        if (taskId === null) throw error;
+        return write(null);
+      });
+    const entry = await write(closes);
 
     if (entry.kind === 'visit') await this.quietenTheTent(entry, grow);
 
@@ -113,15 +118,12 @@ export class EntryWritesService {
   }
 
   /**
-   * The line as it stands where this very one was written before. An app whose connection broke before the answer sends
-   * the line again, and cannot know that it had arrived: the same person, the same moment to the millisecond and the
-   * same content is that line, not a second one.
+   * The line as it stands where it was written before. An app whose connection broke before the answer sends the line
+   * again under the same id, and cannot know that it had arrived. Told by the id alone: two cans of the same size in
+   * the same minute are two lines.
    */
-  private async writtenAlready({ values, mediaIds, plantIds, ...line }: Omit<EntryDraft, 'taskId'>): Promise<EntryDocument | null> {
-    const same = await this.entries.find({ ...line, kind: values.kind }).lean<EntryDocument[]>();
-    const content = (one: Pick<EntryDocument, 'values' | 'mediaIds' | 'plantIds'>) => JSON.stringify([one.values, one.mediaIds, one.plantIds]);
-
-    return same.find(entry => content(entry) === content({ values, mediaIds: mediaIds ?? [], plantIds: plantIds ?? [] })) ?? null;
+  private async sentAlready(authorId: string, sendId: string | undefined): Promise<EntryDocument | null> {
+    return sendId ? this.entries.findOne({ authorId, sendId }).lean<EntryDocument | null>() : null;
   }
 
   /**

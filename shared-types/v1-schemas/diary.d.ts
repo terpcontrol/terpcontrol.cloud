@@ -598,6 +598,11 @@ export declare const entryValuesDraft: z.ZodDiscriminatedUnion<[z.ZodObject<{
  * Both `kind` and `values.kind` are given and have to agree. `values` narrows on
  * its own wherever it travels, and the server checks the pair against each other
  * rather than believing one of them.
+ *
+ * `sendId` is the sender's own name for this one line, made once and repeated
+ * when the line is sent again because no answer came: the line already written
+ * under it is the answer then. Two lines that say the same are two, by two
+ * ids, and a line without one is always written.
  */
 export declare const entryCreate: z.ZodObject<{
     text: z.ZodOptional<z.ZodNullable<z.ZodString>>;
@@ -657,6 +662,7 @@ export declare const entryCreate: z.ZodObject<{
     }, z.core.$strip>, z.ZodObject<{
         kind: z.ZodLiteral<"visit">;
     }, z.core.$strip>], "kind">;
+    sendId: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 /**
  * `PATCH /entries/{id}`: the same fields, each only if it changes. An entry's

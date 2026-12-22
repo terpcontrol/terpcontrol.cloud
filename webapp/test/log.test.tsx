@@ -395,6 +395,7 @@ describe('the log sheet', () => {
       plantIds: undefined,
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
+      sendId: expect.any(String),
       text: undefined,
       values: { kind: 'water', litres: 2, readings: [] },
     });
@@ -461,6 +462,7 @@ describe('the log sheet', () => {
       plantIds: undefined,
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
+      sendId: expect.any(String),
       text: undefined,
       // The doses are the server's to read off the grid: what goes on the wire is the can.
       values: { kind: 'feed', litres: 4, readings: [] },
@@ -1178,8 +1180,24 @@ describe('the log sheet', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     // The same line, dated when it was written and not an hour later.
     expect(vi.mocked(api.post).mock.calls[1][1]).toEqual(first);
+    // By the id it was sent with the server knows it for one line, should only the answer have been lost.
+    expect((first as { sendId: string }).sendId).toMatch(/^[0-9a-f]{32}$/);
     expect((first as { occurredAt: string }).occurredAt).toBe(NOW.toISOString());
     await waitFor(() => expect(screen.queryByText(/No connection/)).not.toBeInTheDocument());
+  });
+
+  /** Two cans of the same size, both dated to the same minute by hand, were one line. */
+  it('gives two lines that say the same an id each', async () => {
+    for (const nth of [1, 2]) {
+      await openSheet();
+      fireEvent.click(screen.getByRole('button', { name: /^Water/ }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Water' })).getByRole('button', { name: /^Save/ }));
+      await waitFor(() => expect(api.post).toHaveBeenCalledTimes(nth));
+      cleanup();
+    }
+    const [one, other] = vi.mocked(api.post).mock.calls.map(([, body]) => body as { sendId: string });
+    expect(other).toEqual({ ...one, sendId: expect.any(String) });
+    expect(other.sendId).not.toBe(one.sendId);
   });
 
   /** Over the phase the grow stands in, Eintrag says what the ⋯ sheet says, and "Lassen" leaves nothing to save. */
@@ -1227,6 +1245,7 @@ describe('the log sheet', () => {
       plantIds: ['plant-2'],
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
+      sendId: expect.any(String),
       text: undefined,
       // The grow's last can was poured for every plant: one plant's line knows no can of its own and opens on none.
       values: { kind: 'water', litres: null, readings: [] },
