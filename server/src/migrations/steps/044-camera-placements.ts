@@ -1,10 +1,15 @@
 import type { mongo } from 'mongoose';
+import { premiumConfig } from '@config/configuration';
 import { CameraStay, placesOf, staysOf } from '@common/v1/camera-placements';
+import { freeTierOf } from '@modules/v1/camera/entitlement.service';
 import { MigrationContext, MigrationStep } from '../migration';
 
 const CAMERAS = 'cameras';
 const DEVICES = 'devices';
 const MEDIA = 'media';
+
+/** How long every install keeps a still at the most; a free camera's may go sooner. */
+const STILLS_KEPT_DAYS = 3 * 365;
 
 interface Placement {
   spaceId: string | null;
@@ -19,7 +24,6 @@ interface PlacedCamera {
   spaceId?: string | null;
   removedAt?: Date | null;
   placements?: Placement[];
-  state?: { firstStillAt?: Date | null };
 }
 
 interface Film {
@@ -54,7 +58,9 @@ interface Film {
  * which is its owner and seldom anybody else. A stay no still was taken in is no
  * place of the film: a device given up and claimed again into the same tent
  * stood nowhere in between, and its film is still the tent's. That is said only
- * where the stills can tell - not where retention deleted them.
+ * of a stay too young for retention to have deleted its stills: which stills are
+ * left tells nothing, because retention spares the ones a diary holds and
+ * `037-first-still` dated a camera by the oldest it had left.
  *
  * Only a camera and a film without the field are touched, so a second run finds
  * nothing.
@@ -67,7 +73,8 @@ export const cameraPlacements: MigrationStep = {
     const devices = context.db.collection<{ id: string; placements?: Placement[] }>(DEVICES);
     const media = context.db.collection<Film>(MEDIA);
 
-    const cursor = cameras.find({}, { projection: { id: 1, createdAt: 1, deviceId: 1, spaceId: 1, removedAt: 1, placements: 1, state: 1 } });
+    const keptSince = stillsKeptSince(context.at);
+    const cursor = cameras.find({}, { projection: { id: 1, createdAt: 1, deviceId: 1, spaceId: 1, removedAt: 1, placements: 1 } });
     for await (const row of cursor) {
       const camera = { ...row, spaceId: row.spaceId ?? null };
 
@@ -90,7 +97,7 @@ export const cameraPlacements: MigrationStep = {
         )
         .toArray();
       const placed: { id: string; filmedIn: (string | null)[] }[] = [];
-      for (const film of films) placed.push({ id: film.id, filmedIn: await placesShown(media, camera, film) });
+      for (const film of films) placed.push({ id: film.id, filmedIn: await placesShown(media, camera, film, keptSince) });
       context.count('media.filmsPlaced', placed.length);
       context.count('media.filmsAcrossAMove', placed.filter(film => film.filmedIn.length > 1).length);
       if (!context.dryRun && placed.length > 0) {
@@ -101,23 +108,22 @@ export const cameraPlacements: MigrationStep = {
 };
 
 /** The places of a film: where the camera stood in its span, but for the stays nothing was taken in. */
-const placesShown = async (media: mongo.Collection<Film>, camera: PlacedCamera, film: Film): Promise<(string | null)[]> => {
+const placesShown = async (media: mongo.Collection<Film>, camera: PlacedCamera, film: Film, keptSince: Date): Promise<(string | null)[]> => {
   const stays = staysOf({ ...camera, spaceId: camera.spaceId ?? null }, spanOf(film));
   if (film.picturesGone || placesOf(stays).length < 2) return placesOf(stays);
 
   const pictured: CameraStay[] = [];
-  for (const stay of stays) if (!(await isEmpty(media, camera, stay))) pictured.push(stay);
+  for (const stay of stays) if (stay.startsAt < keptSince || (await hasStill(media, camera, stay))) pictured.push(stay);
   return placesOf(pictured.length > 0 ? pictured : stays);
 };
 
-/** Whether nothing was taken in a stay: no still is left of it, and its stills cannot have been deleted for their age. */
-const isEmpty = async (media: mongo.Collection<Film>, camera: PlacedCamera, { startsAt, endsAt }: CameraStay): Promise<boolean> => {
-  const still = (capturedAt: object) => media.findOne({ cameraId: camera.id, kind: 'still', capturedAt }, { projection: { _id: 1 } });
-  if (await still({ $gte: startsAt, $lt: endsAt })) return false;
+const hasStill = async (media: mongo.Collection<Film>, camera: PlacedCamera, { startsAt, endsAt }: CameraStay): Promise<boolean> =>
+  (await media.findOne({ cameraId: camera.id, kind: 'still', capturedAt: { $gte: startsAt, $lt: endsAt } }, { projection: { _id: 1 } })) !== null;
 
-  // Retention deletes from the oldest on, so where an older one is left these were never there.
-  const first = camera.state?.firstStillAt;
-  return (first && first >= endsAt) || (await still({ $lt: startsAt })) !== null;
+/** Since when retention has deleted no still of any camera here: a stay that began later without one had none taken in it. */
+const stillsKeptSince = (now: Date): Date => {
+  const days = Math.min(freeTierOf(premiumConfig()).stillDays ?? STILLS_KEPT_DAYS, STILLS_KEPT_DAYS);
+  return new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
 };
 
 /** From a film's first frame to its last, which counts as part of it. */

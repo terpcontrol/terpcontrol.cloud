@@ -3353,13 +3353,12 @@ describe('where the cameras stood', () => {
     expect(Object.values(again.stats).filter(count => count !== 0)).toEqual([]);
   });
 
-  it('counts a time nothing was taken in as no place of a film, unless its stills may have been deleted for their age', async () => {
+  it('counts a time nothing was taken in as no place of a film, unless its film is known to have lost pictures', async () => {
     const away = { placements: [stay('tent', 0, 4), stay(null, 4, 5), stay('tent', 5, null)] };
     await collection('cameras').insertMany([
       camera('given-up', 'tent', away),
       camera('used-outside', 'tent', away),
-      camera('swept', 'tent', away),
-      camera('unplaced-at-first', 'tent', { placements: [stay(null, 0, 2), stay('tent', 2, null)], state: { firstStillAt: at(3) } }),
+      camera('unplaced-at-first', 'tent', { placements: [stay(null, 0, 2), stay('tent', 2, null)] }),
     ]);
     await collection('media').insertMany([
       film('f-given-up', 'given-up', 3, 6),
@@ -3369,8 +3368,6 @@ describe('where the cameras stood', () => {
       still('u1', 'used-outside', 3.5),
       still('u2', 'used-outside', 4.5),
       still('u3', 'used-outside', 5.5),
-      film('f-swept', 'swept', 3, 6),
-      still('s1', 'swept', 5.5),
       { ...film('f-marked', 'given-up', 2, 6), picturesGone: true },
       film('f-first', 'unplaced-at-first', 1, 6),
       still('f1', 'unplaced-at-first', 3),
@@ -3379,11 +3376,53 @@ describe('where the cameras stood', () => {
     await cameraPlacements.run(new MigrationContext(db(), false, at(9)));
 
     expect([await shows('f-given-up'), await shows('f-first')]).toEqual([['tent'], ['tent']]);
-    expect([await shows('f-used-outside'), await shows('f-swept'), await shows('f-marked')]).toEqual([
-      ['tent', null],
+    expect([await shows('f-used-outside'), await shows('f-marked')]).toEqual([
       ['tent', null],
       ['tent', null],
     ]);
+  });
+
+  describe('where a free camera´s stills go after thirty days', () => {
+    const setting = { PREMIUM_ENFORCED: 'true', PREMIUM_FREE_RETENTION: 'true', PREMIUM_FREE_STILL_DAYS: '30' };
+    const before = { ...process.env };
+    beforeEach(() => void Object.assign(process.env, setting));
+    afterEach(() => {
+      for (const name of Object.keys(setting)) {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    });
+
+    /** On the sixtieth day everything before the thirtieth is gone; the film reaches from before it to after. */
+    const filmOf = async (moved: number, ...stills: number[]) => {
+      await collection('cameras').insertOne(camera('moved', 'tent', { placements: [stay('host', 0, moved), stay('tent', moved, null)] }));
+      await collection('media').insertMany([
+        { ...film('f-week', 'moved', 26, 33), window: 'week' },
+        ...stills.map(day => still(`still-${day}`, 'moved', day)),
+      ]);
+      for (const step of [firstStill, filmsByTheirSpan, cameraPlacements]) await step.run(new MigrationContext(db(), false, at(60)));
+      return shows('f-week');
+    };
+
+    it('keeps the place of a stay from before that, though the camera is dated by a still from after it', async () => {
+      expect(await filmOf(28, 31)).toEqual(['host', 'tent']);
+    });
+
+    it('keeps it though an older still is left, which a diary holds', async () => {
+      await collection('entries').insertOne({ id: 'line', mediaIds: ['still-20'] });
+      expect(await filmOf(28, 20, 31)).toEqual(['host', 'tent']);
+    });
+
+    it('keeps it where only the end of the stay is younger, and leaves out one that is younger as a whole', async () => {
+      expect(await filmOf(31, 32)).toEqual(['host', 'tent']);
+
+      await collection('cameras').insertOne(
+        camera('away', 'tent', { placements: [stay('tent', 0, 31), stay(null, 31, 32), stay('tent', 32, null)] }),
+      );
+      await collection('media').insertMany([film('f-away', 'away', 30.5, 33), still('a1', 'away', 30.6), still('a2', 'away', 32.5)]);
+      await cameraPlacements.run(new MigrationContext(db(), false, at(60)));
+      expect(await shows('f-away')).toEqual(['tent']);
+    });
   });
 });
 

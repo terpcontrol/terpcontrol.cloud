@@ -441,8 +441,10 @@ way and what the code has to respect. Internal notes on the camera exist.
 - Migration `044-camera-placements` could read past moves only off the device a camera hangs off. A stream camera moved
   by hand, a camera whose device was changed or given up, and a move from before devices kept their placements are
   taken as never moved: all their pictures so far are those of the place they stood in on the day of the migration.
-  Which stays a film shows it reads off the stills still there: a stay under an hour may have lost its few to thinning
-  and is then taken for one without pictures; where retention may have deleted them the film keeps every place.
+  A stay without a still is none of a film's places only where it began within the install's shortest still retention
+  (three years, or `PREMIUM_FREE_STILL_DAYS` where free cameras are swept); an older one keeps its place, because which
+  stills are left cannot tell: retention spares those a diary holds. A stay under an hour, older than 90 days, may have
+  lost its few to thinning and is then taken for one without pictures.
 
 ## Deleting stills (`still-deletion.service.ts`, `screens/camera/pictures/`)
 Somebody may have been pictured who should not be, so a grower deletes single stills or a span of them, and they go
