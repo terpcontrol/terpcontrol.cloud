@@ -3,8 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useCameras } from '@/api/cameras';
 import { useDevices, useReleaseDevice } from '@/api/devices';
 import { isMissing, useDevicePlan } from '@/api/plans';
+import { together } from '@/api/read';
 import { useSpaces } from '@/api/spaces';
 import { leaveUnderSheet } from '@/app/places';
+import { LoadFailed } from '@/ui/PageState';
 import { Sheet } from '@/ui/Sheet';
 import { Answered, SheetAnswer } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
@@ -45,6 +47,7 @@ export function ReleaseSheet({ deviceId, onClose, onReleased }: { deviceId: stri
             .map(camera => t('release.goes.camera', { name: cameraTitle(camera, device, t) })),
         ])
       : null;
+  const unread = [cameras, plan].filter(read => read.isError && !read.data && !isMissing(read.error));
   // The device is still in the list while the answer is read; it is let go of
   // with the sheet, and its page with it - whose entry of the history is the one `onReleased` replaces.
   const done = () =>
@@ -86,7 +89,11 @@ export function ReleaseSheet({ deviceId, onClose, onReleased }: { deviceId: stri
         ) : (
           <>
             <p>{t('release.what', { name })}</p>
-            <p>{goes === null ? t('home.waiting') : t('release.goesWithIt', { what: goes })}</p>
+            {unread.length > 0 ? (
+              <LoadFailed read={together(...unread)} />
+            ) : (
+              <p>{goes === null ? t('home.waiting') : t('release.goesWithIt', { what: goes })}</p>
+            )}
             <p className={ui.note}>{place ? t('release.stays', { place }) : t('release.staysNowhere')}</p>
           </>
         )}

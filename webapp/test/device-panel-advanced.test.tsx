@@ -328,6 +328,25 @@ describe('giving a device up', () => {
     expect(await within(first).findByText(goes)).toBeInTheDocument();
   });
 
+  it('says that what goes with it could not be read, and asks again, rather than waiting for good', async () => {
+    let reads = false;
+    answer(controller());
+    const rest = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string, query?: unknown) =>
+      path.endsWith('/plan') && !reads ? (Promise.reject(new TypeError('Failed to fetch')) as never) : (rest(path, query as never) as never),
+    );
+    drawDevicePages('/devices/sim-controller-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Give the device up' }));
+
+    const first = await screen.findByRole('dialog', { name: /^Give .* up$/ });
+    const again = await within(first).findByRole('button', { name: 'Try again' });
+    expect(within(first).getByRole('button', { name: 'Continue' })).toBeDisabled();
+    reads = true;
+    fireEvent.click(again);
+    expect(await within(first).findByText(/^The device takes its grow plan/)).toBeInTheDocument();
+    expect(within(first).getByRole('button', { name: 'Continue' })).toBeEnabled();
+  });
+
   it('is not offered to somebody who manages a device they do not own', async () => {
     const theirs = controller({ ownerId: 'user-2' });
     answer(theirs, [], CAPABILITIES, 'manage');
