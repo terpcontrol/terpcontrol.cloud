@@ -1715,7 +1715,7 @@
       "status": {
         "running": "Läuft",
         "paused": "Pausiert",
-        "stopped": "Gestoppt",
+        "stopped": "Läuft nicht",
         "completed": "Abgeschlossen"
       },
       "waiting": {
@@ -1728,7 +1728,7 @@
         "step": "Als Nächstes · Schritt {{number}}{{name}}",
         "loops": "Als Nächstes · zurück zu Schritt 1{{name}} – dieser Plan wiederholt sich.",
         "ends": "Das ist der letzte Schritt: Danach ist der Plan abgeschlossen.",
-        "atRest": "Solange er gestoppt ist, ändert er nichts; startest du ihn, beginnt er bei Schritt 1.",
+        "atRest": "Solange er nicht läuft, ändert er nichts; startest du ihn, beginnt er bei Schritt 1.",
         "completed": "Alle Schritte sind durchlaufen; startest du ihn erneut, beginnt er bei Schritt 1."
       },
       "applied": {
@@ -1837,18 +1837,18 @@
       },
       "figure": {
         "dayTemperature": "Tag · Temperatur",
-        "dayHumidity": "Tag · Feuchte",
+        "dayHumidity": "Tag · Luftfeuchte",
         "nightTemperature": "Nacht · Temperatur",
-        "nightHumidity": "Nacht · Feuchte",
+        "nightHumidity": "Nacht · Luftfeuchte",
         "co2": "CO₂-Ziel",
         "light": "Lichtgrenze",
         "drying": {
           "nightTemperature": "Trocknung · Temperatur",
-          "nightHumidity": "Trocknung · Feuchte"
+          "nightHumidity": "Trocknung · Luftfeuchte"
         },
         "germination": {
           "nightTemperature": "Keimung · Temperatur",
-          "nightHumidity": "Keimung · Feuchte"
+          "nightHumidity": "Keimung · Luftfeuchte"
         }
       },
       "figureUnit": {
@@ -1913,6 +1913,7 @@
         "deleteAsk": "Vorlage „{{name}}“ löschen? Pläne, die schon aus ihr laufen, laufen weiter. Die Vorlage ist danach endgültig weg.",
         "deleteYes": "Ja, löschen",
         "told": {
+          "kept": "Vorlage „{{name}}“ gespeichert",
           "removed": "Vorlage „{{name}}“ gelöscht"
         }
       },
@@ -2459,7 +2460,7 @@
     "noStillYet": "noch kein Bild",
     "name": "Name",
     "looksAt": "Zeigt auf",
-    "looksAtHint": "Kronendach, Seitenansicht …",
+    "looksAtHint": "z. B. Kronendach",
     "orientation": {
       "label": "Ausrichtung",
       "left": "Nach links drehen",
@@ -2569,7 +2570,8 @@
       "live": "online · vor {{age}}",
       "late": "letztes Bild vor {{age}}",
       "waits": "wartet auf {{device}}",
-      "since": "kein Bild seit {{time}}"
+      "since": "kein Bild seit {{time}}",
+      "unpaired": "entkoppelt seit {{time}}"
     },
     "picture": {
       "last": "letztes Bild von {{time}}"
@@ -2659,7 +2661,7 @@
         "name": "Benennen",
         "nameLabel": "Name",
         "looksAtLabel": "Zeigt auf",
-        "looksAtHint": "Kronendach, Seitenansicht …",
+        "looksAtHint": "z. B. Kronendach",
         "save": "Speichern",
         "saving": "Wird gespeichert …"
       },
@@ -2867,7 +2869,7 @@
   },
   "alarms": {
     "noController": "Hier steht kein Gerät, für das es Alarme gibt. Stell zuerst ein Gerät an diesen Ort.",
-    "quietLine": "Stummschalten und Wartung",
+    "quietLine": "Unterschied zwischen Stummschalten und Wartung",
     "add": "+ Eigener Alarm",
     "group": {
       "climateOf": "Aus dem Klima {{name}}",
@@ -3006,6 +3008,7 @@
       "on": "Alarm „{{name}}“ an",
       "off": "Alarm „{{name}}“ aus",
       "made": "Alarm „{{name}}“ angelegt",
+      "saved": "Alarm „{{name}}“ gespeichert",
       "silenced": "„{{name}}“ 1 Std stumm",
       "loud": "„{{name}}“ wieder laut"
     },
@@ -3491,7 +3494,9 @@
       "sockets": "Gemeldete Steckdosen",
       "noSockets": "noch keine",
       "notReported": "noch nicht gemeldet",
-      "cam": "Kamera",
+      "cam": "Terp Cam",
+      "camCoupled": "gekoppelt",
+      "noCam": "noch keine",
       "pairTheCam": "Terp Cam koppeln"
     },
     "camOnly": {
@@ -3917,7 +3922,11 @@
       "account_not_active": "Ein Konto, mit dem sich niemand anmelden kann, kann nicht das Demo-Konto sein.",
       "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
+      "co2_never_pauses": "Der Plantalytix Socket muss kürzer dosieren, als das Intervall lang ist – sonst dosiert er durchgehend.",
+      "protections_never_release": "So ginge der Plantalytix Socket nie wieder an: Zwischen „Aus unter“ und „Aus über“ muss mehr Platz sein als beide Abstände zusammen.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
+      "still_interval_too_short": "Eine Kamera macht höchstens alle 30 Sekunden ein Bild.",
+      "still_interval_too_long": "Eine Kamera macht mindestens einmal in der Stunde ein Bild.",
       "not_a_stream_address": "Eine Stream-Adresse beginnt mit rtsp:// oder rtsps:// und nennt die Kamera, etwa rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Jedes Bild in diesem Zeitraum wurde bei ausgeschaltetem Licht aufgenommen. Einen Film daraus stellst du unter „Eigenen Zeitraffer zusammenstellen“ mit „Bilder aus der Dunkelphase“ zusammen.",
       "too_few_pictures": "In diesem Zeitraum gibt es zu wenige Bilder für einen Film.",
@@ -3993,7 +4002,7 @@
     },
     "plan": {
       "title": "Grow-Plan",
-      "text": "Eine Liste von Schritten, jeder mit Phase, Dauer und den Zielwerten, die das Gerät halten soll. Solange er läuft, schaltet die Cloud nach Ablauf eines Schritts weiter und schickt die Zielwerte des aktuellen Schritts jede Stunde erneut, in der das Gerät online ist. Speichern startet einen Plan nicht, und solange er gestoppt ist, ändert er nichts: Das Gerät behält, worauf es zuletzt eingestellt wurde. Ein Gerät, das seine Einstellungen noch nicht geschickt hat, bekommt keinen Schritt – der Schritt würde sonst seine eigene Abstimmung überschreiben –, und eines, das kein Klima regelt, kann mit den Werten nichts anfangen."
+      "text": "Eine Liste von Schritten, jeder mit Phase, Dauer und den Zielwerten, die das Gerät halten soll. Solange er läuft, schaltet die Cloud nach Ablauf eines Schritts weiter und schickt die Zielwerte des aktuellen Schritts jede Stunde erneut, in der das Gerät online ist. Speichern startet einen Plan nicht, und solange er nicht läuft, ändert er nichts: Das Gerät behält, worauf es zuletzt eingestellt wurde. Ein Gerät, das seine Einstellungen noch nicht geschickt hat, bekommt keinen Schritt – der Schritt würde sonst seine eigene Abstimmung überschreiben –, und eines, das kein Klima regelt, kann mit den Werten nichts anfangen."
     },
     "planMoves": {
       "title": "Starten und pausieren",
@@ -4860,9 +4869,12 @@
     "title": "{{name}} abgeben",
     "sureTitle": "Gerät abgeben?",
     "what": "„{{name}}“ verschwindet aus deinem Konto. Wer das Gerät danach in der Hand hat, fügt es mit dem Code auf seinem Display zum eigenen Konto hinzu.",
-    "goes": "Mit dem Gerät gehen sein Grow-Plan, seine Alarme und die Kamera, die über das Gerät verbunden ist.",
-    "goesAlarms": "Mit dem Gerät gehen seine Alarme.",
-    "goesAlarmsAndCam": "Mit dem Gerät gehen seine Alarme und die Kamera, die über das Gerät verbunden ist.",
+    "goesWithIt": "Mit dem Gerät gehen {{what}}.",
+    "goes": {
+      "plan": "sein Grow-Plan",
+      "alarms": "seine Alarme",
+      "camera": "die Kamera „{{name}}“"
+    },
     "stays": "Der Ort {{place}} und sein Tagebuch bleiben. Am Gerät selbst ändert sich nichts: Es regelt mit seinen letzten Einstellungen weiter, bis jemand anderes es hinzufügt.",
     "staysNowhere": "Am Gerät selbst ändert sich nichts: Es regelt mit seinen letzten Einstellungen weiter, bis jemand anderes es hinzufügt.",
     "next": "Weiter",
@@ -4883,7 +4895,7 @@
   "firmwarePin": {
     "label": "Firmware-Version",
     "pick": "Build wählen …",
-    "none": "Keine Builds für diese Geräteklasse",
+    "none": "Für dieses Gerät gibt es keine Version zur Auswahl",
     "running": "läuft",
     "wasStable": "war stabil",
     "install": "Installieren …",
@@ -4916,7 +4928,7 @@
     },
     "problem": {
       "role": "Wähle eine Rolle.",
-      "address": "Eine Adresse ohne Leerzeichen, höchstens 40 Zeichen.",
+      "address": "Name oder IP-Adresse der Steckdose, etwa 192.168.1.50, höchstens 40 Zeichen.",
       "credentials": "Benutzer und Passwort haben höchstens 48 Zeichen.",
       "timer": "Die Einschaltdauer muss kürzer sein als der Abstand, und der Abstand höchstens einen Tag.",
       "timerFirmware": "Diese Firmware kennt keine Zeitschaltung. Sie kommt mit einem Firmware-Update."

@@ -71,7 +71,9 @@
   color: var(--muted);
 }
 
-.line[data-tone='warn'] {
+/* The whole line, or the facts of it that need a person. */
+.line[data-tone='warn'],
+.line [data-tone='warn'] {
   font-weight: var(--weight-medium);
   color: var(--warning);
 }

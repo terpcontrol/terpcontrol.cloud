@@ -51,6 +51,14 @@ describe('a figure in the reader´s language', () => {
     expect(typedFigure('  ')).toBeNull();
     expect(typedFigure('abc')).toBeNull();
   });
+
+  /** A German writes twelve hundred as "1.200", which was read as 1.2 and refused as out of the range. */
+  it('reads the thousands of a whole figure as thousands, and a decimal elsewhere as one', () => {
+    expect(typedFigure('1.200', true)).toBe(1200);
+    expect(typedFigure('10,000', true)).toBe(10000);
+    expect(typedFigure('1.5', true)).toBe(1.5);
+    expect(typedFigure('1.200')).toBe(1.2);
+  });
 });
 
 /**

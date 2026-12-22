@@ -136,7 +136,7 @@ export function Stepper({
   };
   /** What the text says as a figure: rounded to the field's decimals, NaN where it is none. */
   const figureOf = (text: string) => {
-    const typed = typedFigure(text);
+    const typed = typedFigure(text, decimals === 0);
     return typed === null ? Number.NaN : rounded(typed);
   };
   // Focus stays on the button, so the figure it set is said through a live region.

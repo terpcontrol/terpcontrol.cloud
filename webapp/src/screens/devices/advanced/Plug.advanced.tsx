@@ -1,7 +1,9 @@
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { co2FanOf, CO2_DOSINGS } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
+import type { Device } from '@fg2/shared-types/v1';
+import { co2FanOf, CO2_DOSINGS, settingConflict } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { useCo2Fan, useDevices } from '@/api/devices';
+import type { Translate } from '@/i18n/i18n';
 import { useSettings, type Settings } from '@/screens/control/climate/saved';
 import { FigureButton, ValueSheet } from '@/screens/control/climate/ValueSheet';
 import { ChoiceSetting, ChoiceSheet, NumberSetting, SettingLine, SettingsBlock, SwitchSetting } from '@/screens/control/devices/Settings';
@@ -18,6 +20,13 @@ import ui from '@/ui/ui.module.css';
  * whatever it is regulating. Its work mode and its switch points are under
  * Steuerung.
  */
+
+/** Why a figure cannot stand beside the others of its block, asked with the rule the server refuses it by. */
+const conflictOf = (device: Device, t: Translate, name: string) => (value: number) => {
+  const conflict = settingConflict([name], one => (one === name ? value : fieldValue(device, one)));
+
+  return conflict && t(`problem.code.${conflict}`);
+};
 
 /** Dosing CO2 the whole time, or in a window of every period - and the fan slowed in those windows. */
 function Co2Dosing({ device, mayManage }: DeviceContext) {
@@ -42,7 +51,7 @@ function Co2Dosing({ device, mayManage }: DeviceContext) {
       {fieldValue(device, 'co2Dosing') === 'periodic' ? (
         <>
           {windows.map(one => (
-            <NumberSetting key={one.name} {...shared} name={one.name} label={one.label} unit={minutes} />
+            <NumberSetting key={one.name} {...shared} name={one.name} label={one.label} unit={minutes} invalid={conflictOf(device, t, one.name)} />
           ))}
           <FanSlowing {...shared} />
         </>
@@ -180,7 +189,9 @@ function Protections({ device, mayManage }: DeviceContext) {
       {groups.map(group => (
         <Fragment key={group.name}>
           <SwitchSetting {...shared} name={group.name} label={group.label} help={group.help} />
-          {fieldValue(device, group.name) === true ? group.figures.map(one => <NumberSetting key={one.name} {...shared} {...one} />) : null}
+          {fieldValue(device, group.name) === true
+            ? group.figures.map(one => <NumberSetting key={one.name} {...shared} {...one} invalid={conflictOf(device, t, one.name)} />)
+            : null}
         </Fragment>
       ))}
       {kept ? null : <p className={ui.note}>{t('plugProtections.needsFirmware')}</p>}

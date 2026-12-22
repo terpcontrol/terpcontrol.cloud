@@ -458,6 +458,18 @@ describe('the camera page, by who is reading', () => {
       />,
     );
 
+  /** One taken off the account said "online" and offered everything, which the server then refused. */
+  it('keeps the pictures and films of a camera taken off the account, says since when it is, and asks nothing more of it', () => {
+    state.films = [{ id: 'film-1' }];
+    drawAt(<CameraScreen camera={{ ...camera, ownerId: YOU, deviceId: null, removedAt: '2026-09-18T09:30:00.000Z' }} />);
+
+    expect(screen.getByText('unpaired since 18 Sep 09:30')).toHaveAttribute('data-liveness', 'offline');
+    expect(screen.getByRole('button', { name: /^All films/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Delete pictures/ })).toBeInTheDocument();
+    for (const name of ['Take a picture now', /^Put together your own timelapse/, /^Camera settings/, /^Make/])
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+  });
+
   it('gives the owner one picture now, a film of his own, the settings with the way to unpair, and the camera´s own words', () => {
     state.lastError = 'rtsp://192.168.1.40/stream1 refused';
     drawPage();
@@ -1330,6 +1342,35 @@ describe('what the camera is set to', () => {
 
     await state.told[0].undo?.();
     expect(state.saved[1]).toEqual({ cameraId: 'camera-1', body: { maintenanceOff: true, name: 'Terp Cam 1' } });
+  });
+
+  /** The field took anything, and what the server then refused was said in English under the button. */
+  it('refuses an interval outside what a camera can keep under its field, and saves the thousands of a typed one', () => {
+    drawSettings();
+    const field = screen.getByRole('textbox', { name: 'A still every' });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: '5' } });
+    expect(screen.queryByText(/has to be between/)).not.toBeInTheDocument();
+    fireEvent.blur(field);
+
+    expect(screen.getByText('A still every: that has to be between 30 and 3600 s.')).toHaveAttribute('id', field.getAttribute('aria-describedby'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    // What is typed and refused is unsaved all the same.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(closed).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.change(field, { target: { value: '1,200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(state.saved).toEqual([{ cameraId: 'camera-1', body: { stillIntervalSeconds: 1200 } }]);
+  });
+
+  it('lets a camera stored with an interval no camera is given any more be renamed', () => {
+    drawSettings({ stillIntervalSeconds: 10 });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Canopy' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(state.saved).toEqual([{ cameraId: 'camera-1', body: { name: 'Canopy' } }]);
   });
 
   /** The login of a stream is never served, so the one before a change is not known here: no undo that would put back half. */

@@ -176,7 +176,7 @@ describe('the mode card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change, Standard' }));
     fireEvent.click(within(sheet()).getByRole('switch', { name: 'Energy saving' }));
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1/configuration', { set: { energySaving: true } }));
-    await waitFor(() => expect(said()).toBe('Energy saving on saved'));
+    await waitFor(() => expect(said()).toBe('Energy saving: on saved'));
     view.unmount();
 
     const saving = draw(device('fridge', { control: { ...CONTROL, energySaving: true } }));

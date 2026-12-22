@@ -176,7 +176,7 @@ export function FilmsSheet({ camera, me, mayOwn, onClose }: { camera: Camera; me
             {films.isFetchingNextPage ? t('home.waiting') : t('camera.earlierFilms')}
           </button>
         ) : null}
-        {mayOwn && me?.notifications && !rowReaches(me, 'weekly_timelapse') ? (
+        {mayOwn && camera.removedAt === null && me?.notifications && !rowReaches(me, 'weekly_timelapse') ? (
           <Link to="/me/notifications" className={styles.textLink}>
             {t('camera.weekFilmByMail')} ›
           </Link>

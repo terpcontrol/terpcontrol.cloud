@@ -1050,6 +1050,7 @@ describe('the rule sheet', () => {
     };
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/devices/device-1/alarm-rules', body));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(told.map(one => one.label)).toEqual([expect.stringMatching(/^Alarm “.*” added$/)]);
   });
 
   it('repeats a critical rule every half hour, and keeps the repeat of a quieter one under Advanced', async () => {

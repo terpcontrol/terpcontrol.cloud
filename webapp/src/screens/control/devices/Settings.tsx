@@ -158,7 +158,7 @@ export function SwitchSetting({ device, settings, mayManage, name, label, help, 
           label={label}
           on={on}
           disabled={disabled || settings.busy}
-          onChange={next => void settings.write({ [name]: next }, held => `${label} ${onOff(t, Boolean(held[name]))}`)}
+          onChange={next => void settings.write({ [name]: next }, held => `${label}: ${onOff(t, Boolean(held[name]))}`)}
         />
       ) : (
         <span className={styles.read}>{onOff(t, on)}</span>

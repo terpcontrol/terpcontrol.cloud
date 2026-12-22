@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime, Settings } from 'luxon';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Co2Report, Device, Entry, SocketPage } from '@fg2/shared-types/v1';
@@ -168,7 +168,39 @@ describe('the fine settings themselves', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'CO₂ at night too' }));
 
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1/configuration', { set: { co2Night: true } }));
-    await waitFor(() => expect(said()).toBe('CO₂ at night too on saved'));
+    await waitFor(() => expect(said()).toBe('CO₂ at night too: on saved'));
+  });
+
+  it('refuse a CO2 window as long as its interval, and temperature limits no temperature is outside of, before anything is sent', () => {
+    const plug = device(
+      'plug',
+      { protections: 'on' },
+      {
+        configuration: {
+          workmode: 'co2',
+          co2: { mode: 'periodic', period: 60, duration: 10, on: 600, off: 1000 },
+          limits: { overtemperature: { enabled: 1, limit: 30, hysteresis: 1 }, undertemperature: { enabled: 1, limit: 10, hysteresis: 1 } },
+        },
+      },
+    );
+    drawItem('plug-co2', plug);
+    fireEvent.click(screen.getByRole('button', { name: 'Change Interval, 60 min' }));
+    type('Interval', '10');
+    expect(within(sheet()).getByText(/has to dose for less than the interval/)).toBeInTheDocument();
+    expect(within(sheet()).getByRole('button', { name: 'Save' })).toBeDisabled();
+    type('Interval', '11');
+    expect(within(sheet()).queryByText(/has to dose for less/)).not.toBeInTheDocument();
+    // Whole minutes: a thousand typed with its point is a thousand, not one.
+    type('Interval', '1.000');
+    expect(within(sheet()).getByText('Interval: that has to be between 1 and 120 min.')).toBeInTheDocument();
+    cleanup();
+
+    drawItem('plug-protections', plug);
+    fireEvent.click(screen.getByRole('button', { name: 'Change Off above, 30.0 °C' }));
+    type('Off above', '12');
+    expect(within(sheet()).getByText(/would never come on again/)).toBeInTheDocument();
+    expect(within(sheet()).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(api.patch).not.toHaveBeenCalled();
   });
 
   it('show the compressor rest the firmware runs with where the document does not state it', () => {

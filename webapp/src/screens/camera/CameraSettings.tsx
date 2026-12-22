@@ -3,6 +3,7 @@ import { useAccountMe } from '@/api/account';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import type { Camera, CameraOrientation, CameraTransport, CameraUpdate } from '@fg2/shared-types/v1';
+import { STILL_INTERVAL_SECONDS } from '@fg2/shared-types/v1-schemas/capture.js';
 import { useRemoveCamera, useUpdateCamera } from '@/api/cameras';
 import { useDevices } from '@/api/devices';
 import { useDiaryLayer } from '@/api/layers';
@@ -12,11 +13,13 @@ import type { Translate } from '@/i18n/i18n';
 import type { Told } from '@/log/log-context';
 import { deviceName } from '@/ui/naming';
 import { countdownDays } from '@/screens/me/premium/entitlement';
+import { rangeRefusal } from '@/screens/control/climate/range';
 import { missingLine } from '@/screens/me/premium/free-tier';
 import { AdvancedFold } from '@/ui/advanced/AdvancedFold';
 import { Asking } from '@/ui/Asking';
 import type { HelpTopic } from '@/ui/explain';
 import { Facts } from '@/ui/Facts';
+import { typedFigure } from '@/ui/figures';
 import { Help } from '@/ui/Help';
 import { Refused } from '@/ui/PageState';
 import { Sheet } from '@/ui/Sheet';
@@ -47,6 +50,9 @@ const SAID: Partial<Record<keyof CameraUpdate, string>> = {
   deviceId: 'camera.stream.tunnel',
   transport: 'camera.stream.transport',
 };
+
+/** Where an interval out of its range is refused, under its field, which then points at it. */
+const REFUSED_INTERVAL = 'camera-interval-refused';
 
 /** What a save cannot put back: the login is never served, so the one before it is not known here. */
 const KEPT_BY_SERVER: readonly (keyof CameraUpdate)[] = ['url', 'username', 'password'];
@@ -94,6 +100,9 @@ export function CameraSettings({
   const update = useUpdateCamera();
   const remove = useRemoveCamera();
   const [draft, setDraft] = useState<CameraUpdate>({});
+  // The interval as it is typed, null until it is: a figure that cannot be kept stays in the field and is refused under it.
+  const [typedInterval, setTypedInterval] = useState<string | null>(null);
+  const [typing, setTyping] = useState(false);
   const [asking, setAsking] = useState<'unpair' | 'leave' | null>(null);
   const [readdressing, setReaddressing] = useState(false);
   const editing = camera.kind === 'rtsp' && mayManage && readdressing;
@@ -113,7 +122,17 @@ export function CameraSettings({
     for (const key of KEPT_BY_SERVER) set(key, undefined);
     setReaddressing(false);
   };
-  const changed = Object.keys(draft).length > 0;
+  const seconds = typedInterval === null ? camera.stillIntervalSeconds : typedFigure(typedInterval, true);
+  // An interval stored before there was a range is no change, and refuses nothing.
+  const refused =
+    seconds === camera.stillIntervalSeconds
+      ? null
+      : rangeRefusal(t, t('camera.stillEvery'), seconds ?? Number.NaN, { ...STILL_INTERVAL_SECONDS, decimals: 0, unit: t('units.s') });
+  const typeInterval = (typed: string) => {
+    setTypedInterval(typed);
+    set('stillIntervalSeconds', typedFigure(typed, true) ?? undefined);
+  };
+  const changed = Object.keys(draft).length > 0 || refused !== null;
 
   const place = spaces.data?.items.find(space => space.id === camera.spaceId)?.name ?? null;
   // The carrier by the name every other screen gives it, never the type key a claim stored as one.
@@ -134,6 +153,7 @@ export function CameraSettings({
   const reached = reachedAt(camera);
 
   const save = () => {
+    if (refused) return;
     const keys = Object.keys(draft) as (keyof CameraUpdate)[];
     const before = Object.fromEntries(keys.map(key => [key, camera[key as keyof Camera]])) as CameraUpdate;
     update.mutate(
@@ -170,7 +190,12 @@ export function CameraSettings({
         ) : mayManage ? (
           <>
             <Refused error={update.error} fallback={t('camera.saveFailed')} />
-            <button type="button" className={`${ui.button} ${changed ? ui.primary : ''}`} disabled={!changed || update.isPending} onClick={save}>
+            <button
+              type="button"
+              className={`${ui.button} ${changed ? ui.primary : ''}`}
+              disabled={!changed || (refused !== null && !typing) || update.isPending}
+              onClick={save}
+            >
               {update.isPending ? t('camera.saving') : t('camera.save')}
             </button>
           </>
@@ -281,14 +306,22 @@ export function CameraSettings({
               <span className={styles.interval}>
                 <input
                   className={`${ui.input} ${styles.number}`}
-                  type="number"
-                  min={30}
-                  step={10}
-                  value={(value('stillIntervalSeconds') as number | undefined) ?? camera.stillIntervalSeconds}
-                  onChange={event => set('stillIntervalSeconds', Number(event.target.value))}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  value={typedInterval ?? String(camera.stillIntervalSeconds)}
+                  onChange={event => typeInterval(event.target.value)}
+                  onFocus={() => setTyping(true)}
+                  onBlur={() => setTyping(false)}
                   aria-label={t('camera.stillEvery')}
+                  aria-invalid={(refused !== null && !typing) || undefined}
+                  aria-describedby={refused && !typing ? REFUSED_INTERVAL : undefined}
                 />
-                <span>s</span>
+                <span>{t('units.s')}</span>
+                {refused && !typing ? (
+                  <p className={ui.problem} id={REFUSED_INTERVAL}>
+                    {refused}
+                  </p>
+                ) : null}
                 {steered ? (
                   <>
                     <SwitchRow label={t('camera.nightOff')} on={value('nightOff') === true} onChange={next => set('nightOff', next)} />

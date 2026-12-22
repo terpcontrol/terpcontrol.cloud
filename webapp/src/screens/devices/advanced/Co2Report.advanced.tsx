@@ -115,7 +115,7 @@ function Co2Report({ device, mayManage }: DeviceContext) {
           adding ? (
             <RefillForm spaceId={spaceId} deviceId={device.id} hadOne={report.data.cylinders.length > 0} onDone={() => setAdding(false)} />
           ) : (
-            <button type="button" className={`${ui.chip} ${styles.add}`} onClick={() => setAdding(true)}>
+            <button type="button" className={`${ui.button} ${styles.add}`} onClick={() => setAdding(true)}>
               {t('co2Report.add')}
             </button>
           )
@@ -131,7 +131,7 @@ function RefillForm({ spaceId, deviceId, hadOne, onDone }: { spaceId: string; de
   const write = useWriteRefill(spaceId);
   const [filled, setFilled] = useState(String(USUAL_FILL_GRAMS));
   const [rest, setRest] = useState('');
-  const number = (typed: string) => typedFigure(typed) ?? Number.NaN;
+  const number = (typed: string) => typedFigure(typed, true) ?? Number.NaN;
   const filledFits = number(filled) > 0 && number(filled) <= 100_000;
   const restFits = rest.trim() === '' || (number(rest) >= 0 && number(rest) <= 100_000);
 
@@ -169,7 +169,7 @@ function RefillForm({ spaceId, deviceId, hadOne, onDone }: { spaceId: string; de
           type="button"
           className={`${ui.button} ${ui.primary}`}
           disabled={!filledFits || !restFits || write.isPending}
-          onClick={() => write.mutate({ filledGrams: number(filled), restGrams: typedFigure(rest), deviceId }, { onSuccess: onDone })}
+          onClick={() => write.mutate({ filledGrams: number(filled), restGrams: typedFigure(rest, true), deviceId }, { onSuccess: onDone })}
         >
           {t('co2Report.save')}
         </button>

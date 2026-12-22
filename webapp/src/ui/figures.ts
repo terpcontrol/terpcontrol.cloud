@@ -32,13 +32,18 @@ export const decimalFigure = (value: number, decimals: number, language: string 
 export const decimalMark = (language: string | undefined = readerLanguage()): string =>
   new Intl.NumberFormat(language).formatToParts(1.5).find(part => part.type === 'decimal')?.value ?? '.';
 
+/** "1.200", "10,000": a whole number with its thousands parted, which a field without decimals can mean nothing else by. */
+const GROUPED = /^\d{1,3}([.,]\d{3})+$/;
+
 /**
  * A figure the reader typed, read back whichever way their language writes the
  * decimals - "5,8" or "5.8". Nothing typed, or something that is not a number,
- * is null.
+ * is null. A field of whole figures says so (`whole`), and there "1.200" is
+ * twelve hundred, as a German writes it; where decimals are typed it is 1.2.
  */
-export const typedFigure = (typed: string): number | null => {
-  const trimmed = typed.trim();
+export const typedFigure = (typed: string, whole = false): number | null => {
+  const written = typed.trim();
+  const trimmed = whole && GROUPED.test(written) ? written.replace(/[.,]/g, '') : written;
   const value = Number(trimmed.replace(',', '.'));
 
   return trimmed !== '' && Number.isFinite(value) ? value : null;

@@ -81,6 +81,12 @@ vi.mock('@/api/plans', async importOriginal => ({
   useSavePlan: () => ({ mutate: (body: PlanReplace) => state.saved.push(body), error: null, isPending: false }),
   usePlanTemplates: () => ({ data: state.templates, isPending: false, error: null }),
   // A template thrown away is gone from the list the next read brings; a refusal leaves it and is said.
+  useSavePlanTemplate: () => ({
+    mutate: (_: unknown, options?: { onSuccess?: () => void }) => options?.onSuccess?.(),
+    mutateAsync: () => Promise.resolve(),
+    error: null,
+    isPending: false,
+  }),
   useDeletePlanTemplate: () => {
     const [error, setError] = useState<unknown>(null);
     return {
@@ -183,7 +189,7 @@ describe('light hours in a step', () => {
 
   it('says them in the step´s line, and a step of light hours alone is no step that writes nothing', () => {
     expect(stepMeta(t, { ...step({ lightHours: 12 }), settings: {} })).toBe('Veg · 2 wk · 12 h light');
-    expect(stepMeta(t, { ...step({ lightHours: null }), settings: {} })).toContain('writes nothing');
+    expect(stepMeta(t, { ...step({ lightHours: null }), settings: {} })).toContain('changes nothing');
   });
 
   /** Germination darkens by its stage alone, and a step says what it chose about the humidity where that is not the default. */
@@ -559,6 +565,17 @@ describe('throwing a saved template away', () => {
     expect(within(sheet).getByRole('button', { name: /^Rooting cuttings/ })).toBeInTheDocument();
   });
 
+  it('says that a plan was kept as one, by the name it was given', () => {
+    drawn(<PlanPanel device={device()} mayManage landing="document" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep as a template' }));
+    const sheet = screen.getByRole('dialog', { name: 'Keep as a template' });
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Name' }), { target: { value: 'Summer' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Keep the template' }));
+
+    expect(sheet).not.toBeInTheDocument();
+    expect(told).toEqual([expect.objectContaining({ label: 'Template “Summer” saved' })]);
+  });
+
   it('throws it away on the yes, says so with no way back, and leaves the sheet open', () => {
     const sheet = openSheet();
     fireEvent.click(within(rowOf(sheet, 'Rooting cuttings')).getByRole('button', { name: 'Delete' }));
@@ -664,7 +681,7 @@ describe('going on with a plan at a step', () => {
     drawn(<ContinuePlan device={device()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue here' }));
-    expect(screen.getByText(/carries on at 2 · Flower/)).toHaveTextContent(/This step writes nothing: the device keeps what it has\.$/);
+    expect(screen.getByText(/carries on at 2 · Flower/)).toHaveTextContent(/This step changes nothing: the device keeps what it has\.$/);
     expect(screen.queryByText(/its values reach the device/)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByRole('combobox', { name: 'Step' }), { target: { value: 'step-1' } });

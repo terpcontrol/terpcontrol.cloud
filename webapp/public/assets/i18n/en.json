@@ -169,7 +169,7 @@
     "panel": {
       "firmware": "Firmware",
       "firmwareFrom": "from {{day}}",
-      "firmwareUnknown": "version not known",
+      "firmwareUnknown": "Version not known",
       "updateOwed": "New firmware is being installed; the device restarts once while it is.",
       "updateFailed": "New firmware did not install ({{ago}}). The device keeps running the one it has, and it is tried again while it is online.",
       "channel": {
@@ -1718,7 +1718,7 @@
         "step": "Next · Step {{number}}{{name}}",
         "loops": "Next · back to Step 1{{name}} – this plan loops.",
         "ends": "This is the last step: the plan completes when it is over.",
-        "atRest": "At rest it writes nothing; started, it begins at Step 1.",
+        "atRest": "At rest it changes nothing; started, it begins at Step 1.",
         "completed": "Every step has run; started again, it begins at Step 1."
       },
       "applied": {
@@ -1796,9 +1796,9 @@
         "durationUnit": "How long, the unit",
         "openEndedNote": "A step of no length runs until somebody moves it on by hand.",
         "settings": "What the device holds",
-        "writesNothing": "This step writes nothing: the device keeps what it has.",
+        "writesNothing": "This step changes nothing: the device keeps what it has.",
         "endsGermination": "This step only ends the germination before it: the device goes back to the climate from before, or to “Seedling · with light” where none was set. The alarms follow it.",
-        "writesNothingShort": "writes nothing",
+        "writesNothingShort": "changes nothing",
         "endsGerminationShort": "ends germination",
         "warnsTooHumid": "“Too humid” warns",
         "humidifierRests": "humidifier rests",
@@ -1903,6 +1903,7 @@
         "deleteAsk": "Delete the template “{{name}}”? Plans already started from it run on. The template is gone for good.",
         "deleteYes": "Delete it",
         "told": {
+          "kept": "Template “{{name}}” saved",
           "removed": "Template “{{name}}” deleted"
         }
       },
@@ -2449,7 +2450,7 @@
     "noStillYet": "no picture yet",
     "name": "Name",
     "looksAt": "Looks at",
-    "looksAtHint": "canopy, side view …",
+    "looksAtHint": "e.g. canopy",
     "orientation": {
       "label": "Orientation",
       "left": "Turn left",
@@ -2559,7 +2560,8 @@
       "live": "online · {{age}} ago",
       "late": "last picture {{age}} ago",
       "waits": "waiting for {{device}}",
-      "since": "no picture since {{time}}"
+      "since": "no picture since {{time}}",
+      "unpaired": "unpaired since {{time}}"
     },
     "picture": {
       "last": "last picture from {{time}}"
@@ -2649,7 +2651,7 @@
         "name": "Name",
         "nameLabel": "Name",
         "looksAtLabel": "Looks at",
-        "looksAtHint": "Canopy, side view …",
+        "looksAtHint": "e.g. canopy",
         "save": "Save",
         "saving": "Saving …"
       },
@@ -2857,7 +2859,7 @@
   },
   "alarms": {
     "noController": "Nothing here has alarm rules. A device has to be brought to this place first.",
-    "quietLine": "Muting and maintenance",
+    "quietLine": "The difference between muting and maintenance",
     "add": "+ Custom alarm",
     "group": {
       "climateOf": "From the {{name}} climate",
@@ -2996,6 +2998,7 @@
       "on": "Alarm “{{name}}” on",
       "off": "Alarm “{{name}}” off",
       "made": "Alarm “{{name}}” added",
+      "saved": "Alarm “{{name}}” saved",
       "silenced": "“{{name}}” silenced for 1 h",
       "loud": "“{{name}}” loud again"
     },
@@ -3481,7 +3484,9 @@
       "sockets": "Reported sockets",
       "noSockets": "none yet",
       "notReported": "not reported yet",
-      "cam": "Camera",
+      "cam": "Terp Cam",
+      "camCoupled": "paired",
+      "noCam": "none yet",
       "pairTheCam": "Pair a Terp Cam"
     },
     "camOnly": {
@@ -3907,7 +3912,11 @@
       "account_not_active": "An account nobody can sign in to cannot be the demo account.",
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
+      "co2_never_pauses": "The Plantalytix Socket has to dose for less than the interval – otherwise it doses throughout.",
+      "protections_never_release": "The Plantalytix Socket would never come on again: between “Off below” and “Off above” there has to be more room than both gaps together.",
       "name_taken": "Another place or room already carries that name. Choose another.",
+      "still_interval_too_short": "A camera takes a picture every 30 seconds at most.",
+      "still_interval_too_long": "A camera takes a picture once an hour at least.",
       "not_a_stream_address": "A stream address starts with rtsp:// or rtsps:// and names the camera, such as rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.",
       "too_few_pictures": "That span holds too few pictures for a film.",
@@ -3983,7 +3992,7 @@
     },
     "plan": {
       "title": "Grow plan",
-      "text": "A list of steps, each with a phase, a length and the targets the device should hold. While it runs, the cloud moves on when a step’s time is up and sends the current step’s targets again every hour the device is online. Saving a plan does not start it, and at rest it writes nothing: the device keeps whatever it was last set to. A device whose settings have not arrived yet is sent no step – what a step carries would be put in place of its own tuning –, and one that states no climate has nowhere for the figures."
+      "text": "A list of steps, each with a phase, a length and the targets the device should hold. While it runs, the cloud moves on when a step’s time is up and sends the current step’s targets again every hour the device is online. Saving a plan does not start it, and at rest it changes nothing: the device keeps whatever it was last set to. A device whose settings have not arrived yet is sent no step – what a step carries would be put in place of its own tuning –, and one that states no climate has nowhere for the figures."
     },
     "planMoves": {
       "title": "Start and pause",
@@ -4850,9 +4859,12 @@
     "title": "Give {{name}} up",
     "sureTitle": "Give this device up?",
     "what": "“{{name}}” leaves your account. Whoever holds the device next adds it to their own account with the code on its display.",
-    "goes": "Its grow plan, its alarms and the camera connected through it go with the device.",
-    "goesAlarms": "Its alarms go with the device.",
-    "goesAlarmsAndCam": "Its alarms and the camera connected through it go with the device.",
+    "goesWithIt": "The device takes {{what}} with it.",
+    "goes": {
+      "plan": "its grow plan",
+      "alarms": "its alarms",
+      "camera": "the camera “{{name}}”"
+    },
     "stays": "The place {{place}} and its diary stay. Nothing changes on the device itself: it keeps running on its last settings until someone else adds it.",
     "staysNowhere": "Nothing changes on the device itself: it keeps running on its last settings until someone else adds it.",
     "next": "Continue",
@@ -4873,7 +4885,7 @@
   "firmwarePin": {
     "label": "Firmware version",
     "pick": "Pick a build …",
-    "none": "No builds for this device class",
+    "none": "There is no version to choose for this device",
     "running": "running",
     "wasStable": "was stable",
     "install": "Install …",
@@ -4906,7 +4918,7 @@
     },
     "problem": {
       "role": "Choose a role.",
-      "address": "An address without spaces, 40 characters at most.",
+      "address": "The socket’s name or IP address, such as 192.168.1.50, 40 characters at most.",
       "credentials": "User and password are 48 characters at most.",
       "timer": "The socket has to be on for less than its interval, and the interval a day at most.",
       "timerFirmware": "This firmware has no timer. It comes with a firmware update."
