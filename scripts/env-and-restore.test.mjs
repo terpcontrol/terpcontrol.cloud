@@ -1,5 +1,6 @@
-// What the shell scripts make of an env file, what restore.sh asks of the databases, and the MongoDB health check on an
-// image with the old shell - with stand-ins for docker and mongo: `node --test scripts/env-and-restore.test.mjs`.
+// What the shell scripts make of an env file, when they stop because a database was set up with an earlier reading of it,
+// what restore.sh asks of the databases, and the MongoDB health check on an image with the old shell - with stand-ins for
+// docker and mongo: `node --test scripts/env-and-restore.test.mjs`.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -38,9 +39,19 @@ for (const shell of ['sh', 'bash']) {
     ['VALUE=YWJj==', 'YWJj=='],
     ['VALUE=a#b # a comment', 'a#b'],
     ['VALUE="a # b" # a "comment"', 'a # b'],
+    ['VALUE="a"#c', 'a'],
+    ['VALUE="a" b', 'a'],
+    [String.raw`VALUE="my\"secret"`, 'my"secret'],
+    [String.raw`VALUE='my\'secret'`, "my'secret"],
+    [String.raw`VALUE="a\\" # c`, String.raw`a\\`],
+    [String.raw`VALUE=a\b`, String.raw`a\b`],
+    ['VALUE =plain', 'plain'],
     ['  export VALUE=plain  \r', 'plain'],
+    ['export   VALUE=plain', 'plain'],
+    ['export\tVALUE=plain', 'plain'],
     ['# VALUE=no', 'unset'],
     ['VALUE', 'unset'],
+    ['VALUE \t', 'unset'],
     [`CUSTOM_SCRIPT_TAG="<script src='x'></script>"\nVALUE=after`, 'after'],
   ];
   for (const [line, expected] of readings) {
@@ -52,16 +63,100 @@ for (const shell of ['sh', 'bash']) {
     });
   }
 
-  for (const line of ['VALUE="secret', 'not a variable=secret', 'secret text']) {
+  for (const line of ['VALUE="secret', String.raw`VALUE="secret\"`, 'VALUE="secret"b"', 'not a variable=secret', 'secret text']) {
     test(`${shell} stops at ${JSON.stringify(line)} and names the line, not its text`, () => {
       const { status, stdout, stderr } = load(shell, `A=1\n${line}\n`);
       assert.notEqual(status, 0);
       assert.equal(stdout, '');
       assert.match(stderr, /line 2 of/);
+      assert.match(stderr, /has to be on one line/);
       assert.doesNotMatch(stderr, /secret/);
     });
   }
 }
+
+/**
+ * Runs up.sh with an env file holding `line`, on a host where the containers hold `container` (a value per variable of
+ * the container, or none), the volumes exist or not, and compose itself reads `compose` out of the line.
+ */
+const update = (line, { container = {}, volume = true, compose = '', env = {} } = {}) => {
+  const calls = join(dir, 'calls');
+  rmSync(calls, { force: true });
+  writeFileSync(join(dir, 'container'), Object.entries(container).map(([name, value]) => `${name}=${value}\n`).join(''));
+  writeFileSync(join(dir, 'compose'), `${line.split('=')[0]}=${compose}\n`);
+  executable(
+    'docker',
+    `echo "$*" >> '${calls}'
+case "$*" in
+  *'ps -aq'*) [ ! -s '${dir}/container' ] || echo id ;;
+  inspect*) cat '${dir}/container' ;;
+  *'config --environment') cat '${dir}/compose' ;;
+  *config) printf 'networks:\\n  mongodata:\\n    name: no\\nvolumes:\\n  influxdata:\\n    name: p_influx\\n  mongodata:\\n    name: p_mongo\\n' ;;
+  'volume inspect p_mongo' | 'volume inspect p_influx') exit ${volume ? 0 : 1} ;;
+  *' pull server') ;;
+  compose*) ;;
+  *) exit 1 ;;
+esac`,
+  );
+  writeFileSync(ENV_FILE, `${line}\n`);
+  const { status, stderr } = spawnSync('/bin/bash', [join(ROOT, 'up.sh'), 'server'], {
+    env: { PATH, TERPCONTROL_ENV_FILE: ENV_FILE, ...env },
+    encoding: 'utf8',
+  });
+  const updated = readFileSync(calls, 'utf8').includes(' pull ');
+  assert.equal(status === 0, updated, stderr);
+  return { updated, stderr };
+};
+
+const PASSWORD = 'MONGO_INITDB_ROOT_PASSWORD';
+const earlier = [
+  // The line, what the earlier scripts made of it, how to keep that, and the line written so.
+  ['MONGODB_ADMINPASSWORD="my secret"', 'my', /without the quotes around the value, only up to its first blank\./, 'my'],
+  ['MONGODB_ADMINPASSWORD=my secret', 'my', /only up to its first blank\./, 'my'],
+  [String.raw`MONGODB_ADMINPASSWORD=my\secret`, 'mysecret', /without its backslashes\./, 'mysecret'],
+  ['MONGODB_ADMINPASSWORD=my"sec"ret', 'mysecret', /without the quotes inside it\./, 'mysecret'],
+  [String.raw`MONGODB_ADMINPASSWORD="my\sec ret"`, String.raw`my\sec`, /only up to its first blank\./, String.raw`my\sec`],
+];
+for (const [line, value, advice, rewritten] of earlier) {
+  test(`up.sh stops at ${line} when MongoDB was set up with less of it`, () => {
+    for (const host of [{ container: { [PASSWORD]: value } }, {}]) {
+      const { updated, stderr } = update(line, host);
+      assert.equal(updated, false);
+      assert.match(stderr, /MONGODB_ADMINPASSWORD/);
+      assert.match(stderr, advice);
+      assert.doesNotMatch(stderr, /secret|my/);
+      assert.ok(update(line, { ...host, env: { DATABASE_VALUES_CHECKED: '1' } }).updated);
+    }
+    assert.ok(update(`MONGODB_ADMINPASSWORD=${rewritten}`, { container: { [PASSWORD]: value } }).updated);
+  });
+
+  test(`up.sh goes on at ${line} without a volume, or when MongoDB has all of it`, () => {
+    assert.ok(update(line, { volume: false }).updated);
+    const whole = line.slice(line.indexOf('=') + 1).replace(/^"(.*)"$/, '$1');
+    assert.ok(update(line, { container: { [PASSWORD]: whole } }).updated);
+    assert.ok(update(line, { container: { [PASSWORD]: 'changed since' } }).updated);
+  });
+}
+
+test('up.sh goes on with plain values, whatever the containers hold', () => {
+  for (const line of ['MONGODB_ADMINPASSWORD=secret', 'MONGODB_ADMINPASSWORD="p@s/s:w%rd"', "INFLUXDB_ORG='org'"]) {
+    assert.ok(update(line).updated);
+    assert.ok(update(line, { container: { [PASSWORD]: 'other', DOCKER_INFLUXDB_INIT_ORG: 'other' } }).updated);
+  }
+});
+
+test('up.sh stops at an InfluxDB organisation that was cut at its blank', () => {
+  const { updated, stderr } = update('INFLUXDB_ORG="my org"', { container: { DOCKER_INFLUXDB_INIT_ORG: 'my' } });
+  assert.equal(updated, false);
+  assert.match(stderr, /INFLUXDB_ORG .*\n.*InfluxDB data/);
+});
+
+test('up.sh stops at a value compose read for itself, because an apostrophe kept the scripts from loading the file', () => {
+  const line = "MONGODB_ADMINPASSWORD=se$cret\nSMTP_SENDER=it's";
+  const { updated, stderr } = update(line, { container: { [PASSWORD]: 'se' }, compose: 'se' });
+  assert.equal(updated, false);
+  assert.match(stderr, /what docker compose made of it/);
+});
 
 /** Runs restore.sh and returns its outcome with every argument docker was given, a line each. */
 const restore = (...files) => {

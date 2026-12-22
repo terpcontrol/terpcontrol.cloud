@@ -2,6 +2,8 @@
 set -e
 
 . "$(dirname "${BASH_SOURCE[0]}")/scripts/compose.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/scripts/database-values.sh"
+terpcontrol_check_database_values
 
 if [ -z "$BACKUP_FILENAME" ]; then
     export BACKUP_FILENAME="$1"

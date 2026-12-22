@@ -26,31 +26,41 @@ terpcontrol_resolve_env_file() {
     fi
 }
 
-# Print the value behind a `KEY=` as compose reads it: neither one pair of outer
-# quotes nor a ` # comment` belongs to it. Only a `$` or a backslash differs: here
-# it stands for itself, in compose only inside single quotes. Fails when a quote
-# is not closed on the line.
+# Print the value behind a `KEY=` as compose reads it: the quotes around it, what
+# follows them and a ` # comment` do not belong to it, and a backslash before the
+# closing kind of quote makes that quote part of it. Only a `$` and any other
+# backslash differ: here they stand for themselves, in compose only inside single
+# quotes. Fails when no quote closes the value, or another one follows.
 terpcontrol_env_value() (
     raw="${1#"${1%%[![:space:]]*}"}"
     raw="${raw%"${raw##*[![:space:]]}"}"
     case "$raw" in
-        \"* | \'*)
-            quote="${raw%"${raw#?}"}"
-            raw="${raw#?}"
-            behind="${raw#*"$quote"}"
-            [ "$behind" != "$raw" ] || return 1
-            case "$behind" in
-                '' | [[:space:]]*\#*) raw="${raw%%"$quote"*}" ;;
-                *"$quote") raw="${raw%"$quote"}" ;;
-                *) return 1 ;;
-            esac
-            ;;
+        \"* | \'*) ;;
         *)
-            raw="${raw%%[[:space:]]\#*}"
-            raw="${raw%"${raw##*[![:space:]]}"}"
+            raw="${raw%%" #"*}"
+            printf '%s\n' "${raw%"${raw##*[![:space:]]}"}"
+            return 0
             ;;
     esac
-    printf '%s\n' "$raw"
+    quote="${raw%"${raw#?}"}"
+    raw="${raw#?}"
+    value=''
+    while :; do
+        part="${raw%%"$quote"*}"
+        [ "$part" != "$raw" ] || return 1
+        raw="${raw#*"$quote"}"
+        # An even number of backslashes escapes itself, not the quote.
+        rest="$part"
+        while [ "${rest%\\\\}" != "$rest" ]; do rest="${rest%\\\\}"; done
+        [ "${rest%\\}" != "$rest" ] || break
+        value="$value${part%\\}$quote"
+    done
+    raw="${raw#"${raw%%[![:space:]]*}"}"
+    case "$raw" in
+        \#*) ;;
+        *[\"\']*) return 1 ;;
+    esac
+    printf '%s\n' "$value$part"
 )
 
 # Export every variable defined in $ENV_FILE, line by line. What is exported here
@@ -65,20 +75,30 @@ terpcontrol_load_env() {
     while IFS= read -r _env_line || [ -n "$_env_line" ]; do
         _env_number=$((_env_number + 1))
         _env_line="${_env_line#"${_env_line%%[![:space:]]*}"}"
-        _env_line="${_env_line#export }"
+        case "$_env_line" in
+            export[[:space:]]*)
+                _env_line="${_env_line#export}"
+                _env_line="${_env_line#"${_env_line%%[![:space:]]*}"}"
+                ;;
+        esac
         _env_key="${_env_line%%=*}"
+        _env_key="${_env_key%"${_env_key##*[![:space:]]}"}"
         case "$_env_line" in
             '' | \#* | CUSTOM_LINKS_HTML=* | CUSTOM_SCRIPT_TAG=*) continue ;;
         esac
         case "$_env_key" in
-            [!A-Za-z_]* | *[!A-Za-z0-9_]*) _env_key='' ;;
-            "$_env_line") continue ;;
-            *) _env_value="$(terpcontrol_env_value "${_env_line#*=}")" || _env_key='' ;;
+            '' | [!A-Za-z_]* | *[!A-Za-z0-9_]*)
+                echo "Error: line $_env_number of $ENV_FILE is not a KEY=VALUE. A value has to be on one line." >&2
+                return 1
+                ;;
         esac
-        if [ -z "$_env_key" ]; then
-            echo "Error: line $_env_number of $ENV_FILE is not a KEY=VALUE the scripts can read." >&2
+        # A name alone sets nothing.
+        case "$_env_line" in *=*) ;; *) continue ;; esac
+        _env_value="$(terpcontrol_env_value "${_env_line#*=}")" || {
+            echo "Error: the value in line $_env_number of $ENV_FILE has no closing quote, or another quote behind it." >&2
+            echo "docker compose does not read that either, unless the value goes on in the next line - it has to be on one line." >&2
             return 1
-        fi
+        }
         export "$_env_key=$_env_value"
     done < "$ENV_FILE"
 }

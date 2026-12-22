@@ -235,11 +235,11 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - Each type's `serializeSettings()` is what a menu change publishes and what every `fetch` carries since #141
   ([device-protocol.md 5.3](../device-protocol.md#53-fetch--what-a-device-asks-for-when-it-connects)).
 
-- **A regulation input that is missing is skipped where it is read, never zeroed in the settings.** Up to December
-  2026 a tent controller without its CO2 sensor - which is every controller for the moment of its start - put
-  `co2.target = 0` into its settings (`controller.cpp`), and a save at the knob before the cloud had answered stored
-  that 0. Whatever lets the device's copy win over the cloud's (settings changed at the knob during an outage) would
-  carry such a 0 into the cloud (host run of the control code, 2026-12-22).
+- **A regulation input that is missing has to be skipped where it is read, not zeroed in the settings.** Tent
+  controller builds that zero it (`controller.cpp` writing `co2.target = 0` without a CO2 sensor, which is every
+  controller for the moment of its start) store that 0 with a save at the knob before the cloud has answered. Whatever
+  lets the device's copy win over the cloud's (settings changed at the knob during an outage) would carry such a 0 into
+  the cloud, so it may only trust builds without that write (host run of the control code, 2026-12-22).
 
 ## Safety stops and failsafe
 

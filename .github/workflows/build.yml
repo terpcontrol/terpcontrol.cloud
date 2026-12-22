@@ -47,7 +47,7 @@ jobs:
             echo "firmware=$(touches "firmware/|fw-buildcontainer/|build-fw\.sh$|$helpers|$ci")"
             echo "garmin=$(touches "garmin/|garmin-buildcontainer/|build-garmin\.sh$|$helpers|$ci")"
             echo "docs=$(touches "docs/|scripts/check-docs\.mjs$|$ci")"
-            echo "scripts=$(touches "scripts/(load-env\.sh|compose\.sh|env-and-restore\.test\.mjs)$|restore\.sh$|docker-compose\.yaml$|$ci")"
+            echo "scripts=$(touches "scripts/(load-env\.sh|compose\.sh|database-values\.sh|env-and-restore\.test\.mjs)$|restore\.sh$|docker-compose\.yaml$|$ci")"
           } | tee -a "$GITHUB_OUTPUT"
 
   # Runs on every pull request, whatever it touches: an advisory is published

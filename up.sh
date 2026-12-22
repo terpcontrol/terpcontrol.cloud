@@ -16,7 +16,9 @@ set -e
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 . scripts/compose.sh
+. scripts/database-values.sh
 
+terpcontrol_check_database_values
 terpcontrol_compose pull "$@"
 # A MongoDB image the data is not ready for refuses to start, so the data has to
 # be upgraded before the container is recreated rather than discovered after.

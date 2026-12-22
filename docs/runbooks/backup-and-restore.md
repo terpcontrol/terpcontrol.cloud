@@ -7,6 +7,7 @@ paths:
   - restore.sh
   - scripts/compose.sh
   - scripts/load-env.sh
+  - scripts/database-values.sh
 ---
 # Backing up and restoring a stack
 
@@ -65,13 +66,27 @@ only complete files carry the backup's name.
   refreshed by a deploy: copy both again from master when they change. A copy whose `load-env.sh` still exports the
   file through `xargs` (before December 2026) stops at its first line, or loads nothing, once a value holds a space or
   a quote. It happened with `CUSTOM_SCRIPT_TAG`: cron's output went nowhere, so the backup failed silently
-  (2026-11-26). Today's reads the file line by line and stops only at a line it cannot read, naming its number. Check that the newest backup carries today's date: a backup the space check
-  refuses is just as silent there.
+  (2026-11-26). Today's reads the file line by line and stops only at a line it cannot read, naming its number, or at
+  a database value the update reads differently ([below](#a-database-value-that-is-read-differently)). Check that the
+  newest backup carries today's date: a backup the space check refuses is just as silent there.
 - Production's scheduled copy got the `backup.sh` of PR #198 before it was merged (Chris, 2026-11-27: the old
   script would have run the disk full again the next night); the replaced one is kept beside it with a `.bak-<date>`
   suffix. After the merge, compare the copy with master's `backup.sh` and copy again if review changed it.
 - A tree from before 2026-09-18 (a hotfix on an old base) has a `backup.sh` that ignores `COMPOSE_OPTIONS`. Where the
   project name comes from a `-p` flag there, run `mongodump` in the container directly.
+
+## A database value that is read differently
+
+MongoDB and InfluxDB take their users, passwords, organisation, bucket and token only at their first setup. Until
+December 2026 the scripts cut a value in the env file at its first blank and dropped quotes and backslashes, so a
+database set up through `./up.sh` with `"my secret"` has the password `my`. Read in full, the line would lock the
+server out, so `up.sh`, `backup.sh`, `restore.sh`, `upgrade-mongodb.sh`, `migrate-check.sh` and `move-media-to-s3.sh`
+stop before they change anything and say which variable it is and how to write its line (`scripts/database-values.sh`).
+
+- They compare with what the database's container was created with. After a `./down.sh` only the volume is left, so
+  they stop at every such line there. `DATABASE_VALUES_CHECKED=1 ./up.sh` goes on when the line is right as it stands,
+  for instance because the install was set up with today's scripts or with plain `docker compose`.
+- Other values (SMTP, tokens) are simply read in full from then on.
 
 ## Restoring
 

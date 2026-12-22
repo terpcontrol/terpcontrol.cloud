@@ -13,5 +13,7 @@ set -e
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 . scripts/compose.sh
+. scripts/database-values.sh
 
+terpcontrol_check_database_values
 terpcontrol_compose run --rm --build --no-deps server npm run migrate:check
