@@ -162,7 +162,7 @@ describe('every clock time and every date the app writes', () => {
    * an offender: the entry has to be deleted by whoever fixes the file, or the
    * suite fails asking why it is still here.
    */
-  const NOT_YET = ['src/screens/space/members/invites.ts'];
+  const NOT_YET: string[] = [];
 
   /** Every single-quoted literal in a file that could be a Luxon format. */
   const formatsIn = (source: string): string[] =>

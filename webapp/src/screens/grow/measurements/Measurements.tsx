@@ -208,18 +208,13 @@ function Card({ definition, mayManage, onEdit, onFlip, points, stretch }: CardPr
 
   return (
     <li className={`${ui.card} ${styles.card}`}>
-      <button
-        type="button"
-        className={styles.cardMain}
-        aria-label={t('grow.measurements.edit', { name: definition.name })}
-        disabled={!mayManage}
-        onClick={onEdit}
-      >
+      <button type="button" className={styles.cardMain} disabled={!mayManage} onClick={onEdit}>
         <span className={styles.name}>
           {definition.name}
           {definition.unit ? <span className={styles.unit}> · {definition.unit}</span> : null}
         </span>
         <span className={styles.facts}>{facts.join(' · ')}</span>
+        <span className={ui.visuallyHidden}>{`, ${t('grow.measurements.edit', { name: definition.name })}`}</span>
       </button>
       {/* Held rather than hidden for a session that may only look: which
           measurements a grow draws is part of reading it. */}

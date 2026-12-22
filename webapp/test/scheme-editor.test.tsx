@@ -194,9 +194,9 @@ describe('the feeding tab', () => {
     expect(screen.getByRole('rowheader', { name: /Bio·Grow/ })).toBeInTheDocument();
     // The litre is drawn a capital: the face's small "l" reads as an "I". The stored unit stays "g/l".
     expect(screen.getByRole('rowheader', { name: /Cal·Mag/ })).toHaveTextContent('g/L');
-    expect(screen.getByRole('button', { name: 'Bio·Bloom, week 5' })).toHaveTextContent('2');
+    expect(screen.getByRole('button', { name: /^Bio·Bloom, week 5:/ })).toHaveTextContent('2');
     // A week the row is not dosed in is "not this week" rather than nothing at all.
-    expect(screen.getByRole('button', { name: 'Bio·Grow, week 5' })).toHaveTextContent('–');
+    expect(screen.getByRole('button', { name: /^Bio·Grow, week 5:/ })).toHaveTextContent('–');
 
     // Which week it is, and behind it how the grid is read: nothing is explained above the buttons.
     expect(screen.getByRole('button', { name: 'Week 5 is this week.' })).toHaveAccessibleDescription(/A scheme on your own shelf is a copy/);
@@ -218,7 +218,7 @@ describe('the feeding tab', () => {
   it('sends the whole grid with the one figure changed, and nothing else moved', async () => {
     await drawn();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bio·Bloom, week 5' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio·Bloom, week 5:/ }));
     fireEvent.change(screen.getByLabelText('Bio·Bloom, week 5'), { target: { value: '3' } });
     fireEvent.blur(screen.getByLabelText('Bio·Bloom, week 5'));
 
@@ -247,14 +247,14 @@ describe('the feeding tab', () => {
       draw(growOn(SCHEME));
       await screen.findByText('Biobizz · Light·Mix');
 
-      expect(screen.getByRole('button', { name: 'Cal·Mag, Woche 2' })).toHaveTextContent('0,5');
+      expect(screen.getByRole('button', { name: /^Cal·Mag, Woche 2:/ })).toHaveTextContent('0,5');
       expect(screen.getByRole('textbox', { name: 'Wasser-EC' })).toHaveValue('0,4');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Cal·Mag, Woche 2' }));
+      fireEvent.click(screen.getByRole('button', { name: /^Cal·Mag, Woche 2:/ }));
       expect(screen.getByLabelText('Cal·Mag, Woche 2')).toHaveValue('0,5');
       fireEvent.change(screen.getByLabelText('Cal·Mag, Woche 2'), { target: { value: '2,5' } });
       fireEvent.blur(screen.getByLabelText('Cal·Mag, Woche 2'));
-      expect(screen.getByRole('button', { name: 'Cal·Mag, Woche 2' })).toHaveTextContent('2,5');
+      expect(screen.getByRole('button', { name: /^Cal·Mag, Woche 2:/ })).toHaveTextContent('2,5');
 
       fireEvent.change(screen.getByRole('textbox', { name: 'Wasser-EC' }), { target: { value: '0,6' } });
       fireEvent.blur(screen.getByRole('textbox', { name: 'Wasser-EC' }));
@@ -290,20 +290,20 @@ describe('the feeding tab', () => {
     wire.refuseSave = { status: 422, code: 'measurement_key_twice', detail: 'This grow already measures that.' };
     await drawn();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bio·Grow, week 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio·Grow, week 1:/ }));
     fireEvent.change(screen.getByLabelText('Bio·Grow, week 1'), { target: { value: '2' } });
     fireEvent.blur(screen.getByLabelText('Bio·Grow, week 1'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This grow already measures that.');
-    expect(screen.getByRole('button', { name: 'Bio·Grow, week 1' })).toHaveTextContent('2');
+    expect(screen.getByRole('button', { name: /^Bio·Grow, week 1:/ })).toHaveTextContent('2');
   });
 
   /** "abc" in a cell became a week nobody doses, without a word: what is not a dose is refused, naming the cell. */
   it('refuses a dose it cannot read, names the cell, and keeps what the cell had', async () => {
     await drawn();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bio·Grow, week 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio·Grow, week 1:/ }));
     const cell = screen.getByLabelText('Bio·Grow, week 1');
     fireEvent.change(cell, { target: { value: 'abc' } });
     fireEvent.keyDown(cell, { key: 'Enter' });
@@ -316,14 +316,14 @@ describe('the feeding tab', () => {
     fireEvent.change(cell, { target: { value: '-2' } });
     fireEvent.blur(cell);
     expect(screen.getByRole('alert')).toHaveTextContent('Bio·Grow, week 1: a dose is 0 or more.');
-    expect(screen.getByRole('button', { name: 'Bio·Grow, week 1' })).toHaveTextContent(/^1$/);
+    expect(screen.getByRole('button', { name: /^Bio·Grow, week 1:/ })).toHaveTextContent(/^1$/);
     expect(screen.queryByText('not saved')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bio·Grow, week 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio·Grow, week 1:/ }));
     fireEvent.change(screen.getByLabelText('Bio·Grow, week 1'), { target: { value: '1,5' } });
     fireEvent.blur(screen.getByLabelText('Bio·Grow, week 1'));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bio·Grow, week 1' })).toHaveTextContent('1.5');
+    expect(screen.getByRole('button', { name: /^Bio·Grow, week 1:/ })).toHaveTextContent('1.5');
   });
 
   it('adds a product to every week at once, and takes one away again', async () => {
@@ -333,12 +333,12 @@ describe('the feeding tab', () => {
     fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'Silica' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
 
-    expect(screen.getByRole('button', { name: 'Silica, week 1' })).toHaveTextContent('–');
-    expect(screen.getByRole('button', { name: 'Silica, week 6' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Silica, week 1:/ })).toHaveTextContent('–');
+    expect(screen.getByRole('button', { name: /^Silica, week 6:/ })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Silica' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove Silica' }));
-    expect(screen.queryByRole('button', { name: 'Silica, week 1' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Silica, week 1:/ })).not.toBeInTheDocument();
   });
 
   it('lengthens the bloom by repeating its last week, and stops offering to once it is long enough', async () => {
@@ -347,14 +347,14 @@ describe('the feeding tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Stretch to 10 flower weeks' }));
 
     expect(screen.getByRole('columnheader', { name: 'w13' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bio·Bloom, week 13' })).toHaveTextContent('3');
+    expect(screen.getByRole('button', { name: /^Bio·Bloom, week 13:/ })).toHaveTextContent('3');
     expect(screen.queryByRole('button', { name: /Stretch to/ })).not.toBeInTheDocument();
   });
 
   it('keeps the grid on the grower’s own shelf, with the asset and version it started from', async () => {
     await drawn();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Feeding scheme' }));
+    fireEvent.click(screen.getByRole('button', { name: /, Feeding scheme$/ }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Biobizz, my way' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -406,7 +406,7 @@ describe('the feeding tab', () => {
     const elsewhere = { ...SCHEME, grid: GRID.map(week => (week.week === 1 ? { ...week, amounts: amounts(3, null, null) } : week)) };
     rerender(growOn(elsewhere));
 
-    expect(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' })).toHaveTextContent('3');
+    expect(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ })).toHaveTextContent('3');
     expect(screen.queryByText('not saved')).not.toBeInTheDocument();
   });
 
@@ -418,7 +418,7 @@ describe('the feeding tab', () => {
     const { rerender } = draw(growOn(SCHEME));
     await screen.findByText('Biobizz \u00b7 Light\u00b7Mix');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ }));
     fireEvent.change(screen.getByLabelText('Bio\u00b7Grow, week 1'), { target: { value: '5' } });
     fireEvent.blur(screen.getByLabelText('Bio\u00b7Grow, week 1'));
 
@@ -429,7 +429,7 @@ describe('the feeding tab', () => {
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Take theirs' }));
-    expect(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' })).toHaveTextContent('3');
+    expect(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ })).toHaveTextContent('3');
     expect(screen.queryByText('changed elsewhere')).not.toBeInTheDocument();
   });
 
@@ -437,7 +437,7 @@ describe('the feeding tab', () => {
     const { rerender } = draw(growOn(SCHEME));
     await screen.findByText('Biobizz \u00b7 Light\u00b7Mix');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ }));
     fireEvent.change(screen.getByLabelText('Bio\u00b7Grow, week 1'), { target: { value: '5' } });
     fireEvent.blur(screen.getByLabelText('Bio\u00b7Grow, week 1'));
 
@@ -488,7 +488,7 @@ describe('the feeding tab', () => {
     };
     expect(leaving()).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ }));
     fireEvent.change(screen.getByLabelText('Bio\u00b7Grow, week 1'), { target: { value: '7' } });
     fireEvent.blur(screen.getByLabelText('Bio\u00b7Grow, week 1'));
     expect(leaving()).toBe(true);
@@ -499,7 +499,7 @@ describe('the feeding tab', () => {
     expect(screen.getByRole('button', { name: 'Discard' }).className).toMatch(/dangerFilled/);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByText('not saved')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' })).toHaveTextContent('7');
+    expect(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ })).toHaveTextContent('7');
 
     fireEvent.click(screen.getByRole('link', { name: 'Home' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Discard' }));
@@ -530,7 +530,7 @@ describe('the feeding tab', () => {
       </QueryClientProvider>,
     );
     await screen.findByText('Biobizz \u00b7 Light\u00b7Mix');
-    fireEvent.click(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ }));
     fireEvent.change(screen.getByLabelText('Bio\u00b7Grow, week 1'), { target: { value: '7' } });
     fireEvent.blur(screen.getByLabelText('Bio\u00b7Grow, week 1'));
 
@@ -543,13 +543,13 @@ describe('the feeding tab', () => {
     const { unmount } = draw(growOn(SCHEME));
     await screen.findByText('Biobizz \u00b7 Light\u00b7Mix');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ }));
     fireEvent.change(screen.getByLabelText('Bio\u00b7Grow, week 1'), { target: { value: '7' } });
     fireEvent.blur(screen.getByLabelText('Bio\u00b7Grow, week 1'));
     unmount();
 
     await drawn();
-    expect(screen.getByRole('button', { name: 'Bio\u00b7Grow, week 1' })).toHaveTextContent('7');
+    expect(screen.getByRole('button', { name: /^Bio\u00b7Grow, week 1:/ })).toHaveTextContent('7');
     expect(screen.getByText('not saved')).toBeInTheDocument();
   });
 
@@ -561,10 +561,10 @@ describe('the feeding tab', () => {
     await drawn(growOn(SCHEME), false);
 
     expect(screen.getAllByRole('cell', { name: '2' }).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: 'Bio·Bloom, week 5' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Bio·Bloom, week 5:/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '+ product' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Feeding scheme' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /, Feeding scheme$/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Tap a cell to edit/)).not.toBeInTheDocument();
   });
 });

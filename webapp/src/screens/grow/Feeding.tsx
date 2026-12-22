@@ -351,8 +351,9 @@ function BasedOn({
   );
 
   return onOpen ? (
-    <button type="button" className={`${ui.card} ${styles.basedOn}`} aria-label={openLabel} onClick={onOpen}>
+    <button type="button" className={`${ui.card} ${styles.basedOn}`} onClick={onOpen}>
       {inside}
+      <span className={ui.visuallyHidden}>{`, ${openLabel}`}</span>
     </button>
   ) : (
     <section className={`${ui.card} ${styles.basedOn}`}>{inside}</section>

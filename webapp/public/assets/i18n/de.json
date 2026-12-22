@@ -448,7 +448,7 @@
     "alerts": "Meldungen",
     "account": "Ich",
     "feedback": "Feedback",
-    "feedbackHint": "Feedback senden - es wird ein öffentliches Issue auf GitHub",
+    "feedbackHint": "Feedback senden – es wird ein öffentliches Issue auf GitHub",
     "feedbackContext": "Debug-Infos für die Entwickler. Sie stehen auch im öffentlichen Issue: lösche, was du nicht teilen willst.",
     "signInFailed": "Anmeldung nicht möglich. Bitte E-Mail und Passwort prüfen.",
     "signInTooMany": "Zu viele Anmeldeversuche. Bitte einen Moment warten und es erneut versuchen.",
@@ -3068,6 +3068,8 @@
       "missing": {
         "label": "Zum Speichern fehlt noch, was zu tun ist.",
         "subject": "Zum Speichern fehlt noch, worum es geht: ein Grow oder ein Ort.",
+        "days": "Zum Speichern fehlt noch, alle wie viele Tage: eine ganze Zahl ab 1.",
+        "litres": "Zum Speichern fehlt noch eine Litermenge über 0. Du kannst das Feld auch leer lassen.",
         "day": "Zum Speichern fehlt noch der Tag."
       },
       "kind": "Art",

@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Delete } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { EntryCreate, EntryReading, MeasurementDefinition, Plant } from '@fg2/shared-types/v1';
@@ -76,6 +76,7 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
+  const refusal = useId();
   /** When the round was taken, or null for now. */
   const [at, setAt] = useState<Date | null>(given);
 
@@ -126,6 +127,11 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   }, [press, rub]);
 
   const readings = readingsOf(typed, definitions);
+  // Left out silently, a figure that is none was a reading lost.
+  const unread = definitions.find(one =>
+    Object.entries(typed).some(([slot, text]) => slot.split('|')[0] === one.key && text !== '' && typedFigure(text) === null),
+  );
+  const waits = saving || readings.length === 0 || unread !== undefined;
   // Dated when it was written, so a line that only gets through later is still of this moment.
   const body = (): EntryCreate => ({
     kind: 'measurement',
@@ -239,14 +245,25 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
       ) : null}
 
       <Refused error={failure} />
+      {unread ? (
+        <p id={refusal} className={ui.problem} role="alert">
+          {t('log.readingNoNumber', { name: unread.name })}
+        </p>
+      ) : null}
 
       <div className={styles.actions}>
         {roundOfPlants ? (
-          <button type="button" className={ui.button} disabled={saving || readings.length === 0} onClick={() => void saveAndNext()}>
+          <button type="button" className={ui.button} disabled={waits} aria-describedby={unread && refusal} onClick={() => void saveAndNext()}>
             {saving ? t('grow.measurements.measure.saving') : t('grow.measurements.measure.saveAndNext')}
           </button>
         ) : null}
-        <button type="button" className={`${ui.button} ${ui.primary} ${styles.save}`} disabled={saving || readings.length === 0} onClick={save}>
+        <button
+          type="button"
+          className={`${ui.button} ${ui.primary} ${styles.save}`}
+          disabled={waits}
+          aria-describedby={unread && refusal}
+          onClick={save}
+        >
           {t('grow.measurements.measure.save')}
         </button>
       </div>

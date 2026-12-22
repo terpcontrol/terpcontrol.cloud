@@ -448,7 +448,7 @@
     "alerts": "Alerts",
     "account": "Me",
     "feedback": "Feedback",
-    "feedbackHint": "Send feedback - it becomes a public issue on GitHub",
+    "feedbackHint": "Send feedback – it becomes a public issue on GitHub",
     "feedbackContext": "Debug info for the developers. It goes into the public issue too: delete anything you do not want to share.",
     "signInFailed": "Could not sign in. Please check your e-mail and password.",
     "signInTooMany": "Too many sign-in attempts. Please wait a moment and try again.",
@@ -3058,6 +3058,8 @@
       "missing": {
         "label": "To save, say what is to be done.",
         "subject": "To save, choose what it is about: a grow or a place.",
+        "days": "To save, say every how many days: a whole number from 1.",
+        "litres": "To save, give litres above 0. You can also leave the field empty.",
         "day": "To save, choose the day."
       },
       "kind": "Kind",

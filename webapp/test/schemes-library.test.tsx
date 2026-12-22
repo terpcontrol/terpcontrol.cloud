@@ -128,7 +128,7 @@ describe('the shipped shelf', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Biobizz · Light·Mix' });
     expect(await within(sheet).findByRole('columnheader', { name: 'w1' })).toBeInTheDocument();
     expect(within(sheet).getByRole('rowheader', { name: /Bio·Bloom/ })).toBeInTheDocument();
-    expect(within(sheet).queryByRole('button', { name: 'Bio·Bloom, week 3' })).not.toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: /^Bio·Bloom, week 3:/ })).not.toBeInTheDocument();
     expect(within(sheet).getByText('Biobizz · 4 weeks · flip week 3')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: 'Biobizz Nutrient Schedule' })).toHaveAttribute('href', 'https://biobizz.example/chart.pdf');
   });
@@ -150,7 +150,7 @@ describe('the own shelf', () => {
     const sheet = await screen.findByRole('dialog', { name: 'Biobizz, my way' });
 
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled();
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Bio·Bloom, week 4' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Bio·Bloom, week 4:/ }));
     fireEvent.change(within(sheet).getByLabelText('Bio·Bloom, week 4'), { target: { value: '3' } });
     fireEvent.blur(within(sheet).getByLabelText('Bio·Bloom, week 4'));
     fireEvent.change(within(sheet).getByLabelText('Name'), { target: { value: 'Biobizz, my way, stronger' } });
@@ -194,7 +194,7 @@ describe('the own shelf', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /Biobizz, my way/ }));
     const sheet = await screen.findByRole('dialog', { name: 'Biobizz, my way' });
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Bio·Bloom, week 4' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Bio·Bloom, week 4:/ }));
     fireEvent.change(within(sheet).getByLabelText('Bio·Bloom, week 4'), { target: { value: '3' } });
     fireEvent.blur(within(sheet).getByLabelText('Bio·Bloom, week 4'));
 

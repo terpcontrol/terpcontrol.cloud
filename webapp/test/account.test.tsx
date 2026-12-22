@@ -308,7 +308,7 @@ describe('how this person signs in', () => {
     fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'new-one' } });
     fireEvent.change(screen.getByLabelText('New password again'), { target: { value: 'new-two' } });
 
-    expect(screen.getByText('The two new passwords differ.')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('The two new passwords differ.');
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(server.passwords).toEqual([]);
   });

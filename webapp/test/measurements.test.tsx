@@ -310,7 +310,7 @@ describe('a member who may only log', () => {
     const rows = within(screen.getByRole('list', { name: 'Yours' })).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Height · cm');
     expect(screen.queryByRole('group', { name: 'Templates' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit Height' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /, Edit Height$/ })).toBeDisabled();
     expect(within(rows[2]).getByRole('switch')).toBeDisabled();
   });
 
@@ -318,7 +318,7 @@ describe('a member who may only log', () => {
     await drawScreen();
 
     expect(screen.getByRole('group', { name: 'Templates' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit Height' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /, Edit Height$/ })).toBeEnabled();
   });
 });
 
@@ -333,7 +333,7 @@ describe('changing one measurement', () => {
         expect.anything(),
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`, Edit ${name}$`) }));
   };
 
   it('holds the scope and does not offer a delete once anything has been measured under it', async () => {
@@ -445,6 +445,18 @@ describe('the Measure sheet', () => {
 
     fireEvent.keyDown(document, { key: 'Backspace' });
     expect(screen.getByRole('status')).toHaveTextContent('82.');
+  });
+
+  /** A figure that is none was left out without a word, and the rest saved: the reading was lost. */
+  it('names a figure it cannot read, and saves nothing until it is put right', async () => {
+    await openMeasure();
+    fireEvent.keyDown(document, { key: '.' });
+    expect(screen.getByRole('alert')).toHaveTextContent(/Height/);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    fireEvent.keyDown(document, { key: '5' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   /** The key said "," and the figure said "1.85": a German reader sees the comma the key carries, in the field and on its chip. */

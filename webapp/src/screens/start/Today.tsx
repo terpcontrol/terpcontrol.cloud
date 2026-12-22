@@ -26,7 +26,7 @@ export function Today({ spaceId, now }: { spaceId?: string; now: DateTime }) {
 
   return (
     <section className={`${ui.panel} ${styles.card}`} aria-labelledby="start-today">
-      <h2 className={`${ui.cardHeading} ${styles.cardTitle}`} id="start-today">
+      <h2 className={ui.cardHeading} id="start-today">
         {t('start.today.title')}
       </h2>
       <DueList rows={rows} across={!spaceId && due.across} now={now} />

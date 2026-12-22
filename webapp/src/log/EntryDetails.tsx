@@ -23,6 +23,7 @@ import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import { useGrow, useGrowPlants } from '@/api/grows';
 import { useHome } from '@/api/home';
+import { growChanged } from '@/api/lifecycle';
 import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
 import type { Translate } from '@/i18n/i18n';
 import { slotOf } from '@/screens/grow/measurements/definitions';
@@ -277,6 +278,13 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
     }
   };
 
+  /** What the server refused is said in its words ("Diese Pflanze gibt es nicht mehr."); a fault, generally. */
+  const refuse = (what: 'save' | 'back', error: unknown) => {
+    setSaving(false);
+    setFailed(what);
+    setRefusedWith(error instanceof ApiError && error.problem.status < 500 ? refusalText(error) : null);
+  };
+
   /**
    * A phase is not an entry: it is written as the grow's phase, and the diary line follows from it. It goes to the
    * plants the line names, as a split of them, and to the whole grow where it names none - or every plant still
@@ -300,15 +308,13 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         ...(dated ? { startedAt: occurredAt(dated).occurredAt } : {}),
         ...(wholeGrow ? {} : { plantIds }),
       });
-      diaryChanged(client);
-      void client.invalidateQueries({ queryKey: ['devices'] });
+      growChanged(client);
       onClose();
       // The sheet is gone and nothing on the page need have moved: the toast says what was set (`phaseTold`).
-      const withdraw = (phaseId: string) => api.delete(`/grows/${growId}/phases/${phaseId}`).then(() => diaryChanged(client));
+      const withdraw = (phaseId: string) => api.delete(`/grows/${growId}/phases/${phaseId}`).then(() => growChanged(client));
       tell(phaseTold(t, { phase, before: grow?.phases ?? [], stage, pick: climate, name: target.label, withdraw, takeBack }));
-    } catch {
-      setSaving(false);
-      setFailed('save');
+    } catch (error) {
+      refuse('save', error);
     }
   };
 
@@ -332,10 +338,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       // The sheet is gone and the line may be days up the page: the toast says it was taken.
       tell({ label: t('log.corrected'), undo: null });
     } catch (error) {
-      setSaving(false);
-      setFailed('save');
-      // What the server refused is said in its words ("Diese Pflanze gibt es nicht mehr."); a fault, generally.
-      setRefusedWith(error instanceof ApiError && error.problem.status < 500 ? refusalText(error) : null);
+      refuse('save', error);
     }
   };
 
@@ -354,9 +357,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       diaryChanged(client);
       onClose();
       tell({ label: t('log.takenBack'), undo: null });
-    } catch {
-      setSaving(false);
-      setFailed('back');
+    } catch (error) {
+      refuse('back', error);
     }
   };
 
@@ -589,7 +591,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
 
       {failed ? (
         <p className={ui.problem} role="alert">
-          {failed === 'back' ? t('log.deleteFailed') : (refusedWith ?? t('log.saveFailed'))}
+          {refusedWith ?? t(failed === 'back' ? 'log.deleteFailed' : 'log.saveFailed')}
         </p>
       ) : null}
 

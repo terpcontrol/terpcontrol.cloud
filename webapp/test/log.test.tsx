@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { AccessNeed, Device, Entry, EntryUpdate, GrowListItem, HomeAnswer, PlantPage } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
+import { refusalText } from '@/ui/refusal';
 import { useCorrecting } from '@/log/corrections';
 import { LogProvider } from '@/log/LogProvider';
 import { useLog, type LogOpening } from '@/log/log-context';
@@ -565,6 +566,36 @@ describe('the log sheet', () => {
     expect(body).not.toHaveProperty('plantIds');
   });
 
+  /** Every refusal of a phase, and of deleting a line, read "could not be saved": the server's reason was thrown away. */
+  it('says why a phase, and why deleting a line, was refused, and reads the grows again once a phase is set', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ schemes: [] }) })),
+    );
+    const ended = new ApiError({ status: 409, code: 'grow_ended', title: 'Conflict', detail: 'This grow has ended.', errors: [] });
+    const { client } = draw();
+    client.setQueryData(['grows', 'here'], { items: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'open' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Phase/ }));
+    const phase = await screen.findByRole('dialog', { name: 'Phase' });
+    vi.mocked(api.post).mockRejectedValueOnce(ended);
+    fireEvent.click(within(phase).getByRole('button', { name: /^Save/ }));
+    expect(await within(phase).findByText(refusalText(ended)!)).toBeInTheDocument();
+    expect(client.getQueryState(['grows', 'here'])?.isInvalidated).toBe(false);
+
+    fireEvent.click(within(phase).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The climate preset sheet names the phase of the grows standing there: it went on naming the one before.
+    expect(client.getQueryState(['grows', 'here'])?.isInvalidated).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'correct' }));
+    const line = await screen.findByRole('dialog', { name: 'Water' });
+    vi.mocked(api.delete).mockRejectedValueOnce(ended);
+    fireEvent.click(within(line).getByRole('button', { name: 'Delete this entry' }));
+    fireEvent.click(within(line).getByRole('button', { name: 'Delete' }));
+    expect(await within(line).findByText(refusalText(ended)!)).toBeInTheDocument();
+  });
+
   it('keeps offering the last can it knows, past a watering that recorded none', async () => {
     const noCan: Entry = { ...lastWater, id: 'entry-ticked', occurredAt: daysAgo(1), values: { kind: 'water', litres: null, readings: [] } };
     vi.mocked(api.get).mockImplementation((path: string) =>
@@ -778,6 +809,30 @@ describe('the log sheet', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/entries', expect.objectContaining({ mediaIds: ['media-a'] })));
     const [, body] = vi.mocked(api.post).mock.calls.find(([path]) => path === '/entries')!;
     expect((body as { occurredAt: string }).occurredAt).toMatch(/^2026-09-1[45]T/);
+  });
+
+  it('saves a tag still standing in its field, and dates the line by the next picture once the first is taken out', async () => {
+    URL.createObjectURL = vi.fn((file: File) => `blob:${file.name}`) as never;
+    URL.revokeObjectURL = vi.fn();
+    await openSheet();
+    fireEvent.click(screen.getByRole('button', { name: /^Photo/ }));
+    const entry = await screen.findByRole('dialog', { name: 'Photo entry' });
+    const taken = (stamp: string, name: string) => new File([jpegTaken(stamp)], name, { type: 'image/jpeg' });
+    fireEvent.change(entry.querySelector('input[type="file"]')!, {
+      target: { files: [taken('2026:09:15 08:30:00', 'a.jpg'), taken('2026:09:16 09:00:00', 'b.jpg')] },
+    });
+    expect(await within(entry).findByRole('button', { name: 'Change when: 15 Sep 08:30' })).toBeInTheDocument();
+    fireEvent.click(within(entry).getByRole('button', { name: 'Remove picture 1' }));
+    expect(await within(entry).findByRole('button', { name: 'Change when: 16 Sep 09:00' })).toBeInTheDocument();
+    fireEvent.click(within(entry).getByRole('button', { name: 'Remove picture 1' }));
+    expect(within(entry).queryByText('Taken from the first picture')).not.toBeInTheDocument();
+
+    fireEvent.change(entry.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'c.jpg', { type: 'image/jpeg' })] } });
+    fireEvent.click(within(entry).getByRole('button', { name: 'Watered' }));
+    fireEvent.change(within(entry).getByPlaceholderText('+ own'), { target: { value: ' trellis ' } });
+    vi.mocked(api.post).mockImplementation((path: string) => Promise.resolve((path === '/media' ? { id: 'media-a' } : written) as never));
+    fireEvent.click(within(entry).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/entries', expect.objectContaining({ text: 'Watered · trellis' })));
   });
 
   /**

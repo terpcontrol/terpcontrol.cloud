@@ -4,6 +4,7 @@ import { DateTime, Settings } from 'luxon';
 import { Route, Routes } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Device, GrowListItem, Plant } from '@fg2/shared-types/v1';
+import { meKey } from '@/api/account';
 import { LogProvider } from '@/log/LogProvider';
 import { HarvestSheet } from '@/screens/grow/HarvestSheet';
 import { GrowMenu } from '@/screens/grow/GrowMenu';
@@ -14,7 +15,7 @@ import { PhaseSheet } from '@/screens/grow/PhaseSheet';
 import { correctionEffect, withdrawalEffect } from '@/screens/grow/phase-effect';
 import { deviceWith } from './fixtures';
 import { drawAt, testClient, json, reading } from './harness';
-import { spaceWhere } from './session';
+import { meWith, spaceWhere } from './session';
 import { translate } from './translations';
 
 vi.mock('@/api/session', async importOriginal => {
@@ -498,6 +499,20 @@ describe('the harvest sheet', () => {
     fireEvent.change(dry, { target: { value: '' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Harvest/ })).toBeEnabled();
+  });
+
+  /** It named the day in the browser's zone, beside a date field that is read in the account's. */
+  it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])('names the day the grow ends on where the account is: %s', timezone => {
+    const client = testClient();
+    client.setQueryData(meKey, meWith({ preferences: { ...meWith().preferences, timezone } }));
+    const now = DateTime.now().setZone(timezone);
+    drawAt(
+      <LogProvider>
+        <HarvestSheet grow={grow} plants={plants} onClose={() => {}} />
+      </LogProvider>,
+      { client },
+    );
+    expect(screen.getByText(`The grow ends on ${now.toFormat('d LLL yyyy')}.`)).toBeInTheDocument();
   });
 
   it('says the grow ends before the last plants come down, and on which day', () => {
