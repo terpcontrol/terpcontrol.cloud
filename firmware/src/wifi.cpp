@@ -38,7 +38,8 @@ static constexpr TickType_t SMART_SOCKET_FAILURE_BACKOFF = configTICK_RATE_HZ * 
 static constexpr uint8_t SMART_SOCKET_FAILURES_BEFORE_BACKOFF = 3;
 // An OFF that did not get through is what keeps a CO2 valve open, so its
 // backoff starts here and doubles up to the one above, and the diary is told
-// only after this many tries, about a minute of them.
+// only after this many tries, about a minute of them. The failed ONs between
+// them count too: on a short timer the OFFs alone never get that far.
 static constexpr TickType_t SMART_SOCKET_OFF_BACKOFF = configTICK_RATE_HZ * 10;
 static constexpr uint8_t SMART_SOCKET_OFF_FAILURES_TOLD = 9;
 
@@ -794,7 +795,7 @@ static bool syncSmartSocket(SmartSocket& socket, bool target_on) {
       // nothing to tell a grower. A socket that misses several in a row is,
       // once, until it answers again.
       if(!socket.failure_told && smart_socket_cloud_handle != nullptr &&
-         (!off_missed || socket.missed_offs >= SMART_SOCKET_OFF_FAILURES_TOLD)) {
+         (!off_missed || socket.failures_since_seen >= SMART_SOCKET_OFF_FAILURES_TOLD)) {
         socket.failure_told = true;
         std::string message = std::string("message-smart-socket-cmd-failed:") + socket.role + ":" + (target_on ? "on" : "off");
         smart_socket_cloud_handle->log(message, 1);
@@ -3533,6 +3534,8 @@ bool wifiSetSmartSocket(const std::string& role, const std::string& ip, const st
     target = &smart_sockets.back();
   }
 
+  const SmartSocket before = *target;
+
   // A different address is a different device until it says otherwise: drop the
   // learned hardware id so it is read back from whatever answers there now.
   if(target->ip != clean_ip) {
@@ -3558,6 +3561,12 @@ bool wifiSetSmartSocket(const std::string& role, const std::string& ip, const st
   releaseStaleSocketAddress(clean_ip, target);
 
   persistSmartSockets();
+
+  // From here on nothing commands the socket at the old address, or one that
+  // lost its role, and one added by its address has no PulseTime to end an ON.
+  if(!before.ip.empty() && !before.off_confirmed && (before.ip != clean_ip || role.empty())) {
+    sendSocketPower(before, false);
+  }
 
   if(smart_socket_cloud_handle != nullptr) {
     smart_socket_cloud_handle->log(std::string("message-smart-socket-connected:") + role, 0);

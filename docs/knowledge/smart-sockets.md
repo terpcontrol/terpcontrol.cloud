@@ -133,13 +133,15 @@ from the network at the same time, so a single "0 of 1 found" does not prove the
   three for seven, with no `PulseTime` to end it on a socket added by address. A failed ON keeps the 300 s, which do
   not hold up the OFF that follows.
 - **Another role or address ends a hold** (`assignSocket()`; [device-protocol.md 8.4](../device-protocol.md#84-the-socket-commands)): the
-  hold used to stay with the row, so a humidifier held on became a CO2 valve held open.
+  hold used to stay with the row, so a humidifier held on became a CO2 valve held open. A socket that is given up
+  with it - a `socket_set` with another address, or with no role - is sent one OFF where it was, unless it took one
+  already: nothing commands it from then on. If that one is lost, only its `PulseTime` ends it.
 - **`PulseTime` is written only at pairing.** A socket given another role later keeps the failsafe of the role it
   was paired with; pair it again to change it. `socket_pulse` (`pulseSeconds` in the API) is that failsafe, not a
   minimum on-time, and must never narrow the hold durations the app offers - a screen once read 1800 s as a lamp's
   minimum on-time.
 - **`message-smart-socket-cmd-failed` is told when three commands in a row failed, and once until one gets through**
-  (since 2026-12-10); for an OFF, which is repeated faster, after nine, about a minute. Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
+  (since 2026-12-10); while an OFF is missed, which is repeated faster, after nine since it last answered, about a minute. Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
   and one unreachable socket wrote thousands of lines. The state in the socket report turns unknown with the first
   failure all the same. A socket that answers again at its address is not told.
 - **Open: `-address-lost` with `-readdressed` 8-9 s later** (hosted data, 2026-12-10: one controller, two sockets, four
@@ -233,7 +235,8 @@ Both found reading the code on 2026-10-08, neither seen on a device:
   socket table and takes no `socket_*` command; it can pair a Terp Cam.
 - Protections - off above or below a temperature with a hysteresis, least on and off times in seconds - sit between
   every regulating mode and the relay (`checkLimits()`). Outside its temperatures the relay is off at once,
-  whatever a least time says; least times only hold back a switch the mode asks for; all start disabled; the
+  whatever a least time says; least times only hold back a switch the mode asks for, counted from when the relay
+  really changed, the switch-off for a firmware download included (`switchRelay()`); all start disabled; the
   `timer` mode is not held to them. Until 2026-10-04 the firmware read them and never applied them. A build that
   keeps them reports `hardware-info:protections=on`, and the app greys them out for any other.
 - The app sets it by named settings: `PATCH /v1/devices/{id}/configuration` with `set`; the names and ranges are

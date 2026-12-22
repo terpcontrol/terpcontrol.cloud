@@ -1101,7 +1101,9 @@ set, or a full table. Four subtleties:
 - **Another role or another address ends the row's override**, pairing the socket anew at the device included: a
   hold was meant for the socket or the job it had, and one of a humidifier would otherwise hold a CO2 valve open for
   up to a day. Credentials and a timer leave it. Builds before 2026-12-22 keep it, so the server sends
-  `socket_override` with `auto` for the slot first (`releaseHold`, `device-publisher.service.ts`).
+  `socket_override` with `auto` for the slot first (`releaseHold`, `device-publisher.service.ts`), also for a set
+  without a slot whose address the table already holds. A row that gets another address or no role sends the socket
+  it leaves one OFF, unless that is known to be off.
 
 `socket_override` (`wifi.cpp:3114-3170`, `:3215-3226`) forces one socket, or an output the module drives itself, for
 `seconds`; the state `auto` hands it back and carries no duration. The override **lives in RAM with an expiry** and is

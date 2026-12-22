@@ -76,12 +76,16 @@ export class DevicePublisherService {
    * last report.
    */
   private releaseHold(device: StoredDevice, command: Extract<DeviceCommand, { kind: 'socket_set' }>): void {
-    if (command.slot === null || !decodeCapabilities(device.state.hardware).socketOverride) return;
+    if (!decodeCapabilities(device.state.hardware).socketOverride) return;
 
-    const { role, address, slot } = this.socketIn(device, command.slot);
-    if (role === command.role && address === command.address) return;
+    // Without a slot the device takes an address its table already holds as that
+    // row, rather than adding a second one.
+    const row = decodeSockets(device.state.hardware).find(({ slot, address }) =>
+      command.slot === null ? address === command.address : slot === command.slot,
+    );
+    if (!row || (row.role === command.role && row.address === command.address)) return;
 
-    this.publishCommand(device.id, { action: 'socket_override', slot, state: 'auto', seconds: 0 });
+    this.publishCommand(device.id, { action: 'socket_override', slot: row.slot, state: 'auto', seconds: 0 });
   }
 
   /**

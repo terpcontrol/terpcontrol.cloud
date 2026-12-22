@@ -208,6 +208,15 @@ describe('a device that has announced everything', () => {
     ]);
   });
 
+  it('ends a hold too where a socket is added at an address the table already holds', async () => {
+    await publisher.command(NEW, set({ role: 'co2', address: '10.0.0.1' }));
+
+    expect(published.map(message => JSON.parse(message.message))).toEqual([
+      { action: 'socket_override', slot: 0, state: 'auto', seconds: 0 },
+      { action: 'socket_set', role: 'co2', ip: '10.0.0.1', append: true },
+    ]);
+  });
+
   it('leaves a hold alone where only the login or the timer changes', async () => {
     await publisher.command(NEW, set({ slot: 0, address: '10.0.0.1', credentials: { username: 'admin', password: 'test' } }));
 
