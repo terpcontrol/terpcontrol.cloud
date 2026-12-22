@@ -355,6 +355,15 @@ describe('announcing a task that is due', () => {
     expect(sent.map(one => one.userId)).toEqual([MEMBER]);
   });
 
+  it('tells everybody who keeps the tent where the person it was given to does not any more', async () => {
+    await rhythm({ assigneeId: MEMBER });
+    await db.memberships.deleteOne({ spaceId: SPACE, userId: MEMBER });
+
+    await announcer.run();
+
+    expect(sent.map(one => one.userId)).toEqual([OWNER]);
+  });
+
   it('says nothing about work that is not due yet', async () => {
     await rhythm({ everyDays: 30 });
 

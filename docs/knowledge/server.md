@@ -219,6 +219,10 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   somebody renames or moves one (`refuseTakenName`, `devices.service.ts`).
 - `GET /home` names in `people` the owner of every place on it that is not the reader's own, beside the authors and
   assignees its cards name, so a shared place can say whose it is.
+- **A reminder given to somebody who is no longer let in is everybody's again**: taking a member out, or their
+  leaving, clears them as `assigneeId` where they may not write any more (`MembersService.remove`), and the task
+  announcer tells everybody who keeps the place when the one named does not - the plants may have moved to a place
+  that person was never in.
 - A write is authorised on every subject it names (an entry's grow, space, device, plants, media), not on a primary
   one. A write that must happen once rests on a unique index, and a duplicate key (E11000, `isDuplicateKey()` in
   `database/duplicate-key.ts`) is answered as already done: a read followed by a write cannot stop a race, and there
@@ -253,8 +257,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
 - `DELETE /v1/sessions`, `PUT /v1/me/password` and a moved login address end every other session of the account.
 - `@RateLimited` (per address and route, in memory) guards only the doors without a session: sign-in, sign-up,
   activation, password reset, recovery and change, the demo and automation logins (each with its own budget, so demo visitors
-  cannot throttle sign-ins), invite lookups, the public and Open Graph routes. One door with a session has a budget
-  too: testing a stream's address (`POST /v1/cameras/test-captures`, ten a minute), because each start is an ffmpeg
+  cannot throttle sign-ins), invite lookups, the public and Open Graph routes. Few doors with a session have a budget
+  too: a new password, a new address and deleting the account, where the current password could be guessed at, and
+  testing a stream's address (`POST /v1/cameras/test-captures`, ten a minute), because each start is an ffmpeg
   run at an address of the caller's choosing that writes nothing to look back at (Chris, 2026-11-14, gave the
   route; the budget is the redesign session's).
 - Sign-in, password reset, adding a member by handle and invite previews answer alike whether or not the account or

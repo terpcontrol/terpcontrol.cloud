@@ -131,7 +131,7 @@ beforeEach(async () => {
   access = accessOn(db);
   devices = devicesOn(db, access);
   spaces = spacesOn(db, access, devices);
-  members = new MembersService(db.memberships, db.spaces, db.users, db.invites, db.grows, db.entries, access, spaces);
+  members = new MembersService(db.memberships, db.spaces, db.users, db.invites, db.grows, db.entries, db.reminders, access, spaces);
   invites = new InvitesService(db.invites, db.spaces, db.users, db.cameras, members, spaces, access);
   configured = [];
   presets = presetsOf();
@@ -297,6 +297,73 @@ describe('changing one', () => {
     expect(await db.spaces.findOne({ id: moved.roomId }).lean()).toMatchObject({ ownerId: OWNER, kind: 'room', name: 'Attic' });
     // Its old room still holds the other tent and a member, and stays.
     expect((await spaces.require(ROOM)).archivedAt).toBeNull();
+  });
+});
+
+describe('somebody let in, and out again', () => {
+  const invite = (spaceId: string, role: 'can_log' | 'can_manage', code: string) =>
+    db.invites.create({ id: `invite-${code}`, code, spaceId, role, createdBy: OWNER });
+
+  it('is answered what they may do there from now on', async () => {
+    await invite(SPACE, 'can_manage', 'MANAGE23');
+    expect((await invites.accept(session(STRANGER), 'MANAGE23')).space.youMay).toBe('manage');
+  });
+
+  it('is told of a camera in a place of the room they are asked into, not of one in a place that has ended', async () => {
+    await invite(ROOM, 'can_log', 'CELLAR23');
+    await db.spaces.create({ id: 'space-ended', ownerId: OWNER, kind: 'tent', name: 'Gone', roomId: ROOM, archivedAt: new Date() });
+    await db.cameras.create({ id: CAMERA, kind: 'rtsp', ownerId: OWNER, spaceId: 'space-ended', name: 'Cam' });
+    expect((await invites.preview('CELLAR23')).hasCamera).toBe(false);
+
+    await db.cameras.updateOne({ id: CAMERA }, { $set: { spaceId: OTHER_SPACE } });
+    expect((await invites.preview('CELLAR23')).hasCamera).toBe(true);
+  });
+
+  it('is in once where two of their taps arrive together', async () => {
+    await invite(SPACE, 'can_log', 'TWICE234');
+    const answers = await Promise.all(
+      [1, 2].map(() =>
+        invites.accept(session(STRANGER), 'TWICE234').then(
+          () => 'in',
+          error => (error as ProblemException).problem?.code ?? String(error),
+        ),
+      ),
+    );
+
+    expect(answers.sort()).toEqual(['already_a_member', 'in']);
+  });
+
+  it('leaves what was given to them to everybody, where they may not write any more', async () => {
+    const standing = [{ id: 'placement-1', spaceId: OTHER_SPACE, startedAt: new Date('2026-02-01T00:00:00.000Z'), endedAt: null }];
+    await db.grows.create({
+      id: GROW,
+      ownerId: OWNER,
+      name: 'Summer',
+      type: 'photoperiod',
+      updatedAt: new Date(),
+      slug: 'summer',
+      startedAt: new Date('2026-02-01T00:00:00.000Z'),
+      placements: standing,
+    });
+    // The manager keeps the one tent by a row of their own, and loses the room.
+    await db.memberships.create({ id: 'membership-own', spaceId: SPACE, userId: MANAGER, role: 'can_log' });
+    const given = (id: string, type: 'space' | 'grow', subjectId: string, assigneeId: string) =>
+      db.reminders.create({ ...RHYTHM, id, subject: { type, id: subjectId }, assigneeId });
+    await given('of-the-room', 'space', ROOM, MANAGER);
+    await given('of-the-grow', 'grow', GROW, MANAGER);
+    await given('of-their-tent', 'space', SPACE, MANAGER);
+    await given('of-the-member', 'space', SPACE, MEMBER);
+
+    const owner = await access.require(session(OWNER), { type: 'space', id: ROOM }, 'view');
+    await members.remove(session(OWNER), owner, ROOM, MANAGER);
+
+    const assignees = (await db.reminders.find({}).sort({ id: 1 }).lean()).map(reminder => [reminder.id, reminder.assigneeId]);
+    expect(assignees).toEqual([
+      ['of-the-grow', null],
+      ['of-the-member', MEMBER],
+      ['of-the-room', null],
+      ['of-their-tent', MANAGER],
+    ]);
   });
 });
 
