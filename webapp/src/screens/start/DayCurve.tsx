@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { OverviewTargets, SpaceTimeline, TimelinePanel } from '@fg2/shared-types/v1';
 import { HOUR_MS } from '@/ui/days';
 import { figureWithUnit } from '@/ui/units';
+import { clock, useZone } from '@/ui/zone';
 import { extremesOf } from '@/screens/timeline/model';
 import { at, stretchesOf } from '@/screens/timeline/window';
 import { dayOf, youngFrom, type CurveMetric } from './place';
@@ -39,6 +40,7 @@ export function DayCurve({
 }) {
   const { t } = useTranslation();
   const clip = useId();
+  const zone = useZone();
   const day = timeline ? dayOf(timeline, targets, metric) : null;
   if (!timeline || !day?.panel || day.points.length < 2 || day.to <= day.from) return <div className={styles.curve} aria-hidden />;
   const { to, points } = day;
@@ -74,7 +76,9 @@ export function DayCurve({
   const last = points[points.length - 1];
   // The lowest and highest sample of the day, as Verlauf's head says them: one figure for one thing.
   const reach = extremesOf(points.map(point => [0, point.value, point.min, point.max] as const));
-  const said = t('start.curve', {
+  // A record younger than a day is said from where it begins, as the caption beside the curve says it.
+  const said = t(young ? 'start.curveSince' : 'start.curve', {
+    time: young ? clock(young, zone) : undefined,
     metric: label,
     low: figureWithUnit(reach.low as number, panel.metric),
     high: figureWithUnit(reach.high as number, panel.metric),

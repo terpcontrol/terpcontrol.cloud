@@ -301,6 +301,8 @@ describe('a public diary', () => {
     expect(screen.getAllByText('9')).toHaveLength(2);
     // And the diary by the day, as the grower's own page draws it: how each day was.
     expect(screen.getByRole('article', { name: 'Today · Day 35' })).toHaveTextContent('Ø 23.6 °C · 60 %');
+    // The page opens on its cover, which is the newest picture: today's card keeps its picture small rather than showing it wide a second time.
+    expect(screen.getByRole('article', { name: 'Today · Day 35' })).not.toHaveAttribute('data-lead');
   });
 
   it('opens on the newest picture where the grow has no cover, and on no picture box where it has no picture', () => {

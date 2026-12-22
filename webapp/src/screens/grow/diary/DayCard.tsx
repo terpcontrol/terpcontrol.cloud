@@ -46,6 +46,7 @@ export function DayCard({
   today,
   now,
   live,
+  lead = false,
   explain = false,
   into,
   onPicture,
@@ -58,6 +59,8 @@ export function DayCard({
   now: DateTime;
   /** Whether this is the day still running: its picture is the place's newest, and leads to the camera. */
   live: boolean;
+  /** Whether this card opens its page: on a phone its picture then stands across its head. */
+  lead?: boolean;
   /** The first card that states a share, which says once for all of them what "on target" counts as. */
   explain?: boolean;
   /** Handed the card of the day a link named, which is brought into view. */
@@ -78,7 +81,7 @@ export function DayCard({
   const alt = picture ? t(picture.entry ? 'grow.diary.photoAlt' : 'grow.diary.stillAlt', { day: day.dayNumber }) : '';
 
   return (
-    <article className={styles.day} aria-label={title} ref={into} data-today={live || undefined}>
+    <article className={styles.day} aria-label={title} ref={into} data-lead={lead || undefined}>
       {picture && src ? (
         live && picture.cameraId && picture.entry === null && reader.cameras ? (
           <Link to={`/cameras/${picture.cameraId}`} className={styles.dayPicture}>

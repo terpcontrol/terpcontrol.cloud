@@ -5215,6 +5215,7 @@
     "harvestIn_other": "Harvest in about {{count}} weeks",
     "allCut": "Every plant harvested",
     "curve": "{{metric}} over the last 24 hours, between {{low}} and {{high}}",
+    "curveSince": "{{metric}} since {{time}}, between {{low}} and {{high}}",
     "waiting": "Home is loading",
     "addPlace": "Add a place",
     "menu": {

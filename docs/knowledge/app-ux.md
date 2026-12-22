@@ -690,9 +690,11 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   19:00 · Heizung aus · Entfeuchter aus · CO₂-Ventil zu", the tiles' words; Chris, the same day) - the hardware's
   not for a place that is silent or still waiting, since a mean of old values and a state nobody reports would
   mislead -, and under a hairline what grows there - none straight under the name of a place that measures nothing.
-  **Where the cards pair up, from 1100 px, a card carries its place's last day**: temperature and humidity as two
+  **From 1100 px a card carries its place's last day** (`CARD_DAY_FROM`; the cards stand in one wide column there
+  and pair up once two of 420 px fit, a little under 1200 px): temperature and humidity as two
   small curves, each named under it with "24 Std" or, for a record younger than a day, "seit 09:12" as its tile
-  says (`CardDay`; Chris, 2026-12-22, taking the look as built). That is **one more read per place on a desktop
+  says, and said so to a screen reader too ("Temperatur seit 09:12, zwischen …", `start.curveSince`, in the tiles
+  as well) (`CardDay`; Chris, 2026-12-22, taking the look as built). That is **one more read per place on a desktop
   Start** - the 24-hour timeline the place's own Start and Verlauf open on, shared with them through the cache -
   and none below that width: a phone's and a tablet's card stays as short as it was and asks for nothing more. A
   silent place, one without a device and a day too young to draw have no curve. There the feet of a row of cards
@@ -2376,8 +2378,10 @@ page the same day ("after the walk" below) - none of those is Chris's.
     under a place's name or sentence stands at the left edge.
   - *A dotted term is a hint, not a second line of ink*: a hairline of dots at 55 % of the label's colour. It is
     the only sign that the word explains itself, so it must stay visible.
-  - *Every outlined button speaks in the brand's blue*: the wide "+ … hinzufügen" buttons and a device's
-    maintenance and restart as the ghost button does; "Abmelden" keeps its ink.
+  - *The wide "+ … hinzufügen" buttons and a device's "Wartung · 15 Min" and "Neu starten" take the ghost
+    button's brand-blue words* (`.wide`, `ui/ui.module.css`; `.controlStart`, `devices/Maintenance.module.css`).
+    Not every outlined control does: "Abmelden" keeps its ink, and so do a card's small actions such as
+    "Erstellen" on API-Tokens and "Kopieren" on a link.
   - *An empty list says what is missing in the middle of its dashed shape, with air round it*, and the page's
     main lists under a mark of their subject in a soft round (`NothingHere`'s `icon`, `ui/PageState.tsx`; the
     shape is `.mark`, `ui/ui.module.css`, which Ich's rows carry before their titles). The mark is for the eye
@@ -2386,7 +2390,13 @@ page the same day ("after the walk" below) - none of those is Chris's.
     over what a link can be of, cut from its one catalogue sentence at the first " · ".
   - *A phone's grow opens on its name*: "Alle Grows" and "+ Neuer Grow" are unframed words over it, and today's
     card carries the day's picture across its head with the day's name a size up; the days before keep the small
-    picture beside their name.
+    picture beside their name. Only the grower's own page does (`opensOnToday`, `Days`): a shared page opens on
+    its cover, which is that picture, and keeps today's small.
+  - *A grid of rows gives up the list's shadow with its ground* (`.rows[data-grid]`, `ui/Rows.module.css`): beside
+    the rail each row is a card of its own.
+  - *A menu keeps the focus on its ⋯ when a choice is made* (`ui/Menu.tsx`): the chosen item leaves the page with
+    the list, and a sheet it opened handed the focus to the nearest control - on a plant's page the harvest
+    button. A question asked from a menu returns the focus to the ⋯ when it is cancelled (`PlantPage`).
   - The curves' dots, the fall under a curve and the day on Start's cards are in §7 and §2.
 - Admin's "+ Konto", the fleet's filter chips and search field and "Pausieren" are 36 px
   targets. The support view says a device's configuration in the app's words - also what the server writes into a
