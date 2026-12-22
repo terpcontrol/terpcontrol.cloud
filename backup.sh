@@ -17,7 +17,6 @@ BACKUP_TARGET="$1"
 . "$(dirname "${BASH_SOURCE[0]}")/scripts/compose.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/scripts/mongodb.sh"
 . "$(dirname "${BASH_SOURCE[0]}")/scripts/database-values.sh"
-terpcontrol_check_database_values
 
 if [ -z "${BACKUP_FILENAME:-}" ]; then
     export BACKUP_FILENAME="backup-$(date +%F_%H-%M-%S)"
@@ -39,6 +38,9 @@ cleanup() {
     [ "$status" -eq 0 ] || echo "BACKUP FAILED: ${BACKUP_FILENAME}" >&2
 }
 trap cleanup EXIT
+
+[ "$BACKUP_TARGET" = influx ] || terpcontrol_check_database_values MONGODB_ADMINUSERNAME MONGODB_ADMINPASSWORD
+[ "$BACKUP_TARGET" = mongo ] || terpcontrol_check_database_values INFLUXDB_TOKEN
 
 # Free kilobytes on the filesystem of a host path.
 free_kb_host() {

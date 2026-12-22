@@ -13,6 +13,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 . scripts/compose.sh
 . scripts/database-values.sh
 
-terpcontrol_check_database_values
+terpcontrol_check_database_values MONGODB_ADMINUSERNAME MONGODB_ADMINPASSWORD MONGODB_DATABASE
 terpcontrol_container mongodb >/dev/null
 terpcontrol_compose run --rm --build --no-deps server npm run --silent media:to-s3 -- "$@"

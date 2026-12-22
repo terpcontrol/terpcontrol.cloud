@@ -75,11 +75,18 @@ for (const shell of ['sh', 'bash']) {
   }
 }
 
+const ON_A_TERMINAL = `import os, pty, subprocess, sys
+ours, theirs = pty.openpty()
+subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=theirs, stderr=theirs)
+os.write(theirs, b'.')
+sys.stdout.write(os.read(ours, 65536).decode())`;
+
 /**
- * Runs up.sh with an env file holding `line`, on a host where the containers hold `container` (a value per variable of
- * the container, or none), the volumes exist or not, and compose itself reads `compose` out of the line.
+ * Runs a script with an env file holding `line`, on a host where the containers hold `container` (a value per variable
+ * of the container, or none), the volume of project `project` exists or none, and compose itself reads `compose` out of
+ * the line. `terminal` gives it one to write to.
  */
-const update = (line, { container = {}, volume = true, compose = '', env = {} } = {}) => {
+const run = (line, { script = ['up.sh'], container = {}, project = 'folder', compose = '', env = {}, terminal = false } = {}) => {
   const calls = join(dir, 'calls');
   rmSync(calls, { force: true });
   writeFileSync(join(dir, 'container'), Object.entries(container).map(([name, value]) => `${name}=${value}\n`).join(''));
@@ -87,75 +94,112 @@ const update = (line, { container = {}, volume = true, compose = '', env = {} } 
   executable(
     'docker',
     `echo "$*" >> '${calls}'
+p="\${COMPOSE_PROJECT_NAME:-folder}"
 case "$*" in
   *'ps -aq'*) [ ! -s '${dir}/container' ] || echo id ;;
+  *'ps -q'*) echo id ;;
   inspect*) cat '${dir}/container' ;;
   *'config --environment') cat '${dir}/compose' ;;
-  *config) printf 'networks:\\n  mongodata:\\n    name: no\\nvolumes:\\n  influxdata:\\n    name: p_influx\\n  mongodata:\\n    name: p_mongo\\n' ;;
-  'volume inspect p_mongo' | 'volume inspect p_influx') exit ${volume ? 0 : 1} ;;
-  *' pull server') ;;
+  *config) printf "networks:\\n  mongodata:\\n    name: no\\nvolumes:\\n  influxdata:\\n    name: \${p}_influx\\n  mongodata:\\n    name: \${p}_mongo\\n" ;;
+  'volume inspect ${project}_'*) ;;
+  compose*' exec '*) exit 1 ;;
   compose*) ;;
   *) exit 1 ;;
 esac`,
   );
   writeFileSync(ENV_FILE, `${line}\n`);
-  const { status, stderr } = spawnSync('/bin/bash', [join(ROOT, 'up.sh'), 'server'], {
+  const command = ['/bin/bash', join(ROOT, script[0]), ...script.slice(1)];
+  if (terminal) command.unshift('python3', '-c', ON_A_TERMINAL);
+  const { stdout, stderr } = spawnSync(command[0], command.slice(1), {
     env: { PATH, TERPCONTROL_ENV_FILE: ENV_FILE, ...env },
     encoding: 'utf8',
   });
-  const updated = readFileSync(calls, 'utf8').includes(' pull ');
-  assert.equal(status === 0, updated, stderr);
-  return { updated, stderr };
+  const said = stdout + stderr;
+  return { stopped: said.includes('Nothing was changed'), pulled: readFileSync(calls, 'utf8').includes(' pull'), said };
 };
 
 const PASSWORD = 'MONGO_INITDB_ROOT_PASSWORD';
-const earlier = [
-  // The line, what the earlier scripts made of it, how to keep that, and the line written so.
-  ['MONGODB_ADMINPASSWORD="my secret"', 'my', /without the quotes around the value, only up to its first blank\./, 'my'],
-  ['MONGODB_ADMINPASSWORD=my secret', 'my', /only up to its first blank\./, 'my'],
-  [String.raw`MONGODB_ADMINPASSWORD=my\secret`, 'mysecret', /without its backslashes\./, 'mysecret'],
-  ['MONGODB_ADMINPASSWORD=my"sec"ret', 'mysecret', /without the quotes inside it\./, 'mysecret'],
-  [String.raw`MONGODB_ADMINPASSWORD="my\sec ret"`, String.raw`my\sec`, /only up to its first blank\./, String.raw`my\sec`],
-];
-for (const [line, value, advice, rewritten] of earlier) {
+const SIMPLE = /only what stands before the first blank, without quotes and backslashes/;
+const CHECKED = { DATABASE_VALUES_CHECKED: '1' };
+
+// A line, what the earlier scripts made of it, and whether the simple rule leads back there.
+for (const [line, value, simple] of [
+  ['MONGODB_ADMINPASSWORD="my secret"', 'my', true],
+  ['MONGODB_ADMINPASSWORD=my secret', 'my', true],
+  [String.raw`MONGODB_ADMINPASSWORD=my\secret`, 'mysecret', true],
+  ['MONGODB_ADMINPASSWORD=my"sec"ret', 'mysecret', true],
+  [String.raw`MONGODB_ADMINPASSWORD=my\\secret`, String.raw`my\secret`, false],
+  [String.raw`MONGODB_ADMINPASSWORD="my\sec ret"`, String.raw`my\sec`, false],
+]) {
   test(`up.sh stops at ${line} when MongoDB was set up with less of it`, () => {
-    for (const host of [{ container: { [PASSWORD]: value } }, {}]) {
-      const { updated, stderr } = update(line, host);
-      assert.equal(updated, false);
-      assert.match(stderr, /MONGODB_ADMINPASSWORD/);
-      assert.match(stderr, advice);
-      assert.doesNotMatch(stderr, /secret|my/);
-      assert.ok(update(line, { ...host, env: { DATABASE_VALUES_CHECKED: '1' } }).updated);
+    for (const container of [{ [PASSWORD]: value }, {}]) {
+      const { stopped, pulled, said } = run(line, { container });
+      assert.ok(stopped && !pulled, said);
+      assert.match(said, /MONGODB_ADMINPASSWORD/);
+      // A log may be public: neither the value nor how it is written.
+      assert.doesNotMatch(said, /secret|my|blank|CHECKED/);
+
+      const shown = run(line, { container, terminal: true });
+      assert.ok(shown.stopped && !shown.pulled, shown.said);
+      assert.doesNotMatch(shown.said, /secret|my/);
+      assert.equal(SIMPLE.test(shown.said), simple);
+      // Going on is offered, and possible, only where nothing tells what the database has.
+      const known = PASSWORD in container;
+      assert.equal(shown.said.includes('DATABASE_VALUES_CHECKED=1'), !known);
+      assert.equal(run(line, { container, env: CHECKED }).pulled, !known);
     }
-    assert.ok(update(`MONGODB_ADMINPASSWORD=${rewritten}`, { container: { [PASSWORD]: value } }).updated);
+    for (const written of [simple ? value : `'${value}'`]) {
+      assert.ok(run(`MONGODB_ADMINPASSWORD=${written}`, { container: { [PASSWORD]: value } }).pulled);
+    }
   });
 
   test(`up.sh goes on at ${line} without a volume, or when MongoDB has all of it`, () => {
-    assert.ok(update(line, { volume: false }).updated);
     const whole = line.slice(line.indexOf('=') + 1).replace(/^"(.*)"$/, '$1');
-    assert.ok(update(line, { container: { [PASSWORD]: whole } }).updated);
-    assert.ok(update(line, { container: { [PASSWORD]: 'changed since' } }).updated);
+    assert.ok(run(line, { project: 'none' }).pulled);
+    assert.ok(run(line, { container: { [PASSWORD]: whole } }).pulled);
+    assert.ok(run(line, { container: { [PASSWORD]: 'changed since' } }).pulled);
   });
 }
 
-test('up.sh goes on with plain values, whatever the containers hold', () => {
-  for (const line of ['MONGODB_ADMINPASSWORD=secret', 'MONGODB_ADMINPASSWORD="p@s/s:w%rd"', "INFLUXDB_ORG='org'"]) {
-    assert.ok(update(line).updated);
-    assert.ok(update(line, { container: { [PASSWORD]: 'other', DOCKER_INFLUXDB_INIT_ORG: 'other' } }).updated);
+test('up.sh goes on where nothing is read differently, or no database is concerned', () => {
+  const other = { [PASSWORD]: 'other', DOCKER_INFLUXDB_INIT_ORG: 'other', DOCKER_INFLUXDB_INIT_PASSWORD: 'long' };
+  for (const line of [
+    'MONGODB_ADMINPASSWORD=secret',
+    'MONGODB_ADMINPASSWORD="p@s/s:w%rd"',
+    'MONGODB_ADMINPASSWORD=secret\r\nMONGODB_DATABASE="db"\r',
+    "INFLUXDB_ORG='org'",
+    'INFLUXDB_PASSWORD="long pass word"',
+  ]) {
+    for (const container of [{}, other]) assert.ok(run(line, { container }).pulled, line);
   }
-});
-
-test('up.sh stops at an InfluxDB organisation that was cut at its blank', () => {
-  const { updated, stderr } = update('INFLUXDB_ORG="my org"', { container: { DOCKER_INFLUXDB_INIT_ORG: 'my' } });
-  assert.equal(updated, false);
-  assert.match(stderr, /INFLUXDB_ORG .*\n.*InfluxDB data/);
+  assert.ok(run('MONGODB_ADMINPASSWORD="my secret"', { script: ['up.sh', 'webapp'] }).pulled);
+  assert.ok(!run('MONGODB_ADMINPASSWORD="my secret"', { script: ['up.sh', 'server'] }).pulled);
 });
 
 test('up.sh stops at a value compose read for itself, because an apostrophe kept the scripts from loading the file', () => {
   const line = "MONGODB_ADMINPASSWORD=se$cret\nSMTP_SENDER=it's";
-  const { updated, stderr } = update(line, { container: { [PASSWORD]: 'se' }, compose: 'se' });
-  assert.equal(updated, false);
-  assert.match(stderr, /what docker compose made of it/);
+  assert.ok(run(line, { container: { [PASSWORD]: 'se' }, compose: 'se' }).stopped);
+});
+
+test('up.sh does not start a second stack when DOCKER_COMPOSE_NAME takes effect for the first time', () => {
+  const line = "DOCKER_COMPOSE_NAME=named\nSMTP_SENDER=it's";
+  const { pulled, said } = run(line);
+  assert.ok(!pulled);
+  assert.match(said, /DOCKER_COMPOSE_NAME .* second, empty stack/);
+  assert.ok(run(line, { project: 'named' }).pulled);
+  assert.ok(run(line, { project: 'none' }).pulled);
+  assert.ok(run('DOCKER_COMPOSE_NAME=named').pulled);
+});
+
+test('backup.sh stops only for what it uses, and says that there is no backup', () => {
+  const backup = (line, ...args) => run(line, { script: ['backup.sh', ...args], env: { BACKUP_FILENAME: join(dir, 'b') } });
+  const { stopped, said } = backup('INFLUXDB_TOKEN="my token"');
+  assert.ok(stopped);
+  assert.match(said, /BACKUP FAILED/);
+  assert.ok(!backup('INFLUXDB_TOKEN="my token"', 'mongo').stopped);
+  assert.ok(!backup('INFLUXDB_ORG="my org"').stopped);
+  assert.ok(!backup('MONGODB_DATABASE="my db"').stopped);
+  assert.ok(backup('MONGODB_ADMINPASSWORD="my secret"', 'mongo').stopped);
 });
 
 /** Runs restore.sh and returns its outcome with every argument docker was given, a line each. */

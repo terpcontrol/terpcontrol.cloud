@@ -77,16 +77,25 @@ only complete files carry the backup's name.
 
 ## A database value that is read differently
 
-MongoDB and InfluxDB take their users, passwords, organisation, bucket and token only at their first setup. Until
-December 2026 the scripts cut a value in the env file at its first blank and dropped quotes and backslashes, so a
-database set up through `./up.sh` with `"my secret"` has the password `my`. Read in full, the line would lock the
-server out, so `up.sh`, `backup.sh`, `restore.sh`, `upgrade-mongodb.sh`, `migrate-check.sh` and `move-media-to-s3.sh`
-stop before they change anything and say which variable it is and how to write its line (`scripts/database-values.sh`).
+MongoDB and InfluxDB take their credentials, organisation and bucket only at their first setup. Until December 2026
+the scripts cut a value in the env file at its first blank and dropped quotes and backslashes, so a database set up
+through `./up.sh` with `"my secret"` has the password `my`. Read in full, the line would lock the server out. So
+`up.sh`, `backup.sh`, `restore.sh`, `upgrade-mongodb.sh`, `migrate-check.sh` and `move-media-to-s3.sh` stop before they
+change anything and name the variable (`scripts/database-values.sh`), each for the variables it uses.
 
-- They compare with what the database's container was created with. After a `./down.sh` only the volume is left, so
-  they stop at every such line there. `DATABASE_VALUES_CHECKED=1 ./up.sh` goes on when the line is right as it stands,
-  for instance because the install was set up with today's scripts or with plain `docker compose`.
-- Other values (SMTP, tokens) are simply read in full from then on.
+- **"was set up with that"**: write the line with the value the database has. Usually that is what stands before the
+  first blank, without quotes and backslashes. For anything else, let the running container print what it was created
+  with, on the host itself, and write that in single quotes: `docker exec <container> printenv <name>` with
+  `MONGO_INITDB_ROOT_USERNAME` or `_PASSWORD`, `DOCKER_INFLUXDB_INIT_ORG`, `_BUCKET` or `_ADMIN_TOKEN`, or the server's
+  `DB_DATABASE`.
+- **"may have been set up with that"**: after a `./down.sh` only the volume is left, so every such line counts. If it
+  is right as it stands - the install was set up with today's scripts or with plain `docker compose` - run
+  `DATABASE_VALUES_CHECKED=1 ./up.sh`. In the env file the same variable ends the question for good. It has no effect
+  while the container still tells otherwise: if the password was changed inside the database since, `./down.sh` first.
+- **`DOCKER_COMPOSE_NAME` had no effect until now**: the scripts could not load the file at all (an apostrophe did
+  that), and the stack runs under its folder's name. With the name in effect a second, empty stack would start.
+- A deploy's log, which may be public, only names the variable; how to write it is said on a terminal.
+- Other values (SMTP, for example) are read in full from now on without a stop.
 
 ## Restoring
 

@@ -47,8 +47,8 @@ server url specified in your .env file.
    anything, that has to be cleaned up in the database first: the migration refuses to start on it, so the server
    would not come up.
 1. `./up.sh` — if it stops and says the MongoDB data is not ready for the image, run `./upgrade-mongodb.sh` first.
-   It takes a backup of its own before it changes anything. If it stops and names a database variable in `.env` that is
-   read differently than before, write that line as the message says: the database keeps the value it was set up with.
+   It takes a backup of its own before it changes anything. If it stops and names a variable in `.env` that was read
+   differently until now, write that line as the message says: the database keeps the value it was set up with.
 1. `./build-fw.sh` (if you want to update the firmware as well)
 
 ## MQTT transport

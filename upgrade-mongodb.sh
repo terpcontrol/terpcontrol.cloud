@@ -21,7 +21,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 . scripts/compose.sh
 . scripts/database-values.sh
 . scripts/mongodb.sh
-terpcontrol_check_database_values
+terpcontrol_check_database_values MONGODB_ADMINUSERNAME MONGODB_ADMINPASSWORD
 
 # The release that follows an FCV on the way up. Rapid releases (8.2, 8.3) are
 # only on the path for data that is already on one.
