@@ -9,6 +9,8 @@
    fill this sheet had was the old look's. */
 
 .chipValue {
+  flex: none;
+  white-space: nowrap;
   font-weight: var(--weight-medium);
 }
 
