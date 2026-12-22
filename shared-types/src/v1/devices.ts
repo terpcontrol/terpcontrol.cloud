@@ -726,7 +726,7 @@ export const socketSetCommand = named(
       .string()
       .min(1)
       .max(SOCKET_ADDRESS_MAX_LEN)
-      .refine(address => socketAddressOf(address) === address, 'A host name or an IPv4 address, with a port where it needs one: no scheme, no path, no spaces')
+      .refine(address => socketAddressOf(address) === address, 'A host name or an IPv4 address, with a port where it needs one: no scheme, no path, no closing dot, no spaces')
       .describe('Host or IP the device reaches the socket at, over plain HTTP on the local network.'),
     credentials: socketCredentials.nullable(),
     timer: socketTimer.nullable().describe('Only `pump` and `custom_timer` run on one.'),

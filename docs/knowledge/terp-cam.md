@@ -355,6 +355,8 @@ way and what the code has to respect. Internal notes on the camera exist.
 - ffmpeg stretches every frame of a film to the size of its first. A rolling film copies stills as stored, so when its
   frames differ in size (a camera turned, a resolution change) each is fitted - letterboxed - into the newest frame's
   size instead (PR #132). A composed film is drawn at the size it was asked for and needs no fit (PR #91).
+- **A camera taken off the account can still be filmed**: a film is made from stored pictures and asks the camera for
+  nothing, so whoever unpairs after the harvest makes the grow's film then. Only the rolling films stop.
 - The composer (`POST /v1/cameras/{id}/timelapses`) queues a render and answers 202 (200 when that film exists);
   overlays and the mark are SVG composited with sharp, because ffmpeg's text filter needs fonts and freetype. A film
   of a span still running ends at its last frame, so the hourly pass carries it on and a later tap films the rest:

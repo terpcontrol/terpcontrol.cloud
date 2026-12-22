@@ -328,7 +328,7 @@ describe('giving a device up', () => {
     expect(await within(first).findByText(goes)).toBeInTheDocument();
   });
 
-  it('says that what goes with it could not be read, and asks again, rather than waiting for good', async () => {
+  it('says that what goes with it could not be read, asks again, and lets the device go all the same', async () => {
     let reads = false;
     answer(controller());
     const rest = vi.mocked(api.get).getMockImplementation()!;
@@ -339,12 +339,16 @@ describe('giving a device up', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Give the device up' }));
 
     const first = await screen.findByRole('dialog', { name: /^Give .* up$/ });
-    const again = await within(first).findByRole('button', { name: 'Try again' });
-    expect(within(first).getByRole('button', { name: 'Continue' })).toBeDisabled();
+    expect(await within(first).findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(within(first).getByText(/its grow plan and the cameras connected through it if it has any/)).toBeInTheDocument();
+    fireEvent.click(within(first).getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('button', { name: 'Give up' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Give the device up' }));
     reads = true;
-    fireEvent.click(again);
-    expect(await within(first).findByText(/^The device takes its grow plan/)).toBeInTheDocument();
-    expect(within(first).getByRole('button', { name: 'Continue' })).toBeEnabled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/^The device takes its grow plan/)).toBeInTheDocument();
   });
 
   it('is not offered to somebody who manages a device they do not own', async () => {

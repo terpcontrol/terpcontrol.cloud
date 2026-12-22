@@ -146,7 +146,7 @@ A socket outside the module's /24 is never found.
 - **An address is a host name or a whole IPv4 address**, with a port where the socket needs one, and nothing else
   (`socketAddressOf`, `shared-types/src/v1/socket-report.ts`, which the app and the route both ask). The firmware
   checks length and spaces alone and answers no refusal, so `http://192.168.1.57/` or `999.1.1.1` was stored and
-  every command to it failed. The app takes the scheme and the slash of a pasted address off; the API refuses them.
+  every command to it failed. The app takes the scheme, the slash and a name's closing dot off; the API refuses them.
 - Capabilities (`decodeCapabilities()`): the roles are `''` plus what the build announced, or the five deployed
   roles for a build that announces nothing. `''` (unassigned) has to stay in that list - no build can announce it
   in a comma-separated list, and without it a socket could be given a role but never handed back (a 409 until
@@ -232,10 +232,13 @@ Both found reading the code on 2026-10-08, neither seen on a device:
   `PLUG` in `shared-types/src/v1/configuration-fields.ts`.
 - **Two pairs of figures are refused together although each fits its range** (`settingConflict`, the same file; 422,
   and said under the figure in the app): a CO2 window as long as its period, which doses without a pause
-  (`co2_never_pauses`), and an "off above" and "off below" that leave no temperature at which both have let go
-  (`protections_never_release`: off below plus its hysteresis reaches off above less its own), after which the
-  socket stays off for good. Only a change to one of those figures is asked, so a plug that already holds such a
-  pair can still be set otherwise. A write of the whole document and the plug's own menu are not asked.
+  (`co2_never_pauses`), and an "off above" and "off below" no further apart than the smaller of their two
+  hystereses, after which a socket once off stays off for good (`protections_never_release`). Overlapping
+  hystereses alone do not: the firmware latches each limit for itself, and one that lets go before the other sets is
+  enough (26/2 with 23/1 works, 26/2 with 24/2 does not; the spec walks both against a model of the latches). Only a
+  change to one of those figures or switches is asked, so a plug that already holds such a pair can still be set
+  otherwise. A write of the whole document and the plug's own menu are not asked. The app shows a protection's
+  figures while its switch is off too, muted, since switching it on can be refused for them.
 - **CO2 and an AIR fan**: `PUT /v1/devices/{id}/co2-fan` (`manage` on both devices) names the fan a socket slows
   while it doses CO2, and the speed it slows to (`co2inject.speed`, set by the owner, not a fixed figure); only
   `periodic` dosing slows one. Neither firmware knows the other: the server writes the fan's `co2inject` section

@@ -144,7 +144,9 @@ function FanSlowing({ device, settings, mayManage }: Pick<DeviceContext, 'device
 /**
  * Off above a temperature, off below one, and a least time on and off between
  * two switchings. A build that does not say it keeps to them reads them and
- * does nothing with them, so they are not offered there, and that is said.
+ * does nothing with them, so they are not offered there, and that is said. The
+ * figures stand there while their switch is off too: switching one limit on can
+ * be refused for what is stored in either.
  */
 function Protections({ device, mayManage }: DeviceContext) {
   const { t } = useTranslation();
@@ -189,9 +191,15 @@ function Protections({ device, mayManage }: DeviceContext) {
       {groups.map(group => (
         <Fragment key={group.name}>
           <SwitchSetting {...shared} name={group.name} label={group.label} help={group.help} />
-          {fieldValue(device, group.name) === true
-            ? group.figures.map(one => <NumberSetting key={one.name} {...shared} {...one} invalid={conflictOf(device, t, one.name)} />)
-            : null}
+          {group.figures.map(one => (
+            <NumberSetting
+              key={one.name}
+              {...shared}
+              {...one}
+              muted={fieldValue(device, group.name) !== true}
+              invalid={conflictOf(device, t, one.name)}
+            />
+          ))}
         </Fragment>
       ))}
       {kept ? null : <p className={ui.note}>{t('plugProtections.needsFirmware')}</p>}

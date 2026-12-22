@@ -2,6 +2,7 @@ import { ProblemException } from '@common/v1/problem';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { fieldChangesOf } from '@modules/device-protocol/configuration-fields';
 import { DeviceConfigurationService } from '@modules/device-protocol/device-configuration.service';
+import { settingConflict } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { Published, deviceStackOn } from './support/device-stack';
 import { useV1TestDatabase } from './support/v1-database';
 
@@ -127,7 +128,7 @@ describe('a smart socket', () => {
     expect((await stored(PLUG)).configuration).toMatchObject({ co2: { period: 11, duration: 10 } });
   });
 
-  it('refuses two temperature limits that would never both let the socket go, once both are on', async () => {
+  it('refuses two temperature limits that would keep the socket off for good, once both are on', async () => {
     const limits = {
       overtemperature: { enabled: true, limit: 30, hysteresis: 1 },
       undertemperature: { enabled: 0, limit: 10, hysteresis: 1 },
@@ -140,12 +141,48 @@ describe('a smart socket', () => {
       problem: { status: 422, code: 'protections_never_release' },
     });
 
-    // On again above 11, on again below 11: no temperature is both.
-    await expect(configuration.configure(PLUG, { overheatAt: 12, coldOff: true }, OWNER)).rejects.toMatchObject({
-      problem: { code: 'protections_never_release' },
-    });
-    await configuration.configure(PLUG, { overheatAt: 12.5, coldOff: true }, OWNER);
-    await expect(configuration.configure(PLUG, { coldBack: 1.5 }, OWNER)).rejects.toMatchObject({ problem: { code: 'protections_never_release' } });
+    // Two degrees between them and a gap of one: each lets go before the other sets.
+    await configuration.configure(PLUG, { overheatAt: 12, coldOff: true }, OWNER);
+    await configuration.configure(PLUG, { coldBack: 2 }, OWNER);
+    await expect(configuration.configure(PLUG, { overheatBack: 2 }, OWNER)).rejects.toMatchObject({ problem: { code: 'protections_never_release' } });
+  });
+
+  /** The two latches of `checkLimits` in the firmware (`plug.cpp`), walked from hot to cold and back: whether a socket once off ever comes on again. */
+  const comesBack = (warm: number, cooler: number, cold: number, warmer: number): boolean => {
+    let tooWarm = false;
+    let tooCold = false;
+    let tripped = false;
+    const down = Array.from({ length: 321 }, (_, step) => 65 - step * 0.25);
+    for (const temperature of [...down, ...down.reverse()]) {
+      if (temperature > warm) tooWarm = true;
+      else if (temperature < warm - cooler) tooWarm = false;
+      if (temperature < cold) tooCold = true;
+      else if (temperature > cold + warmer) tooCold = false;
+      if (tooWarm || tooCold) tripped = true;
+      else if (tripped) return true;
+    }
+    return false;
+  };
+
+  it('refuses exactly the temperature limits a socket never comes back from', () => {
+    const refused = (warm: number, cooler: number, cold: number, warmer: number) => {
+      const figures: Record<string, unknown> = { overheatOff: 1, coldOff: 1, overheatAt: warm, overheatBack: cooler, coldAt: cold, coldBack: warmer };
+      return settingConflict(['overheatAt'], name => figures[name]) !== null;
+    };
+    expect(refused(28, 5, 18, 5)).toBe(false);
+    expect(refused(26, 2, 23, 1)).toBe(false);
+    expect(refused(26, 2, 24, 2)).toBe(true);
+    expect(refused(9, 1, 10, 1)).toBe(true);
+
+    const wrong: number[][] = [];
+    const gaps = [0.5, 1, 1.5, 2, 3, 5, 10];
+    for (const warm of [5, 12, 20, 24, 24.5, 26, 30, 50])
+      for (const apart of [-3, -0.5, 0, 0.5, 1, 1.5, 2, 2.5, 3, 5, 9.5, 10, 10.5, 15])
+        for (const cooler of gaps)
+          for (const warmer of gaps)
+            if (refused(warm, cooler, warm - apart, warmer) === comesBack(warm, cooler, warm - apart, warmer))
+              wrong.push([warm, cooler, warm - apart, warmer]);
+    expect(wrong).toEqual([]);
   });
 
   it('keeps a contradiction that already stands from nothing but the figures it is about', async () => {

@@ -14,6 +14,8 @@ describe('the address of a smart socket', () => {
     ['192.168.1.50:8080', '192.168.1.50:8080'],
     ['plug', 'plug'],
     ['pump_1.fritz.box', 'pump_1.fritz.box'],
+    ['pump.fritz.box.', 'pump.fritz.box'],
+    ['http://pump.fritz.box.:8080/', 'pump.fritz.box:8080'],
   ])('reads %j as %j', (typed, address) => {
     expect(socketAddressOf(typed)).toBe(address);
   });
@@ -31,6 +33,8 @@ describe('the address of a smart socket', () => {
     '10.0.0.9 with a space',
     '-plug',
     'plug..local',
+    'plug..',
+    '.',
     'fe80::1',
     'a'.repeat(SOCKET_ADDRESS_MAX_LEN + 1),
   ])('refuses %j', typed => {

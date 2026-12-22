@@ -527,7 +527,7 @@ exports.socketSetCommand = (0, common_js_1.named)('SocketSetCommand', zod_1.z.ob
         .string()
         .min(1)
         .max(socket_report_js_1.SOCKET_ADDRESS_MAX_LEN)
-        .refine(address => (0, socket_report_js_1.socketAddressOf)(address) === address, 'A host name or an IPv4 address, with a port where it needs one: no scheme, no path, no spaces')
+        .refine(address => (0, socket_report_js_1.socketAddressOf)(address) === address, 'A host name or an IPv4 address, with a port where it needs one: no scheme, no path, no closing dot, no spaces')
         .describe('Host or IP the device reaches the socket at, over plain HTTP on the local network.'),
     credentials: exports.socketCredentials.nullable(),
     timer: exports.socketTimer.nullable().describe('Only `pump` and `custom_timer` run on one.'),

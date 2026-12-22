@@ -38,7 +38,9 @@ const HOST_LABEL = /^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$/i;
  * What a person typed or pasted as a socket's address, as the device can use
  * it: a host name or an IPv4 address, with a port where the socket listens on
  * one of its own. The device puts `http://` before it and a path behind it, so
- * the scheme and the closing slash a browser's address bar adds are taken off.
+ * the scheme and the closing slash a browser's address bar adds are taken off,
+ * and so is the dot that may close a full name, which it would look up as an
+ * empty label.
  * Null for what can never be reached: a number no IPv4 address has, a path, a
  * space, or more than a row carries.
  */
@@ -46,7 +48,8 @@ const socketAddressOf = (typed) => {
     const address = typed
         .trim()
         .replace(/^https?:\/\//i, '')
-        .replace(/\/+$/, '');
+        .replace(/\/+$/, '')
+        .replace(/\.(?=$|:\d+$)/, '');
     const [, host, port] = /^([^:]+)(?::(\d{1,5}))?$/.exec(address) ?? [];
     if (!host || address.length > exports.SOCKET_ADDRESS_MAX_LEN)
         return null;

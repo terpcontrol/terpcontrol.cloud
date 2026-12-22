@@ -3,6 +3,7 @@ import { DateTime, Settings } from 'luxon';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Co2Report, Device, Entry, SocketPage } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
+import { ApiError } from '@/api/problem';
 import type { Told } from '@/log/log-context';
 import { daysLeftOf, items as co2Items } from '@/screens/devices/advanced/Co2Report.advanced';
 import { itemsFor } from '@/ui/advanced/registry';
@@ -179,7 +180,7 @@ describe('the fine settings themselves', () => {
         configuration: {
           workmode: 'co2',
           co2: { mode: 'periodic', period: 60, duration: 10, on: 600, off: 1000 },
-          limits: { overtemperature: { enabled: 1, limit: 30, hysteresis: 1 }, undertemperature: { enabled: 1, limit: 10, hysteresis: 1 } },
+          limits: { overtemperature: { enabled: 1, limit: 30, hysteresis: 2 }, undertemperature: { enabled: 1, limit: 10, hysteresis: 2 } },
         },
       },
     );
@@ -200,7 +201,31 @@ describe('the fine settings themselves', () => {
     type('Off above', '12');
     expect(within(sheet()).getByText(/would never come on again/)).toBeInTheDocument();
     expect(within(sheet()).getByRole('button', { name: 'Save' })).toBeDisabled();
+    // Half a degree more than the gaps, and the socket comes back.
+    type('Off above', '12.5');
+    expect(within(sheet()).queryByText(/would never come on again/)).not.toBeInTheDocument();
     expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  /** Switching the second limit on was refused for a figure nobody could see. */
+  it('keep a protection’s figures in view while it is off, muted, so what a refusal means can be changed', async () => {
+    const limits = { overtemperature: { enabled: 1, limit: 30, hysteresis: 2 }, undertemperature: { enabled: 0, limit: 29, hysteresis: 2 } };
+    drawItem('plug-protections', device('plug', { protections: 'on' }, { configuration: { workmode: 'heater', limits } }));
+    const lineOf = (name: string) => screen.getByRole('button', { name }).closest('[data-muted]');
+
+    expect(lineOf('Change Off above, 30.0 °C')).toBeNull();
+    expect(lineOf('Change Off below, 29.0 °C')).not.toBeNull();
+    vi.mocked(api.patch).mockRejectedValue(
+      new ApiError({ status: 422, code: 'protections_never_release', title: 'Invalid', detail: '“Off above” is too close.', errors: [] }),
+    );
+    fireEvent.click(screen.getByRole('switch', { name: 'Off when too cold' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('“Off above” is too close.');
+
+    vi.mocked(api.patch).mockResolvedValue(device('plug') as never);
+    fireEvent.click(screen.getByRole('button', { name: 'Change Off below, 29.0 °C' }));
+    type('Off below', '15');
+    save();
+    await waitFor(() => expect(api.patch).toHaveBeenLastCalledWith('/devices/device-1/configuration', { set: { coldAt: 15 } }));
   });
 
   it('show the compressor rest the firmware runs with where the document does not state it', () => {

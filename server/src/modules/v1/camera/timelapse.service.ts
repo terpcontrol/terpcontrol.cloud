@@ -175,7 +175,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       }
 
       // A camera that is gone keeps its pictures, so they are still thinned
-      // and still swept: what stops is only the making of new films.
+      // and still swept: what stops is only the rolling films.
       await this.sweep(camera, held);
       if (shouldThin) await this.thin(camera, held);
     }

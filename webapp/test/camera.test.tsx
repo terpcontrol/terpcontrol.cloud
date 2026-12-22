@@ -461,13 +461,25 @@ describe('the camera page, by who is reading', () => {
   /** One taken off the account said "online" and offered everything, which the server then refused. */
   it('keeps the pictures and films of a camera taken off the account, says since when it is, and asks nothing more of it', () => {
     state.films = [{ id: 'film-1' }];
-    drawAt(<CameraScreen camera={{ ...camera, ownerId: YOU, deviceId: null, removedAt: '2026-09-18T09:30:00.000Z' }} />);
+    // Unpaired at the device it keeps the device's id, and that one going silent is nothing it waits for.
+    const lastSeenAt = serverNow().minus({ hours: 1 }).toISO()!;
+    state.devices = [{ id: 'device-1', name: null, type: 'controller', spaceId: 'space-1', state: { lastSeenAt } } as unknown as Device];
+    drawAt(<CameraScreen camera={{ ...camera, ownerId: YOU, deviceId: 'device-1', removedAt: '2026-09-18T09:30:00.000Z' }} />);
 
     expect(screen.getByText('unpaired since 18 Sep 09:30')).toHaveAttribute('data-liveness', 'offline');
     expect(screen.getByRole('button', { name: /^All films/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Delete pictures/ })).toBeInTheDocument();
-    for (const name of ['Take a picture now', /^Put together your own timelapse/, /^Camera settings/, /^Make/])
-      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    expect(screen.queryByText(/No pictures arrive until it is back online/)).not.toBeInTheDocument();
+    for (const name of ['Take a picture now', /^Camera settings/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    // A film is made from the pictures it left, and asks the camera for nothing.
+    expect(screen.getByRole('button', { name: /^Put together your own timelapse/ })).toBeInTheDocument();
+  });
+
+  it('counts a camera taken off the account as gone from that moment, however new its last picture', () => {
+    const at = serverNow().toISO()!;
+    drawAt(<CameraScreen camera={{ ...camera, ownerId: YOU, removedAt: at, state: { ...camera.state, lastStillAt: at } }} />);
+
+    expect(screen.getByText(/^unpaired since /)).toHaveAttribute('data-liveness', 'offline');
   });
 
   it('gives the owner one picture now, a film of his own, the settings with the way to unpair, and the camera´s own words', () => {

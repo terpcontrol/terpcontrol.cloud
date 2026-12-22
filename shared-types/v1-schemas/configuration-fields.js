@@ -171,8 +171,10 @@ const TEMPERATURE_LIMITS = ['overheatOff', 'overheatAt', 'overheatBack', 'coldOf
  * - A window as long as its period is no window: the socket doses throughout,
  *   which is a choice of its own.
  * - Too warm keeps the socket off until it is `overheatBack` cooler, too cold
- *   until it is `coldBack` warmer. Where the second is not below the first, no
- *   temperature is left at which both have let go.
+ *   until it is `coldBack` warmer, each for itself (`checkLimits`, `plug.cpp`).
+ *   One lets go for good unless the other has set by then, so a socket once
+ *   off stays off only where that is so both ways: where neither gap fits
+ *   between the two limits. One gap that fits is enough.
  */
 const settingConflict = (changed, at) => {
     const figures = (...names) => {
@@ -187,7 +189,7 @@ const settingConflict = (changed, at) => {
     }
     if (changed.some(name => TEMPERATURE_LIMITS.includes(name)) && on('overheatOff') && on('coldOff')) {
         const [warm, cooler, cold, warmer] = figures('overheatAt', 'overheatBack', 'coldAt', 'coldBack') ?? [];
-        if (warm !== undefined && cold + warmer >= warm - cooler)
+        if (warm !== undefined && warm - cold <= Math.min(cooler, warmer))
             return 'protections_never_release';
     }
     return null;

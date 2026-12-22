@@ -22,6 +22,12 @@
   color: var(--warning);
 }
 
+/* A figure whose switch is off stands there to be read and set, a step back. */
+.line[data-muted] .name,
+.line[data-muted] .set > * {
+  color: var(--muted);
+}
+
 .set {
   display: inline-flex;
   flex: none;

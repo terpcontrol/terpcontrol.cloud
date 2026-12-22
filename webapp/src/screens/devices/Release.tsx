@@ -66,7 +66,7 @@ export function ReleaseSheet({ deviceId, onClose, onReleased }: { deviceId: stri
       </SheetAnswer>
     ) : (
       <>
-        <button type="button" className={`${ui.button} ${ui.primary}`} disabled={goes === null} onClick={() => setSure(true)}>
+        <button type="button" className={`${ui.button} ${ui.primary}`} disabled={goes === null && unread.length === 0} onClick={() => setSure(true)}>
           {t('release.next')}
         </button>
         <button type="button" className={ui.button} onClick={onClose}>
@@ -90,7 +90,10 @@ export function ReleaseSheet({ deviceId, onClose, onReleased }: { deviceId: stri
           <>
             <p>{t('release.what', { name })}</p>
             {unread.length > 0 ? (
-              <LoadFailed read={together(...unread)} />
+              <>
+                <LoadFailed read={together(...unread)} />
+                <p>{t('release.goesUnread')}</p>
+              </>
             ) : (
               <p>{goes === null ? t('home.waiting') : t('release.goesWithIt', { what: goes })}</p>
             )}

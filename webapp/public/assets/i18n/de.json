@@ -3923,7 +3923,7 @@
       "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
       "co2_never_pauses": "Der Plantalytix Socket muss kürzer dosieren, als das Intervall lang ist – sonst dosiert er durchgehend.",
-      "protections_never_release": "So ginge der Plantalytix Socket nie wieder an: Zwischen „Aus unter“ und „Aus über“ muss mehr Platz sein als beide Abstände zusammen.",
+      "protections_never_release": "Einmal aus, ginge der Plantalytix Socket nie wieder an: „Aus über“ muss um mehr als den kleineren der beiden Abstände über „Aus unter“ liegen.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
       "still_interval_too_short": "Eine Kamera macht höchstens alle 30 Sekunden ein Bild.",
       "still_interval_too_long": "Eine Kamera macht mindestens einmal in der Stunde ein Bild.",
@@ -4875,6 +4875,7 @@
       "alarms": "seine Alarme",
       "camera": "die Kamera „{{name}}“"
     },
+    "goesUnread": "Mit dem Gerät gehen seine Alarme und, falls vorhanden, sein Grow-Plan und die Kameras, die über das Gerät verbunden sind.",
     "stays": "Der Ort {{place}} und sein Tagebuch bleiben. Am Gerät selbst ändert sich nichts: Es regelt mit seinen letzten Einstellungen weiter, bis jemand anderes es hinzufügt.",
     "staysNowhere": "Am Gerät selbst ändert sich nichts: Es regelt mit seinen letzten Einstellungen weiter, bis jemand anderes es hinzufügt.",
     "next": "Weiter",

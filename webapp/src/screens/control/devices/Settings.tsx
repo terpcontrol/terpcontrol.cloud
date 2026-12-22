@@ -81,9 +81,22 @@ export function SettingsBlock({
 }
 
 /** One line of a block: what the setting is called, and beside it what it is set to. */
-export function SettingLine({ label, help, pending = false, children }: { label: string; help?: HelpTopic; pending?: boolean; children: ReactNode }) {
+export function SettingLine({
+  label,
+  help,
+  pending = false,
+  muted = false,
+  children,
+}: {
+  label: string;
+  help?: HelpTopic;
+  pending?: boolean;
+  /** Kept, and doing nothing while the switch it belongs to is off. */
+  muted?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className={styles.line} data-pending={pending || undefined}>
+    <div className={styles.line} data-pending={pending || undefined} data-muted={muted || undefined}>
       <span className={styles.name}>
         <Named label={label} topic={help} />
       </span>
@@ -105,6 +118,7 @@ export function NumberSetting({
   step,
   fallback = null,
   invalid,
+  muted,
 }: SettingProps & {
   unit: string;
   decimals?: number;
@@ -114,6 +128,7 @@ export function NumberSetting({
   step?: number;
   /** What the firmware runs with where its document does not state the figure, shown rather than nothing. */
   fallback?: number | null;
+  muted?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const field = fieldOf(device, name);
@@ -123,7 +138,7 @@ export function NumberSetting({
   const say = figureSaid(unit, decimals);
 
   return (
-    <SettingLine label={label} help={help}>
+    <SettingLine label={label} help={help} muted={muted}>
       <FigureButton
         name={label}
         text={standing === null ? '–' : say(standing)}

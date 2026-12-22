@@ -3913,7 +3913,7 @@
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
       "co2_never_pauses": "The Plantalytix Socket has to dose for less than the interval – otherwise it doses throughout.",
-      "protections_never_release": "The Plantalytix Socket would never come on again: between “Off below” and “Off above” there has to be more room than both gaps together.",
+      "protections_never_release": "Once off, the Plantalytix Socket would never come on again: “Off above” has to be higher than “Off below” by more than the smaller of the two gaps.",
       "name_taken": "Another place or room already carries that name. Choose another.",
       "still_interval_too_short": "A camera takes a picture every 30 seconds at most.",
       "still_interval_too_long": "A camera takes a picture once an hour at least.",
@@ -4865,6 +4865,7 @@
       "alarms": "its alarms",
       "camera": "the camera “{{name}}”"
     },
+    "goesUnread": "The device takes its alarms with it, and its grow plan and the cameras connected through it if it has any.",
     "stays": "The place {{place}} and its diary stay. Nothing changes on the device itself: it keeps running on its last settings until someone else adds it.",
     "staysNowhere": "Nothing changes on the device itself: it keeps running on its last settings until someone else adds it.",
     "next": "Continue",

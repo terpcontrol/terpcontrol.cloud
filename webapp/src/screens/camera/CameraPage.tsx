@@ -147,11 +147,11 @@ function Watch({
   const me = useAccountMe();
   const zone = zoneOf(me.data);
   // Its settings and the films it renders are `manage` where it stands; taking it off the account is `own`.
-  // One taken off the account keeps its page for the pictures and films it left, and nothing asks it for more.
+  // One taken off the account keeps its page for the pictures it left and the films made from them; nothing asks it for more.
   const gone = camera.removedAt !== null;
   const youMay = useMayWith()(camera);
   const mayManage = enough(youMay, 'manage');
-  const asksIt = mayManage && !gone;
+  const mayShoot = mayManage && !gone;
   const mayOwn = enough(youMay, 'own');
   const called = useCameraCalled();
   const { tell } = useLog();
@@ -258,7 +258,7 @@ function Watch({
           server's own words stay a tap below for the one who can fix it. While
           the device it is read through is not heard, that is the reason, and
           the pill has said it. */}
-      {carrier && carrierOffline ? (
+      {carrier && carrierOffline && !gone ? (
         <OfflineBox
           title={t('offline.title', {
             device: deviceName(carrier, t),
@@ -346,11 +346,11 @@ function Watch({
           now={now}
           zone={zone}
           dayAt={day?.capturedAt ?? null}
-          mayManage={asksIt}
+          mayManage={mayManage}
           mayOwn={mayOwn}
           ask={{ make, pending: ask.isPending, error: ask.error, job }}
           beside={
-            asksIt ? (
+            mayShoot ? (
               // Held while the device is silent, and dropped from a press it fell silent under, which then never answers:
               // its reason is what the pill says.
               <button
@@ -365,7 +365,7 @@ function Watch({
               </button>
             ) : null
           }
-          below={asksIt && !carrierSilent ? <Shot test={test} mayOwn={mayOwn} /> : null}
+          below={mayShoot && !carrierSilent ? <Shot test={test} mayOwn={mayOwn} /> : null}
         />
 
         <Rows>
@@ -373,7 +373,7 @@ function Watch({
             <Row to={curvesOfDay(place.id, day?.capturedAt ?? null, day ? (grow ?? null) : null)} title={t('camera.row.curves')} />
           ) : null}
           {grow ? <Row to={`${ALL_GROWS}/${grow.id}${day ? `?day=${day.dayNumber}` : ''}`} title={t('camera.row.diary')} /> : null}
-          {asksIt ? <Row onOpen={() => setOpen('composer')} title={t('camera.makeOne')} /> : null}
+          {mayManage ? <Row onOpen={() => setOpen('composer')} title={t('camera.makeOne')} /> : null}
           {films.length > 0 ? <Row onOpen={() => setOpen('films')} title={t('camera.allFilms')} /> : null}
           {gone ? null : (
             <Row

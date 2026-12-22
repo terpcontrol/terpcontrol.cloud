@@ -99,7 +99,8 @@ const stored = (field: ConfigurationField, value: FieldSetting): number | string
 
 const CONFLICTS: Record<SettingConflict, string> = {
   co2_never_pauses: 'A window has to be shorter than the period it repeats in, or the socket doses without a pause.',
-  protections_never_release: 'No temperature is left at which both protections let the socket switch: move the two limits further apart.',
+  protections_never_release:
+    'Once off, the socket would never come on again: “Off above” has to be higher than “Off below” by more than the smaller of the two gaps.',
 };
 
 /** Refuses a change that leaves two settings contradicting each other, by the document as it would then stand (`settingConflict`). */
