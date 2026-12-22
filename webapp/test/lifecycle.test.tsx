@@ -31,6 +31,12 @@ vi.mock('@/api/devices', async importOriginal => ({
   useDevices: () => ({ data: { items: hardware.devices, nextCursor: null }, isPending: false, refetch: () => {} }),
 }));
 
+/** The account's places, which the sheet asks whether the grow is a guest's in one of them: none here. */
+vi.mock('@/api/spaces', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  useSpaces: () => ({ data: { items: [], nextCursor: null }, isPending: false }),
+}));
+
 /**
  * What the lifecycle sheets promise before anything is sent.
  *
