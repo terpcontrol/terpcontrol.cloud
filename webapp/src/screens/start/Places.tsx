@@ -325,11 +325,11 @@ function PlaceCard({
 /** The readings a card draws the last day of: the two every climate device reports. */
 const CARD_CURVES = ['temperature', 'humidity'] as const;
 
-/** From this width the cards of several places pair up and have the room for their day (`Start.module.css`). */
-const CARDS_PAIR_FROM = 1100;
+/** From this width a card is wide enough for its day (`Start.module.css`); the cards pair up once two fit, near 1200 px. */
+const CARD_DAY_FROM = 1100;
 
 /**
- * The last day of a place across its card, where the cards stand side by side and have the room: the two curves of
+ * The last day of a place across its card, where the card has the room, from 1100 px: the two curves of
  * its Start's tiles, small, the night shaded and the band behind them. It is the read the place's Start and Verlauf
  * open on, so the page behind the card is in hand when it is opened - one read per place that Start does not make
  * below that width: a phone's card stays as short as it was and asks for nothing more. A silent place, one without
@@ -338,7 +338,7 @@ const CARDS_PAIR_FROM = 1100;
 function CardDay({ spaceId, lead, wanted }: { spaceId: string; lead: string | null; wanted: boolean }) {
   const { t } = useTranslation();
   const zone = useZone();
-  const wide = useWideWindow(CARDS_PAIR_FROM);
+  const wide = useWideWindow(CARD_DAY_FROM);
   const { day } = useLastDay(spaceId, lead, wanted && wide);
   if (!day) return null;
   const drawn = CARD_CURVES.filter(metric => dayOf(day, null, metric).points.length >= 2);
