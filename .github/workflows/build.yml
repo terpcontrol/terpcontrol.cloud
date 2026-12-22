@@ -16,6 +16,7 @@ jobs:
       firmware: ${{ steps.changes.outputs.firmware }}
       garmin: ${{ steps.changes.outputs.garmin }}
       docs: ${{ steps.changes.outputs.docs }}
+      scripts: ${{ steps.changes.outputs.scripts }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -46,6 +47,7 @@ jobs:
             echo "firmware=$(touches "firmware/|fw-buildcontainer/|build-fw\.sh$|$helpers|$ci")"
             echo "garmin=$(touches "garmin/|garmin-buildcontainer/|build-garmin\.sh$|$helpers|$ci")"
             echo "docs=$(touches "docs/|scripts/check-docs\.mjs$|$ci")"
+            echo "scripts=$(touches "scripts/(load-env\.sh|compose\.sh|env-and-restore\.test\.mjs)$|restore\.sh$|docker-compose\.yaml$|$ci")"
           } | tee -a "$GITHUB_OUTPUT"
 
   # Runs on every pull request, whatever it touches: an advisory is published
@@ -104,6 +106,20 @@ jobs:
         with:
           node-version: 24
       - run: node scripts/check-docs.mjs
+
+  # The env file reading every root script and the deploy start with, restore.sh
+  # and the MongoDB health check, under this runner's dash and bash.
+  scripts:
+    needs: detect
+    if: needs.detect.outputs.scripts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Use Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test scripts/env-and-restore.test.mjs
 
   shared-types:
     needs: detect

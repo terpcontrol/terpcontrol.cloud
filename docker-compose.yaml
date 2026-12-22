@@ -18,8 +18,9 @@ services:
     # the image seeds the database with a throwaway mongod that is bound to
     # 127.0.0.1 and has no authentication, so a check that took it for the real
     # one would report ready while nothing outside the container can connect.
+    # The 4.4 image .env.sample offers has only the old shell, `mongo`.
     healthcheck:
-      test: ['CMD-SHELL', 'mongosh --quiet --host mongodb -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand({ ping: 1 })"']
+      test: ['CMD-SHELL', '"$$(command -v mongosh || command -v mongo)" --quiet --host mongodb -u "$$MONGO_INITDB_ROOT_USERNAME" -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --eval "db.adminCommand({ ping: 1 })"']
       interval: 10s
       timeout: 10s
       retries: 5
