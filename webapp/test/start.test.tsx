@@ -1365,7 +1365,7 @@ describe('Start of a place that only regulates', () => {
       within(sheet)
         .getAllByRole('link')
         .map(link => link.getAttribute('href')),
-    ).toEqual(['/claim', '/grows/new', '/cameras/add']);
+    ).toEqual(['/claim', '/grows/new?space=none', '/cameras/add']);
   });
 
   it('offers the owner two things behind the ⋯ beside the name: the page that edits the place, and adding a device to it', async () => {
@@ -1479,7 +1479,7 @@ describe('the states of Start', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'What do you start with?' })).toBeInTheDocument();
     expect(screen.getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Add a devicewith the code on its display', '/claim'],
-      ['Start a grow without a deviceA diary with photos, watering and feeding', '/grows/new'],
+      ['Start a grow without a deviceA diary with photos, watering and feeding', '/grows/new?space=none'],
       ['I have an invitation ›', '/join'],
     ]);
   });
@@ -2111,6 +2111,27 @@ describe('Start with several places', () => {
 
     const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-2');
     await waitFor(() => expect(card()).toHaveTextContent('Mothers, Autumn cuttings'));
+  });
+
+  /** As the grow's own row and page say it: "Flower" alone read as if every plant here flowered. */
+  it('names a split by the plants in the stage at its head, and says of plants all cut that they are', async () => {
+    const split = growOf({
+      growId: 'grow-2',
+      name: 'Autumn cuttings',
+      dayNumber: 9,
+      plantCount: 3,
+      standingCount: 3,
+      stageGroups: [
+        { stage: 'flowering', plantCount: 1 },
+        { stage: 'vegetative', plantCount: 2 },
+      ],
+    });
+    server.home = homeOf([cardOf({ grow: growOf({ plantCount: 2, standingCount: 0 }) }), { ...tent(), grow: split }], true);
+    draw();
+
+    const card = (spaceId: string) => screen.getAllByRole('link').find(link => link.getAttribute('href') === `/spaces/${spaceId}`);
+    await waitFor(() => expect(card('space-2')).toHaveTextContent('Autumn cuttings · Day 9 · Flower · 1 of 3 plants'));
+    expect(card('space-1')).toHaveTextContent('Every plant harvested');
   });
 
   it('counts a step of the grow plan waiting for its word among what is due at a place', async () => {

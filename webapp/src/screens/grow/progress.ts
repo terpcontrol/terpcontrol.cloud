@@ -53,27 +53,35 @@ export const splitWords = (
   return part > 0 && part < total ? t('grow.splitOf', { stage: said, part, count: total }) : null;
 };
 
+/** Whether every plant of the grow - or of it in this place - is down: such a grow, where it runs on, is in no stage any more. */
+export const allCut = (grow: Pick<GrowCard, 'plantCount' | 'standingCount'>): boolean => !!grow.plantCount && grow.standingCount === 0;
+
+/**
+ * What a running grow says in place of its phase, where the phase alone would mislead: that every plant is cut -
+ * whichever stage they were cut in -, or a split's stage by its plants, "Blüte · 1 von 2 Pflanzen". Null for a grow
+ * whose phase says it all. Every card and row of a grow asks here.
+ */
+export const insteadOfPhase = (t: Translate, grow: Pick<GrowCard, 'stage' | 'plantCount' | 'standingCount' | 'stageGroups'>): string | null =>
+  allCut(grow)
+    ? t('start.allCut')
+    : splitWords(
+        t,
+        grow.stage ? t(`home.stage.${grow.stage}`) : '',
+        grow.stage,
+        grow.stageGroups.map(group => ({ stage: group.stage, count: group.plantCount })),
+      );
+
 /**
  * What a grow's row and the picture card say of where it stands: its phase and
- * week - a split's stage by its plants, "Blüte · 1 von 2 Pflanzen" - and what is
- * left where a feeding scheme says how long it runs. A grow reopened after its
- * last plant came down has no stage to be in: that it is cut is what is true of it.
+ * week, or what is said in their place (`insteadOfPhase`), and what is left
+ * where a feeding scheme says how long it runs.
  */
 export const useGrowWords = (grow: GrowCard): { phase: string; left: string | null } => {
   const { t } = useTranslation();
   const { weeksLeft } = useProgress(grow);
-  const cut = !!grow.plantCount && grow.standingCount === 0;
   const said = grow.stage ? t(`home.stage.${grow.stage}`) : t('home.card.noPhase');
-  const split = splitWords(
-    t,
-    said,
-    grow.stage,
-    grow.stageGroups.map(group => ({ stage: group.stage, count: group.plantCount })),
-  );
   return {
-    phase: cut
-      ? t('start.allCut')
-      : (split ?? (grow.stage && grow.stageWeek !== null ? [said, t('start.week', { week: grow.stageWeek })].join(' · ') : said)),
-    left: weeksLeft && !cut ? t('start.harvestIn', { count: weeksLeft }) : null,
+    phase: insteadOfPhase(t, grow) ?? (grow.stage && grow.stageWeek !== null ? [said, t('start.week', { week: grow.stageWeek })].join(' · ') : said),
+    left: weeksLeft && !allCut(grow) ? t('start.harvestIn', { count: weeksLeft }) : null,
   };
 };

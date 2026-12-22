@@ -479,6 +479,12 @@ describe('the harvest sheet', () => {
   });
 
   /** A weight that is no number, or below nothing, was sent as no weight at all: refused with a word, the harvest held back. */
+  it('offers no day before the grow began', () => {
+    drawHarvest(<HarvestSheet grow={grow} plants={plants} onClose={() => {}} />);
+
+    expect(screen.getByLabelText('On')).toHaveAttribute('min', '2026-08-15');
+  });
+
   it('refuses a weight it cannot read by the field´s name, and harvests nothing until it is put right', () => {
     drawHarvest(<HarvestSheet grow={grow} plants={plants} onClose={() => {}} />);
     const [wet, dry] = screen.getAllByPlaceholderText('—');
@@ -779,6 +785,40 @@ describe('the answer of a move and a split', () => {
     expect(await screen.findByText(reading('Spring run · new place: Second tent'))).toBeInTheDocument();
     expect(sent.find(one => one.method === 'POST')).toMatchObject({ path: '/grows/grow-1/placements', body: { spaceId: 'space-2' } });
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  /** The plants came to the tent ten days ago: the server refuses a move out of it before that, so it is not offered. */
+  it('takes no day before the plants came to where they stand, and that very day as the moment they came', async () => {
+    const sent = wire();
+    const came = NOW.minus({ days: 10 }).set({ hour: 23 }).toISO()!;
+    const stands = { ...grow, placements: [{ id: 'pl2', spaceId: 'space-1', startedAt: came, endedAt: null, plantIds: null }] };
+    drawAt(
+      <LogProvider>
+        <MoveSheet grow={stands} plants={plants} spaces={[tent, other]} onClose={() => {}} />
+      </LogProvider>,
+    );
+
+    const day = screen.getByLabelText('On');
+    expect(day).toHaveAttribute('min', '2026-09-08');
+    fireEvent.change(day, { target: { value: '2026-09-08' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move · Second tent' }));
+
+    await waitFor(() => expect(sent.some(one => one.method === 'POST')).toBe(true));
+    const { startedAt } = sent.find(one => one.method === 'POST')!.body as { startedAt: string };
+    expect(Date.parse(startedAt)).toBeGreaterThanOrEqual(Date.parse(came));
+  });
+
+  it('holds a split to that day only once it moves the plants', () => {
+    drawAt(
+      <LogProvider>
+        <SplitSheet grow={grow} plants={plants} spaces={[tent, other]} onClose={() => {}} />
+      </LogProvider>,
+    );
+    const day = () => screen.getByLabelText('On');
+
+    expect(day()).not.toHaveAttribute('min');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Their place' })).getByRole('button', { name: 'Second tent' }));
+    expect(day()).toHaveAttribute('min', '2026-08-15');
   });
 
   it('says how many plants went their own way, and into what', async () => {
