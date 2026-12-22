@@ -377,6 +377,25 @@ describe('a plant of a grow', () => {
     ).toHaveLength(4);
   });
 
+  /**
+   * A choice leaves the page with the menu's list, so a sheet it opened had nothing to give the focus back to, and the
+   * focus fell to the nearest control - the harvest button, one Enter from a harvest nobody asked for.
+   */
+  it('keeps the focus on the ⋯ a choice was made from, and returns it there when the delete question is cancelled', async () => {
+    await drawLoaded();
+    const more = screen.getByRole('button', { name: /^More for / });
+
+    // The sheet takes the focus while it is open and gives it back to where it came from.
+    fireEvent.click(behindMore('Rename'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(more).toHaveFocus());
+
+    fireEvent.click(behindMore('Delete plant'));
+    screen.getByRole('button', { name: 'Harvest this plant' }).focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(more).toHaveFocus();
+  });
+
   it('will not offer a harvest for a plant that is already down', async () => {
     state.plants = [{ ...plants[0], status: 'harvested', harvest: { harvestedAt: at(1), wetWeightG: 100, dryWeightG: null } }, plants[1]];
     await drawLoaded();

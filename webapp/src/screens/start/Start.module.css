@@ -1100,9 +1100,9 @@ a.status {
   color: var(--ink);
 }
 
-/* The last day across a card, where the cards stand side by side: two small curves under the lines above. Below
-   that width a card has none and reads none (`CardDay`, `CARDS_PAIR_FROM`); the rule here keeps one out of sight
-   for the moment a window is narrowed. */
+/* The last day across a card from the desktop's width - one column of wide cards first, two side by side once two
+   fit: two small curves under the lines above. Below that width a card has none and reads none (`CardDay`,
+   `CARD_DAY_FROM`); the rule here keeps one out of sight for the moment a window is narrowed. */
 .placeDay {
   display: none;
 }

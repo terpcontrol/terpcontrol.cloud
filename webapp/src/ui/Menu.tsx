@@ -7,11 +7,15 @@ import styles from './Menu.module.css';
  * What is done to a thing now and then rather than every day, behind the ⋯
  * beside its name - a button that says so in words on a desktop, where
  * `words` names it. The list closes on a choice, a tap elsewhere and Escape.
- * Its children are the buttons and links it offers.
+ * Its children are the buttons and links it offers. A choice leaves the page
+ * with the list, so the focus goes to the ⋯ before it does: a sheet the
+ * choice opens then gives the focus back to the menu it came from, not to
+ * whatever control stands nearest.
  */
 export function Menu({ label, words, children }: { label: string; words?: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
   useEffect(() => {
@@ -34,6 +38,7 @@ export function Menu({ label, words, children }: { label: string; words?: string
     <div className={styles.menu} ref={frame}>
       <button
         type="button"
+        ref={button}
         className={styles.button}
         data-words={words ? true : undefined}
         aria-expanded={open}
@@ -49,7 +54,14 @@ export function Menu({ label, words, children }: { label: string; words?: string
         ) : null}
       </button>
       {open ? (
-        <div className={styles.list} id={listId} onClick={() => setOpen(false)}>
+        <div
+          className={styles.list}
+          id={listId}
+          onClick={() => {
+            button.current?.focus();
+            setOpen(false);
+          }}
+        >
           {children}
         </div>
       ) : null}

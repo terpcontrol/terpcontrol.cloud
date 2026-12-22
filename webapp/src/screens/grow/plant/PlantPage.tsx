@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import type { Entry, GrowListItem, GrowSeries, MeasurementDefinition, Plant } from '@fg2/shared-types/v1';
@@ -63,6 +63,7 @@ export function PlantPage() {
   const mayWith = useMayWith();
   const [sheet, setSheet] = useState<PlantSheet | null>(null);
   const [removing, setRemoving] = useState(false);
+  const more = useRef<HTMLDivElement>(null);
   const remove = useRemovePlant();
   // Asked of a plant that came down, which is what has a harvest's line to be weighed on.
   const harvests = useHarvests(growId, plants.data?.items.some(one => one.id === plantId && one.harvest !== null) === true);
@@ -132,7 +133,7 @@ export function PlantPage() {
           {t('grow.plant.ofCount', { index: all.indexOf(plant) + 1, count: all.length })}
         </span>
         {mayManage ? (
-          <div className={styles.more}>
+          <div className={styles.more} ref={more}>
             <Menu label={t('grow.plant.menuLabel', { name: plant.label })} words={t('grow.menu.more')}>
               <button type="button" onClick={() => setSheet('move')}>
                 {t('grow.plant.move')}
@@ -242,7 +243,11 @@ export function PlantPage() {
               },
             })
           }
-          onCancel={() => setRemoving(false)}
+          // The question goes, and what asked it is behind the menu: the focus returns to the ⋯ it was opened from.
+          onCancel={() => {
+            setRemoving(false);
+            more.current?.querySelector('button')?.focus();
+          }}
         >
           <Refused error={remove.error} />
         </Asking>
