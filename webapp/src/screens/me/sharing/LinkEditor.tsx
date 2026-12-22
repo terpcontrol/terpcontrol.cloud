@@ -86,11 +86,6 @@ export function LinkEditor({ initial = EMPTY, cameras = true, onto = 'grow', sub
           onChange={value => set('expires', value)}
         />
       </div>
-      {halfTyped.length > 0 ? (
-        <p className={ui.problem} role="alert">
-          {t('sharing.dayUnclear')}
-        </p>
-      ) : null}
       {/* The server gives a grow's link over days that end the curves of the place, which nobody would guess from a date. */}
       {onto === 'grow' && draft.to ? <p className={ui.note}>{t('sharing.endCurves')}</p> : null}
 
@@ -146,8 +141,8 @@ export function ChangeLink({ link, cameras, onDone }: { link: ShareLink; cameras
       submitLabel={t('sharing.save')}
       onCancel={onDone}
       onSubmit={draft => {
-        // Only what was changed is sent: the rest may have been changed elsewhere since the form was opened. A day left
-        // as it was keeps its instant: a link made in Verlauf begins and ends by the clock, not at midnight.
+        // Only what was changed is sent: the rest may have been changed elsewhere since the form was opened. The window
+        // is one part, so its two ends go together; a day left as it was keeps its instant: a link made in Verlauf begins and ends by the clock, not at midnight.
         const range = rangeOf(draft, zone);
         const [from, to] = [draft.from !== initial.from, draft.to !== initial.to];
         const body: ShareLinkUpdate = {
@@ -180,8 +175,10 @@ function Field({
   help?: HelpTopic;
   onChange: (value: string) => void;
 }) {
+  const { t } = useTranslation();
   // Pointed at by id, because a label names the first control inside it and the (i) would come first.
   const id = useId();
+  const said = useId();
 
   return (
     <label className={`${ui.stack1} ${styles.field}`} htmlFor={id}>
@@ -196,11 +193,23 @@ function Field({
         type="date"
         value={value}
         placeholder={hint}
-        aria-label={help ? label : undefined}
+        // The line under it describes the field; inside the label it would be read as part of its name too.
+        aria-label={label}
+        aria-describedby={said}
         aria-invalid={half || undefined}
         onChange={event => onChange(event.target.value)}
       />
-      <span className={styles.hint}>{value || half ? '' : hint}</span>
+      <span className={styles.hint} id={said}>
+        {half ? (
+          <span className={styles.unclear} role="alert">
+            {t('sharing.dayUnclear')}
+          </span>
+        ) : value ? (
+          ''
+        ) : (
+          hint
+        )}
+      </span>
     </label>
   );
 }

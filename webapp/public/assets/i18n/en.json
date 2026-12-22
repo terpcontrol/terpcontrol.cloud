@@ -2816,7 +2816,7 @@
     "expires": "Expires",
     "fromStart": "from the start",
     "toOpen": "open end",
-    "dayUnclear": "One date is only half typed. Complete it or clear the field.",
+    "dayUnclear": "This date is not complete or does not exist.",
     "endCurves": "With an end, the link also shows the place’s curves from that time.",
     "never": "never",
     "cameras": "Camera pictures",

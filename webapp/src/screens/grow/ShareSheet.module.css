@@ -66,6 +66,10 @@
   color: var(--label);
 }
 
+.unclear {
+  color: var(--alarm);
+}
+
 @media (min-width: 560px) {
   .fields {
     grid-template-columns: repeat(3, 1fr);

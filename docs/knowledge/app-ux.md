@@ -1222,9 +1222,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     way to it, not a word on every card. "Ändern" is offered there as in a grow's share sheet, with the same form
     (`LinkEditor.tsx`): the days, the pictures and the end; a public page has none. A day left as it was keeps the
     link's own hour, or saving the pictures alone would widen a window made in Verlauf to whole days, and only what was
-    changed is sent, so a form that stood open undoes nothing done elsewhere. A date typed by half reads as an empty
-    field to the page, and empty means open: the field is marked and nothing can be saved until it is whole or really
-    empty (`validity.badInput`). Under a grow's days an end says what it brings, the curves of the place. The share sheet lists the
+    changed is sent - the window as one part, so its two ends go together. A date typed by half reads as an empty
+    field to the page, and empty means open: the field is marked, says so in its own line, and nothing can be saved
+    until it is whole or really empty (`validity.badInput`). Under a grow's days an end says what it brings, the
+    curves of the place. The share sheet lists the
     links that open before those that stopped, and both say "3× geöffnet" alike (`opensOf`). "Zurückziehen" asks first,
     with the one danger yes, on Ich › Freigabelinks and in a grow's share sheet alike: nothing starts a link again
     (Chris, 2026-11-14). With none active above links that stopped, the page says "Gerade ist keiner aktiv", not

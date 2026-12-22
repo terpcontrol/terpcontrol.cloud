@@ -2826,7 +2826,7 @@
     "expires": "Läuft ab",
     "fromStart": "ab dem Anfang",
     "toOpen": "offenes Ende",
-    "dayUnclear": "Ein Datum ist nur halb eingegeben. Gib es ganz ein oder leere das Feld.",
+    "dayUnclear": "Dieses Datum ist nicht vollständig oder gibt es nicht.",
     "endCurves": "Mit einem Ende zeigt der Link auch die Kurven des Orts aus dieser Zeit.",
     "never": "nie",
     "cameras": "Kamerabilder",

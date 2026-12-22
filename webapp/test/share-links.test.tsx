@@ -492,8 +492,13 @@ describe('a link’s own sheet', () => {
     fireEvent.change(to, { target: { value: '' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
 
-    expect(within(sheet).getByRole('alert')).toHaveTextContent('One date is only half typed.');
+    const said = 'This date is not complete or does not exist.';
+    expect(within(sheet).getByRole('alert')).toHaveTextContent(said);
     expect(to).toBeInvalid();
+    // Under the field it is about and tied to it, not under the last of three.
+    expect(to).toHaveAccessibleDescription(said);
+    expect(to).toHaveAccessibleName('To');
+    expect(within(sheet).getByLabelText('Expires', { selector: 'input' })).not.toHaveAccessibleDescription(said);
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(server.changed).toEqual([]);
 
