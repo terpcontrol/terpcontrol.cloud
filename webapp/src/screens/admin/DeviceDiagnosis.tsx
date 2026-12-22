@@ -137,6 +137,7 @@ export function DeviceDiagnosis() {
                       people={[]}
                       now={now}
                       zone={zone}
+                      deviceType={one.type}
                       byline={false}
                       brief
                       buildLinks

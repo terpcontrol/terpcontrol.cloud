@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import type { Entry, GrowDiaryDay, GrowDiaryWeek, GrowListItem, Person } from '@fg2/shared-types/v1';
+import { useDevicesShape } from '@/api/devices';
 import { useGrowDiary, useGrowPlants } from '@/api/grows';
 import { itemsOf } from '@/api/pages';
 import { THUMBNAIL_WIDTH, mediaUrl, useSession } from '@/api/session';
@@ -197,6 +198,7 @@ export function Days({
 }) {
   const { t, i18n } = useTranslation();
   const weeks = useMemo(() => filedBySilence(i18n, read), [i18n, read]);
+  const devices = useDevicesShape(earlier.some(entry => entry.kind === 'alarm')).data?.items;
   // Today is the date the grow's own calendar is on, which is its owner's and not always the reader's - read off the
   // clock where that calendar is known: a diary read before the grow was reopened ends on the day it ended, and its
   // newest day was "Heute" over yesterday's lines.
@@ -271,6 +273,7 @@ export function Days({
                     byline={reader.byline}
                     brief
                     plants={reader.plants}
+                    deviceType={devices?.find(one => one.id === entry.deviceId)?.type}
                   />
                 </Line>
               ))}

@@ -38,6 +38,7 @@ __exportStar(require("./feeding.js"), exports); // the doses a feeding grid make
 __exportStar(require("./grow-days.js"), exports); // the days and weeks a stage covers
 __exportStar(require("./climate-presets.js"), exports); // the figures each growth stage asks of a tent
 __exportStar(require("./alert-routing.js"), exports); // which row of the routing grid an alarm falls in
+__exportStar(require("./called.js"), exports); // what a rule, an output and a device are called, by the app and in a message
 __exportStar(require("./vpd.js"), exports); // the curve a VPD is worked out along
 __exportStar(require("./maintenance.js"), exports); // how long after a maintenance window alarms stay held
 __exportStar(require("./configuration-fields.js"), exports); // the settings beyond the targets a device's type offers

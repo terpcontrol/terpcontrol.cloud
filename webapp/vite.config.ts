@@ -133,6 +133,7 @@ export default defineConfig(({ mode }) => ({
       '@fg2/shared-types/v1-schemas/value-age.js',
       '@fg2/shared-types/v1-schemas/climate-presets.js',
       '@fg2/shared-types/v1-schemas/alert-routing.js',
+      '@fg2/shared-types/v1-schemas/called.js',
       '@fg2/shared-types/v1-schemas/vpd.js',
       '@fg2/shared-types/v1-schemas/maintenance.js',
       '@fg2/shared-types/v1-schemas/configuration-fields.js',

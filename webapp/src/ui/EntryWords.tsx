@@ -37,6 +37,7 @@ export function EntryWords({
   plants = [],
   grow = null,
   device = null,
+  deviceType = null,
   moment = instant => sinceOf(instant, now, zone),
   buildLinks = false,
 }: {
@@ -73,6 +74,8 @@ export function EntryWords({
   grow?: string | null;
   /** The device a device's own line is of, named where its place holds another. */
   device?: string | null;
+  /** What kind of device an alarm's line is about, which an output is called by. */
+  deviceType?: string | null;
   /** How the list says a moment, where it has a form of its own: a folded run's other end is said in it. */
   moment?: (instant: string) => string;
   /**
@@ -88,7 +91,7 @@ export function EntryWords({
   const [changes, setChanges] = useState<ChangesSince | null>(null);
   const build = buildLinks && user && entry.deviceId ? entry.firmware : null;
   const readings = 'readings' in entry.values ? entry.values.readings : [];
-  const detail = entryDetail(i18n, entry, { zone, at: entry.occurredAt });
+  const detail = entryDetail(i18n, entry, { zone, at: entry.occurredAt, type: deviceType });
   const byYou = entry.authorId === user?.id;
   const doneBy = byline && entry.source === 'human' ? doneByOf(t, i18n, entry, byYou) : null;
   // A line entered at a device's display is named by where it was entered, "Am Gerät: Gegossen".

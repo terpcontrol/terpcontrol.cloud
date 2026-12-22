@@ -94,16 +94,8 @@ export const darkSpellAmong = (devices: readonly Device[]): DarkSpell | null => 
 /** The spell a stage puts a place into, or null for a stage with light. */
 export const darkStage = (stage: string | null | undefined): DarkSpell | null => (stage === 'drying' || stage === 'germination' ? stage : null);
 
-/**
- * What an output is called on this kind of hardware: one name per machine
- * wherever it is met. A fridge module drives one compressor that both cools and
- * dries, on the output the firmware calls the dehumidifier, so on a fridge that
- * output is the compressor - on the charts, the Timeline, the
- * alarms and the maintenance sheet alike - and never an "Entfeuchter" the
- * cabinet does not have.
- */
-export const outputWord = <O extends OutputMetric>(output: O, fridge: boolean): O | 'compressor' =>
-  fridge && output === 'dehumidifier' ? 'compressor' : output;
+/** What an output is called on this kind of hardware: a fridge's dehumidifier is its compressor. */
+export { outputWord } from '@fg2/shared-types/v1-schemas/called.js';
 
 /**
  * The outputs each kind of hardware drives, from the list of what every type
