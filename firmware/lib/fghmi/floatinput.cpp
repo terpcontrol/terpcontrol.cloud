@@ -1,23 +1,53 @@
 #include "floatinput.h"
 
-#include <sstream>
-#include <iomanip>
 namespace fg {
 
+  void formatWithUnit(char* buf, size_t size, float value, int precision, const char* unit) {
+    formatNumber(buf, size, value, precision);
+    const char* shown = unit;
+    if(!strcmp(unit, "C")) shown = L_deg "C";
+    else if(!strcmp(unit, "PPM")) shown = "ppm";
+    else if(!strcmp(unit, "min")) shown = tr(Text::UNIT_MIN);
+    if(*shown) {
+      size_t length = strlen(buf);
+      snprintf(buf + length, size - length, " %s", shown);
+    }
+  }
+
   FloatInput::FloatInput(std::string name, float value, std::string unit, float min, float max, float step, float precision, std::function<void(float)> listener)
-    : name(name), value(value), unit(unit), min(min), max(max), step(step), precision(precision), listener(listener) {}
+    : name(name), value(value), initial(value), unit(unit), min(min), max(max), step(step), precision(precision), listener(listener) {}
+
+  void FloatInput::print(float shown, char* buf, size_t size) const {
+    if(format) {
+      format(shown, buf, size);
+    }
+    else {
+      formatWithUnit(buf, size, shown, (int)precision, unit.c_str());
+    }
+  }
 
   void FloatInput::draw() {
-    UserInterface::display.setTextColor(SSD1306_WHITE); // Draw white text
-    UserInterface::display.setTextSize(1);
-    printCentered(name.c_str(), 10);
+    auto& display = UserInterface::display;
+    drawHeader(name.c_str());
 
-    // display.setFont(&FONT_VALUE);
-    UserInterface::display.setTextSize(2);
-    std::stringstream value_print;
-    value_print << "< " << std::fixed << std::setprecision(precision) << value << unit << " >";
+    char buf[24];
+    print(value, buf, sizeof(buf));
+    display.setTextSize(strlen(buf) > 10 ? 1 : 2);
+    printCentered(buf, 18);
 
-    printCentered(value_print.str().c_str(), 30);
+    char line[32];
+    if(show_was) {
+      print(initial, buf, sizeof(buf));
+      snprintf(line, sizeof(line), tr(Text::WAS_VALUE), buf);
+    }
+    else {
+      snprintf(line, sizeof(line), "%s", note.c_str());
+    }
+    display.setTextSize(1);
+    printCentered(line, 37);
+
+    drawHint(tr(press_hint), 47);
+    drawHint(tr(Text::HINT_HOLD_CANCEL), 56);
   }
 
   void FloatInput::prev() {
@@ -40,6 +70,8 @@ namespace fg {
     listener(value);
   }
 
-  void FloatInput::hold() {}
+  void FloatInput::hold() {
+    requestBack();
+  }
 
 }

@@ -232,6 +232,26 @@ namespace fg {
     void controlHeater();
     void pulseHeater(float seconds);
 
+    bool modeUsesLight() const;
+    bool modeUsesHumidity() const;
+    float& targetTemperature(bool day);
+    float& targetHumidity(bool day);
+    uint32_t maintenanceSecondsLeft() const;
+    unsigned int maintenanceMinutesLeft() const;
+    void setMaintenance(unsigned int minutes);
+    void showMaintenance(UserInterface* ui);
+    void showClimateMenu(UserInterface* ui);
+    void showSystemMenu(UserInterface* ui);
+    void editDayNight(UserInterface* ui, bool day);
+    void formatDayNight(bool day, char* buf, size_t size);
+    void formatLightTimes(char* buf, size_t size);
+    bool modeHasDayNight() const;
+    void editLightTimes(UserInterface* ui);
+    // The menu, its cursor on "zurück" as every menu's.
+    SelectMenu* buildSettingsMenu(UserInterface* ui);
+
+    friend class Dashboard;
+
   public:
     FridgeController(Fridgecloud& cloud);
     void init() override;
@@ -240,10 +260,14 @@ namespace fg {
     void initStatusMenu(UserInterface* ui) override;
     void initSettingsMenu(UserInterface* ui) override;
     bool isLightOn() override { return state.out_light > 0; }
+    bool maintenanceActive() override { return maintenanceSecondsLeft() > 0; }
     void switchLoadsOff() override;
     void loadSettings(const String& settings);
     std::string serializeSettings();
     void saveAndUploadSettings();
+    // The settings as stored, in this device's own form: what
+    // saveAndUploadSettings() wrote last, or what was loaded and stored.
+    std::string saved_config;
 
   };
 

@@ -4,6 +4,7 @@ import { Connection, Model } from 'mongoose';
 import { alarmRulesSchema } from '@database/schemas/v1/alarm-rules.schema';
 import { alertsSchema } from '@database/schemas/v1/alerts.schema';
 import { camerasSchema } from '@database/schemas/v1/cameras.schema';
+import { changeNotesSchema } from '@database/schemas/v1/change-notes.schema';
 import { chartViewsSchema } from '@database/schemas/v1/chart-views.schema';
 import { claimCodesSchema } from '@database/schemas/v1/claim-codes.schema';
 import { deviceClassesSchema } from '@database/schemas/v1/device-classes.schema';
@@ -40,6 +41,7 @@ const features = [
   { name: MODEL_V1.alarmRule, schema: alarmRulesSchema },
   { name: MODEL_V1.alert, schema: alertsSchema },
   { name: MODEL_V1.camera, schema: camerasSchema },
+  { name: MODEL_V1.changeNote, schema: changeNotesSchema },
   { name: MODEL_V1.chartView, schema: chartViewsSchema },
   { name: MODEL_V1.claimCode, schema: claimCodesSchema },
   { name: MODEL_V1.device, schema: devicesSchema },

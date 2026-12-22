@@ -29,6 +29,7 @@ import { DiaryModule } from './modules/v1/diary/diary.module';
 import { FleetModule } from './modules/v1/fleet/fleet.module';
 import { GrowModule } from './modules/v1/grow/grow.module';
 import { HomeModule } from './modules/v1/home/home.module';
+import { NewsModule } from './modules/v1/news/news.module';
 import { NotificationModule } from './modules/v1/notification/notification.module';
 import { OverviewModule } from './modules/v1/overview/overview.module';
 import { PhaseModule } from './modules/v1/phase/phase.module';
@@ -103,6 +104,7 @@ import { WiringModule } from './wiring.module';
     TimelineModule,
     SharingModule,
     NotificationModule,
+    NewsModule,
 
     // The probes, the daily sweep for records nothing can reach any more, and
     // the nightly one that summarises climate past its window.

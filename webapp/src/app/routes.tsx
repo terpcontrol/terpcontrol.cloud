@@ -26,6 +26,7 @@ import { JoinRoute } from '@/screens/join/JoinRoute';
 import { LogRoute } from '@/log/LogRoute';
 import { Me } from '@/screens/Me';
 import { About } from '@/screens/me/about/About';
+import { News } from '@/screens/me/news/News';
 import { ApiTokens } from '@/screens/me/api-tokens/ApiTokens';
 import { Account } from '@/screens/me/account/Account';
 import { Appearance } from '@/screens/me/appearance/Appearance';
@@ -87,6 +88,7 @@ export const screens: RouteObject[] = [
   { path: 'me/diary', element: <DiarySetting /> },
   { path: 'me/account', element: <Account /> },
   { path: 'me/api-tokens', element: <ApiTokens /> },
+  { path: 'me/news', element: <News /> },
   { path: 'me/about', element: <About /> },
   {
     path: 'admin',

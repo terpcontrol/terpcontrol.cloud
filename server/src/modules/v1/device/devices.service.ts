@@ -123,7 +123,13 @@ export class DevicesService {
     }
     if (before) await this.refuseTakenName(before, body);
     // Where it stands is the placement writer's, below.
-    const changes = Object.fromEntries(Object.entries(body).filter(([key, value]) => value !== undefined && key !== 'spaceId'));
+    const changes = Object.fromEntries(Object.entries(body).filter(([key, value]) => value !== undefined && key !== 'spaceId' && key !== 'firmware'));
+    // The firmware's two fields are written one by one: a channel chosen alone
+    // leaves the target the rollout may have moved since the client last read it.
+    if (body.firmware) {
+      changes['firmware.channel'] = body.firmware.channel;
+      if (body.firmware.targetId !== undefined) changes['firmware.targetId'] = body.firmware.targetId;
+    }
     // Pinning a build by hand is telling a device to install one, exactly as
     // the rollout's own pass is, so it starts the same clock. Without this the
     // clock was started in one place only - the sweep over the three release
@@ -509,14 +515,13 @@ export class DevicesService {
 /**
  * Whether this write tells the device to install a build it is not running.
  *
- * `firmware` crosses the wire whole - the channel and the pin together - so a
- * client that changes the channel alone re-sends the target it already had, and
- * that is not a new instruction. What makes one is the pin moving to a build the
- * device is not reporting: pinning the build it is already on owes nothing and
- * starts no clock.
+ * A channel chosen alone carries no target, and a client may still send back
+ * the one it already had; neither is a new instruction. What makes one is the
+ * pin moving to a build the device is not reporting: pinning the build it is
+ * already on owes nothing and starts no clock.
  */
 const told = (before: Pick<StoredDevice, 'firmware' | 'state'>, body: DeviceUpdate): boolean =>
-  body.firmware !== undefined && body.firmware.targetId !== before.firmware.targetId && body.firmware.targetId !== before.state.firmwareId;
+  body.firmware?.targetId !== undefined && body.firmware.targetId !== before.firmware.targetId && body.firmware.targetId !== before.state.firmwareId;
 
 /** A device's control with the climate preset it was last put on, which Steuerung names it by. */
 const withApplied = (control: DeviceControl | null, device: Pick<StoredDevice, 'appliedClimate' | 'climateBeforeSpell'>): DeviceControl | null =>

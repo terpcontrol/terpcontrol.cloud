@@ -109,6 +109,50 @@ export class EntryWritesService {
     return serialiseEntry(entry);
   }
 
+  /**
+   * A line written at a device's display (docs/device-protocol.md 6.4): the same write as a person's, with nobody as
+   * its author. Nobody is asked: the device stands in a place of its owner's, writes only about that place and the
+   * grows and reminders standing there (`DeviceGrowService` decides which), and a refusal would reach nobody - the
+   * grower pressed a knob and walked away. The diary reads such a line by the device it came from ("Am
+   * Kühlschrankmodul gegossen").
+   *
+   * `resolveWith` is the grow a feed's doses and a watering's due task are taken from when the line names no grow of
+   * its own: the one shown on the display. Null when it was ticked twice in the same moment - a task done already.
+   */
+  public async createForDevice(
+    device: Pick<StoredDevice, 'id'>,
+    body: Pick<EntryCreate, 'kind' | 'values' | 'growId' | 'spaceId' | 'text' | 'taskId'> & { occurredAt: Date },
+    resolveWith: GrowDocument | null = null,
+  ): Promise<EntryDocument | null> {
+    requireMatchingKind(body.kind, body.values);
+
+    const named = await this.growOf(body.growId ?? null, []);
+    const grow = named ?? resolveWith;
+    const line = {
+      source: 'device' as const,
+      authorId: null,
+      occurredAt: body.occurredAt,
+      growId: named?.id ?? null,
+      spaceId: body.spaceId ?? null,
+      deviceId: device.id,
+      cameraId: null,
+      plantIds: [],
+      text: body.text ?? null,
+      mediaIds: [],
+      values: resolveEntryValues(body.values, grow, body.occurredAt, await this.zoneOf(grow)),
+    };
+    const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, body.occurredAt);
+
+    try {
+      return await this.writer.write({ ...line, taskId: closes });
+    } catch (error) {
+      if (!(closes !== null && isDuplicateKey(error))) throw error;
+      // The task named was done meanwhile; a line that only closes it is not written twice.
+      if (body.taskId !== undefined) return null;
+      return this.writer.write({ ...line, taskId: null });
+    }
+  }
+
   /** One's own, and only what it says: the kind an entry is is what it is, and nothing here writes a second one. */
   public async update(ctx: AccessContext, id: string, body: EntryUpdate): Promise<Entry> {
     const entry = await this.require(id);

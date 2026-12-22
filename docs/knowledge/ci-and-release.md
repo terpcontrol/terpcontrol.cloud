@@ -1,6 +1,6 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-13
+updated: 2026-12-17
 source: the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
@@ -63,8 +63,9 @@ document holds what those comments cannot: the rules behind them, the settings t
 
 - `detect` decides which jobs run (comment there). Editing `build.yml` runs all of them, the firmware and Garmin
   builds included.
-- **Required for merging** (branch protection on `master`): `server`, `docker-server`, `docker-webapp`, `webapp` and
-  `firmware`, and one approving review. A job that `detect` skipped counts as passed; a new job is required only once
+- **Required for merging** (branch protection on `master`): `server`, `docker-server`, `docker-webapp`, `webapp`,
+  `firmware`, `docs`, `audit`, `garmin`, `shared-types` and `changelog` (since 2026-12-17), and one approving review.
+  A branch from before `changelog` existed waits for that check until it merges `master` in. A job that `detect` skipped counts as passed; a new job is required only once
   it is added to the branch protection.
 - **Generated contract.** `shared-types` regenerates and fails on any diff, so a commit that runs `npm run generate`
   carries everything it writes, including drift from earlier edits to doc comments in `src/`. A merge conflict in
@@ -205,6 +206,14 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   on alpha, beta and stable. `FW_SERIAL_CONSOLE=1` adds the development serial console to any row
   ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)); no workflow sets
   it, so no release carries it.
+- **Change notes** ride along: `detect` collects them per device type for the release's commit range, both firmware
+  jobs get them as `notes`, and `dev-build.sh` attaches them with `fgcli.py set-notes` after the upload, before
+  any channel moves ([ADR 0009](../adr/0009-change-notes-and-whats-new.md)). A manual run of master collects them too,
+  from the last push release; one of another branch attaches none. A production server older than change notes
+  drops them with a warning, and the next release counts from that one: approve the production cloud deploy that
+  brings change notes before the next firmware change merges. A server that keeps notes but not their device types
+  (`devices`) drops those with a warning; the next server image gives them back from its own notes at boot. The server image bundles the app's notes at build time, so a note that does not parse
+  fails the `docker-server` job.
 - **Which variants** a push builds is decided in `detect` (changes since the last push run whose production firmware
   release went through). A manual run takes `hardwares` (`none` skips firmware), `description`, `skip_deploy` and
   `build_garmin`.

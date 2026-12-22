@@ -443,8 +443,8 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   eight weeks of that at once held the server at full load for a long while when Bilder asked for earlier weeks it
   draws none of the climate of. A screen that draws no climate reads the pictures, not the diary.
 - **Which entries are diary is said once** (`modules/v1/diary/diary-entries.ts`; the redesign session of
-  2026-11-12): the diary kinds, the plan's steps, and maintenance going on and off, parted into lines and
-  stretches by `toldOf`. A day of the grow's diary reads through it, and so does **the diary's tail**
+  2026-11-12): the diary kinds, the plan's steps, a device's finished firmware update, and maintenance going on
+  and off and regulation switched off, parted into lines and stretches by `toldOf`. A day of the grow's diary reads through it, and so does **the diary's tail**
   (`diaryTail`): the newest lines of a place and of the grows standing in it, which the place's overview and the
   home card answer as `entries` with the maintenance stretches among them as `events` - Start's "Zuletzt". One
   query, three entries read for each line answered, because a maintenance is two lines of every device there -

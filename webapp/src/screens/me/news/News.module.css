@@ -1,0 +1,35 @@
+/* What's new: one card, a short list per day, the days parted by a rule. */
+.days {
+  display: flex;
+  flex-direction: column;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+
+.day:first-child {
+  padding-top: 0;
+}
+
+.day:last-child {
+  padding-bottom: 0;
+}
+
+.day + .day {
+  border-top: var(--rule-solid);
+}
+
+.when {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--muted);
+}
+
+.earlier {
+  align-self: flex-start;
+}

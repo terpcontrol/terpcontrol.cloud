@@ -199,3 +199,10 @@
   font-size: var(--text-lg);
   font-weight: var(--weight-medium);
 }
+
+/* What the picked build changes, set apart from the settings around it: it is read, not set. */
+.pickChanges {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--card-2);
+}

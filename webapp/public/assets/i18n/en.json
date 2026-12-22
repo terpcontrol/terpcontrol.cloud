@@ -588,6 +588,7 @@
     "author": {
       "you": "you",
       "youLead": "You",
+      "atDevice": "At the device",
       "device": "device",
       "plan": "automatic",
       "preset": "automatic",
@@ -2614,12 +2615,17 @@
           "text": "Within Wi-Fi reach of the device. The blue light blinks when it is ready to pair."
         },
         "two": {
-          "title": "{{at}}: press the knob, then Terp Cam › connect cam",
+          "title": "{{at}}: open {{entry}} in the device menu, then “connect cam”",
           "text": "No phone app, no Wi-Fi password: the device hands the camera its network. One camera per device. On a guest Wi-Fi or with client isolation the device usually cannot reach the camera."
         },
         "three": {
           "title": "It shows up here",
           "text": "The display says “cam ready”, and the first still follows in about a minute. Name it and say what it looks at."
+        },
+        "entry": {
+          "accessories": "“Accessories” › “Terp Cam”",
+          "top": "“Terp Cam”",
+          "either": "“Terp Cam” (on the fridge module and the controller under “Accessories”)"
         },
         "watching": "Nothing new yet. This list fills itself for as long as it is open.",
         "at": {
@@ -4398,7 +4404,7 @@
     },
     "socketAddress": {
       "title": "Pairing by IP",
-      "text": "This pairs a Tasmota socket – NOUS, Athom or a Shelly you flashed yourself – on the same Wi-Fi as the device, by its IP address or its name on the local network. Switching happens on the local network, from the device: the socket only has to be reachable for the device, not from the internet. User and password are only needed if the socket has a web password; when a socket is changed, empty fields keep what it has. A Terp Control socket is paired on the device itself: press the button, then Smart Sockets."
+      "text": "This pairs a Tasmota socket – NOUS, Athom or a Shelly you flashed yourself – on the same Wi-Fi as the device, by its IP address or its name on the local network. Switching happens on the local network, from the device: the socket only has to be reachable for the device, not from the internet. User and password are only needed if the socket has a web password; when a socket is changed, empty fields keep what it has. A Terp Control socket is paired on the device itself, under “Accessories” › “Smart Sockets” in the device menu."
     },
     "deviceName": {
       "title": "Name",
@@ -5711,5 +5717,47 @@
     "anew": "Build a new one",
     "cancel": "Cancel the export",
     "kept": "The file is deleted 24 hours after it was built."
+  },
+  "news": {
+    "title": "What's new",
+    "notice_one": "1 change in the app since your last visit.",
+    "notice_other": "{{count}} changes in the app since your last visit.",
+    "open": "See what's new",
+    "dismiss": "Hide",
+    "unread_one": "1 new",
+    "unread_other": "{{count}} new",
+    "empty": "Nothing new in the app in the last 90 days.",
+    "important": "Important",
+    "build": "Firmware {{build}}",
+    "whatChanged": "What changed",
+    "earlier": "Show earlier changes",
+    "action": "To do once",
+    "type": {
+      "new": "New",
+      "changed": "Changed",
+      "fixed": "Fixed",
+      "removed": "Removed",
+      "security": "Security"
+    }
+  },
+  "firmware": {
+    "changes": {
+      "title": "Firmware changes",
+      "firmware": "Firmware",
+      "openBuild": "this version's own changes",
+      "made": "made on {{day}}",
+      "none": "No changes noted for growers.",
+      "unread": "The changes could not be read.",
+      "kicker": {
+        "get": "What you get",
+        "lose": "What you lose",
+        "same": "The device runs this version",
+        "stable": "Everything since the last stable version",
+        "previous": "Since the version the device ran before",
+        "wentBack": "Went back to an older version: what went away",
+        "own": "This version's own changes",
+        "onlyOwn": "No earlier version to compare with: what this one brought"
+      }
+    }
   }
 }

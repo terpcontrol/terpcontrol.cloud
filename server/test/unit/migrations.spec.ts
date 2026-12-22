@@ -49,8 +49,9 @@ import { lampsDarkWhereItIsDark } from '@/migrations/steps/035-lamps-dark-where-
 import { co2FanWindows } from '@/migrations/steps/036-co2-fan-windows';
 import { firstStill } from '@/migrations/steps/037-first-still';
 import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
+import { buildsOfPastUpdates } from '@/migrations/steps/040-builds-of-past-updates';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
-import { configurationChangedAt } from '@/migrations/steps/040-configuration-changed-at';
+import { configurationChangedAt } from '@/migrations/steps/041-configuration-changed-at';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
 
@@ -3196,7 +3197,88 @@ describe('the stage rule for CO2 raised to 8000 ppm', () => {
   });
 });
 
-describe('040 configuration changed at', () => {
+describe('the builds named on past update lines', () => {
+  const line = (id: string, deviceId: string, params: string, firmware: Record<string, unknown> | null = null) => ({
+    id,
+    kind: 'system',
+    deviceId,
+    occurredAt: new Date(AT),
+    message: { key: 'message-firmware-update-complete-with-ids', params: [params] },
+    ...(firmware ? { firmware } : {}),
+  });
+  const firmwareOf = async (id: string) => (await one<Record<string, any>>('entries', { id }))?.firmware ?? null;
+
+  it('looks the two builds up in the device´s class, leaves what it cannot name and writes nothing the second time', async () => {
+    await collection('devices').insertMany([
+      { id: 'fridge-1', classId: 'fridge' },
+      { id: 'plug-1', classId: 'plug' },
+      { id: 'unclassed', classId: null },
+    ]);
+    await collection('firmwares').insertMany([
+      { id: 'fw-old', classId: 'fridge', version: '3b7a9d1-old' },
+      { id: 'fw-new', classId: 'fridge', version: '9c1e2f4-new' },
+      // The same version in another class is that class's build.
+      { id: 'plug-new', classId: 'plug', version: '9c1e2f4-new' },
+    ]);
+    await collection('entries').insertMany([
+      line('updated', 'fridge-1', '3b7a9d1-old -> 9c1e2f4-new'),
+      line('plug-updated', 'plug-1', 'unknown -> 9c1e2f4-new'),
+      line('by-id', 'fridge-1', 'fw-old -> fw-new'),
+      line('gone', 'fridge-1', '3b7a9d1-old -> deleted-build'),
+      line('already', 'fridge-1', '3b7a9d1-old -> 9c1e2f4-new', { id: 'fw-new', version: '9c1e2f4-new', previousId: null }),
+      // A device with no class - or one deleted since - is looked up across the classes: a version only one has is
+      // named, one two classes share is not.
+      line('unclassed-one', 'unclassed', 'unknown -> 3b7a9d1-old'),
+      line('unclassed-shared', 'unclassed', 'unknown -> 9c1e2f4-new'),
+      line('deleted-device', 'gone-device', '3b7a9d1-old -> 9c1e2f4-new'),
+    ]);
+
+    const rehearsal = new MigrationContext(db(), true, new Date(AT));
+    await buildsOfPastUpdates.run(rehearsal);
+    expect(await firmwareOf('updated')).toBeNull();
+    expect(rehearsal.stats).toEqual({ 'entries.updateBuildsNamed': 4, 'entries.updateBuildsUnknown': 3, rejected: 0 });
+
+    const context = new MigrationContext(db(), false, new Date(AT));
+    await buildsOfPastUpdates.run(context);
+    expect(await firmwareOf('updated')).toEqual({ id: 'fw-new', version: '9c1e2f4-new', previousId: 'fw-old' });
+    expect(await firmwareOf('plug-updated')).toEqual({ id: 'plug-new', version: '9c1e2f4-new', previousId: null });
+    expect(await firmwareOf('by-id')).toEqual({ id: 'fw-new', version: '9c1e2f4-new', previousId: 'fw-old' });
+    expect(await firmwareOf('gone')).toBeNull();
+    expect(await firmwareOf('unclassed-one')).toEqual({ id: 'fw-old', version: '3b7a9d1-old', previousId: null });
+    expect(await firmwareOf('unclassed-shared')).toBeNull();
+    expect(await firmwareOf('deleted-device')).toBeNull();
+    expect(await firmwareOf('already')).toEqual({ id: 'fw-new', version: '9c1e2f4-new', previousId: null });
+
+    const again = new MigrationContext(db(), false, new Date(AT + DAY));
+    await buildsOfPastUpdates.run(again);
+    expect(again.stats).toEqual({ 'entries.updateBuildsNamed': 0, 'entries.updateBuildsUnknown': 3, rejected: 0 });
+  });
+  it('of a release that ran twice, names the build whose files were uploaded, and of two the last before the line', async () => {
+    await collection('devices').insertMany([{ id: 'fridge-1', classId: 'fridge' }]);
+    await collection('firmwares').insertMany([
+      { id: 'fw-old', classId: 'fridge', version: '3b7a9d1-old', createdAt: new Date(AT - 3 * DAY) },
+      // The first attempt failed before its files were up.
+      { id: 'rerun-failed', classId: 'fridge', version: '5d5d5d5-rerun', createdAt: new Date(AT - 2 * DAY) },
+      { id: 'rerun-done', classId: 'fridge', version: '5d5d5d5-rerun', createdAt: new Date(AT - DAY) },
+      // Two that both went up: the one there when the line was written.
+      { id: 'twice-first', classId: 'fridge', version: '6e6e6e6-twice', createdAt: new Date(AT - DAY) },
+      { id: 'twice-after', classId: 'fridge', version: '6e6e6e6-twice', createdAt: new Date(AT + DAY) },
+    ]);
+    await collection('firmwareBinaries').insertMany(
+      ['fw-old', 'rerun-done', 'twice-first', 'twice-after'].map(firmwareId => ({ id: `bin-${firmwareId}`, firmwareId, name: 'firmware.bin' })),
+    );
+    await collection('entries').insertMany([
+      line('rerun', 'fridge-1', '3b7a9d1-old -> 5d5d5d5-rerun'),
+      line('twice', 'fridge-1', '5d5d5d5-rerun -> 6e6e6e6-twice'),
+    ]);
+
+    await buildsOfPastUpdates.run(new MigrationContext(db(), false, new Date(AT)));
+    expect(await firmwareOf('rerun')).toEqual({ id: 'rerun-done', version: '5d5d5d5-rerun', previousId: 'fw-old' });
+    expect(await firmwareOf('twice')).toEqual({ id: 'twice-first', version: '6e6e6e6-twice', previousId: 'rerun-done' });
+  });
+});
+
+describe('041 configuration changed at', () => {
   const changedAtOf = async (id: string) => (await one<Record<string, any>>('devices', { id }))?.configurationChangedAt ?? null;
 
   it('dates every stored configuration with the run, none that is empty or dated already, and nothing the second time', async () => {

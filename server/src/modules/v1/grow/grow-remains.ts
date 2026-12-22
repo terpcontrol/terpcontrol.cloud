@@ -1,4 +1,5 @@
 import { Model } from 'mongoose';
+import { BY_THE_GROWER } from '@common/v1/entries';
 import { ChartViewDocument } from '@database/schemas/v1/chart-views.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { FollowDocument } from '@database/schemas/v1/follows.schema';
@@ -44,7 +45,7 @@ export const removeGrowRemains = async (models: GrowRemainsModels, growIds: stri
   await models.media.deleteMany({ growId });
   await models.entries.deleteMany({
     growId,
-    $or: [{ source: { $in: ['human', 'preset'] } }, { kind: { $in: ['phase', 'move', 'harvest'] } }],
+    $or: [{ source: { $in: ['human', 'preset'] } }, { kind: { $in: ['phase', 'move', 'harvest'] } }, ...BY_THE_GROWER.$or!],
   });
   await models.entries.updateMany({ growId }, { $set: { growId: null, plantIds: [] } });
   await models.plants.deleteMany({ growId });

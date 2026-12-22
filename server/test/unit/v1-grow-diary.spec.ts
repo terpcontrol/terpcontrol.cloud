@@ -755,11 +755,28 @@ describe('what the devices did', () => {
     ]);
   });
 
-  it('is the plan´s steps for this grow, and nothing of what a device logs about itself', async () => {
+  it('is the plan´s steps for this grow and the builds its devices took, and nothing else a device logs about itself', async () => {
+    const update = (id: string, occurredAt: Date, over: Partial<EntryDocument> = {}) =>
+      machine(id, 'message-firmware-update-complete-with-ids', occurredAt, {
+        message: { key: 'message-firmware-update-complete-with-ids', params: ['3b7a9d1-old -> 9c1e2f4-new'] },
+        ...over,
+      });
+    await db.entries.create([
+      update('updated', berlin(11, '07:05')),
+      // The update of a tent the grow never stood in is not its.
+      update('updated-elsewhere', berlin(11, '07:05'), { spaceId: SPARE_TENT, deviceId: SPARE_CONTROLLER }),
+      // One finished in the middle of a maintenance, which it does not end.
+      update('updated-in-maintenance', berlin(11, '10:02')),
+    ]);
     const page = await read();
     const machines = page.items.flatMap(week => week.days.flatMap(day => day.entries.filter(line => line.source !== 'human').map(line => line.id)));
 
-    expect(machines).toEqual(['plan-step']);
+    expect(machines).toEqual(['updated-in-maintenance', 'updated', 'plan-step']);
+    expect(page.items.flatMap(week => week.days.flatMap(day => day.events.filter(event => event.kind === 'maintenance')))).toContainEqual({
+      kind: 'maintenance',
+      at: berlin(11, '10:00').toISOString(),
+      endedAt: berlin(11, '10:04').toISOString(),
+    });
   });
 
   /**

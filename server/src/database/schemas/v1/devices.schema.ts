@@ -53,6 +53,13 @@ export interface StoredDeviceState extends Omit<
    */
   readsFrom?: Date | null;
   /**
+   * The last `grow` command sent to a device that announces `grow` (docs/device-protocol.md 8.7): its revision, a
+   * hash of what it said, and when. The push repeats only when what it would say changes. Never served.
+   */
+  growPush?: { rev: number; hash: string; sentAt: Date } | null;
+  /** The newest `act:` lines taken from it (`<boot>.<seq>`), so a line the device sends twice is one entry. */
+  growActs?: string[];
+  /**
    * Absent on a row from before it was kept, which reads as never released. `ownerId` and `name` are who held it and
    * what they called it, so the record of a place it stood in still names it while nobody holds it.
    */
@@ -284,6 +291,14 @@ const stateSchema = new Schema<StoredDeviceState>(
     socketsReportedAt: { type: Date, default: null },
     // When the hold on the light output was last reported, for the same reason.
     lightHoldReportedAt: { type: Date, default: null },
+    growPush: {
+      type: new Schema(
+        { rev: { type: Number, required: true }, hash: { type: String, required: true }, sentAt: { type: Date, required: true } },
+        { _id: false, versionKey: false },
+      ),
+      default: null,
+    },
+    growActs: { type: [String], default: undefined },
   },
   { _id: false, versionKey: false, minimize: false },
 );

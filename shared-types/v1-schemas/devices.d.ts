@@ -404,6 +404,23 @@ export declare const deviceSettingsWritten: z.ZodObject<{
     ppfdLuxFactor: z.ZodNumber;
 }, z.core.$strip>;
 /**
+ * How a device updates, as `PATCH /devices/{id}` changes it. Without `targetId`
+ * the build the device is to run stays whatever the server holds: a channel
+ * chosen alone. The rollout moves a device's target on its own, a few seconds
+ * after it joins a release channel, so a client that sent back the target it
+ * last read would undo that step - and anybody but an administrator would be
+ * refused for pinning a build.
+ */
+export declare const deviceFirmwareChange: z.ZodObject<{
+    channel: z.ZodEnum<{
+        alpha: "alpha";
+        beta: "beta";
+        manual: "manual";
+        stable: "stable";
+    }>;
+    targetId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+}, z.core.$strip>;
+/**
  * `PATCH /devices/{id}`: what a person decides about a device. What it is, who
  * owns it and everything under `state` are not a client's to write, and the
  * configuration document has routes of its own: replaced whole with the
@@ -411,6 +428,7 @@ export declare const deviceSettingsWritten: z.ZodObject<{
  */
 export declare const deviceUpdate: z.ZodObject<{
     name: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    spaceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     firmware: z.ZodOptional<z.ZodObject<{
         channel: z.ZodEnum<{
             alpha: "alpha";
@@ -418,9 +436,8 @@ export declare const deviceUpdate: z.ZodObject<{
             manual: "manual";
             stable: "stable";
         }>;
-        targetId: z.ZodNullable<z.ZodString>;
+        targetId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     }, z.core.$strip>>;
-    spaceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     settings: z.ZodOptional<z.ZodObject<{
         vpdLeafOffsetDay: z.ZodNumber;
         vpdLeafOffsetNight: z.ZodNumber;
@@ -766,6 +783,20 @@ export declare const firmware: z.ZodObject<{
     name: z.ZodNullable<z.ZodString>;
     version: z.ZodString;
     wasStable: z.ZodBoolean;
+    changes: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        type: z.ZodEnum<{
+            fixed: "fixed";
+            changed: "changed";
+            new: "new";
+            removed: "removed";
+            security: "security";
+        }>;
+        important: z.ZodBoolean;
+        action: z.ZodNullable<z.ZodString>;
+        text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const firmwarePage: z.ZodObject<{
     items: z.ZodArray<z.ZodObject<{
@@ -775,6 +806,20 @@ export declare const firmwarePage: z.ZodObject<{
         name: z.ZodNullable<z.ZodString>;
         version: z.ZodString;
         wasStable: z.ZodBoolean;
+        changes: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            type: z.ZodEnum<{
+                fixed: "fixed";
+                changed: "changed";
+                new: "new";
+                removed: "removed";
+                security: "security";
+            }>;
+            important: z.ZodBoolean;
+            action: z.ZodNullable<z.ZodString>;
+            text: z.ZodString;
+            devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
+        }, z.core.$strip>>;
     }, z.core.$strip>>;
     nextCursor: z.ZodNullable<z.ZodString>;
 }, z.core.$strip>;
@@ -790,6 +835,20 @@ export declare const deviceFirmware: z.ZodObject<{
     name: z.ZodNullable<z.ZodString>;
     version: z.ZodString;
     wasStable: z.ZodBoolean;
+    changes: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        type: z.ZodEnum<{
+            fixed: "fixed";
+            changed: "changed";
+            new: "new";
+            removed: "removed";
+            security: "security";
+        }>;
+        important: z.ZodBoolean;
+        action: z.ZodNullable<z.ZodString>;
+        text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
+    }, z.core.$strip>>;
     channels: z.ZodArray<z.ZodEnum<{
         alpha: "alpha";
         beta: "beta";
@@ -804,6 +863,20 @@ export declare const deviceFirmwarePage: z.ZodObject<{
         name: z.ZodNullable<z.ZodString>;
         version: z.ZodString;
         wasStable: z.ZodBoolean;
+        changes: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            type: z.ZodEnum<{
+                fixed: "fixed";
+                changed: "changed";
+                new: "new";
+                removed: "removed";
+                security: "security";
+            }>;
+            important: z.ZodBoolean;
+            action: z.ZodNullable<z.ZodString>;
+            text: z.ZodString;
+            devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
+        }, z.core.$strip>>;
         channels: z.ZodArray<z.ZodEnum<{
             alpha: "alpha";
             beta: "beta";
@@ -831,6 +904,20 @@ export declare const firmwareUpdate: z.ZodObject<{
     name: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     version: z.ZodOptional<z.ZodString>;
     classId: z.ZodOptional<z.ZodString>;
+    changes: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        type: z.ZodEnum<{
+            fixed: "fixed";
+            changed: "changed";
+            new: "new";
+            removed: "removed";
+            security: "security";
+        }>;
+        important: z.ZodBoolean;
+        action: z.ZodNullable<z.ZodString>;
+        text: z.ZodString;
+        devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
+    }, z.core.$strip>>>;
 }, z.core.$strip>;
 /** One file of a build. The bytes are what OTA streams; no listing carries them. */
 export declare const firmwareBinary: z.ZodObject<{

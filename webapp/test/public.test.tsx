@@ -59,6 +59,7 @@ const entry = (over: Partial<Entry>): Entry => ({
   values: { kind: 'water', litres: 2, readings: [] },
   mediaIds: [],
   undoUntil: null,
+  firmware: null,
   ...over,
 });
 

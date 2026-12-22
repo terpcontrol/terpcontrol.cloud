@@ -126,6 +126,7 @@ export class FirmwareRolloutService implements OnModuleInit, OnApplicationShutdo
       deviceId,
       spaceId: device.spaceId,
       line: `message-firmware-update-complete-with-ids:${before} -> ${after}`,
+      firmware: { id: firmwareId, version: after, previousId: device.state.firmwareId },
     });
   }
 

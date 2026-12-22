@@ -12,6 +12,10 @@
 #define L_OE "\x99"
 #define L_UE "\x9A"
 #define L_ss "\xE1"
+#define L_deg "\xF8"   // degree sign
+#define L_dot "\xFA"   // middle dot, the separator between two values
+#define L_dash "\xC4"  // a horizontal line, drawn where a dash goes ("06" L_dash "24")
+#define L_check "\xFB" // a tick, the option in force in a list
 
 namespace fg {
 

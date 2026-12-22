@@ -16,7 +16,7 @@ const UNSTAMPED = { configuration: { $ne: null }, configurationChangedAt: null }
  * dated copy no longer matches, so a second run writes nothing.
  */
 export const configurationChangedAt: MigrationStep = {
-  name: '040-configuration-changed-at',
+  name: '041-configuration-changed-at',
 
   async run(context: MigrationContext): Promise<void> {
     const devices = context.db.collection(DEVICES);

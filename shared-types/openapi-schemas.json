@@ -591,6 +591,19 @@
           }
         ]
       },
+      "newsSeenAt": {
+        "description": "When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.",
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "deviceOfferDeclined": {
         "description": "Whether \"No thanks\" was said to the line that offers a sensor to somebody who keeps a diary without one. A body that leaves it out keeps what is stored.",
         "type": "boolean"
@@ -1219,6 +1232,19 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LayoutSeen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "newsSeenAt": {
+            "description": "When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
               },
               {
                 "type": "null"
@@ -2079,6 +2105,200 @@
       "redirectTo"
     ]
   },
+  "ChangeType": {
+    "type": "string",
+    "enum": [
+      "new",
+      "changed",
+      "fixed",
+      "removed",
+      "security"
+    ]
+  },
+  "ChangeNote": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The note's file name in `changelog/`, without `.md`. Stable across builds, so a note collected twice is one note."
+      },
+      "type": {
+        "$ref": "#/components/schemas/ChangeType"
+      },
+      "important": {
+        "type": "boolean",
+        "description": "A safety-relevant fault, a security fix or anything a grower should update for: said first."
+      },
+      "action": {
+        "description": "What a grower has to do once, such as pairing their sockets again; null when nothing.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "text": {
+        "type": "string",
+        "description": "One or two sentences, English, from the grower’s side."
+      },
+      "devices": {
+        "description": "The device types a firmware note is for, every type where it is for all; null for an app note and a note attached before notes said it.",
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "type",
+      "important",
+      "action",
+      "text"
+    ]
+  },
+  "FirmwareRef": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "version": {
+        "type": "string",
+        "description": "What the build container stamped it with, `<sha>-<slug>`; empty on a build carried over without one."
+      },
+      "createdAt": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+      }
+    },
+    "required": [
+      "id",
+      "version",
+      "createdAt"
+    ]
+  },
+  "FirmwareChangesQuery": {
+    "type": "object",
+    "properties": {
+      "since": {
+        "default": "running",
+        "type": "string",
+        "enum": [
+          "running",
+          "stable",
+          "own"
+        ]
+      },
+      "previous": {
+        "description": "With `stable`: the build the device ran before, counted from where the class has no stable build made before this one.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "since"
+    ]
+  },
+  "FirmwareChanges": {
+    "type": "object",
+    "properties": {
+      "direction": {
+        "type": "string",
+        "enum": [
+          "newer",
+          "older",
+          "same",
+          "unknown"
+        ]
+      },
+      "since": {
+        "type": "string",
+        "enum": [
+          "running",
+          "stable",
+          "previous",
+          "own"
+        ]
+      },
+      "from": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/FirmwareRef"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "to": {
+        "$ref": "#/components/schemas/FirmwareRef"
+      },
+      "notes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChangeNote"
+        },
+        "description": "Important ones first, then newest first; a note that came with several builds once."
+      }
+    },
+    "required": [
+      "direction",
+      "since",
+      "from",
+      "to",
+      "notes"
+    ]
+  },
+  "NewsItem": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "`app-<instant>`."
+      },
+      "at": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+        "description": "When the release went live."
+      },
+      "notes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChangeNote"
+        }
+      }
+    },
+    "required": [
+      "id",
+      "at",
+      "notes"
+    ]
+  },
+  "News": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/NewsItem"
+        },
+        "description": "Newest first, at most the last 90 days and 100 releases."
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
   "FirmwareChannel": {
     "type": "string",
     "enum": [
@@ -2627,6 +2847,29 @@
       "ppfdLuxFactor"
     ]
   },
+  "DeviceFirmwareChange": {
+    "type": "object",
+    "properties": {
+      "channel": {
+        "$ref": "#/components/schemas/FirmwareChannel"
+      },
+      "targetId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The build this device should be running; null while it follows its channel."
+      }
+    },
+    "required": [
+      "channel"
+    ]
+  },
   "DeviceUpdate": {
     "type": "object",
     "properties": {
@@ -2648,7 +2891,7 @@
         ]
       },
       "firmware": {
-        "$ref": "#/components/schemas/DeviceFirmwareTarget"
+        "$ref": "#/components/schemas/DeviceFirmwareChange"
       },
       "settings": {
         "$ref": "#/components/schemas/DeviceSettingsWritten"
@@ -3142,6 +3385,13 @@
       "wasStable": {
         "type": "boolean",
         "description": "Once true it stays true, so a build can be rolled back to knowingly."
+      },
+      "changes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChangeNote"
+        },
+        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them."
       }
     },
     "required": [
@@ -3150,7 +3400,8 @@
       "classId",
       "name",
       "version",
-      "wasStable"
+      "wasStable",
+      "changes"
     ]
   },
   "FirmwarePage": {
@@ -3206,6 +3457,13 @@
         "type": "boolean",
         "description": "Once true it stays true, so a build can be rolled back to knowingly."
       },
+      "changes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChangeNote"
+        },
+        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them."
+      },
       "channels": {
         "type": "array",
         "items": {
@@ -3226,6 +3484,7 @@
       "name",
       "version",
       "wasStable",
+      "changes",
       "channels"
     ]
   },
@@ -3293,6 +3552,13 @@
       "version": {
         "type": "string",
         "description": "What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer."
+      },
+      "changes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChangeNote"
+        },
+        "description": "The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them."
       }
     }
   },
@@ -9173,6 +9439,34 @@
       "params"
     ]
   },
+  "EntryFirmware": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "version": {
+        "type": "string"
+      },
+      "previousId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "version",
+      "previousId"
+    ]
+  },
   "Entry": {
     "type": "object",
     "properties": {
@@ -9313,6 +9607,17 @@
       "values": {
         "$ref": "#/components/schemas/EntryValues"
       },
+      "firmware": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/EntryFirmware"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The build the device ran when it wrote the line; null on every other entry and on lines from before builds were recorded."
+      },
       "mediaIds": {
         "type": "array",
         "items": {
@@ -9352,6 +9657,7 @@
       "text",
       "message",
       "values",
+      "firmware",
       "mediaIds",
       "undoUntil"
     ]

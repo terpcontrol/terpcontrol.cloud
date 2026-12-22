@@ -18,6 +18,8 @@ import {
   DeviceSeries,
   DeviceUpdate,
   DeviceFirmwarePage,
+  FirmwareChanges,
+  FirmwareChangesQuery,
   PendingSettings,
   SocketPage,
   SocketRole,
@@ -40,6 +42,8 @@ import {
   deviceSeries,
   deviceUpdate,
   deviceFirmwarePage,
+  firmwareChanges,
+  firmwareChangesQuery,
   heardAt,
   metric,
   outputMetric,
@@ -163,14 +167,15 @@ export class DevicesController {
     if (body.spaceId === null) await this.access.require(ctx, subjectRef('device', id), 'own');
     // A grower picks whether the device updates itself and from which channel,
     // and on the manual channel which version it installs - from what the
-    // device's list of builds offers anybody but an administrator. Any other
-    // build, a rollback past the last stable one or a test build for one
-    // customer, is the operator's to put a device on.
-    if (body.firmware && !ctx.isAdmin) {
+    // device's list of builds offers. Any other build, a rollback past the last
+    // stable one or a test build for one customer, is the operator's to put a
+    // device on. A channel chosen without a build leaves the target where the
+    // server holds it, and so pins nothing.
+    const targetId = body.firmware?.targetId;
+    if (targetId !== undefined && !ctx.isAdmin) {
       const before = await this.devices.require(id);
-      const moved = body.firmware.targetId !== before.firmware.targetId;
-      const offered =
-        body.firmware.channel === 'manual' && body.firmware.targetId !== null && (await this.fleet.offers(before, body.firmware.targetId));
+      const moved = targetId !== before.firmware.targetId;
+      const offered = body.firmware?.channel === 'manual' && targetId !== null && (await this.fleet.offers(before, targetId));
       if (moved && !offered) throw forbidden('firmware_pin_admin_only', 'Only an administrator puts a device on that build.');
     }
 
@@ -285,10 +290,25 @@ export class DevicesController {
   @Requires('view', 'device')
   @ApiOperation({ summary: 'The builds this device can be put on' })
   @V1Answer(deviceFirmwarePage)
-  public async firmwares(@Caller() ctx: AccessContext, @Param('id') id: string, @V1Query(pageQuery) query: PageQuery): Promise<DeviceFirmwarePage> {
+  public async firmwares(@Param('id') id: string, @V1Query(pageQuery) query: PageQuery): Promise<DeviceFirmwarePage> {
     // A device with no class yet has no builds of its own rather than every
     // build this cloud holds.
-    return this.fleet.listDeviceFirmwares(query, await this.devices.require(id), ctx.isAdmin);
+    return this.fleet.listDeviceFirmwares(query, await this.devices.require(id));
+  }
+
+  @Get(':id/firmwares/:firmwareId/changes')
+  @UseGuards(AuthGuard, AccessGuard)
+  @Requires('view', 'device')
+  @ApiOperation({
+    summary: 'The change notes that lead to that build: against the build the device runs, since the last stable build before it, or its own',
+  })
+  @V1Answer(firmwareChanges)
+  public async firmwareChanges(
+    @Param('id') id: string,
+    @Param('firmwareId') firmwareId: string,
+    @V1Query(firmwareChangesQuery) query: FirmwareChangesQuery,
+  ): Promise<FirmwareChanges> {
+    return this.fleet.changesBetween(await this.devices.require(id), firmwareId, query);
   }
 
   @Get(':id/live')

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Device, DeviceFirmware, FirmwareChannel } from '@fg2/shared-types/v1';
 import { RELEASE_CHANNELS } from '@fg2/shared-types/v1-schemas/firmware-channels.js';
 import { useUpdateDevice } from '@/api/devices';
+import { FirmwareChanges, FirmwareChangesSheet } from '@/ui/FirmwareChanges';
 import { useLog } from '@/log/log-context';
 import { ageLabel } from '@/ui/age';
 import { Named } from '@/ui/Help';
@@ -67,8 +68,8 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
           ? t('device.firmware.coming', { day: firmware.madeOn(firmware.coming) })
           : null;
 
-  // `firmware` is written whole, so the pinned build goes back as it was: a channel chosen tells the device to install nothing.
-  const set = (to: FirmwareChannel) => update.mutateAsync({ firmware: { channel: to, targetId: device.firmware.targetId } });
+  // The channel alone: the build it is to run stays the server's, which the rollout may have moved since this page last read it.
+  const set = (to: FirmwareChannel) => update.mutateAsync({ firmware: { channel: to } });
   const change = (to: FirmwareChannel) => {
     const before = device.firmware.channel;
     if (to === before || update.isPending) return;
@@ -142,9 +143,15 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
  */
 function VersionPick({ device, offline, firmware }: { device: Device; offline: boolean; firmware: ReturnType<typeof useFirmware> }) {
   const { t } = useTranslation();
-  const [picked, setPicked] = useState('');
+  // The build it runs stands chosen when updates are switched off: that is where the device stays until somebody picks another.
+  const [picked, setPicked] = useState(device.state.firmwareId ?? '');
   const [asking, setAsking] = useState(false);
+  // The build whose own notes were asked for, by its name in the changes below.
+  const [shown, setShown] = useState<string | null>(null);
   const builds = [...firmware.builds].sort((one, other) => other.createdAt.localeCompare(one.createdAt));
+  // A running build the list does not carry - past its first page, or one the cloud does not hold - is still named, so the choice shows it.
+  const unlisted =
+    device.state.firmwareId && !firmware.isPending && !builds.some(one => one.id === device.state.firmwareId) ? device.state.firmwareId : null;
   const build = builds.find(one => one.id === picked) ?? null;
   const label = (one: DeviceFirmware) =>
     [
@@ -178,6 +185,7 @@ function VersionPick({ device, offline, firmware }: { device: Device; offline: b
             onChange={event => setPicked(event.target.value)}
           >
             <option value="">{t(firmware.isPending ? 'home.waiting' : builds.length === 0 ? 'firmwarePin.none' : 'firmwarePin.pick')}</option>
+            {unlisted ? <option value={unlisted}>{[unlisted.slice(0, 8), t('firmwarePin.running')].join(' · ')}</option> : null}
             {builds.map(one => (
               <option key={one.id} value={one.id}>
                 {label(one)}
@@ -196,6 +204,13 @@ function VersionPick({ device, offline, firmware }: { device: Device; offline: b
         </span>
       </div>
       {firmware.isError ? <p className={ui.note}>{t('devices.buildUnread')}</p> : null}
+      {/* What the chosen build changes against the one the device runs: what you get, or - going back - what you lose. */}
+      {build && build.id !== device.state.firmwareId ? (
+        <div className={styles.pickChanges}>
+          <FirmwareChanges deviceId={device.id} firmwareId={build.id} runningId={device.state.firmwareId} onBuild={setShown} />
+        </div>
+      ) : null}
+      {shown ? <FirmwareChangesSheet deviceId={device.id} firmwareId={shown} range={{ since: 'own' }} onClose={() => setShown(null)} /> : null}
       {asking && build ? <PinSheet device={device} build={build} onClose={() => setAsking(false)} /> : null}
     </>
   );

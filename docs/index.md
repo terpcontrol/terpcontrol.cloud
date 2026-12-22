@@ -13,12 +13,13 @@ matters are not kept here - is [ADR 0003](adr/0003-knowledge-base.md).
 - [0006 Day and night by the device clock](adr/0006-day-and-night-by-the-device-clock.md) - before deciding day/night anywhere outside the firmware, a plug's and a fan's VPD included
 - [0007 Germination in the dark](adr/0007-germination-in-the-dark.md) - before touching germination, `breed`, the humidifier rules or what a lamp does in the dark
 - [0008 API tokens and the sign-in flow](adr/0008-api-tokens-and-the-sign-in-flow.md) - before touching API tokens, `/oauth`, the guards' token handling or the Garmin widget's login
+- [0009 Change notes and What's new](adr/0009-change-notes-and-whats-new.md) - before touching `changelog/`, `scripts/changelog.mjs`, the notes in the deploy, `/news` or the firmware on entries
 
 ## Contracts
 - [Device protocol](device-protocol.md) - before changing anything a device and the cloud say to each other; what is frozen and how to extend it
 
 ## Knowledge (`knowledge/`)
-- [Firmware](knowledge/firmware.md) - building, flash size, flashing, OTA and update channels, security hardening (RED), memory and NVS limits, the network task beside the loop task, reconnecting after a connection loss, which settings copy wins after an offline change, safety stops, the knob and calls that block the loop
+- [Firmware](knowledge/firmware.md) - building, flash size, flashing, OTA and update channels, security hardening (RED), memory and NVS limits, the network task beside the loop task, reconnecting after a connection loss, which settings copy wins after an offline change, safety stops, the knob and calls that block the loop, the device menu redesign
 - [Firmware regulation](knowledge/firmware-regulation.md) - how a fridge or tent controller regulates: work modes, ramps, CO2, lamp dimming, dehumidifier, cooling
 - [Smart sockets](knowledge/smart-sockets.md) - pairing, driving and reporting Tasmota sockets, and the Plantalytix Socket (`plug`)
 - [Terp Cam and other cameras](knowledge/terp-cam.md) - camera pairing, the device relay, RTSP capture, stills, deleting stills, timelapses, limits and failure modes

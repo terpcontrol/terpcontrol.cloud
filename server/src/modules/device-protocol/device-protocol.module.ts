@@ -3,6 +3,7 @@ import { V1CommonModule } from '@common/v1/v1.module';
 import { ModelsModule } from '@database/models.module';
 import { MqttModule } from '../mqtt/mqtt.module';
 import { DeviceConfigurationService } from './device-configuration.service';
+import { DeviceGrowPushService } from './device-grow-push.service';
 import { DeviceIngestService } from './device-ingest.service';
 import { DevicePublisherService } from './device-publisher.service';
 import { DeviceProtocolController, LegacyDeviceProtocolController } from './device-protocol.controller';
@@ -39,6 +40,7 @@ import { ScheduleClockService } from './schedule-clock.service';
     DevicePublisherService,
     DeviceConfigurationService,
     DeviceIngestService,
+    DeviceGrowPushService,
     ScheduleClockService,
   ],
   exports: [DevicePublisherService, DeviceConfigurationService, HardwareReportService, DeviceRegistrationService],
