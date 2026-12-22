@@ -168,7 +168,13 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   const roundOfPlants = plantId !== null && standing.length > 1 && definition?.perPlant === true;
 
   return (
-    <Sheet title={t('grow.measurements.measure.title')} corner={<Moment at={at} onChange={setAt} />} onBack={onBack} onClose={onClose}>
+    <Sheet
+      title={t('grow.measurements.measure.title')}
+      corner={<Moment at={at} onChange={setAt} />}
+      onBack={onBack}
+      dirty={Object.values(typed).some(Boolean)}
+      onClose={onClose}
+    >
       {standing.length > 0 && perPlant ? (
         <div className={styles.chips} role="group" aria-label={t('grow.measurements.measure.whichPlant')}>
           {standing.map(plant => (

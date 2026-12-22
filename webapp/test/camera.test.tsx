@@ -1353,7 +1353,7 @@ describe('what the camera is set to', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'off in the dark' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(closed).not.toHaveBeenCalled();
-    expect(screen.getByText('What you changed is not saved yet.')).toBeInTheDocument();
+    expect(screen.getByText('What you entered here is not saved yet.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(closed).toHaveBeenCalledTimes(1);

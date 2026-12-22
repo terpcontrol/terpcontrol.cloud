@@ -1,9 +1,12 @@
 import { ChevronLeft, X } from 'lucide-react';
-import { useRef, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Unsaved } from '@/ui/Asking';
 import { useHeldPage } from '@/ui/held-page';
 import { useModalFocus } from '@/ui/modal-focus';
+import { useHoldsRelease } from '@/ui/release-hold';
 import { useBackCloses } from '@/ui/sheet-back';
+import { typedIn } from '@/ui/typed';
 import styles from './Sheet.module.css';
 
 /**
@@ -23,6 +26,11 @@ import styles from './Sheet.module.css';
  * opening, and never again - a screen that re-renders on a clock would
  * otherwise take the cursor out of the field being typed in every few seconds.
  *
+ * Something typed is not thrown away by a slip: put away by the cross, the backdrop, the handle, Escape, Back or the way
+ * back to its tiles, a sheet that was typed in asks first, in its foot (Chris, 2026-12-22). It reads that off its own
+ * fields (`typed.ts`), so a sheet does nothing for it; `onClose` called by the sheet's own buttons - saved, "Abbrechen" -
+ * asks nothing.
+ *
  * The panel never grows past the window, so what does not fit scrolls. Only
  * the questions scroll, though: the title stays where it was read and a sheet
  * that hands its actions over keeps them on the bottom edge, because a sheet
@@ -41,6 +49,7 @@ export function Sheet({
   actions,
   onBack,
   noEntry = false,
+  dirty,
   onClose,
 }: {
   title: string;
@@ -60,12 +69,23 @@ export function Sheet({
    * question a navigation held back asks, which stands on the step the router is taking back.
    */
   noEntry?: boolean;
+  /**
+   * Whether the sheet holds something unsaved, said only where its fields do not: pictures picked, a keypad, a draft
+   * compared as a whole. Left out, the fields say it.
+   */
+  dirty?: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const panel = useModalFocus<HTMLDivElement>(onClose);
-  useBackCloses(onClose, !noEntry);
+  const scrim = useRef<HTMLDivElement>(null);
+  /** What was asked for while something unsaved stood here, done once it may be thrown away. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const leave = (go: () => void) => ((dirty ?? (scrim.current !== null && typedIn(scrim.current))) ? setLeaving(() => go) : go());
+  const close = () => leave(onClose);
+  const panel = useModalFocus<HTMLDivElement>(close);
+  useBackCloses(close, !noEntry);
   useHeldPage();
+  useHoldsRelease();
   // A tap on the backdrop closes on its release, once the browser has taken the
   // focus off the sheet: closed on the press, the focus handed back to what
   // opened the sheet was lost to the page again. A press that began inside the
@@ -83,15 +103,16 @@ export function Sheet({
     const pulled = event.clientY - pulledFrom.current;
     pulledFrom.current = null;
     follow(event.currentTarget, 0);
-    if (pulled > PULL_AWAY) onClose();
+    if (pulled > PULL_AWAY) close();
   };
 
   return (
     <div
       className={styles.scrim}
+      ref={scrim}
       data-scrim
       onPointerDown={event => (pressedBackdrop.current = event.target === event.currentTarget)}
-      onClick={event => pressedBackdrop.current && event.target === event.currentTarget && onClose()}
+      onClick={event => pressedBackdrop.current && event.target === event.currentTarget && close()}
     >
       <div className={styles.sheet} ref={panel} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <span
@@ -109,7 +130,7 @@ export function Sheet({
         </span>
         <header className={styles.header}>
           {onBack ? (
-            <button type="button" className={styles.back} onClick={onBack} aria-label={t('log.back')}>
+            <button type="button" className={styles.back} onClick={() => leave(onBack)} aria-label={t('log.back')}>
               <ChevronLeft size={20} strokeWidth={1.75} aria-hidden />
             </button>
           ) : null}
@@ -119,14 +140,20 @@ export function Sheet({
           </h2>
           {aside ? <span className={styles.aside}>{aside}</span> : null}
           {corner}
-          <button type="button" className={styles.close} onClick={onClose} aria-label={t('log.close')}>
+          <button type="button" className={styles.close} onClick={close} aria-label={t('log.close')}>
             <X size={18} strokeWidth={1.75} aria-hidden />
           </button>
         </header>
         <div className={styles.body}>{children}</div>
         {/* Where a toast stands while the window has no room for it beside the sheet (`log/Toasts.tsx`). */}
         <div className={styles.toasts} data-toasts />
-        {actions ? <footer className={styles.actions}>{actions}</footer> : null}
+        {leaving ? (
+          <footer className={styles.actions}>
+            <Unsaved onDiscard={() => (setLeaving(null), leaving())} onStay={() => setLeaving(null)} />
+          </footer>
+        ) : actions ? (
+          <footer className={styles.actions}>{actions}</footer>
+        ) : null}
       </div>
     </div>
   );

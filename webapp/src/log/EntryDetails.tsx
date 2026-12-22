@@ -112,7 +112,7 @@ interface DetailsProps {
   /** Back to the tiles the kind was chosen on, where it was chosen there. */
   onBack?: (() => void) | null;
   onClose: () => void;
-  /** What was typed here before a release reloaded the page: the view opens on it again, and says why. */
+  /** What was typed into a line the server refused: the view opens on it again, and the toast says why. */
   draft?: Draft | null;
 }
 
@@ -202,7 +202,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   /** The new-grow sheet takes this one's place once it is opened, rather than standing over it. */
   const [startingGrow, setStartingGrow] = useState(false);
 
-  // What is typed here, for a release that reloads the page while the view stands open (`app/update.ts`).
+  // What is typed here, for a refusal that opens the view on it again.
   const typedHere = useRef<Draft | null>(null);
   useEffect(() => {
     typedHere.current = {
@@ -392,6 +392,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       title={kind === 'visit' ? t('home.entryKind.visit') : t(`log.tile.${kind}`)}
       corner={<Moment at={said} onChange={setDated} begins={begins} onRefused={setRefusedMoment} />}
       onBack={onBack}
+      // Opened again on a refused line, it holds what is written nowhere.
+      dirty={draft ? true : undefined}
       onClose={onClose}
       // Kept on the sheet's bottom edge, so it is in view with the keyboard up.
       actions={
@@ -406,13 +408,6 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         </button>
       }
     >
-      {/* Opened again on a refusal, the toast says why; on a release's reload, this. */}
-      {draft && !draft.refused ? (
-        <p className={ui.note} role="status">
-          {t('log.draftKept')}
-        </p>
-      ) : null}
-
       {/* Which grid the doses come from, and which week of it, sits with what the line is about: the corner is the moment's. */}
       <p className={styles.subject}>
         <Facts

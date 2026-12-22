@@ -208,7 +208,7 @@ export function LightCard({
             <Help topic="lightLimit" />
           </span>
           {mayManage ? (
-            <span className={styles.nudge}>
+            <span className={styles.nudge} data-no-draft>
               <Stepper
                 name={limitName}
                 value={typed ?? limit.value}

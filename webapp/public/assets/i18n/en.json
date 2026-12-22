@@ -4,7 +4,9 @@
     "off": "Off"
   },
   "asking": {
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "discard": "Discard",
+    "unsaved": "What you entered here is not saved yet."
   },
   "demo": {
     "opening": "Opening the demo …"
@@ -139,7 +141,6 @@
       "holdWaits": "Offline: holding the light by hand works again once the device is online."
     },
     "via": "via {{name}}",
-    "noStill": "no picture yet",
     "ago": "{{age}} ago",
     "buildUnread": "could not be read",
     "update": {
@@ -1574,8 +1575,7 @@
         "back": "Feeding scheme as before the change",
         "none": "Grow without a feeding scheme",
         "switched": "Feeding scheme: {{name}}"
-      },
-      "leaveUnsaved": "What you changed in the scheme is not saved yet."
+      }
     },
     "menu": {
       "label": "More about {{name}}",
@@ -1781,7 +1781,6 @@
         "stepCount_other": "{{count}} steps",
         "noSteps": "No steps yet. A plan without them has nothing to run.",
         "save": "Save the plan",
-        "leave": "Throw away what you changed in this plan?",
         "refusedIn": "{{step}} – {{refusal}}"
       },
       "step": {
@@ -2112,7 +2111,6 @@
     "takeBackYes": "Delete",
     "logAsPlanned": "Log as planned",
     "saveFailed": "Could not save that entry",
-    "draftKept": "The app was just updated. What you had typed here is kept.",
     "photoTitle": "Photo entry",
     "pictureAlt": "Picture {{n}} for this entry",
     "choosePicture": "Take or choose a picture",
@@ -2591,8 +2589,6 @@
     "about": "About this camera",
     "saved": "Camera saved · {{what}}",
     "unpaired": "{{name}} unpaired",
-    "leaveUnsaved": "What you changed is not saved yet.",
-    "discard": "Discard",
     "kind": {
       "terpcam_controller": "Terp Cam",
       "terpcam_standalone": "standalone · Wi-Fi",
@@ -3135,7 +3131,6 @@
     "pauseReasonGermination": "Germination choice changed by hand",
     "save": "Save",
     "saving": "Saving …",
-    "discard": "Discard",
     "readOnly": "This session can look but not change anything.",
     "endsOn": "After that the climate {{name}} holds with its targets, and the alarms follow it.",
     "endsOnNothing": "After that the targets from before hold again. The climate’s alarms go until a climate is set again.",

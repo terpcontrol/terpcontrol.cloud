@@ -147,6 +147,7 @@ export function PhotoEntry({
           }}
         />
       }
+      dirty={pictures.length > 0 || tags.length > 0 || undefined}
       onClose={onClose}
       actions={
         <button type="button" className={`${ui.button} ${ui.primary}`} onClick={save} disabled={pictures.length === 0}>

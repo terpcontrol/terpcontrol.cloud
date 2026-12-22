@@ -494,7 +494,7 @@ describe('the feeding tab', () => {
     expect(leaving()).toBe(true);
 
     fireEvent.click(screen.getByRole('link', { name: 'Home' }));
-    expect(await screen.findByText('What you changed in the scheme is not saved yet.')).toBeInTheDocument();
+    expect(await screen.findByText('What you entered here is not saved yet.')).toBeInTheDocument();
     expect(screen.getByTestId('address')).toHaveTextContent('/grows/grow-1/feeding');
     expect(screen.getByRole('button', { name: 'Discard' }).className).toMatch(/dangerFilled/);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

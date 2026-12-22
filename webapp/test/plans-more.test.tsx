@@ -264,7 +264,7 @@ describe('light hours in a step', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Light on for' }), { target: { value: '12' } });
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText('Throw away what you changed in this plan?')).toHaveFocus();
+    expect(screen.getByText('What you entered here is not saved yet.')).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

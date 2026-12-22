@@ -7,7 +7,7 @@ import { useUpdateGrow } from '@/api/grows';
 import { growSchemeLabel, schemeVersionLabel, useOwnSchemes, useScheme, useSchemes } from '@/api/schemes';
 import { looseFigure, typedFigure } from '@/ui/figures';
 import { Help, Term } from '@/ui/Help';
-import { Asking } from '@/ui/Asking';
+import { Unsaved } from '@/ui/Asking';
 import { NothingHere, Refused } from '@/ui/PageState';
 import ui from '@/ui/ui.module.css';
 import { sameScheme, useSchemeEdit } from './scheme/edit-store';
@@ -115,16 +115,12 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
           stays={next => next.search === here.search && (next.pathname === grows || next.pathname.startsWith(`${grows}/`))}
           asking={held => (
             <div className={styles.leaving}>
-              <Asking
-                note={t('grow.scheme.leaveUnsaved')}
-                yes={t('grow.scheme.discard')}
-                danger
-                busy={false}
-                onYes={() => {
+              <Unsaved
+                onDiscard={() => {
                   setEdit(null);
                   held.proceed();
                 }}
-                onCancel={held.stay}
+                onStay={held.stay}
               />
             </div>
           )}

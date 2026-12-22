@@ -4,7 +4,9 @@
     "off": "Aus"
   },
   "asking": {
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "discard": "Verwerfen",
+    "unsaved": "Was du hier eingegeben hast, ist noch nicht gespeichert."
   },
   "demo": {
     "opening": "Demo wird geöffnet …"
@@ -139,7 +141,6 @@
       "holdWaits": "Offline: Das Licht lässt sich erst wieder von Hand halten, wenn das Gerät online ist."
     },
     "via": "über {{name}}",
-    "noStill": "noch kein Bild",
     "ago": "vor {{age}}",
     "buildUnread": "ließ sich nicht lesen",
     "update": {
@@ -1584,8 +1585,7 @@
         "back": "Düngeschema wie vor der Änderung",
         "none": "Grow ohne Düngeschema",
         "switched": "Düngeschema: {{name}}"
-      },
-      "leaveUnsaved": "Was du am Schema geändert hast, ist noch nicht gespeichert."
+      }
     },
     "menu": {
       "label": "Mehr zu {{name}}",
@@ -1791,7 +1791,6 @@
         "stepCount_other": "{{count}} Schritte",
         "noSteps": "Noch keine Schritte. Ohne Schritte kann ein Plan nicht laufen.",
         "save": "Plan speichern",
-        "leave": "Was du an diesem Plan geändert hast, verwerfen?",
         "refusedIn": "{{step}} – {{refusal}}"
       },
       "step": {
@@ -2122,7 +2121,6 @@
     "takeBackYes": "Löschen",
     "logAsPlanned": "Wie geplant eintragen",
     "saveFailed": "Der Eintrag konnte nicht gespeichert werden",
-    "draftKept": "Die App wurde gerade aktualisiert. Was du hier geschrieben hattest, ist noch da.",
     "photoTitle": "Fotoeintrag",
     "pictureAlt": "Bild {{n}} zu diesem Eintrag",
     "choosePicture": "Foto machen oder auswählen",
@@ -2601,8 +2599,6 @@
     "about": "Über diese Kamera",
     "saved": "Kamera gespeichert · {{what}}",
     "unpaired": "{{name}} entkoppelt",
-    "leaveUnsaved": "Was du geändert hast, ist noch nicht gespeichert.",
-    "discard": "Verwerfen",
     "kind": {
       "terpcam_controller": "Terp Cam",
       "terpcam_standalone": "eigenständig · WLAN",
@@ -3145,7 +3141,6 @@
     "pauseReasonGermination": "Keimung von Hand anders gewählt",
     "save": "Speichern",
     "saving": "Wird gespeichert …",
-    "discard": "Verwerfen",
     "readOnly": "Hier kannst du nur schauen, aber nichts einstellen.",
     "endsOn": "Danach gilt das Klima {{name}} mit seinen Zielwerten, und die Alarme richten sich nach ihm.",
     "endsOnNothing": "Danach gelten wieder die Zielwerte von vorher. Die Alarme des Klimas fallen weg, bis wieder ein Klima eingestellt ist.",

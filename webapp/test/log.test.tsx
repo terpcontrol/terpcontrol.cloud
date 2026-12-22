@@ -6,7 +6,6 @@ import type { AccessNeed, Device, Entry, EntryUpdate, GrowListItem, HomeAnswer, 
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import { useCorrecting } from '@/log/corrections';
-import { keepDraft } from '@/log/draft';
 import { LogProvider } from '@/log/LogProvider';
 import { useLog, type LogOpening } from '@/log/log-context';
 import { openingTarget } from '@/log/targets';
@@ -1682,27 +1681,6 @@ describe('what the sheet keeps and says', () => {
   });
 
   /**
-   * A release reloads at once, and the app looks for one whenever it comes back to the front - just when a note is
-   * half written. The sheet and its words were gone with no notice; the open view is kept for this tab and opens again.
-   */
-  it('opens a view a release reloaded on again, with what was typed into it, and says why', async () => {
-    sessionStorage.clear();
-    await openSheet();
-    fireEvent.click(screen.getByRole('button', { name: 'Note' }));
-    const note = await screen.findByRole('dialog', { name: 'Note' });
-    fireEvent.change(within(note).getByRole('textbox'), { target: { value: 'Half a thought about the' } });
-    act(() => keepDraft());
-    cleanup();
-
-    draw();
-    const again = await screen.findByRole('dialog', { name: 'Note' });
-    expect(within(again).getByRole('textbox')).toHaveValue('Half a thought about the');
-    expect(within(again).getByRole('status')).toHaveTextContent('The app was just updated. What you had typed here is kept.');
-    // Once open again it is the view's: another reload keeps what is typed then, and nothing older comes back.
-    expect(sessionStorage.getItem('terp.draft')).toBeNull();
-  });
-
-  /**
    * A watering for a plant deleted while its sheet stood open was refused: the sheet closed with the litres typed into
    * it, and the toast offered to try again - which sent the gone plant again. The sheet opens again on what was typed,
    * about the grow, and the toast says why and offers nothing to retry.
@@ -1729,8 +1707,7 @@ describe('what the sheet keeps and says', () => {
     expect(within(again).getByRole('textbox', { name: 'Water in litres' })).toHaveValue('3.5');
     expect(within(again).getByText(/Spring run/)).toBeInTheDocument();
     expect(within(again).queryByText(/Gelato 1/)).not.toBeInTheDocument();
-    // Neither the release's words nor a way to send the gone plant again.
-    expect(within(again).queryByRole('status')).not.toBeInTheDocument();
+    // No way to send the gone plant again.
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 
     fireEvent.click(within(again).getByRole('button', { name: /^Save/ }));

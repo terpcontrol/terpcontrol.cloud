@@ -199,7 +199,7 @@ describe('the own shelf', () => {
     fireEvent.blur(within(sheet).getByLabelText('Bio·Bloom, week 4'));
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
-    expect(within(sheet).getByText('What you changed in the scheme is not saved yet.')).toBeInTheDocument();
+    expect(within(sheet).getByText('What you entered here is not saved yet.')).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Cancel' }));
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeEnabled();
 

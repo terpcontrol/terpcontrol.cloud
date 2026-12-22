@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { keepDraft } from '@/log/draft';
+import { releaseHeld } from '@/ui/release-hold';
+
+/** How often a reload that waits for an open form looks whether it is gone: long enough for one sheet to follow another. */
+const HOLD_CHECK_MS = 1_000;
 
 /**
  * A new release, taken up by the open page.
@@ -9,6 +12,9 @@ import { keepDraft } from '@/log/draft';
  * worker that now answers with the new release's files - so it reloads once,
  * as soon as it is handed to the new worker. A page that had no worker yet - the
  * very first visit - is handed one too, and has nothing old to throw away.
+ *
+ * While a form is open the reload waits (`ui/release-hold.ts`) and comes once it is saved or left: the app looks for a
+ * release whenever it comes back to the front, which is just when a half-written form waits.
  *
  * The browser looks for a new worker on a navigation, and an app that never
  * navigates - one left open on a tablet beside the tent, an installed app sent
@@ -30,9 +36,12 @@ export const followReleases = (): void => {
     }
     if (reloading) return;
     reloading = true;
-    // A line half written in the open sheet is kept for this tab, and the sheet opens on it again after the reload.
-    keepDraft();
-    window.location.reload();
+    if (!releaseHeld()) return window.location.reload();
+    const waiting = window.setInterval(() => {
+      if (releaseHeld()) return;
+      window.clearInterval(waiting);
+      window.location.reload();
+    }, HOLD_CHECK_MS);
   });
 
   document.addEventListener('visibilitychange', () => {

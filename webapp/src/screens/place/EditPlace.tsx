@@ -23,6 +23,7 @@ import { Row, Rows } from '@/ui/Rows';
 import rows from '@/ui/Rows.module.css';
 import { useMayIn, useMayManage } from '@/ui/session-access';
 import { Sheet } from '@/ui/Sheet';
+import { useHoldsRelease } from '@/ui/release-hold';
 import ui from '@/ui/ui.module.css';
 import { PlaceGone } from './PlaceTitle';
 import styles from './Place.module.css';
@@ -112,6 +113,7 @@ function Editing({ space, listed }: { space: Space; listed: readonly Space[] }) 
   const renamed = name !== space.name;
   const placeChanged = renamed || chosenKind !== space.kind || roomMoves;
   const typing = chosenRoom === NEW_ROOM || naming;
+  useHoldsRelease(placeChanged || roomNamed);
   // A room is left only once it is known whom it lets in: the answer comes with the place's own people.
   const ready =
     (placeChanged || roomNamed) &&
