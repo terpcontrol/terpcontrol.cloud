@@ -55,15 +55,22 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   carries `state.untold`. **An alarm people know of is not told "over" by the buffer**: one good reading in it says
   nothing about now, and "over" went out for a tent that had long been out again.
   Its end is written to the record at its own time, and the rule keeps the alert's id in `state.endHeld` - stored, so
-  a restart in between changes nothing - until the first current reading: in the band, it is said then; out of the
-  band, or out again within the buffer, the alert is opened again (`AlertService.reopen`, which takes the diary's
-  "over" line back) and goes on as one, without a second patience. A device that never comes back leaves the end in
-  the record and nobody told; switching the rule off, pointing it at another reading or a rest in germination drops
-  the message. A reading counts as replayed when it is more than 15 s older than the device's readings usually are
-  when they arrive steadily one after the other, so a clock that is slow or fast does not matter, and times out of the
-  buffer are put right by how far it is off. That usual age is in memory only: after a restart it is learned from the
-  first two current readings, and until then a buffer from a fast clock is recognised only where it is older than
-  that clock is ahead.
+  a restart in between changes nothing - until a reading decides (`confirmEnd`):
+  - **In the band, and current**: it is said then.
+  - **Out of the band within `GAP_MS` (10 min) of the end**, in the buffer or after it: the alert is opened again
+    (`AlertService.reopen`, which takes the diary's "over" line back) and goes on as one, without a second patience.
+  - **Out of the band later than that**: the end was one and stays in the record. The next alarm rings after its own
+    patience and takes the place of the "over"; it says "neu seit" with its start, or whoever still waits would read a
+    repeat of the first. If the reading is back before that one rings, the "over" is said after all. Before this, a
+    warning that does not repeat was silent for good when the tent was too warm again hours later.
+  A device that never comes back leaves the end in the record and nobody told; switching the rule off, pointing it at
+  another reading or a rest in germination drops the message.
+- **What counts as out of the buffer** (`isReplayed`): a reading more than 15 s older than the device's readings
+  usually are when they arrive steadily one after the other, so a clock that is slow or fast does not matter, and times
+  out of the buffer are put right by how far it is off. That usual age moves only after six steady readings in a row:
+  a bad link can let a buffer out one message at a time for a moment, and its age is then no clock's. It is in memory
+  only: after a restart it is learned from the first two readings that are equally old, and until then a buffer from a
+  fast clock is recognised only where it is older than that clock is ahead.
 - The health loop (`alarm-health.service.ts`, every 60 s) raises what no reading reports: the `offline` rule every
   device carries (critical, repeating every 30 min) and a camera's stale warning (on unless the camera turns it off).
   Silence counts from `heardAt`, the later of `state.lastSeenAt` and the newest stored sample

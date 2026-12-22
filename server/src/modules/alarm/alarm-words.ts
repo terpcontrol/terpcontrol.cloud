@@ -30,6 +30,7 @@ const SAID = {
     below: (bound: string) => `unter ${bound}`,
     running: (output: string) => `${output} läuft`,
     since: (time: string) => `seit ${time}`,
+    newSince: (time: string) => `neu seit ${time}`,
     over: 'vorbei',
     lasted: (span: string) => `Dauer ${span}`,
     worst: (value: string) => `Extremwert ${value}`,
@@ -48,6 +49,7 @@ const SAID = {
     below: (bound: string) => `below ${bound}`,
     running: (output: string) => `${output} running`,
     since: (time: string) => `since ${time}`,
+    newSince: (time: string) => `new since ${time}`,
     over: 'over',
     lasted: (span: string) => `Lasted ${span}`,
     worst: (value: string) => `worst ${value}`,
@@ -72,7 +74,7 @@ const joined = (parts: (string | null)[]): string => parts.filter(Boolean).join(
 export const alarmWords = (
   event: AlarmEvent,
   alert: StoredAlert,
-  rule: Pick<StoredAlarmRule, 'name' | 'origin' | 'watch'> | null,
+  rule: (Pick<StoredAlarmRule, 'name' | 'origin' | 'watch'> & Partial<Pick<StoredAlarmRule, 'state'>>) | null,
   value: number | null,
   named: Named,
   reader: Reader,
@@ -105,7 +107,10 @@ export const alarmWords = (
       : watch.kind === 'output_running'
         ? said.running(outputWords(watch.output, type, language))
         : [watchedWord(watch, type, language), reading === null ? null : levelWords(watch, reading, language)].filter(Boolean).join(' ');
-  const since = now.getTime() - alert.startedAt.getTime() >= SAID_LATER_MS ? said.since(clockWords(alert.startedAt, reader, now)) : null;
+  const began = clockWords(alert.startedAt, reader, now);
+  const saidLater = now.getTime() - alert.startedAt.getTime() >= SAID_LATER_MS;
+  // Whoever still waits for the end of the alarm before this one would take it for that one's repeat.
+  const since = rule?.state?.endHeld ? said.newSince(began) : saidLater ? said.since(began) : null;
   return { title, body: joined([what, limit, since, device]) };
 };
 

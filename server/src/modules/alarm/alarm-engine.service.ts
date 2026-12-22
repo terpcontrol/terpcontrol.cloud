@@ -52,6 +52,9 @@ const CURRENT_MS = 15_000;
 /** How far the age of two readings in a row may differ and still be one clock that is off, rather than a buffer being emptied. */
 const STEADY_LAG_MS = 2000;
 
+/** How many readings in a row have to be equally old before a device's clock is taken to have moved: a bad link can let a buffer out one by one for a moment. */
+const CLOCK_MOVED_AFTER = 6;
+
 /** How long a point takes to be worth reading back: the tail of the window is skipped. */
 const SETTLED_MS = 4000;
 
@@ -75,8 +78,8 @@ export class AlarmEngineService implements MetricSampleSink {
   /** Per device, the newest sample seen, to tell a steady reading from one either side of a gap. */
   private readonly lastSampleSeen = new Map<string, number>();
 
-  /** Per device, the last reading that arrived: when it was measured, and how old it was then. */
-  private readonly lastArrived = new Map<string, { at: number; lag: number }>();
+  /** Per device, the last reading that arrived: when it was measured, how old it was then, and how many before it were as old. */
+  private readonly lastArrived = new Map<string, { at: number; lag: number; steady: number }>();
 
   /** Per device, how old its readings are when they arrive one after the other: how far its clock is off. */
   private readonly usualLag = new Map<string, number>();
@@ -139,11 +142,14 @@ export class AlarmEngineService implements MetricSampleSink {
   private isReplayed(deviceId: string, at: number): boolean {
     const lag = Date.now() - at;
     const before = this.lastArrived.get(deviceId);
-    this.lastArrived.set(deviceId, { at, lag });
+    const asOld = !!before && Math.abs(lag - before.lag) <= STEADY_LAG_MS;
+    // One message delivered twice is as old as itself, and says nothing about the clock.
+    const steady = asOld ? before.steady + (at - before.at > STEADY_LAG_MS ? 1 : 0) : 0;
+    this.lastArrived.set(deviceId, { at, lag, steady });
 
-    if (before && Math.abs(lag - before.lag) <= STEADY_LAG_MS) {
-      // One message delivered twice is as old as itself, and says nothing about the clock.
-      if (at - before.at > STEADY_LAG_MS) this.usualLag.set(deviceId, lag);
+    if (asOld) {
+      // The first age known is better than none; one that is known moves only for readings that keep to another.
+      if (steady >= CLOCK_MOVED_AFTER || (steady > 0 && !this.usualLag.has(deviceId))) this.usualLag.set(deviceId, lag);
       return false;
     }
     return lag - (this.usualLag.get(deviceId) ?? 0) > CURRENT_MS;
@@ -210,7 +216,7 @@ export class AlarmEngineService implements MetricSampleSink {
    * dated `now` = when it was measured, and whether anybody is told waits for
    * the first reading that says how it is now. An alarm people know of ends in
    * the record the same way, and that end is held (`endHeld`): said once a
-   * current reading agrees, or taken back where the tent is out of its band.
+   * current reading agrees, or taken back where the tent is soon out of its band again.
    */
   private async evaluate(
     stored: StoredAlarmRule,
@@ -222,7 +228,7 @@ export class AlarmEngineService implements MetricSampleSink {
     replayed = false,
   ): Promise<void> {
     if (this.saysNothingNew(stored, at)) return;
-    const { rule, goesOn } = await this.confirmEnd(stored, device, value, at, outOfBand, replayed);
+    const { rule, goesOn } = await this.confirmEnd(stored, device, value, at, now, replayed);
     const out = outOfBand || goesOn;
 
     const workedOn = this.isWorkedOn(device, now);
@@ -238,35 +244,41 @@ export class AlarmEngineService implements MetricSampleSink {
   }
 
   /**
-   * What becomes of an end held back (`endHeld`), and the rule as it stands after it. A reading of now that is in the
-   * band confirms it, and it is said. One out of the band - or an episode that begins again within the buffer - means
-   * the alarm people know of goes on as one: the end is taken back, nobody hears of it, and the patience it has
-   * served is not asked again. An alert somebody has deleted meanwhile leaves nothing to say.
+   * What becomes of an end held back (`endHeld`), and the rule as it stands after it.
+   *
+   * A reading of now that is in the band confirms it, and it is said. One out of the band within `GAP_MS` of the end,
+   * out of the buffer or not, means the alarm people know of goes on as one: the end is taken back, and the patience
+   * it has served is not asked again. Later than that the end was one, and what comes is another alarm with a patience
+   * of its own. The end stays held until that one is said, which then says that it is new (`alarmWords`) and takes the
+   * place of the "over" - or until the reading is back without it, so that nobody is left waiting.
    */
   private async confirmEnd(
     rule: StoredAlarmRule,
     device: AlarmDevice,
     value: number,
     at: Date,
-    outOfBand: boolean,
+    now: Date,
     replayed: boolean,
   ): Promise<{ rule: StoredAlarmRule; goesOn: boolean }> {
-    const { endHeld } = rule.state;
+    const { endHeld, triggered, untold } = rule.state;
     if (!endHeld || !Number.isFinite(value)) return { rule, goesOn: false };
 
-    const goesOn = replayed ? outOfBand : isOutOfBounds(rule.watch, value);
-    if (replayed && !goesOn) return { rule, goesOn };
+    const newerSaid = triggered && !untold;
+    const out = isOutOfBounds(rule.watch, value);
+    if (replayed && !out && !newerSaid) return { rule, goesOn: false };
 
-    const alert = await this.alerts.byId(endHeld);
-    const state =
-      goesOn && alert ? { ...rule.state, endHeld: null, triggered: true, extremeValue: alert.extremeValue } : { ...rule.state, endHeld: null };
+    const alert = newerSaid ? null : await this.alerts.byId(endHeld);
+    const goesOn = !!alert && out && !triggered && now.getTime() - (alert.resolvedAt?.getTime() ?? 0) <= GAP_MS;
+    if (alert && out && !goesOn) return { rule, goesOn };
+
+    const state = { ...rule.state, endHeld: null, ...(goesOn ? { triggered: true, extremeValue: alert.extremeValue } : {}) };
     await this.write(rule, at, { 'state.endHeld': null, 'state.triggered': state.triggered, 'state.extremeValue': state.extremeValue });
 
     const after = { ...rule, state };
     if (alert && goesOn) await this.alerts.reopen(subjectOf(after, device), alert);
-    else if (alert && !this.isWorkedOn(device, new Date())) await this.alerts.tellOver(subjectOf(after, device), alert, value);
+    else if (alert && !this.isWorkedOn(device, now)) await this.alerts.tellOver(subjectOf(after, device), alert, value);
 
-    return { rule: after, goesOn: goesOn && alert !== null };
+    return { rule: after, goesOn };
   }
 
   private isWorkedOn(device: AlarmDevice, now: Date): boolean {
@@ -330,7 +342,7 @@ export class AlarmEngineService implements MetricSampleSink {
         'state.triggered': false,
         'state.extremeValue': null,
         'state.lastResolvedAt': over,
-        'state.endHeld': said === 'later' && alert ? alert.id : null,
+        ...(said === 'later' && alert ? { 'state.endHeld': alert.id } : {}),
       });
       if (alert) await this.alerts.settle(subject, alert, value, over, said === 'now');
       return;

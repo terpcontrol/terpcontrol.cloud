@@ -33,7 +33,8 @@ export interface StoredAlarmRuleState extends Omit<AlarmRuleState, 'lastTriggere
   untold?: boolean;
   /**
    * The alert of an episode people were told of, whose end came out of a device's buffer: it is in the record, and who
-   * was told hears of it with the first current reading, if that agrees. Server-side: not in the contract.
+   * was told hears of it with the first current reading in the band, or of the next alarm instead. Server-side: not in
+   * the contract.
    */
   endHeld?: string | null;
 }
