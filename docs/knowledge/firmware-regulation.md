@@ -109,5 +109,11 @@ rest of at least 240 s.
   before it cuts that ramp short - and an unknown work mode, or `exp`, regulating nothing.
 - Found by reading the code on 2026-10-08, not decided yet: the dehumidifier's rest and its maximum run (when set)
   are measured in UTC seconds of the day, so both end early at 00:00 UTC.
+- A controller forgets the dehumidifier's rest when it restarts: with a rest of 240 s it ran again 30 s after its
+  last run, 15 s after a remote reboot; without a restart it kept the rest (measured on the development controller,
+  2026-12-22). Take this line out with the fix.
+- A fridge whose compressor rest reaches its longest run (both 900 s, below 55 % target humidity) never dehumidifies:
+  the run's clock starts with the demand, not with the compressor. Development fridge, target 40 %, 51 % measured: no
+  start in 44 minutes (2026-12-22). Take this line out with the fix.
 - A lamp module without a working sensor stays dark by design (heat protection), whatever its schedule says. It writes
   one `message-ext-sensor-fail` line and stays online (seen on the development light, 2026-12-22).
