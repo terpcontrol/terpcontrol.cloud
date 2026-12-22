@@ -1275,9 +1275,10 @@ describe('adding a device', () => {
     joins(fan, mother);
     state.devices = [{ ...device, id: 'sim-controller-0001', spaceId: 'space-mother' }, fan];
     const { client } = claim();
-    client.setQueryData(['space', 'space-mother', 'overview'], { spaceId: 'space-mother', values: [] });
 
     await hangQuestion('fan');
+    // Read after the claim, which has every place read again itself, and before the device was heard.
+    client.setQueryData(['space', 'space-mother', 'overview'], { spaceId: 'space-mother', values: [] });
     expect(client.getQueryState(['space', 'space-mother', 'overview'])?.isInvalidated).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /^Mother tent/ }));
 
