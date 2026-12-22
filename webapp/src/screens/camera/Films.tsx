@@ -9,13 +9,12 @@ import { itemsOf } from '@/api/pages';
 import { rowReaches } from '@/screens/notifications/reach';
 import { Help } from '@/ui/Help';
 import { useKept } from '@/ui/kept';
-import { Refused } from '@/ui/PageState';
-import { refusalCode } from '@/api/problem';
 import { Sheet } from '@/ui/Sheet';
 import ui from '@/ui/ui.module.css';
 import { sinceLabel } from '@/ui/age';
 import { DATED_CLOCK, zoned } from '@/ui/zone';
 import { Film } from './Film';
+import { FilmRefused } from './FilmRefused';
 import { filmOf, filmReachesTo, filmSpans, filmUnderway, filmsOfEachSpan, againOf, phaseStart, restOf, type Span } from './film-spans';
 import styles from './CameraPage.module.css';
 
@@ -83,7 +82,6 @@ export function Films({
   const shown = film !== null && pressed?.id === film.id && pressed.playing;
   const mayFilmOn = span !== null && mayManage && span.reason === null && at(span.span) === null && !filmUnderway(known, span, null);
   const rest = film && mayFilmOn ? filmReachesTo(film, span.body, camera, now, zone) : null;
-  const refused = refusalCode(ask.error);
   // Where the camera is younger than the phase or the grow it would film, those films begin where its pictures do.
   const begun = phaseStart(grow) ?? grow?.startedAt ?? null;
   const younger = span !== null && (span.span === 'phase' || span.span === 'grow') && begun !== null && camera.createdAt > begun;
@@ -141,15 +139,7 @@ export function Films({
       {younger && mayManage ? (
         <p className={ui.note}>{t('camera.picturesSince', { date: zoned(camera.createdAt, zone).toFormat(DATED_CLOCK) })}</p>
       ) : null}
-      {/* A span filmed in the dark, or one holding too few pictures, is no fault: it is said in the warning's colour, and
-          in the app's own words in any language, since they name the controls where such a film is put together. */}
-      {refused === 'all_dark' || refused === 'too_few_pictures' || refused === 'pictures_gone' ? (
-        <p className={styles.spanRefused} role="alert">
-          {t(`problem.code.${refused}`)}
-        </p>
-      ) : (
-        <Refused error={ask.error} fallback={t('camera.askFailed')} />
-      )}
+      <FilmRefused error={ask.error} />
       {film && shown ? <Film mediaId={film.id} mayOwn={mayOwn} autoPlay /> : null}
       {/* The receipt of the film last asked for, until it is played from the button or put away. */}
       {made && made.id !== pressed?.id ? <Film mediaId={made.id} mayOwn={mayOwn} /> : null}
@@ -170,12 +160,15 @@ export function FilmsSheet({
   me,
   mayOwn,
   onAgain,
+  refused,
   onClose,
 }: {
   camera: Camera;
   me: Me | undefined;
   mayOwn: boolean;
   onAgain: ((body: TimelapseCreate) => void) | null;
+  /** What such a request was refused with. */
+  refused: unknown;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -183,7 +176,12 @@ export function FilmsSheet({
   const made = filmsOfEachSpan(itemsOf(films.data));
 
   return (
-    <Sheet title={t('camera.allFilms')} corner={<Help topic="timelapses" />} onClose={onClose}>
+    <Sheet
+      title={t('camera.allFilms')}
+      corner={<Help topic="timelapses" />}
+      onClose={onClose}
+      actions={refused ? <FilmRefused error={refused} /> : null}
+    >
       <div className={`${ui.stack3} ${styles.sheet}`}>
         <ul className={ui.group} aria-label={t('camera.allFilms')}>
           {made.map(film => (

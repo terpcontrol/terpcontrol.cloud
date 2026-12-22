@@ -15,6 +15,7 @@ import { SwitchRow } from '@/ui/Switch';
 import ui from '@/ui/ui.module.css';
 import { nowThere, useZone } from '@/ui/zone';
 import styles from './CameraPage.module.css';
+import { FilmRefused } from './FilmRefused';
 import { emptyRolling } from './rolling';
 
 /** The ranges the composer offers, in the order the board draws them. */
@@ -29,6 +30,8 @@ interface ComposerProps {
   /** Whether the ranges of a phase and of a whole grow are offered: they are the diary's, and left out without it and without a grow. */
   growFilms?: boolean;
   pending: boolean;
+  /** What the server refused the film last asked for here with. */
+  refused?: unknown;
   onRender: (body: TimelapseCreate) => void;
   onClose: () => void;
 }
@@ -43,7 +46,7 @@ interface ComposerProps {
  * server can guess. A range that needs a grow and has none is drawn refused
  * with the reason, rather than offered and then turned down.
  */
-export function Composer({ camera, grow, growFilms = true, pending, onRender, onClose }: ComposerProps) {
+export function Composer({ camera, grow, growFilms = true, pending, refused = null, onRender, onClose }: ComposerProps) {
   const { t } = useTranslation();
   // A date somebody picks here is a day of theirs, so the days the fields open
   // on and the instants they are turned into are in the account's zone.
@@ -76,7 +79,12 @@ export function Composer({ camera, grow, growFilms = true, pending, onRender, on
   // turned down by the server.
   const refusal = span.reason ? t(span.reason) : free && range === 'grow' ? t('camera.needsPremium') : null;
 
-  const render = (quality: MediaQuality) =>
+  // The server's refusal is of the film as it was asked for, and is not said of one changed since.
+  const chosen = JSON.stringify([range, from, to, secondCameraId, overlays, includeLightsOff, aspect]);
+  const [asked, setAsked] = useState<string | null>(null);
+
+  const render = (quality: MediaQuality) => {
+    setAsked(chosen);
     onRender({
       window: range,
       ...(span.startsAt ? { startsAt: span.startsAt } : {}),
@@ -87,6 +95,7 @@ export function Composer({ camera, grow, growFilms = true, pending, onRender, on
       includeLightsOff: includeLightsOff && measured,
       aspect,
     });
+  };
 
   return (
     <Sheet
@@ -101,6 +110,7 @@ export function Composer({ camera, grow, growFilms = true, pending, onRender, on
               {refusal}
             </p>
           ) : null}
+          {asked === chosen ? <FilmRefused error={refused} /> : null}
           <div className={styles.renderRow}>
             <button
               type="button"
