@@ -188,6 +188,32 @@ describe.each([
     await one.host.client.delete(`/v1/grows/${one.grow}/phases/${phase}`).expect(204);
   });
 
+  it('corrects a plant and what it weighed, and takes back no harvest or end but their own', async () => {
+    const add = async (label: string): Promise<string> =>
+      (await one.guest.client.post(`/v1/grows/${one.grow}/plants`).send({ strain: 'Haze', label }).expect(201)).body.id;
+    const cut = (session: Session, plant: string) =>
+      session.client
+        .post(`/v1/grows/${one.grow}/harvests`)
+        .send({ plantIds: [plant], wetWeightG: 100, dryWeightG: 20 })
+        .expect(201);
+    const [theirs, mine, dead] = [await add('Theirs'), await add('Mine'), await add('Dead')];
+    const { harvest } = (await cut(one.guest, theirs)).body.plants[0];
+    await one.guest.client.patch(`/v1/plants/${dead}`).send({ status: 'ended' }).expect(200);
+    const patch = (plant: string, body: object) => one.host.client.patch(`/v1/plants/${plant}`).send(body);
+
+    const less = [{ harvest: null }, { status: 'active' }, { status: 'ended' }, { harvest: { ...harvest, dryWeightG: null } }];
+    for (const body of less) expect((await patch(theirs, body).expect(403)).body.code).toBe('not_yours_to_delete');
+    await patch(dead, { status: 'active' }).expect(403);
+    const corrected = { strain: 'Super Haze', status: 'harvested', harvest: { ...harvest, dryWeightG: 22 } };
+    expect((await patch(theirs, corrected).expect(200)).body).toMatchObject(corrected);
+
+    // The guest took back the plant's first harvest and left its line: the one that counts is the host's own.
+    await cut(one.guest, mine);
+    await one.guest.client.patch(`/v1/plants/${mine}`).send({ status: 'active', harvest: null }).expect(200);
+    await cut(one.host, mine);
+    await patch(mine, { status: 'active', harvest: null }).expect(200);
+  });
+
   it('is told of its tasks', async () => {
     const reminder = (
       await one.guest.client

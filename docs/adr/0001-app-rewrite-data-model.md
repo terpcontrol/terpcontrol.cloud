@@ -680,7 +680,8 @@ serialised to anyone but the owner.
   (`AccessService.decide`, `Grant.asHost`), so they also rename it, set phases, harvest and correct lines. "Not
   delete" covers its parts: a plant of it, and a line, a picture or a phase somebody else put there, are refused
   (`refuseTheHost`, 403 `not_yours_to_delete`). So is a correction that leaves less of somebody else's line than there
-  was: out of its grow or past its end, without its words, a picture, a plant, a reading, a dose or a figure (`takesOut`). Its
+  was: out of its grow or past its end, without its words, a picture, a plant, a reading, a dose or a figure (`takesOut`);
+  and, on the plant, a harvest, an end or a weight somebody else entered taken back (`refuseTakingHarvestBack`). Its
   reminders are what is to be done next and not its record, so the host may delete those. Which cameras its public page shows is
   publishing. Once it has moved out of their places the host reads its diary still and manages it no longer, as a
   member would.

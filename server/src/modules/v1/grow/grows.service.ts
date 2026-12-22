@@ -771,8 +771,19 @@ export class GrowsService {
   public async refuseTakingBack(ctx: AccessContext, grant: Grant, line: QueryFilter<EntryDocument>): Promise<void> {
     if (!grant.asHost) return;
 
-    const written = await this.entryRows.findOne(line, { authorId: 1, source: 1 }).lean<Pick<EntryDocument, 'authorId' | 'source'>>();
+    const written = await this.entryRows
+      .findOne(line, { authorId: 1, source: 1 })
+      .sort({ createdAt: -1 })
+      .lean<Pick<EntryDocument, 'authorId' | 'source'>>();
     if (!written || writtenByAnother(ctx, written)) refuseTheHost(grant);
+  }
+
+  /** The same on the plant itself, where its harvest or its end can be taken back as well, or a weight emptied. */
+  public async refuseTakingHarvestBack(ctx: AccessContext, grant: Grant, plantId: string, body: PlantUpdate): Promise<void> {
+    if (!grant.asHost) return;
+
+    const plant = await this.plants.findOne({ id: plantId }).lean<PlantDocument>();
+    if (plant && takesHarvestBack(plant, body)) await this.refuseTakingBack(ctx, grant, { growId: plant.growId, kind: 'harvest', plantIds: plantId });
   }
 
   public removePhase(growId: string, phaseId: string): Promise<void> {
@@ -1223,6 +1234,15 @@ const requireDistinctKeys = (definitions: MeasurementDefinition[]): void => {
 
 const storedHarvestOf = (harvest: PlantUpdate['harvest']): PlantDocument['harvest'] =>
   harvest ? { ...harvest, harvestedAt: new Date(harvest.harvestedAt) } : null;
+
+/** Whether a plant is left with less of its end than it had: none, another one, or one without a weight it had. A corrected figure or day is no less. */
+const takesHarvestBack = ({ status, harvest }: PlantDocument, now: PlantUpdate): boolean =>
+  (now.status !== undefined && status !== 'active' && now.status !== status) ||
+  (now.harvest !== undefined &&
+    harvest !== null &&
+    (now.harvest === null ||
+      (harvest.wetWeightG !== null && now.harvest.wetWeightG === null) ||
+      (harvest.dryWeightG !== null && now.harvest.dryWeightG === null)));
 
 /**
  * What a plant added without a name is called: its strain with the number after the highest one in use. Counting

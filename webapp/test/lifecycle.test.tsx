@@ -527,6 +527,10 @@ describe('the harvest sheet', () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         asked.push({ method: init?.method ?? 'GET', url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null });
         if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+        if (init?.method === 'PATCH') {
+          await new Promise(resolve => setTimeout(resolve, 20));
+          asked.push({ method: 'answered', url: String(input), body: null });
+        }
         return init?.method === 'POST'
           ? json({
               plants: [{ ...plants[1], status: 'harvested', harvest: { harvestedAt: at(0), wetWeightG: null, dryWeightG: null } }],
@@ -547,6 +551,8 @@ describe('the harvest sheet', () => {
       url: expect.stringMatching(/\/plants\/plant-2$/),
       body: { status: 'active', harvest: null },
     });
+    // The line says whose harvest it was, which the server asks while the plants are put back: it goes after them.
+    expect(asked.map(call => call.method).filter(method => method !== 'GET')).toEqual(['POST', 'PATCH', 'answered', 'DELETE']);
     expect(await screen.findByText(reading('Undone · Amnesia 2 is standing again'))).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
