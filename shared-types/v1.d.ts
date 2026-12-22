@@ -3519,6 +3519,9 @@ export interface Camera {
    */
   tunnel: boolean;
   model: CameraModel | null;
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds: number;
   orientation: CameraOrientation;
   nightOff: boolean;
@@ -3563,6 +3566,9 @@ export interface ControllerCameraCreate {
    */
   looksAt?: string | null;
   plantIds?: string[];
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds?: number;
   orientation?: CameraOrientation;
   nightOff?: boolean;
@@ -3584,6 +3590,9 @@ export interface StandaloneCameraCreate {
    */
   looksAt?: string | null;
   plantIds?: string[];
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds?: number;
   orientation?: CameraOrientation;
   nightOff?: boolean;
@@ -3605,6 +3614,9 @@ export interface RtspCameraCreate {
    */
   looksAt?: string | null;
   plantIds?: string[];
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds?: number;
   orientation?: CameraOrientation;
   nightOff?: boolean;
@@ -3647,6 +3659,9 @@ export interface CameraUpdate {
    */
   looksAt?: string | null;
   plantIds?: string[];
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds?: number;
   orientation?: CameraOrientation;
   nightOff?: boolean;

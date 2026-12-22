@@ -655,7 +655,7 @@ export const camera = named(
         'Pull the stream through the tunnel of the device in `deviceId` rather than reaching it directly. A stream camera created with a device and without this field is pulled through it, unless it is read over UDP, which does not pass through a tunnel.',
       ),
     model: cameraModel.nullable(),
-    stillIntervalSeconds: z.number().int(),
+    stillIntervalSeconds: z.number().int().describe('From one read to the next; written, 30 to 3600.'),
     orientation: cameraOrientation,
     nightOff: z.boolean(),
     maintenanceOff: z.boolean(),

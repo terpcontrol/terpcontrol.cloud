@@ -594,6 +594,21 @@ describe('the diary layer', () => {
     expect(await layersOf(user.id)).toEqual({ diary: true });
   });
 
+  it('is not turned on by a CO2 cylinder written down, which is a measurement of the device´s, and is by any other', async () => {
+    const user = await signUp('cylinder');
+    const measured = (...keys: string[]) =>
+      database.entries.updateOne(
+        { authorId: user.id },
+        { $set: { values: { kind: 'measurement', readings: keys.map(key => ({ key, value: 6, plantId: null })) } } },
+      );
+    await line(user.id, 'measurement');
+    await measured('co2FillingInitial', 'co2FillingRest');
+    expect(await layersOf(user.id)).toEqual({ diary: false });
+
+    await measured('co2FillingInitial', 'ph');
+    expect(await layersOf(user.id)).toEqual({ diary: true });
+  });
+
   it('is not turned on by somebody else´s grow', async () => {
     const user = await signUp('neighbour');
     await grow('somebody-else');

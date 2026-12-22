@@ -26,6 +26,14 @@
 export const CAPTURE_BUDGET_SECONDS = 3 * 60;
 
 /**
+ * How often a camera may be asked for a picture: not more often than the
+ * pipeline gets round to it, and not less often than once an hour, beyond
+ * which a day makes no film and a camera that fell silent is noticed only the
+ * next day (`CAMERA_STILLS` counts in intervals).
+ */
+export const STILL_INTERVAL_SECONDS = { min: 30, max: 3600 } as const;
+
+/**
  * Which words give each failure away. The order matters, because one failure
  * prints the wording of several: a stream that dies halfway through a frame
  * reports both the end of the file and, a line later, that what arrived was not

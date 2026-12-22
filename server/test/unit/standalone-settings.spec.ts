@@ -115,6 +115,46 @@ describe('a smart socket', () => {
     });
     expect(sent().find(one => one.topic.includes(PLUG))?.message).toEqual(after);
   });
+
+  it('refuses a CO2 window as long as its period, by the figure that stands as much as by the one sent', async () => {
+    await make(PLUG, 'plug', plugDocument({ co2: { mode: 'periodic', period: 60, duration: 10, on: 600, off: 1000 } }));
+
+    await expect(configuration.configure(PLUG, { co2Every: 5 }, OWNER)).rejects.toMatchObject({ problem: { status: 422, code: 'co2_never_pauses' } });
+    await expect(configuration.configure(PLUG, { co2Every: 10 }, OWNER)).rejects.toMatchObject({ problem: { code: 'co2_never_pauses' } });
+    expect(sent()).toEqual([]);
+
+    await configuration.configure(PLUG, { co2Every: 11 }, OWNER);
+    expect((await stored(PLUG)).configuration).toMatchObject({ co2: { period: 11, duration: 10 } });
+  });
+
+  it('refuses two temperature limits that would never both let the socket go, once both are on', async () => {
+    const limits = {
+      overtemperature: { enabled: true, limit: 30, hysteresis: 1 },
+      undertemperature: { enabled: 0, limit: 10, hysteresis: 1 },
+    };
+    await make(PLUG, 'plug', plugDocument({ limits }));
+
+    // While one of them is off, the other may stand anywhere.
+    await configuration.configure(PLUG, { overheatAt: 9 }, OWNER);
+    await expect(configuration.configure(PLUG, { coldOff: true }, OWNER)).rejects.toMatchObject({
+      problem: { status: 422, code: 'protections_never_release' },
+    });
+
+    // On again above 11, on again below 11: no temperature is both.
+    await expect(configuration.configure(PLUG, { overheatAt: 12, coldOff: true }, OWNER)).rejects.toMatchObject({
+      problem: { code: 'protections_never_release' },
+    });
+    await configuration.configure(PLUG, { overheatAt: 12.5, coldOff: true }, OWNER);
+    await expect(configuration.configure(PLUG, { coldBack: 1.5 }, OWNER)).rejects.toMatchObject({ problem: { code: 'protections_never_release' } });
+  });
+
+  it('keeps a contradiction that already stands from nothing but the figures it is about', async () => {
+    await make(PLUG, 'plug', plugDocument({ co2: { mode: 'periodic', period: 5, duration: 10, on: 600, off: 1000 } }));
+
+    await configuration.configure(PLUG, { co2On: 700 }, OWNER);
+    await configuration.configure(PLUG, { co2Dosing: 'const' }, OWNER);
+    expect((await stored(PLUG)).configuration).toMatchObject({ co2: { mode: 'const', on: 700, period: 5, duration: 10 } });
+  });
 });
 
 describe('an AIR fan and a LIGHT', () => {

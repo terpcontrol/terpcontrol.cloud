@@ -487,7 +487,7 @@ exports.camera = (0, common_js_1.named)('Camera', zod_1.z.object({
         .boolean()
         .describe('Pull the stream through the tunnel of the device in `deviceId` rather than reaching it directly. A stream camera created with a device and without this field is pulled through it, unless it is read over UDP, which does not pass through a tunnel.'),
     model: exports.cameraModel.nullable(),
-    stillIntervalSeconds: zod_1.z.number().int(),
+    stillIntervalSeconds: zod_1.z.number().int().describe('From one read to the next; written, 30 to 3600.'),
     orientation: exports.cameraOrientation,
     nightOff: zod_1.z.boolean(),
     maintenanceOff: zod_1.z.boolean(),

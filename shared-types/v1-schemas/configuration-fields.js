@@ -24,7 +24,7 @@
  * different places. No schema, so a client imports it without pulling zod in.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.DEVICE_SETTING_RANGES = exports.co2PlugOf = exports.co2InjectFor = exports.dosesInWindows = exports.co2FanKey = exports.co2FanOf = exports.figureAt = exports.valueAt = exports.nestedAt = exports.finiteOrNull = exports.sectionOf = exports.isSection = exports.configurationFieldsOf = exports.TARGET_RANGES = exports.CONFIGURATION_FIELDS = exports.FAN_MODES = exports.MOST_TIMER_WINDOWS = exports.CO2_DOSINGS = exports.switchPointName = exports.SWITCH_POINT_RANGE = exports.PLUG_SWITCHING = exports.PLUG_MODES = exports.MIN_COMPRESSOR_REST_SECONDS = exports.workModeOf = exports.workModesOf = exports.WORK_MODES_BY_TYPE = exports.WORK_MODES = exports.OPERATING_MODES = void 0;
+exports.DEVICE_SETTING_RANGES = exports.co2PlugOf = exports.co2InjectFor = exports.dosesInWindows = exports.co2FanKey = exports.co2FanOf = exports.figureAt = exports.valueAt = exports.nestedAt = exports.finiteOrNull = exports.sectionOf = exports.isSection = exports.configurationFieldsOf = exports.TARGET_RANGES = exports.CONFIGURATION_FIELDS = exports.FAN_MODES = exports.settingConflict = exports.MOST_TIMER_WINDOWS = exports.CO2_DOSINGS = exports.switchPointName = exports.SWITCH_POINT_RANGE = exports.PLUG_SWITCHING = exports.PLUG_MODES = exports.MIN_COMPRESSOR_REST_SECONDS = exports.workModeOf = exports.workModesOf = exports.WORK_MODES_BY_TYPE = exports.WORK_MODES = exports.OPERATING_MODES = void 0;
 /**
  * What a fridge or a controller is set to do as a whole, in a person's words:
  * the standard climate control, temperature only (the firmware's `temp`), or
@@ -160,6 +160,39 @@ const PLUG = {
     leastOnSeconds: { kind: 'number', path: 'limits.time.min_on', min: 0, max: 1800, step: 10 },
     leastOffSeconds: { kind: 'number', path: 'limits.time.min_off', min: 0, max: 1800, step: 10 },
 };
+const CO2_WINDOW = ['co2Every', 'co2For'];
+const TEMPERATURE_LIMITS = ['overheatOff', 'overheatAt', 'overheatBack', 'coldOff', 'coldAt', 'coldBack'];
+/**
+ * The settings of a smart socket that only mean something together, checked as
+ * they would stand after a change: `changed` names what is written and `at`
+ * answers what holds then. Asked of a change to one of them only, so a
+ * contradiction that already stands keeps nobody from changing something else.
+ *
+ * - A window as long as its period is no window: the socket doses throughout,
+ *   which is a choice of its own.
+ * - Too warm keeps the socket off until it is `overheatBack` cooler, too cold
+ *   until it is `coldBack` warmer. Where the second is not below the first, no
+ *   temperature is left at which both have let go.
+ */
+const settingConflict = (changed, at) => {
+    const figures = (...names) => {
+        const values = names.map(at);
+        return values.every(value => typeof value === 'number') ? values : null;
+    };
+    const on = (name) => at(name) === true || at(name) === 1;
+    if (changed.some(name => CO2_WINDOW.includes(name))) {
+        const [every, lasts] = figures('co2Every', 'co2For') ?? [];
+        if (every !== undefined && lasts >= every)
+            return 'co2_never_pauses';
+    }
+    if (changed.some(name => TEMPERATURE_LIMITS.includes(name)) && on('overheatOff') && on('coldOff')) {
+        const [warm, cooler, cold, warmer] = figures('overheatAt', 'overheatBack', 'coldAt', 'coldBack') ?? [];
+        if (warm !== undefined && cold + warmer >= warm - cooler)
+            return 'protections_never_release';
+    }
+    return null;
+};
+exports.settingConflict = settingConflict;
 /**
  * What an AIR fan's speed follows: nothing (a fixed speed by day and by
  * night), the temperature, the humidity, or whichever of the two is further
