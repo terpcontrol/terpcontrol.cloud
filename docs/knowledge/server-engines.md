@@ -1,6 +1,6 @@
 ---
 summary: What the server does on its own and for a device, and the rules behind it - alarms and notifications, device settings and plans, tasks and commands, the read models screens judge by
-updated: 2026-12-17
+updated: 2026-12-22
 source: the focused critic's list after the eleventh walk's fix round built - a plan step ending a germination as its button does, a nudged spell ending on its climate, a plan started for the place's lead grow, a preset that only named the figures taken back (the redesign session's fix round of 2026-11-16, questions 86 to 88 settled by the session); the eleventh whole-app walk's lists built - a plan step without figures moves no band, an undo puts the bands back, a germination from no name ends on Sämling, a plan's own grow, a line for a climate over the standing phase (the redesign session's fix round of 2026-11-16; Sämling: Chris, 2026-11-16); the tenth whole-app walk's lists built - every climate written moves the place's bands by one way, a spell ended on the climate it came from, a device in a place where no climate was written without bands, a silence across a whole window (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a place's bands follow the climate written, an alarm line every grow's there, a silence stamped at the pass, one silence of split alerts, a device moved away silent (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - germination judged by the place, a silence from its last sample, "back after" from the silence (the redesign session's fix round of 2026-11-15); the seventh whole-app walk's lists built - stage rules by what a device measures (the redesign session's fix round of 2026-11-15); the sixth whole-app walk's lists built - excursions after a silence, a climate only into the sections a document carries (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - an alarm ending during maintenance, a silence's seconds, an awaited climate from a grow's phase, excursions from the samples, Verlauf's stretches across its edges, today's done tasks (the redesign session's fix round of 2026-11-14); a climate that waits for a device's first settings, an alarm's firings beside the tail (the redesign session's fix round after the fourth whole-app walk, 2026-11-14); a plan step without a preset clears the preset's name, built as Chris answered (the third whole-app walk's fix round, 2026-11-14); a target changed by hand clears the preset's name (Chris, 2026-11-14); the climate preset a device was put on, kept (the redesign session's fix round of 2026-11-14); no night shorter than a minute, alarm limits that contradict each other refused (the redesign session's final fix round, second part, 2026-11-13); regulation off as a stretch of the day, a device's rules counted on their page (the redesign session's final fix round, 2026-11-13); Verlauf's eighth list - the interval pooled and bounded, four and a half of them, one verdict carried by the answer (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence by the interval the device was keeping (the redesign session of 2026-11-13, not Chris); a device heard by any of its fields (the redesign session of 2026-11-13, after Verlauf's sixth walk); Chris (fridge tuning and germination, 2026-10-01..04); app-rewrite sessions and their critics 2026-09..10; commit history up to #141 (2026-10-07); codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the diary read of the navigation redesign (2026-11-12); the redesign session of 2026-11-12, a pending switch read as the firmware reads it included; the Timeline's step, extremes and named window (the redesign session of 2026-11-12, measured on a session stack); Verlauf's walk and its fixes (the redesign session of 2026-11-12); alerts listed by when they ended: the redesign session's clearing-up round of 2026-11-13; the report's count of entries (the redesign session after its critic's walk of the clearing-up round, 2026-11-13)
 paths:
   - server/src/modules/alarm/**
@@ -116,8 +116,15 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   from (the same session, after its focused critic: the end throws the spell's figures away anyway); what it put
   aside is let go only when it ends, so neither a figure changed by hand nor a step's re-send forgets it. A
   germination switched off and on again is still the same spell (`inSpell` reads the base mode). The device's control says what ending puts
-  it on (`control.endsOn`, `spellEndsOn`), and the end sheet says it before the tap. A stage only recorded, a figure
-  changed by hand and its undo, settings changed at the device's own menu, a correction and a withdrawal move none -
+  it on (`control.endsOn`, `spellEndsOn`), and the end sheet says it before the tap. **A spell ended at the device's own
+  menu ends the same way**: the menu changes the work mode and nothing else, so the figures the spell wrote over, the
+  climate's name and the bands come back from what the cloud kept, and go to the device (`endedAtMenu`,
+  `DeviceConfigurationService.endedAtDevice`). A figure the same document moved stays the grower's, and a germination
+  no climate had a name before gets its night back but no "Sämling", which nobody chose there. "Off" at the menu only
+  pauses a drying spell (`inDrying`): dry - off - dry goes on at 18 °C, and any mode that regulates ends it; the app's
+  own off ends it at once. A device left at a drying room's figures before the server did this is not put right by
+  itself, since what it held is gone: it needs a climate. A stage only recorded, a figure changed by hand and its undo,
+  any other setting changed at the menu, a correction and a withdrawal move none -
   but a germination or a drying
   recorded over a place that already runs that mode, set at the device, takes its bands, since that is the climate
   in force (`runsItsMode`). A device put into a place takes the stage its neighbours' bands come from, else the phase
@@ -175,7 +182,10 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   current work mode does not use (`idle-figures.ts`); drying and germination remember what to return to
   (`drying-return.ts`, `germination-memory.ts`). Which modes end germination and get the night from before it back is
   `SCHEDULED_MODES` in `day-night.ts`, the modes with a day and a night: a mode added there changes how germination
-  ends too. A person's save writes one diary line naming what moved, a save that moves nothing writes none. A light
+  ends too. **One write of a device at a time** (`store`): each reads the document, changes it and stores the whole of it,
+  so of two at the same moment one was lost. A person's save writes one diary line naming what moved, a save that
+  moves nothing writes none; regulation going off or coming on is written down whoever did it - a phase, a plan step,
+  the menu (`writeRegulation`) -, since the diary tells the time between the two as one stretch. A light
   window is named whole when either of its times moved - `daynight.day`/`night`, or a LIGHT's own `day`/`night` at
   the top of its document - since one time alone says nothing of 24 hours or none (`withScheduleWhole`). The line's
   parameters are the figures, the work mode where it decides what a figure is (a drying room's or a germination's,
@@ -201,7 +211,12 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   and presets merge inside each section, so a figure a step leaves out keeps the controller's value. The plan engine
   re-sends the running step at most hourly, so a step carries only the figures it shows, its light hours keep the
   device's on-time unless the step names one (`plan-steps.ts`), and a client setting figures by hand over a running
-  plan pauses it first. **A plan moves the grow it was started for** (`plans.growId`, served as `Plan.growId`; the
+  plan pauses it first. **The engine writes a plan only where it still stands as it read it** (`storeWhereItStood`,
+  `stands`): a pass walks every plan and sends mail in between, and its write put a plan paused meanwhile back to
+  running, or a step over a climate just chosen. **The last step reaches a device that was offline over the plan's
+  end**: it is stored for the device before the plan ends or waits, and the device fetches it when it is back; every
+  other step is still held until its device answers. A task's line is checked before the plan moves on
+  (`requireWritable`), so a refused entry leaves the step waiting. **A plan moves the grow it was started for** (`plans.growId`, served as `Plan.growId`; the
   redesign session of 2026-11-16, after the eleventh whole-app walk found "Hier weitermachen" putting a grow begun
   beside the plan's into its stage): started afresh it takes the grow the start asked for (`growId` on a `resume` or
   `goto` of a plan at rest: the place's lead grow, which the plan screen names before the tap) while that stands
@@ -256,7 +271,10 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
 - Times of day stay on the owner's wall clock: the device keeps a `scheduleClock`, and `ScheduleClockService` moves
   the UTC times within a minute of the owner's offset changing (DST, another zone) - once the account chose a zone.
 - `targetChanges` records what a device aimed at, written only when targets or the day/night cycle change; bands over
-  the past are drawn from it. For an hour after a change (`SETTLE_SECONDS`) a reading between the old and the new band
+  the past are drawn from it. What a device aims at is what it follows (`aimedAt`, `held-targets.ts`): an AIR fan states
+  both targets whatever its mode and follows none at a fixed speed, one in the temperature or humidity mode; and CO2 has
+  a target at night where the device doses then (`Cycle.co2AtNight`). Rows from before say neither, so the newest is
+  read with what the device runs now (`newestAsHeld`) and older ones stay as they were written. For an hour after a change (`SETTLE_SECONDS`) a reading between the old and the new band
   counts as on target. A preset writes its CO2 target only to a fridge or a device reporting `co2=on` (the firmware zeroes
   one without a sensor); a device without the key, old firmware, keeps the target it has. A fridge always has its
   sensor - its firmware stops regulating without one - so its `co2` report is not stored (`023-fridge-co2-sensor`
@@ -424,7 +442,10 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   every device of the place, told as one stretch (`maintenanceRuns`), and regulation switched off and on again -
   the settings line whose work mode goes to `off` and back, a `controlOff` stretch per device, overlapping runs
   merged and one still running left open (the redesign session of 2026-11-13, after the whole-app walk: switching
-  it off left no line while maintenance did). Then the lines: the grow's own - what people
+  it off left no line while maintenance did). A switch-off with no switch-on after it - regulation came back at the
+  device's menu, by a phase or by a plan before those wrote a line - ends where the target record first says a mode
+  that regulates (`switchedOnAgain`; a socket's record knows none). The lines are read from before the page as well,
+  each stretch is kept to the grow's stay, and only the day still running can say it is on. Then the lines: the grow's own - what people
   wrote, and the alarms raised where it stood while it stood there (`linesOfGrow`) - and for the people who
   keep the place the plan's steps there (found by place and kept by placement). **What else a device logs about itself is not
   diary**: restarts, a sensor deviating, a changed setting stay in the device's record and in Verlauf. The last

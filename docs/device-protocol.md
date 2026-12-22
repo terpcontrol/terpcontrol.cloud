@@ -1,6 +1,6 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-12-17
+updated: 2026-12-22
 source: the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign), on every type with a display (Chris, 2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
@@ -808,10 +808,13 @@ configuration - a key its upload leaves out takes the compile-time default on th
 cloud. The server likewise hears its own sends on this topic and handles them as uploads. The server overwrites
 `devices.configuration` with it (`device-ingest.service.ts`, `configuration`) - a menu change on the device is the
 one write from the device that beats the cloud's copy - holding it to the type's rules (`class-rules.ts`) and
-reading the night humidity of a rested humidifier back to the one it keeps (`offTheWire`). A device that left
-germination from its own menu gets back what germination kept - the night from before it, the humidifier's band -
-and the server lets that memory and the grower's germination choices go, as it does when germination ends from
-the cloud. Times of day set on the device were set by today's clock, so the clock the old ones were kept on is let
+reading the night humidity of a rested humidifier back to the one it keeps (`offTheWire`). The menu changes the work
+mode alone, so a device that left germination or drying there arrives with that spell's figures, and gets back what
+the spell wrote over: germination's night and the humidifier's band, or what drying put aside (`DRYING_FIGURES`,
+`drying-return.ts`). The server lets that memory and the grower's germination choices go, as it does when the spell
+ends from the cloud. `off` leaves drying paused with its memory kept, until a mode that regulates ends it or `dry`
+goes on with it; a figure the same upload moved is left as the device sent it. No firmware takes part in this: a
+device of any age is served the same. Times of day set on the device were set by today's clock, so the clock the old ones were kept on is let
 go ([7.3](#73-times-of-day)). A device upload is not passed on to a coupled AIR fan: only a write the server makes
 to a plug writes the fan's `co2inject` ([7.1](#71-keys-per-hardware-type)). Where any of this changed the document,
 the server sends it back; otherwise it answers nothing.
