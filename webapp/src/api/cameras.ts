@@ -7,6 +7,7 @@ import type {
   CameraCreate,
   CameraPage,
   CameraUpdate,
+  Media,
   MediaPage,
   StillDeletion,
   StillDeletionImpact,
@@ -108,6 +109,20 @@ export const useTimelapses = (cameraId: string) =>
     initialPageParam: null as string | null,
     getNextPageParam: last => last.nextCursor,
   });
+
+/**
+ * The films that begin at given instants: a phase's or a whole grow's, which
+ * stand in the list where they begin and so weeks of day films further back
+ * than the page of it a screen has read.
+ */
+export const useFilmsBegun = (cameraId: string, instants: string[]): Media[] =>
+  useQueries({
+    queries: instants.map(at => ({
+      queryKey: ['camera', cameraId, 'timelapses', at],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api.get<MediaPage>(`/cameras/${cameraId}/timelapses`, { startsAt: at, endsAt: at, limit: TIMELAPSES_PER_PAGE }, signal),
+    })),
+  }).flatMap(read => read.data?.items ?? []);
 
 const cameraSaved = (client: QueryClient, camera: Camera) => {
   client.setQueryData(['camera', camera.id], camera);

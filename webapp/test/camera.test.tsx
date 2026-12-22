@@ -44,6 +44,8 @@ import { translate } from './translations';
  */
 
 const state = vi.hoisted(() => ({
+  /** Films further back than the page of the list that was read, found by where they begin. */
+  older: [] as { id: string; capturedAt?: string }[],
   /** Every film asked for, by the composer's own callback and by the page's button alike. */
   asked: [] as TimelapseCreate[],
   /** The film row a request is answered with; null is a request still out. */
@@ -180,6 +182,8 @@ vi.mock('@/api/cameras', async importOriginal => ({
     error: state.askError,
     isPending: false,
   }),
+  useFilmsBegun: (_cameraId: string, instants: string[]) =>
+    state.older.filter(film => instants.some(at => Date.parse(at) === Date.parse(film.capturedAt!))),
   useTimelapses: () => ({
     data: { pages: [{ items: state.films, nextCursor: state.moreFilms ? 'cursor' : null }] },
     hasNextPage: state.moreFilms,
@@ -299,6 +303,7 @@ beforeEach(() => {
   state.youMay = 'own';
   state.lastError = null;
   state.films = [];
+  state.older = [];
   state.moreFilms = false;
   state.askedForMore = 0;
   state.zone = 'UTC';
@@ -1492,6 +1497,80 @@ describe('the films', () => {
     drawAt(<CameraScreen camera={{ ...camera, ownerId: THE_HOST, state: { ...camera.state, lastStillAt: serverNow().toISO()! } }} />);
     expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
+  });
+
+  describe('of the phase and of the whole grow', () => {
+    const flowering = running.phases[1].startedAt;
+    const made = {
+      framesPerSecond: 24,
+      aspect: '9:16',
+      overlays: { dayCounter: true, climate: true, entries: false, watermark: false },
+      includeLightsOff: true,
+      secondCameraId: null,
+    };
+    const ofPhase = (over: object = {}) => ({
+      id: 'film-phase',
+      window: 'phase',
+      quality: 'hd',
+      capturedAt: flowering,
+      endsAt: '2026-09-15T12:00:00.000Z',
+      render: { ...made, status: 'ready' },
+      ...over,
+    });
+
+    beforeEach(() => {
+      state.grows = [running];
+    });
+
+    it('does not play the film of the phase before as this one´s', () => {
+      state.films = [ofPhase({ capturedAt: running.phases[0].startedAt, endsAt: flowering })];
+      drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+
+      expect(screen.queryByRole('button', { name: 'Play the film' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Make the film' })).toBeInTheDocument();
+    });
+
+    it('films on from where the phase´s film ends, put together as it was, and plays that one meanwhile', () => {
+      // A phase begun weeks ago stands behind weeks of day films, past the page of the list the screen has read.
+      state.older = [ofPhase()];
+      const drawn = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+
+      expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^Film the rest from 15 Sep/ }));
+      expect(state.asked).toEqual([
+        {
+          window: 'phase',
+          startsAt: flowering,
+          endsAt: expect.any(String),
+          quality: 'hd',
+          framesPerSecond: 24,
+          aspect: '9:16',
+          overlays: made.overlays,
+          includeLightsOff: true,
+        },
+      ]);
+      drawn.unmount();
+
+      state.older = [ofPhase({ id: 'film-longer', render: { ...made, status: 'rendering' } }), ofPhase()];
+      drawPage(delivering);
+      expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
+    });
+
+    it('offers no rest of a grow that has ended and is filmed to its end', () => {
+      const ended = { ...running, endedAt: '2026-09-15T12:00:00.000Z' };
+      state.grows = [ended];
+      state.films = [ofPhase({ window: 'grow', capturedAt: running.startedAt }), ofPhase({ id: 'film-last-phase' })];
+      drawPage(delivering);
+
+      for (const name of [/^Whole grow/, 'Phase']) {
+        fireEvent.click(screen.getByRole('button', { name }));
+        expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
+      }
+    });
   });
 
   /**

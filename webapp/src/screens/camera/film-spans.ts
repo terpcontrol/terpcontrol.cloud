@@ -1,6 +1,6 @@
 import type { DateTime } from 'luxon';
 import type { Camera, GrowListItem, Media, TimelapseCreate } from '@fg2/shared-types/v1';
-import { filmStatus } from '@/api/media';
+import { filmStatus, isWorking } from '@/api/media';
 import type { Translate } from '@/i18n/i18n';
 import { instantOf } from '@/ui/age';
 import { WEEKDAY_DAY, zoned } from '@/ui/zone';
@@ -79,7 +79,12 @@ export const filmSpans = (
 
   return [
     ...rolling,
-    { span: 'phase', body: { window: 'phase', startsAt: phaseStart(grow) ?? '', endsAt: instantOf(now) }, reason: noGrow, premium: false },
+    {
+      span: 'phase',
+      body: { window: 'phase', startsAt: phaseStart(grow) ?? '', endsAt: grow?.endedAt ?? instantOf(now) },
+      reason: noGrow,
+      premium: false,
+    },
     {
       span: 'grow',
       body: { window: 'grow', startsAt: grow?.startedAt ?? '', endsAt: grow?.endedAt ?? instantOf(now), quality: 'hd' },
@@ -104,34 +109,64 @@ export const filmsOfEachSpan = (films: Media[]): Media[] => {
 };
 
 /**
- * The film a span's button plays: the newest finished one of that kind - the
- * list comes newest first - and for a day the slider stands on, the film
+ * Whether a film is of the span chosen. A phase and a grow are known by where they begin, so the film of the phase
+ * before is not this one's; where no grow stands here, any film of the kind is. A day the slider stands on is the film
  * whose span holds that day's picture.
  */
-export const filmOf = (films: Media[], span: Span, dayAt: string | null): Media | null =>
-  films.find(
-    film =>
-      film.window === span &&
-      filmStatus(film) === 'ready' &&
-      (span !== 'day' ||
-        dayAt === null ||
-        (Date.parse(film.capturedAt) <= Date.parse(dayAt) && (!film.endsAt || Date.parse(dayAt) <= Date.parse(film.endsAt)))),
-  ) ?? null;
+const isOf = (film: Media, { span, body }: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): boolean => {
+  if (film.window !== span) return false;
+  if (span === 'phase' || span === 'grow') return !body.startsAt || Date.parse(film.capturedAt) === Date.parse(body.startsAt);
+  if (span !== 'day' || dayAt === null) return true;
+
+  return Date.parse(film.capturedAt) <= Date.parse(dayAt) && (!film.endsAt || Date.parse(dayAt) <= Date.parse(film.endsAt));
+};
+
+/** The film a span's button plays: the newest finished one of it - the list comes newest first. */
+export const filmOf = (films: Media[], of: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): Media | null =>
+  films.find(film => filmStatus(film) === 'ready' && isOf(film, of, dayAt)) ?? null;
+
+/** Whether a film of that span is being made already, beside the one that plays. */
+export const filmUnderway = (films: Media[], of: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): boolean =>
+  films.some(film => isWorking(filmStatus(film)) && isOf(film, of, dayAt));
 
 /** How far a film of a span still going may stop short of the newest picture and still be the one asked for, as the server reads it. */
 const FRESH_FILM_MS = 10 * 60 * 1000;
 
 /**
- * Where today's film stops short of the camera's newest picture - by more than the server reads as current -, the
- * instant it reaches to: a later tap films the rest. A film of today ends at its last frame, so a film made before a
- * gap in the pictures played "00:00 → 08:55" all afternoon with no way to the rest. Null where it reaches the newest
- * picture, and for any other day.
+ * Where the film of today, of the phase or of the grow stops short of the camera's newest picture - by more than the
+ * server reads as current -, the instant it reaches to: a later tap films the rest. A film of today ends at its last
+ * frame, so a film made before a gap in the pictures played "00:00 → 08:55" all afternoon with no way to the rest; one
+ * of a phase stayed at the day it was first asked for. Null where it reaches the newest picture of its span, and for
+ * any other day.
  */
-export const filmReachesTo = (film: Media, camera: Camera, now: DateTime, zone: string | null): string | null => {
+export const filmReachesTo = (film: Media, body: TimelapseCreate, camera: Camera, now: DateTime, zone: string | null): string | null => {
   const newest = camera.state.lastStillAt;
-  if (film.window !== 'day' || !film.endsAt || !newest) return null;
+  if (!film.endsAt || !newest) return null;
+  if (film.window === 'phase' || film.window === 'grow') {
+    const upTo = Math.min(Date.parse(newest), Date.parse(body.endsAt ?? newest));
+    return upTo - Date.parse(film.endsAt) >= FRESH_FILM_MS ? film.endsAt : null;
+  }
+  if (film.window !== 'day') return null;
   const today = (zone ? now.setZone(zone) : now).startOf('day');
   if (Date.parse(film.capturedAt) < today.toMillis() || Date.parse(film.endsAt) > now.toMillis()) return null;
 
   return Date.parse(newest) - Date.parse(film.endsAt) >= FRESH_FILM_MS ? film.endsAt : null;
 };
+
+/**
+ * What films the rest of a span: the film that is there asked for again up to now, put together as it was. A film with
+ * the climate drawn into it would otherwise come back without it.
+ */
+export const restOf = ({ body }: Pick<FilmSpan, 'body'>, film: Media, camera: Camera): TimelapseCreate =>
+  film.window === 'day' || !film.render
+    ? body
+    : {
+        ...body,
+        framesPerSecond: film.render.framesPerSecond,
+        aspect: film.render.aspect,
+        overlays: film.render.overlays,
+        includeLightsOff: film.render.includeLightsOff,
+        ...(film.render.secondCameraId ? { secondCameraId: film.render.secondCameraId } : {}),
+        // HD is Premium's: a camera whose Premium has ended films on at the standard size.
+        ...(film.quality && camera.entitlement.tier !== 'free' ? { quality: film.quality } : {}),
+      };

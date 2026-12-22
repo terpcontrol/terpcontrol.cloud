@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Camera, GrowListItem, Me, Media, TimelapseCreate } from '@fg2/shared-types/v1';
-import { useTimelapses } from '@/api/cameras';
+import { useFilmsBegun, useTimelapses } from '@/api/cameras';
 import { useMedia } from '@/api/media';
 import { itemsOf } from '@/api/pages';
 import { rowReaches } from '@/screens/notifications/reach';
@@ -13,9 +13,10 @@ import { Refused } from '@/ui/PageState';
 import { refusalCode } from '@/api/problem';
 import { Sheet } from '@/ui/Sheet';
 import ui from '@/ui/ui.module.css';
-import { DATED_CLOCK, clock, zoned } from '@/ui/zone';
+import { sinceLabel } from '@/ui/age';
+import { DATED_CLOCK, zoned } from '@/ui/zone';
 import { Film } from './Film';
-import { filmOf, filmReachesTo, filmSpans, filmsOfEachSpan, phaseStart, type Span } from './film-spans';
+import { filmOf, filmReachesTo, filmSpans, filmUnderway, filmsOfEachSpan, phaseStart, restOf, type Span } from './film-spans';
 import styles from './CameraPage.module.css';
 
 /**
@@ -23,7 +24,8 @@ import styles from './CameraPage.module.css';
  * whole grow's. A chip chooses which, and the one button under them plays the
  * newest film of that kind - or, for whoever may steer the place, makes it
  * where there is none yet and says where the render has got to, and films the
- * rest of today where its film stops short of the newest picture. A film that
+ * rest of today, of the phase or of the grow where its film stops short of the
+ * newest picture; the film there is plays until that one is made. A film that
  * cannot be made stays a chip and says why once chosen, and one the server
  * refuses at the press - too few pictures, or all of them dark - says why under
  * the buttons.
@@ -69,16 +71,18 @@ export function Films({
   const [pressed, setPressed] = useState<{ id: string; playing: boolean } | null>(null);
   // The film last asked for, as its render goes: the list was read before it was done.
   const made = useMedia(ask.job?.id ?? null).data ?? ask.job;
-  const known = made ? [made, ...films.filter(one => one.id !== made.id)] : films;
+  const starts = growFilms && grow ? [...new Set([phaseStart(grow) ?? grow.startedAt, grow.startedAt])] : [];
+  const begunFilms = useFilmsBegun(camera.id, starts);
+  const read = [...(made ? [made] : []), ...films, ...begunFilms];
+  const known = read.filter((film, index) => read.findIndex(one => one.id === film.id) === index);
 
   const at = (span: Span) => (span === 'day' ? dayAt : null);
-  const offered = filmSpans(t, { camera, grow, now, growFilms, zone, dayAt }).filter(
-    one => mayManage || filmOf(known, one.span, at(one.span)) !== null,
-  );
+  const offered = filmSpans(t, { camera, grow, now, growFilms, zone, dayAt }).filter(one => mayManage || filmOf(known, one, at(one.span)) !== null);
   const span = offered.find(one => one.span === chosen) ?? offered[0] ?? null;
-  const film = span ? filmOf(known, span.span, at(span.span)) : null;
+  const film = span ? filmOf(known, span, at(span.span)) : null;
   const shown = film !== null && pressed?.id === film.id && pressed.playing;
-  const rest = film && span?.span === 'day' && dayAt === null && mayManage ? filmReachesTo(film, camera, now, zone) : null;
+  const mayFilmOn = span !== null && mayManage && span.reason === null && at(span.span) === null && !filmUnderway(known, span, null);
+  const rest = film && mayFilmOn ? filmReachesTo(film, span.body, camera, now, zone) : null;
   const refused = refusalCode(ask.error);
   // Where the camera is younger than the phase or the grow it would film, those films begin where its pictures do.
   const begun = phaseStart(grow) ?? grow?.startedAt ?? null;
@@ -118,9 +122,9 @@ export function Films({
           {beside}
         </div>
       ) : null}
-      {rest && span ? (
-        <button type="button" className={styles.textLink} disabled={ask.pending} onClick={() => ask.make(span.body)}>
-          {t('camera.film.filmTheRest', { time: clock(rest, zone) })}
+      {film && rest && span ? (
+        <button type="button" className={styles.textLink} disabled={ask.pending} onClick={() => ask.make(restOf(span, film, camera))}>
+          {t('camera.film.filmTheRest', { time: sinceLabel(rest, now, zone) })}
         </button>
       ) : null}
       {below}
