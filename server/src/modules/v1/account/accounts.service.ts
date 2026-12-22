@@ -7,12 +7,13 @@ import { randomUUID } from 'node:crypto';
 import { AdminUserCreate, AdminUserUpdate, Me, MeUpdate, NotificationCategory, NotificationSettings, User } from '@fg2/shared-types/v1';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
-import { conflict, notFound, unprocessable } from '@common/v1/problem';
+import { conflict, notFound, tooManyRequests, unprocessable } from '@common/v1/problem';
 import { isDuplicateKey } from '@database/duplicate-key';
 import { MODEL_V1 } from '@database/models';
 import { StoredEmailChange } from '@database/schemas/v1/email-changes.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
+import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { StoredPushSubscription } from '@database/schemas/v1/push-subscriptions.schema';
 import { StoredSession } from '@database/schemas/v1/sessions.schema';
@@ -61,6 +62,12 @@ export const requireNewPassword = (password: string, field: string): void => {
   throw unprocessable('password_too_short', detail, [{ field, code: 'too_small', detail }]);
 };
 
+/** How many addresses besides its login an account may name for its notifications in a day. */
+const ADDRESSES_A_DAY = 5;
+const ADDRESS_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** How long a chat just disconnected can be put back without its link: well past the toast that offers it. */
+const UNLINK_UNDO_MS = 15 * 60 * 1000;
+
 @Injectable()
 export class AccountsService implements OnModuleInit {
   constructor(
@@ -76,7 +83,14 @@ export class AccountsService implements OnModuleInit {
     @Inject(premiumConfig.KEY) private readonly premium: ConfigType<typeof premiumConfig>,
     @Inject(notificationsConfig.KEY) private readonly notifications: ConfigType<typeof notificationsConfig>,
     @Inject(retentionConfig.KEY) private readonly retention: ConfigType<typeof retentionConfig>,
+    @InjectModel(MODEL_V1.media) private readonly media: Model<MediaDocument>,
   ) {}
+
+  /** The addresses that are not its login each account named for its notifications today, and when. */
+  private readonly named = new Map<string, Map<string, number>>();
+
+  /** The chat each account last disconnected, which it proved when it connected it: Undo puts it back. */
+  private readonly unlinked = new Map<string, { chat: NonNullable<StoredNotificationSettings['channels']['telegram']>; at: number }>();
 
   /**
    * The account the environment names is created on first start and has its
@@ -91,7 +105,7 @@ export class AccountsService implements OnModuleInit {
       const existing = await this.users.findOne({ email: adminUsername }, { id: 1 }).lean();
 
       if (existing) {
-        await this.users.updateOne({ id: existing.id }, { $set: { passwordHash, isAdmin: true, isActive: true } });
+        await this.users.updateOne({ id: existing.id }, { $set: { passwordHash, isAdmin: true, isActive: true, activationCode: null } });
         return;
       }
 
@@ -219,10 +233,59 @@ export class AccountsService implements OnModuleInit {
 
     const { notifications, preferences, ...rest } = body;
     const changes: Record<string, unknown> = { ...rest };
-    if (notifications !== undefined) changes.notifications = stored(notifications);
+    if (rest.avatarMediaId || notifications !== undefined) {
+      const user = await this.require(id);
+      if (rest.avatarMediaId && rest.avatarMediaId !== user.avatarMediaId) await this.requireOwnPicture(id, rest.avatarMediaId);
+      if (notifications !== undefined) changes.notifications = { ...stored(notifications), channels: this.channelsFrom(user, notifications) };
+    }
     if (preferences !== undefined) Object.assign(changes, await this.preferencesFrom(id, preferences));
 
     return this.apply(id, changes);
+  }
+
+  /** The face of an account is a picture it uploaded itself: the picture is shown with the account and deleted with it. */
+  private async requireOwnPicture(userId: string, mediaId: string): Promise<void> {
+    if (await this.media.exists({ id: mediaId, uploadedBy: userId, cameraId: null, kind: { $in: ['avatar', 'photo'] } })) return;
+
+    throw unprocessable('avatar_not_own', 'An avatar is a picture the account uploaded itself.', [
+      { field: 'avatarMediaId', code: 'not_allowed', detail: 'Upload the picture first, then name it.' },
+    ]);
+  }
+
+  /**
+   * Where an account is told. A Telegram chat is only ever connected by the
+   * signed link its owner opens in that chat (`telegram-link.ts`), so what a
+   * body says of it is that it stays or that it goes - or, for as long as the
+   * app offers to take that back, that it is the one just let go. A mail address may be
+   * any, because alarms may well go to another mailbox than the login; how many
+   * of them an account may name in a day is bounded, and a mail to one says
+   * whose account it comes from (`EmailChannel`).
+   */
+  private channelsFrom(user: StoredUser, wanted: NotificationSettings): StoredNotificationSettings['channels'] {
+    const { email, telegram, webhook } = stored(wanted).channels;
+    const kept = user.notifications.channels.telegram;
+    const gone = this.unlinked.get(user.id);
+    const linked = kept ?? (gone && gone.at > Date.now() - UNLINK_UNDO_MS ? gone.chat : null);
+    if (telegram !== null && telegram.chatId !== linked?.chatId) {
+      throw unprocessable('telegram_not_linked', 'A Telegram chat is connected by opening the link in it.', [
+        { field: 'notifications.channels.telegram', code: 'not_allowed', detail: 'Ask for the link and open it in Telegram.' },
+      ]);
+    }
+    if (email !== null && email !== user.notifications.channels.email && email.toLowerCase() !== user.email.toLowerCase())
+      this.countAddress(user.id, email);
+
+    if (telegram === null && kept) this.unlinked.set(user.id, { chat: kept, at: Date.now() });
+
+    return { email, telegram: telegram && linked, webhook };
+  }
+
+  private countAddress(userId: string, email: string): void {
+    const since = Date.now() - ADDRESS_WINDOW_MS;
+    const today = new Map([...(this.named.get(userId) ?? [])].filter(([, at]) => at > since));
+    if (!today.has(email) && today.size >= ADDRESSES_A_DAY) {
+      throw tooManyRequests('too_many_addresses', `An account names at most ${ADDRESSES_A_DAY} addresses for its notifications in a day.`);
+    }
+    this.named.set(userId, today.set(email, Date.now()));
   }
 
   /**
@@ -290,6 +353,8 @@ export class AccountsService implements OnModuleInit {
     }
     // Kept, the mark would put everything back on show the day the account is opened again.
     if (rest.isActive === false) changes.isDemo = false;
+    // The administrator has decided; a code still in somebody's mailbox does not decide again.
+    if (rest.isActive !== undefined) changes.activationCode = null;
 
     const updated = await this.apply(id, changes).catch(error => {
       if (rest.isDemo && isDuplicateKey(error)) throw conflict('demo_account_taken', 'Another account has just been made the demo account.');

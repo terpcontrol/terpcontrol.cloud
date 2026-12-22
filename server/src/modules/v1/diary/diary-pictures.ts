@@ -1,6 +1,9 @@
-import { Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { AccessRange } from '@common/v1/access.types';
+import { isCut } from '@common/v1/grow-sight';
 import { Span, picturesWithinRange } from '@common/v1/range';
+import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { PlacementDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 
 /**
@@ -25,6 +28,48 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
  * of rows and only the newest answers many.
  */
 const STILL_WINDOW_MS = 90 * 60 * 1000;
+
+/** The cameras that looked at a grow over one of its stays. */
+export interface CameraView {
+  cameraIds: string[];
+  /** Null where the stay reaches back: a grow's first stay speaks for the hours before it, as a device's does. */
+  startsAt: Date | null;
+  endsAt: Date | null;
+  /** Whether a film counts only where all of it was taken during the stay: for a reader whom the place is not open to. */
+  wholeFilms: boolean;
+}
+
+/** What the cameras of the places showed of a grow, stay by stay: a picture taken there before it came or after it left is another's. */
+export const viewsOf = (
+  placements: readonly PlacementDocument[],
+  cameras: readonly Pick<CameraDocument, 'id' | 'spaceId'>[],
+  outsider: boolean,
+): CameraView[] =>
+  placements.flatMap((stay, index) => {
+    const cameraIds = stay.spaceId === null ? [] : cameras.filter(camera => camera.spaceId === stay.spaceId).map(camera => camera.id);
+    const wholeFilms = outsider || isCut(stay);
+    return cameraIds.length > 0
+      ? [{ cameraIds, startsAt: index === 0 && !wholeFilms ? null : stay.startedAt, endsAt: stay.endedAt, wholeFilms }]
+      : [];
+  });
+
+/** Every still these views hold. */
+export const stillsSeen = (views: readonly CameraView[]): QueryFilter<MediaDocument> => ({
+  $or: views.map(view => ({
+    cameraId: { $in: view.cameraIds },
+    ...(view.startsAt || view.endsAt
+      ? { capturedAt: { ...(view.startsAt ? { $gte: view.startsAt } : {}), ...(view.endsAt ? { $lt: view.endsAt } : {}) } }
+      : {}),
+  })),
+});
+
+const filmsSeen = (views: readonly CameraView[]): QueryFilter<MediaDocument> => ({
+  $or: views.map(view => ({
+    cameraId: { $in: view.cameraIds },
+    ...(view.wholeFilms && view.startsAt ? { capturedAt: { $gte: view.startsAt } } : {}),
+    ...(view.wholeFilms && view.endsAt ? { $or: [{ endsAt: null }, { endsAt: { $lte: view.endsAt } }] } : {}),
+  })),
+});
 
 /** A day to find the picture of. `key` is whatever the caller tells its days apart by. */
 interface PicturedDay {
@@ -53,17 +98,18 @@ const PROJECTION = { id: 1, cameraId: 1, capturedAt: 1 };
  */
 export const stillsOfDays = async (
   media: Model<MediaDocument>,
-  cameraIds: readonly string[],
+  views: readonly CameraView[],
   days: readonly PicturedDay[],
   seen: Span,
 ): Promise<Map<number, DayStill>> => {
-  if (cameraIds.length === 0 || days.length === 0) return new Map();
+  if (views.length === 0 || days.length === 0) return new Map();
 
   const around = await media
     .find(
       {
         $and: [
-          { cameraId: { $in: cameraIds }, kind: 'still', lit: { $ne: false } },
+          { kind: 'still', lit: { $ne: false } },
+          stillsSeen(views),
           { capturedAt: { $gte: seen.startsAt, $lte: seen.endsAt } },
           {
             $or: days.map(day => ({
@@ -80,8 +126,8 @@ export const stillsOfDays = async (
     days.map(async day => {
       const still =
         nearestTo(around, day) ??
-        (await nearestInDay(media, cameraIds, day, seen, true)) ??
-        (day.darkToo === false ? null : await nearestInDay(media, cameraIds, day, seen, false));
+        (await nearestInDay(media, views, day, seen, true)) ??
+        (day.darkToo === false ? null : await nearestInDay(media, views, day, seen, false));
       return still ? ([[day.key, still]] as const) : [];
     }),
   );
@@ -101,7 +147,7 @@ const nearestTo = (rows: readonly DayStill[], day: PicturedDay): DayStill | null
 /** The still nearest the day's instant from anywhere inside the day and the window, or nothing where the day holds none. */
 const nearestInDay = async (
   media: Model<MediaDocument>,
-  cameraIds: readonly string[],
+  views: readonly CameraView[],
   day: PicturedDay,
   seen: Span,
   lit: boolean,
@@ -115,11 +161,11 @@ const nearestInDay = async (
   const light = lit ? { lit: { $ne: false } } : {};
   const [before, after] = await Promise.all([
     media
-      .findOne({ cameraId: { $in: cameraIds }, kind: 'still', ...light, capturedAt: { $gte: from, $lte: upTo } }, PROJECTION)
+      .findOne({ $and: [stillsSeen(views), { kind: 'still', ...light, capturedAt: { $gte: from, $lte: upTo } }] }, PROJECTION)
       .sort({ capturedAt: -1 })
       .lean<DayStill>(),
     media
-      .findOne({ cameraId: { $in: cameraIds }, kind: 'still', ...light, capturedAt: { $gt: day.nearest, $gte: from, $lt: until } }, PROJECTION)
+      .findOne({ $and: [stillsSeen(views), { kind: 'still', ...light, capturedAt: { $gt: day.nearest, $gte: from, $lt: until } }] }, PROJECTION)
       .sort({ capturedAt: 1 })
       .lean<DayStill>(),
   ]);
@@ -137,18 +183,17 @@ export type WeekFilm = Pick<MediaDocument, 'id' | 'capturedAt' | 'endsAt' | 'len
  * film that ends inside the reader's window is one: the media route refuses
  * the rest, and a week naming it would be pointing at days nobody sent.
  */
-export const weekFilmsOf = (media: Model<MediaDocument>, cameraIds: readonly string[], span: Span, range: AccessRange): Promise<WeekFilm[]> => {
-  if (cameraIds.length === 0) return Promise.resolve([]);
+export const weekFilmsOf = (media: Model<MediaDocument>, views: readonly CameraView[], span: Span, range: AccessRange): Promise<WeekFilm[]> => {
+  if (views.length === 0) return Promise.resolve([]);
   const held = picturesWithinRange(range);
 
   return media
     .find(
       {
-        cameraId: { $in: cameraIds },
         kind: 'timelapse',
         window: 'week',
         capturedAt: { $lt: span.endsAt },
-        $and: [{ $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }] }, ...held],
+        $and: [{ $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }] }, filmsSeen(views), ...held],
       },
       { id: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1 },
     )

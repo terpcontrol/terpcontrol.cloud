@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model } from 'mongoose';
 import type { AccountLayers, CardTrend, FollowedGrowCard, HomeAnswer, HomeSpaceCard, LatestStill, SeriesPoint } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
+import { seenGrows } from '@common/v1/grow-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { clampRange } from '@common/v1/range';
 import { zonesOfOwners } from '@common/v1/owner-zone';
@@ -279,7 +280,10 @@ export class HomeService {
       this.users
         .find({ id: { $in: grows.map(grow => grow.ownerId) } }, { id: 1, handle: 1, privacy: 1, 'preferences.timezone': 1 })
         .lean<StoredUser[]>(),
-      growsMoved(grows, { entries: this.entries, cameras: this.cameras, devices: this.devices, media: this.media }),
+      // A public card says no more of a place than the grow's page does.
+      seenGrows({ spaces: this.spaces, memberships: this.memberships }, grows, null).then(seen =>
+        growsMoved(seen, { entries: this.entries, cameras: this.cameras, devices: this.devices, media: this.media }),
+      ),
     ]);
 
     return follows.flatMap(follow => {

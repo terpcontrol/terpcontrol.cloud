@@ -5,6 +5,7 @@ import { entryKind } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { FIRMWARE_UPDATE_LINE } from '@common/v1/device-messages';
 import { serialiseEntry } from '@common/v1/entries';
+import { isCut } from '@common/v1/grow-sight';
 import { Span, withinRange } from '@common/v1/range';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { CONFIGURATION_UPDATED, changeOf, linesOf } from '@modules/device-protocol/change-lines';
@@ -108,16 +109,18 @@ export const diaryMovedAt = async (entries: Model<EntryDocument>, growIds: strin
  * happens in a place and belongs to every grow standing in it, so it names none (`AlertService`); a line written
  * before named the grow begun last there, and is the others' all the same.
  */
-export const linesOfGrow = (grow: Pick<GrowDocument, 'id' | 'placements'>): QueryFilter<EntryDocument> => ({
-  $or: [
-    { growId: grow.id },
-    ...grow.placements.flatMap(stay =>
-      stay.spaceId === null
-        ? []
-        : [{ kind: 'alarm' as const, spaceId: stay.spaceId, occurredAt: { $gte: stay.startedAt, ...(stay.endedAt ? { $lt: stay.endedAt } : {}) } }],
-    ),
-  ],
-});
+export const linesOfGrow = (grow: Pick<GrowDocument, 'id' | 'placements'>): QueryFilter<EntryDocument> => {
+  const there = grow.placements.flatMap(stay =>
+    stay.spaceId === null ? [] : [{ spaceId: stay.spaceId, occurredAt: { $gte: stay.startedAt, ...(stay.endedAt ? { $lt: stay.endedAt } : {}) } }],
+  );
+  // What the hardware of a place says of the grow standing there is the place's as well, and is told no longer than the place is.
+  const machines: EntryKind[] = [...MACHINE_KINDS, 'alarm'];
+  const named: QueryFilter<EntryDocument> = grow.placements.some(isCut)
+    ? { growId: grow.id, $or: [{ kind: { $nin: machines } }, { spaceId: null, deviceId: null }, ...there] }
+    : { growId: grow.id };
+
+  return { $or: [named, ...there.map(stay => ({ kind: 'alarm' as const, ...stay }))] };
+};
 
 /**
  * What of a diary a reader from outside is answered - on a public page, through

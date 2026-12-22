@@ -1,0 +1,77 @@
+import { MigrationContext, MigrationStep } from '../migration';
+
+interface Stay {
+  id: string;
+  spaceId: string | null;
+  seenUntil?: Date | null;
+}
+
+interface Grow {
+  id: string;
+  ownerId: string;
+  placements?: Stay[];
+}
+
+/**
+ * Closes the view of a place for the guests who left it before a grow kept when that was.
+ *
+ * A grow stays in a guest's host's place after the guest is gone, and tells its owner of the place up to the moment
+ * their access ended (`seenUntil`, `grow-sight.ts`). Of a guest who went before this step nobody wrote that moment
+ * down - the membership is simply gone -, so it is the moment of this run: they keep what they could read until the
+ * upgrade, and nothing after it. The same for a stay in a place that was deleted with its account. A stay in a place
+ * its grow's owner owns or is let into is left alone, and so is one that has its moment, so a second run writes
+ * nothing.
+ */
+export const sightOfPastGuests: MigrationStep = {
+  name: '041-sight-of-past-guests',
+
+  async run(context: MigrationContext): Promise<void> {
+    const grows = await context.db
+      .collection<Grow>('grows')
+      .find(
+        { placements: { $elemMatch: { spaceId: { $ne: null }, seenUntil: null } } },
+        { projection: { id: 1, ownerId: 1, 'placements.id': 1, 'placements.spaceId': 1, 'placements.seenUntil': 1 } },
+      )
+      .toArray();
+    if (grows.length === 0) return;
+
+    const spaces = await context.db
+      .collection<{ id: string; ownerId: string; roomId?: string | null }>('spaces')
+      .find({}, { projection: { id: 1, ownerId: 1, roomId: 1 } })
+      .toArray();
+    const memberships = await context.db
+      .collection<{ userId: string; spaceId: string }>('memberships')
+      .find({}, { projection: { userId: 1, spaceId: 1 } })
+      .toArray();
+    const placeOf = new Map(spaces.map(space => [space.id, space]));
+    const letIn = new Set(memberships.map(row => `${row.userId} ${row.spaceId}`));
+    const open = (userId: string, spaceId: string): boolean => {
+      const place = placeOf.get(spaceId);
+      if (!place) return false;
+      return place.ownerId === userId || [place.id, place.roomId].some(id => id && letIn.has(`${userId} ${id}`));
+    };
+
+    const closed = grows.flatMap(grow => {
+      const spaceIds = (grow.placements ?? []).flatMap(stay =>
+        stay.spaceId !== null && !stay.seenUntil && !open(grow.ownerId, stay.spaceId) ? [stay.spaceId] : [],
+      );
+      return spaceIds.length > 0 ? [{ id: grow.id, spaceIds: [...new Set(spaceIds)], stays: spaceIds.length }] : [];
+    });
+
+    context.count(
+      'grows.staysClosed',
+      closed.reduce((sum, grow) => sum + grow.stays, 0),
+    );
+    if (context.dryRun || closed.length === 0) return;
+
+    await context.db.collection('grows').bulkWrite(
+      closed.map(({ id, spaceIds }) => ({
+        updateOne: {
+          filter: { id },
+          update: { $set: { 'placements.$[stay].seenUntil': context.at } },
+          arrayFilters: [{ 'stay.spaceId': { $in: spaceIds }, 'stay.seenUntil': null }],
+        },
+      })),
+    );
+  },
+};

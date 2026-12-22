@@ -299,6 +299,74 @@ describe('changing one', () => {
   });
 });
 
+describe('how long a place keeps its climate', () => {
+  it('is the owner´s to say, not a manager´s: what it thins out is gone for good', async () => {
+    const shorter = { retention: { climateDays: 30 } };
+
+    expect((await refusal(() => spaces.update(session(MANAGER), SPACE, shorter))).problem).toMatchObject({ status: 403 });
+    // Sent along unchanged with another change, it is not one.
+    expect((await spaces.update(session(MANAGER), SPACE, { name: 'Renamed', retention: { climateDays: null } })).name).toBe('Renamed');
+    expect((await spaces.update(session(OWNER), SPACE, shorter)).retention.climateDays).toBe(30);
+  });
+});
+
+/** The other end of `seenUntil`: every way a guest can lose a place writes it on the grows they leave standing there. */
+describe('a guest´s grow, when their way into the place ends', () => {
+  const seenUntil = async (): Promise<Date | null> => (await db.grows.findOne({ id: GROW }).lean())?.placements[0].seenUntil ?? null;
+  const growOf = (ownerId: string, over: Record<string, unknown> = {}) =>
+    db.grows.create({
+      id: GROW,
+      ownerId,
+      name: 'Guest run',
+      type: 'photoperiod',
+      slug: 'guest-run',
+      startedAt: new Date('2026-02-01T00:00:00.000Z'),
+      placements: [{ id: 'placement-1', spaceId: SPACE, startedAt: new Date('2026-02-01T00:00:00.000Z'), endedAt: null, plantIds: null }],
+      ...over,
+    });
+  const letGo = async (by: string, spaceId: string, userId: string) => {
+    const ctx = session(by);
+    await members.remove(ctx, await access.require(ctx, { type: 'space', id: spaceId }, 'view'), spaceId, userId);
+  };
+
+  it('keeps the moment, and its place, when they are let go or leave', async () => {
+    await growOf(MEMBER);
+    expect(await seenUntil()).toBeNull();
+
+    await letGo(OWNER, SPACE, MEMBER);
+    expect(await seenUntil()).toBeInstanceOf(Date);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.placements[0]).toMatchObject({ spaceId: SPACE, endedAt: null });
+  });
+
+  it('keeps it when the membership was the room´s', async () => {
+    await growOf(MANAGER);
+    await letGo(MANAGER, ROOM, MANAGER);
+
+    expect(await seenUntil()).toBeInstanceOf(Date);
+  });
+
+  it('keeps it when the place is taken out of the room, and leaves whoever was let into the place itself alone', async () => {
+    await growOf(MANAGER);
+    await spaces.update(session(OWNER), SPACE, { roomId: null });
+    expect(await seenUntil()).toBeInstanceOf(Date);
+
+    await db.grows.deleteMany({});
+    await growOf(MEMBER);
+    await spaces.update(session(OWNER), SPACE, { roomId: ROOM });
+    await spaces.update(session(OWNER), SPACE, { roomId: null });
+    expect(await seenUntil()).toBeNull();
+  });
+
+  it.each([MEMBER, MANAGER])('keeps it when the place ends (%s)', async userId => {
+    await growOf(userId, { endedAt: new Date(), status: 'harvested' });
+    await db.devices.deleteMany({});
+    await spaces.remove(OTHER_SPACE);
+    await spaces.remove(SPACE);
+
+    expect(await seenUntil()).toBeInstanceOf(Date);
+  });
+});
+
 describe('a room that empties', () => {
   /** A room of the owner's with one tent in it and nobody a member. */
   const attic = async (): Promise<{ roomId: string; tentId: string }> => {

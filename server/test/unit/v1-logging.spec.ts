@@ -552,6 +552,42 @@ describe('ticking a task off', () => {
     expect(back.taskId).toBe(watered.taskId);
   });
 
+  /** Naming a task on a line of one's own ticks it off, so it asks what ticking it off asks. */
+  it('is not closed by a line of somebody who may not tick it off, written or corrected', async () => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null });
+    const line = { kind: 'water' as const, growId: OTHER_GROW, values: { kind: 'water' as const } };
+
+    expect(await problem(entries.create(session(STRANGER), { ...line, taskId: 'reminder-1:1' }))).toEqual({ status: 404, code: 'grow_not_found' });
+    expect(await problem(entries.create(session(STRANGER), { ...line, taskId: planTaskId(DEVICE, 0, null) }))).toEqual({
+      status: 404,
+      code: 'device_not_found',
+    });
+
+    const own = await entries.create(session(STRANGER), line);
+    expect(await problem(entries.update(session(STRANGER), own.id, { taskId: 'reminder-1:1' }))).toEqual({ status: 404, code: 'grow_not_found' });
+    expect(await db.entries.countDocuments({ taskId: { $ne: null } })).toBe(0);
+  });
+
+  it('is refused to a corrected line where another line closed it already', async () => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null, createdAt: new Date() });
+    const water = { kind: 'water' as const, growId: GROW, values: { kind: 'water' as const } };
+    await entries.create(session(OWNER), { ...water, taskId: 'reminder-1:1' });
+    const second = await entries.create(session(OWNER), water);
+
+    expect(await problem(entries.update(session(OWNER), second.id, { taskId: 'reminder-1:1' }))).toEqual({ status: 409, code: 'task_done_already' });
+  });
+
+  it('is not closed, nor a device quietened, by a line on a grow in a place its keeper has left', async () => {
+    await db.grows.updateOne({ id: OTHER_GROW }, { $set: { 'placements.0.spaceId': SPACE, 'placements.0.seenUntil': new Date() } });
+    await aReminder({ subject: { type: 'space', id: SPACE }, kind: 'water', defaults: null, createdAt: new Date(Date.now() - 4 * 24 * 3600 * 1000) });
+
+    const watered = await entries.create(session(STRANGER), { kind: 'water', growId: OTHER_GROW, values: { kind: 'water' } });
+    await entries.create(session(STRANGER), { kind: 'visit', growId: OTHER_GROW, values: { kind: 'visit' } });
+
+    expect(watered.taskId).toBeNull();
+    expect(quietened).toEqual([]);
+  });
+
   /** A task's "Eintragen" names the task its line closes; ticked by somebody else meanwhile, the watering still stands. */
   it('closes the task a line names, and writes the line though the task was closed meanwhile', async () => {
     await aReminder({ kind: 'water', label: 'Water', defaults: null });

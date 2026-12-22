@@ -9,7 +9,7 @@ import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { serialiseEntry } from '@common/v1/entries';
 import { zoneOfOwner } from '@common/v1/owner-zone';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
-import { badRequest, forbidden, notFound, unauthenticated } from '@common/v1/problem';
+import { badRequest, conflict, forbidden, notFound, unauthenticated } from '@common/v1/problem';
 import { refuseEndedId } from '@common/v1/rooms';
 import { isDuplicateKey } from '@database/duplicate-key';
 import { MODEL_V1 } from '@database/models';
@@ -24,6 +24,7 @@ import { DEMO_WRITE_MESSAGE } from '@utils/demo';
 import { spacesNow } from '../grow/grow-places';
 import { shareOut } from '../grow/harvest-shares';
 import { completionsOf, dueTasksOf, remindersAbout } from './due-tasks';
+import { parseTaskId } from './task-ids';
 import { requireLogOn } from './entry-targets';
 import { requireMatchingKind, resolveEntryValues } from './entry-values';
 import { MAINTENANCE_STARTER, MaintenancePort } from './maintenance.port';
@@ -80,6 +81,7 @@ export class EntryWritesService {
     // goes through the writer itself and is not asked: it records what
     // happened, and a refusal there would be thrown at nobody.
     if (body.spaceId) await refuseEndedId(this.spaces, body.spaceId);
+    if (body.taskId) await this.requireTask(ctx, body.taskId);
 
     const grow = await this.growOf(body.growId ?? null, body.plantIds ?? []);
     const line = {
@@ -95,7 +97,7 @@ export class EntryWritesService {
       mediaIds: body.mediaIds ?? [],
       values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)),
     };
-    const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, occurredAt);
+    const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, occurredAt, await this.openPlaces(ctx, grow));
 
     const entry = await this.writer.write({ ...line, taskId: closes }).catch(error => {
       // Ticked off by somebody else in the same moment - the task the sheet was opened from too: the watering is
@@ -104,7 +106,7 @@ export class EntryWritesService {
       throw error;
     });
 
-    if (entry.kind === 'visit') await this.quietenTheTent(entry, grow);
+    if (entry.kind === 'visit') await this.quietenTheTent(entry, await this.openPlaces(ctx, grow));
 
     return serialiseEntry(entry);
   }
@@ -141,7 +143,7 @@ export class EntryWritesService {
       mediaIds: [],
       values: resolveEntryValues(body.values, grow, body.occurredAt, await this.zoneOf(grow)),
     };
-    const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, body.occurredAt);
+    const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, body.occurredAt, grow ? spacesNow(grow) : []);
 
     try {
       return await this.writer.write({ ...line, taskId: closes });
@@ -177,6 +179,8 @@ export class EntryWritesService {
     // Moved onto an ended place it would be a new line there; a line that already stands on one stays correctable.
     if (body.spaceId && body.spaceId !== entry.spaceId) await refuseEndedId(this.spaces, body.spaceId);
 
+    if (body.taskId && body.taskId !== entry.taskId) await this.requireTask(ctx, body.taskId);
+
     const occurredAt = body.occurredAt === undefined ? entry.occurredAt : momentOf(body.occurredAt);
     const grow = await this.growOf(targets.growId, targets.plantIds ?? []);
 
@@ -193,7 +197,10 @@ export class EntryWritesService {
       ...(body.values ? { values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)) } : {}),
     };
 
-    await this.entries.updateOne({ id }, { $set: changed });
+    await this.entries.updateOne({ id }, { $set: changed }).catch(error => {
+      if (isDuplicateKey(error)) throw conflict('task_done_already', 'That task has been ticked off already.');
+      throw error;
+    });
     if (entry.values.kind === 'harvest' && changed.values?.kind === 'harvest') await this.reshare(entry, entry.values, changed.values);
     return serialiseEntry({ ...entry, ...changed });
   }
@@ -250,8 +257,8 @@ export class EntryWritesService {
    * effort: a device that never hears is what maintenance mode is built to
    * survive, and it is not a reason to refuse the line.
    */
-  private async quietenTheTent(entry: EntryDocument, grow: GrowDocument | null): Promise<void> {
-    const spaceIds = [...new Set([...(entry.spaceId ? [entry.spaceId] : []), ...(grow ? spacesNow(grow) : [])])];
+  private async quietenTheTent(entry: EntryDocument, places: string[]): Promise<void> {
+    const spaceIds = [...new Set([...(entry.spaceId ? [entry.spaceId] : []), ...places])];
     if (spaceIds.length === 0) return;
 
     const here = await this.devices.find({ spaceId: { $in: spaceIds } }, { id: 1 }).lean<Pick<StoredDevice, 'id'>[]>();
@@ -266,16 +273,37 @@ export class EntryWritesService {
    * would write the watering twice. Its rhythm then counts from this watering,
    * which is when the plants were watered.
    */
-  private async dueTaskOf(kind: EntryCreate['kind'], grow: GrowDocument | null, at: Date): Promise<string | null> {
+  private async dueTaskOf(kind: EntryCreate['kind'], grow: GrowDocument | null, at: Date, places: string[]): Promise<string | null> {
     if (!grow || (kind !== 'water' && kind !== 'feed')) return null;
 
-    const reminders = await this.reminders.find({ kind, ...remindersAbout(spacesNow(grow), [grow.id]) }).lean<ReminderDocument[]>();
+    const reminders = await this.reminders.find({ kind, ...remindersAbout(places, [grow.id]) }).lean<ReminderDocument[]>();
     if (reminders.length === 0) return null;
 
     const completions = await completionsOf(this.entries, reminders);
     const [first] = dueTasksOf(reminders, completions, at, CLOSES_AHEAD_MS).sort((one, other) => one.dueAt.localeCompare(other.dueAt));
 
     return first?.id ?? null;
+  }
+
+  /**
+   * Naming a task ticks it off, wherever the line itself is written: a reminder's needs `log` on what it is about, a
+   * plan step's `manage` on its device, as ticking the task does (`TaskCompletionsService`). A task whose reminder is
+   * gone is nobody's any more, and the line is written all the same.
+   */
+  private async requireTask(ctx: AccessContext, taskId: string): Promise<void> {
+    const ref = parseTaskId(taskId);
+    if (ref.source === 'plan_step') return void (await this.access.require(ctx, subjectRef('device', ref.deviceId), 'manage'));
+
+    const reminder = await this.reminders.findOne({ id: ref.reminderId }, { subject: 1 }).lean<Pick<ReminderDocument, 'subject'>>();
+    if (reminder) await this.access.require(ctx, subjectRef(reminder.subject.type, reminder.subject.id), 'log');
+  }
+
+  /** The places a grow stands in now that this person may log in: a grow may stand where its keeper is a guest no longer. */
+  private async openPlaces(ctx: AccessContext, grow: GrowDocument | null): Promise<string[]> {
+    const places = await Promise.all(
+      (grow ? spacesNow(grow) : []).map(async id => ((await this.access.access(ctx, subjectRef('space', id), 'log')) ? [id] : [])),
+    );
+    return places.flat();
   }
 
   /** Which of these plants no longer exist. */

@@ -3,6 +3,7 @@ import { ConfigType } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model, UpdateQuery } from 'mongoose';
 import { BackgroundWork } from '@common/background-work';
+import { endSightWith } from '@common/v1/grow-sight';
 import { conflict } from '@common/v1/problem';
 import { deleteStoredImages } from '@database/image-store';
 import { MODEL_V1 } from '@database/models';
@@ -410,6 +411,8 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
         cameraId: null,
         ...(theirLines.length > 0 ? { $nor: theirLines } : {}),
       });
+      // What stands here of a guest's keeps its days here, up to now.
+      await endSightWith({ spaces: this.spaces, grows: this.grows }, await this.memberships.find({ spaceId: { $in: spaceIds } }).lean());
       await this.memberships.deleteMany({ spaceId: { $in: spaceIds } });
       await this.invites.deleteMany({ spaceId: { $in: spaceIds } });
       await this.shareLinks.deleteMany({ 'subject.type': 'space', 'subject.id': { $in: spaceIds } });
@@ -471,7 +474,8 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     await this.memberships.deleteMany({ userId });
     await this.shareLinks.deleteMany({ createdBy: userId });
 
-    if (user.avatarMediaId) tally.media += await this.purgeMedia({ id: user.avatarMediaId });
+    // Theirs alone: an account may name a picture that is somebody else's from before that was checked.
+    if (user.avatarMediaId) tally.media += await this.purgeMedia({ id: user.avatarMediaId, uploadedBy: userId, cameraId: null });
 
     tally.entries += await this.deleteEntries({ authorId: userId, growId: null, spaceId: null, deviceId: null, cameraId: null });
     tally.media += await this.purgeMedia({ uploadedBy: userId, cameraId: null, growId: null, spaceId: null });

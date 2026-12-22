@@ -20,7 +20,7 @@ import { Redaction } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { dayClimateOf } from './day-climate';
 import { DIARY_KINDS, TOLD_OF_MACHINES, linesOfGrow, serialiseDiaryEntry, stretchEvent, toldOf, writtenFor } from './diary-entries';
-import { DayStill, WeekFilm, stillsOfDays, weekFilmsOf } from './diary-pictures';
+import { DayStill, WeekFilm, stillsOfDays, viewsOf, weekFilmsOf } from './diary-pictures';
 import { DiaryDay, DiaryWeek, dateStartOf, diaryWeeksOf, headlinePhaseAt, horizonOf, linesOf, middayOf, weeksAfter } from './grow-calendar';
 import { GrowClimateService, RecordedController } from './grow-climate.service';
 import type { DeviceChange } from '../timeline/place-history';
@@ -236,16 +236,16 @@ export class GrowDiaryService {
   ): Promise<{ world: PictureWorld; maintenance: Span[]; controlOff: Span[] }> {
     const { grow, origin, horizon, range, seen, life, named } = frame;
     // A link that was not made to carry pictures is not told that a camera exists either.
-    const cameraIds = grant.includeCameras && named.length > 0 ? await this.camerasIn(named) : [];
+    const views = grant.includeCameras && named.length > 0 ? viewsOf(grow.placements, await this.camerasIn(named), isOutsider(grant)) : [];
     const days = frame.weeks.flatMap(week => week.days.map(day => ({ day, life: lifeOf(day, life) })).filter(one => one.life !== null));
 
     const [hide, { lines, maintenance, controlOff }, films, stills] = await Promise.all([
       this.grows.redaction(grant),
       this.linesIn(grow, grant, seen, linesWhere),
-      weekFilmsOf(this.media, cameraIds, seen, range),
+      weekFilmsOf(this.media, views, seen, range),
       stillsOfDays(
         this.media,
-        cameraIds,
+        views,
         days.map(({ day, life: lived }) => ({ key: day.dayNumber, ...lived!, ...pictureOf(day, lived!, horizon, grow) })),
         life,
       ),
@@ -397,9 +397,8 @@ export class GrowDiaryService {
   }
 
   /** A removed camera is included: it is a tombstone and its pictures keep their link. */
-  private async camerasIn(spaceIds: string[]): Promise<string[]> {
-    const rows = await this.cameras.find({ spaceId: { $in: spaceIds } }, { id: 1 }).lean<Pick<CameraDocument, 'id'>[]>();
-    return rows.map(camera => camera.id);
+  private camerasIn(spaceIds: string[]): Promise<Pick<CameraDocument, 'id' | 'spaceId'>[]> {
+    return this.cameras.find({ spaceId: { $in: spaceIds } }, { id: 1, spaceId: 1 }).lean<Pick<CameraDocument, 'id' | 'spaceId'>[]>();
   }
 }
 

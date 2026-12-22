@@ -401,6 +401,7 @@ describe('asking twice', () => {
 describe('a film of a whole grow', () => {
   it('becomes the film of the grow that stood in front of the camera, which the public diary plays', async () => {
     const startedAt = new Date('2026-08-01T00:00:00.000Z');
+    await db.spaces.create({ id: TENT, ownerId: OWNER, kind: 'tent', name: 'Tent' });
     await db.grows.create({
       id: 'grow-1',
       ownerId: OWNER,
@@ -411,12 +412,35 @@ describe('a film of a whole grow', () => {
       phases: [],
       placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null }],
     });
-    const context = new TimelapseContextService(db.grows, db.entries, db.devices, null);
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
 
     await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
     await context.attachGrowFilm({ spaceId: BALCONY }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-2');
 
     expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId).toBe('film-1');
+  });
+
+  it('is not the grow´s where it runs on past the end of its keeper´s access to the place', async () => {
+    const startedAt = new Date('2026-08-01T00:00:00.000Z');
+    const seenUntil = new Date('2026-08-20T00:00:00.000Z');
+    await db.spaces.create({ id: TENT, ownerId: 'user-host', kind: 'tent', name: 'Tent' });
+    await db.grows.create({
+      id: 'grow-1',
+      ownerId: OWNER,
+      name: 'Autumn',
+      type: 'photoperiod',
+      slug: 'autumn',
+      startedAt,
+      placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null, seenUntil }],
+    });
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
+    const film = async () => (await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId ?? null;
+
+    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
+    expect(await film()).toBeNull();
+
+    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: seenUntil }, 'film-2');
+    expect(await film()).toBe('film-2');
   });
 
   /** A grow given its first phase a month after it started read "Tag 1" in its film, and "Tag 31" on every screen. */
@@ -439,7 +463,7 @@ describe('a film of a whole grow', () => {
       phases: [phase('flowering', '2026-08-31T00:00:00.000Z'), phase('seedling', '2026-07-29T00:00:00.000Z')],
       placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null }],
     });
-    const context = new TimelapseContextService(db.grows, db.entries, db.devices, null);
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
     const span = { startsAt: new Date('2026-08-30T00:00:00.000Z'), endsAt: new Date('2026-09-01T00:00:00.000Z') };
     const wants = { dayCounter: true, climate: false, captions: false, light: false };
 
