@@ -101,6 +101,20 @@ export const liveQuery = (bucket: string, deviceId: string): string => `${head(b
     |> last()`;
 
 /**
+ * The newest point of some fields a device wrote inside a stretch: what is asked of a device whose live read came
+ * back empty, because it fell silent before the month that read looks back over. One device in an equality and a
+ * `last()` behind it, so it is answered from the index, as `newestSampleQuery` is, and a field the device never wrote
+ * costs nothing.
+ */
+export const newestOfQuery = (bucket: string, deviceId: string, fields: readonly string[], window: TimeWindow): string => `${head(
+  bucket,
+  deviceId,
+  rangeOf(window),
+)}
+    |> filter(fn: (r) => ${anyField(fields)})
+    |> last()`;
+
+/**
  * The step of a series. A caller that names none gets one that keeps the answer
  * readable, and one that names a step too narrow for its range has it widened
  * rather than its series cut off at the query's own limit.

@@ -2194,7 +2194,7 @@ page the same day ("after the walk" below) - none of those is Chris's.
   and the camera page's "Kurven zu diesem Tag" open that day of the calendar - today up to now, live -, the
   camera's with the cursor on the day's picture, so this morning's picture is two taps from the camera page.
 - **Nothing to draw is said as what it is**: a device that has sent nothing "wartet auf erste Werte"; a window
-  nothing was measured in is dated by the last reading and leads to it - and so is one that keeps a lamp module's
+  nothing was measured in is dated by the last reading, however many months ago that was, and leads to it - and so is one that keeps a lamp module's
   strip or the grow's own readings but lost its climate, "In diesem Zeitraum kamen keine Klimawerte · letzter Wert
   vor 2 T" (the eighth whole-app walk: a day wholly inside the controller's silence lost its panels without a
   word) - its age in a window that ends now, its time in one that is past, "letzter Wert Sa 18:14", which "vor 1

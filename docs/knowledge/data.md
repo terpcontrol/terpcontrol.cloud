@@ -1,6 +1,6 @@
 ---
 summary: Where the server's data lives and the rules for code that touches it - MongoDB and its pitfalls, the GridFS picture bucket, InfluxDB, retention and cleanup, exports
-updated: 2026-12-16
+updated: 2026-12-22
 source: device lines deleted with the account only where they are its own (Chris, 2026-12-11, for the GDPR); every camera picture in a grow's export (Chris, 2026-12-10; that the account's zip stays without is the session's choice); the upgrade to mongoose 9 for the driver advisories (2026-12-09); readings deleted with the account and read from the claim of second-hand hardware (Chris, 2026-11-27, for the GDPR); S3 storage for pictures (Chris, 2026-11-27), tried against SeaweedFS; the bucket retention read on an install, 2026-11-26; a lamp read at its rhythm over a week (the redesign session's fix round of 2026-11-16); an excursion started at the first sample back and parted by minutes in band (the redesign session's fix round of 2026-11-15); an excursion dated by its samples (the redesign session's fix round of 2026-11-14); Verlauf's eighth list - a gap that may be a silence is judged by its samples (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence's edges asked by the device's own interval (the redesign session of 2026-11-13, not Chris); the edges of a silence read only beside one (the redesign session of 2026-11-13, measured against a session stack's store); Chris (decisions in sessions and PR reviews, 2026-08-25..10-08); placements and unique names: the redesign session of 2026-11-12, awaiting Chris's confirmation of the ADR 0001 amendment; agent sessions on the app rewrite, 2026-09-10..10-04; PRs #80, #87, #90, #91; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the extremes and the switching grain, with what the Timeline's read costs, and the deficit of samples after the critic's walk (the redesign session of 2026-11-12); the alerts index: the redesign session's clearing-up round of 2026-11-13
 paths:
   - server/src/database/**
@@ -149,8 +149,12 @@ Pitfalls, each met at least once:
 - **Written, not served:** the controller diagnostics `avg`, `p`, `i`, `d`, `rpm`, `day`, `sensor_type`.
 - **Reads** (`DataService`): a series is `aggregateWindow(mean)` over `status` and `status_daily`, empty windows kept -
   at most 1,000 windows unasked, an asked step honoured down to 5 s up to 5,000 windows, at most 50,000 points.
-  `/live` is one `last()` over 30 days. `history()` adds each output's switchings, because a mean turns a lamp
-  into a duty cycle: at a grain of five minutes at the most, and at the window's own step where that is finer
+  `/live` is one `last()` over 30 days, so an empty answer is no proof that a device never measured: where Verlauf has
+  nothing to draw and the month holds nothing either, it asks once more for the panels' fields alone, back to where
+  the device's readings in the place begin (`lastMeasuredAt`). `state.lastSeenAt` cannot stand in: a device can be seen
+  without measuring, and on migrated devices the note is older than their last samples. `history()` adds each
+  output's switchings, because a mean turns a lamp into a duty cycle: at a grain of five minutes at the most, and at the
+  window's own step where that is finer
   (`switchingGrainFor`), so a zoom shows the second a dehumidifier came on and a compressor's four-minute rest.
   Within eight days (`LAMP_SAMPLED_SECONDS`: a week and the ten minutes before it, what a grow's diary reads in one
   call) the lamp and an AIR's `day` are a read of their own at the device's rhythm, so a lamp's stretch is its

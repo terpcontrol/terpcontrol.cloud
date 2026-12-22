@@ -1,4 +1,5 @@
-import { arrivalOf } from '@common/v1/device-placements';
+import { AccessRange } from '@common/v1/access.types';
+import { arrivalOf, readsFromOf } from '@common/v1/device-placements';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { DataService } from '@modules/data/data.service';
 import { PANEL_METRICS } from './timeline-series';
@@ -17,6 +18,13 @@ import { PANEL_METRICS } from './timeline-series';
  * by having them, and this costs a read per device that neither screen would
  * otherwise pay.
  *
+ * The live read looks a month back, and a device silent for longer than that is
+ * not one that has never measured: where it holds none of these metrics the
+ * store is asked once more, for them alone and back to where the device's
+ * readings here begin. `state.lastSeenAt` could not answer it - a device that
+ * was seen need not have measured, and one that was only seen does wait for
+ * its first values.
+ *
  * A space holding only a plug, a light or a fan measures none of these metrics
  * in any window and answers nothing, which is what keeps "nothing measures
  * here" the right sentence for such a place rather than telling its owner the
@@ -27,20 +35,34 @@ import { PANEL_METRICS } from './timeline-series';
  * reads about one silence, and a grower moving between them must not be given
  * two different accounts of when the tent last spoke.
  */
-export const lastReadingsOf = async (data: DataService, devices: readonly StoredDevice[], spaceId: string): Promise<Map<string, string | null>> => {
+export const lastReadingsOf = async (
+  data: DataService,
+  devices: readonly StoredDevice[],
+  spaceId: string,
+  /** What a link shows of the place; an older reading outside it is not the reader's to be told of. */
+  shown: AccessRange,
+  now: Date,
+): Promise<Map<string, string | null>> => {
   const live = await Promise.all(devices.map(device => data.live(device.id)));
-  return new Map(
-    devices.map((device, index) => {
+  const read = await Promise.all(
+    devices.map(async (device, index): Promise<[string, string | null]> => {
       // A device that came from another place speaks here from when it came: what it measured before is the other
       // place's, and a "last reading" from there would point the page at an instant in which this place shows nothing.
-      const came = arrivalOf(device.placements, spaceId)?.at.getTime() ?? -Infinity;
+      const came = arrivalOf(device.placements, spaceId)?.at.getTime() ?? 0;
       const measured = PANEL_METRICS.flatMap(metric => {
         const measuredAt = live[index].metrics[metric]?.measuredAt;
         return measuredAt && Date.parse(measuredAt) >= came ? [measuredAt] : [];
       });
-      return [device.id, newestOf(measured)];
+      // Nor is what somebody else measured with it before: it is not the present holder's to be dated by.
+      const startsAt = new Date(Math.max(came, readsFromOf(device)?.getTime() ?? 0, shown.startsAt?.getTime() ?? 0));
+      const endsAt = shown.endsAt ?? now;
+      return [
+        device.id,
+        newestOf(measured) ?? (startsAt < endsAt ? await data.lastMeasuredAt(device.id, PANEL_METRICS, { startsAt, endsAt }) : null),
+      ];
     }),
   );
+  return new Map(read);
 };
 
 /** The newest of these instants, or null where there is none. */

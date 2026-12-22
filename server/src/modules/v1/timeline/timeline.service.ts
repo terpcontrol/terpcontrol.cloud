@@ -239,6 +239,8 @@ export class TimelineService {
             this.data,
             devices.filter(device => device.spaceId === spaceId && (!steering || asked.deviceId !== undefined || device.id === steering.id)),
             spaceId,
+            grant.range,
+            now,
           );
     // The silences are the drawn device's: the one the curves are of, else the one device whose outputs speak for the place.
     const quiet = own ?? series.find(one => one.series.deviceId === drawn?.id) ?? null;

@@ -54,6 +54,7 @@ import {
   liveQuery,
   MAX_SAMPLED_SECONDS,
   MIN_STEP_SECONDS,
+  newestOfQuery,
   newestSampleQuery,
   oldestSampleQuery,
   OutputCount,
@@ -341,6 +342,20 @@ export class DataService implements LightStateReader, SeriesReader, DeviceSample
     // and a fridge decide it by their schedule (`setpoints.ts`), which the light
     // does not say: a lamp can be dark in the day and lit at night.
     return { metrics, outputs, isDay: flag(latest, DAY_FIELD), lightOn: flag(latest, fieldOfOutputMetric('light')) };
+  }
+
+  /**
+   * When a device last measured one of these metrics, however long ago, inside a stretch. The live read looks a
+   * month back; this is asked only where that came back empty, to tell a device silent for longer from one that has
+   * never measured. A sensor the device says it does not have has measured nothing, here as there.
+   */
+  public async lastMeasuredAt(deviceId: string, metrics: readonly Metric[], window: TimeWindow): Promise<string | null> {
+    const { hardware } = await this.selfOf(deviceId);
+    const fields = metrics.flatMap(metric => (reportsNoSensor(hardware, metric) ? [] : (fieldOfMetric(metric) ?? [])));
+    if (fields.length === 0) return null;
+
+    const latest = latestByField(await this.read(newestOfQuery(this.bucket, deviceId, fields, window)));
+    return latest.size === 0 ? null : new Date(Math.max(...[...latest.values()].map(one => one.measuredAt.getTime()))).toISOString();
   }
 
   /**
