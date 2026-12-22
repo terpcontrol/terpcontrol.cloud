@@ -61,7 +61,7 @@ const SAID = {
     backAfter: (span: string) => `Back after ${span}`,
     alarm: 'Alarm',
   },
-} satisfies Record<Language, unknown>;
+};
 
 /** An alarm said this long after it began - a repeat, or one a device's buffer brought - says since when it has stood. */
 const SAID_LATER_MS = 60_000;
