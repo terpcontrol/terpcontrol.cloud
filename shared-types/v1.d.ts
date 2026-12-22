@@ -3428,7 +3428,7 @@ export interface Media {
   orientation: CameraOrientation | null;
   render: MediaRender | null;
   /**
-   * True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since: made again it would lack them, so it is kept as it is.
+   * True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.
    */
   picturesGone?: boolean;
   /**

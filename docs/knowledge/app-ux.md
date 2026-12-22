@@ -1061,7 +1061,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     is brought into view once per history entry.
   - *A film asked for is followed by its own row* while it renders; once it plays it is the film of its kind,
     and the button plays it. Until then the film it replaces plays, and the rest is not offered a second time. Where
-    retention has deleted pictures of the film, no rest is offered and a line says that it is kept. A failed film's
+    retention has deleted pictures of the film, no rest is offered; a line says that it is kept and where newer pictures are filmed. A failed film's
     row under "Alle Filme" offers "Noch einmal versuchen" where another try can help. One the server refuses - a span whose every picture was taken in the dark - is said
     under the buttons ([terp-cam.md](terp-cam.md)).
   - *The settings are one sheet with one Save* (`CameraSettings.tsx`), behind their row. Fields, switches and the

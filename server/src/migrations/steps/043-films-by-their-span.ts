@@ -15,9 +15,6 @@ interface Film {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** What a film is made of at least (`MINIMUM_FRAMES`). */
-const ENOUGH_STILLS = 13;
-
 /** What MongoDB up to 4.4 answers a drop with while another index of the collection is being built. */
 const STILL_BUILDING = 'BackgroundOperationInProgressForNamespace';
 const DROP_RETRY_MS = 500;
@@ -38,8 +35,12 @@ const DROP_RETRY_MS = 500;
  * A film of a phase, a grow or a chosen range is made again to go on up to today,
  * and must not lose its beginning by it. From now on retention marks the films
  * whose pictures it deletes (`picturesGone`); for those already there it is read
- * off the stills: one whose first day - from when its camera was added, where
- * that is later - holds too few for a film is marked, and so kept as it is.
+ * off the stills. Retention deletes every still of a camera from before an
+ * instant but those a diary holds, so a camera that still has another one from
+ * before the end of the film's first day - counted from when the camera was
+ * added, where that is later - was not swept there. A film without one is
+ * marked, and so kept as it is. That may be wrong for a camera that was off on
+ * the first day it ever had, which the stills cannot tell.
  *
  * Idempotent: a film with its end, an index that is gone and a grow whose film
  * is there are left alone.
@@ -103,17 +104,34 @@ const filmsWithoutTheirBeginning = async (db: mongo.Db): Promise<string[]> => {
     )
     .toArray();
 
+  if (films.length === 0) return [];
+
+  const held = await heldByDiaries(db);
   const gone: string[] = [];
   for (const film of films) {
     const from = Math.max(film.capturedAt.getTime(), addedAt.get(film.cameraId!)?.getTime() ?? 0);
     const to = Math.min(from + DAY_MS, film.endsAt?.getTime() ?? Infinity);
-    const stills = await media.countDocuments(
-      { cameraId: film.cameraId, kind: 'still', capturedAt: { $gte: new Date(from), $lt: new Date(to) } },
-      { limit: ENOUGH_STILLS },
-    );
-    if (stills < ENOUGH_STILLS) gone.push(film.id);
+    const stills = media
+      .find({ cameraId: film.cameraId, kind: 'still', capturedAt: { $lt: new Date(to) } }, { projection: { id: 1 } })
+      .sort({ capturedAt: -1 });
+    let swept = true;
+    for await (const still of stills) {
+      swept = held.has(still.id);
+      if (!swept) break;
+    }
+    if (swept) gone.push(film.id);
   }
   return gone;
+};
+
+/** The stills retention spares: those a diary line names and the covers of grows. */
+const heldByDiaries = async (db: mongo.Db): Promise<Set<string>> => {
+  const lines = db.collection<{ mediaIds: string[] }>('entries').find({ 'mediaIds.0': { $exists: true } }, { projection: { mediaIds: 1 } });
+  const covers = db.collection<{ coverMediaId: string }>(GROWS).find({ coverMediaId: { $ne: null as never } }, { projection: { coverMediaId: 1 } });
+  const held = new Set<string>();
+  for await (const line of lines) for (const id of line.mediaIds) held.add(id);
+  for await (const grow of covers) held.add(grow.coverMediaId);
+  return held;
 };
 
 /**

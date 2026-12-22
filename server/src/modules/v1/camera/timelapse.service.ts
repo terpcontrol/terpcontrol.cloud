@@ -340,7 +340,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     if (standing?.picturesGone) {
       if (!composed || sameFilm(standing, render, quality)) return { film: standing, queued: false };
 
-      throw unprocessable('pictures_gone', 'Some pictures of the film of that span are gone, so it is kept as it is.');
+      throw unprocessable('pictures_gone', 'Some pictures of the film of that span may be gone, so it is kept as it is.');
     }
 
     // A span that leaves the film nothing - too few pictures, or every one taken in the dark - is said now, by the
@@ -912,21 +912,25 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     const stillDays = free?.stillDays ? Math.min(free.stillDays, STILL_RETENTION_DAYS) : STILL_RETENTION_DAYS;
     // A still a diary holds on to is the diary's, however old the camera's own history may get.
-    await this.deleteBefore(camera.id, 'still', stillDays, async ids => {
+    const before = daysAgo(stillDays);
+    let marked = false;
+    await this.deleteBefore(camera.id, 'still', before, async ids => {
       if (ids.length === 0) return;
       const inDiaries = await held();
       const gone = ids.filter(id => !inDiaries.has(id));
       if (gone.length === 0) return;
 
-      await this.media.losePicturesBefore(camera.id, new Date(Date.now() - stillDays * MS_IN_A_DAY));
+      // Once, for all this sweep deletes, and before the first of it goes: a sweep stopped half way leaves no film unmarked.
+      if (!marked) await this.media.losePicturesBefore(camera.id, before);
+      marked = true;
       await this.media.deleteMany(gone);
     });
 
-    if (free?.timelapseDays) await this.deleteBefore(camera.id, 'timelapse', free.timelapseDays, ids => this.media.deleteMany(ids));
+    if (free?.timelapseDays) await this.deleteBefore(camera.id, 'timelapse', daysAgo(free.timelapseDays), ids => this.media.deleteMany(ids));
   }
 
-  private deleteBefore(cameraId: string, kind: 'still' | 'timelapse', days: number, remove: (ids: string[]) => Promise<void>): Promise<void> {
-    return this.removeInBatches(this.media.positions({ cameraId, kind, before: new Date(Date.now() - days * MS_IN_A_DAY) }), () => true, remove);
+  private deleteBefore(cameraId: string, kind: 'still' | 'timelapse', before: Date, remove: (ids: string[]) => Promise<void>): Promise<void> {
+    return this.removeInBatches(this.media.positions({ cameraId, kind, before }), () => true, remove);
   }
 
   /** The rows `doomed` picks, handed to `remove` a batch at a time. */
@@ -950,6 +954,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     await remove(batch);
   }
 }
+
+const daysAgo = (days: number): Date => new Date(Date.now() - days * MS_IN_A_DAY);
 
 /**
  * How the frames are put together: brought to the shape the film was asked for

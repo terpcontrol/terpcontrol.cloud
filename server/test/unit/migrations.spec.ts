@@ -889,25 +889,40 @@ describe('films known by both ends of their span', () => {
     expect(await seen()).toEqual(done);
   });
 
-  it('marks a film whose beginning has no pictures left, and none whose camera was added later', async () => {
+  it('marks a film whose beginning has no pictures left, and none whose camera was added later, was off or took few', async () => {
     const phase = (id: string, cameraId: string) => ({ ...film(id, 'phase'), cameraId });
     await collection('cameras').insertMany([
       { id: 'swept', createdAt: new Date(AT - 90 * DAY) },
       { id: 'kept', createdAt: new Date(AT - 90 * DAY) },
       { id: 'late', createdAt: new Date(AT - 4 * DAY) },
+      { id: 'off', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'seldom', createdAt: new Date(AT - 90 * DAY) },
     ]);
-    const stills = (cameraId: string, from: number) =>
-      Array.from({ length: 24 }, (_, hour) => ({ id: `${cameraId}-${hour}`, kind: 'still', cameraId, capturedAt: new Date(from + hour * 3600_000) }));
+    const stills = (cameraId: string, from: number, count = 24) =>
+      Array.from({ length: count }, (_, hour) => ({
+        id: `${cameraId}-${from + hour}`,
+        kind: 'still',
+        cameraId,
+        capturedAt: new Date(from + (hour * DAY) / count),
+      }));
     await collection('media').insertMany([
       ...stills('swept', AT - 2 * DAY),
       ...stills('kept', AT - 7 * DAY),
       ...stills('late', AT - 4 * DAY),
-      // The one picture a diary held on to does not make a beginning.
-      { id: 'held', kind: 'still', cameraId: 'swept', capturedAt: startsAt },
+      // Off on the film's first day, with pictures from before it and after it.
+      ...stills('off', AT - 9 * DAY),
+      ...stills('off', AT - 5 * DAY),
+      ...stills('seldom', AT - 7 * DAY, 4),
+      // What a diary holds and a grow's cover are spared by retention, so they say nothing about it.
+      ...stills('swept', AT - 12 * DAY, 20).map((still, index) => ({ ...still, id: `held-${index}` })),
       phase('film-swept', 'swept'),
       phase('film-kept', 'kept'),
       phase('film-late', 'late'),
+      phase('film-off', 'off'),
+      phase('film-seldom', 'seldom'),
     ]);
+    await collection('entries').insertMany([{ id: 'line', mediaIds: Array.from({ length: 19 }, (_, index) => `held-${index}`) }]);
+    await collection('grows').insertOne({ id: 'grow', coverMediaId: 'held-19' });
 
     await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
 

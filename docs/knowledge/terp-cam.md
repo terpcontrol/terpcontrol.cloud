@@ -369,17 +369,19 @@ way and what the code has to respect. Internal notes on the camera exist.
   and `ready` are one write, and a film that was made but had not taken its place when the server stopped takes it at
   the next start (`filmsWithoutTheirPlace`). A rolling film goes at once, since the builder, the diary and the weekly
   mail read one per period.
-- **A film whose pictures retention has deleted is never made again** (Chris, 2026-12-22: filming the rest must not
-  replace a film by one that lost its beginning, whatever the retention switch says). `sweep` writes
-  `media.picturesGone` on the films of a phase, a grow or a chosen range that begin before what it deletes, also
+- **A film whose pictures retention has deleted is never made again** (decided while building, 2026-12-22: filming
+  the rest must not replace a film by one that lost its beginning, whatever the retention switch says). `sweep`
+  writes, once and before the first still goes, `media.picturesGone` on the films of a phase, a grow or a chosen range that begin before what it deletes, also
   those that show the camera as their second, so it holds once the switch is off again. Asked for as it is, such a
   film is the answer; put together differently it is refused (422 `pictures_gone`); a version already waiting fails
-  rather than replace it. The page offers no rest and says why. Films from before were marked by migration 043 where
-  their first day holds fewer than 13 stills. The builder's open month is not held back: it is made of what is left.
+  rather than replace it. The page offers no rest; it says that pictures may be missing and names the way that is
+  left, a range of one's own ("Eigener"), which is another film. Films from before were marked by migration 043 where
+  the camera has no still left from before the end of the film's first day but those a diary holds; a camera that was
+  off on the first day it ever had is marked wrongly, hence the "may". The builder's open month is not held back: it is made of what is left.
 - **A render cut off by a stop** is queued again by the first drain after the start (`requeueRendering`), before this
   process renders anything itself, and drops what bytes the first try left under its id. **After three starts it is
-  given up** (Chris, 2026-12-22; `media.renderStarts`, `gaveUp`), since the render itself may be what ends the
-  process: it is failed, the builder leaves it alone, and only a tap tries it again - the button of its span, or
+  given up** (decided while building, 2026-12-22; `media.renderStarts`, `gaveUp`), since the render itself may be what
+  ends the process: it is failed, the builder leaves it alone, and only a tap tries it again - the button of its span, or
   "Noch einmal versuchen" on its row under "Alle Filme". **A film that failed** is
   never the answer to a request: the next tap makes it. The builder makes a failed rolling film again too, at most
   once a day and after every start, so one that always fails does not cost an encode an hour.
