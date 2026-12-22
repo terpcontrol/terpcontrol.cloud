@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime, Settings } from 'luxon';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Co2Report, Device, Entry, SocketPage } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
@@ -209,6 +209,9 @@ describe('the fine settings themselves', () => {
 
   /** Switching the second limit on was refused for a figure nobody could see. */
   it('keep a protection’s figures in view while it is off, muted, so what a refusal means can be changed', async () => {
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
+    onTestFinished(() => void delete (Element.prototype as Partial<Element>).scrollIntoView);
     const limits = { overtemperature: { enabled: 1, limit: 30, hysteresis: 2 }, undertemperature: { enabled: 0, limit: 29, hysteresis: 2 } };
     drawItem('plug-protections', device('plug', { protections: 'on' }, { configuration: { workmode: 'heater', limits } }));
     const lineOf = (name: string) => screen.getByRole('button', { name }).closest('[data-muted]');
@@ -219,7 +222,13 @@ describe('the fine settings themselves', () => {
       new ApiError({ status: 422, code: 'protections_never_release', title: 'Invalid', detail: '“Off above” is too close.', errors: [] }),
     );
     fireEvent.click(screen.getByRole('switch', { name: 'Off when too cold' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('“Off above” is too close.');
+    const said = await screen.findByRole('alert');
+    expect(said).toHaveTextContent('“Off above” is too close.');
+    // Between the switch and its figures, and brought into view: at the block's end it stood behind the bar on a phone.
+    const follows = (one: Element, other: Element) => Boolean(one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByRole('switch', { name: 'Off when too cold' }), said)).toBe(true);
+    expect(follows(said, screen.getByRole('button', { name: 'Change Off below, 29.0 °C' }))).toBe(true);
+    expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
 
     vi.mocked(api.patch).mockResolvedValue(device('plug') as never);
     fireEvent.click(screen.getByRole('button', { name: 'Change Off below, 29.0 °C' }));

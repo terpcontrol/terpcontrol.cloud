@@ -238,7 +238,8 @@ Both found reading the code on 2026-10-08, neither seen on a device:
   enough (26/2 with 23/1 works, 26/2 with 24/2 does not; the spec walks both against a model of the latches). Only a
   change to one of those figures or switches is asked, so a plug that already holds such a pair can still be set
   otherwise. A write of the whole document and the plug's own menu are not asked. The app shows a protection's
-  figures while its switch is off too, muted, since switching it on can be refused for them.
+  figures while its switch is off too, muted, since switching it on can be refused for them, and says why right
+  under that switch.
 - **CO2 and an AIR fan**: `PUT /v1/devices/{id}/co2-fan` (`manage` on both devices) names the fan a socket slows
   while it doses CO2, and the speed it slows to (`co2inject.speed`, set by the owner, not a fixed figure); only
   `periodic` dosing slows one. Neither firmware knows the other: the server writes the fan's `co2inject` section

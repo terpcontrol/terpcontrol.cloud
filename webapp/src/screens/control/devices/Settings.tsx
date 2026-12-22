@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Device } from '@fg2/shared-types/v1';
 import advanced from '@/ui/advanced/Advanced.module.css';
@@ -180,6 +180,20 @@ export function SwitchSetting({ device, settings, mayManage, name, label, help, 
       )}
     </SettingLine>
   );
+}
+
+/** Why a switch went back, right under it - and brought into view, since it may stand at the bar's edge. */
+export function SwitchRefused({ error }: { error: Error | null }) {
+  const said = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) said.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
+
+  return error ? (
+    <div ref={said}>
+      <Refused error={error} />
+    </div>
+  ) : null;
 }
 
 interface Option {

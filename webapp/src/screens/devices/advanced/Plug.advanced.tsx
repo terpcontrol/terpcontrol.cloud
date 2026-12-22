@@ -6,7 +6,15 @@ import { useCo2Fan, useDevices } from '@/api/devices';
 import type { Translate } from '@/i18n/i18n';
 import { useSettings, type Settings } from '@/screens/control/climate/saved';
 import { FigureButton, ValueSheet } from '@/screens/control/climate/ValueSheet';
-import { ChoiceSetting, ChoiceSheet, NumberSetting, SettingLine, SettingsBlock, SwitchSetting } from '@/screens/control/devices/Settings';
+import {
+  ChoiceSetting,
+  ChoiceSheet,
+  NumberSetting,
+  SettingLine,
+  SettingsBlock,
+  SwitchRefused,
+  SwitchSetting,
+} from '@/screens/control/devices/Settings';
 import { figureSaid, onOff, pendingOf } from '@/screens/control/devices/setting-words';
 import { fieldValue } from '@/ui/advanced/field-values';
 import { advancedItem, type DeviceContext } from '@/ui/advanced/item';
@@ -178,7 +186,6 @@ function Protections({ device, mayManage }: DeviceContext) {
 
   return (
     <SettingsBlock
-      error={settings.error}
       pending={pendingOf(
         device,
         settings,
@@ -191,6 +198,7 @@ function Protections({ device, mayManage }: DeviceContext) {
       {groups.map(group => (
         <Fragment key={group.name}>
           <SwitchSetting {...shared} name={group.name} label={group.label} help={group.help} />
+          <SwitchRefused error={settings.refused(group.name)} />
           {group.figures.map(one => (
             <NumberSetting
               key={one.name}
