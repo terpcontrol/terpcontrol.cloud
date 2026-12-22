@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Sprout } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -75,7 +75,7 @@ export function Grows() {
 
       <RefreshFailed failedAt={grows.isError ? grows.dataUpdatedAt : null} now={now} />
 
-      {grows.data.items.length === 0 ? <NothingHere>{t('grow.all.none')}</NothingHere> : null}
+      {grows.data.items.length === 0 ? <NothingHere icon={Sprout}>{t('grow.all.none')}</NothingHere> : null}
 
       {running.length > 0 ? (
         <section className={styles.shelf} aria-labelledby="grows-running">

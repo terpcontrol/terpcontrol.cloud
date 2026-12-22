@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, NotebookPen } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -238,7 +238,7 @@ export function Days({
 
   return (
     <>
-      {days.length === 0 && earlier.length === 0 ? <NothingHere>{t('grow.diary.empty')}</NothingHere> : null}
+      {days.length === 0 && earlier.length === 0 ? <NothingHere icon={NotebookPen}>{t('grow.diary.empty')}</NothingHere> : null}
       {open.map(card)}
       {folded.map(({ week, covered, days: inWeek }) => (
         <WeekRow
