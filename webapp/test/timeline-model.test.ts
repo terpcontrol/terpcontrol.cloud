@@ -1000,7 +1000,7 @@ describe('the table', () => {
   it('says of the deficit`s column that it is worked out', () => {
     const { panels } = drawn(answer(), ['vpd']);
     expect(csvFor(t, panels, [], HOUR, null, new Map(), 'UTC', false).slice(1).split('\n')[0]).toBe(
-      '"Time","VPD, worked out from temperature and humidity (kPa)"',
+      '"Time","VPD, worked out from leaf temperature and humidity (kPa)"',
     );
   });
 
