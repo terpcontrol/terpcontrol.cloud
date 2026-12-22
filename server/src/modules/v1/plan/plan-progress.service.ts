@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import type { PlanStep, PlanTransitionKind } from '@fg2/shared-types/v1';
 import { activeStep, nextStepIndex } from '@fg2/shared-types/v1-schemas/plan-clock.js';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService, placeCalled } from '@common/v1/names.service';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { StoredPlan, StoredPlanState } from '@database/schemas/v1/plans.schema';
@@ -14,6 +15,7 @@ import { targetsOf } from '../phase/phase-targets';
 import { PhaseWriterService } from '../phase/phase-writer.service';
 import { PLAN_ANNOUNCER, PlanAnnouncer } from './plan-announcer.port';
 import { completed, running } from './plan-steps';
+import { PlanNews, planWords } from './plan-words';
 
 /**
  * Everything that happens when a plan moves: the tick decides *when*, a
@@ -49,6 +51,7 @@ export class PlanProgressService {
     private readonly phases: PhaseWriterService,
     private readonly mail: MailService,
     @Optional() @Inject(PLAN_ANNOUNCER) private readonly announcer: PlanAnnouncer | null = null,
+    private readonly names: NamesService,
   ) {}
 
   /**
@@ -86,30 +89,15 @@ export class PlanProgressService {
     const place = await this.place(moved);
     const number = moved.state.activeStepIndex + 1;
 
-    const news =
+    const news: { kind: PlanNews; key: string; params: string[] } =
       next === null || !step
-        ? {
-            key: 'message-recipe-completed',
-            params: [],
-            subject: `Plan completed on device ${plan.deviceId}`,
-            text: `The plan has completed all its steps on device ${plan.deviceId}.`,
-          }
+        ? { kind: 'completed', key: 'message-recipe-completed', params: [] }
         : looped
-          ? {
-              key: 'message-recipe-looped',
-              params: [step.name],
-              subject: `Plan started over at step 1 on device ${plan.deviceId}`,
-              text: `The plan has gone back to step 1 (${step.name}).`,
-            }
-          : {
-              key: 'message-recipe-advanced',
-              params: [`${number} (${step.name})`],
-              subject: `Plan advanced to step ${number} on device ${plan.deviceId}`,
-              text: `The plan has advanced to step ${number} (${step.name}).`,
-            };
+          ? { kind: 'looped', key: 'message-recipe-looped', params: [step.name] }
+          : { kind: 'advanced', key: 'message-recipe-advanced', params: [`${number} (${step.name})`] };
 
     await this.announce(moved, place, transition, by, news.key, news.params);
-    await this.notify(moved, place, 'on_step', news.subject, news.text);
+    await this.notify(moved, place, 'on_step', news.kind, step);
     if (next !== null && step) await this.setPhase(moved, place, step);
 
     return moved;
@@ -135,13 +123,7 @@ export class PlanProgressService {
     const message = step.confirmationMessage || 'No additional information provided.';
 
     await this.announce(asked, place, null, null, 'message-recipe-step-awaiting-confirmation', [`${number} (${step.name}) - ${message}`]);
-    await this.notify(
-      asked,
-      place,
-      'any',
-      `Plan step ${number} waiting for confirmation on device ${plan.deviceId}`,
-      `Please confirm the completion of step #${number} ${step.name}: ${message}`,
-    );
+    await this.notify(asked, place, 'any', 'waiting', step);
 
     return asked;
   }
@@ -262,8 +244,9 @@ export class PlanProgressService {
   /**
    * The mail the plan sends. `on_step` goes only to a plan that asked for every
    * step; `any` is the confirmation, which any setting but `off` is asked about.
+   * It is written in the language of whoever owns the device, whose plan it is.
    */
-  private async notify(plan: StoredPlan, place: DevicePlace, when: 'on_step' | 'any', subject: string, text: string): Promise<void> {
+  private async notify(plan: StoredPlan, place: DevicePlace, when: 'on_step' | 'any', news: PlanNews, step: PlanStep | null): Promise<void> {
     if (plan.notify.mode === 'off' || (when === 'on_step' && plan.notify.mode !== 'on_step')) return;
 
     const to = plan.notify.email ?? (await this.ownerAddress(place.ownerId));
@@ -271,7 +254,9 @@ export class PlanProgressService {
 
     // A mail that could not be sent must not repeat the step change it announces.
     try {
-      await this.mail.send({ to, subject: `[TERP CONTROL] ${subject}`, text });
+      const { language } = await this.names.reader(place.ownerId);
+      const { title, body } = planWords(news, plan, step, placeCalled(await this.names.of(plan), language), language);
+      await this.mail.send({ to, subject: `[TERP CONTROL] ${title}`, text: `${title}\n\n${body}\n` });
     } catch (error) {
       logger.error(`Failed to send recipe step notification email for device ${plan.deviceId}: ${error}`);
     }

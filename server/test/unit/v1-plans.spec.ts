@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import type { DeviceConfiguration, PlanReplace, PlanStep, PlanStepInput } from '@fg2/shared-types/v1';
 import { cycleKindOf, lightWindowOf } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { MailService } from '@modules/mail/mail.service';
 import { PhaseWriterService } from '@modules/v1/phase/phase-writer.service';
@@ -151,7 +152,16 @@ beforeEach(async () => {
 
   const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, alarms);
   const progressWith = (announcer: PlanAnnouncer | null) =>
-    new PlanProgressService(db.plans, db.devices, db.users, new EntryWriterService(db.entries), phases, mail, announcer);
+    new PlanProgressService(
+      db.plans,
+      db.devices,
+      db.users,
+      new EntryWriterService(db.entries),
+      phases,
+      mail,
+      announcer,
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
+    );
   const progress = progressWith(null);
 
   engine = new PlanEngineService(db.plans, db.devices, configuration, progress);
@@ -454,6 +464,7 @@ describe('a step that waits for a person', () => {
     expect((await stored()).state).toMatchObject({ activeStepIndex: 0, confirmationNotifiedAt: at(24 * HOUR) });
     expect(mailed).toHaveLength(1);
     expect(mailed[0].text).toContain('Cut the plants');
+    expect(mailed[0].subject).not.toContain(DEVICE);
     expect((await entries()).map(entry => entry.message?.key)).toEqual(['message-recipe-step-awaiting-confirmation']);
   });
 

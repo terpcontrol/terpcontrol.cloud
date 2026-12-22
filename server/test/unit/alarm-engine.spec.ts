@@ -4,6 +4,7 @@ import { MAINTENANCE_SETTLE_SECONDS, RECEIPT_SECONDS } from '@fg2/shared-types/v
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { AlarmDeliveryService } from '@modules/alarm/alarm-delivery.service';
 import { AlarmEngineService } from '@modules/alarm/alarm-engine.service';
 import { AlarmHealthService } from '@modules/alarm/alarm-health.service';
@@ -100,7 +101,14 @@ beforeEach(async () => {
 
   const mail = { send: async (message: { subject: string }) => void mailed.push(message.subject) } as unknown as MailService;
   const entries = new EntryWriterService(db.entries);
-  const delivery = new AlarmDeliveryService(db.devices, entries, mail, {} as TunnelService, null);
+  const delivery = new AlarmDeliveryService(
+    db.devices,
+    entries,
+    mail,
+    {} as TunnelService,
+    null,
+    new NamesService(db.spaces, db.devices, db.cameras, db.users),
+  );
   const answer = async () => {
     seriesReads += 1;
     return stored;
@@ -335,7 +343,7 @@ describe('what keeps an alarm quiet', () => {
     await db.alarmRules.deleteMany({});
     await db.alarmRules.create(mailRule(new Date(Date.now() - 360_000)));
     await reads(32, new Date(Date.now() + 1_000));
-    expect(mailed).toEqual(['[TERP CONTROL] Alarm Too warm triggered for Device device-1']);
+    expect(mailed).toEqual(['[TERP CONTROL] Controller: Too warm']);
   });
 
   it('waits out the cooldown before triggering again', async () => {

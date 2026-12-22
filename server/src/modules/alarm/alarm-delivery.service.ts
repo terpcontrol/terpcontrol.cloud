@@ -8,12 +8,14 @@ import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { logIfItFails } from '@common/background-work';
 import { logger } from '@utils/logger';
 import { applyWebhookTemplate } from '@utils/webhookTemplate';
 import { MailService } from '../mail/mail.service';
 import { TunnelService } from '../tunnel/tunnel.service';
 import { ALARM_ROUTING, AlarmEvent, AlarmRouting } from './alarm.types';
+import { alarmWords } from './alarm-words';
 import { statedBand, watchedOf } from './alarm.watch';
 
 /**
@@ -40,6 +42,7 @@ export class AlarmDeliveryService {
     private readonly mail: MailService,
     private readonly tunnel: TunnelService,
     @Optional() @Inject(ALARM_ROUTING) private readonly routing: AlarmRouting | null = null,
+    private readonly names: NamesService,
   ) {}
 
   /**
@@ -51,51 +54,40 @@ export class AlarmDeliveryService {
 
     const custom = rule?.delivery.mode === 'custom' ? rule.delivery.custom : null;
     if (!custom) {
-      await this.route(event, alert, rule);
+      await this.route(event, alert, rule, value);
       return;
     }
 
     try {
-      if (custom.channel === 'email') await this.sendMail(event, alert, rule, custom, name, value);
+      if (custom.channel === 'email') await this.sendMail(event, alert, rule, custom, value);
       else await this.callWebhook(event, alert, rule, custom, name, value);
     } catch (error) {
       logger.error(`Failed to deliver the alarm ${name} for device ${alert.deviceId}: ${error}`);
     }
   }
 
-  private async route(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null): Promise<void> {
+  private async route(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null, value: number | null): Promise<void> {
     if (!this.routing) return;
 
     try {
-      await this.routing.deliver(event, alert, rule);
+      await this.routing.deliver(event, alert, rule, value);
     } catch (error) {
       logger.error(`Failed to route the alert ${alert.id}: ${error}`);
     }
   }
 
+  /** The mail of a rule with an address of its own, in the words of every other channel and the language of whoever owns the device. */
   private async sendMail(
     event: AlarmEvent,
     alert: StoredAlert,
     rule: StoredAlarmRule | null,
     custom: NonNullable<StoredAlarmRule['delivery']['custom']>,
-    name: string,
     value: number | null,
   ): Promise<void> {
-    const subject = `[TERP CONTROL] Alarm ${name} ${event} for Device ${alert.deviceId}`;
-    const bounds = statedBand(rule);
-    const details =
-      `Sensor: ${watchedOf(rule, alert)}\n` +
-      (bounds
-        ? `Threshold: ${bounds.upper !== null ? `Upper: ${bounds.upper}` : ''} ${bounds.lower !== null ? `Lower: ${bounds.lower}` : ''}\n`
-        : '') +
-      `Value: ${value}\n` +
-      `Alarm Name: ${name}\n` +
-      `Alarm ID: ${alert.ruleId ?? alert.id}\n` +
-      (event === 'resolved' && bounds ? `Extreme Value: ${alert.extremeValue}\n` : '');
-
-    const text = `An alarm has been ${event} for device ${alert.deviceId}.\n\n` + (custom.includeDetails ? details : '');
+    const named = await this.names.of(alert);
+    const { title, body } = alarmWords(event, alert, rule, value, named, await this.names.reader(named.ownerId));
     const target = targetFor(custom.target, event);
-    await this.mail.send({ to: target, subject, text });
+    await this.mail.send({ to: target, subject: `[TERP CONTROL] ${title}`, text: custom.includeDetails ? `${title}\n\n${body}\n` : `${title}\n` });
 
     logger.info(`Alarm email sent to ${target} for device ${alert.deviceId} and ${watchedOf(rule, alert)}.`);
   }

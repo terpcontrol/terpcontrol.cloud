@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { AlarmDeliveryService } from '@modules/alarm/alarm-delivery.service';
 import { AlarmEngineService } from '@modules/alarm/alarm-engine.service';
 import { AlarmHealthService } from '@modules/alarm/alarm-health.service';
@@ -87,7 +88,14 @@ beforeEach(async () => {
 
   const mail = { send: async () => undefined } as unknown as MailService;
   const entries = new EntryWriterService(db.entries);
-  const delivery = new AlarmDeliveryService(db.devices, entries, mail, {} as TunnelService, null);
+  const delivery = new AlarmDeliveryService(
+    db.devices,
+    entries,
+    mail,
+    {} as TunnelService,
+    null,
+    new NamesService(db.spaces, db.devices, db.cameras, db.users),
+  );
   const data = {
     points: async () => [],
     outputPoints: async () => [],

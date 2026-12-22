@@ -38,6 +38,6 @@ export type AlarmEvent = 'triggered' | 'resolved';
 export const ALARM_ROUTING = 'alarm:routing';
 
 export interface AlarmRouting {
-  /** `rule` is null for what the health loop raised without one. */
-  deliver(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null): Promise<void>;
+  /** `rule` is null for what the health loop raised without one; `value` is the reading at hand, which a repeat says. */
+  deliver(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null, value: number | null): Promise<void>;
 }

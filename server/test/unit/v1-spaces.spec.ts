@@ -6,6 +6,7 @@ import { AccessService } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
 import { ProblemException } from '@common/v1/problem';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { DataService } from '@modules/data/data.service';
 import { PhaseWriterService } from '@modules/v1/phase/phase-writer.service';
 import { DeviceConfigurationWriter } from '@modules/v1/plan/device-configuration.port';
@@ -119,7 +120,16 @@ const presetsOf = (): PresetApplicationsService => {
   const plans = new PlanService(
     db.plans,
     db.devices,
-    new PlanProgressService(db.plans, db.devices, db.users, written, phases, { send: async () => undefined } as unknown as MailService),
+    new PlanProgressService(
+      db.plans,
+      db.devices,
+      db.users,
+      written,
+      phases,
+      { send: async () => undefined } as unknown as MailService,
+      null,
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
+    ),
   );
 
   return new PresetApplicationsService(db.devices, new ClimatePresetsService(db.devices, configuration), spaces, phases, plans, grows, access);

@@ -6,6 +6,7 @@ import type { EntryCreate, EntryValuesDraft, GrowthStage, ReminderKind } from '@
 import { MAX_LITRES } from '@fg2/shared-types/v1-schemas';
 import { localOf } from '@common/v1/local-time';
 import { zoneOfOwner } from '@common/v1/owner-zone';
+import { languageOf } from '@common/v1/words';
 import { logger } from '@utils/logger';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
@@ -290,7 +291,6 @@ export class DeviceGrowService implements DeviceGrowPort {
   private async cannedText(ownerId: string, kind: 'training' | 'note', arg: string | undefined): Promise<string | null> {
     const index = Number(arg) - 1;
     const owner = await this.users.findOne({ id: ownerId }, { 'preferences.locale': 1 }).lean<Pick<StoredUser, 'preferences'>>();
-    const language = owner?.preferences?.locale?.startsWith('de') ? 'de' : 'en';
-    return CANNED[kind][language][index] ?? null;
+    return CANNED[kind][languageOf(owner?.preferences?.locale)][index] ?? null;
   }
 }

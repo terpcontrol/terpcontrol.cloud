@@ -72,8 +72,9 @@ export class TaskAnnouncerService implements OnModuleInit, OnApplicationShutdown
     for (const task of due) {
       const reminder = reminderOfTask(wanted, task.id);
       if (!reminder) continue;
+      const news = taskAnnouncement(task, kept.get(reminder.subject.id) ?? null);
 
-      for (const userId of await this.whoToTell(reminder)) await this.notifications.tellOnce(userId, taskAnnouncement(task));
+      for (const userId of await this.whoToTell(reminder)) await this.notifications.tellOnce(userId, news);
     }
   }
 
@@ -89,20 +90,20 @@ export class TaskAnnouncerService implements OnModuleInit, OnApplicationShutdown
   }
 
   /**
-   * The grows and spaces somebody is still working in. A grow that has ended
+   * The grows and spaces somebody is still working in, each with its name. A grow that has ended
    * and a space that has been archived take their rhythms with them: the rows
    * are still there to be read and deleted, and nothing about them is worth
    * anybody's evening.
    */
-  private async stillKept(reminders: ReminderDocument[]): Promise<Set<string>> {
+  private async stillKept(reminders: ReminderDocument[]): Promise<Map<string, string>> {
     const growIds = reminders.flatMap(reminder => (reminder.subject.type === 'grow' ? [reminder.subject.id] : []));
     const spaceIds = reminders.flatMap(reminder => (reminder.subject.type === 'space' ? [reminder.subject.id] : []));
 
     const [grows, spaces] = await Promise.all([
-      this.grows.find({ id: { $in: growIds }, endedAt: null }, { id: 1 }).lean<Pick<GrowDocument, 'id'>[]>(),
-      this.spaces.find({ id: { $in: spaceIds }, archivedAt: null }, { id: 1 }).lean<Pick<SpaceDocument, 'id'>[]>(),
+      this.grows.find({ id: { $in: growIds }, endedAt: null }, { id: 1, name: 1 }).lean<Pick<GrowDocument, 'id' | 'name'>[]>(),
+      this.spaces.find({ id: { $in: spaceIds }, archivedAt: null }, { id: 1, name: 1 }).lean<Pick<SpaceDocument, 'id' | 'name'>[]>(),
     ]);
 
-    return new Set([...grows.map(grow => grow.id), ...spaces.map(space => space.id)]);
+    return new Map([...grows, ...spaces].map(({ id, name }) => [id, name]));
   }
 }

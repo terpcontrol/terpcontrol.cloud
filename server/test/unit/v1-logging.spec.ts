@@ -1,6 +1,7 @@
 import type { PlanStep } from '@fg2/shared-types/v1';
 import { MAINTENANCE_VISIT_SECONDS, dosesFor } from '@fg2/shared-types/v1-schemas';
 import { EntryWriterService, UNDO_WINDOW_SECONDS } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { ProblemException } from '@common/v1/problem';
 import { MailService } from '@modules/mail/mail.service';
 import { PhaseWriterService } from '@modules/v1/phase/phase-writer.service';
@@ -173,7 +174,16 @@ beforeEach(async () => {
   plans = new PlanService(
     db.plans,
     db.devices,
-    new PlanProgressService(db.plans, db.devices, db.users, new EntryWriterService(db.entries), phases, mail),
+    new PlanProgressService(
+      db.plans,
+      db.devices,
+      db.users,
+      new EntryWriterService(db.entries),
+      phases,
+      mail,
+      null,
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
+    ),
   );
 
   completions = new TaskCompletionsService(db.reminders, db.entries, access, entries, plans);

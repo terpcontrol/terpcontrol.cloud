@@ -7,6 +7,7 @@ import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { spanWords } from '@common/v1/words';
 import { AlarmDeliveryService } from './alarm-delivery.service';
 import { AlarmEvent } from './alarm.types';
 import { statedBand, watchedOf } from './alarm.watch';
@@ -223,30 +224,3 @@ const silence = (subject: AlertSubject, alert: StoredAlert, value: number | null
 
   return value === null ? subject.name : `${subject.name}, last heard ${spanWords(value)} ago, silent=${value}`;
 };
-
-const MINUTE = 60;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/**
- * A span in the words somebody reads it in: "40 s", "12 min", "3 h 20 min",
- * "4 d 7 h". Two units above an hour, because the difference between four days
- * and four and a half is most of what anybody wants from the line, and never
- * more than two, because the third is noise on a figure this rough.
- *
- * It is not the app's `spanLabel`. That one floors to a single unit and is
- * written in the browser, in the reader's language; this goes into
- * `message.params` as the line is composed and is read in whatever language the
- * reader has chosen, exactly as the "upper threshold=" beside it always has.
- */
-const spanWords = (seconds: number): string => {
-  const whole = Math.max(0, Math.floor(seconds));
-  if (whole < MINUTE) return `${whole} s`;
-  if (whole < HOUR) return `${Math.floor(whole / MINUTE)} min`;
-  if (whole < DAY) return withRest(Math.floor(whole / HOUR), 'h', Math.floor((whole % HOUR) / MINUTE), 'min');
-
-  return withRest(Math.floor(whole / DAY), 'd', Math.floor((whole % DAY) / HOUR), 'h');
-};
-
-const withRest = (count: number, unit: string, rest: number, restUnit: string): string =>
-  rest === 0 ? `${count} ${unit}` : `${count} ${unit} ${rest} ${restUnit}`;
