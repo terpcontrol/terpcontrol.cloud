@@ -34,6 +34,23 @@ describe('device messages against the shipped catalogue', () => {
     expect(text).toContain('30 minutes');
   });
 
+  /** A row of a panel that went took its words with it, and support read the bare key of what still named them. */
+  it('names every figure in words both catalogues have', async () => {
+    const source = await readFile(resolve(__dirname, '../src/i18n/configuration-change.ts'), 'utf8');
+    const words = [...source.matchAll(/words: \[([^\]]*)\]/g)].flatMap(list =>
+      // The two ends of a switch point are named by a helper, whose arguments are no keys.
+      [...list[1].replace(/edgeWords\([^)]*\)/g, '').matchAll(/'([\w.]+)'/g)].map(key => key[1]),
+    );
+    expect(words.length).toBeGreaterThan(20);
+
+    for (const language of ['de', 'en'] as const) {
+      const translation = await catalogue(language);
+      const spoken = (key: string) =>
+        key.split('.').reduce<unknown>((tree, step) => (tree as Record<string, unknown> | undefined)?.[step], translation);
+      expect(words.filter(key => typeof spoken(key) !== 'string')).toEqual([]);
+    }
+  });
+
   it('says a change of settings in the words of the controls, and keeps a figure it does not know as it came', () => {
     const message = {
       key: 'message-device-configuration-updated',

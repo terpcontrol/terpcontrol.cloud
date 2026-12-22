@@ -279,7 +279,7 @@ describe('who sees a place, as its owner', () => {
   it('says when each person last wrote here, and says so in words when they never have', async () => {
     const rows = await drawnPeople();
 
-    expect(rows[1]).toHaveTextContent('last logged 1 d');
+    expect(rows[1]).toHaveTextContent('last logged 1 d ago');
     expect(rows[2]).toHaveTextContent('via the room Grow room · nothing logged yet');
   });
 
@@ -375,7 +375,7 @@ describe('who sees a place, as its owner', () => {
 
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Blue Dream tent: take lea out' }));
     const sheet = screen.getByRole('dialog', { name: 'Blue Dream tent: take @lea out?' });
-    expect(within(sheet).getByText('They lose this place; what they wrote here stays.')).toBeInTheDocument();
+    expect(within(sheet).getByText(/^@\w+ loses this place; what they wrote here stays\.$/)).toBeInTheDocument();
     // What follows from it stands behind the help, not in a paragraph over the button.
     expect(within(sheet).getByRole('button', { name: /Taking somebody out/ })).toBeInTheDocument();
     const yes = within(sheet).getByRole('button', { name: 'Take them out' });
@@ -403,7 +403,7 @@ describe('who sees a place, as its owner', () => {
 
     fireEvent.click(within(rows[2]).getByRole('button', { name: 'Grow room: take jonas out' }));
     const sheet = screen.getByRole('dialog', { name: 'Grow room: take @jonas out?' });
-    expect(within(sheet).getByText(/They lose every place of this room/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/^@\w+ loses every place of this room/)).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Take them out' }));
 
     await waitFor(() => expect(told).toHaveLength(1));
@@ -416,7 +416,7 @@ describe('who sees a place, as its owner', () => {
     drawTab();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Blue Dream tent: take lea out' }));
-    expect(screen.getByText(/keep this place through the room Grow room/)).toBeInTheDocument();
+    expect(screen.getByText(/^@\w+ keeps this place through the room Grow room/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Take them out' }));
 
     await waitFor(() => expect(told).toHaveLength(1));
@@ -437,7 +437,7 @@ describe('who sees a place, as its owner', () => {
 
     fireEvent.click(within(rows[1]).getByRole('button', { name: 'Blue Dream tent: take lea out' }));
     const sheet = screen.getByRole('dialog');
-    expect(await within(sheet).findByText(/The link K7QZ4M2P they came in on stops working/)).toBeInTheDocument();
+    expect(await within(sheet).findByText(/The link K7QZ4M2P that @\w+ came in on stops working/)).toBeInTheDocument();
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Take them out' }));
 

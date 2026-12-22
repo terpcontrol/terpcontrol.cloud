@@ -441,9 +441,9 @@
 }
 
 /* All curves in one picture: each is named in its colour with its figure, and they wrap between the names. */
-.panelMany {
+.panelHead .panelMany {
   flex-wrap: wrap;
-  gap: 0 var(--space-3);
+  gap: 0 var(--space-4);
   font-weight: var(--weight-medium);
 }
 
@@ -460,6 +460,12 @@
   position: relative;
   height: 104px;
   margin-right: var(--gutter);
+}
+
+/* One picture of several curves grows with them, as far as half the window goes: lines over each other want the height
+   to be told apart. Never less than the pair of figures each has beside it. */
+.plot[data-many] {
+  height: max(calc(var(--curves) * 28px + 8px), min(50vh, calc(var(--curves) * 90px)));
 }
 
 /* The scale's two ends, in the gutter beside the plot; one pair per curve where a picture holds several. */
@@ -931,9 +937,10 @@
 /* The head in one row where it fits, from where the page has two columns: the title, the ranges, the window between
    its buttons, and "Anpassen" last - in that order in the markup too, so the keyboard reaches them as they stand.
    The title is every page's size. Nothing in it shrinks out of sight - with several places and a device to choose,
-   or on the narrowest such window, it takes a second row. */
+   or on the narrowest such window, it takes a second row. A page read
+   through a link stands in a narrower column and keeps the phone's rows. */
 @media (min-width: 1200px) {
-  .title {
+  .head:not([data-rows]) .title {
     flex: 0 1 auto;
   }
 
@@ -941,16 +948,16 @@
     flex: none;
   }
 
-  .ranges {
+  .head:not([data-rows]) .ranges {
     flex: 0 0 auto;
     margin-left: auto;
   }
 
-  .nav {
+  .head:not([data-rows]) .nav {
     flex: 0 0 auto;
   }
 
-  .window {
+  .head:not([data-rows]) .window {
     flex: 0 0 auto;
     min-width: 150px;
     padding: 0 var(--space-2);

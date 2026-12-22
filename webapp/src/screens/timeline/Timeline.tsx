@@ -140,6 +140,8 @@ interface Own {
   plants: readonly Plant[];
   /** Whether two grows stand here, so the window's days say whose they are. */
   twoGrows: boolean;
+  /** What the grow the page is of is called; null where there is none. */
+  growName: string | null;
 }
 
 interface TimelineProps {
@@ -315,6 +317,7 @@ function OwnTimeline({ spaceId, title, place: placeName, ended = false }: Timeli
     byline: user?.isDemo !== true,
     plants: plants ?? [],
     twoGrows: here.filter(one => one.growId !== null).length > 1,
+    growName: data?.grows.find(one => one.growId === growId)?.name ?? grow.data?.name ?? null,
   };
 
   return <Screen page={page} spaceId={spaceId} title={title} place={placeName} own={own} />;
@@ -624,10 +627,12 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
         ? t('timeline.dayN', { day: data.dayTo })
         : t('timeline.dayRange', { from: data.dayFrom, to: data.dayTo })
       : null;
+  // A page of a grow - one the address names, or a grow's own stretch - says which, here and in the window's title.
+  const aboutGrow = view.growId !== null || chip === 'grow' || chip === 'phase' ? (own?.growName ?? null) : null;
   const beneath = [
     growDays,
     // Where two grow here, the days say whose they are.
-    growDays && own?.twoGrows ? data?.grows.find(one => one.growId === data.growId)?.name : null,
+    aboutGrow ?? (growDays && own?.twoGrows ? own.growName : null),
     // How far apart the points are, said once and quietly: a point of a day is three minutes, not a sample.
     stepDrawn !== null && !timeline.isPlaceholderData ? stepWords(t, stepDrawn) : null,
   ]
@@ -642,6 +647,8 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
         ? windowLabel(t, named, named.live, now, zone, confined !== null)
         : '…';
 
+  // Read through a link the head stands in a narrower column than the page's own, so it keeps its rows at any width.
+  const oneRow = columns && own !== null;
   const adjustButton = nothingToRead ? null : (
     <button type="button" className={styles.adjustButton} disabled={!model} onClick={() => setAdjusting(true)}>
       {t('timeline.adjust.title')}
@@ -650,12 +657,12 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   // What is read first is reached first: "Anpassen" beside the title where the head is three rows, and last where it
   // is one - after the ranges and the window, as it stands at that row's end.
   const head = (
-    <header className={styles.head} hidden={full}>
-      <div className={styles.title}>
+    <header className={styles.head} data-rows={own === null || undefined} hidden={full}>
+      <div className={styles.title} data-title={aboutGrow ? `${t('shell.tabs.timeline')} · ${aboutGrow}` : undefined}>
         {title}
         {place ? <span className={styles.place}>{place}</span> : null}
       </div>
-      {columns ? null : adjustButton}
+      {oneRow ? null : adjustButton}
       {/* A place with several climates draws one of them - its own, unless another is chosen here. */}
       {own && own.devices.length > 1 ? (
         <label className={styles.device}>
@@ -716,7 +723,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
           </button>
         ) : null}
       </div>
-      {columns ? adjustButton : null}
+      {oneRow ? adjustButton : null}
     </header>
   );
   const pickSheet = picking ? (

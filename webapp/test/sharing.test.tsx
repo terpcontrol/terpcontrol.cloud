@@ -132,7 +132,7 @@ describe('the share sheet', () => {
     draw();
 
     expect(screen.getByText(/\/shared\/abcdef$/)).toBeInTheDocument();
-    expect(screen.getByText(/from 1 Sep 2026 · with pictures · opened 3× · last 2 h ago · runs out 10 Oct 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/from 1 Sep 2026 · with pictures · opened 3 times · last 2 h ago · runs out 10 Oct 2026/)).toBeInTheDocument();
   });
 
   it('keeps a revoked link listed with the day it stopped, and offers neither its address nor a way to change it', () => {
@@ -145,6 +145,14 @@ describe('the share sheet', () => {
     expect(within(row).queryByRole('button', { name: 'Copy the link' })).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument();
+  });
+
+  it('lists the links that open before those that stopped', () => {
+    links.items = [link({ id: 'gone', revokedAt: '2026-09-17T12:00:00.000Z' }), link({ id: 'open' })];
+    draw();
+
+    const rows = screen.getAllByText(/with pictures/).map(line => line.closest('li')?.dataset.dead);
+    expect(rows).toEqual(['false', 'true']);
   });
 
   it('ends a link where it stands once it was asked, and offers no way to forget one that still works', () => {

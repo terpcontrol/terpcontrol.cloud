@@ -153,8 +153,11 @@ export function Panel(props: PanelProps) {
           </h2>
         )}
       </header>
-      {/* One picture of many curves has a pair of figures for each, so it is as high as they need. */}
-      <div className={styles.plot} style={alone || panel.curves.length < 4 ? undefined : { height: panel.curves.length * 28 + 8 }}>
+      <div
+        className={styles.plot}
+        data-many={!alone || undefined}
+        style={alone ? undefined : ({ '--curves': panel.curves.length } as React.CSSProperties)}
+      >
         <Chart
           option={option}
           height="100%"

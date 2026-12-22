@@ -1212,8 +1212,15 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     link to it when it stands still, and offers the place first; rooms are not offered for a link
     (`screens/me/sharing/NewLinkSheet.tsx`), as "Freigabelink erstellen ›" on a place's edit page offers that
     place (`?place=`). "Link erstellen" answers with a toast, but from Verlauf, which shows the link itself. A
-    link's card says how long it lasts once, by its end ("läuft ab 21. Nov"), and says nothing of camera pictures
-    where no camera could take any (`picturesPossible`, `screens/me/sharing/links.ts`). "Zurückziehen" asks first,
+    link's card is titled by what of its subject opens - "Blütezelt · Ort", "Amnesia · Tagebuch", "Tagebuch und
+    Kurven" for a grow's link over days that end -, not "Verlauf" for all of them (`titleOf`,
+    `screens/me/sharing/ShareLinks.tsx`). It says how long it lasts once, by its end ("läuft ab 21. Nov"), and says nothing of camera pictures
+    where no camera could take any (`picturesPossible`, `screens/me/sharing/links.ts`). What shared views leave out
+    of a harvest and of the plant counts is the account's one setting, so it is one sentence under the list with the
+    way to it, not a word on every card. "Ändern" is offered there as in a grow's share sheet, with the same form
+    (`LinkEditor.tsx`): the days, the pictures and the end; a public page has none. A day left as it was keeps the
+    link's own hour, or saving the pictures alone would widen a window made in Verlauf to whole days. The share sheet lists the
+    links that open before those that stopped, and both say "3× geöffnet" alike (`opensOf`). "Zurückziehen" asks first,
     with the one danger yes, on Ich › Freigabelinks and in a grow's share sheet alike: nothing starts a link again
     (Chris, 2026-11-14). With none active above links that stopped, the page says "Gerade ist keiner aktiv", not
     that none was ever handed out. A line from an earlier year says
@@ -1277,7 +1284,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     the sheet was last pointed at in this session, else the one standing there longest (`placeAim`,
     `log/targets.ts`; `usePlaceGrow`, `log/underneath.ts`): Start's picture and first card, the place's page, Grow
     (the bar's item) and Verlauf without `grow=`, whose days, chips and cursor note are that grow's and whose line
-    names it where two stand ("Tag 28–29 · Amnesia"). The other is a card of its own, leading to `/grows/:id`; a place's card among several names both, the lead first and then by how long each has
+    names it where two stand ("Tag 28–29 · Amnesia") - and always where the address names a grow, which the window's
+    title says too ("Verlauf · Amnesia · Terp Control"): of an ended grow "Tag 1–79" said not whose. The other is a card of its own, leading to `/grows/:id`; a place's card among several names both, the lead first and then by how long each has
     stood there, and the entry sheet's chips are in that standing order, which a chip pressed does not reorder (the
     focused critic after the eleventh walk's fix round found both newest first); every grow page,
     the bar's Grow included, says "Hier wächst auch: Amnesia ›" (`AlsoHere`, `screens/space/AlsoHere.tsx`;
@@ -2096,8 +2104,11 @@ page the same day ("after the walk" below) - none of those is Chris's.
 - **"Anpassen" holds what the page has no room for** - one sheet: a tick per curve the place has (temperature,
   humidity and VPD are ticked where nobody chose; CO₂, the leaf, lux, PPFD and a grow's own charted measurements
   wait for theirs), the lamp, the outputs, the diary's lines and the devices' own; all curves in one picture,
-  each against its own scale and named with its figure; another run laid over as a dashed line - an earlier grow
-  of the place on the same grow days, or another place at the same hours; the views kept in the account; a
+  each against its own scale and named with its figure, in a plot that grows with its curves up to half the window
+  (`.plot[data-many]`) - at one panel's height four lines lay on each other; another run laid over as a dashed line - an earlier grow
+  of the place on the same grow days, or another place at the same hours; the views kept in the account, each with
+  everything the sheet had set - the diary's and the devices' ticks, what is laid over and the half of VPD too, which
+  a view kept before December 2026 does not say and opens without; a
   day of the calendar to jump to; the step; VPD of the day, the night or both; a link; the table. A tick is in
   the address at once, and the last choice is remembered in the browser for an address that names none. The
   reading a link was about is drawn whatever is ticked. A place that measures nothing is offered only what
@@ -2114,7 +2125,8 @@ page the same day ("after the walk" below) - none of those is Chris's.
 - **The page is met in the order it is seen** (the redesign session of 2026-11-13): in one column "Anpassen"
   beside the title and the cursor card before the plots; from 1200 px, two columns, the ranges and the window
   before "Anpassen", then the plots, then the card - the markup follows the layout (`useTwoColumns`,
-  `Timeline.tsx`), no CSS `order`. Its title is every page's size, 30 and 36 px.
+  `Timeline.tsx`), no CSS `order`. A page read through a link stands in a narrower column and keeps the phone's rows
+  at any width; in one row its buttons broke wherever the column ended. Its title is every page's size, 30 and 36 px.
 - **The table is one row per drawn point**: every curve with the lowest and highest of its window beside its
   mean - a window cut short where a stretch ends between two steps at the middle of what is left of it -, and
   every output as its mean level over that window's samples in per cent ("Licht (%)"; one that only
@@ -2484,7 +2496,8 @@ pages are `/g/<slug>` and do not move). A share link and a public page name a li
 (`plants`, `PlantLabel`) whatever the counts switch says: it hides how many, not which (Chris, 2026-11-13);
 `plantCount` stays hidden. Following a public grow puts it on one's own Start;
 Follow is offered on the grow's public page and its author's profile to an account of its own, never to the demo nor
-through a share link, which is a window, not a subscription (`screens/public/FollowButton.tsx`). A sign-up links the
+through a share link, which is a window, not a subscription (`screens/public/FollowButton.tsx`). On Abonniert its (i)
+stands once, beside the count over the list, not under every tile's button. A sign-up links the
 privacy statement as information, with no box (the install's `PRIVACY_URL`, else the app's own `/privacy`). Where
 the install has terms of use (`TERMS_URL`) one required box confirms being 18 or older and accepts them, and the
 server records it; an account the terms are new to sees a door-styled gate before the shell until it accepts them

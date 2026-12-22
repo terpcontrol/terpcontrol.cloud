@@ -32,7 +32,8 @@ import styles from './AppShell.module.css';
 export function AppShell() {
   const { t } = useTranslation();
   const main = useRef<HTMLElement>(null);
-  const bare = useMatches().some(match => (match.handle as { bare?: boolean } | undefined)?.bare === true);
+  const handles = useMatches().map(match => match.handle as { bare?: boolean; wide?: boolean } | undefined);
+  const bare = handles.some(handle => handle?.bare === true);
   usePageTitle(main);
   const [news, seen] = useLayoutNews(!bare);
   const onStart = useLocation().pathname === '/';
@@ -53,7 +54,7 @@ export function AppShell() {
           </a>
           <Rail />
           <div className={styles.column}>
-            <TopBar />
+            <TopBar wide={handles.some(handle => handle?.wide === true)} />
             <main className={styles.main} ref={main} id="main" tabIndex={-1}>
               <ZoneAdoption />
               {news ? <LayoutNotice news={news} onClose={seen} /> : onStart ? <NewsNotice /> : null}

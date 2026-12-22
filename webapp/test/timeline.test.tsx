@@ -1378,6 +1378,21 @@ describe('a window that is not what the address asked for', () => {
     expect(screen.queryByText(/has no place/)).not.toBeInTheDocument();
   });
 
+  /** Of an ended grow the page said "Day 1-79" and nowhere whose. */
+  it('names the grow the address is about under the range and in the window`s title, and neither on the place`s own page', async () => {
+    const title = () => screen.getByRole('heading', { name: 'Timeline' }).closest('[data-title]')?.getAttribute('data-title');
+    draw('/timeline?range=grow&grow=grow-1');
+    await settled();
+    await waitFor(() => expect(screen.getByRole('group', { name: /window/i })).toHaveTextContent(/Day[^·]* · Amnesia/));
+    expect(title()).toBe('Timeline · Amnesia');
+    cleanup();
+
+    draw('/timeline');
+    await settled();
+    expect(screen.getByRole('group', { name: /window/i })).not.toHaveTextContent('Amnesia');
+    expect(title()).toBeUndefined();
+  });
+
   it('lights no chip for a stretch of a grow the address names no grow for: it is the last day that is drawn', async () => {
     draw('/timeline?range=grow');
     await settled();
@@ -1516,6 +1531,8 @@ describe('the sheet "Adjust"', () => {
     const one = await screen.findByRole('region', { name: 'Temperature, Humidity, VPD, CO₂', hidden: true });
     expect(one).toHaveTextContent('Temperature 25.2 °C');
     expect(one).toHaveTextContent('VPD 1.40 kPa');
+    // It is as high as its curves are many; a picture of one curve keeps its panel's height.
+    expect(one.querySelector<HTMLElement>('[data-many]')!.style.getPropertyValue('--curves')).toBe('4');
     expect(address().searchParams.get('one')).toBe('1');
   });
 
@@ -2334,6 +2351,21 @@ describe('a place read through a link', () => {
       '/shared/token-1',
       <SharedTimeline spaceId="space-1" shared={{ token: 'token-1', picture: id => `/shared-media/${id}` }} title={<h2>Timeline</h2>} />,
     );
+
+  /** The narrower column of a link's page broke the one row of a wide window wherever it happened to end. */
+  it('keeps "Adjust" beside the title on a wide window too, with the ranges in a row under them', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 1200px)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    shared();
+    await settled();
+
+    const adjust = screen.getByRole('button', { name: 'Adjust' });
+    expect(adjust.compareDocumentPosition(screen.getByRole('group', { name: /range/i })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(adjust.closest('header')).toHaveAttribute('data-rows');
+  });
 
   it('reads with the link`s token, draws the curves and the strips, and keeps nothing of the account', async () => {
     // What the server answers a link: no device id, no alarm, no machine line, no grow.
