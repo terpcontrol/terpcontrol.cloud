@@ -115,5 +115,9 @@ rest of at least 240 s.
 - A fridge whose compressor rest reaches its longest run (both 900 s, below 55 % target humidity) never dehumidifies:
   the run's clock starts with the demand, not with the compressor. Development fridge, target 40 %, 51 % measured: no
   start in 44 minutes (2026-12-22). Take this line out with the fix.
+- A firmware download that stops getting bytes stops the whole device: no regulation, no samples, no knob, for as long
+  as the connection stays open (six minutes watched). Once it is cut the device regulates and reports again, but the
+  screen stays on "Update läuft... 31%" and the knob does nothing until the server's next instruction brings a whole
+  download through and the device restarts (development fridge, 2026-12-22). Take this line out with the fix.
 - A lamp module without a working sensor stays dark by design (heat protection), whatever its schedule says. It writes
   one `message-ext-sensor-fail` line and stays online (seen on the development light, 2026-12-22).

@@ -32,6 +32,10 @@ Checks and test stacks in detail: [testing](testing.md); releases and deploys: [
   with a code and functional review by an independent agent, repeated until only trifles are found. He approved the
   split into about 20 PRs the same day. All of them are finished before he starts reviewing, and they are handed over
   with an overview of the order to merge them in.
+- **CI runs only for a PR whose base is `master`** (`build.yml`), so a stacked one has none until its base is merged:
+  run its whole suites locally. With many agents building at once, leave the whole suites of the others to CI and run
+  only lint, types and the affected specs here: ten agents taking turns at one machine waited over half an hour each
+  (the audit's fixes, 2026-12-22).
 - **Hardware experiments do not come here as PRs** (Chris, 2026-12-17, closing #89). Trying out a new board or
   learning to drive new hardware is proof-of-concept work: it lives on a branch outside this repository, never
   meant to be merged, and its findings go to Chris, who implements the feature here in a PR of its own. An agent
