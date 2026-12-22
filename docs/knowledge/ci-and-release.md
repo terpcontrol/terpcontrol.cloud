@@ -1,6 +1,6 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-17
+updated: 2026-12-22
 source: the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
@@ -111,7 +111,8 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   exactly what ships and nothing is compiled when a container starts (details in the Dockerfile).
 - **A finding in a transitive dependency** is fixed with `npm update <package> --package-lock-only` in the project
   it is in, which moves only that package within the range its parent allows. `npm audit fix` rewrites much of the
-  lockfile on top: it drops dev packages and bumps unrelated ones.
+  lockfile on top: it drops dev packages and bumps unrelated ones. The job fails from `high` on, so lower findings wait
+  unseen until somebody runs `npm audit --omit=dev` (two did, 2026-12-22).
 - **A finding the parent pins can only be fixed by moving the parent.** In December 2026 `audit` failed on master and
   every PR on two MongoDB driver advisories (GHSA-qmhq-mh7j-xr7c, GHSA-77w5-j825-v4qm): `mongoose` 8 pinned
   `mongodb ~6.20.0`, so `npm update mongodb` could not move it, and only `mongoose` 9 (`mongodb` 7) fixed it. A red

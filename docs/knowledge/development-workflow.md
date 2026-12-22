@@ -1,7 +1,7 @@
 ---
 summary: How agents and people work here - branches and pushing, PR review comments, long runs and rounds, what needs Chris's word, commit and PR texts, worktrees and parallel agents
 updated: 2026-12-22
-source: stacked PRs allowed for the audit's fixes (Chris, 2026-12-22); open security holes kept out of the public texts (the audit session, 2026-12-22); an agent's command that printed the session's environment and a security check stopped by the model's safeguards (the audit session, 2026-12-22); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
+source: the audit's fixes split into about 20 PRs, stacked where needed, security fixes among them in neutral words (Chris, 2026-12-22); an agent's command that printed the session's environment and a security check stopped by the model's safeguards (the audit session, 2026-12-22); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
 paths:
   - .claude/**
   - .worktreeinclude
@@ -29,7 +29,9 @@ Checks and test stacks in detail: [testing](testing.md); releases and deploys: [
   the open PR's branch as its base. A stacked PR cannot be retargeted to `master` while its base is open, and both
   then have to be rebased before they can merge.
   For the fixes of the audit of 2026-12-22 Chris did ask: independent PRs where possible, else stacked ones, each
-  with a code and functional review by an independent agent, repeated until only trifles are found.
+  with a code and functional review by an independent agent, repeated until only trifles are found. He approved the
+  split into about 20 PRs the same day. All of them are finished before he starts reviewing, and they are handed over
+  with an overview of the order to merge them in.
 - **Hardware experiments do not come here as PRs** (Chris, 2026-12-17, closing #89). Trying out a new board or
   learning to drive new hardware is proof-of-concept work: it lives on a branch outside this repository, never
   meant to be merged, and its findings go to Chris, who implements the feature here in a PR of its own. An agent
@@ -271,9 +273,9 @@ A round is one pass of building or fixing with its checks, ending in a short rep
   container's variables, no `cat .env`. The session's shell carries tokens and `.env` real credentials, and whatever a
   command prints stays in the agent's transcript; an auditor's test command printed the whole environment that way
   (2026-12-22). Name the variables wanted instead (`grep -oE '^[A-Z_]+' .env` lists names without values).
-- **An open security hole is not described in this public repository** - not in `docs/`, a commit message or a PR text
-  (the audit session's practice, 2026-12-22, not yet confirmed by Chris). It is reported to Chris directly; what
-  belongs here is the rule the fix establishes, in the fix's own PR.
+- **The fix of a security hole is an ordinary PR with neutral wording** (Chris, 2026-12-22; he deploys soon after
+  merging): commit, PR and `docs/` say what is checked now, not how the hole could be used. One that has no fix yet is
+  reported to Chris directly and not described here.
 - **An agent that checks security findings can be stopped by the model's safeguards** (a `[cyber]` API error, the
   agent's work lost; 2026-12-22). Give findings about security an agent of their own, apart from ordinary data and
   regulation findings, so that a stop costs only those. Do not reword the task to get past it: report the findings as

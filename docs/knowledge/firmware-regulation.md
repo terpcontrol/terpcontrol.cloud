@@ -109,12 +109,5 @@ rest of at least 240 s.
   before it cuts that ramp short - and an unknown work mode, or `exp`, regulating nothing.
 - Found by reading the code on 2026-10-08, not decided yet: the dehumidifier's rest and its maximum run (when set)
   are measured in UTC seconds of the day, so both end early at 00:00 UTC.
-- Open faults found on 2026-12-22 by running the real sources on a computer, not on a device; delete each line with
-  its fix:
-  - A fridge whose CO2 sensor lost its supply for a moment stays in the failsafe until it is restarted:
-    `startPeriodicMeasurement` is only called in `init()`. The controller starts the measurement again by itself.
-  - A lamp module (`light`) whose window passes midnight UTC skips its sunrise ramp and is at about 90 % after four
-    minutes; the app draws the full ramp.
-- A lamp module without a working sensor stays dark by design (heat protection). The device writes one
-  `message-ext-sensor-fail` line, but the app shows "online", "erste Werte kommen" and the lamp as off by
-  schedule, without an alert (seen on the development light, 2026-12-22).
+- A lamp module without a working sensor stays dark by design (heat protection), whatever its schedule says. It writes
+  one `message-ext-sensor-fail` line and stays online (seen on the development light, 2026-12-22).

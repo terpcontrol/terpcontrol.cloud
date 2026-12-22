@@ -1,6 +1,6 @@
 ---
 summary: Backing up and restoring a stack beyond the README's commands - what a backup holds and misses, one-database backups, deploy hosts, restoring into a migrated database or from another install
-updated: 2026-11-27
+updated: 2026-12-22
 source: the S3 bucket for pictures (2026-11-27); backup.sh, restore.sh, scripts/compose.sh and server/src/migrations/README.md as of 2026-10-08; commits 2025-10-30..2026-10-06; the production hotfix of 2026-09-23 (backup on a deploy host); a failed scheduled backup and the disk peak measured on 2026-11-26; the full disk the nightly backup caused on 2026-11-27
 paths:
   - backup.sh
@@ -62,10 +62,10 @@ only complete files carry the backup's name.
   `rsync --delete` removes every file there that the repository does not have, backups included.
   `upgrade-mongodb.sh` always writes its backup into the repository directory - move it out before the next deploy.
 - A scheduled backup that runs from its own copy of `backup.sh` and `scripts/` outside the deploy directory is not
-  refreshed by a deploy: copy both again from master when they change. Such a copy from before PR #183 stopped at
-  its first line once the env file carried `CUSTOM_SCRIPT_TAG` - `load-env.sh` exports the file through `xargs`, a
-  value with spaces or quotes breaks that, `backup.sh` runs under `set -e`, and cron's output went nowhere, so the
-  backup failed silently (2026-11-26). Check that the newest backup carries today's date: a backup the space check
+  refreshed by a deploy: copy both again from master when they change. A copy whose `load-env.sh` still exports the
+  file through `xargs` (before December 2026) stops at its first line, or loads nothing, once a value holds a space or
+  a quote. It happened with `CUSTOM_SCRIPT_TAG`: cron's output went nowhere, so the backup failed silently
+  (2026-11-26). Today's reads the file line by line and stops only at a line it cannot read, naming its number. Check that the newest backup carries today's date: a backup the space check
   refuses is just as silent there.
 - Production's scheduled copy got the `backup.sh` of PR #198 before it was merged (Chris, 2026-11-27: the old
   script would have run the disk full again the next night); the replaced one is kept beside it with a `.bak-<date>`
@@ -75,6 +75,8 @@ only complete files carry the backup's name.
 
 ## Restoring
 
+- `restore.sh` looks for both files and both containers before it replaces anything. With one of the two files gone,
+  name the other with its extension.
 - Stop the server first (`./stop.sh server`) and keep `mongodb` and `influxdb` running; `./up.sh` afterwards. The
   server migrates restored old data at its next start.
 - `mongorestore --drop` drops only the collections the archive carries. A dump from before a migration, restored
