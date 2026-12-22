@@ -196,7 +196,7 @@ describe('a guest whose access was taken back', () => {
     await one.guest.client.get(`/v1/spaces/${one.tent}/timeline?range=7d`).expect(404);
   });
 
-  it('still writes down their grow´s phase, and no longer sets the place´s climate with it', async () => {
+  it('still writes down their grow´s phase, and sets no climate in the place with it', async () => {
     const phase = (over: Record<string, unknown>) => one.guest.client.post(`/v1/grows/${one.grow.id}/phases`).send({ stage: 'flowering', ...over });
 
     expect((await phase({ climate: true }).expect(404)).body.code).toBe('space_not_found');

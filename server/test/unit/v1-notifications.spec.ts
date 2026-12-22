@@ -221,7 +221,7 @@ describe('a channel nobody has configured', () => {
     expect(mailed).toEqual([expect.objectContaining({ to: 'alarms@test.invalid', subject: '[TERP CONTROL] Too warm' })]);
   });
 
-  /** The address is not proven to be the account's, so whoever reads that mailbox is told whose alarms these are. */
+  /** Whoever reads that mailbox is told whose alarms these are. */
   it('says whose account a mail comes from where the address is not their login, and only there', async () => {
     const to = (email: string) => ({ notifications: { routing: { alerts: ['email'] }, channels: { email } } });
     await account(OWNER, to('alarms@test.invalid'));

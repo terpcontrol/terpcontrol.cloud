@@ -286,23 +286,20 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   account keeps its address (409 `admin_address_kept`, `Me.emailKept`): the next boot would create it again under
   the configured one. Addresses are stored as typed; an administrator's change under Verwaltung stays as it was.
 - **What an account names is checked to be its own** (2026-12-22). Its avatar is a picture it uploaded as
-  `kind: avatar` (422 `avatar_not_own`); the public page and the export ask again (`isAvatarOf`), because what was
-  named before the check is still stored, and an account's deletion never looks a picture up by what the account or a
-  grow names: a guest's photo in a host's diary was uploaded by the guest and is the diary's. A Telegram chat is only
-  connected by its signed link; `PATCH /v1/me` keeps it or drops it (422 `telegram_not_linked`), so unlinking has no
-  Undo. A mail address for notifications may be any, unconfirmed: a mail to one
-  that is not the login says in both languages which account entered it, and an account names at most five such a day
-  (429 `too_many_addresses`, counted in memory). A confirmation by code, as the login address has, was left out as a
-  feature of its own and is Chris's to decide. An alarm rule's and a plan's own mail address are not covered.
-- **An administrator's `isActive` drops the activation code**, so a code from the sign-up mail does not undo it, and
-  such an account is refused with 403 `account_deactivated`; one that still waits for its code with
-  `account_not_activated`, and is sent it again. Accounts switched off before that lost their code in
-  `041-ended-access` where they own, were let into or are signed in to anything; one without any of that cannot be told
-  from one still waiting, and has to be switched off once more.
+  `kind: avatar` (422 `avatar_not_own`); the public page and the export ask the same (`isAvatarOf`). What goes with a
+  deleted account is decided by who uploaded a picture and where it hangs, never by a row that names it: a guest's
+  photo in a host's diary is the diary's. A Telegram chat is only connected by its signed link; `PATCH /v1/me` keeps
+  it or drops it (422 `telegram_not_linked`), so unlinking has no Undo. A mail address for notifications may be
+  another than the login: a mail to such a one says in both languages which account entered it, and an account names
+  at most five of them a day (429 `too_many_addresses`).
+- **An administrator's `isActive` drops the activation code**: from then on it is the administrator's decision. A
+  switched-off account is refused with 403 `account_deactivated`; one that still waits for its code with
+  `account_not_activated`, and is sent it again. After the upgrade that brings `041-ended-access`, switch an inactive
+  account that owns nothing off once more: it looks like one that waits for its code.
 - **`taskId` on a diary line ticks the task off**, so it needs what ticking needs: `log` on the reminder's subject,
   `manage` on a plan step's device. A line that is not about the reminder's grow or place, or names a task that is
-  gone or already ticked off, is written without it, in `PATCH` too. A line closes a due reminder of the place, and quietens its devices, only where its
-  author may log in that place.
+  gone or already ticked off, is written without it, in `PATCH` too. A line closes a due reminder of the place, and
+  quietens its devices, only where its author may log in that place.
 - `DELETE /v1/me` and `DELETE /v1/admin/users/{id}` run one resumable cascade (`account-deletion.service.ts`). It
   refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
 
@@ -345,6 +342,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `placements` to find readings, pictures or lines takes the narrowed grow: `GrowsService.requireFor(id, grant)`,
   `access.seen(grows, eyes)` where there is no grant. The stored row is for writing and for where the grow stands.
   Whatever ends a membership calls `endSight` or `endSightWith` first.
+  A phase set in a place the grow's owner has no access to - by the host's preset or plan too - records the stage
+  alone, no targets and no controller (`PhaseWriterService.setPhase`); the host's bands come from the device's record.
 - A link or public reader must gain nothing. The window rule exists once, in `common/v1/range.ts`, as does whether a
   link or an invite still opens anything (`stillValid`); three private copies of the window had grown up and the grow
   report had none, which handed a fortnight's link the whole grow. Every route a link reaches clamps with it, applies

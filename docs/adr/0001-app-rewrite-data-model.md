@@ -691,6 +691,9 @@ serialised to anyone but the owner.
   their access really ended was never written down.
 - **Writing a climate with a phase needs `manage` on the place**, not only on the grow: the grow can outlive its
   owner's access to the devices there.
+- **What a controller runs is the place's, so a phase keeps it only while the grow's owner has access.** After that the
+  host's preset or plan step still sets the place and moves the grow on, and the phase records the stage alone, without
+  targets and controller. The host misses nothing: the bands are drawn from the devices' own record.
 - **A link on a grow never opens the whole place.** The one read of a place it reaches is the Verlauf its own curves
   are drawn from, told as that grow's alone: no other grow, no line of the place itself (`Grant.onlyGrow`).
 - **A grow ends with its end.** What a camera saw in the place afterwards is not the grow's, although its last

@@ -851,7 +851,7 @@ describe('signing in', () => {
     expect(mailed).toHaveLength(1);
   });
 
-  /** The code was sent before the administrator decided, and is still in the mailbox. */
+  /** Whether an account is on is the administrator's decision once they have made it. */
   it('tells an account an administrator switched off that it is switched off, and no code lets it back in', async () => {
     const user = await signUp('switched-off');
     await database.users.updateOne({ id: user.id }, { $set: { activationCode: 'still-in-the-mailbox' } });

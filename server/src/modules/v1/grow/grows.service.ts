@@ -27,7 +27,7 @@ import type {
 import { nameKey } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
-import { eyesOf, isCut, shotDuring } from '@common/v1/grow-sight';
+import { eyesOf, shotDuring } from '@common/v1/grow-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
@@ -689,7 +689,7 @@ export class GrowsService {
       asksClimate && spaceId !== null
         ? ((await this.presets?.applyToSpace(spaceId, request.stage, request.preset, request.germinationChoices, stays ? setBy : undefined)) ?? [])
         : [];
-    const controller = applied.length > 0 ? applied[0] : await this.controllerIn(await this.openPlace(growId, spaceId));
+    const controller = applied.length > 0 ? applied[0] : await this.controllerIn(spaceId);
 
     const phase = await this.phases.setPhase({
       growId,
@@ -712,14 +712,6 @@ export class GrowsService {
     const standing = phase ?? (await this.phases.standingPhase(growId, request.stage, request.preset));
     if (!standing) throw conflict('phase_not_written', 'The grow could not be put into that phase.');
     return standing;
-  }
-
-  /** The place, where the grow's owner may still see it: what a controller there runs is otherwise not the grow's to keep. */
-  private async openPlace(growId: string, spaceId: string | null): Promise<string | null> {
-    if (spaceId === null) return null;
-
-    const [seen] = await this.access.seen([await this.require(growId)], null);
-    return seen.placements.some(stay => stay.spaceId === spaceId && !isCut(stay)) ? spaceId : null;
   }
 
   /**
@@ -954,7 +946,7 @@ export class GrowsService {
       const camera = await this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<{ spaceId: string | null } | null>();
       if (camera?.spaceId && shotDuring(grow.placements, camera.spaceId, picture)) return true;
     }
-    // One a line shows counts where the line's writer uploaded it: a line can name a picture of somebody else's too.
+    // One a line shows counts where the line's writer uploaded it.
     if (picture.cameraId !== null || picture.uploadedBy === null) return false;
     return (await this.entryRows.exists({ growId: grow.id, mediaIds: picture.id, authorId: picture.uploadedBy })) !== null;
   }

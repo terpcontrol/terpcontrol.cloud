@@ -15,15 +15,14 @@ interface Grow {
 /**
  * Two kinds of access that ended before anything was kept of their end.
  *
- * **A guest's sight of a place.** A grow stays in a guest's host's place after the guest is gone, and tells its owner of
+ * **A guest's sight of a place.** A guest's grow stays in the host's place after the guest is gone, and tells its owner of
  * the place up to the moment their access ended (`seenUntil`, `grow-sight.ts`). Of a guest who went before this step
  * nobody wrote that moment down - the membership is simply gone -, so it is the moment of this run: they keep what they
  * could read until the upgrade, and nothing after it. The same for a stay in a place that was deleted with its account.
  *
- * **An account an administrator switched off.** Its activation code stayed, and would switch it on again. An account
- * that still waits for its code looks the same, but was never signed in to: one that owns, was let into or is signed in
- * to anything was active once, and its code goes. One with none of that is left alone, to be switched off again by hand
- * if it was meant to be.
+ * **An account an administrator switched off.** It keeps no activation code: whether it is on is the administrator's to
+ * say. An account that still waits for its code looks the same, but was never signed in to: one that owns, was let into
+ * or is signed in to anything was active once, and its code goes. One with none of that is left alone.
  *
  * A stay in a place its grow's owner owns or is let into is not touched, nor is one that has its moment, nor an account
  * without a code, so a second run writes nothing.
