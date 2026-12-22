@@ -118,6 +118,9 @@ rest of at least 240 s.
 - A controller forgets the dehumidifier's rest when it restarts: with a rest of 240 s it ran again 30 s after its
   last run, 15 s after a remote reboot; without a restart it kept the rest (measured on the development controller,
   2026-12-22). Take this line out with the fix.
+- A fridge whose compressor rest reaches its longest run (both 900 s, below 55 % target humidity) never dehumidifies:
+  the run's clock starts with the demand, not with the compressor. Development fridge, target 40 %, 51 % measured: no
+  start in 44 minutes (2026-12-22). Take this line out with the fix.
 - A lamp module without a working sensor stays dark by design (heat protection). The device writes one
   `message-ext-sensor-fail` line, but the app shows "online", "erste Werte kommen" and the lamp as off by
   schedule, without an alert (seen on the development light, 2026-12-22).
