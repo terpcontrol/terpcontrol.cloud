@@ -259,28 +259,40 @@ export class AlarmHealthService implements OnModuleInit, OnApplicationShutdown {
   }
 
   private async checkCameras(devices: Map<string, AlarmDevice>, at: Date, heard: NewestSamples): Promise<void> {
+    let failed = 0;
     for (const camera of await this.cameras.find({ removedAt: null }).lean<CameraDocument[]>()) {
-      // Nothing to compare against: a camera that has never delivered a picture
-      // is a setup that is not finished, which its own page says better than an
-      // alert would.
-      if (!camera.state.lastStillAt || this.cannotJudge(camera, devices, heard)) continue;
-
-      const open = await this.alerts.openOfCamera(camera.id);
-      const quietSeconds = (at.getTime() - camera.state.lastStillAt.getTime()) / 1000;
-      // Judged by the stills it has missed, with a floor under that: a camera
-      // asked every 30 seconds is not stale after two minutes, and one asked
-      // every hour is not stale after a quarter of an hour.
-      const missedSeconds = Math.max(camera.stillIntervalSeconds * CAMERA_STILLS.offlineAfter, VALUE_AGE.staleSeconds);
-      const stale = quietSeconds >= missedSeconds;
-
-      if (!stale && open) await this.alerts.settle(subjectOf(camera), open, quietSeconds, at);
-      // A picture always ends an alert; only raising one asks whether the tent
-      // is switched off - a controller in `workmode: off` is not driving it, so
-      // nothing asks its camera for a picture.
-      const switchedOff = !!camera.deviceId && devices.get(camera.deviceId)?.configuration?.workmode === 'off';
-      if (stale && !open && !switchedOff && (await this.quietSinceAsked(camera, camera.state.lastStillAt, at)) >= missedSeconds) {
-        await this.alerts.raise(subjectOf(camera), quietSeconds, at);
+      // Nor must one camera end it for the ones after it.
+      try {
+        await this.checkCamera(camera, devices, at, heard);
+      } catch (error) {
+        failed += 1;
+        logger.error(`Failed judging whether camera ${camera.id} is stale: ${errorText(error)}`);
       }
+    }
+    if (failed > 0) throw new Error(`${failed} camera(s) could not be judged`);
+  }
+
+  private async checkCamera(camera: CameraDocument, devices: Map<string, AlarmDevice>, at: Date, heard: NewestSamples): Promise<void> {
+    // Nothing to compare against: a camera that has never delivered a picture
+    // is a setup that is not finished, which its own page says better than an
+    // alert would.
+    if (!camera.state.lastStillAt || this.cannotJudge(camera, devices, heard)) return;
+
+    const open = await this.alerts.openOfCamera(camera.id);
+    const quietSeconds = (at.getTime() - camera.state.lastStillAt.getTime()) / 1000;
+    // Judged by the stills it has missed, with a floor under that: a camera
+    // asked every 30 seconds is not stale after two minutes, and one asked
+    // every hour is not stale after a quarter of an hour.
+    const missedSeconds = Math.max(camera.stillIntervalSeconds * CAMERA_STILLS.offlineAfter, VALUE_AGE.staleSeconds);
+    const stale = quietSeconds >= missedSeconds;
+
+    if (!stale && open) await this.alerts.settle(subjectOf(camera), open, quietSeconds, at);
+    // A picture always ends an alert; only raising one asks whether the tent
+    // is switched off - a controller in `workmode: off` is not driving it, so
+    // nothing asks its camera for a picture.
+    const switchedOff = !!camera.deviceId && devices.get(camera.deviceId)?.configuration?.workmode === 'off';
+    if (stale && !open && !switchedOff && (await this.quietSinceAsked(camera, camera.state.lastStillAt, at)) >= missedSeconds) {
+      await this.alerts.raise(subjectOf(camera), quietSeconds, at);
     }
   }
 

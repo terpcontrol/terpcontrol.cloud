@@ -1291,9 +1291,9 @@ carries it, with three slots (`TUNNEL_COUNT`, `fridgecloud.h:102`).
   slot that is not connected connects to `host:port`, then the decoded payload is written. `disconnected: true`
   closes the slot; one for an id no slot holds is ignored.
 - The server sends at most 128 raw bytes per message, drops the connection rather than send JSON over 1000
-  characters, runs one connection per device at a time (`PARALLEL_TUNNEL_CONNECTIONS = 1`), closes one that
-  has waited 300 s for its turn, or that finds 30 at the device already, without a word to the device, closes a connection after 30 s without traffic, and stops accepting on a proxy after
-  300 s.
+  characters, runs one connection per device at a time (`PARALLEL_TUNNEL_CONNECTIONS = 1`), closes a connection after
+  30 s without traffic, and stops accepting on a proxy after 300 s. A connection that has waited 300 s for its turn, or
+  that finds 30 at the device already, is closed; the device never hears of one that had no turn.
 - `udp: true` makes the slot a UDP relay: each message sends one datagram to `host:port` from an ephemeral port, and
   only `disconnected` ends it. The server has no code for it any more and answers a datagram on `tunnel_read` with
   `disconnected`, as for any connection it does not know; the Terp Cam went to the relay ([9.1](#91-the-relay)).

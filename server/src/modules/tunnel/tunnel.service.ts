@@ -73,7 +73,8 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
         // The shape the close handler sends, without the host and port: they
         // describe where the connection went, which no longer matters to one
         // that is ending.
-        this.write(device_id, { connection_id, disconnected: true });
+        // One that is waiting for its turn is one the device never heard of.
+        if (connection.release) this.write(device_id, { connection_id, disconnected: true });
         connection.release?.();
         connection.handleDisconnect();
       }
@@ -180,6 +181,8 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
 
         // A turn that never came ends the connection, also one that has sent nothing yet.
         connection.acquire.catch((error: Error) => {
+          // One whose client has left meanwhile is over already.
+          if (client.destroyed) return;
           logger.warn(`Tunnel connection to ${streamUrl.hostname}:${port} through device ${device_id} given up: ${error.message}`);
           // Out of the table first: what is not in it writes nothing to the device.
           connections.delete(connectionId);

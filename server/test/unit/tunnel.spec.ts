@@ -3,6 +3,7 @@ import http from 'node:http';
 import net, { type AddressInfo } from 'node:net';
 import { AlarmDeliveryService } from '@modules/alarm/alarm-delivery.service';
 import { MqttClientService } from '@modules/mqtt/mqtt-client.service';
+import { logger } from '@utils/logger';
 import { TUNNEL_WAIT_MS, TunnelService } from '@modules/tunnel/tunnel.service';
 
 /**
@@ -70,6 +71,25 @@ describe('a connection waiting for its turn at the tunnel', () => {
     expect(unheard).toEqual([]);
     // Another connection has the device's one tunnel: this one never says a word to it.
     expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('is over with its client, and no word of it reaches the device or the log', async () => {
+    const warn = jest.spyOn(logger, 'warn').mockClear();
+    await connect(null);
+    const gone = await connect(null);
+    const waiting = await connect(null);
+    gone.destroy();
+    await settle();
+    await jest.advanceTimersByTimeAsync(TUNNEL_WAIT_MS - 1);
+    tunnel.beforeApplicationShutdown();
+    await settle();
+    await jest.advanceTimersByTimeAsync(1);
+    await settle();
+
+    expect(waiting.closed).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
+    // The one that had its turn is the only one the device has heard of.
+    expect(publish).toHaveBeenCalledTimes(1);
   });
 
   it('is turned away where thirty are in line already', async () => {

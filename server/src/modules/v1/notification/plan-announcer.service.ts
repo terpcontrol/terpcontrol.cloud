@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { PlanStep } from '@fg2/shared-types/v1';
-import { logIfItFails } from '@common/background-work';
+import { sendOut } from '@common/outgoing-messages';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
@@ -46,7 +46,7 @@ export class PlanAnnouncerService implements PlanAnnouncer {
     for (const userId of await this.recipients.forDevice(plan.deviceId)) {
       if (await this.notifications.told(userId, message.subject)) continue;
       if (await this.notifications.silenced(userId, message.severity)) settled = false;
-      else logIfItFails(`Asking ${userId} to confirm a plan step`, this.notifications.tell(userId, message));
+      else sendOut(`Asking ${userId} to confirm a plan step`, this.notifications.tell(userId, message));
     }
 
     return settled;

@@ -151,18 +151,24 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   `utils/webhookTemplate.ts`, trigger and resolve targets split by `|`, optionally called through the device's tunnel
   to reach a home network; a failure becomes a `message-alarm-webhook-error` line) or is routed by the person's
   settings: `alertCategory` sends critical to `alerts`, warning to `warnings`, info nowhere.
-- **Whoever judges does not wait for whoever is told** (the audit of 2026-12-22): a receiver that does not
-  answer costs its own message and nothing else.
-  `AlarmDeliveryService.deliver` returns at once and keeps only what one rule or camera says in order, the all-clear
-  after its alarm; `NotificationService` asks a person's channels, and the people of an alert, beside each other, and
-  so does the task announcer. The plan engine sends its mail and its ask to confirm the same way (whether an ask is
-  settled depends on who is being kept quiet, not on what became of the message), and a device whose judging fails is
-  counted as `unjudged` instead of ending the pass. Every message has a limit: push, webhooks and Telegram 10 s for the whole answer
-  (`ANSWER_WITHIN_MS`, `common/answer-limit.ts`), a webhook through the tunnel up to 5 min for its turn, behind a
-  camera say, and then 30 s without traffic, the mail server 30 s of silence at any step and 2 min a mail (`mail.service.ts`). `web-push`'s own `timeout` is not enough:
-  it starts over with every byte and an answer cut off halfway never settles its promise. Because alarms now go out
-  beside each other - a whole fleet at once when the broker was away - mail takes 5 connections at a time and the
-  Telegram bot 3 messages. A new sender needs its limit too.
+- **Whoever judges does not wait for whoever is told** (the audit of 2026-12-22): a receiver that does not answer
+  costs its own message and nothing else. `AlarmDeliveryService.deliver` returns at once and keeps only what one rule
+  or camera says in order, the all-clear after its alarm; what has stood in that line for ten minutes is not sent any
+  more. `NotificationService` asks a person's channels, and the people of an alert, beside each other, and so does the
+  task announcer. The plan engine sends its mail and its ask to confirm the same way (whether an ask is settled depends
+  on who is being kept quiet, not on what became of the message). A device or camera whose judging fails does not end
+  the pass; devices are counted as `unjudged`, a camera leaves the pass counted as failed.
+- **A message nobody waits for is handed to `sendOut`** (`common/outgoing-messages.ts`): its alarm or step is already
+  written down as said, so nothing would send it again. A stop waits up to 25 s for those on their way, before the
+  tunnels and the database go, and logs the ones it leaves behind.
+- **Every message has a limit, and a new sender needs one too.** Push, webhooks and Telegram: 10 s for the whole answer
+  (`ANSWER_WITHIN_MS`, `common/answer-limit.ts`). A webhook through the tunnel: 5 min, most of it for its turn behind a
+  camera; once it has the tunnel, 30 s without traffic end it. The mail server: 30 s of silence at any step, 2 min a
+  mail (`mail.service.ts`). `web-push`'s own `timeout` is not enough: it starts over with every byte, and an answer cut
+  off halfway never settles its promise. Because alarms go out beside each other - a whole fleet at once when the
+  broker was away - mail takes 5 connections at a time, with 2 more for the mails about an account's access, the
+  Telegram bot sends 3 messages, and an account gets 5 pushes at a time and 30 s for all of them. An account keeps 20
+  push subscriptions; the oldest goes for a new one.
 - The routing rules the alarm screens state too are `shared-types/src/v1/alert-routing.ts`, so a change there reaches
   both: `alertCategory`; `silenceOf` (a mute holds back everything, quiet hours never a critical alarm), with
   `inQuietWindow` on the account's clock; the 30-minute repeat a critical rule is written with; the mail floor (at

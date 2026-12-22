@@ -18,6 +18,7 @@ import { RecipientsService } from '@modules/v1/notification/recipients.service';
 import { TaskAnnouncerService } from '@modules/v1/notification/task-announcer.service';
 import { TelegramBotService } from '@modules/v1/notification/telegram-bot.service';
 import { TelegramUpdatesService } from '@modules/v1/notification/telegram-updates.service';
+import { OutgoingMessagesService } from '@common/outgoing-messages';
 import { AccessService } from '@common/v1/access.service';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { LINK_VALID_MS, mintTelegramLink, readTelegramLink } from '@modules/v1/notification/telegram-link';
@@ -191,9 +192,14 @@ describe('what keeps a person undisturbed', () => {
 const silent = (name: NotificationChannel): NotificationChannelSender => ({ name, send: () => new Promise(() => undefined) });
 
 describe('a receiver that does not answer', () => {
+  /** Whom the log says it reached, once it says so of that many: it is written after the message has gone. */
   const reached = async (count: number) => {
-    for (let look = 0; look < 200 && sent.length < count; look += 1) await new Promise(resolve => setTimeout(resolve, 10));
-    return sent.map(one => `${one.userId} ${one.channel}`).sort();
+    let rows = await db.notificationLog.find({}).lean();
+    for (let look = 0; look < 200 && rows.length < count; look += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      rows = await db.notificationLog.find({}).lean();
+    }
+    return rows.map(one => `${one.userId} ${one.channel}`).sort();
   };
 
   it('holds up neither the other channels of its person nor anybody else', async () => {
@@ -484,10 +490,19 @@ describe('asking somebody to confirm a plan step', () => {
 
   it('does not wait for a receiver that does not answer: the pass asking walks every account´s plans', async () => {
     const recipients = new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows);
-    announcer = new PlanAnnouncerService(db.devices, db.spaces, build([silent('email')]), recipients);
+    let answer: () => void = () => undefined;
+    const answered = new Promise<null>(resolve => (answer = () => resolve(null)));
+    const slow: NotificationChannelSender = { name: 'email', send: () => answered };
+    announcer = new PlanAnnouncerService(db.devices, db.spaces, build([slow]), recipients);
 
     const waited = new Promise(resolve => setTimeout(() => resolve('still waiting'), 2000).unref());
     expect(await Promise.race([announcer.askedToConfirm(waiting(), step), waited])).toBe(true);
+
+    // A server that stops does wait: they count as asked, so no later pass would ask them.
+    const stopping = new OutgoingMessagesService().onModuleDestroy().then(() => 'stopped');
+    expect(await Promise.race([stopping, new Promise(resolve => setTimeout(() => resolve('waits'), 50))])).toBe('waits');
+    answer();
+    expect(await stopping).toBe('stopped');
   });
 
   it('tells everybody who keeps the tent, and nobody else', async () => {

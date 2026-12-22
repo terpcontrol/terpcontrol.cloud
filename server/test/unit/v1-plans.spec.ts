@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import type { DeviceConfiguration, PlanReplace, PlanStep, PlanStepInput } from '@fg2/shared-types/v1';
 import { cycleKindOf, lightWindowOf } from '@fg2/shared-types/v1-schemas/day-night.js';
+import { OutgoingMessagesService } from '@common/outgoing-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { MailService } from '@modules/mail/mail.service';
@@ -193,13 +194,21 @@ describe('the pass over the running plans', () => {
   });
 
   it('moves on though the mail server never answers: the pass walks the plans of every account', async () => {
-    mailAnswers = () => new Promise(() => undefined);
+    let answer: () => void = () => undefined;
+    mailAnswers = () => new Promise(resolve => (answer = resolve));
     await aDevice();
     await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower' })]);
 
     const waited = new Promise(resolve => setTimeout(() => resolve('still waiting'), 2000).unref());
     expect(await Promise.race([engine.run(at(24 * HOUR)), waited])).toBeUndefined();
     expect((await stored()).state.activeStepIndex).toBe(1);
+
+    // A server that stops does wait: the step has moved on, so no later pass would send it.
+    const stopping = new OutgoingMessagesService().onModuleDestroy().then(() => 'stopped');
+    expect(await Promise.race([stopping, new Promise(resolve => setTimeout(() => resolve('waits'), 50))])).toBe('waits');
+    await posted(1);
+    answer();
+    expect(await stopping).toBe('stopped');
   });
 
   it('completes a plan that has run out of steps, and loops one that says so', async () => {

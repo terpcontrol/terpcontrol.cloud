@@ -9,7 +9,7 @@ import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { ANSWER_WITHIN_MS } from '@common/answer-limit';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
-import { logIfItFails } from '@common/background-work';
+import { sendOut } from '@common/outgoing-messages';
 import { logger } from '@utils/logger';
 import { applyWebhookTemplate } from '@utils/webhookTemplate';
 import { MailService } from '../mail/mail.service';
@@ -32,6 +32,9 @@ import { statedBand, watchedOf } from './alarm.watch';
 
 /** Two targets in one field: what to tell when it triggers, and what to tell when it is over. */
 const TARGET_SEPARATOR = '|';
+
+/** How long a message may stand in line behind others of its rule. A receiver slower than that would only hear old news. */
+const IN_LINE_MS = 600_000;
 
 @Injectable()
 export class AlarmDeliveryService {
@@ -60,13 +63,18 @@ export class AlarmDeliveryService {
 
     const about = alert.ruleId ?? alert.cameraId ?? alert.id;
     const before = this.goingOut.get(about);
-    const send = () => this.send(event, alert, rule, name, value);
+    const since = Date.now();
+    const send = async () => {
+      if (Date.now() - since <= IN_LINE_MS) await this.send(event, alert, rule, name, value);
+      else logger.error(`Not sent, as those before it took too long: the alarm ${name} ${event} for device ${alert.deviceId}`);
+    };
     const last = before ? before.then(send) : send();
 
     this.goingOut.set(about, last);
     void last.then(() => {
       if (this.goingOut.get(about) === last) this.goingOut.delete(about);
     });
+    sendOut(`The alarm ${name} ${event} for device ${alert.deviceId}`, last);
   }
 
   /** Never rejects: nobody is waiting who could be told. */
@@ -175,8 +183,6 @@ export class AlarmDeliveryService {
     const limitMs = tunnelled ? TUNNEL_WAIT_MS : ANSWER_WITHIN_MS;
     const limit = AbortSignal.timeout(limitMs);
 
-    let answered = false;
-
     const call = send(
       {
         hostname: targetUrl.hostname,
@@ -194,7 +200,6 @@ export class AlarmDeliveryService {
         agent: tunnelled ? false : undefined,
       },
       response => {
-        answered = true;
         // Read to its end, so the connection is given back.
         response.resume();
         if (response.statusCode && response.statusCode >= 200 && response.statusCode < 300) {
@@ -205,17 +210,18 @@ export class AlarmDeliveryService {
       },
     );
 
-    call.on('error', error => {
-      // The status is what counts, not an answer that broke off after it.
-      if (answered) return;
+    call.end(payload);
 
-      const message = limit.aborted ? `No answer within ${limitMs / 1000} s` : error.message || String(error) || 'Unknown error';
-      logger.error(`Failed to trigger webhook for device ${alert.deviceId} and alarm ${name}: ${message}`);
-      if (webhook?.reportErrors) logIfItFails(`Recording the webhook error for device ${alert.deviceId}`, this.reportError(alert, name, message));
+    // The status is what counts, not an answer that breaks off after it.
+    const failure = await new Promise<Error | null>(resolve => {
+      call.once('response', () => resolve(null));
+      call.on('error', resolve);
     });
+    if (!failure) return;
 
-    call.write(payload);
-    call.end();
+    const message = limit.aborted ? `No answer within ${limitMs / 1000} s` : failure.message || String(failure) || 'Unknown error';
+    logger.error(`Failed to trigger webhook for device ${alert.deviceId} and alarm ${name}: ${message}`);
+    if (webhook?.reportErrors) await this.reportError(alert, name, message);
   }
 
   private reportError(alert: StoredAlert, name: string, message: string): Promise<unknown> {

@@ -17,6 +17,9 @@ const MAIL_WITHIN_MS = 120_000;
 /** Alarms go out beside each other, and a mail server takes only so many connections from one client. */
 const MAILS_AT_ONCE = 5;
 
+/** What somebody waits for to get into their account is not in line behind a fleet's alarms. */
+const ACCOUNT_MAILS_AT_ONCE = 2;
+
 interface Mail {
   to: string;
   subject: string;
@@ -31,7 +34,7 @@ interface Mail {
 @Injectable()
 export class MailService {
   private readonly transport;
-  private readonly slot = pLimit(MAILS_AT_ONCE);
+  private readonly lines = { messages: pLimit(MAILS_AT_ONCE), account: pLimit(ACCOUNT_MAILS_AT_ONCE) };
 
   constructor(@Inject(mailConfig.KEY) private readonly config: ConfigType<typeof mailConfig>) {
     this.transport = createTransport({
@@ -47,7 +50,7 @@ export class MailService {
     });
   }
 
-  public send(mail: Mail): Promise<unknown> {
-    return this.slot(() => answeredWithin(this.transport.sendMail({ from: this.config.sender, ...mail }), MAIL_WITHIN_MS));
+  public send(mail: Mail, line: 'messages' | 'account' = 'messages'): Promise<unknown> {
+    return this.lines[line](() => answeredWithin(this.transport.sendMail({ from: this.config.sender, ...mail }), MAIL_WITHIN_MS));
   }
 }
