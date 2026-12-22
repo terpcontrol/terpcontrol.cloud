@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { FastifyReply } from 'fastify';
 import sharp from 'sharp';
 import { GrowthStage, SeriesPoint, TimelapseCreate } from '@fg2/shared-types/v1';
+import { Grant } from '@common/v1/access.types';
 import { CamerasController } from '@modules/v1/camera/cameras.controller';
 import { CamerasService } from '@modules/v1/camera/cameras.service';
 import { EntitlementService } from '@modules/v1/camera/entitlement.service';
@@ -76,7 +77,7 @@ const picture = (colour: string): Promise<Buffer> =>
     .jpeg()
     .toBuffer();
 
-const compose = (body: TimelapseCreate, cameraId = CAMERA) => controller.requestTimelapse(session(OWNER), cameraId, body, reply());
+const compose = (body: TimelapseCreate, cameraId = CAMERA) => controller.requestTimelapse(session(OWNER), {} as Grant, cameraId, body, reply());
 
 const build = (): void => {
   const entitlement = new EntitlementService(PREMIUM);
@@ -86,7 +87,10 @@ const build = (): void => {
   const poller = { settingsChanged: () => undefined, forget: () => undefined };
   // The builder is asked to take the queue now rather than on its hourly pass;
   // what it then renders is the builder's own test.
-  const context = { contextFor: async () => ({ temperature: [], humidity: [], light, captions: [], growOrigin: null }) };
+  const context = {
+    contextFor: async () => ({ temperature: [], humidity: [], light, captions: [], growOrigin: null }),
+    placesOfGrow: async (places: string[]) => places,
+  };
   const builder = new TimelapseService(cameras, media, entitlement, context as never);
   builder.renderQueued = () => undefined;
 
@@ -384,7 +388,7 @@ describe('asking twice', () => {
 
   it('never replaces the rolling film the builder keeps by itself', async () => {
     const today = new Date(Math.floor(Date.now() / (24 * 60 * 60 * 1000)) * (24 * 60 * 60 * 1000) - 24 * 60 * 60 * 1000);
-    await media.queue({ kind: 'timelapse', mime: 'video/mp4', cameraId: CAMERA, capturedAt: today, window: 'day' });
+    await media.queue({ kind: 'timelapse', mime: 'video/mp4', cameraId: CAMERA, capturedAt: today, window: 'day', filmedIn: [TENT] });
 
     // A plain "today" is that film; a composed one is the range it covers, and
     // the two live side by side.
@@ -413,8 +417,8 @@ describe('a film of a whole grow', () => {
     });
     const context = new TimelapseContextService(db.grows, db.entries, db.devices, null);
 
-    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
-    await context.attachGrowFilm({ spaceId: BALCONY }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-2');
+    await context.attachGrowFilm([TENT], { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
+    await context.attachGrowFilm([BALCONY], { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-2');
 
     expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId).toBe('film-1');
   });
@@ -443,9 +447,11 @@ describe('a film of a whole grow', () => {
     const span = { startsAt: new Date('2026-08-30T00:00:00.000Z'), endsAt: new Date('2026-09-01T00:00:00.000Z') };
     const wants = { dayCounter: true, climate: false, captions: false, light: false };
 
-    expect((await context.contextFor({ spaceId: TENT, deviceId: null }, span, wants)).growOrigin).toEqual(new Date('2026-07-29T00:00:00.000Z'));
+    expect((await context.contextFor({ deviceId: null }, [{ spaceId: TENT, ...span }], span, wants)).growOrigin).toEqual(
+      new Date('2026-07-29T00:00:00.000Z'),
+    );
     await db.grows.updateOne({ id: 'grow-1' }, { $pull: { phases: { stage: 'seedling' } } });
-    expect((await context.contextFor({ spaceId: TENT, deviceId: null }, span, wants)).growOrigin).toEqual(startedAt);
+    expect((await context.contextFor({ deviceId: null }, [{ spaceId: TENT, ...span }], span, wants)).growOrigin).toEqual(startedAt);
   });
 });
 

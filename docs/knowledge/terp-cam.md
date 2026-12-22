@@ -370,9 +370,9 @@ way and what the code has to respect. Internal notes on the camera exist.
   never the answer to a request: the next tap makes it. The builder makes a failed rolling film again too, at most
   once a day and after every start, so one that always fails does not cost an encode an hour.
 - **A film of a whole grow becomes the film of the grow that begins where it does** (`attachGrowFilm`), not of the
-  youngest one in the space; one no grow begins with belongs to none. A camera that hangs off no device has the
-  climate of the device that steers its place drawn in (`steeringOf`, as the place's curves), read only while that
-  device stood there.
+  youngest one in the space; one no grow begins with belongs to none. The climate drawn in is the camera's own
+  device's where that stood in the filmed place too, else that of the device that steered the place (`steeringOf`,
+  as the place's curves), read only while that device stood there.
 - The climate overlay draws its curves and cursor below its row of readings (`timelapse-overlays.ts`), so a spike
   does not run through a figure. Type, plates and margins are sized by the frame's short side, so a portrait
   (9:16) film reads as a landscape one does; a frame's caption is the diary line nearest it within half an hour
@@ -397,6 +397,27 @@ way and what the code has to respect. Internal notes on the camera exist.
   route says beforehand whether a span is dark. While a film plays on a desktop it is as wide as the still beside
   it.
 - A good pass logs nothing; check `media` rows of kind `timelapse` per `window` instead.
+
+## A camera that moves (`common/v1/camera-placements.ts`)
+
+- **A picture belongs to the place the camera stood in when it was taken, and to that place's people** (Chris,
+  2026-12-22). Until then every picture went by where the camera stands now, so a camera carried to another tent
+  took its pictures along: the new tent's guests saw them, and the old one's no longer did.
+- `cameras.placements` keeps the stays, written by everything that moves a camera (`placeCameras`): its settings, the
+  device it hangs off, a claim, a pairing that brings it back, an account deletion. It follows the devices' rules: a move
+  taken back within five minutes never happened, the first stay reaches back. Time in no place is a stay with a null
+  place, and what is taken then is the owner's alone. A move noticed later cannot be corrected backwards.
+- A film names the places it shows in `media.filmedIn` and is for those who may see every one of them; one without the
+  field is its owner's. A rolling film is cut where the camera moved, one a place. Asked for, a day, week or month
+  is filmed in the last place of the period, a phase or a grow in the places the grow stood in too, a chosen range in
+  all the asker may see.
+- The camera itself - its page, settings, list of films - opens for the people of the place it stands in now, and
+  shows them its pictures from there. Those of the old place find theirs in Verlauf and in the diary.
+- `lastStillAt` is null for anybody but the owner until the camera has delivered where it now stands.
+- Migration `044-camera-placements` could read past moves only off the device a camera hangs off. A stream camera moved
+  by hand, a camera whose device was changed or given up, and a move from before devices kept their placements are
+  taken as never moved: all their pictures so far are those of the place they
+  stood in on the day of the migration.
 
 ## Deleting stills (`still-deletion.service.ts`, `screens/camera/pictures/`)
 Somebody may have been pictured who should not be, so a grower deletes single stills or a span of them, and they go

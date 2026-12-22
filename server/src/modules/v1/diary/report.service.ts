@@ -5,6 +5,7 @@ import { Model } from 'mongoose';
 import type { EntryKind, GrowReport, GrowReportPhase, GrowTotals, PhaseTargets } from '@fg2/shared-types/v1';
 import { STAGES_WITH_CLIMATE, type StageSpan, growDayAt, growDayUpTo, growOriginOf, stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { everStoodIn, seenBeside, stillsSeen } from '@common/v1/camera-placements';
 import { peopleNamed } from '@common/v1/people';
 import { clampRange, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
@@ -155,7 +156,7 @@ export class GrowReportService {
     const controllers = await this.climate.controllersIn(spaceIds, seen);
     const [climate, coverMediaId] = await Promise.all([
       this.climate.summarise(controllers, stood.placements, seen, bandOf(chapter)),
-      this.coverOf(spaceIds, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant, world.range).then(
+      this.coverOf(stood.placements, spaceIds, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant, world.range).then(
         cover => cover ?? photoOf(entries, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant),
       ),
     ]);
@@ -213,7 +214,13 @@ export class GrowReportService {
    * different pictures: the one a reader is shown a fortnight of should be
    * headed by a picture from that fortnight.
    */
-  private async coverOf(spaceIds: readonly (string | null)[], middle: Date, grant: Grant, range: AccessRange): Promise<string | null> {
+  private async coverOf(
+    placements: GrowDocument['placements'],
+    spaceIds: readonly (string | null)[],
+    middle: Date,
+    grant: Grant,
+    range: AccessRange,
+  ): Promise<string | null> {
     if (!grant.includeCameras) return null;
 
     const named = spaceIds.filter((id): id is string => id !== null);
@@ -221,7 +228,10 @@ export class GrowReportService {
 
     // A camera that has since been removed is a tombstone and its pictures keep
     // their link, so a chapter that is over still has the cover it was taken with.
-    const cameras = await this.cameras.find({ spaceId: { $in: named } }, { id: 1 }).lean<CameraDocument[]>();
+    const cameras = seenBeside(
+      await this.cameras.find(everStoodIn(named), { id: 1, spaceId: 1, placements: 1 }).lean<CameraDocument[]>(),
+      placements,
+    );
     if (cameras.length === 0) return null;
 
     const searched = seenOf({ startsAt: new Date(middle.getTime() - COVER_WINDOW_MS), endsAt: new Date(middle.getTime() + COVER_WINDOW_MS) }, range);
@@ -230,11 +240,9 @@ export class GrowReportService {
     const stills = await this.media
       .find(
         {
-          cameraId: { $in: cameras.map(camera => camera.id) },
-          kind: 'still',
+          ...stillsSeen(cameras, searched),
           // A chapter is told under a picture of the tent lit, never of it dark.
           lit: { $ne: false },
-          capturedAt: { $gte: searched.startsAt, $lte: searched.endsAt },
         },
         { id: 1, capturedAt: 1 },
       )

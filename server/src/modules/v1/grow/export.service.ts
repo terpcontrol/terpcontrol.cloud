@@ -1,3 +1,4 @@
+import { everStoodIn, staysBeside } from '@common/v1/camera-placements';
 import { linesHeldOf, stoodIn } from '@common/v1/device-placements';
 import { Span } from '@common/v1/range';
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
@@ -663,18 +664,14 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   private async writeStills(zip: ZipWriter, grow: GrowDocument, directory: string): Promise<void> {
     const endsAt = grow.endedAt ?? new Date();
     const spaceIds = spacesDuring(grow, grow.startedAt, endsAt).filter((id): id is string => id !== null);
-    const cameras = await this.cameras
-      .find({ spaceId: { $in: spaceIds } })
-      .sort({ createdAt: 1 })
-      .lean<CameraDocument[]>();
+    const cameras = await this.cameras.find(everStoodIn(spaceIds)).sort({ createdAt: 1 }).lean<CameraDocument[]>();
     const zone = await zoneOfOwner(this.users, grow.ownerId);
 
     const folders = new Set<string>();
     for (const camera of cameras) {
       const ids: string[] = [];
-      for await (const still of this.media.positions({ cameraId: camera.id, kind: 'still', from: grow.startedAt, before: endsAt })) {
-        if (spacesDuring(grow, still.capturedAt, new Date(still.capturedAt.getTime() + 1)).includes(camera.spaceId)) ids.push(still.id);
-      }
+      const stays = staysBeside(camera, grow.placements, { startsAt: grow.startedAt, endsAt });
+      for await (const still of this.media.positions({ cameraId: camera.id, kind: 'still', stays })) ids.push(still.id);
       if (ids.length === 0) continue;
 
       await this.writeFiles(zip, '', ids, directory, grow.startedAt, `cameras/${folderNameOf(camera.name, folders)}`, row => stillNameOf(row, zone));

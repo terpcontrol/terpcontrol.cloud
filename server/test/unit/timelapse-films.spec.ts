@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { TimelapseCreate } from '@fg2/shared-types/v1';
+import { CameraStay, placeCameras, staysIn } from '@common/v1/camera-placements';
 import { ImageStore } from '@database/image-store';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
@@ -8,6 +9,7 @@ import { CamerasService } from '@modules/v1/camera/cameras.service';
 import { EntitlementService } from '@modules/v1/camera/entitlement.service';
 import { MediaService } from '@modules/v1/camera/media.service';
 import { SeriesReader } from '@modules/v1/camera/series-reader';
+import { StillDeletionService } from '@modules/v1/camera/still-deletion.service';
 import { TimelapseContextService } from '@modules/v1/camera/timelapse-context.service';
 import { TimelapseService } from '@modules/v1/camera/timelapse.service';
 import { standingIn } from './support/placed';
@@ -53,10 +55,13 @@ let picture: Buffer;
 /** How often a film was encoded. */
 let encoded: number;
 
+const camerasOn = (): CamerasService =>
+  new CamerasService(db.cameras, db.devices, db.memberships, new EntitlementService(PREMIUM), db.users, db.alerts);
+
 /** A server just started: it knows of nothing the one before it was at. */
 const start = (): Builder => {
   const entitlement = new EntitlementService(PREMIUM);
-  const cameras = new CamerasService(db.cameras, db.devices, db.memberships, entitlement, db.users, db.alerts);
+  const cameras = camerasOn();
   const context = new TimelapseContextService(db.grows, db.entries, db.devices, null);
   const started = new TimelapseService(cameras, media, entitlement, context) as unknown as Builder;
   started.renderQueued = () => undefined;
@@ -99,7 +104,7 @@ beforeEach(async () => {
   encoded = 0;
   media = new MediaService(db.media, db.grows, new ImageStore(db.connection), db.entries);
   await db.cameras.create([
-    { id: 'a-camera', ownerId: 'an-owner', kind: 'rtsp', spaceId: TENT, name: 'Cam', entitlement: { validUntil: null, grant: null } },
+    { id: 'a-camera', ownerId: 'an-owner', kind: 'rtsp', ...standingIn(TENT), name: 'Cam', entitlement: { validUntil: null, grant: null } },
   ]);
   camera = (await db.cameras.findOne({ id: 'a-camera' }).lean<CameraDocument>())!;
   builder = start();
@@ -291,7 +296,7 @@ describe('the climate in a film of a camera that hangs off no device', () => {
   const wants = { dayCounter: false, climate: true, captions: false, light: true };
   const TARGETS = { workmode: 'small', day: { temperature: 26, humidity: 60 }, night: { temperature: 20, humidity: 55 } };
 
-  const readFrom = async (): Promise<unknown[]> => {
+  const readFrom = async (hangingOff: string | null = null): Promise<unknown[]> => {
     const asked: unknown[] = [];
     const series = {
       series: async (deviceId: string, { startsAt, endsAt }: { startsAt: Date; endsAt: Date }) => {
@@ -299,7 +304,12 @@ describe('the climate in a film of a camera that hangs off no device', () => {
         return { metrics: [], outputs: [] };
       },
     } as unknown as SeriesReader;
-    await new TimelapseContextService(db.grows, db.entries, db.devices, series).contextFor({ spaceId: TENT, deviceId: null }, span, wants);
+    await new TimelapseContextService(db.grows, db.entries, db.devices, series).contextFor(
+      { deviceId: hangingOff },
+      [{ spaceId: TENT, ...span }],
+      span,
+      wants,
+    );
     return asked;
   };
 
@@ -328,5 +338,125 @@ describe('the climate in a film of a camera that hangs off no device', () => {
 
     await db.devices.deleteOne({ id: 'the-controller' });
     expect(await readFrom()).toEqual([{ deviceId: 'a-lamp', ...span }]);
+  });
+
+  it('is not the one of the device the camera hangs off where that one did not stand in the place then', async () => {
+    const device = (id: string, spaceId: string) => ({ id, type: 'controller', ownerId: 'an-owner', createdAt: new Date(0), ...standingIn(spaceId) });
+    await db.devices.collection.insertMany([device('stayed', TENT), device('its-own-now', 'elsewhere')] as never);
+
+    expect(await readFrom('its-own-now')).toEqual([{ deviceId: 'stayed', ...span }]);
+
+    await db.devices.deleteOne({ id: 'stayed' });
+    expect(await readFrom('its-own-now')).toEqual([]);
+  });
+});
+
+describe('the films of a camera that moved', () => {
+  const OTHER = 'another-tent';
+  const told = async () => (await films()).map(film => [film.window, film.capturedAt.getTime(), film.endsAt?.getTime(), film.filmedIn]);
+  const moveTo = async (spaceId: string, when: number): Promise<void> => {
+    await placeCameras(db.cameras, { id: 'a-camera' }, spaceId, new Date(when));
+    camera = (await db.cameras.findOne({ id: 'a-camera' }).lean<CameraDocument>())!;
+  };
+
+  it('are one a place for the day it moved in, each from when the camera came there', async () => {
+    const day = midnight(1);
+    await pictures(day + 6 * HOUR, day + 18 * HOUR, 10 * MINUTE);
+    await pictures(midnight(0), midnight(0) + 1, 1);
+    await moveTo(OTHER, day + 12 * HOUR);
+
+    await builder.buildRolling(camera, DAY_FILM, null);
+    await builder.buildRolling(camera, DAY_FILM, null);
+
+    expect((await told()).sort()).toEqual([
+      ['day', day, day + 12 * HOUR - 10 * MINUTE, [TENT]],
+      ['day', day + 12 * HOUR, day + 18 * HOUR - 10 * MINUTE, [OTHER]],
+    ]);
+    expect(encoded).toBe(2);
+
+    // The day asked for by its button is the last place's, which is there.
+    const { film, queued } = await ask({ window: 'day', startsAt: iso(day + HOUR) });
+    expect([film.filmedIn, queued]).toEqual([[OTHER], false]);
+  });
+
+  it('take the place of a film from before they were cut where the camera moved', async () => {
+    const day = midnight(0);
+    await pictures(day, day + 2 * MINUTE, 2000);
+    await moveTo(OTHER, day + MINUTE);
+    await media.queue({
+      kind: 'timelapse',
+      mime: 'video/mp4',
+      cameraId: 'a-camera',
+      capturedAt: new Date(day),
+      window: 'day',
+      filmedIn: [TENT, OTHER],
+    });
+
+    await builder.buildRolling(camera, { ...DAY_FILM, frameIntervalMs: 0 }, null);
+
+    expect((await told()).map(([, , , filmedIn]) => filmedIn)).toEqual([[TENT], [OTHER]]);
+  });
+
+  it('show their owner a span of both places, and a guest of one only the part taken there', async () => {
+    const now = midnight(0);
+    await pictures(now - 10 * DAY, now, 4 * HOUR);
+    await moveTo(OTHER, now - 5 * DAY);
+    const span: TimelapseCreate = { window: 'custom', startsAt: iso(now - 10 * DAY), endsAt: iso(now) };
+    const withStays = (seen: CameraStay[]) => builder.request(camera, span, async () => null, seen);
+
+    expect((await make(span)).filmedIn).toEqual([TENT, OTHER]);
+
+    const { film, queued } = await withStays(staysIn(camera, [OTHER]));
+    await builder.drainTheQueue();
+    expect([film.filmedIn, queued]).toEqual([[OTHER], true]);
+    expect((await media.byId(film.id))?.lengthSeconds).toBe(Math.round((5 * 6) / 25));
+
+    await expect(withStays([])).rejects.toThrow(/too few for a film/);
+  });
+
+  it('of a whole grow follow the grow and leave out where the camera hung without it', async () => {
+    const now = midnight(0);
+    const start = now - 20 * DAY;
+    await pictures(start, now, 4 * HOUR);
+    await moveTo(OTHER, now - 12 * DAY);
+    await moveTo('a-third', now - 4 * DAY);
+    await db.grows.create({
+      id: 'the-grow',
+      ownerId: 'an-owner',
+      name: 'The grow',
+      type: 'photoperiod',
+      slug: 'the-grow',
+      startedAt: new Date(start),
+      placements: [
+        { id: 'p1', spaceId: OTHER, plantIds: null, startedAt: new Date(start), endedAt: new Date(now - 4 * DAY) },
+        { id: 'p2', spaceId: 'a-third', plantIds: null, startedAt: new Date(now - 4 * DAY), endedAt: null },
+      ],
+    });
+
+    const film = await make({ window: 'grow', startsAt: iso(start), endsAt: iso(now) });
+
+    expect(film.filmedIn).toEqual([OTHER, 'a-third']);
+    expect(film.lengthSeconds).toBe(Math.round((12 * 6) / 25));
+    expect((await db.grows.findOne({ id: 'the-grow' }).lean())?.filmMediaId).toBe(film.id);
+  });
+
+  it('are made again of the place they show, and only where a still deleted was taken there', async () => {
+    const now = midnight(0);
+    await pictures(now - 10 * DAY, now, 4 * HOUR);
+    await moveTo(OTHER, now - 5 * DAY);
+    const span: TimelapseCreate = { window: 'custom', startsAt: iso(now - 10 * DAY), endsAt: iso(now) };
+    const { film } = await builder.request(camera, span, async () => null, staysIn(camera, [TENT]));
+    await builder.drainTheQueue();
+    const deletion = new StillDeletionService(media, builder as unknown as TimelapseService, camerasOn());
+    const on = (daysAgo: number) => ({ startsAt: iso(now - daysAgo * DAY), endsAt: iso(now - daysAgo * DAY + 9 * HOUR) });
+
+    expect((await deletion.preview(camera, on(2))).films).toEqual([]);
+    expect((await deletion.preview(camera, on(8))).films).toEqual([expect.objectContaining({ id: film.id, remade: true })]);
+    // Of a span reaching over both, somebody who manages one of them deletes only what was taken there.
+    expect((await deletion.preview(camera, { startsAt: iso(now - 10 * DAY), endsAt: iso(now) }, staysIn(camera, [OTHER]))).stills).toBe(5 * 6);
+
+    await deletion.delete(camera, on(8));
+    await builder.drainTheQueue();
+    expect((await films()).map(one => [one.filmedIn, one.lengthSeconds])).toEqual([[[TENT], Math.round((5 * 6 - 3) / 25)]]);
   });
 });

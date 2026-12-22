@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { SeriesPoint } from '@fg2/shared-types/v1';
 import { growOriginOf } from '@fg2/shared-types/v1-schemas';
+import { CameraStay, placesOf } from '@common/v1/camera-placements';
 import { stoodIn } from '@common/v1/device-placements';
 import { Span } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
@@ -65,17 +66,19 @@ export class TimelapseContextService {
   /**
    * Everything the overlays of one render draw from. What is not asked for is
    * not read, so a plain film costs nothing here - except the light, which a
-   * render reads whenever the dark frames are to be left out.
+   * render reads whenever the dark frames are to be left out. `stays` is when
+   * the camera stood where the film shows, inside the span asked for.
    */
   public async contextFor(
-    camera: Pick<CameraDocument, 'spaceId' | 'deviceId'>,
+    camera: Pick<CameraDocument, 'deviceId'>,
+    stays: readonly CameraStay[],
     span: Span,
     wants: { dayCounter: boolean; climate: boolean; captions: boolean; light: boolean },
   ): Promise<TimelapseContext> {
-    const grow = wants.dayCounter || wants.captions ? await this.growIn(camera.spaceId, span) : null;
+    const grow = wants.dayCounter || wants.captions ? await this.growIn(placesOf(stays), span) : null;
     const [climate, captions] = await Promise.all([
-      this.climateOf(camera, span, wants.climate, wants.light),
-      wants.captions ? this.captionsOf(grow, camera.spaceId, span) : Promise.resolve([]),
+      this.climateOf(camera, stays, span, wants.climate, wants.light),
+      wants.captions ? this.captionsOf(grow, stays, span) : Promise.resolve([]),
     ]);
 
     return {
@@ -91,60 +94,88 @@ export class TimelapseContextService {
    * grower who rendered one in HD found it only on the camera page. Whose film
    * it is, is said by where it begins: two grows may have shared the place.
    */
-  public async attachGrowFilm(camera: Pick<CameraDocument, 'spaceId'>, span: Span, mediaId: string): Promise<void> {
-    const grow = (await this.growsIn(camera.spaceId, span)).find(one => beginsAt(one, span.startsAt));
+  public async attachGrowFilm(places: readonly (string | null)[], span: Span, mediaId: string): Promise<void> {
+    const grow = (await this.growsIn(places, span)).find(one => beginsAt(one, span.startsAt));
     if (grow) await this.grows.updateOne({ id: grow.id }, { $set: { filmMediaId: mediaId } });
+  }
+
+  /** Of the places a camera stood in over a grow's or a phase's span, those that grow stood in; all where none begins there. */
+  public async placesOfGrow(places: readonly (string | null)[], span: Span): Promise<(string | null)[]> {
+    const grow = begunAt(await this.growsIn(places, span), span.startsAt);
+    if (!grow) return [...places];
+
+    const stood = spacesDuring(grow, span.startsAt, span.endsAt);
+    return places.filter(spaceId => spaceId !== null && stood.includes(spaceId));
   }
 
   /**
    * The grow the frames are of: the one that, or a phase of which, begins where
-   * the film does, else the last begun of those that stood in this space.
+   * the film does, else the last begun of those that stood where it shows.
    */
-  private async growIn(spaceId: string | null, span: Span): Promise<GrowDocument | null> {
-    const grows = await this.growsIn(spaceId, span);
-    const at = span.startsAt.getTime();
-
-    return (
-      grows.find(grow => beginsAt(grow, span.startsAt)) ??
-      grows.find(grow => grow.phases.some(phase => phase.startedAt.getTime() === at)) ??
-      grows[0] ??
-      null
-    );
+  private async growIn(places: readonly (string | null)[], span: Span): Promise<GrowDocument | null> {
+    const grows = await this.growsIn(places, span);
+    return begunAt(grows, span.startsAt) ?? grows[0] ?? null;
   }
 
-  /** The grows that stood in this space while the frames were taken, the last begun first. */
-  private async growsIn(spaceId: string | null, span: Span): Promise<GrowDocument[]> {
-    if (spaceId === null) return [];
+  /** The grows that stood in these places while the frames were taken, the last begun first. */
+  private async growsIn(places: readonly (string | null)[], span: Span): Promise<GrowDocument[]> {
+    const spaceIds = places.filter(spaceId => spaceId !== null);
+    if (spaceIds.length === 0) return [];
 
-    const candidates = await this.grows.find({ 'placements.spaceId': spaceId }).sort({ startedAt: -1 }).limit(10).lean<GrowDocument[]>();
+    const candidates = await this.grows
+      .find({ 'placements.spaceId': { $in: spaceIds } })
+      .sort({ startedAt: -1 })
+      .limit(10)
+      .lean<GrowDocument[]>();
 
-    return candidates.filter(grow => spacesDuring(grow, span.startsAt, span.endsAt).includes(spaceId));
+    return candidates.filter(grow => spacesDuring(grow, span.startsAt, span.endsAt).some(spaceId => spaceId !== null && spaceIds.includes(spaceId)));
   }
 
   /**
-   * The temperature, the humidity and the light of the span, from the device
-   * the camera hangs off, otherwise from the one that steers the place it is in.
+   * The temperature, the humidity and the light of the span, stay by stay: from
+   * the device the camera hangs off where that stood in the place too, otherwise
+   * from the one that steers the place.
    */
   private async climateOf(
-    camera: Pick<CameraDocument, 'spaceId' | 'deviceId'>,
+    camera: Pick<CameraDocument, 'deviceId'>,
+    stays: readonly CameraStay[],
     span: Span,
     climate: boolean,
     light: boolean,
   ): Promise<Pick<TimelapseContext, 'temperature' | 'humidity' | 'light'>> {
-    const empty = { temperature: [], humidity: [], light: [] };
-    if (!this.series || (!climate && !light)) return empty;
+    const { series } = this;
+    if (!series || (!climate && !light)) return { temperature: [], humidity: [], light: [] };
 
-    const source = camera.deviceId ? { deviceId: camera.deviceId, stay: span } : await this.steeringIn(camera.spaceId, span);
+    const stepSeconds = Math.max(Math.round((span.endsAt.getTime() - span.startsAt.getTime()) / 1000 / CURVE_POINTS), 60);
+    const parts = await Promise.all(stays.map(stay => this.climateDuring(series, camera, stay, stepSeconds, climate, light)));
+
+    return {
+      temperature: parts.flatMap(part => part.temperature),
+      humidity: parts.flatMap(part => part.humidity),
+      light: parts.flatMap(part => part.light),
+    };
+  }
+
+  private async climateDuring(
+    series: SeriesReader,
+    camera: Pick<CameraDocument, 'deviceId'>,
+    during: CameraStay,
+    stepSeconds: number,
+    climate: boolean,
+    light: boolean,
+  ): Promise<Pick<TimelapseContext, 'temperature' | 'humidity' | 'light'>> {
+    const empty = { temperature: [], humidity: [], light: [] };
+    const source = await this.sourceOf(camera, during);
     if (source === null) return empty;
     const { deviceId, stay } = source;
 
     try {
-      const answer = await this.series.series(deviceId, {
+      const answer = await series.series(deviceId, {
         metrics: climate ? ['temperature', 'humidity'] : [],
         outputs: light ? ['light'] : [],
         startsAt: stay.startsAt,
         endsAt: stay.endsAt,
-        stepSeconds: Math.max(Math.round((span.endsAt.getTime() - span.startsAt.getTime()) / 1000 / CURVE_POINTS), 60),
+        stepSeconds,
       });
 
       return {
@@ -161,17 +192,18 @@ export class TimelapseContextService {
   }
 
   /**
-   * The device whose readings the place's own curves are (`steeringOf`), over
-   * the part of the span it stood there; the first claimed where none there
-   * holds targets.
+   * The device a stay of the camera is told by, over the part of it that device
+   * stood there: the one it hangs off, else the one whose readings the place's
+   * own curves are (`steeringOf`), else the first claimed. In no place it is
+   * the one it hangs off, wherever that is.
    */
-  private async steeringIn(spaceId: string | null, span: Span): Promise<{ deviceId: string; stay: Span } | null> {
-    if (spaceId === null) return null;
-
-    const stood = await stoodIn(this.devices, [spaceId], span, { type: 1, configuration: 1 });
+  private async sourceOf(camera: Pick<CameraDocument, 'deviceId'>, during: CameraStay): Promise<{ deviceId: string; stay: Span } | null> {
+    const stood = during.spaceId === null ? [] : await stoodIn(this.devices, [during.spaceId], during, { type: 1, configuration: 1 });
     const steering = steeringOf(stood.map(one => one.device));
-    const source = stood.find(one => one.device.id === steering?.id) ?? stood[0];
-    return source ? { deviceId: source.device.id, stay: source.stay } : null;
+    const source = stood.find(one => one.device.id === camera.deviceId) ?? stood.find(one => one.device.id === steering?.id) ?? stood[0];
+    if (source) return { deviceId: source.device.id, stay: source.stay };
+
+    return during.spaceId === null && camera.deviceId ? { deviceId: camera.deviceId, stay: during } : null;
   }
 
   /**
@@ -179,12 +211,13 @@ export class TimelapseContextService {
    * rather than words - the translations are the client's - so only what a
    * person typed becomes a caption.
    */
-  private async captionsOf(grow: GrowDocument | null, spaceId: string | null, span: Span): Promise<TimelapseCaption[]> {
-    const of = grow ? { growId: grow.id } : spaceId ? { spaceId } : null;
-    if (of === null) return [];
+  private async captionsOf(grow: GrowDocument | null, stays: readonly CameraStay[], span: Span): Promise<TimelapseCaption[]> {
+    const here = stays.flatMap(({ spaceId, startsAt, endsAt }) => (spaceId ? [{ spaceId, occurredAt: { $gte: startsAt, $lte: endsAt } }] : []));
+    if (!grow && here.length === 0) return [];
 
+    const of = grow ? { growId: grow.id, occurredAt: { $gte: span.startsAt, $lte: span.endsAt } } : { $or: here };
     const rows = await this.entries
-      .find({ ...of, occurredAt: { $gte: span.startsAt, $lte: span.endsAt }, text: { $ne: null } })
+      .find({ ...of, text: { $ne: null } })
       .sort({ occurredAt: 1 })
       .limit(MAX_CAPTIONS)
       .lean<EntryDocument[]>();
@@ -192,6 +225,10 @@ export class TimelapseContextService {
     return rows.flatMap(entry => (entry.text ? [{ at: entry.occurredAt, text: entry.text }] : []));
   }
 }
+
+/** Of the grows a film may be of, the one that, or a phase of which, begins where the film does. */
+const begunAt = (grows: readonly GrowDocument[], at: Date): GrowDocument | undefined =>
+  grows.find(grow => beginsAt(grow, at)) ?? grows.find(grow => grow.phases.some(phase => phase.startedAt.getTime() === at.getTime()));
 
 /** Whether a grow begins at this instant: its start as it was set, or its day 1 where a phase was dated before that. */
 const beginsAt = (grow: GrowDocument, at: Date): boolean =>

@@ -1,6 +1,7 @@
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MyGrowsService } from '@modules/v1/home/my-grows.service';
 import { demo, session } from './support/callers';
+import { movedOn } from './support/placed';
 import { accessOn, growsOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
@@ -277,6 +278,25 @@ describe('a card', () => {
     expect(cover(RUNNING)).toBe('still-running');
     expect(cover(WINDOWSILL)).toBe('photo-may');
     expect(cover(CUTTINGS)).toBeNull();
+  });
+
+  it('keeps the picture of a camera that has moved on for the grow that stood in front of it', async () => {
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn(FRIDGE, day('2026-06-15'), 'somewhere-else') });
+    const still = (id: string, on: string) => ({
+      id,
+      kind: 'still' as const,
+      mime: 'image/jpeg',
+      bytes: 1,
+      cameraId: CAMERA,
+      capturedAt: day(on),
+      lit: true,
+    });
+    await db.media.create([still('still-spring', '2026-05-30'), still('still-elsewhere', '2026-09-30')]);
+
+    const page = await myGrows.list(session(OWNER), {}, NOW);
+
+    expect(page.items.find(card => card.growId === SPRING)!.coverMediaId).toBe('still-spring');
+    expect(page.items.find(card => card.growId === RUNNING)!.coverMediaId).toBeNull();
   });
 
   it('gives no camera picture where the camera never saw the tent lit, and the grow´s own cover wins over both', async () => {

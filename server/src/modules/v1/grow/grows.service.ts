@@ -27,6 +27,7 @@ import type {
 import { nameKey } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { PlacedCamera, placeAt } from '@common/v1/camera-placements';
 import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
@@ -907,9 +908,10 @@ export class GrowsService {
   private async showsTheGrow(grow: GrowDocument, picture: MediaDocument): Promise<boolean> {
     if (picture.growId === grow.id) return true;
     if (picture.cameraId !== null && picture.kind === 'still') {
-      const camera = await this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<{ spaceId: string | null } | null>();
+      const camera = await this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1, placements: 1 }).lean<PlacedCamera | null>();
       const takenAt = new Date(picture.capturedAt);
-      if (camera?.spaceId && spacesDuring(grow, takenAt, new Date(takenAt.getTime() + 1)).includes(camera.spaceId)) return true;
+      const place = camera ? placeAt(camera, takenAt) : null;
+      if (place && spacesDuring(grow, takenAt, new Date(takenAt.getTime() + 1)).includes(place)) return true;
     }
     return (await this.entryRows.exists({ growId: grow.id, mediaIds: picture.id })) !== null;
   }

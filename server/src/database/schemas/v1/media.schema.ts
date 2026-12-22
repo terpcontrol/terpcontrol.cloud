@@ -59,6 +59,12 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
    * are known by where they begin.
    */
   spanEndsAt?: Date | null;
+  /**
+   * The places a film shows, in the order the camera came to them; null in it for a stretch the camera stood in none. A
+   * film is for those who may see every one of them (`common/v1/camera-placements.ts`). Null for every row that is no
+   * film: a still's place is said by when it was taken.
+   */
+  filmedIn?: (string | null)[] | null;
   /** The film this one takes the place of once it is made, which is kept until then; null once it stands alone. */
   replaces?: string | null;
 };
@@ -137,6 +143,7 @@ export const mediaSchema = new Schema<MediaDocument>(
     orientation: { type: orientationSchema, default: null },
     filmFormat: { type: Number, default: null },
     spanEndsAt: { type: Date, default: null },
+    filmedIn: { type: [String], default: null },
     replaces: { type: String, default: null },
   },
   { collection: 'media', versionKey: false },

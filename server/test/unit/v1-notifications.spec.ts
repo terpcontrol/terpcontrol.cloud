@@ -19,6 +19,7 @@ import { TaskAnnouncerService } from '@modules/v1/notification/task-announcer.se
 import { TelegramBotService } from '@modules/v1/notification/telegram-bot.service';
 import { TelegramUpdatesService } from '@modules/v1/notification/telegram-updates.service';
 import { AccessService } from '@common/v1/access.service';
+import { placeCameras } from '@common/v1/camera-placements';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { LINK_VALID_MS, mintTelegramLink, readTelegramLink } from '@modules/v1/notification/telegram-link';
 import { WeeklyRecapService } from '@modules/v1/notification/weekly-recap.service';
@@ -510,6 +511,7 @@ describe('the weekly recap', () => {
       window: 'week',
       capturedAt,
       endsAt: new Date(capturedAt.getTime() + 6 * 24 * 60 * 60 * 1000),
+      filmedIn: [SPACE],
       ...over,
     });
 
@@ -550,6 +552,24 @@ describe('the weekly recap', () => {
     await recaps.run();
 
     expect(sent).toEqual([]);
+  });
+
+  it('offers the film of a place the camera left within the week to its owner alone', async () => {
+    const moved = new Date(lastWeek.getTime() + 3 * 24 * 60 * 60 * 1000);
+    await db.spaces.create({ id: 'space-before', ownerId: OWNER, kind: 'tent', name: 'The tent before' });
+    await placeCameras(db.cameras, { id: CAMERA }, 'space-before', new Date(lastWeek.getTime() - WEEK_MS));
+    await film(lastWeek, { filmedIn: ['space-before'], endsAt: moved });
+    await placeCameras(db.cameras, { id: CAMERA }, SPACE, moved);
+
+    await recaps.run();
+    expect(sent.map(one => one.userId)).toEqual([OWNER]);
+
+    // With a film of where it hangs since, that one is told about, once it reaches the last still taken there.
+    sent.length = 0;
+    await film(moved);
+    await still(new Date(moved.getTime() + 24 * 60 * 60 * 1000));
+    await recaps.run();
+    expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
   });
 
   it('waits while the builder still has the film to finish', async () => {

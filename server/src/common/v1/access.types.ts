@@ -1,4 +1,5 @@
 import type { AccessNeed } from '@fg2/shared-types/v1';
+import type { CameraStay } from './camera-placements';
 
 /**
  * What every request of `/v1` is decided by. The decision itself is
@@ -80,6 +81,11 @@ export interface Grant {
    * link on one grow is not. Absent for every other grant.
    */
   linkOn?: SubjectType;
+  /**
+   * Of a camera, how long it stood in the places a member or a link holds: what it took and filmed elsewhere is the
+   * people's of that place. Absent where everything it ever took may be read, and for every subject that is no camera.
+   */
+  stays?: CameraStay[];
   /** The account a `demo` grant shows: of a grow, only its time in that account's places. Absent for every other grant. */
   tourOf?: string;
 }
@@ -107,6 +113,13 @@ export interface ResolvedSubject {
   isPublic: boolean;
   /** Every space a membership could cover it through, rooms included. */
   spaceIds: string[];
+  /**
+   * Of a film, each place it shows with the room around it: a membership or a link has to cover every one of them, and
+   * a stretch in no place is covered by none. Null for everything else, which any of `spaceIds` covers.
+   */
+  shows: string[][] | null;
+  /** Of a camera, everywhere it ever stood, each stay with its place and the room around it; null for everything else. */
+  stood: { spaceIds: string[]; stay: CameraStay }[] | null;
   /**
    * The grows it belongs to, which is what a share link on a grow covers.
    *

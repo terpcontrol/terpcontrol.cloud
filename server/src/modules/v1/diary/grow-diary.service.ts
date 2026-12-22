@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { Entry, GrowDayEvent, GrowDiaryDay, GrowDiaryPage, GrowDiaryWeek, GrowPicturesPage } from '@fg2/shared-types/v1';
 import { growDayAt, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { everStoodIn, seenBeside } from '@common/v1/camera-placements';
 import { pageOf } from '@common/v1/pages';
 import { peopleNamed } from '@common/v1/people';
 import { Span, clampRange, overlapsRange, seenOf } from '@common/v1/range';
@@ -236,16 +237,16 @@ export class GrowDiaryService {
   ): Promise<{ world: PictureWorld; maintenance: Span[]; controlOff: Span[] }> {
     const { grow, origin, horizon, range, seen, life, named } = frame;
     // A link that was not made to carry pictures is not told that a camera exists either.
-    const cameraIds = grant.includeCameras && named.length > 0 ? await this.camerasIn(named) : [];
+    const cameras = grant.includeCameras && named.length > 0 ? seenBeside(await this.camerasIn(named), grow.placements) : [];
     const days = frame.weeks.flatMap(week => week.days.map(day => ({ day, life: lifeOf(day, life) })).filter(one => one.life !== null));
 
     const [hide, { lines, maintenance, controlOff }, films, stills] = await Promise.all([
       this.grows.redaction(grant),
       this.linesIn(grow, grant, seen, linesWhere),
-      weekFilmsOf(this.media, cameraIds, seen, range),
+      weekFilmsOf(this.media, cameras, named, seen, range),
       stillsOfDays(
         this.media,
-        cameraIds,
+        cameras,
         days.map(({ day, life: lived }) => ({ key: day.dayNumber, ...lived!, ...pictureOf(day, lived!, horizon, grow) })),
         life,
       ),
@@ -397,9 +398,10 @@ export class GrowDiaryService {
   }
 
   /** A removed camera is included: it is a tombstone and its pictures keep their link. */
-  private async camerasIn(spaceIds: string[]): Promise<string[]> {
-    const rows = await this.cameras.find({ spaceId: { $in: spaceIds } }, { id: 1 }).lean<Pick<CameraDocument, 'id'>[]>();
-    return rows.map(camera => camera.id);
+  private camerasIn(spaceIds: string[]): Promise<Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>[]> {
+    return this.cameras
+      .find(everStoodIn(spaceIds), { id: 1, spaceId: 1, placements: 1 })
+      .lean<Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>[]>();
   }
 }
 

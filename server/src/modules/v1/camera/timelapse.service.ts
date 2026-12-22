@@ -1,12 +1,14 @@
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { tmpdir } from 'node:os';
 import { join } from 'path';
+import { isDeepStrictEqual } from 'node:util';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
 import { MediaQuality, SeriesPoint, TimelapseCreate } from '@fg2/shared-types/v1';
 import { RENDER_FAILURE_TEXT } from '@fg2/shared-types/v1-schemas';
 import { logger } from '@utils/logger';
 import { BackgroundWork } from '@common/background-work';
+import { CameraStay, placesOf, staysIn, staysOf } from '@common/v1/camera-placements';
 import { badRequest, unprocessable } from '@common/v1/problem';
 import { Span } from '@common/v1/range';
 import { isDuplicateKey } from '@database/duplicate-key';
@@ -41,7 +43,9 @@ import {
  * the films made from them exist.
  *
  * Everything here is per camera, so two cameras in one tent each keep their own
- * day, week and month.
+ * day, week and month - and per place: a camera that moves begins its films
+ * anew, because a film shows a place to the people of that place. Only a film
+ * somebody asked for may show several, and is then for whoever has them all.
  */
 
 const MS_IN_A_DAY = 24 * 60 * 60 * 1000;
@@ -211,21 +215,46 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   private async buildRolling(camera: CameraDocument, rolling: (typeof ROLLING)[number], zone: string | null): Promise<void> {
     const open = periodAround(rolling.window, new Date(), zone);
 
-    for (let period = open, again = false; ; period = again ? period : periodBefore(rolling.window, period, zone)) {
-      if (this.work.isStopped) return;
+    for (let period = open; ; period = periodBefore(rolling.window, period, zone)) {
+      let built = false;
+      for (const spaceId of placesOf(staysOf(camera, period))) {
+        if (this.work.isStopped) return;
+        if (await this.buildRollingIn(spaceId, camera, rolling, period, period === open)) built = true;
+      }
+      if (!built) return;
+    }
+  }
+
+  /** The film of one period in one of the places the camera stood in, from when it came there; whether it had to be made. */
+  private async buildRollingIn(
+    spaceId: string | null,
+    camera: CameraDocument,
+    rolling: (typeof ROLLING)[number],
+    period: Span,
+    isOpen: boolean,
+  ): Promise<boolean> {
+    for (let again = true; again;) {
+      if (this.work.isStopped) return false;
       again = false;
 
       const { startsAt, endsAt } = period;
-      const existing = await this.media.newest({ cameraId: camera.id, kind: 'timelapse', window: rolling.window, from: startsAt, before: endsAt });
-      const [newest] = await this.media.latestPositions({ cameraId: camera.id, kind: 'still', from: startsAt, before: endsAt }, 1);
-      if (!newest) return;
+      const stays = staysIn(camera, [spaceId], period);
+      const existing = await this.media.newest({
+        cameraId: camera.id,
+        kind: 'timelapse',
+        window: rolling.window,
+        from: startsAt,
+        before: endsAt,
+        showing: [spaceId],
+      });
+      const [newest] = await this.media.latestPositions({ cameraId: camera.id, kind: 'still', stays }, 1);
+      if (!newest) return false;
 
       // A film stored without the instant of its last frame is left alone:
       // there is nothing to compare against. One whose end still lies ahead was
       // asked for before the span was over and covers what was there when it
       // was rendered.
       const coveredUntil = existing ? coveredBy(existing) : null;
-      const isOpen = period === open;
       const failed = existing !== null && existing.render?.status === 'failed';
       const stale =
         !existing ||
@@ -234,10 +263,10 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
           coveredUntil !== null &&
           (isOpen ? newest.capturedAt.getTime() - coveredUntil.getTime() >= rolling.refreshMs : coveredUntil < newest.capturedAt));
 
-      if (!stale) return;
+      if (!stale) return false;
 
       const erasure = this.erasureOf(camera.id);
-      const frames = await this.framesOf(camera.id, startsAt, endsAt, rolling.frameIntervalMs);
+      const frames = await this.framesOf(camera.id, stays, rolling.frameIntervalMs);
       // HD is entitled; a free camera renders at the resolution it always has.
       const quality = this.entitlement.isEntitled(camera) ? 'hd' : 'sd';
       await this.encode(camera, frames, { quality, watermark: this.entitlement.watermarks(camera), compose: null }, async path => {
@@ -249,14 +278,18 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
         // The film it replaces goes first: `media` is unique on camera, kind,
         // window and instant, and its delete hook takes the old bytes with it.
-        if (existing) await this.media.delete(existing.id);
+        // So does one from before films were cut where the camera moved.
+        const ofThisSpan = { cameraId: camera.id, window: rolling.window, capturedAt: stays[0].startsAt, spanEndsAt: null };
+        const standing = (await this.media.filmsOfSpan(ofThisSpan)).map(film => film.id);
+        await this.media.deleteMany([...new Set([...(existing ? [existing.id] : []), ...standing])]);
 
         await this.media.storeFile(
           {
             kind: 'timelapse',
             mime: 'video/mp4',
             cameraId: camera.id,
-            capturedAt: startsAt,
+            capturedAt: stays[0].startsAt,
+            filmedIn: [spaceId],
             endsAt: frames[frames.length - 1]?.capturedAt ?? null,
             window: rolling.window,
             quality,
@@ -268,6 +301,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       });
       if (failed && !again) this.retried.set(existing.id, Date.now());
     }
+
+    return true;
   }
 
   // -------------------------------------------------------------------------
@@ -278,12 +313,14 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
    * A film of a span somebody asked for: the one already there when it is the
    * same film and still current, otherwise a render queued for the builder.
    * `beside` decides the camera shown beside this one, and is asked only once
-   * the span and what the film may cost have been decided.
+   * the span and what the film may cost have been decided. `seen` is the time
+   * the camera stood where the caller may look; nothing where that is all of it.
    */
   public async request(
     camera: CameraDocument,
     body: TimelapseCreate,
     beside: () => Promise<string | null>,
+    seen?: readonly CameraStay[],
   ): Promise<{ film: MediaDocument; queued: boolean }> {
     const span = spanOf(body, await this.cameras.zoneOf(camera));
     const entitled = this.entitlement.isEntitled(camera);
@@ -317,7 +354,15 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     // A day, a phase and a grow are known by where they begin; a range of
     // somebody's choosing by both its ends.
-    const ofThisSpan = { cameraId: camera.id, window, capturedAt: span.startsAt, spanEndsAt: window === 'custom' ? span.endsAt : null };
+    const filmedIn = await this.placesToFilm(body.window, span, seen ? staysIn(camera, placesOf(seen), span) : staysOf(camera, span));
+    const stays = staysIn(camera, filmedIn, span);
+    const ofThisSpan = {
+      cameraId: camera.id,
+      window,
+      // A day's film begins where the camera came to the place, as the builder's does.
+      capturedAt: isRolling(window) ? (stays[0]?.startsAt ?? span.startsAt) : span.startsAt,
+      spanEndsAt: window === 'custom' ? span.endsAt : null,
+    };
     const films = await this.media.filmsOfSpan(ofThisSpan);
     const existing = films.find(film => film.render?.status !== 'failed') ?? null;
 
@@ -327,7 +372,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     // gone on, a tap films the rest. The builder carries a closed day or week
     // to its end by itself.
     const closed = isRolling(window) && span.endsAt.getTime() <= Date.now();
-    const current = existing !== null && (closed || (await this.reachesTheNewest(existing, camera.id, span)));
+    const current = existing !== null && isDeepStrictEqual(existing.filmedIn, filmedIn) && (closed || (await this.reachesTheNewest(existing, stays)));
 
     if (existing && current && (!composed || sameFilm(existing, render, quality))) {
       return { film: existing, queued: false };
@@ -337,8 +382,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     // render's own rule, rather than by a render that fails after somebody was told it was being made.
     const light = render.includeLightsOff
       ? null
-      : (await this.context.contextFor(camera, span, { dayCounter: false, climate: false, captions: false, light: true })).light;
-    const { all, frames } = await this.framesFor(camera.id, span, render.framesPerSecond, light);
+      : (await this.context.contextFor(camera, stays, span, { dayCounter: false, climate: false, captions: false, light: true })).light;
+    const { all, frames } = await this.framesFor(camera.id, stays, span, render.framesPerSecond, light);
     const nothing = frames.length >= MINIMUM_FRAMES ? null : whyNoFilm(all.length, frames.length);
     if (nothing === RENDER_FAILURE_TEXT.allDark) {
       throw unprocessable(
@@ -368,6 +413,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         kind: 'timelapse',
         mime: 'video/mp4',
         ...ofThisSpan,
+        filmedIn,
         endsAt: span.endsAt,
         replaces: standing?.id ?? null,
         quality,
@@ -390,14 +436,26 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
+   * The places a film somebody asked for shows, out of where the camera stood in its span. A day, a week and a month are
+   * the builder's own films, of one place each: the last it stood in. A phase's and a grow's follow the grow, so a
+   * camera that moved along with it is shown in both places, and one that came from another tent only since it came.
+   */
+  private async placesToFilm(window: TimelapseCreate['window'], span: Span, stays: readonly CameraStay[]): Promise<(string | null)[]> {
+    const places = placesOf(stays);
+    if (isRolling(window)) return stays.slice(-1).map(stay => stay.spaceId);
+
+    return window === 'custom' ? places : this.context.placesOfGrow(places, span);
+  }
+
+  /**
    * Whether a film covers its span up to the newest picture in it, or
    * nearly - a film being made is the one asked for, and a ready one stays it
    * for a few minutes of pictures, so a second tap does not render again.
    */
-  private async reachesTheNewest(film: MediaDocument, cameraId: string, span: Span): Promise<boolean> {
+  private async reachesTheNewest(film: MediaDocument, stays: readonly Span[]): Promise<boolean> {
     if (film.render?.status === 'queued' || film.render?.status === 'rendering') return true;
 
-    const [newest] = await this.media.latestPositions({ cameraId, kind: 'still', from: span.startsAt, before: span.endsAt }, 1);
+    const [newest] = await this.media.latestPositions({ cameraId: film.cameraId!, kind: 'still', stays }, 1);
     const covered = coveredBy(film);
     return !newest || (covered !== null && newest.capturedAt.getTime() - covered.getTime() < STILL_FRESH_FILM_MS);
   }
@@ -444,13 +502,14 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     const endsAt = job.endsAt ?? new Date();
     const span = { startsAt: job.capturedAt, endsAt };
+    const stays = filmedDuring(camera, job, span);
     const open = endsAt.getTime() > Date.now();
 
     try {
       const quality = job.quality ?? 'sd';
       const overlays = render.overlays;
       const context = {
-        ...(await this.context.contextFor(camera, span, {
+        ...(await this.context.contextFor(camera, stays, span, {
           dayCounter: overlays.dayCounter,
           climate: overlays.climate,
           captions: overlays.entries,
@@ -465,11 +524,13 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
       const { all, frames, frameInterval } = await this.framesFor(
         camera.id,
+        stays,
         span,
         render.framesPerSecond,
         render.includeLightsOff ? null : context.light,
       );
-      const beside = render.secondCameraId ? await this.framesOf(render.secondCameraId, span.startsAt, endsAt, 0) : [];
+      const second = render.secondCameraId ? await this.cameras.byId(render.secondCameraId) : null;
+      const beside = second ? await this.framesOf(second.id, filmedDuring(second, job, span), 0) : [];
 
       let filled = false;
       const built = await this.encode(
@@ -506,7 +567,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       );
 
       // The grow is told of its new film before the old one goes, so its page never names one that is not there.
-      if (filled && job.window === 'grow') await this.context.attachGrowFilm(camera, span, job.id);
+      if (filled && job.window === 'grow') await this.context.attachGrowFilm(placesOf(stays), span, job.id);
       if (filled) await this.media.takePlace(job);
       await this.media.setRender(job.id, {
         ...render,
@@ -533,22 +594,24 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * The span a film covers, which is what it is made again of: a rolling
-   * window's whole period, else the span it was asked for. Null for a film
-   * that never said where it ends.
+   * The stretches a film covers, which is what it is made again of: the time
+   * its camera stood where it shows, inside a rolling window's whole period,
+   * else the span it was asked for. None for a film that never said where it
+   * ends, or whose camera is gone.
    */
-  public async spanOfFilm(film: MediaDocument): Promise<Span | null> {
+  public async stretchesOf(film: MediaDocument): Promise<Span[]> {
+    const camera = film.cameraId ? await this.cameras.byId(film.cameraId) : null;
+    if (!camera) return [];
     if (film.window && isRolling(film.window)) {
-      const camera = film.cameraId ? await this.cameras.byId(film.cameraId) : null;
-      return periodAround(film.window, film.capturedAt, camera ? await this.cameras.zoneOf(camera) : null);
+      return filmedDuring(camera, film, periodAround(film.window, film.capturedAt, await this.cameras.zoneOf(camera)));
     }
 
-    return film.endsAt ? { startsAt: film.capturedAt, endsAt: film.endsAt } : null;
+    return film.endsAt ? filmedDuring(camera, film, { startsAt: film.capturedAt, endsAt: film.endsAt }) : [];
   }
 
-  /** Whether a span holds stills enough for a film. */
-  public async filmable(cameraId: string, span: Span, without = 0): Promise<boolean> {
-    const stills = await this.media.count({ cameraId, kind: 'still', from: span.startsAt, before: span.endsAt });
+  /** Whether some stretches hold stills enough for a film. */
+  public async filmable(cameraId: string, stretches: readonly Span[], without = 0): Promise<boolean> {
+    const stills = await this.media.count({ cameraId, kind: 'still', stays: stretches });
     return stills - without >= MINIMUM_FRAMES;
   }
 
@@ -563,8 +626,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     await this.media.delete(film.id);
 
     const camera = film.cameraId ? await this.cameras.byId(film.cameraId) : null;
-    const span = await this.spanOfFilm(film);
-    if (!camera || camera.removedAt !== null || !film.window || !span || !(await this.filmable(camera.id, span))) return false;
+    const stretches = await this.stretchesOf(film);
+    if (!camera || camera.removedAt !== null || !film.window || !(await this.filmable(camera.id, stretches))) return false;
 
     const render: NonNullable<MediaDocument['render']> = {
       ...(film.render ?? {
@@ -588,8 +651,9 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         mime: film.mime,
         cameraId: camera.id,
         capturedAt: film.capturedAt,
-        endsAt: span.endsAt,
+        endsAt: stretches[stretches.length - 1].endsAt,
         window: film.window,
+        filmedIn: film.filmedIn,
         spanEndsAt: film.spanEndsAt,
         replaces: film.replaces,
         quality: film.quality,
@@ -614,22 +678,23 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
    */
   private async framesFor(
     cameraId: string,
+    stays: readonly Span[],
     span: Span,
     framesPerSecond: number,
     light: SeriesPoint[] | null,
   ): Promise<{ all: MediaPosition[]; frames: MediaPosition[]; frameInterval: number }> {
     const frameInterval = Math.max(Math.round((span.endsAt.getTime() - span.startsAt.getTime()) / (framesPerSecond * 60)), 1000);
-    const all = await this.framesOf(cameraId, span.startsAt, span.endsAt, frameInterval);
+    const all = await this.framesOf(cameraId, stays, frameInterval);
 
     return { all, frames: light === null ? all : all.filter(frame => !wasDark(frame.capturedAt, light)), frameInterval };
   }
 
-  /** The stills of a span, no closer together than `minIntervalMs`, oldest first. */
-  private async framesOf(cameraId: string, from: Date, before: Date, minIntervalMs: number): Promise<MediaPosition[]> {
+  /** The stills of some stretches, no closer together than `minIntervalMs`, oldest first. */
+  private async framesOf(cameraId: string, stays: readonly Span[], minIntervalMs: number): Promise<MediaPosition[]> {
     const kept = spacedBy(minIntervalMs);
     const frames: MediaPosition[] = [];
 
-    for await (const still of this.media.positions({ cameraId, kind: 'still', from, before })) {
+    for await (const still of this.media.positions({ cameraId, kind: 'still', stays })) {
       if (kept(still)) frames.push(still);
     }
 
@@ -959,6 +1024,10 @@ const sizeOf = async (path: string): Promise<FrameSize | null> => {
     .catch(() => ({ width: undefined, height: undefined }));
   return width && height ? { width, height } : null;
 };
+
+/** The time a camera stood where a film shows, inside a span; a film nothing says it of shows wherever it stood. */
+const filmedDuring = (camera: CameraDocument, film: Pick<MediaDocument, 'filmedIn'>, span: Span): CameraStay[] =>
+  film.filmedIn?.length ? staysIn(camera, film.filmedIn, span) : staysOf(camera, span);
 
 /**
  * Up to when a film covers its span. A film asked for before its span was over

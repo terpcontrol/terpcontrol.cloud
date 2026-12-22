@@ -2,7 +2,7 @@ import sharp from 'sharp';
 import { anonymous, createAccount, loginAsAdmin, Session } from '../support/api';
 import { claimCodeOf, DeviceSimulator, provisionDevice, registerDevice, settle, startSimulator } from '../support/device';
 import { argumentAfter, armFfmpeg, ffmpegCalls, resetFfmpeg } from '../support/ffmpeg';
-import { joinSpace, seedStillRows, setRow } from '../support/fixtures';
+import { joinSpace, seedStillRows, setRow, storeCameraStill } from '../support/fixtures';
 import { takeTestPicture } from '../support/test-picture';
 
 /**
@@ -850,6 +850,38 @@ describe('what somebody the tent is shared with is answered about a camera', () 
  * administrator asking for it is asking as themselves; the office reaches one
  * camera by id, and the fleet through its own screens.
  */
+describe('a camera moved to another tent', () => {
+  it('leaves its pictures with the people of the old one, and shows those of the new one what it takes there', async () => {
+    const [before, after] = [await createAccount('cameras-before'), await createAccount('cameras-after')];
+    const [left, reached] = await Promise.all(
+      ['Tent left', 'Tent reached'].map(async name => (await owner.client.post('/v1/spaces').send({ kind: 'tent', name }).expect(201)).body.id),
+    );
+    await joinSpace(owner, left, before, 'can_manage');
+    await joinSpace(owner, reached, after, 'can_manage');
+
+    const picture = await sharp({ create: { width: 64, height: 36, channels: 3, background: '#3a5' } })
+      .jpeg()
+      .toBuffer();
+    const moved = await addCamera(rtsp({ spaceId: left, name: 'The cam that moves' }));
+    // Longer than the five minutes within which a move counts as a correction.
+    await setRow('cameras', { id: moved }, { 'placements.0.startedAt': new Date(Date.now() - 3600_000) });
+    const old = await storeCameraStill(moved, picture, new Date(Date.now() - 1000));
+    await owner.client.patch(`/v1/cameras/${moved}`).send({ spaceId: reached }).expect(200);
+    const fresh = await storeCameraStill(moved, picture, new Date(Date.now() + 1000));
+
+    await before.client.get(`/v1/media/${old}`).expect(200);
+    await before.client.get(`/v1/media/${fresh}`).expect(404);
+    await after.client.get(`/v1/media/${old}`).expect(404);
+    await after.client.get(`/v1/media/${fresh}`).expect(200);
+
+    const framesOf = async ({ client }: Session): Promise<string[]> =>
+      (await client.get(`/v1/cameras/${moved}/frames`).expect(200)).body.items.map((frame: { id: string }) => frame.id);
+    expect(await framesOf(after)).toEqual([fresh]);
+    expect(await framesOf(owner)).toEqual([fresh, old]);
+    await before.client.get(`/v1/cameras/${moved}/frames`).expect(404);
+  });
+});
+
 describe('the cameras an administrator is listed', () => {
   it('holds none of somebody else´s, although the office may open each of them by id', async () => {
     const admin = await loginAsAdmin();

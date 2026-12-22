@@ -14,6 +14,7 @@ import type {
 } from '@fg2/shared-types/v1';
 import { AccessService, stayInside, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { placesShownBy } from '@common/v1/camera-placements';
 import { CursorPage } from '@common/v1/pages';
 import { clampRange, isoRange, pictureOutsideRange, storyEndsAt } from '@common/v1/range';
 import { notFound } from '@common/v1/problem';
@@ -346,10 +347,10 @@ export class PublicPagesService {
       this.ownerOf(grow.ownerId),
       picture.cameraId === null
         ? Promise.resolve(null)
-        : this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<Pick<CameraDocument, 'spaceId'>>(),
+        : this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1, placements: 1 }).lean<Pick<CameraDocument, 'spaceId' | 'placements'>>(),
     ]);
 
-    if (!belongsToGrow(grow, grant, picture, owner?.avatarMediaId ?? null, camera?.spaceId ?? null)) {
+    if (!belongsToGrow(grow, grant, picture, owner?.avatarMediaId ?? null, camera ? placesShownBy(camera, picture) : [null])) {
       throw notFound('media_not_found', 'There is no picture of that grow with that id.');
     }
 
@@ -460,7 +461,7 @@ export const belongsToGrow = (
   grant: Grant,
   picture: MediaDocument,
   avatarMediaId: string | null,
-  cameraSpaceId: string | null,
+  places: readonly (string | null)[],
 ): boolean => {
   // An account's export is a zip of everything it has; no public page ever serves one, whatever names it.
   if (picture.kind === 'export') return false;
@@ -472,12 +473,17 @@ export const belongsToGrow = (
   if (pictureOutsideRange(picture, clampRange(grant))) return false;
 
   if (picture.growId === grow.id) return true;
-  if (picture.cameraId === null || !grant.includeCameras || cameraSpaceId === null) return false;
+  if (picture.cameraId === null || !grant.includeCameras || places.includes(null)) return false;
 
   // A camera that has since been removed keeps its pictures, so its tombstone
   // counts here exactly as a camera still hanging in the tent does.
   const takenAt = picture.capturedAt;
-  return spacesDuring(grow, takenAt, new Date(takenAt.getTime() + 1)).includes(cameraSpaceId);
+  const [first, ...others] = places;
+  if (!spacesDuring(grow, takenAt, new Date(takenAt.getTime() + 1)).includes(first)) return false;
+
+  // A film that follows its camera from place to place is the grow's where the grow went the same way.
+  const until = picture.endsAt ?? takenAt;
+  return others.every(spaceId => spacesDuring(grow, takenAt, until).includes(spaceId));
 };
 
 /**

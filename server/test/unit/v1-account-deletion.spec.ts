@@ -533,7 +533,7 @@ describe('the hardware', () => {
     await db.spaces.create({ id: 'space-1', ownerId: leaving.id, kind: 'tent', name: 'Tent' });
     await db.devices.create({ id: 'device-theirs', type: 'fan', ownerId: staying.id, ...standingIn('space-1'), name: 'Their fan' });
 
-    const killed = jest.spyOn(db.cameras, 'updateMany').mockImplementationOnce(() => {
+    const killed = jest.spyOn(db.cameras, 'find').mockImplementationOnce(() => {
       throw new Error('killed once the device was out');
     });
     await expect(deletion.deleteAccount(leaving.id)).rejects.toThrow('killed once the device was out');
@@ -638,7 +638,7 @@ describe('the hardware', () => {
       await db.devices.create({ id: 'device-theirs', type: 'fan', ownerId: second.id, ...standingIn('tent-first'), name: 'Their fan' });
       await aLine('theirs-in-tent', since, { deviceId: 'device-theirs', spaceId: 'tent-first' });
 
-      const killed = jest.spyOn(db.cameras, 'updateMany').mockImplementationOnce(() => {
+      const killed = jest.spyOn(db.cameras, 'find').mockImplementationOnce(() => {
         throw new Error('killed once the device was out');
       });
       await expect(deletion.deleteAccount(first.id)).rejects.toThrow('killed once the device was out');

@@ -5,7 +5,8 @@ import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { ExportScope, Media, MediaKind, MediaQuality, MediaWindow } from '@fg2/shared-types/v1';
 import { AccessRange } from '@common/v1/access.types';
-import { picturesWithinRange } from '@common/v1/range';
+import { filmedOnlyIn, takenDuring } from '@common/v1/camera-placements';
+import { Span, picturesWithinRange } from '@common/v1/range';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
@@ -45,6 +46,7 @@ interface MediaDraft {
   render?: MediaDocument['render'];
   filmFormat?: number | null;
   spanEndsAt?: Date | null;
+  filmedIn?: MediaDocument['filmedIn'];
   replaces?: string | null;
   exportJob?: MediaDocument['exportJob'];
   lit?: boolean | null;
@@ -82,6 +84,12 @@ interface MediaFilter {
    * film that starts at one instant.
    */
   granted?: AccessRange;
+  /** Only what was taken inside one of these stretches: the time a camera stood where the reader, or the film, is of. */
+  stays?: readonly Span[];
+  /** Only the films that show none but these places. */
+  filmedIn?: readonly string[];
+  /** The films of exactly these places. */
+  showing?: readonly (string | null)[];
   /** A half-open span `[from, before)`, which is how the periods a film covers are cut so none shares a frame. */
   from?: Date;
   before?: Date;
@@ -225,6 +233,7 @@ export class MediaService {
       orientation: draft.orientation ?? null,
       filmFormat: draft.filmFormat ?? null,
       spanEndsAt: draft.spanEndsAt ?? null,
+      filmedIn: draft.filmedIn ?? null,
       replaces: draft.replaces ?? null,
     };
 
@@ -469,7 +478,12 @@ const where = (filter: MediaFilter): QueryFilter<MediaDocument> => {
     ...(filter.before ? { $lt: filter.before } : {}),
   };
 
-  const granted = filter.granted ? picturesWithinRange(filter.granted) : [];
+  const narrowed = [
+    ...(filter.granted ? picturesWithinRange(filter.granted) : []),
+    ...(filter.stays ? [takenDuring(filter.stays)] : []),
+    ...(filter.filmedIn ? [filmedOnlyIn(filter.filmedIn)] : []),
+    ...(filter.showing ? [{ filmedIn: [...filter.showing] }] : []),
+  ];
 
   return {
     ...(filter.cameraId ? { cameraId: filter.cameraId } : {}),
@@ -477,7 +491,7 @@ const where = (filter: MediaFilter): QueryFilter<MediaDocument> => {
     ...(filter.kind ? { kind: filter.kind } : {}),
     ...(filter.window !== undefined ? { window: filter.window } : {}),
     ...(Object.keys(capturedAt).length > 0 ? { capturedAt } : {}),
-    ...(granted.length > 0 ? { $and: granted } : {}),
+    ...(narrowed.length > 0 ? { $and: narrowed } : {}),
   };
 };
 

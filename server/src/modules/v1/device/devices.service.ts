@@ -18,6 +18,7 @@ import { tourRows } from '@common/v1/owned-rows';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { startedNow } from '@common/v1/firmware-instruction';
+import { placeCameras } from '@common/v1/camera-placements';
 import { movedTo } from '@common/v1/device-placements';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
 import { freeNameFor } from '@common/v1/space-names';
@@ -144,7 +145,7 @@ export class DevicesService {
     const changed = body.spaceId === undefined ? written : await this.place(id, body.spaceId);
 
     // A camera the controller answers for stands wherever the controller does.
-    if (body.spaceId !== undefined) await this.cameras.updateMany({ deviceId: id, removedAt: null }, { $set: { spaceId: changed.spaceId } });
+    if (body.spaceId !== undefined) await placeCameras(this.cameras, { deviceId: id, removedAt: null }, changed.spaceId);
     if (body.spaceId) await this.stoodIn(id, body.spaceId);
 
     return changed;
@@ -335,7 +336,7 @@ export class DevicesService {
     // device that reports it, and a device nobody owns gets no camera at all -
     // and a live row belonging to somebody else is not a claim's to take, with
     // every picture ever taken under it.
-    await this.cameras.updateMany({ deviceId: device.id, ownerId, removedAt: null }, { $set: { spaceId } });
+    await placeCameras(this.cameras, { deviceId: device.id, ownerId, removedAt: null }, spaceId);
     // A camera the device paired while it was nobody's has no row yet: a report
     // makes one only for a device somebody owns, and the device does not say
     // its camera again until it restarts. So the claim makes it from what was
