@@ -158,14 +158,15 @@ export const climateBefore = (device: {
 /**
  * What ending the spell that runs by its own button puts the device on (`DeviceControl.endsOn`): the climate it came
  * from, "Sämling · mit Licht" for a germination begun where none had a name, and none - the figures from before, no
- * stage's thresholds - for such a drying spell; nothing told outside a spell.
+ * stage's thresholds - for such a drying spell, and for such a germination while the device is switched off; nothing
+ * told outside a spell.
  */
 export const spellEndsOn = (
   control: DeviceControl | null,
   device: { appliedClimate?: AppliedClimate | null; climateBeforeSpell?: AppliedClimate | null },
 ): { endsOn?: AppliedClimate | null } =>
   control?.mode === 'germination'
-    ? { endsOn: device.climateBeforeSpell === null ? SEEDLING : climateBefore(device) }
+    ? { endsOn: control.running && device.climateBeforeSpell === null ? SEEDLING : climateBefore(device) }
     : control?.drying
       ? { endsOn: climateBefore(device) }
       : {};

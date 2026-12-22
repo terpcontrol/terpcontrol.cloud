@@ -809,6 +809,27 @@ describe('every climate written moves the place´s bands', () => {
     expect(await db.devices.findOne({ id: DEVICE }).lean()).toMatchObject({ appliedClimate: { stage: 'seedling', preset: null } });
   });
 
+  /** Ended while the device is switched off, the figures from before come back, and the end sheet is told so. */
+  it('ends a germination begun from no named climate on the figures from before while regulation is off, and says so', async () => {
+    await steuerung('germination');
+    await configuration.configure(DEVICE, { control: false }, OWNER);
+    const told = async () => {
+      const device = (await db.devices.findOne({ id: DEVICE }).lean())!;
+      return spellEndsOn(controlOf('controller', device.configuration, device.baseWorkmode), device);
+    };
+    expect(await told()).toEqual({ endsOn: null });
+    // Switched on again it germinates on, and ends on "Sämling · mit Licht" as ever.
+    await configuration.configure(DEVICE, { control: true }, OWNER);
+    expect(await told()).toEqual({ endsOn: { stage: 'seedling', preset: null } });
+    await configuration.configure(DEVICE, { control: false }, OWNER);
+
+    await configuration.configure(DEVICE, { mode: 'standard' }, OWNER);
+
+    expect(await bands()).toEqual([undefined, undefined, undefined]);
+    expect(await document()).toMatchObject({ day: DOCUMENT.day, night: DOCUMENT.night, workmode: 'off' });
+    expect((await db.devices.findOne({ id: DEVICE }).lean())?.appliedClimate ?? null).toBeNull();
+  });
+
   /** A spell's figures are thrown away at its end anyway: one nudged by hand ends on the climate it came from, as an untouched one does. */
   it('ends a germination changed by hand on the climate it came from, name and bands', async () => {
     await steuerung('seedling');

@@ -984,6 +984,38 @@ describe('the climate under Steuerung', () => {
       expect(within(screen.getByRole('dialog')).getByText(/The climate’s alarms go until a climate is set again\.$/)).toBeInTheDocument();
     });
 
+    /** Switched off, a germination no named climate came before ends on the figures from before, never on a climate's. */
+    it.each([
+      [
+        'en',
+        /^Climate preset/,
+        'End germination',
+        'What applies again afterwards',
+        /After that the targets from before hold again\./,
+        /Seedling · with light/,
+      ],
+      ['de', /^Klima-Preset/, 'Keimung beenden', 'Was danach wieder gilt', /Danach gelten wieder die Zielwerte von vorher\./, /Sämling · mit Licht/],
+    ])(
+      'says that a germination ended while control is off gives the targets from before back (%s)',
+      async (language, preset, end, returns, before, seedling) => {
+        await i18next.changeLanguage(language);
+        const afterGermination = { dayTemperature: null, dayHumidity: null, nightTemperature: 18, nightHumidity: 50, co2: null, lightLimit: null };
+        draw(device({ type: 'fridge', control: { ...CONTROL, running: false, mode: 'germination', afterGermination, endsOn: null } }));
+        fireEvent.click(await screen.findByRole('button', { name: preset }));
+        const sheet = screen.getByRole('dialog');
+        fireEvent.click(within(sheet).getByRole('button', { name: end }));
+
+        const note = within(sheet).getByText(before);
+        expect(note).not.toHaveTextContent(seedling);
+        const back = within(sheet).getByRole('list', { name: returns });
+        expect(
+          within(back)
+            .getAllByRole('listitem')
+            .map(item => item.textContent),
+        ).toEqual([expect.stringMatching(/18[.,]0\s°C$/), expect.stringMatching(/50\s%$/)]);
+      },
+    );
+
     it('offers to end nothing while no spell runs', async () => {
       await drawn(device({ type: 'fridge', control: CONTROL }));
 
