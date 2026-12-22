@@ -911,6 +911,18 @@ describe('readings a device kept while it was offline', () => {
       expect(mailed).toEqual([]);
     });
 
+    it('says an alarm at once after a clock an hour fast has been put right', async () => {
+      await db.alarmRules.create(ruleFor({ delivery: mailing }));
+
+      for (let at = 0; at <= 300; at += 5) {
+        jest.setSystemTime(second(at));
+        await reads(at < 300 ? 25 : 33, second(at < 200 ? at + 3600 : at));
+      }
+
+      expect(mailed).toHaveLength(1);
+      expect(await openAlert()).toMatchObject({ startedAt: second(300) });
+    });
+
     it('leaves an end it still holds alone once a newer alarm has been said', async () => {
       await db.alarmRules.create(ruleFor({ delivery: mailing }));
       await reads(33, second(0));

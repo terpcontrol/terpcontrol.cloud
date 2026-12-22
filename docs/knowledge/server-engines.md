@@ -68,9 +68,12 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
 - **What counts as out of the buffer** (`isReplayed`): a reading more than 15 s older than the device's readings
   usually are when they arrive steadily one after the other, so a clock that is slow or fast does not matter, and times
   out of the buffer are put right by how far it is off. That usual age moves only after six steady readings in a row:
-  a bad link can let a buffer out one message at a time for a moment, and its age is then no clock's. It is in memory
-  only: after a restart it is learned from the first two readings that are equally old, and until then a buffer from a
-  fast clock is recognised only where it is older than that clock is ahead.
+  a bad link can let a buffer out one message at a time for a moment, and its age is then no clock's. The drawback: once
+  a fast clock is put right on a link with uneven delays, an alarm can wait for minutes, until two readings in a row are
+  equally old. Moving it for six readings within 15 s of each other as well was tried and does not hold: the first
+  messages of a trickling buffer that come at once still fall into that span, and the rest of it is taken for now.
+  The usual age is in memory only: after a restart it is learned from the first two readings that are equally old, and
+  until then a buffer from a fast clock is recognised only where it is older than that clock is ahead.
 - The health loop (`alarm-health.service.ts`, every 60 s) raises what no reading reports: the `offline` rule every
   device carries (critical, repeating every 30 min) and a camera's stale warning (on unless the camera turns it off).
   Silence counts from `heardAt`, the later of `state.lastSeenAt` and the newest stored sample
