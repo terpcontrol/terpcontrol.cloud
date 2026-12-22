@@ -12,6 +12,7 @@ import Toybox.Application.Properties;
 class TerpControlGlanceView extends WatchUi.GlanceView {
     private var _api as TerpControlApi;
     private var _latestValues as Dictionary?;
+    private var _lastHeard as TerpControlReading?;
     private var _deviceType as String?;
     private var _error as String?;
     // Why there is nothing to show: no API token, or one that was refused.
@@ -48,8 +49,8 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
         } else if (_latestValues == null) {
             message += "\nLoading...\n";
         } else {
-            var newest = TerpControlReading.newestOf(_latestValues);
-            var offline = newest != null && newest.isOffline();
+            var lastHeard = _lastHeard;
+            var offline = lastHeard != null && lastHeard.isOffline();
             if (!offline && TerpControlDevices.supports(_deviceType, "out_dehumidifier")) {
                 message += " (" + display("out_dehumidifier") + ")";
             }
@@ -67,7 +68,7 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
 
             var outputs = [];
             if (offline) {
-                outputs.add("Offline for " + newest.age());
+                outputs.add("Offline for " + lastHeard.age());
             } else {
                 if (TerpControlDevices.supports(_deviceType, "out_light")) {
                     outputs.add("Lights: " + display("out_light"));
@@ -83,7 +84,7 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
                 || isOutOfBounds("humidity", "threshold_humidity_min_prop", "threshold_humidity_max_prop")
                 || isOutOfBounds("co2", "threshold_co2_min_prop", "threshold_co2_max_prop")) {
                 dc.setColor(Graphics.COLOR_RED, Graphics.COLOR_BLACK);
-            } else if (newest != null && !newest.isLive()) {
+            } else if (lastHeard != null && !lastHeard.isLive()) {
                 dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_BLACK);
             }
         }
@@ -98,8 +99,10 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
         _deviceType = device["type"];
     }
 
-    function onLatestValuesLoaded(values as Dictionary) as Void {
+    // lastHeard is the newest thing the device sent, null when there is nothing.
+    function onLatestValuesLoaded(values as Dictionary, lastHeard as TerpControlReading?) as Void {
         _latestValues = values;
+        _lastHeard = lastHeard;
         WatchUi.requestUpdate();
     }
 
@@ -116,10 +119,9 @@ class TerpControlGlanceView extends WatchUi.GlanceView {
 
     private function display(type as String) as String {
         var reading = _latestValues[type] as TerpControlReading?;
-        var newest = TerpControlReading.newestOf(_latestValues);
-        if (reading != null && reading.isOffline() && newest != null && !newest.isOffline()) {
-            // One sensor that has gone silent while the others report. There is
-            // no room for its age here; the values page says it.
+        if (reading != null && reading.isOffline() && _lastHeard != null && !_lastHeard.isOffline()) {
+            // A sensor that has gone silent while the device still reports. There
+            // is no room for its age here; the values page says it.
             reading = new TerpControlReading(null, null, "live");
         }
         return TerpControlUtils.readingToDisplay(reading, type);

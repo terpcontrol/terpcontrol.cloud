@@ -44,13 +44,13 @@ function anAgeIsSaidInItsLargestWholeUnit(logger as Logger) as Boolean {
 }
 
 (:test)
-function theNewestReadingSaysWhenTheDeviceWasHeard(logger as Logger) as Boolean {
-    var newest = TerpControlReading.newestOf({
-        "co2" => TerpControlReading.fromMetric(metric(800, 5 * 86400, "offline")),
-        "temperature" => TerpControlReading.fromMetric(metric(24, 20, "live")),
-        "humidity" => TerpControlReading.fromMetric(null),
-        "out_light" => null,
-    });
-    Test.assertEqual(24, newest.value);
-    return newest.isLive() && TerpControlReading.newestOf({ "co2" => TerpControlReading.fromMetric(null) }) == null;
+function theDeviceWasHeardWithTheNewestOfItsMetricsAndOutputs(logger as Logger) as Boolean {
+    var metrics = {
+        "co2" => metric(800, 5 * 86400, "offline"),
+        "temperature" => metric(24, 300, "stale"),
+        "humidity" => { "value" => null, "measuredAt" => null, "state" => "offline" },
+    };
+    Test.assertEqual(24, TerpControlReading.lastHeard({ "metrics" => metrics, "outputs" => {} }).value);
+    Test.assertEqual(60, TerpControlReading.lastHeard({ "metrics" => metrics, "outputs" => { "fan" => metric(60, 20, "live") } }).value);
+    return TerpControlReading.lastHeard({ "metrics" => {}, "outputs" => {} }) == null;
 }

@@ -5,6 +5,7 @@ import Toybox.Test;
 class FakeView {
     public var error as String?;
     public var values as Dictionary?;
+    public var lastHeard as TerpControlReading?;
     public var devicesReady as Number = 0;
 
     function initialize() {
@@ -13,8 +14,9 @@ class FakeView {
     function onDeviceResolved(device as Dictionary) as Void {
     }
 
-    function onLatestValuesLoaded(loaded as Dictionary) as Void {
+    function onLatestValuesLoaded(loaded as Dictionary, heard as TerpControlReading?) as Void {
         values = loaded;
+        lastHeard = heard;
     }
 
     function onError(message as String) as Void {
@@ -30,12 +32,24 @@ class FakeView {
 function aValueKeepsTheStateTheServerGaveIt(logger as Logger) as Boolean {
     var view = new FakeView();
     var api = new TerpControlApi(view);
-    api.onReceiveLive(200, { "metrics" => { "temperature" => metric(24, 7 * 86400, "offline") } }, [["temperature", "co2"], {}, view]);
+    api.onReceiveLive(200, { "metrics" => { "temperature" => metric(24, 7 * 86400, "offline") }, "outputs" => {} }, [["temperature", "co2"], {}, view]);
 
     var temperature = view.values["temperature"] as TerpControlReading;
     Test.assertEqual(24, temperature.value);
     Test.assertEqual("7 d", temperature.age());
     return temperature.isOffline() && view.values["co2"].value == null;
+}
+
+(:test)
+function aLightWithADeadSensorIsNotOffline(logger as Logger) as Boolean {
+    var view = new FakeView();
+    var api = new TerpControlApi(view);
+    api.onReceiveLive(200, {
+        "metrics" => { "temperature" => metric(24, 3 * 3600, "offline") },
+        "outputs" => { "light" => metric(0, 20, "live") },
+    }, [["temperature"], {}, view]);
+
+    return view.lastHeard.isLive() && view.values["temperature"].isOffline();
 }
 
 (:test)

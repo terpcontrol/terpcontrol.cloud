@@ -69,24 +69,25 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).
-
 - `garmin-run.sh --test` builds the app from `garmin/test.jungle`, which adds the unit tests of `garmin/test/`, and
   runs them in the simulator. CI builds from `monkey.jungle` and runs none. The simulator serves one `monkeydo` at a
   time: while an earlier run still follows its console, or one was killed and left its `shell` process behind, the
   next one waits without a word (2026-12-22). Runs hung the same way while the simulator sat in the background, and no
-  longer once it was started with `-NSAppSleepDisabled YES`, as the script does now; one started by hand sleeps. A
-  static function that reads a private field of an object crashes monkeyc 9.2.0 with nothing but "A critical error has
-  occurred"; `--debug-log-level 3 --debug-log-output <zip>`
-  names the symbol.
+  longer once it was started with `-NSAppSleepDisabled YES`, as the script does now; one started by hand sleeps.
+- A static function that reads a private field of an object crashes monkeyc 9.2.0 with nothing but "A critical error
+  has occurred"; `--debug-log-level 3 --debug-log-output <zip>` names the symbol.
 
 ## Old values and failures
 
 - **A reading is shown by the state the server gives it**, as in the app ([app-ux.md](app-ux.md), "Every value carries
-  an age"): the live read answers readings of up to 30 days ago. From stale on a value is grey; once the newest
-  one is offline, the values page is headed "Offline for 3 d", the glance says it in place of its last line, and both
-  leave the outputs out, which nobody reports then. One sensor that went silent while the others report carries its
-  age on the values page and is "n/a" on the glance, which has no room for it. The camera picture says how old it is.
-  `TerpControlReading.mc` holds all of it. The page does not age a value while it stays open: Start reads it anew.
+  an age"): the live read answers readings of up to 30 days ago. From stale on a value is grey. An offline device's
+  values page is headed "Offline for 3 d", the glance says it in place of its last line, and both leave the outputs
+  out, which nobody reports then. A sensor that went silent while the device still reports carries its age on the
+  values page ("Temperature: 24°C, 3 h") and is "n/a" on the glance, which has no room for it. The camera picture says
+  how old it is.
+- **A device is offline when the newest of all metrics and outputs of the live read is**, those the widget does not
+  show included: a light whose sensor failed, or a fan without a reading, goes on sending its outputs and is online.
+  `TerpControlReading.mc` holds this rule and the one above. The page does not age a value while it stays open: Start reads it anew.
 - **No reading is `null`, never a figure.** The server drops the devices' "no sensor" figures (`sentinels.ts`), so a
   missing sensor is missing in the answer. Neither that nor an offline reading turns the glance red.
 - **A failure belongs to the page that asked.** `onError` takes the view a request was started for and drops the

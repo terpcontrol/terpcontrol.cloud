@@ -34,16 +34,16 @@ class TerpControlReading {
         return new TerpControlReading(outputValue, sample.measuredAt, sample.state);
     }
 
-    // The newest reading, which says when the device was last heard, or null
-    // when there is none at all. readings maps a type to its reading, or to
-    // null while that is still loading.
-    static function newestOf(readings as Dictionary) as TerpControlReading? {
+    // The newest of everything the live read answers, which says when the device
+    // was last heard, or null when there is nothing at all. The outputs count as
+    // much as the sensors: a light whose sensor has failed goes on sending them.
+    static function lastHeard(live as Dictionary) as TerpControlReading? {
         var newest = null as TerpControlReading?;
-        var all = readings.values();
+        var all = (live["metrics"] as Dictionary).values();
+        all.addAll((live["outputs"] as Dictionary).values());
         for (var i = 0; i < all.size(); i++) {
-            var reading = all[i] as TerpControlReading?;
-            if (reading != null && reading.measuredAt != null
-                && (newest == null || reading.measuredAt.value() > newest.measuredAt.value())) {
+            var reading = fromMetric(all[i] as Dictionary?);
+            if (reading.measuredAt != null && (newest == null || reading.measuredAt.value() > newest.measuredAt.value())) {
                 newest = reading;
             }
         }

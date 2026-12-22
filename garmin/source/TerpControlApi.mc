@@ -198,21 +198,21 @@ class TerpControlApi {
             }
             result[type] = TerpControlReading.fromMetric(data["metrics"][TerpControlDevices.apiName(type)]);
         }
-        startingView.onLatestValuesLoaded(result);
+        var lastHeard = TerpControlReading.lastHeard(data as Dictionary);
+        startingView.onLatestValuesLoaded(result, lastHeard);
 
         // What the outputs of a silent device are doing is not known, and no
         // view shows them then.
-        var newest = TerpControlReading.newestOf(result);
-        if (outputs.size() == 0 || (newest != null && newest.isOffline())) {
+        if (outputs.size() == 0 || (lastHeard != null && lastHeard.isOffline())) {
             return;
         }
         // One window wide enough to hold the newest sample of a device that is
         // still online, and one point per output to read it out of.
         var url = seriesUrl(outputs, OUTPUT_WINDOW_SECONDS, OUTPUT_WINDOW_SECONDS);
-        new WebRequestWithContext(url, null, readOptions(), method(:onReceiveOutputs), [outputs, result, startingView]);
+        new WebRequestWithContext(url, null, readOptions(), method(:onReceiveOutputs), [outputs, result, startingView, lastHeard]);
     }
 
-    // context is [outputs, result, startingView].
+    // context is [outputs, result, startingView, lastHeard].
     function onReceiveOutputs(responseCode as Number, data as Dictionary or String or Null, context as Array) as Void {
         var outputs = context[0];
         var result = context[1];
@@ -225,9 +225,9 @@ class TerpControlApi {
             return;
         }
 
-        // A device sends its outputs in the same sample as its sensors, so they
-        // are as old as its newest reading.
-        var newest = TerpControlReading.newestOf(result);
+        // Every sample a device sends carries its outputs, so they are as old as
+        // the last one.
+        var lastHeard = context[3];
         for (var i = 0; i < outputs.size(); i++) {
             var points = seriesPoints(data, outputs[i]);
             var value = null;
@@ -237,9 +237,9 @@ class TerpControlApi {
                     break;
                 }
             }
-            result[outputs[i]] = TerpControlReading.ofOutput(value, newest);
+            result[outputs[i]] = TerpControlReading.ofOutput(value, lastHeard);
         }
-        startingView.onLatestValuesLoaded(result);
+        startingView.onLatestValuesLoaded(result, lastHeard);
     }
 
     function onTokenForSeries(context as Array) as Void {
