@@ -109,18 +109,25 @@ export const diaryMovedAt = async (entries: Model<EntryDocument>, growIds: strin
  * happens in a place and belongs to every grow standing in it, so it names none (`AlertService`); a line written
  * before named the grow begun last there, and is the others' all the same.
  */
-export const linesOfGrow = (grow: Pick<GrowDocument, 'id' | 'placements'>): QueryFilter<EntryDocument> => {
-  const there = grow.placements.flatMap(stay =>
+export const linesOfGrow = (grow: Pick<GrowDocument, 'id' | 'placements'>): QueryFilter<EntryDocument> => ({
+  $or: [linesNaming(grow), ...staysOf(grow).map(stay => ({ kind: 'alarm' as const, ...stay }))],
+});
+
+/**
+ * The lines that name a grow as its reader was narrowed to it (`seenGrows`): what the hardware of a place says of the
+ * grow standing there is the place's as well, and is told no longer than the place is.
+ */
+export const linesNaming = (grow: Pick<GrowDocument, 'id' | 'placements'>): QueryFilter<EntryDocument> => {
+  if (!grow.placements.some(isCut)) return { growId: grow.id };
+
+  const machines: EntryKind[] = [...MACHINE_KINDS, 'alarm'];
+  return { growId: grow.id, $or: [{ kind: { $nin: machines } }, { spaceId: null, deviceId: null }, ...staysOf(grow)] };
+};
+
+const staysOf = (grow: Pick<GrowDocument, 'placements'>) =>
+  grow.placements.flatMap(stay =>
     stay.spaceId === null ? [] : [{ spaceId: stay.spaceId, occurredAt: { $gte: stay.startedAt, ...(stay.endedAt ? { $lt: stay.endedAt } : {}) } }],
   );
-  // What the hardware of a place says of the grow standing there is the place's as well, and is told no longer than the place is.
-  const machines: EntryKind[] = [...MACHINE_KINDS, 'alarm'];
-  const named: QueryFilter<EntryDocument> = grow.placements.some(isCut)
-    ? { growId: grow.id, $or: [{ kind: { $nin: machines } }, { spaceId: null, deviceId: null }, ...there] }
-    : { growId: grow.id };
-
-  return { $or: [named, ...there.map(stay => ({ kind: 'alarm' as const, ...stay }))] };
-};
 
 /**
  * What of a diary a reader from outside is answered - on a public page, through

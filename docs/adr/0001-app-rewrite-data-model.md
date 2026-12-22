@@ -1,6 +1,6 @@
 ---
 summary: The /v1 data model, the API conventions and routes, the access rule, the frozen device protocol and the migration from the old database - read before changing a collection, a route, a migration step or anything a device touches
-updated: 2026-12-17
+updated: 2026-12-22
 source: entries made at a fridge's display, nobody's (Chris, 2026-12-16); the lines of second-hand hardware (the review of the demo account, 2026-12-11); a demo account instead of demo devices (Chris, 2026-12-10); Ives on the exhaust and the humidifier (2026-12-01); the focused critic's amendments after the eleventh walk's fix round - a plan step ending a germination, a plan started for the lead grow, a save that names no preset (the redesign session's fix round of 2026-11-16); the eleventh walk's amendments - a plan step's climate, the bands a save answers and its undo sends, a spell's end, a plan's grow (the redesign session's fix round of 2026-11-16); the tenth whole-app walk's lists built - every climate written moves the bands by the settings writer, a spell's name kept, a day's devices, a place link's grows, a silence past a window's ends (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a place's bands follow the climate written, an alarm line the place's, a move to where a grow stands refused, a device called alike everywhere (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - a lane of the reading, the devices of a window, a grow's climate by its stays, a move taken back, a lamp's kept brightness (the redesign session's fix round of 2026-11-15); a lamp module dark while its place dries too (Chris, 2026-11-15); the seventh whole-app walk's lists built - a device's past where it stood, step 033 with its past, an alert's starting place, the plants still standing, an unnamed grow's plants, a reset code checked (the redesign session's fix round of 2026-11-15); a climate written only into the sections a document carries, step 034 (the redesign session's fix round of 2026-11-15); places holding two climates split by step 033 (Chris, 2026-11-14, after the fifth walk's fix round); the fifth whole-app walk's lists built - one climate a place and a grow reopened (Chris, 2026-11-14), a harvest line's weights, a line's deleted plant, a grow's days before a phase, a silence's seconds, a released device, an invitation's camera, a split's chapter (the redesign session's fix round of 2026-11-14, not Chris, but the first two); the fourth whole-app walk's lists built - one yield, a grow's end instant, an awaited climate, Verlauf's stretches, a grow's reminders (the redesign session's fix round of 2026-11-14, not Chris); the third whole-app walk's lists built - a correction's recorded doses, a task named by its line, a plant's harvest taken along, a followed grow's newest sign of life (the redesign session's fix round of 2026-11-14); a target changed by hand clears the preset's name (Chris, 2026-11-14); the second whole-app walk's lists built - a diary day's stage, a harvest's plants, the climate preset a device was put on, the watering's bound, a film of the dark refused (the redesign session's fix round of 2026-11-14); Chris's answers of 2026-11-14 (six kinds of a place, a stream's address tested by a route that makes no camera); Chris's answers of 2026-11-13 (what nothing asks removed, more kinds of a place, hand-set phases migrated to their person, plants named on a share link, a paired camera called Terp Cam); the final fix round's second part - refusals, a window link's curves (the redesign session of 2026-11-13, not Chris); Chris's confirmation of the amendment on places, rooms and where a device stood (2026-11-13); the final fix round's contract additions (the redesign session of 2026-11-13, not Chris); Chris (decisions 2026-09-17, backend sign-off 2026-09-19, a still's colour 2026-10-08, several climates per place 2026-10-11); rewrite sessions and the commits of PR #104 (2026-09-16..10-04); PR #141; checked against server/, shared-types/ and firmware/ on 2026-10-08; the diary read of the navigation redesign (2026-11-12); places, rooms and device placements: the redesign session of 2026-11-12 within Chris's brief for the redesign, confirmed by him on 2026-11-13; an ended place's refusals, the archive routes' `own` and alerts by `resolvedAt`: the redesign session's clearing-up round of 2026-11-13, confirmed by him the same day; the wider refusal of an ended place (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/src/database/**
@@ -301,7 +301,8 @@ rule that names an output and a threshold nothing would read cannot be written d
   `grows.phases[]` is the single truth for day counter, phase and the "auto" tag.
 - **`Placement`** `{ id, spaceId, startedAt, endedAt, plantIds }`. `spaceId: null` is "no fixed place";
   `endedAt: null` is open. "4 drying in the fridge, 4 still flowering" is two open placements and a drying
-  phase scoped to four plants.
+  phase scoped to four plants. `seenUntil` (server-side only, *amended 2026-12-22*) is when the grow's owner lost
+  their access to that place, see "Access".
 - **A lifecycle fact is one fact** (agreed with the sign-off, 2026-09-19). A phase or a placement is told twice,
   as its row and as the diary line that announced it, so correcting it moves both and withdrawing it deletes both;
   who decided and which controller ran are never corrected. Withdrawing a move reopens the stay it closed, so the
@@ -628,8 +629,11 @@ demo session                             -> allow view of what the demo account 
 owner                                    -> allow
 member of one of subject.spaceIds        -> view and log; manage with can_manage; never own
 need != view                             -> deny
+a still or film taken where a grow of
+  theirs stood, while they saw the place -> allow view
 public grow                              -> allow view inside [startedAt, endedAt or now], privacy applied
-valid share link covering the subject    -> allow view inside its range; camera pictures only when included
+valid share link covering the subject    -> allow view inside its range; camera pictures only when included; a link
+                                            on a grow never covers a place, except for the place's Verlauf
 otherwise                                -> deny
 ```
 
@@ -664,6 +668,35 @@ serialised to anyone but the owner.
   own included, answers the same 404 `handle_not_found`. An invite preview carries no ids; a revoked, an expired,
   an archived space's and a never-issued code all answer the same 200 `{ isValid: false }`, acceptance refuses
   all four as 404 `invite_not_found`, and accepting twice is 409 `already_a_member`.
+
+*Amended 2026-12-22 (Chris):* **a guest's grow in a host's place, after the guest is gone.**
+
+- **The grow stays where it stands.** Its host goes on seeing it there; ending the guest's access ends no placement
+  and moves nothing. (That the grow lost its place with its guest was proposed and refused.)
+- **The guest keeps their diary, and of the place only what was there up to the moment their access ended**: its
+  climate, its camera, its alarms and devices. Nothing newer, neither to them nor through anything of theirs - a link
+  they made, the grow's public page, an export, a film. While they are a guest they may share the host's camera and
+  climate by link.
+- **The moment is stored on the stay** (`placements[].seenUntil`), written before the membership goes, by every way a
+  guest can lose a place: removed, leaving, the place taken out of a shared room, the place or its room ending, the
+  host's account deleted (`endSight`, `server/src/common/v1/grow-sight.ts`). Not on the membership, whose row is gone
+  by then and which may be one of two ways in.
+- **Whether they have access now is asked, never stored.** A guest invited again therefore sees all of it again, the
+  weeks between included, as any new guest sees a place's past. No access and no moment reads as nothing of the place.
+- **Every read of a grow's days goes through one function**, `seenGrows`: it narrows the stays to what the reader may
+  see (the reader's own access or the grow's owner's, whichever is more) and everything counted from the stays -
+  climate, stills, films, machine lines, report, export, share card - follows. Which reader's eyes a grant has is
+  `Grant.seesAs`; a new read of `placements` takes the grow from `GrowsService.requireFor` or asks `access.seen`.
+- Grows of guests who left before this got the time of the upgrade as their moment (`041-sight-of-past-guests`): when
+  their access really ended was never written down.
+- **Writing a climate with a phase needs `manage` on the place**, not only on the grow: the grow can outlive its
+  owner's access to the devices there.
+- **A link on a grow never opens the whole place.** The one read of a place it reaches is the Verlauf its own curves
+  are drawn from, told as that grow's alone: no other grow, no line of the place itself (`Grant.onlyGrow`).
+- **A grow ends with its end.** What a camera saw in the place afterwards is not the grow's, although its last
+  placement stays open as the record of where it stood (`livedStays`).
+- How long a place keeps its climate (`retention`) needs `own`, like the room it stands in: what it thins out does not
+  come back.
 
 `publicProfile` gates the person, not the diary. Without it `/public/users/{handle}` answers 404 and a public
 grow's author carries no `bio` and no avatar; the handle is shown either way, because a diary has an author and
@@ -759,7 +792,7 @@ with a host: 422 `not_a_stream_address`. Two devices standing in one place canno
 on a rename or a move, compared as place names are; a claim numbers a second "Abluft" on, and duplicates stored
 before stay until somebody renames them. **A window link's curves**: a `view` link onto a grow whose window ends
 reaches the places the grow stood in during that window, each only over the grow's stay there (`stayInside`,
-`server/src/common/v1/access.service.ts`) - their Verlauf and their overview, clamped to that stay - and its
+`server/src/common/v1/access.service.ts`) - their Verlauf alone, clamped to that stay (their overview until 2026-12-22, see "Access") - and its
 resolution names them (`SharedGrow.curves`: `SharedCurves` of place, name and stay, oldest first); a link onto a
 running grow reaches no place.
 

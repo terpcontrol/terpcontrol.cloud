@@ -1,7 +1,7 @@
 import { anonymous, createAccount, Session } from '../support/api';
 import { seedMeasurements } from '../support/control';
 import { provisionDevice } from '../support/device';
-import { setRow, storeCameraStill } from '../support/fixtures';
+import { seedRow, setRow, storeCameraStill } from '../support/fixtures';
 import { A_JPEG } from '../support/pictures';
 
 /**
@@ -20,6 +20,7 @@ interface World {
   host: Session;
   guest: Session;
   tent: string;
+  device: string;
   camera: string;
   grow: { id: string; slug: string };
   before: string;
@@ -78,6 +79,7 @@ const world = async (name: string): Promise<World> => {
     host,
     guest,
     tent,
+    device: device.deviceId,
     camera,
     grow,
     before: await storeCameraStill(camera, A_JPEG, daysAgo(5)),
@@ -135,17 +137,19 @@ describe('a guest whose access was taken back', () => {
     await one.host.client.get(`/v1/media/${taken}`).expect(200);
   });
 
-  it('keeps the climate and the pictures from before it, and their own diary whole', async () => {
+  it('keeps the climate from before it, and none since', async () => {
     await endedThreeDaysAgo(one.grow.id);
-
-    await one.guest.client.get(`/v1/media/${one.before}`).expect(200);
-    await one.guest.client.get(`/v1/media/${one.after}`).expect(404);
-    await anonymous().get(`/v1/media/${one.before}?share=${link.token}`).expect(200);
-    await anonymous().get(`/v1/media/${one.after}?share=${link.token}`).expect(404);
 
     const days = await climateDays(one.guest, one.grow.id);
     expect(days.length).toBeGreaterThan(3);
     expect(latest(days)).toBeLessThanOrEqual(daysAgo(3).getTime());
+  });
+
+  it('keeps the pictures from before it, and their own diary whole', async () => {
+    await one.guest.client.get(`/v1/media/${one.before}`).expect(200);
+    await one.guest.client.get(`/v1/media/${one.after}`).expect(404);
+    await anonymous().get(`/v1/media/${one.before}?share=${link.token}`).expect(200);
+    await anonymous().get(`/v1/media/${one.after}?share=${link.token}`).expect(404);
 
     const pictures = JSON.stringify((await one.guest.client.get(`/v1/grows/${one.grow.id}/pictures`).expect(200)).body);
     expect(pictures).not.toContain(one.after);
@@ -155,6 +159,33 @@ describe('a guest whose access was taken back', () => {
 
     const lines = (await one.guest.client.get(`/v1/entries?growId=${one.grow.id}`).expect(200)).body.items as { text: string | null }[];
     expect(lines.map(line => line.text)).toContain('My own line');
+  });
+
+  it('reads no line the place´s hardware wrote about the grow since', async () => {
+    const line = (id: string, occurredAt: Date) =>
+      seedRow('entries', {
+        id: `${one.grow.id}-${id}`,
+        createdAt: occurredAt,
+        kind: 'plan',
+        occurredAt,
+        source: 'plan',
+        authorId: null,
+        growId: one.grow.id,
+        spaceId: one.tent,
+        deviceId: one.device,
+        plantIds: [],
+        mediaIds: [],
+        message: { key: 'message-plan-step', params: [id] },
+        values: { kind: 'plan' },
+      });
+    await line('then', daysAgo(5));
+    await line('since', daysAgo(1));
+    const read = async (session: Session) =>
+      ((await session.client.get(`/v1/entries?growId=${one.grow.id}&kinds=plan`).expect(200)).body.items as { id: string }[]).map(row => row.id);
+
+    expect(await read(one.guest)).toEqual([`${one.grow.id}-then`]);
+    await one.guest.client.get(`/v1/entries/${one.grow.id}-then`).expect(200);
+    await one.guest.client.get(`/v1/entries/${one.grow.id}-since`).expect(404);
   });
 
   it('leaves the grow where it is for the host, who sees the place as before', async () => {
