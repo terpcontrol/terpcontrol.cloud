@@ -122,6 +122,54 @@ describe('what a device reports', () => {
     expect(metrics.map(sample => sample.values)).toEqual([{ temperature: 24.6 }, { temperature: 24.7 }]);
   });
 
+  describe('a socket without a reading', () => {
+    const outputs = { relais: 1 };
+    const ofSocket = async (sensors: Record<string, number>) => {
+      await messageOn('bulk', { sensors, outputs, timestamp: 1758100000 });
+      return { stored: samples[0].sample, evaluated: { values: metrics[0].values, outputs: metrics[0].outputs } };
+    };
+
+    it.each([
+      ['no sensor since it started', { temperature: 0, humidity: 0, co2: 0, sensor_type: 0 }],
+      ['its last values once the sensor failed', { temperature: 24.6, humidity: 55, co2: 800, sensor_type: 0 }],
+      ['a CO2 sensor found but not read yet', { temperature: 0, humidity: 0, co2: 0, sensor_type: 2 }],
+      ['zeros handed on by the socket it is plugged into', { temperature: 0, humidity: 0, co2: 0, sensor_type: 3 }],
+    ])('stores and evaluates its relay alone: %s', async (_, sensors) => {
+      await device({ type: 'plug' });
+
+      const { stored, evaluated } = await ofSocket(sensors);
+
+      expect(stored.sensors).toEqual({ sensor_type: sensors.sensor_type });
+      expect(stored.outputs).toEqual(outputs);
+      expect(evaluated.values).toEqual({});
+      expect(evaluated.outputs).toEqual({ relais: 1 });
+    });
+
+    it('keeps a reading, freezing or bone dry air included', async () => {
+      await device({ type: 'plug' });
+
+      expect((await ofSocket({ temperature: 0, humidity: 71, co2: 0, sensor_type: 1 })).evaluated.values).toEqual({ temperature: 0, humidity: 71 });
+      samples = [];
+      metrics = [];
+      expect((await ofSocket({ temperature: 24.6, humidity: 0, co2: 800, sensor_type: 3 })).stored.sensors).toEqual({
+        temperature: 24.6,
+        humidity: 0,
+        co2: 800,
+        sensor_type: 3,
+      });
+    });
+
+    it('leaves a controller´s last values to its alarms', async () => {
+      await device();
+
+      expect((await ofSocket({ temperature: 24.6, humidity: 55, co2: 800, sensor_type: 0 })).evaluated.values).toEqual({
+        temperature: 24.6,
+        humidity: 55,
+        co2: 800,
+      });
+    });
+  });
+
   it('keeps a controller´s "no CO2 valve" figure out of the store', async () => {
     await device();
 
