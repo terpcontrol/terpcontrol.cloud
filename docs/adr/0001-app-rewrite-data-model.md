@@ -305,8 +305,9 @@ rule that names an output and a threshold nothing would read cannot be written d
 - **A lifecycle fact is one fact** (agreed with the sign-off, 2026-09-19). A phase or a placement is told twice,
   as its row and as the diary line that announced it, so correcting it moves both and withdrawing it deletes both -
   whichever of the two is taken back: the line of a phase or a move that still stands takes it along, and asks for
-  `manage` on the grow as withdrawing it does (Chris, 2026-12-22); a harvest's line dated anew takes its plants'
-  harvest and the end of the grow it ended with it (`redateHarvest`);
+  `manage` on the grow as withdrawing it does (Chris, 2026-12-22); a harvest's line goes by the
+  same rule: dated anew it takes its plants' harvest and the end of the grow it ended with it (`redateHarvest`), and
+  taken back it stands its plants up again and runs a grow it ended on (`takeHarvestBack`), either with `manage`;
   who decided and which controller ran are never corrected. Withdrawing a move reopens the stay it closed, so the
   plants stand where they stood (`undoneMove`, `grows.service.ts`; the eighth whole-app walk, 2026-11-15). A grow
   always stands somewhere: withdrawing the stay it first stood in, with nothing before it and nothing else open, is

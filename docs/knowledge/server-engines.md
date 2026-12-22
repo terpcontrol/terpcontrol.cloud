@@ -480,11 +480,14 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
 - **A chapter of the Bericht counts the lines of its grow days**, not of the hours since its phase was set
   (`tellsOf`, `diary/report.service.ts`; Chris, 2026-12-22): what was watered in the morning of the day the grow went
   into flower in the evening was in no chapter. Only a day two phases of the same plants began on is divided at the
-  moment the second did, so that nothing is counted twice.
+  moment the second did, so that nothing is counted twice. A line from before the grow's start is in no chapter.
 - **What a place, its device and a card say of a grow is about its plants there** (`plantsIn` before
   `growCardOf`, `grow/grow-serialiser.ts`; Chris, 2026-12-22): of a grow split over two places the tent with the
   flowering plants said "Trocknung", the stage of the rest of it elsewhere. Without plants in the record it is the
   whole grow's.
+- **That every plant is cut is said as `allCut`, not worked out from the counts**: a reader the owner hides counts
+  from - every link by default - gets `standingCount: null` and was told the stage of plants long cut. A link whose
+  window has ended is told of the plants as they were at its end (`plantsUpTo`).
 - **A day's share is the 24-hour verdict asked of one date** (`day-climate.ts` calls `verdictOf`) over 5-minute
   means, judged by the target record alone: a day before the record's first row has no share (the verdict's own
   fallback, the first row standing for everything before it, is not used here), a day whose record begins inside it
