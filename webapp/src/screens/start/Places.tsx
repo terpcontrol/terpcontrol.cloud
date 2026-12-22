@@ -13,6 +13,7 @@ import { factsOf, unbroken } from '@/ui/fact-text';
 import { Facts } from '@/ui/Facts';
 import { RefreshFailed } from '@/ui/PageState';
 import { useNow } from '@/ui/useNow';
+import { useWideWindow } from '@/ui/wide-window';
 import { figure, figureWithUnit } from '@/ui/units';
 import { clock, useZone } from '@/ui/zone';
 import type { Translate } from '@/i18n/i18n';
@@ -20,11 +21,12 @@ import { NotifyNotice } from '@/screens/notifications/NotifyNotice';
 import { AddPlace } from './AddPlace';
 import { judgedAt } from './attention';
 import { useCardStatus } from './card-status';
+import { DayCurve } from './DayCurve';
 import { Figures, type Figure } from './Figures';
 import { placeOutputs, outputWords } from './outputs';
-import { toneOf, type Status } from './place';
+import { dayOf, toneOf, type Status } from './place';
 import { readingsOf } from './readings';
-import { useLamp } from './reads';
+import { useLastDay, useLamp } from './reads';
 import { startOrder } from './rooms';
 import { useHumidifiers } from '@/screens/control/germination/germination-choices';
 import { growDay } from '@/screens/grow/progress';
@@ -304,6 +306,7 @@ function PlaceCard({
         </span>
       )}
       {lamps.length > 0 ? <Facts className={styles.placeLine} facts={lamps} /> : null}
+      <CardDay spaceId={card.spaceId} lead={device?.id ?? null} wanted={heard && device !== null} />
       {grow.length > 0 || still ? (
         <span className={styles.placeFoot}>
           {/* The words beside it say there is a picture and when it was taken; the link's name stays the place's. */}
@@ -316,6 +319,38 @@ function PlaceCard({
       ) : null}
       {due > 0 ? <span className={styles.placeDue}>{t('start.card.due', { count: due })}</span> : null}
     </Link>
+  );
+}
+
+/** The readings a card draws the last day of: the two every climate device reports. */
+const CARD_CURVES = ['temperature', 'humidity'] as const;
+
+/**
+ * The last day of a place across its card, where the cards stand side by side and have the room: the two curves of
+ * its Start's tiles, small, the night shaded and the band behind them. It is the read the place's Start and Verlauf
+ * open on, so the page behind the card is in hand when it is opened. A phone's card stays as short as it was and
+ * reads nothing more; a silent place, one without a device and a day too young to draw have no curve.
+ */
+function CardDay({ spaceId, lead, wanted }: { spaceId: string; lead: string | null; wanted: boolean }) {
+  const { t } = useTranslation();
+  const wide = useWideWindow();
+  const { day } = useLastDay(spaceId, lead, wanted && wide);
+  if (!day) return null;
+  const drawn = CARD_CURVES.filter(metric => dayOf(day, null, metric).points.length >= 2);
+  if (drawn.length === 0) return null;
+
+  return (
+    <span className={styles.placeDay}>
+      {drawn.map(metric => (
+        <span key={metric} className={styles.placeCurve}>
+          <DayCurve timeline={day} targets={null} metric={metric} label={t(`home.metric.${metric}`)} />
+          {/* The curve is said with its name and reach by its own label; the words under it are for the eye. */}
+          <span className={styles.placeCurveName} aria-hidden>
+            {t(`home.metric.${metric}`)} · {t('start.tile.day')}
+          </span>
+        </span>
+      ))}
+    </span>
   );
 }
 
