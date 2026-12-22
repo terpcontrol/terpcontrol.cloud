@@ -127,7 +127,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-3);
   color: var(--muted);
   font-size: var(--text-xs);
 }
@@ -150,7 +150,6 @@
 }
 
 .otherMark {
-  margin-left: var(--space-2);
   border-top-style: dotted;
   border-top-color: var(--muted);
 }
