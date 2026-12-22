@@ -97,9 +97,11 @@ export class TimelapseContextService {
     const grow = await this.growIn(camera.spaceId, span);
     if (!grow) return;
 
-    // A film that runs on past what the grow's owner may see of the place is the place's and not the grow's.
+    // A film that runs on past what the grow's owner may see of the camera's place is the place's and not the grow's.
+    // The place is asked of the stored stay: one nothing is seen of names none.
     const [seen] = await seenGrows({ spaces: this.spaces, memberships: this.memberships }, [grow], null);
-    if (seen.placements.some(stay => isCut(stay) && stay.seenUntil! < span.endsAt)) return;
+    const here = seen.placements.filter((_, index) => grow.placements[index].spaceId === camera.spaceId);
+    if (here.some(stay => isCut(stay) && stay.seenUntil! < span.endsAt)) return;
 
     await this.grows.updateOne({ id: grow.id }, { $set: { filmMediaId: mediaId } });
   }

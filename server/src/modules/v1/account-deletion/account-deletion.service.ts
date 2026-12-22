@@ -475,7 +475,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     await this.shareLinks.deleteMany({ createdBy: userId });
 
     tally.entries += await this.deleteEntries({ authorId: userId, growId: null, spaceId: null, deviceId: null, cameraId: null });
-    // The avatar with it, which hangs on nothing. It is not looked up by what the account names: that may be any picture.
+    // The avatar with it, which hangs on nothing: a picture goes with whoever uploaded it.
     tally.media += await this.purgeMedia({ uploadedBy: userId, cameraId: null, growId: null, spaceId: null });
   }
 

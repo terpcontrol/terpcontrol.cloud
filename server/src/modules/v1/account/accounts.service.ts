@@ -343,7 +343,7 @@ export class AccountsService implements OnModuleInit {
     }
     // Kept, the mark would put everything back on show the day the account is opened again.
     if (rest.isActive === false) changes.isDemo = false;
-    // The administrator has decided; a code still in somebody's mailbox does not decide again.
+    // Whether the account is on is the administrator's decision from here on, so no code is kept beside it.
     if (rest.isActive !== undefined) changes.activationCode = null;
 
     const updated = await this.apply(id, changes).catch(error => {

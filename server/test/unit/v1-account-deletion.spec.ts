@@ -211,8 +211,8 @@ describe('what the account owns', () => {
 });
 
 describe('what belongs to somebody else', () => {
-  /** An avatar was once taken as any picture's id, so a row may still name somebody else's. */
-  it('is not deleted for being named as the account´s avatar', async () => {
+  /** What goes is decided by who uploaded a picture and where it hangs. */
+  it('stays, whatever the account´s own row names', async () => {
     const leaving = await signUp('leaving');
     const staying = await signUp('staying');
     await db.media.create({ id: 'their-photo', kind: 'photo', uploadedBy: staying.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() });
@@ -223,8 +223,8 @@ describe('what belongs to somebody else', () => {
     expect(await db.media.countDocuments({ id: 'their-photo' })).toBe(1);
   });
 
-  /** A guest's photo in a host's diary is the diary's, though the guest took it and names it elsewhere. */
-  it('keeps the picture it uploaded to somebody else´s grow, named as its avatar or as a cover of its own grow', async () => {
+  /** A guest's photo in a host's diary is the diary's. */
+  it('keeps what the account uploaded to somebody else´s grow', async () => {
     const leaving = await signUp('leaving');
     const staying = await signUp('staying');
     const photo = { kind: 'photo', growId: 'host-grow', uploadedBy: leaving.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() } as const;

@@ -106,7 +106,7 @@ const refusal = async (action: () => unknown): Promise<ProblemException> => {
  */
 const presetsOf = (): PresetApplicationsService => {
   const written = new EntryWriterService(db.entries);
-  const phases = new PhaseWriterService(db.grows, written, db.entries, db.devices);
+  const phases = new PhaseWriterService(db.grows, written, db.entries, db.devices, db.spaces, db.memberships);
   const configuration: DeviceConfigurationWriter = {
     applyConfiguration: async (deviceId, settings, stage) => {
       configured.push({ deviceId, settings, stage });
@@ -944,6 +944,32 @@ describe('applying a climate preset', () => {
     // Eighteen hours from 06:00 is midnight UTC, written as the second before it so the evening ramp runs.
     expect(configured[0].settings).toMatchObject({ daynight: { day: 21600, night: 86399 }, day: { temperature: 25 } });
     expect(configured[0].settings.daynight).not.toMatchObject({ night: 21600 + 12 * 60 * 60 });
+  });
+
+  it('still sets the place where a former guest´s grow stands, and writes the stage alone on that grow', async () => {
+    await aController();
+    await aGrowIn(GROW, SPACE);
+    await db.grows.updateOne({ id: GROW }, { $set: { ownerId: 'user-gone', 'placements.0.seenUntil': new Date() } });
+
+    const applied = await presets.apply(session(OWNER), SPACE, { stage: 'flowering' });
+
+    expect(applied).toMatchObject({ deviceIds: [CONTROLLER], growId: GROW, phaseId: expect.any(String) });
+    expect(configured[0].settings).toMatchObject({ day: { temperature: 25 } });
+    const phases = (await db.grows.findOne({ id: GROW }).lean())!.phases;
+    expect(phases).toHaveLength(1);
+    expect(phases[0]).toMatchObject({ stage: 'flowering', setBy: OWNER, targets: null, deviceId: null });
+  });
+
+  it('keeps the targets on the grow of somebody who is a guest there', async () => {
+    await aController();
+    await aGrowIn(GROW, SPACE);
+    await db.grows.updateOne({ id: GROW }, { $set: { ownerId: MEMBER } });
+
+    await presets.apply(session(OWNER), SPACE, { stage: 'flowering' });
+
+    const [phase] = (await db.grows.findOne({ id: GROW }).lean())!.phases;
+    expect(phase).toMatchObject({ deviceId: CONTROLLER });
+    expect(phase.targets).not.toBeNull();
   });
 
   it('names the stage it writes for, which is what puts the device into its drying mode', async () => {

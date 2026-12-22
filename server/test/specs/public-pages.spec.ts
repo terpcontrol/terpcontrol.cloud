@@ -597,7 +597,7 @@ describe('one still of a shared camera', () => {
     await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: notLooking }).expect(422);
   });
 
-  /** A photo of the tent that a diary line carries is a picture of the grow; one that a line merely names is not. */
+  /** A photo of the tent that a diary line carries is a picture of the grow, where the line's writer took it. */
   it('takes as a cover a picture its uploader put into a line of the diary', async () => {
     const run = await startAGrow({ name: 'Covered by a line' });
     const tent = (await owner.client.post('/v1/spaces').send({ kind: 'tent', name: 'Line tent' }).expect(201)).body.id;
@@ -707,8 +707,8 @@ describe('a public profile', () => {
     expect(card.headers['content-type']).toBe('image/png');
   });
 
-  /** What an account named before it was asked is still stored, so the page asks again. */
-  it('serves the avatar the account uploaded beside its diary, and no other picture named as one', async () => {
+  /** The page decides for itself which picture is its author's face. */
+  it('serves the avatar its author uploaded, and that alone', async () => {
     const author = await createAccount('public-face');
     await author.client.patch('/v1/me').send({ publicProfile: true }).expect(200);
     const grow = (await author.client.post('/v1/grows').send({ name: 'Faced', type: 'autoflower', plants: [] }).expect(201)).body;
