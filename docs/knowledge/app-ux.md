@@ -341,7 +341,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   on Escape, its cross (a finger wide), a tap beside it, and on a phone by pulling its handle down; the focus then
   goes back to what opened it. The second tap of a double tap on "Speichern" is dropped (`ui/second-tap.ts`): it
   landed on the page the sheet had covered and opened an empty Eintrag. Only a tap at that very spot within 400 ms
-  is, so the toast's "Widerrufen" answers at once. **The browser's Back closes the sheet on top and leaves the page** (`ui/sheet-back.ts`;
+  is, so the toast's "Widerrufen" answers at once - by when the finger came down (`timeStamp`), since a slow phone
+  hands the second one on late. **The browser's Back closes the sheet on top and leaves the page** (`ui/sheet-back.ts`;
   the redesign session of 2026-11-12): on a phone Back is how anything opened is put away, and from Start it took the
   reader out of the app. An open sheet stands on a history entry of its own; closed any other way it leaves that entry
   spent rather than stepping back itself - a step back races the navigation a sheet's own button may have started -
@@ -2122,9 +2123,12 @@ page the same day ("after the walk" below) - none of those is Chris's.
   on its page **Messwerte**, with or without a place (after the walk): one small curve per measurement switched
   on, over the grow, from the read that page already has, drawn by Verlauf's plot (`measurementCurve`,
   `plotOption`), and there as on Verlauf a line for each plant where it is read per plant - one line through all was a
-  zig-zag nobody measured. Under it "zuletzt" says each plant's own; Verlauf's head and cursor still read all plants
-  as one curve. A target from its higher end down and a name another measurement of the grow has are refused under
-  their field, and by the server where they are new (`requireClearMeasurements`, `grows.service.ts`); the words there no longer promise "Graphen", and neither does any other screen.
+  zig-zag nobody measured. Under it "zuletzt" says each plant's own; of more than five plants the lines are thin and
+  without dots and only how many they are is said. Verlauf's head and cursor still read all plants as one curve. A
+  target from its higher end down and a name another measurement of the grow has are refused under their field and by
+  the server, by one rule (`shared-types/src/v1/measurement-rules.ts`): only what a change brings, so a list stored
+  before that holds back nothing else, and "Widerrufen" is not offered where it would bring such a list back. The
+  words there no longer promise "Graphen", and neither does any other screen.
 - **The page is met in the order it is seen** (the redesign session of 2026-11-13): in one column "Anpassen"
   beside the title and the cursor card before the plots; from 1200 px, two columns, the ranges and the window
   before "Anpassen", then the plots, then the card - the markup follows the layout (`useTwoColumns`,
