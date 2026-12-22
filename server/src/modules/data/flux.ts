@@ -104,13 +104,15 @@ export const liveQuery = (bucket: string, deviceId: string): string => `${head(b
  * The newest point of some fields a device wrote inside a stretch: what is asked of a device whose live read came
  * back empty, because it fell silent before the month that read looks back over. One device in an equality and a
  * `last()` behind it, so it is answered from the index, as `newestSampleQuery` is, and a field the device never wrote
- * costs nothing.
+ * costs nothing. Of the samples, or of the days kept as their mean, whose day a summary's stamp begins.
  */
-export const newestOfQuery = (bucket: string, deviceId: string, fields: readonly string[], window: TimeWindow): string => `${head(
-  bucket,
-  deviceId,
-  rangeOf(window),
-)}
+export const newestOfQuery = (
+  bucket: string,
+  deviceId: string,
+  fields: readonly string[],
+  window: TimeWindow,
+  measurement = SAMPLE_MEASUREMENT,
+): string => `${head(bucket, deviceId, rangeOf(window), measurement)}
     |> filter(fn: (r) => ${anyField(fields)})
     |> last()`;
 

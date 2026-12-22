@@ -347,15 +347,20 @@ export class DataService implements LightStateReader, SeriesReader, DeviceSample
   /**
    * When a device last measured one of these metrics, however long ago, inside a stretch. The live read looks a
    * month back; this is asked only where that came back empty, to tell a device silent for longer from one that has
-   * never measured. A sensor the device says it does not have has measured nothing, here as there.
+   * never measured. A sensor the device says it does not have has measured nothing, here as there. Where no sample is
+   * left the days kept as their mean are asked, as a series reads both: retention summarises the oldest first, so no
+   * summary is newer than a sample.
    */
   public async lastMeasuredAt(deviceId: string, metrics: readonly Metric[], window: TimeWindow): Promise<string | null> {
     const { hardware } = await this.selfOf(deviceId);
     const fields = metrics.flatMap(metric => (reportsNoSensor(hardware, metric) ? [] : (fieldOfMetric(metric) ?? [])));
     if (fields.length === 0) return null;
 
-    const latest = latestByField(await this.read(newestOfQuery(this.bucket, deviceId, fields, window)));
-    return latest.size === 0 ? null : new Date(Math.max(...[...latest.values()].map(one => one.measuredAt.getTime()))).toISOString();
+    for (const measurement of [SAMPLE_MEASUREMENT, SUMMARY_MEASUREMENT]) {
+      const latest = latestByField(await this.read(newestOfQuery(this.bucket, deviceId, fields, window, measurement)));
+      if (latest.size > 0) return new Date(Math.max(...[...latest.values()].map(one => one.measuredAt.getTime()))).toISOString();
+    }
+    return null;
   }
 
   /**

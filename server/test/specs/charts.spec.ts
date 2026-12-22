@@ -130,6 +130,19 @@ describe('GET /v1/spaces/{id}/timeline of a place that fell silent', () => {
     await seedMeasurements([{ device_id: silent.deviceId, time: at, fields: { temperature: 24, humidity: 55 } }]);
     expect(await read()).toMatchObject({ panels: [], lastReadingAt: new Date(at).toISOString() });
   });
+
+  it('says so too where only the means of its days are kept', async () => {
+    const silent = await provisionDevice(owner, 'controller');
+    const { spaceId } = (await owner.client.get(`/v1/devices/${silent.deviceId}`).expect(200)).body;
+    // A day's mean is stamped where its UTC day begins.
+    const day = new Date(Math.floor(Date.now() / 86_400_000 - 391) * 86_400_000);
+    await seedMeasurements([
+      { device_id: silent.deviceId, measurement: 'status_daily', time: day.getTime(), fields: { temperature: 24, humidity: 55 } },
+    ]);
+
+    const page = (await owner.client.get(`/v1/spaces/${spaceId}/timeline?range=24h`).expect(200)).body;
+    expect(page).toMatchObject({ panels: [], lastReadingAt: day.toISOString() });
+  });
 });
 
 describe('/v1/grows/{id}/export', () => {

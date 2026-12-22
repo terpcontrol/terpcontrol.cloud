@@ -151,7 +151,7 @@ Pitfalls, each met at least once:
   at most 1,000 windows unasked, an asked step honoured down to 5 s up to 5,000 windows, at most 50,000 points.
   `/live` is one `last()` over 30 days, so an empty answer is no proof that a device never measured: where Verlauf has
   nothing to draw and the month holds nothing either, it asks once more for the panels' fields alone, back to where
-  the device's readings in the place begin (`lastMeasuredAt`). `state.lastSeenAt` cannot stand in: a device can be seen
+  the device's readings in the place begin, in `status` and then in `status_daily` (`lastMeasuredAt`). `state.lastSeenAt` cannot stand in: a device can be seen
   without measuring, and on migrated devices the note is older than their last samples. `history()` adds each
   output's switchings, because a mean turns a lamp into a duty cycle: at a grain of five minutes at the most, and at the
   window's own step where that is finer

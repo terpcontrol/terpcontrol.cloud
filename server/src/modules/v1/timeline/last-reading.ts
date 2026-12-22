@@ -19,11 +19,11 @@ import { PANEL_METRICS } from './timeline-series';
  * otherwise pay.
  *
  * The live read looks a month back, and a device silent for longer than that is
- * not one that has never measured: where it holds none of these metrics the
- * store is asked once more, for them alone and back to where the device's
- * readings here begin. `state.lastSeenAt` could not answer it - a device that
- * was seen need not have measured, and one that was only seen does wait for
- * its first values.
+ * not one that has never measured: where it holds none of these metrics inside
+ * what this reader is shown of the device's stay, the store is asked once more,
+ * for them alone and back to where the device's readings here begin.
+ * `state.lastSeenAt` could not answer it - a device that was seen need not have
+ * measured, and one that was only seen does wait for its first values.
  *
  * A space holding only a plug, a light or a fan measures none of these metrics
  * in any window and answers nothing, which is what keeps "nothing measures
@@ -39,7 +39,7 @@ export const lastReadingsOf = async (
   data: DataService,
   devices: readonly StoredDevice[],
   spaceId: string,
-  /** What a link shows of the place; an older reading outside it is not the reader's to be told of. */
+  /** What a link shows of the place: a reading outside it would point the page at a window it cannot open. */
   shown: AccessRange,
   now: Date,
 ): Promise<Map<string, string | null>> => {
@@ -48,14 +48,14 @@ export const lastReadingsOf = async (
     devices.map(async (device, index): Promise<[string, string | null]> => {
       // A device that came from another place speaks here from when it came: what it measured before is the other
       // place's, and a "last reading" from there would point the page at an instant in which this place shows nothing.
+      // Nor is what somebody else measured with it before the present holder's to be dated by.
       const came = arrivalOf(device.placements, spaceId)?.at.getTime() ?? 0;
-      const measured = PANEL_METRICS.flatMap(metric => {
-        const measuredAt = live[index].metrics[metric]?.measuredAt;
-        return measuredAt && Date.parse(measuredAt) >= came ? [measuredAt] : [];
-      });
-      // Nor is what somebody else measured with it before: it is not the present holder's to be dated by.
       const startsAt = new Date(Math.max(came, readsFromOf(device)?.getTime() ?? 0, shown.startsAt?.getTime() ?? 0));
       const endsAt = shown.endsAt ?? now;
+      const measured = PANEL_METRICS.flatMap(metric => {
+        const measuredAt = live[index].metrics[metric]?.measuredAt;
+        return measuredAt && new Date(measuredAt) >= startsAt && new Date(measuredAt) < endsAt ? [measuredAt] : [];
+      });
       return [
         device.id,
         newestOf(measured) ?? (startsAt < endsAt ? await data.lastMeasuredAt(device.id, PANEL_METRICS, { startsAt, endsAt }) : null),

@@ -1575,10 +1575,22 @@ describe('who may read it', () => {
     expect((await readAs(session(OWNER), asked)).events.map(line => line.id)).toContain('entry-restart');
   });
 
+  /** "Letzter Wert 6. Dez" stood under a link that ended in November, and its way led back to the same empty window. */
+  it('dates a silent place for a link by the last value inside its days, not by a newer one after them', async () => {
+    const token = await linkFor({});
+    reports = { [CONTROLLER]: () => null };
+    lastReading = { temperature: { value: 24, measuredAt: '2026-06-10T06:00:00.000Z', state: 'offline' } };
+    longAgo = '2026-06-04T09:00:00.000Z';
+
+    expect((await readAs(visitor(token), { range: '24h' })).lastReadingAt).toBe(longAgo);
+    expect((await readAs(session(OWNER))).lastReadingAt).toBe('2026-06-10T06:00:00.000Z');
+  });
+
   it('dates a silent place for a link by nothing measured before the days it shows', async () => {
     const token = await linkFor({});
     reports = { [CONTROLLER]: () => null };
     longAgo = '2026-03-02T09:00:00.000Z';
+    lastReading = { temperature: { value: 24, measuredAt: '2026-06-01T09:00:00.000Z', state: 'offline' } };
 
     expect((await readAs(visitor(token), { range: '24h' })).lastReadingAt).toBeNull();
   });
