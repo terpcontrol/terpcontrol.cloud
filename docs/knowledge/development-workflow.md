@@ -1,7 +1,7 @@
 ---
 summary: How agents and people work here - branches and pushing, PR review comments, long runs and rounds, what needs Chris's word, commit and PR texts, worktrees and parallel agents
 updated: 2026-12-22
-source: an agent's command that printed the session's environment (the audit session, 2026-12-22); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
+source: an agent's command that printed the session's environment and a security check stopped by the model's safeguards (the audit session, 2026-12-22); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
 paths:
   - .claude/**
   - .worktreeinclude
@@ -269,6 +269,10 @@ A round is one pass of building or fixing with its checks, ending in a short rep
   container's variables, no `cat .env`. The session's shell carries tokens and `.env` real credentials, and whatever a
   command prints stays in the agent's transcript; an auditor's test command printed the whole environment that way
   (2026-12-22). Name the variables wanted instead (`grep -oE '^[A-Z_]+' .env` lists names without values).
+- **An agent that checks security findings can be stopped by the model's safeguards** (a `[cyber]` API error, the
+  agent's work lost; 2026-12-22). Give findings about security an agent of their own, apart from ordinary data and
+  regulation findings, so that a stop costs only those. Do not reword the task to get past it: report the findings as
+  not independently checked and let Chris decide who checks them.
 - **Sub-agents inherit the session's model**: launch them without a model override, at a reasoning effort that fits
   the task (Chris, 2026-09-17 and 2026-09-24). `model: "opus"` resolves to whatever the account maps that alias to -
   on 2026-09-24 an older model, whose weekly limit stopped six fix agents mid-work; those that had committed each
