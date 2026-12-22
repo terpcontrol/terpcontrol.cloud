@@ -405,7 +405,6 @@ function SavingOver({ onUnder }: { onUnder: () => void }) {
 
 /** A double tap on "Speichern" saved, and its second tap opened an empty Eintrag from the bar under the sheet. */
 describe('a second tap on a sheet´s Save', () => {
-
   it('does nothing to the page the first tap uncovered', () => {
     const tap = { detail: 1, clientX: 200, clientY: 700 };
     const onUnder = vi.fn();
