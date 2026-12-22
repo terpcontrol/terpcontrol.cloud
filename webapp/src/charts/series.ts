@@ -92,7 +92,7 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
     const spread = line.points.some(point => point[2] !== undefined);
     const base = { type: 'line' as const, yAxisIndex: index, silent: true, connectNulls: false, showSymbol: false };
     const dotted = line.shape === 'points' || line.points.length <= DOTS_UNTIL;
-    const alone = plot.lines.length === 1 && line.shape === 'line' && !line.dashed;
+    const fall = plot.lines.length === 1 && line.shape === 'line' && !line.dashed ? fillUnder(colour) : undefined;
 
     return [
       ...(spread && !line.dashed
@@ -125,7 +125,7 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
         showSymbol: true,
         symbol: dotted ? 'circle' : 'none',
         symbolSize: line.shape === 'points' ? 7 : 4,
-        ...(alone && fillUnder(colour) ? { areaStyle: fillUnder(colour) } : {}),
+        ...(fall ? { areaStyle: fall } : {}),
         itemStyle: line.shape === 'points' ? { color: palette.card, borderColor: colour, borderWidth: 1.5 } : { color: colour },
         lineStyle: {
           width: line.dashed ? 1.2 : 1.8,

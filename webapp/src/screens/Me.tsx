@@ -108,7 +108,7 @@ function Frame({
 
 /** What stands before a row's title: its subject as a small picture in a soft round, so ten rows read as ten things. */
 const mark = (Icon: LucideIcon): ReactNode => (
-  <span className={styles.mark} aria-hidden>
+  <span className={ui.mark} aria-hidden>
     <Icon size={18} strokeWidth={1.75} />
   </span>
 );

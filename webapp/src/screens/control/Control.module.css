@@ -433,11 +433,10 @@
 
 /* The dot every status pill opens with (`.live`, ui.module.css). */
 .pill::before {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
+  width: var(--pill-dot);
+  height: var(--pill-dot);
   flex: none;
-  margin-right: 6px;
+  margin-right: var(--pill-dot-gap);
   border-radius: 50%;
   background: var(--green);
   content: '';

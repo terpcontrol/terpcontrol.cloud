@@ -1,12 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Sprout } from 'lucide-react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MyGrowCard } from '@fg2/shared-types/v1';
 import { LogProvider } from '@/log/LogProvider';
 import { GrowPage } from '@/screens/grow/GrowPage';
 import { Grows } from '@/screens/grow/Grows';
-import { NoLongerHere } from '@/ui/PageState';
+import { NoLongerHere, NothingHere } from '@/ui/PageState';
 import { drawAt, json, testClient } from './harness';
 import { ON_THE_DEMO, SIGNED_IN } from './session';
 import { translate } from './translations';
@@ -232,6 +233,28 @@ describe('the page', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('This grow cannot be opened.');
     expect(screen.queryByText(/has ended/)).not.toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /Spring run/ })).toBeInTheDocument();
+  });
+});
+
+describe('a list with nothing in it', () => {
+  it('says so in one sentence, under a picture that says nothing more, with the way on as a link of its own', () => {
+    draw(
+      <NothingHere icon={Sprout} to="/claim" where="Add a device">
+        Nothing regulates here yet.
+      </NothingHere>,
+    );
+
+    const note = screen.getByText('Nothing regulates here yet.').closest('p')!;
+    expect(note.querySelector('svg')?.closest('[aria-hidden]')).not.toBeNull();
+    // The sentence and the way on are two things, not one run of words: a reader hears the link by its own name.
+    expect([...note.children].map(part => part.textContent)).toEqual(['', 'Nothing regulates here yet.', 'Add a device']);
+    expect(within(note).getByRole('link', { name: 'Add a device' })).toHaveAttribute('href', '/claim');
+  });
+
+  it('has no picture where the page gives none', () => {
+    draw(<NothingHere>Nothing here.</NothingHere>);
+
+    expect(screen.getByText('Nothing here.').closest('p')!.querySelector('svg')).toBeNull();
   });
 });
 

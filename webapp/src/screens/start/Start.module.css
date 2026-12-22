@@ -925,7 +925,7 @@ a.status {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--pill-dot-gap);
   padding: 3px 10px;
   border: var(--rule-width) solid transparent;
   border-radius: var(--radius-pill);
@@ -937,8 +937,8 @@ a.status {
 }
 
 .pill::before {
-  width: 7px;
-  height: 7px;
+  width: var(--pill-dot);
+  height: var(--pill-dot);
   border-radius: 50%;
   background: currentcolor;
   content: '';
@@ -1100,8 +1100,9 @@ a.status {
   color: var(--ink);
 }
 
-/* The last day across a card, where the cards stand side by side: two small curves, a hairline off the lines above.
-   A phone's card has none (`CardDay`), and the rule here keeps it out of sight should the window be turned. */
+/* The last day across a card, where the cards stand side by side: two small curves under the lines above. Below
+   that width a card has none and reads none (`CardDay`, `CARDS_PAIR_FROM`); the rule here keeps one out of sight
+   for the moment a window is narrowed. */
 .placeDay {
   display: none;
 }

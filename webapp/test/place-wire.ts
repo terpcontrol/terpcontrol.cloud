@@ -269,6 +269,8 @@ export const server = {
   means: {} as Record<string, number>,
   /** The alarm rules of the place's devices, each answered to its own device's route. */
   rules: [] as Record<string, unknown>[],
+  /** The last day a place's timeline answers, where a test has one of its own. */
+  timeline: null as SpaceTimeline | null,
   /** Every request the page sent, as "METHOD /path". */
   calls: [] as string[],
   /** The bodies of what it wrote, by "METHOD /path". */
@@ -293,6 +295,7 @@ export const resetServer = () => {
   server.grow = new Map();
   server.means = {};
   server.rules = [];
+  server.timeline = null;
   server.calls = [];
   server.bodies = new Map();
 };
@@ -331,7 +334,7 @@ export const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestIn
   }
   if (/^\/devices\/[^/]+\/plan$/.test(path))
     return server.plan ? json(server.plan) : json({ status: 404, code: 'plan_not_found', title: 'No plan', detail: '', errors: [] }, 404);
-  if (/^\/spaces\/[^/]+\/timeline$/.test(path)) return json(timeline());
+  if (/^\/spaces\/[^/]+\/timeline$/.test(path)) return json(server.timeline ?? timeline());
   const rules = /^\/devices\/([^/]+)\/alarm-rules$/.exec(path);
   if (rules) return json({ items: server.rules.filter(rule => rule.deviceId === rules[1]), nextCursor: null });
   const series = /^\/devices\/([^/]+)\/series$/.exec(path);

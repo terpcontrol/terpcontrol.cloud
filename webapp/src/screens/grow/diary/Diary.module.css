@@ -10,10 +10,12 @@
 /* --- one day --- */
 
 .day {
+  --day-pad: 14px;
+
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 10px var(--space-3);
-  padding: 14px var(--space-4);
+  padding: var(--day-pad) var(--space-4);
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
@@ -205,17 +207,17 @@ a.dayClimate::after,
    under it, then the day as every card says it. The days before keep the small picture beside their name, so the
    page opens on one picture and reads on as a list. */
 @media (max-width: 599px) {
-  .day[data-today] {
-    overflow: hidden;
-  }
-
+  /* Out to the card's edge on three sides, in the card's own corners - the card clips nothing, so a ring drawn
+     round what is focused in it stays whole. */
   .day[data-today] > .dayPicture {
+    --inner-radius: calc(var(--radius) - var(--rule-width));
+
     grid-column: 1 / -1;
     width: calc(100% + 2 * var(--space-4));
     height: auto;
     aspect-ratio: 16 / 9;
-    margin: -14px calc(-1 * var(--space-4)) 2px;
-    border-radius: 0;
+    margin: calc(-1 * var(--day-pad)) calc(-1 * var(--space-4)) 2px;
+    border-radius: var(--inner-radius) var(--inner-radius) 0 0;
   }
 
   .day[data-today] > .dayHead {

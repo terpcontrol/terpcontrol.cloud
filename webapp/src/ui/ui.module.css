@@ -99,9 +99,10 @@
 /* How recently a device or a camera was heard from, as a pill with a dot: the
    green wash and a green dot while it is live, the warning ink once it is
    late, and quiet grey when it has gone offline. `data-liveness` says which.
-   Every status pill in the app is this size and opens with this dot - a
-   place's on Start (`.pill`, Start.module.css) and the climate's on Steuerung
-   (`.pill`, Control.module.css) repeat it. */
+   Every status pill in the app is this size and opens with this dot, drawn
+   by the pill itself (`::before`, `--pill-dot`) - a place's on Start (`.pill`,
+   Start.module.css) and the climate's on Steuerung (`.pill`,
+   Control.module.css) are pills of their own with the same dot. */
 .live {
   display: inline-block;
   flex: none;
@@ -116,18 +117,13 @@
 
 .live::before {
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin: -2px 6px 0 0;
+  width: var(--pill-dot);
+  height: var(--pill-dot);
+  margin: -2px var(--pill-dot-gap) 0 0;
   border-radius: 50%;
   background: currentcolor;
   vertical-align: middle;
   content: '';
-}
-
-/* The dot every status pill opens with is the pill's own (`::before`), so the one a page drew itself gives way. */
-.liveDot {
-  display: none;
 }
 
 .live[data-liveness='live'] {
@@ -956,6 +952,19 @@
 .note {
   font-size: var(--text-sm);
   color: var(--muted);
+}
+
+/* What a row or an empty page is about, as a small picture in a soft round: the icon in the brand's blue on the
+   tint. Ich's rows carry it before their title, an empty list over its sentence (`NothingHere`). */
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mark-size, 36px);
+  height: var(--mark-size, 36px);
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--brand);
 }
 
 /* The switch: what something is doing, and a tap that forces it the other way.

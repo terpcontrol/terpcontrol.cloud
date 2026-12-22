@@ -28,18 +28,6 @@
   font-weight: var(--weight-heading);
 }
 
-/* What a row is about, before its title. */
-.mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--tint);
-  color: var(--brand);
-}
-
 /* A handle is one word of any length: it is cut, never wrapped letter by letter. */
 .handle {
   min-width: 0;

@@ -47,15 +47,11 @@
   text-wrap: balance;
 }
 
+/* The mark of what is missing (`.mark`, ui.module.css), a size up over its sentence. */
 .nothingMark {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
+  --mark-size: 44px;
+
   margin-bottom: var(--space-1);
-  border-radius: 50%;
-  background: var(--tint);
-  color: var(--brand);
 }
 
 /* The way out of a page with nothing on it, under the sentence: the ghost button every other way on is. */

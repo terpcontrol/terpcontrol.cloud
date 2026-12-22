@@ -24,9 +24,9 @@ import { useCardStatus } from './card-status';
 import { DayCurve } from './DayCurve';
 import { Figures, type Figure } from './Figures';
 import { placeOutputs, outputWords } from './outputs';
-import { dayOf, toneOf, type Status } from './place';
+import { dayOf, toneOf, youngFrom, type Status } from './place';
 import { readingsOf } from './readings';
-import { useLastDay, useLamp } from './reads';
+import { useLamp, useLastDay } from './reads';
 import { startOrder } from './rooms';
 import { useHumidifiers } from '@/screens/control/germination/germination-choices';
 import { growDay } from '@/screens/grow/progress';
@@ -325,32 +325,40 @@ function PlaceCard({
 /** The readings a card draws the last day of: the two every climate device reports. */
 const CARD_CURVES = ['temperature', 'humidity'] as const;
 
+/** From this width the cards of several places pair up and have the room for their day (`Start.module.css`). */
+const CARDS_PAIR_FROM = 1100;
+
 /**
  * The last day of a place across its card, where the cards stand side by side and have the room: the two curves of
  * its Start's tiles, small, the night shaded and the band behind them. It is the read the place's Start and Verlauf
- * open on, so the page behind the card is in hand when it is opened. A phone's card stays as short as it was and
- * reads nothing more; a silent place, one without a device and a day too young to draw have no curve.
+ * open on, so the page behind the card is in hand when it is opened - one read per place that Start does not make
+ * below that width: a phone's card stays as short as it was and asks for nothing more. A silent place, one without
+ * a device and a day too young to draw have no curve; a record younger than a day says since when, as its tile does.
  */
 function CardDay({ spaceId, lead, wanted }: { spaceId: string; lead: string | null; wanted: boolean }) {
   const { t } = useTranslation();
-  const wide = useWideWindow();
+  const zone = useZone();
+  const wide = useWideWindow(CARDS_PAIR_FROM);
   const { day } = useLastDay(spaceId, lead, wanted && wide);
   if (!day) return null;
   const drawn = CARD_CURVES.filter(metric => dayOf(day, null, metric).points.length >= 2);
   if (drawn.length === 0) return null;
 
   return (
-    <span className={styles.placeDay}>
-      {drawn.map(metric => (
-        <span key={metric} className={styles.placeCurve}>
-          <DayCurve timeline={day} targets={null} metric={metric} label={t(`home.metric.${metric}`)} />
-          {/* The curve is said with its name and reach by its own label; the words under it are for the eye. */}
-          <span className={styles.placeCurveName} aria-hidden>
-            {t(`home.metric.${metric}`)} · {t('start.tile.day')}
-          </span>
-        </span>
-      ))}
-    </span>
+    <div className={styles.placeDay}>
+      {drawn.map(metric => {
+        const young = youngFrom(day, metric);
+        return (
+          <div key={metric} className={styles.placeCurve}>
+            <DayCurve timeline={day} targets={null} metric={metric} label={t(`home.metric.${metric}`)} />
+            {/* The curve is said with its name and reach by its own label; the words under it are for the eye. */}
+            <span className={styles.placeCurveName} aria-hidden>
+              {t(`home.metric.${metric}`)} · {young ? t('start.tile.since', { time: clock(young, zone) }) : t('start.tile.day')}
+            </span>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

@@ -244,7 +244,6 @@ function Watch({
       {/* The camera belongs to the place it watches: the way back leads there, as Start's picture led here. */}
       <PageHead title={called(camera.name)} back={{ to: place ? placePath(place.id) : '/', label: place?.name ?? t('shell.tabs.home') }}>
         <span id={pill} className={`${ui.live} ${styles.pill} ${styles.cut}`} data-liveness={age}>
-          {age === 'live' ? <span className={ui.liveDot} aria-hidden /> : null}
           {pillOf(t, camera, freshness, waits, now, zone)}
         </span>
       </PageHead>

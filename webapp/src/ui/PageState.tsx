@@ -177,18 +177,15 @@ export function NothingHere({ children, to, where, icon: Icon }: { children: Rea
   return (
     <p className={`${ui.cardDashed} ${ui.note} ${styles.nothing}`}>
       {Icon ? (
-        <span className={styles.nothingMark} aria-hidden>
+        <span className={`${ui.mark} ${styles.nothingMark}`} aria-hidden>
           <Icon size={20} strokeWidth={1.75} />
         </span>
       ) : null}
       <span>{children}</span>
       {to ? (
-        <>
-          {' '}
-          <Link to={to} className={`${ui.button} ${styles.wayOn}`}>
-            {where}
-          </Link>
-        </>
+        <Link to={to} className={`${ui.button} ${styles.wayOn}`}>
+          {where}
+        </Link>
       ) : null}
     </p>
   );

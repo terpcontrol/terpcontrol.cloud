@@ -1,7 +1,7 @@
 import type { CardValue, SpaceTimeline } from '@fg2/shared-types/v1';
 import { beforeAll, describe, expect, it } from 'vitest';
 import i18next from 'i18next';
-import { csvOf, plotOption } from '@/charts/series';
+import { csvOf, plotOption, type Plot, type PlotLine } from '@/charts/series';
 import type { ChartPalette } from '@/charts/tokens';
 import {
   blocksOf,
@@ -897,6 +897,39 @@ describe('the picture a plot comes to', () => {
     expect(series[0].symbol).toBe('none');
     expect(series[0].data[201]).toEqual({ value: [900_000, 21], symbol: 'circle' });
     expect(series[0].data[5]).toEqual([5000, 20]);
+  });
+
+  const lineOf = (count: number, over: Partial<PlotLine> = {}): PlotLine => ({
+    key: 'a',
+    colour: 'temperature',
+    shape: 'line',
+    points: Array.from({ length: count }, (_, index) => [index * 1000, 20 + (index % 3)] as const),
+    scale: { low: 0, high: 30 },
+    ...over,
+  });
+  const plotOf = (...lines: PlotLine[]): Plot => ({ from: 0, to: 1_000_000, nights: [], bands: [], alarms: [], lines });
+
+  /** A day at half-hour means is about fifty points: dotted throughout it read as a string of beads (Chris, 2026-12-22). */
+  it('dots a line of forty points and none of forty-one', () => {
+    const symbolOf = (count: number) => (plotOption(palette, plotOf(lineOf(count))) as { series: { symbol: string }[] }).series[0].symbol;
+
+    expect(symbolOf(40)).toBe('circle');
+    expect(symbolOf(41)).toBe('none');
+  });
+
+  it('lets the colour of a curve that has its plot to itself fall away under it, and of no other', () => {
+    const tokens = { temperature: '#c2410c', humidity: '#1d4ed8', muted: '#64748b' } as unknown as ChartPalette;
+    const fallOf = (...lines: PlotLine[]) =>
+      (plotOption(tokens, plotOf(...lines)) as { series: { areaStyle?: { color: { colorStops: { color: string }[] } } }[] }).series.map(
+        one => one.areaStyle?.color.colorStops.map(stop => stop.color) ?? null,
+      );
+
+    // Strongest at the line and gone at the floor, in the line's own colour.
+    expect(fallOf(lineOf(60))).toEqual([['#c2410c24', '#c2410c00']]);
+    // Two curves on one plot would lie over each other; a run laid over and a row of single readings are no area.
+    expect(fallOf(lineOf(60), lineOf(60, { key: 'b', colour: 'humidity' }))).toEqual([null, null]);
+    expect(fallOf(lineOf(60, { dashed: true }))).toEqual([null]);
+    expect(fallOf(lineOf(6, { shape: 'points' }))).toEqual([null]);
   });
 });
 
