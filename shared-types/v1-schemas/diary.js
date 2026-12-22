@@ -377,6 +377,10 @@ exports.media = (0, common_js_1.named)('Media', zod_1.z.object({
         .nullable()
         .describe("How a camera's still was turned before it was stored, which is what it takes to turn it back. Null on everything else and on the stills from before a camera could be turned, which are as the camera delivered them."),
     render: exports.mediaRender.nullable(),
+    picturesGone: zod_1.z
+        .boolean()
+        .optional()
+        .describe('True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since: made again it would lack them, so it is kept as it is.'),
     exportJob: exports.mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
 }));
 /**

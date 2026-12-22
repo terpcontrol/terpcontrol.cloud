@@ -121,9 +121,17 @@ const isOf = (film: Media, { span, body }: Pick<FilmSpan, 'span' | 'body'>, dayA
   return Date.parse(film.capturedAt) <= Date.parse(dayAt) && (!film.endsAt || Date.parse(dayAt) <= Date.parse(film.endsAt));
 };
 
-/** The film a span's button plays: the newest finished one of it - the list comes newest first. */
+/**
+ * The film a span's button plays: the newest finished one of it. The list comes newest first by where a film begins;
+ * two of one phase or grow begin together, and the one made last goes on the furthest.
+ */
 export const filmOf = (films: Media[], of: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): Media | null =>
-  films.find(film => filmStatus(film) === 'ready' && isOf(film, of, dayAt)) ?? null;
+  films
+    .filter(film => filmStatus(film) === 'ready' && isOf(film, of, dayAt))
+    .reduce<Media | null>(
+      (newest, film) => (newest && !(film.capturedAt === newest.capturedAt && film.createdAt > newest.createdAt) ? newest : film),
+      null,
+    );
 
 /** Whether a film of that span is being made already, beside the one that plays. */
 export const filmUnderway = (films: Media[], of: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): boolean =>
@@ -158,15 +166,26 @@ export const filmReachesTo = (film: Media, body: TimelapseCreate, camera: Camera
  * the climate drawn into it would otherwise come back without it.
  */
 export const restOf = ({ body }: Pick<FilmSpan, 'body'>, film: Media, camera: Camera): TimelapseCreate =>
-  film.window === 'day' || !film.render
-    ? body
-    : {
-        ...body,
-        framesPerSecond: film.render.framesPerSecond,
-        aspect: film.render.aspect,
-        overlays: film.render.overlays,
-        includeLightsOff: film.render.includeLightsOff,
-        ...(film.render.secondCameraId ? { secondCameraId: film.render.secondCameraId } : {}),
+  film.window === 'day' ? body : { ...body, ...putTogetherAs(film, camera) };
+
+/** What asks for a film that failed once more. A day, a week and a month are the server's to cut and to put together. */
+export const againOf = (film: Media, camera: Camera): TimelapseCreate => {
+  const window = film.window ?? 'custom';
+  if (window === 'day' || window === 'week' || window === 'month') return { window, startsAt: film.capturedAt };
+
+  return { window, startsAt: film.capturedAt, ...(film.endsAt ? { endsAt: film.endsAt } : {}), ...putTogetherAs(film, camera) };
+};
+
+/** The options a film was made with. */
+const putTogetherAs = ({ render, quality }: Media, camera: Camera): Partial<TimelapseCreate> =>
+  render
+    ? {
+        framesPerSecond: render.framesPerSecond,
+        aspect: render.aspect,
+        overlays: render.overlays,
+        includeLightsOff: render.includeLightsOff,
+        ...(render.secondCameraId ? { secondCameraId: render.secondCameraId } : {}),
         // HD is Premium's: a camera whose Premium has ended films on at the standard size.
-        ...(film.quality && camera.entitlement.tier !== 'free' ? { quality: film.quality } : {}),
-      };
+        ...(quality && camera.entitlement.tier !== 'free' ? { quality } : {}),
+      }
+    : {};

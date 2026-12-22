@@ -404,7 +404,9 @@ function Watch({
       {open === 'composer' ? (
         <Composer camera={camera} grow={filmed} growFilms={growFilms} pending={ask.isPending} onRender={make} onClose={() => setOpen(null)} />
       ) : null}
-      {open === 'films' ? <FilmsSheet camera={camera} me={me.data} mayOwn={mayOwn} onClose={() => setOpen(null)} /> : null}
+      {open === 'films' ? (
+        <FilmsSheet camera={camera} me={me.data} mayOwn={mayOwn} onAgain={mayManage && !ask.isPending ? make : null} onClose={() => setOpen(null)} />
+      ) : null}
       {open === 'settings' ? (
         <CameraSettings camera={camera} mayManage={mayManage} mayOwn={mayOwn} tell={tell} onClose={() => setOpen(null)} />
       ) : null}

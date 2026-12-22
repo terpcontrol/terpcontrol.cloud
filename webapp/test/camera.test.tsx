@@ -1559,6 +1559,53 @@ describe('the films', () => {
       expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
     });
 
+    it('offers no rest where pictures of the film are gone, and says that it is kept', () => {
+      state.films = [ofPhase({ picturesGone: true })];
+      drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+
+      expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
+      expect(screen.getByText(/Some of this film’s pictures are no longer there/)).toBeInTheDocument();
+    });
+
+    it('plays the later made of two that stand, where a grow kept the older one', () => {
+      state.films = [ofPhase({ createdAt: '2026-09-15T12:00:00.000Z' }), ofPhase({ id: 'film-longer', createdAt: '2026-09-18T12:00:00.000Z' })];
+      const { container } = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
+
+      expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-longer');
+    });
+
+    it('asks once more for a film that was given up, from its row in the list, and offers it to nobody who may only look', () => {
+      const error = 'making this film was interrupted three times, so it is not tried again by itself';
+      state.films = [ofPhase({ window: 'custom', render: { ...made, status: 'failed', error } })];
+      const drawn = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'All films' }));
+      expect(screen.getAllByText(/interrupted three times/)[0]).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(state.asked).toEqual([
+        {
+          window: 'custom',
+          startsAt: flowering,
+          endsAt: '2026-09-15T12:00:00.000Z',
+          quality: 'hd',
+          framesPerSecond: 24,
+          aspect: '9:16',
+          overlays: made.overlays,
+          includeLightsOff: true,
+        },
+      ]);
+      drawn.unmount();
+
+      state.youMay = 'view';
+      drawPage({ ...delivering, ownerId: THE_HOST });
+      fireEvent.click(screen.getByRole('button', { name: 'All films' }));
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    });
+
     it('offers no rest of a grow that has ended and is filmed to its end', () => {
       const ended = { ...running, endedAt: '2026-09-15T12:00:00.000Z' };
       state.grows = [ended];

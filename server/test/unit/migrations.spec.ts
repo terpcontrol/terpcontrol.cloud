@@ -889,6 +889,55 @@ describe('films known by both ends of their span', () => {
     expect(await seen()).toEqual(done);
   });
 
+  it('marks a film whose beginning has no pictures left, and none whose camera was added later', async () => {
+    const phase = (id: string, cameraId: string) => ({ ...film(id, 'phase'), cameraId });
+    await collection('cameras').insertMany([
+      { id: 'swept', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'kept', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'late', createdAt: new Date(AT - 4 * DAY) },
+    ]);
+    const stills = (cameraId: string, from: number) =>
+      Array.from({ length: 24 }, (_, hour) => ({ id: `${cameraId}-${hour}`, kind: 'still', cameraId, capturedAt: new Date(from + hour * 3600_000) }));
+    await collection('media').insertMany([
+      ...stills('swept', AT - 2 * DAY),
+      ...stills('kept', AT - 7 * DAY),
+      ...stills('late', AT - 4 * DAY),
+      // The one picture a diary held on to does not make a beginning.
+      { id: 'held', kind: 'still', cameraId: 'swept', capturedAt: startsAt },
+      phase('film-swept', 'swept'),
+      phase('film-kept', 'kept'),
+      phase('film-late', 'late'),
+    ]);
+
+    await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
+
+    expect(await collection('media').distinct('id', { picturesGone: true })).toEqual(['film-swept']);
+  });
+
+  /** MongoDB up to 4.4 drops no index of a collection while another one of it is being built, which mongoose does meanwhile. */
+  it('waits with the drop while the new index is being built', async () => {
+    await collection('media').createIndex(BY_START, { unique: true });
+    let refused = 0;
+    const building = Object.create(db(), {
+      collection: {
+        value: (name: string) => {
+          const one = db().collection(name);
+          const drop = one.dropIndex.bind(one);
+          one.dropIndex = async index => {
+            if (refused++ < 2) throw Object.assign(new Error('building'), { codeName: 'BackgroundOperationInProgressForNamespace' });
+            return drop(index);
+          };
+          return one;
+        },
+      },
+    });
+
+    await filmsByTheirSpan.run(new MigrationContext(building, false, new Date(AT)));
+
+    expect(refused).toBe(3);
+    expect((await collection('media').indexes()).map(index => index.name)).toEqual(['_id_']);
+  });
+
   it('runs where there is no collection yet', async () => {
     await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
   });

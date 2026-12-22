@@ -86,7 +86,7 @@ const build = (): void => {
   const poller = { settingsChanged: () => undefined, forget: () => undefined };
   // The builder is asked to take the queue now rather than on its hourly pass;
   // what it then renders is the builder's own test.
-  const context = { contextFor: async () => ({ temperature: [], humidity: [], light, captions: [], growOrigin: null }) };
+  const context = { contextFor: async () => ({ temperature: [], humidity: [], light, lightReachMs: 12 * HOUR_MS, captions: [], growOrigin: null }) };
   const builder = new TimelapseService(cameras, media, entitlement, context as never);
   builder.renderQueued = () => undefined;
 
@@ -251,13 +251,17 @@ describe('what is asked of a render', () => {
         capturedAt,
       })),
     );
-    light = hours.map(at => ({ measuredAt: at.toISOString(), value: 0 }));
+    const phaseHours = Array.from(
+      { length: (Date.parse(PHASE.endsAt) - Date.parse(PHASE.startsAt)) / HOUR_MS + 1 },
+      (_, hour) => new Date(Date.parse(PHASE.startsAt) + hour * HOUR_MS),
+    );
+    light = phaseHours.map(at => ({ measuredAt: at.toISOString(), value: 0 }));
 
     await expect(compose(PHASE)).rejects.toThrow(/taken with the light off/);
     expect(await db.media.countDocuments({ kind: 'timelapse' })).toBe(0);
 
     expect((await compose({ ...PHASE, includeLightsOff: true })).queued).toBe(true);
-    light = hours.map((at, index) => ({ measuredAt: at.toISOString(), value: index % 2 === 0 ? 0 : 100 }));
+    light = phaseHours.map((at, index) => ({ measuredAt: at.toISOString(), value: index % 2 === 0 ? 0 : 100 }));
     expect((await compose({ ...PHASE, aspect: '1_1' })).queued).toBe(true);
   });
 
@@ -456,11 +460,12 @@ describe('what the builder makes of it', () => {
       { measuredAt: '2026-08-01T08:00:00.000Z', value: 100 },
     ];
 
-    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), light)).toBe(true);
-    expect(wasDark(new Date('2026-08-01T09:00:00.000Z'), light)).toBe(false);
+    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), light, HOUR_MS)).toBe(true);
+    expect(wasDark(new Date('2026-08-01T09:00:00.000Z'), light, HOUR_MS)).toBe(false);
     // Nothing measured is not the same as off: a frame is never dropped for a
     // night nobody can confirm.
-    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), [])).toBe(false);
+    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), [], HOUR_MS)).toBe(false);
+    expect(wasDark(new Date('2026-08-01T00:30:00.000Z'), light, HOUR_MS)).toBe(false);
   });
 
   /**

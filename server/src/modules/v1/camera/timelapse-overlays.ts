@@ -68,11 +68,13 @@ export const DEFAULT_OVERLAYS: MediaOverlays = { dayCounter: false, climate: fal
 
 /**
  * Whether the light was off when this frame was taken, from the controller's
- * own light output. Null - nothing was measured - counts as lit: a frame is
- * dropped for a night that was measured, never for one nobody can confirm.
+ * own light output. Null - nothing was measured within `reachMs` - counts as
+ * lit: a frame is dropped for a night that was measured, never for one nobody
+ * can confirm, such as those after the controller left the tent.
  */
-export const wasDark = (at: Date, light: SeriesPoint[]): boolean => {
-  const value = nearest(at, light);
+export const wasDark = (at: Date, light: SeriesPoint[], reachMs: number): boolean => {
+  const near = light.filter(point => Math.abs(new Date(point.measuredAt).getTime() - at.getTime()) <= reachMs);
+  const value = nearest(at, near);
   return value !== null && value <= 0;
 };
 
