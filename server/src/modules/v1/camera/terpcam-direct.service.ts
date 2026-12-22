@@ -428,8 +428,7 @@ export class TerpCamDirectService implements OnApplicationBootstrap, OnApplicati
    * whatever is not a relay is answered and closed rather than left hanging.
    */
   private readonly onUpgrade = (req: IncomingMessage, conn: net.Socket, head: Buffer): void => {
-    // The HTTP server has let go of the socket, so a peer that resets it, before or after its answer, is an error
-    // nobody else hears.
+    // The socket is this handler's from here on, its errors included: a broken connection ends only itself.
     conn.on('error', () => undefined);
     const path = (req.url ?? '').split('?')[0];
     if (!path.endsWith(RELAY_PATH) || req.headers.upgrade?.toLowerCase() !== RELAY_PROTOCOL) {

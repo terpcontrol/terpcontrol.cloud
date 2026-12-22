@@ -151,15 +151,15 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   `utils/webhookTemplate.ts`, trigger and resolve targets split by `|`, optionally called through the device's tunnel
   to reach a home network; a failure becomes a `message-alarm-webhook-error` line) or is routed by the person's
   settings: `alertCategory` sends critical to `alerts`, warning to `warnings`, info nowhere.
-- **Whoever judges does not wait for whoever is told** (the audit of 2026-12-22): a push receiver that took the
-  connection and never answered would have stopped the health loop, and with it every offline alarm of the install.
+- **Whoever judges does not wait for whoever is told** (the audit of 2026-12-22): a receiver that does not
+  answer costs its own message and nothing else.
   `AlarmDeliveryService.deliver` returns at once and keeps only what one rule or camera says in order, the all-clear
   after its alarm; `NotificationService` asks a person's channels, and the people of an alert, beside each other, and
   so does the task announcer. The plan engine sends its mail and its ask to confirm the same way (whether an ask is
   settled depends on who is being kept quiet, not on what became of the message), and a device whose judging fails is
   counted as `unjudged` instead of ending the pass. Every message has a limit: push, webhooks and Telegram 10 s for the whole answer
-  (`ANSWER_WITHIN_MS`, `common/answer-limit.ts`), a webhook through the tunnel 5 min because it may wait there for a
-  camera, the mail server 30 s of silence at any step and 2 min a mail (`mail.service.ts`). `web-push`'s own `timeout` is not enough:
+  (`ANSWER_WITHIN_MS`, `common/answer-limit.ts`), a webhook through the tunnel up to 5 min for its turn, behind a
+  camera say, and then 30 s without traffic, the mail server 30 s of silence at any step and 2 min a mail (`mail.service.ts`). `web-push`'s own `timeout` is not enough:
   it starts over with every byte and an answer cut off halfway never settles its promise. Because alarms now go out
   beside each other - a whole fleet at once when the broker was away - mail takes 5 connections at a time and the
   Telegram bot 3 messages. A new sender needs its limit too.

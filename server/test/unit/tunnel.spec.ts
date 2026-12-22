@@ -7,8 +7,7 @@ import { TUNNEL_WAIT_MS, TunnelService } from '@modules/tunnel/tunnel.service';
 
 /**
  * A device carries one tunnelled connection at a time and every other one waits for its turn. A turn that never comes
- * ends that connection and nothing else: nobody is waiting there who could be told, so an error left over would reach
- * the handler that ends the process.
+ * ends that connection and nothing else.
  */
 
 const DEVICE = 'device-1';

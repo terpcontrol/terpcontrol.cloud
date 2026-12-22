@@ -57,9 +57,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   A periodic job is `repeat` (fixed ticks, a tick skipped while the last pass still runs) or `loop` (the next pass
   armed only once one has finished, its delay computed per pass if need be), never a timer it re-arms itself in a
   `finally`; neither arms anything while the server stops. A `void` promise fired from a timer once crash-looped a
-  server. A socket needs an `error` listener for as long as it lives, also one that is only refused: an upgraded one
-  has lost the HTTP server's (`onUpgrade`, `terpcam-direct.service.ts`), and node raises an error nobody listens for
-  as an uncaught exception.
+  server. A socket and a listening server keep an `error` listener for as long as they live: a broken connection ends
+  only itself.
 - Loops: MQTT connect (retry 5 s), plan engine 20 s, alarm health 60 s, schedule clocks 60 s, firmware rollout 10 s,
   camera poller (5 s between passes), export builder and the sweep of old exports 5 min, timelapses, task announcer, weekly recap and the resume of
   unfinished account deletions hourly, cleanup and climate retention daily.
