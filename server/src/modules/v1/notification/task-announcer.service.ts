@@ -80,14 +80,15 @@ export class TaskAnnouncerService implements OnModuleInit, OnApplicationShutdown
   /**
    * Whom the work is for. A reminder given to somebody names that person and
    * nobody else, which is what an assignee is for; one given to nobody in
-   * particular is everybody who keeps the place - and so is one whose person
-   * no longer gets there, so that the work does not go unheard.
+   * particular is everybody who keeps the place, and so is one given to
+   * somebody who does not keep it any more - the plants moved to a place they
+   * were never let into, or they were taken out of this one.
    */
   private async whoToTell(reminder: ReminderDocument): Promise<string[]> {
-    const { subject, assigneeId } = reminder;
-    const people = await (subject.type === 'grow' ? this.recipients.forGrow(subject.id) : this.recipients.forSpace(subject.id));
+    const { type, id } = reminder.subject;
+    const keepers = await (type === 'grow' ? this.recipients.forGrow(id) : this.recipients.forSpace(id));
 
-    return assigneeId && people.includes(assigneeId) ? [assigneeId] : people;
+    return reminder.assigneeId && keepers.includes(reminder.assigneeId) ? [reminder.assigneeId] : keepers;
   }
 
   /**

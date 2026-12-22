@@ -368,12 +368,13 @@ describe('announcing a task that is due', () => {
     expect(sent.map(one => one.userId)).toEqual([MEMBER]);
   });
 
-  it('tells the people of the place once the person it was given to no longer gets there', async () => {
-    await rhythm({ assigneeId: 'user-gone' });
+  it('tells everybody who keeps the tent where the person it was given to does not any more', async () => {
+    await rhythm({ assigneeId: MEMBER });
+    await db.memberships.deleteOne({ spaceId: SPACE, userId: MEMBER });
 
     await announcer.run();
 
-    expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
+    expect(sent.map(one => one.userId)).toEqual([OWNER]);
   });
 
   describe('about a guest´s grow', () => {
