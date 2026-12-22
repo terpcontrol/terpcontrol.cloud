@@ -342,6 +342,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `placements` to find readings, pictures or lines takes the narrowed grow: `GrowsService.requireFor(id, grant)`,
   `access.seen(grows, eyes)` where there is no grant. The stored row is for writing and for where the grow stands.
   Whatever ends a membership calls `endSight` or `endSightWith` first.
+  The limit is no property of a link: the row stores the window and switches its maker asked for, and `create` and
+  `update` take any; each read through it is cut anew to what the grow's owner may see then (`guest-sight.spec.ts`).
   A phase set in a place the grow's owner has no access to - by the host's preset or plan too - records the stage
   alone, no targets and no controller (`PhaseWriterService.setPhase`); the host's bands come from the device's record.
 - **The owner of a place manages a guest's grow in it and never owns it** (Chris, 2026-12-22; same section): the

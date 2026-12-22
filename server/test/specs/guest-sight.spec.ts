@@ -96,8 +96,8 @@ interface Day {
 }
 
 /** The days of the diary with a climate on them, as the instants they begin at. */
-const climateDays = async (session: Session, growId: string): Promise<number[]> => {
-  const page = (await session.client.get(`/v1/grows/${growId}/diary?limit=50`).expect(200)).body;
+const climateDays = async (session: Pick<Session, 'client'>, growId: string, share = ''): Promise<number[]> => {
+  const page = (await session.client.get(`/v1/grows/${growId}/diary?limit=50${share}`).expect(200)).body;
   return page.items.flatMap((week: { days: Day[] }) =>
     week.days.flatMap(day => ((day.climate?.temperature ?? null) === null ? [] : [Date.parse(day.startsAt)])),
   );
@@ -105,7 +105,11 @@ const climateDays = async (session: Session, growId: string): Promise<number[]> 
 
 const latest = (instants: number[]): number => Math.max(0, ...instants);
 
-const viewLink = async (session: Session, subject: { type: string; id: string }, over: Record<string, unknown> = {}): Promise<{ token: string }> =>
+const viewLink = async (
+  session: Session,
+  subject: { type: string; id: string },
+  over: Record<string, unknown> = {},
+): Promise<{ id: string; token: string }> =>
   (
     await session.client
       .post('/v1/share-links')
@@ -201,6 +205,39 @@ describe('a guest whose access was taken back', () => {
 
     expect((await phase({ climate: true }).expect(404)).body.code).toBe('space_not_found');
     expect((await phase({}).expect(201)).body).toMatchObject({ stage: 'flowering', targets: null });
+  });
+
+  it('shows nothing newer through a link they make or change afterwards, whatever window and pictures it asks for', async () => {
+    const wide = { range: { startsAt: null, endsAt: null }, includeCameras: true };
+    const quiet = await viewLink(
+      one.guest,
+      { type: 'grow', id: one.grow.id },
+      { range: { startsAt: daysAgo(9).toISOString(), endsAt: daysAgo(8).toISOString() }, includeCameras: false },
+    );
+    await anonymous().get(`/v1/media/${one.before}?share=${quiet.token}`).expect(404);
+    expect((await one.guest.client.patch(`/v1/share-links/${quiet.id}`).send(wide).expect(200)).body).toMatchObject(wide);
+    await one.host.client.patch(`/v1/share-links/${quiet.id}`).send(wide).expect(403);
+
+    for (const { token } of [quiet, await viewLink(one.guest, { type: 'grow', id: one.grow.id }, wide)]) {
+      await anonymous().get(`/v1/media/${one.before}?share=${token}`).expect(200);
+      await anonymous().get(`/v1/media/${one.after}?share=${token}`).expect(404);
+
+      const days = await climateDays({ client: anonymous() }, one.grow.id, `&share=${token}`);
+      expect(days.length).toBeGreaterThan(3);
+      expect(latest(days)).toBeLessThanOrEqual(daysAgo(3).getTime());
+      await anonymous().get(`/v1/spaces/${one.tent}/timeline?range=7d&share=${token}`).expect(404);
+    }
+
+    // A window with an end is what reaches the curves of the place, and one that runs past today tells nothing of today.
+    const range = { startsAt: daysAgo(9).toISOString(), endsAt: daysAgo(-5).toISOString() };
+    await one.guest.client.patch(`/v1/share-links/${quiet.id}`).send({ range }).expect(200);
+    const curves = (await anonymous().get(`/v1/spaces/${one.tent}/timeline?range=7d&share=${quiet.token}`).expect(200)).body;
+    expect(curves.reading).toBeNull();
+    expect(Date.parse(curves.endsAt)).toBeLessThanOrEqual(daysAgo(3).getTime());
+    await one.guest.client
+      .post('/v1/share-links')
+      .send({ kind: 'view', subject: { type: 'space', id: one.tent } })
+      .expect(404);
   });
 
   it('sees all of it again once they are invited again', async () => {
