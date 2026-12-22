@@ -38,6 +38,7 @@ const card = (growId: string, over: Partial<MyGrowCard> = {}): MyGrowCard => ({
   owner: null,
   plantCount: 4,
   standingCount: 4,
+  allCut: false,
   stageGroups: [],
   strains: [
     { strain: 'Gelato', count: 2 },
@@ -148,6 +149,7 @@ describe('the page', () => {
         stage: null,
         stageWeek: null,
         standingCount: 0,
+        allCut: true,
         harvest: { harvestedAt: '2026-10-01T10:00:00.000Z', wetWeightG: null, dryWeightG: null, plantIds: [] },
       }),
     ];
@@ -158,7 +160,7 @@ describe('the page', () => {
 
   /** Cut on different days, the plants leave the grow the stage they were cut in: "Flower, week 3" of plants that hang. */
   it('says so too where the grow still carries the stage its plants were cut in', async () => {
-    wire.grows = [card('reopened', { name: 'Haze', stage: 'flowering', stageWeek: 3, standingCount: 0 })];
+    wire.grows = [card('reopened', { name: 'Haze', stage: 'flowering', stageWeek: 3, standingCount: 0, allCut: true })];
     draw(<Grows />);
 
     const haze = await screen.findByRole('link', { name: /Haze/ });

@@ -3924,7 +3924,7 @@
       "grow_stands_nowhere": "Hier stand der Grow zuerst – davor gibt es keinen Ort, an dem er wieder stehen könnte.",
       "grow_already_there": "Dort steht der Grow schon. Wähle einen anderen Ort.",
       "grow_moved_meanwhile": "Die Orte des Grows haben sich gerade geändert. Sieh nach, wo er jetzt steht, und versuch es dann noch einmal.",
-      "moved_before_it_stood_there": "Da standen die Pflanzen noch nicht an ihrem jetzigen Ort. Wähle einen späteren Tag.",
+      "moved_before_it_stood_there": "Da standen die Pflanzen noch nicht an ihrem jetzigen Ort. Wähle einen späteren Tag oder korrigiere, seit wann sie dort stehen.",
       "before_the_grow_began": "Da hatte der Grow noch nicht begonnen. Wähle einen späteren Tag oder ändere den Start des Grows.",
       "password_too_short": "Ein neues Passwort braucht mindestens 8 Zeichen.",
       "terms_not_accepted": "Bestätige bitte, dass du mindestens 18 bist, und akzeptiere die Nutzungsbedingungen.",

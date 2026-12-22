@@ -3914,7 +3914,7 @@
       "grow_stands_nowhere": "This is where the grow first stood – there is no place before it for it to stand in again.",
       "grow_already_there": "The grow already stands there. Pick another place.",
       "grow_moved_meanwhile": "The places of the grow have just changed. See where it stands now, then try again.",
-      "moved_before_it_stood_there": "The plants were not in their present place yet on that day. Pick a later day.",
+      "moved_before_it_stood_there": "The plants were not in their present place yet on that day. Pick a later day, or correct since when they have been there.",
       "before_the_grow_began": "The grow had not begun yet on that day. Pick a later day, or change when the grow started.",
       "password_too_short": "A new password needs at least 8 characters.",
       "terms_not_accepted": "Please confirm that you are at least 18 and accept the terms of use.",

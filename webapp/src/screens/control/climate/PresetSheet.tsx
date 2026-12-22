@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Device, GerminationChoices as ChoiceValues, GrowListItem } from '@fg2/shared-types/v1';
+import type { Device, GerminationChoices as ChoiceValues } from '@fg2/shared-types/v1';
 import { GERMINATION_HUMIDITY } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import { serverNow } from '@/api/clock';
 import { useGrows } from '@/api/grows';
 import { useDiaryLayer } from '@/api/layers';
+import { useSpaceOverview } from '@/api/spaces';
 import { darkStage } from '@/ui/climate-hardware';
 import { Help } from '@/ui/Help';
 import { Refused } from '@/ui/PageState';
@@ -14,6 +15,7 @@ import { Choice, Choices } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { targetFigure } from '@/ui/units';
 import { useZone } from '@/ui/zone';
+import { stageThere } from '@/screens/grow/progress';
 import { alsoIn } from '@/screens/space/movable-grows';
 import { GerminationChoices } from '../germination/GerminationChoices';
 import { choicesOf } from '../germination/germination-choices';
@@ -90,9 +92,12 @@ export function PresetSheet({
   const [asked, setAsked] = useState(false);
   const running = shape.regime === 'drying' || shape.regime === 'germination' ? shape.regime : null;
   const diary = useDiaryLayer();
+  const place = useSpaceOverview(device.spaceId ?? '', diary).data;
   // Every grow standing in the place keeps its phase: a preset moves the targets alone.
-  const grows = alsoIn(useGrows(diary).data?.items, device.spaceId, undefined).filter(grow => grow.summary.stage !== null);
-  const stays = (grow: GrowListItem) => ({ name: grow.name, stage: t(`home.stage.${grow.summary.stage}`) });
+  const stays = alsoIn(useGrows(diary).data?.items, device.spaceId, undefined).flatMap(grow => {
+    const stage = stageThere(grow, place);
+    return stage ? [{ name: grow.name, stage: t(`home.stage.${stage}`) }] : [];
+  });
 
   const preset = picked ? presetOf(picked) : null;
   const next = preset ? prefilled(baseline, preset) : baseline;
@@ -234,12 +239,12 @@ export function PresetSheet({
         {lampsWords && (ending || hours || moved.includes('lightLimit') || darkStage(picked?.stage) || (running && picked)) ? (
           <p className={styles.note}>{lampsWords}</p>
         ) : null}
-        {(sets || ending) && grows.length > 0 ? (
+        {(sets || ending) && stays.length > 0 ? (
           <p className={styles.note}>
-            {grows.length === 1
-              ? t('targets.growStays', stays(grows[0]))
+            {stays.length === 1
+              ? t('targets.growStays', stays[0])
               : t('targets.growsStay', {
-                  grows: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(grows.map(grow => t('targets.growIn', stays(grow)))),
+                  grows: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(stays.map(one => t('targets.growIn', one))),
                 })}
           </p>
         ) : null}

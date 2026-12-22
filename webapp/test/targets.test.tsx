@@ -141,6 +141,8 @@ const wire = {
   grow: null as { stage: string; preset: string | null } | null,
   /** The grows the account reads, by name, stage and the place they stand in. */
   grows: [] as { id: string; name: string; endedAt: null; summary: { stage: string; locations: { spaceId: string }[] } }[],
+  /** What the place's overview says of the grows whose plants stand there. */
+  cards: [] as { growId: string; stage: string; allCut: boolean }[],
   /** The climate the place's alarm thresholds followed before a save that moved them, where the save is to answer one. */
   bandsBefore: undefined as { stage: string; preset: string | null } | null | undefined,
   /** The document the server holds, which every save replaces. */
@@ -193,7 +195,7 @@ vi.stubGlobal(
     }
     if (method === 'GET' && path === '/grows') return json({ items: wire.grows, nextCursor: null });
     if (method === 'GET' && path === '/spaces/space-1/overview') {
-      return json({ spaceId: 'space-1', name: 'Tent', grows: wire.grow ? [{ growId: 'grow-1', ...wire.grow }] : [], climates: [] });
+      return json({ spaceId: 'space-1', name: 'Tent', grows: wire.grow ? [{ growId: 'grow-1', ...wire.grow }] : wire.cards, climates: [] });
     }
     if (method === 'GET' && path === '/devices/device-1/plan') {
       return wire.plan ? json(wire.plan) : problem(404, 'plan_not_found', 'This device is not being run by a plan.');
@@ -282,6 +284,7 @@ beforeEach(() => {
   wire.stored = CONFIGURATION;
   wire.bandsBefore = undefined;
   wire.grows = [];
+  wire.cards = [];
   wire.calls = [];
   told.length = 0;
 });
@@ -741,6 +744,27 @@ describe('the climate under Steuerung', () => {
       expect(
         await within(sheet).findByText(/^This changes the targets only: First \(Flower\) and Second \(Veg\) stay in their phases\./),
       ).toBeInTheDocument();
+    });
+
+    /** A split grow was named by the stage most of it is in, wherever that part of it stands. */
+    it('names the stage of the plants standing here, and none of a grow whose plants here are all cut', async () => {
+      const standing = (id: string, name: string) => ({
+        id,
+        name,
+        endedAt: null,
+        summary: { stage: 'flowering', locations: [{ spaceId: 'space-1' }] },
+      });
+      wire.grows = [standing('grow-1', 'First'), standing('grow-2', 'Second')];
+      wire.cards = [
+        { growId: 'grow-1', stage: 'drying', allCut: false },
+        { growId: 'grow-2', stage: 'flowering', allCut: true },
+      ];
+      await drawn();
+      tap('Climate preset');
+      const sheet = screen.getByRole('dialog', { name: 'Apply a climate preset' });
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Flower' }));
+
+      expect(await within(sheet).findByText(/^This changes the targets only: First stays in the Drying phase\./)).toBeInTheDocument();
     });
 
     /** "Undo" puts back the alarm thresholds the save moved, or none where none were: the save answered which. */

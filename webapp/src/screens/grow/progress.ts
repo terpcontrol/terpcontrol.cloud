@@ -1,6 +1,6 @@
 import { growWeekOfDay } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { useTranslation } from 'react-i18next';
-import type { GrowCard, GrowthStage } from '@fg2/shared-types/v1';
+import type { GrowCard, GrowListItem, GrowthStage, SpaceOverview } from '@fg2/shared-types/v1';
 import { useGrow } from '@/api/grows';
 import type { Translate } from '@/i18n/i18n';
 import { STAGES } from '@/ui/stages';
@@ -53,20 +53,32 @@ export const splitWords = (
   return part > 0 && part < total ? t('grow.splitOf', { stage: said, part, count: total }) : null;
 };
 
-/** Whether every plant of the grow - or of it in this place - is down: such a grow, where it runs on, is in no stage any more. */
-export const allCut = (grow: Pick<GrowCard, 'plantCount' | 'standingCount'>): boolean => !!grow.plantCount && grow.standingCount === 0;
+/**
+ * The stage a grow's plants in one place are in, as that place's own card heads them (`SpaceOverview.grows`): of a
+ * split grow the plants there, whatever the rest of it does. Null where every plant there is cut.
+ */
+export const stageThere = (grow: GrowListItem, place: SpaceOverview | undefined): GrowthStage | null => {
+  const card = place?.grows.find(one => one.growId === grow.id);
+  if (!card) return grow.summary.stage;
+  return card.allCut ? null : card.stage;
+};
 
 /**
  * What a running grow says in place of its phase, where the phase alone would mislead: that every plant is cut -
  * whichever stage they were cut in -, or a split's stage by its plants, "Blüte · 1 von 2 Pflanzen". Null for a grow
- * whose phase says it all. Every card and row of a grow asks here.
+ * whose phase says it all. Every card and row of a grow asks here, a shared page's too; `said` is the stage where the
+ * caller names it its own way.
  */
-export const insteadOfPhase = (t: Translate, grow: Pick<GrowCard, 'stage' | 'plantCount' | 'standingCount' | 'stageGroups'>): string | null =>
-  allCut(grow)
+export const insteadOfPhase = (
+  t: Translate,
+  grow: Pick<GrowCard, 'stage' | 'allCut' | 'stageGroups'>,
+  said = grow.stage ? t(`home.stage.${grow.stage}`) : '',
+): string | null =>
+  grow.allCut
     ? t('start.allCut')
     : splitWords(
         t,
-        grow.stage ? t(`home.stage.${grow.stage}`) : '',
+        said,
         grow.stage,
         grow.stageGroups.map(group => ({ stage: group.stage, count: group.plantCount })),
       );
@@ -82,6 +94,6 @@ export const useGrowWords = (grow: GrowCard): { phase: string; left: string | nu
   const said = grow.stage ? t(`home.stage.${grow.stage}`) : t('home.card.noPhase');
   return {
     phase: insteadOfPhase(t, grow) ?? (grow.stage && grow.stageWeek !== null ? [said, t('start.week', { week: grow.stageWeek })].join(' · ') : said),
-    left: weeksLeft && !allCut(grow) ? t('start.harvestIn', { count: weeksLeft }) : null,
+    left: weeksLeft && !grow.allCut ? t('start.harvestIn', { count: weeksLeft }) : null,
   };
 };

@@ -505,7 +505,7 @@ describe('Start of one place with a camera and a grow', () => {
   /** A grow reopened after its last plant came down read "Noch keine Phase", as if it waited for one. */
   it('says of a running grow whose plants are all harvested that they are, and no stage or harvest to come', async () => {
     server.grow.set('grow-1', { id: 'grow-1', scheme: { grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) } });
-    onePlace(overviewOf({ grows: [growOf({ stage: null, stageWeek: null, standingCount: 0 })] }), true);
+    onePlace(overviewOf({ grows: [growOf({ stage: null, stageWeek: null, standingCount: 0, allCut: true })] }), true);
     draw();
 
     expect((await screen.findByText('Every plant harvested')).closest('a')).toHaveAttribute('href', '/grow');
@@ -2121,12 +2121,13 @@ describe('Start with several places', () => {
       dayNumber: 9,
       plantCount: 3,
       standingCount: 3,
+      allCut: false,
       stageGroups: [
         { stage: 'flowering', plantCount: 1 },
         { stage: 'vegetative', plantCount: 2 },
       ],
     });
-    server.home = homeOf([cardOf({ grow: growOf({ plantCount: 2, standingCount: 0 }) }), { ...tent(), grow: split }], true);
+    server.home = homeOf([cardOf({ grow: growOf({ plantCount: 2, standingCount: 0, allCut: true }) }), { ...tent(), grow: split }], true);
     draw();
 
     const card = (spaceId: string) => screen.getAllByRole('link').find(link => link.getAttribute('href') === `/spaces/${spaceId}`);

@@ -101,6 +101,7 @@ const GROWING: HomeSpaceCard['grow'] = {
   isAuto: false,
   plantCount: null,
   standingCount: null,
+  allCut: false,
   strains: [],
   coverMediaId: null,
   stageGroups: [],
