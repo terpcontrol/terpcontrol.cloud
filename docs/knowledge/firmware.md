@@ -1,6 +1,6 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
-updated: 2026-12-18
+updated: 2026-12-22
 source: a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
@@ -164,7 +164,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   compared with `<` once kept a fridge in maintenance for two days and could hold the CO2 valve open.
 - Devices run on UTC (`gmtime`); only the app converts time zones. A window across 00:00 UTC is the firmware's to
   handle: the plug timer is on while `t >= ontime || t < end - 24 h`, and its menu allows up to 1080 min.
-- The clock comes from SNTP; the controller also has an MCP7940 battery RTC and starts from it.
+- The clock comes from SNTP; the controller also has an MCP7940 battery RTC and starts from it. A clock set at the
+  knob keeps its date (`showClockEditor`, every type with a clock in its menu): readings from 1970 are never sent.
+  Until 2026-12-22 the plug and the light put the date back, and sent nothing until the next time from SNTP.
 
 ## Connection and recovery
 
@@ -271,6 +273,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   stored as readings and the regulation acted on: a fan without a sensor ran as if the air were 20 °C and 20 %,
   at `min_speed` under the default targets. A read that fails later holds the last good reading; the fan counts
   no failures and has no failsafe.
+- The Plantalytix Socket (`plug`) has its relay off until it has a reading and once its readings fail, in every
+  mode but `timer` ([smart-sockets.md](smart-sockets.md#the-plantalytix-socket-plug)).
 - A socket keeps the last target reported to it (`wifiReportSmartSocketOutputs()`) and has it re-sent every minute,
   so every branch that zeroes outputs has to report too. The controller's and the fridge's failsafes report every
   target off, `running` included, as the OFF mode does; cloud overrides and the timer roles still apply. Until #145

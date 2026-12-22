@@ -1,5 +1,6 @@
 #include "plug.h"
 #include "dashboard.h"
+#include "devicetime.h"
 #include "grow.h"
 #include "growui.h"
 #include "wifi.h"
@@ -47,7 +48,7 @@ namespace fg {
     uint8_t error;
 
     static unsigned sensor_fails = 0;
-    static TickType_t last_co2_sample;
+    bool has_reading = false;
 
     Wire.end();
     Wire.begin(PIN_SENSOR_I2CSDA, PIN_SENSOR_I2CSCL, SENSOR_I2C_FRQ);
@@ -59,7 +60,7 @@ namespace fg {
         state.temperature = daisyslave.getTemperature();
         state.humidity = daisyslave.getHumidity();
         Serial.printf("TEMP: %f, HUM: %f, CO2: %f\n", daisyslave.getTemperature(), daisyslave.getHumidity(), daisyslave.getCo2());
-        sensor_fails = 0;
+        has_reading = true;
       }
       else {
         sensor_fails++;
@@ -82,7 +83,7 @@ namespace fg {
       else {
         state.temperature = temperature;
         state.humidity = humidity;
-        sensor_fails = 0;
+        has_reading = true;
       }
       state.co2 = 0;
     }
@@ -113,10 +114,21 @@ namespace fg {
               state.co2 = co2;
               state.temperature = temperature;
               state.humidity = humidity;
-              sensor_fails = 0;
+              has_reading = true;
             break;
           }
         }
+      }
+
+      // An SCD4x that lost its supply for a moment answers as before but has
+      // stopped measuring, so nothing above counts as a failure. It is started
+      // again like one that went missing.
+      if(has_reading) {
+        last_scd_sample = xTaskGetTickCount();
+      }
+      else if(xTaskGetTickCount() - last_scd_sample > SCD_SAMPLE_TIMEOUT) {
+        Serial.println("no sample from the CO2 sensor!!!");
+        sensor_fails = MAX_SENSOR_FAILS;
       }
     }
     else {
@@ -134,10 +146,14 @@ namespace fg {
     Wire.end();
     Wire.begin(PIN_SDA, PIN_SCL);
 
-    if(sensor_fails < 10) {
+    // Only a reading makes the air known: a sensor that was merely found, at
+    // boot or after a failure, has not measured it yet, and `state` holds 0 or
+    // a value from before.
+    if(has_reading) {
+      sensor_fails = 0;
       sensors_valid = true;
     }
-    else {
+    else if(sensor_fails >= MAX_SENSOR_FAILS) {
       sensors_valid = false;
       state.sensor_type = SENSOR_TYPE_NONE;
     }
@@ -445,6 +461,10 @@ namespace fg {
 
       loadIfAvaliable(new_settings.co2.mode, doc["co2"]["mode"]);
       loadIfAvaliable(new_settings.co2.period, doc["co2"]["period"]);
+      // The dosing divides by the period; none at all is read as one left out.
+      if(new_settings.co2.period == 0) {
+        new_settings.co2.period = PlugControllerSettings().co2.period;
+      }
       loadIfAvaliable(new_settings.co2.duration, doc["co2"]["duration"]);
       loadIfAvaliable(new_settings.co2.on, doc["co2"]["on"]);
       loadIfAvaliable(new_settings.co2.off, doc["co2"]["off"]);
@@ -732,6 +752,7 @@ namespace fg {
               Serial.println("Error trying to execute startPeriodicMeasurement(): ");
               found_sensor = false;
             }
+            last_scd_sample = xTaskGetTickCount();
           }
         }
       }
@@ -889,6 +910,9 @@ namespace fg {
 
   void PlugController::initSettingsMenu(UserInterface* ui) {
 
+    auto editClock = [ui, this]() {
+      showClockEditor(ui, &state.timeofday, [](time_t changed) { MCP7940.adjust(DateTime((uint32_t)changed)); });
+    };
 
     auto menu = ui->push<SelectMenu>(tr(Text::MENU));
 
@@ -942,25 +966,7 @@ namespace fg {
       });
 
       if(settings.usedaynight) {
-        menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
-            // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
-            if(value / 60 == shown) {
-              ui->pop();
-              return;
-            }
-            struct timeval time_now;
-            time_now.tv_sec = value;
-            time_now.tv_usec = 0;
-            settimeofday(&time_now, NULL);
-
-            int hours = value / 3600;
-            int minutes = (value - hours * 3600) / 60;
-            DateTime now(2000, 1, 1, hours, minutes);
-            MCP7940.adjust(now);
-            ui->pop();
-          });
-        });
+        menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, editClock);
 
         menu->addOption(tr(Text::DAYRISE_UTC), ICON8_SUN, [ui, this](){
           ui->push<TimeEntry>(tr(Text::DAYRISE_UTC), settings.daynight.day, [ui, this](uint32_t value) {
@@ -1017,16 +1023,16 @@ namespace fg {
       }
       else {
         menu->addOption(tr(Text::ON_POINT), ICON8_THERMO, [ui, this](){
-          ui->push<FloatInput>(tr(Text::ON_POINT), settings.heater.night.on, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.heater.night.on = value;
+          ui->push<FloatInput>(tr(Text::ON_POINT), settings.heater.day.on, "C", 0, 40, 1, 0, [ui, this](float value) {
+            settings.heater.day.on = value;
             saveAndUploadSettings();
             ui->pop();
           });
         });
 
         menu->addOption(tr(Text::OFF_POINT), ICON8_THERMO, [ui, this](){
-          ui->push<FloatInput>(tr(Text::OFF_POINT), settings.heater.night.off, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.heater.night.off = value;
+          ui->push<FloatInput>(tr(Text::OFF_POINT), settings.heater.day.off, "C", 0, 40, 1, 0, [ui, this](float value) {
+            settings.heater.day.off = value;
             saveAndUploadSettings();
             ui->pop();
           });
@@ -1072,16 +1078,16 @@ namespace fg {
       }
       else {
         menu->addOption(tr(Text::ON_POINT), ICON8_THERMO, [ui, this](){
-          ui->push<FloatInput>(tr(Text::ON_POINT), settings.cooler.night.on, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.cooler.night.on = value;
+          ui->push<FloatInput>(tr(Text::ON_POINT), settings.cooler.day.on, "C", 0, 40, 1, 0, [ui, this](float value) {
+            settings.cooler.day.on = value;
             saveAndUploadSettings();
             ui->pop();
           });
         });
 
         menu->addOption(tr(Text::OFF_POINT), ICON8_THERMO, [ui, this](){
-          ui->push<FloatInput>(tr(Text::OFF_POINT), settings.cooler.night.off, "C", 0, 40, 1, 0, [ui, this](float value) {
-            settings.cooler.night.off = value;
+          ui->push<FloatInput>(tr(Text::OFF_POINT), settings.cooler.day.off, "C", 0, 40, 1, 0, [ui, this](float value) {
+            settings.cooler.day.off = value;
             saveAndUploadSettings();
             ui->pop();
           });
@@ -1127,16 +1133,16 @@ namespace fg {
       }
       else {
         menu->addOption(tr(Text::ON_POINT), ICON8_DROP, [ui, this](){
-          ui->push<FloatInput>(tr(Text::ON_POINT), settings.humidify.night.on, "%", 0, 100, 1, 0, [ui, this](float value) {
-            settings.humidify.night.on = value;
+          ui->push<FloatInput>(tr(Text::ON_POINT), settings.humidify.day.on, "%", 0, 100, 1, 0, [ui, this](float value) {
+            settings.humidify.day.on = value;
             saveAndUploadSettings();
             ui->pop();
           });
         });
 
         menu->addOption(tr(Text::OFF_POINT), ICON8_DROP, [ui, this](){
-          ui->push<FloatInput>(tr(Text::OFF_POINT), settings.humidify.night.off, "%", 0, 100, 1, 0, [ui, this](float value) {
-            settings.humidify.night.off = value;
+          ui->push<FloatInput>(tr(Text::OFF_POINT), settings.humidify.day.off, "%", 0, 100, 1, 0, [ui, this](float value) {
+            settings.humidify.day.off = value;
             saveAndUploadSettings();
             ui->pop();
           });
@@ -1182,16 +1188,16 @@ namespace fg {
       }
       else {
         menu->addOption(tr(Text::ON_POINT), ICON8_DROP, [ui, this](){
-          ui->push<FloatInput>(tr(Text::ON_POINT), settings.dehumidify.night.on, "%", 0, 100, 1, 0, [ui, this](float value) {
-            settings.dehumidify.night.on = value;
+          ui->push<FloatInput>(tr(Text::ON_POINT), settings.dehumidify.day.on, "%", 0, 100, 1, 0, [ui, this](float value) {
+            settings.dehumidify.day.on = value;
             saveAndUploadSettings();
             ui->pop();
           });
         });
 
         menu->addOption(tr(Text::OFF_POINT), ICON8_DROP, [ui, this](){
-          ui->push<FloatInput>(tr(Text::OFF_POINT), settings.dehumidify.night.off, "%", 0, 100, 1, 0, [ui, this](float value) {
-            settings.dehumidify.night.off = value;
+          ui->push<FloatInput>(tr(Text::OFF_POINT), settings.dehumidify.day.off, "%", 0, 100, 1, 0, [ui, this](float value) {
+            settings.dehumidify.day.off = value;
             saveAndUploadSettings();
             ui->pop();
           });
@@ -1220,7 +1226,7 @@ namespace fg {
 
       if(settings.co2.mode == PlugControllerSettings::CO2MODE_PERIODIC) {
         menu->addOption(tr(Text::PERIOD), ICON8_GEAR, [ui, this](){
-          ui->push<FloatInput>(tr(Text::PERIOD), settings.co2.period, "min", 0, 120, 1, 0, [ui, this](float value) {
+          ui->push<FloatInput>(tr(Text::PERIOD), settings.co2.period, "min", 1, 120, 1, 0, [ui, this](float value) {
             settings.co2.period = value;
             saveAndUploadSettings();
             ui->pop();
@@ -1254,69 +1260,63 @@ namespace fg {
     }
 
     if(settings.workmode == PlugControllerSettings::MODE_TIMER) {
-      menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-          ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
-            // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
-            if(value / 60 == shown) {
-              ui->pop();
-              return;
-            }
-            struct timeval time_now;
-            time_now.tv_sec = value;
-            time_now.tv_usec = 0;
-            settimeofday(&time_now, NULL);
-
-            int hours = value / 3600;
-            int minutes = (value - hours * 3600) / 60;
-            DateTime now(2000, 1, 1, hours, minutes);
-            MCP7940.adjust(now);
-            ui->pop();
-          });
-        });
+      menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, editClock);
 
       menu->addOption(tr(Text::TIMESLOTS), ICON8_GEAR, [ui, this](){
         auto menu = ui->push<SelectMenu>(tr(Text::TIMESLOTS));
 
         menu->addBack(ui);
 
-        unsigned id = 1;
-        for(auto& timeframe : settings.timer.timeframes) {
+        for(size_t slot = 0; slot < settings.timer.timeframes.size(); slot++) {
 
           char time_name[128];
           char duration_name[128];
-          sprintf(time_name, tr(Text::ON_TIME_N), id);
-          sprintf(duration_name, tr(Text::DURATION_N), id);
+          sprintf(time_name, tr(Text::ON_TIME_N), (unsigned)slot + 1);
+          sprintf(duration_name, tr(Text::DURATION_N), (unsigned)slot + 1);
 
-          menu->addOption(time_name, ICON8_GEAR, [ui, this, time_name, &timeframe](){
-            ui->push<TimeEntry>(time_name, timeframe.ontime, [ui, this, &timeframe](uint32_t value) {
-              timeframe.ontime = value;
-              saveAndUploadSettings();
+          menu->addOption(time_name, ICON8_GEAR, [ui, this, time_name, slot](){
+            auto timeframe = timerslot(slot);
+            if(!timeframe) return;
+            ui->push<TimeEntry>(time_name, timeframe->ontime, [ui, this, slot](uint32_t value) {
+              if(auto timeframe = timerslot(slot)) {
+                timeframe->ontime = value;
+                saveAndUploadSettings();
+              }
               ui->pop();
             });
           });
 
-          menu->addOption(duration_name, ICON8_GEAR, [ui, this, duration_name, &timeframe](){
-            ui->push<FloatInput>(duration_name, timeframe.duration, "min", 0, 1080, 1, 0, [ui, this, &timeframe](float value) {
-              timeframe.duration = value;
-              saveAndUploadSettings();
+          menu->addOption(duration_name, ICON8_GEAR, [ui, this, duration_name, slot](){
+            auto timeframe = timerslot(slot);
+            if(!timeframe) return;
+            ui->push<FloatInput>(duration_name, timeframe->duration, "min", 0, 1080, 1, 0, [ui, this, slot](float value) {
+              if(auto timeframe = timerslot(slot)) {
+                timeframe->duration = value;
+                saveAndUploadSettings();
+              }
               ui->pop();
             });
           });
-          id++;
         }
 
-        menu->addOption(tr(Text::ADD), ICON8_GEAR, [ui, this](){
-          settings.timer.timeframes.push_back({36000, 10});
-          saveAndUploadSettings();
-          ui->pop();
-          ui->pop();
-          initSettingsMenu(ui);
-        });
+        if(settings.timer.timeframes.size() < MAX_TIMEFRAMES) {
+          menu->addOption(tr(Text::ADD), ICON8_GEAR, [ui, this](){
+            if(settings.timer.timeframes.size() < MAX_TIMEFRAMES) {
+              settings.timer.timeframes.push_back({36000, 10});
+              saveAndUploadSettings();
+            }
+            ui->pop();
+            ui->pop();
+            initSettingsMenu(ui);
+          });
+        }
 
         if(settings.timer.timeframes.size() > 0) {
           menu->addOption(tr(Text::REMOVE), ICON8_GEAR, [ui, this](){
-            settings.timer.timeframes.pop_back();
-            saveAndUploadSettings();
+            if(!settings.timer.timeframes.empty()) {
+              settings.timer.timeframes.pop_back();
+              saveAndUploadSettings();
+            }
             ui->pop();
             ui->pop();
             initSettingsMenu(ui);
