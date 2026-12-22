@@ -197,14 +197,15 @@ describe('a step’s figure', () => {
 });
 
 describe('a step’s climate chips', () => {
-  it('begin with “Leave as they are”, as beside a phase and a split, which keeps no preset', () => {
+  it('begin with the stage’s own climate, which fills in the figures as the others do and keeps no preset', () => {
     drawAt(<PlanEditor device={device()} plan={null} draft={draft({ stage: 'flowering', preset: 'late_flowering' })} onClose={() => {}} />);
     const chips = within(screen.getByRole('group', { name: 'Climate preset' }));
 
-    expect(chips.getAllByRole('button').map(chip => chip.textContent)[0]).not.toBe('Flower');
-    fireEvent.click(chips.getByRole('button', { name: 'Leave as they are' }));
+    expect(chips.getAllByRole('button').map(chip => chip.textContent)[0]).toBe('Flower');
+    expect(chips.queryByRole('button', { name: 'Leave as they are' })).not.toBeInTheDocument();
+    fireEvent.click(chips.getByRole('button', { name: 'Flower' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save the plan' }));
-    expect(state.saved[0].steps[0]).toMatchObject({ stage: 'flowering', preset: null });
+    expect(state.saved[0].steps[0]).toMatchObject({ stage: 'flowering', preset: null, lightHours: 12 });
   });
 });
 

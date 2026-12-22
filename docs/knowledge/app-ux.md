@@ -2351,8 +2351,9 @@ page the same day ("after the walk" below) - none of those is Chris's.
 - Admin's "+ Konto", the fleet's filter chips and search field and "Pausieren" are 36 px
   targets. The support view says a device's configuration in the app's words - also what the server writes into a
   fridge's document (`co2.sunsetOff`, the dehumidifier's tuning) and what the cloud keeps beside it (the leaf
-  offsets where the device's VPD is read - a fridge's and a tent controller's always, an AIR fan's, a lamp module's and
-  a socket's where it leads its place or stands in none, as the specification of issue #275 approved on 2026-12-11 -, the lux factor where its light
+  offsets where the device's VPD is read - a fridge's and a tent controller's always, an AIR fan's where it leads its
+  place or stands in none, as the specification of issue #275 approved on 2026-12-11, and since 2026-12-22 a lamp
+  module's and a socket's on the same terms, whose VPD Start draws there just so -, the lux factor where its light
   sensor reports lux - `sensorFactorsOf`,
   `ui/climate-hardware.ts`, as the device page offers them -, `control.*`) -, the stored path small under each name and a time on both clocks, and a device
   nobody owns whether its owner gave it up or deleted their account (`DeviceState.released`); a never-heard device's
