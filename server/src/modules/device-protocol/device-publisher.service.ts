@@ -165,8 +165,9 @@ export class DevicePublisherService {
    */
   public configuration(device: Pick<StoredDevice, 'id' | 'type'>, configuration: DeviceConfiguration): boolean {
     const payload = payloadOf(device.type, configuration);
-    this.lastSent.set(device.id, payload);
-    return this.mqtt.publish(deviceTopic(device.id, 'configuration'), payload);
+    const sent = this.mqtt.publish(deviceTopic(device.id, 'configuration'), payload);
+    if (sent) this.lastSent.set(device.id, payload);
+    return sent;
   }
 
   /**

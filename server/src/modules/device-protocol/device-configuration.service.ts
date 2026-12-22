@@ -478,8 +478,6 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
       bare,
       inSpell(before, device.baseWorkmode, device.beforeDrying),
       inSpell(configuration, mode?.base ?? device.baseWorkmode, beforeDrying),
-      before,
-      configuration,
       appliedOf(intent, before, held),
       device,
       seedling ? SEEDLING : null,
@@ -890,8 +888,6 @@ const namedAfter = (
   bare: boolean,
   was: boolean,
   is: boolean,
-  before: DeviceConfiguration | null,
-  after: DeviceConfiguration,
   named: { appliedClimate?: AppliedClimate | null },
   device: Pick<StoredDevice, 'appliedClimate' | 'climateBeforeSpell'>,
   seedling: AppliedClimate | null,
@@ -903,10 +899,8 @@ const namedAfter = (
   if (!was && is) return { set: { ...named, climateBeforeSpell: device.appliedClimate ?? null }, forget: false, endsOn: undefined };
   if (was && !is && bare) {
     const endsOn = seedling ?? climateBefore(device);
-    // Ended on figures nobody named, the place holds none of the spell's thresholds; switched off rather than ended, a
-    // germination keeps its own, as it always did.
-    const back = before?.workmode === 'dry' || SCHEDULED_MODES.includes(after.workmode as string);
-    return { set: { appliedClimate: endsOn }, forget: true, endsOn: endsOn ?? (back ? null : undefined) };
+    // Ended on figures nobody named, the place holds none of the spell's thresholds. One switched off is not ended (`is`).
+    return { set: { appliedClimate: endsOn }, forget: true, endsOn };
   }
   return { set: named, forget: !is, endsOn: undefined };
 };

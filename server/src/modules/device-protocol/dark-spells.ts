@@ -133,7 +133,9 @@ export const spellTurn = ({
 
   const night = memory.beforeGermination;
   const begins = workmode === 'breed' && before?.workmode !== 'breed' && night === null;
-  const back = night !== null && typeof workmode === 'string' && SCHEDULED_MODES.includes(workmode);
+  // Ended while switched off, it is over with that write too: the device comes back on in a mode with a day and a night.
+  const next = workmode === 'off' ? base : workmode;
+  const back = night !== null && !dries && typeof next === 'string' && SCHEDULED_MODES.includes(next);
   // A drying spell begun out of germination for good - the drying chip, a drying stage - ends it too, and puts aside the
   // night from before germination, not germination's 75 %. One begun while germinating that goes back to germination (its
   // base stays `breed`) keeps the memory for then.

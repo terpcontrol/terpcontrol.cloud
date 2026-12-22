@@ -116,7 +116,8 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   written (the session's analogue). **A spell nudged by hand while it ran ends the same way**, on the climate it came
   from (the same session, after its focused critic: the end throws the spell's figures away anyway); what it put
   aside is let go only when it ends, so neither a figure changed by hand nor a step's re-send forgets it. A
-  germination switched off and on again is still the same spell (`inSpell` reads the base mode). The device's control says what ending puts
+  germination switched off and on again is still the same spell (`inSpell` reads the base mode). Ended while it is
+  switched off, it is over with that write: figures, name and bands are back before the device is switched on again. The device's control says what ending puts
   it on (`control.endsOn`, `spellEndsOn`), and the end sheet says it before the tap. **A spell ended at the device's own
   menu ends the same way**: the menu changes the work mode and nothing else, so the figures the spell wrote over, the
   climate's name and the bands come back from what the cloud kept, and go to the device (`endedAtMenu`,

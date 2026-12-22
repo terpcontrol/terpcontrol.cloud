@@ -172,6 +172,42 @@ describe('a dark spell leaves the device as it found it', () => {
     });
   }
 
+  /** "Keimung beenden" is offered while the device is off, and what it says comes back then comes back with it. */
+  for (const [off, switchOff] of Object.entries({
+    'in the app': () => configuration.configure(DEVICE, { control: false }, OWNER),
+    'at the menu': () => atMenu({ workmode: 'off' }),
+  }))
+    for (const [on, switchOn] of Object.entries({
+      'in the app': () => configuration.configure(DEVICE, { control: true }, OWNER),
+      'at the menu': () => atMenu({ workmode: 'small' }),
+    })) {
+      it(`germination ended while switched off ${off}, switched on again ${on}`, async () => {
+        await controller(NAMED);
+        await alarms.followClimate(DEVICE, 'vegetative', null);
+        const before = await heldNow();
+
+        await picked('germination');
+        await switchOff();
+        await configuration.configure(DEVICE, { mode: 'standard' }, OWNER);
+        expect(await heldNow()).toEqual({ ...before, figures: { ...before.figures, workmode: 'off' } });
+
+        await switchOn();
+        expect(await heldNow()).toEqual(before);
+      });
+    }
+
+  it('ends a germination on the grower´s own climate while switched off without leaving its thresholds behind', async () => {
+    await controller();
+    const before = await heldNow();
+
+    await picked('germination');
+    await atMenu({ workmode: 'off' });
+    await configuration.configure(DEVICE, { mode: 'standard' }, OWNER);
+    await atMenu({ workmode: 'small' });
+
+    expect(await heldNow()).toEqual(before);
+  });
+
   it('comes back from drying and germination with the light a step or a phase leaves out', async () => {
     for (const next of [
       () => configuration.applyConfiguration(DEVICE, {}, 'seedling'),
