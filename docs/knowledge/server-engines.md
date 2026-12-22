@@ -1,6 +1,6 @@
 ---
 summary: What the server does on its own and for a device, and the rules behind it - alarms and notifications, device settings and plans, tasks and commands, the read models screens judge by
-updated: 2026-12-17
+updated: 2026-12-22
 source: the focused critic's list after the eleventh walk's fix round built - a plan step ending a germination as its button does, a nudged spell ending on its climate, a plan started for the place's lead grow, a preset that only named the figures taken back (the redesign session's fix round of 2026-11-16, questions 86 to 88 settled by the session); the eleventh whole-app walk's lists built - a plan step without figures moves no band, an undo puts the bands back, a germination from no name ends on Sämling, a plan's own grow, a line for a climate over the standing phase (the redesign session's fix round of 2026-11-16; Sämling: Chris, 2026-11-16); the tenth whole-app walk's lists built - every climate written moves the place's bands by one way, a spell ended on the climate it came from, a device in a place where no climate was written without bands, a silence across a whole window (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a place's bands follow the climate written, an alarm line every grow's there, a silence stamped at the pass, one silence of split alerts, a device moved away silent (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - germination judged by the place, a silence from its last sample, "back after" from the silence (the redesign session's fix round of 2026-11-15); the seventh whole-app walk's lists built - stage rules by what a device measures (the redesign session's fix round of 2026-11-15); the sixth whole-app walk's lists built - excursions after a silence, a climate only into the sections a document carries (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - an alarm ending during maintenance, a silence's seconds, an awaited climate from a grow's phase, excursions from the samples, Verlauf's stretches across its edges, today's done tasks (the redesign session's fix round of 2026-11-14); a climate that waits for a device's first settings, an alarm's firings beside the tail (the redesign session's fix round after the fourth whole-app walk, 2026-11-14); a plan step without a preset clears the preset's name, built as Chris answered (the third whole-app walk's fix round, 2026-11-14); a target changed by hand clears the preset's name (Chris, 2026-11-14); the climate preset a device was put on, kept (the redesign session's fix round of 2026-11-14); no night shorter than a minute, alarm limits that contradict each other refused (the redesign session's final fix round, second part, 2026-11-13); regulation off as a stretch of the day, a device's rules counted on their page (the redesign session's final fix round, 2026-11-13); Verlauf's eighth list - the interval pooled and bounded, four and a half of them, one verdict carried by the answer (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence by the interval the device was keeping (the redesign session of 2026-11-13, not Chris); a device heard by any of its fields (the redesign session of 2026-11-13, after Verlauf's sixth walk); Chris (fridge tuning and germination, 2026-10-01..04); app-rewrite sessions and their critics 2026-09..10; commit history up to #141 (2026-10-07); codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the diary read of the navigation redesign (2026-11-12); the redesign session of 2026-11-12, a pending switch read as the firmware reads it included; the Timeline's step, extremes and named window (the redesign session of 2026-11-12, measured on a session stack); Verlauf's walk and its fixes (the redesign session of 2026-11-12); alerts listed by when they ended: the redesign session's clearing-up round of 2026-11-13; the report's count of entries (the redesign session after its critic's walk of the clearing-up round, 2026-11-13)
 paths:
   - server/src/modules/alarm/**
@@ -16,6 +16,8 @@ paths:
   - shared-types/src/v1/configuration-fields.ts
   - shared-types/src/v1/climate-presets.ts
   - shared-types/src/v1/alert-routing.ts
+  - shared-types/src/v1/alarm-figures.ts
+  - shared-types/src/v1/called.ts
   - shared-types/src/v1/plan-clock.ts
 ---
 # Server engines
@@ -38,6 +40,20 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   every value: it is refused on create and on an update that brings a `watch`, 422 `limits_contradict`
   (`refuseContradiction`, `alarm-rule.service.ts`; the redesign session of 2026-11-13, after "über 70, unter 80"
   fired at once).
+- **A rule holds no figure that keeps it from ever firing** (`shared-types/src/v1/alarm-figures.ts`, the one table
+  the sheet and the server refuse by): each reading's limits between what a tent, a fridge or an unheated room can
+  read, an output's on the scale its series carries, `forSeconds` up to a day, `repeatSeconds` up to a week, neither
+  negative. Outside it: 400 `validation_failed`, `too_big` / `too_small` per field, as a target is refused. A figure
+  sent as it is stored passes, since the sheet sends a rule whole and older rules hold odd ones. A rule's name is
+  never blank (400 on create and update); the sheet names one saved without after what it watches (`nameOf`,
+  `alarms/rules.ts`).
+- **Readings a device kept while it was offline are judged by their own time** (`AlarmEngineService.onSample`,
+  `isReplayed`): how long a value was out of bounds, and when an episode began and ended, come from the readings'
+  stamps, not from their arrival, which is seconds for hours of them. **An alarm that is already over when they
+  arrive goes to the diary and Meldungen only** - no push, mail, Telegram or webhook (Chris, 2026-12-22). One that
+  still holds at the first current reading is said then, once, with "seit" and its start; until then its rule
+  carries `state.untold`. A stamp counts as replayed when it lies more than 15 s back and further back than the
+  device's readings have been steadily arriving, so a device whose clock is slow is judged as before.
 - The health loop (`alarm-health.service.ts`, every 60 s) raises what no reading reports: the `offline` rule every
   device carries (critical, repeating every 30 min) and a camera's stale warning (on unless the camera turns it off).
   Silence counts from `heardAt`, the later of `state.lastSeenAt` and the newest stored sample
@@ -151,6 +167,17 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   `utils/webhookTemplate.ts`, trigger and resolve targets split by `|`, optionally called through the device's tunnel
   to reach a home network; a failure becomes a `message-alarm-webhook-error` line) or is routed by the person's
   settings: `alertCategory` sends critical to `alerts`, warning to `warnings`, info nowhere.
+- **A notification is written in the account's language** (Chris, 2026-12-22; `preferences.locale`, times in
+  `preferences.timezone`), each person of a place in their own, a rule's own mail and a plan's mails in the device
+  owner's. It names the place, the rule and the device as the app does and gives a figure with its unit, never an id:
+  "Zelt 1: Zu warm" / "Temperatur 32,5 °C · über 31 °C · Controller". The server's few words are in
+  `server/src/common/v1/words.ts`, which `server-words.spec.ts` holds to the webapp's catalogues; what a thing is
+  called - the rule's title, "Kompressor" on a fridge - is decided in `shared-types/src/v1/called.ts` for both. A
+  message is a function of its reader (`News.words`, `notification.types.ts`) that `NotificationService` calls per
+  account; `NamesService` looks the names up. A webhook's fields and `{{placeholders}}` are a contract with somebody's
+  automation and stay as they are: only `title` and `body`, the text for people, follow the language.
+- A webhook switched on is given no row of the grid by itself - it may drive something at home -, and its card says
+  so, as the other channels' cards do.
 - The routing rules the alarm screens state too are `shared-types/src/v1/alert-routing.ts`, so a change there reaches
   both: `alertCategory`; `silenceOf` (a mute holds back everything, quiet hours never a critical alarm), with
   `inQuietWindow` on the account's clock; the 30-minute repeat a critical rule is written with; the mail floor (at
