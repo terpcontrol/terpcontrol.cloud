@@ -45,8 +45,35 @@ export interface Plot {
   alarms: readonly PlotSpan[];
 }
 
-/** From this many points down each one is drawn as a dot on its line: a window zoomed that far is read sample by sample. */
-const DOTS_UNTIL = 130;
+/**
+ * From this many points down each one is drawn as a dot on its line: a window zoomed that far is read sample by
+ * sample. Every dot is a point of the answer, never drawing - but a day of them, a hundred on a phone's width, stood
+ * shoulder to shoulder and the line read as a string of beads, so the dots begin where they can be told apart.
+ */
+const DOTS_UNTIL = 40;
+
+/**
+ * A soft fall of the line's own colour under a curve that has the plot to itself, strongest at the line and gone at
+ * the floor. Decoration only: it follows the same straight strokes from point to point and breaks where they break,
+ * so it says nothing the line does not. Two curves on one plot get none - their fills would lie over each other.
+ */
+const fillUnder = (colour: string) =>
+  /^#[0-9a-f]{6}$/i.test(colour)
+    ? {
+        origin: 'start' as const,
+        color: {
+          type: 'linear' as const,
+          x: 0,
+          y: 0,
+          x2: 0,
+          y2: 1,
+          colorStops: [
+            { offset: 0, color: `${colour}24` },
+            { offset: 1, color: `${colour}00` },
+          ],
+        },
+      }
+    : undefined;
 
 /**
  * The option a plot comes to. The night goes behind the band and both behind
@@ -65,6 +92,7 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
     const spread = line.points.some(point => point[2] !== undefined);
     const base = { type: 'line' as const, yAxisIndex: index, silent: true, connectNulls: false, showSymbol: false };
     const dotted = line.shape === 'points' || line.points.length <= DOTS_UNTIL;
+    const alone = plot.lines.length === 1 && line.shape === 'line' && !line.dashed;
 
     return [
       ...(spread && !line.dashed
@@ -82,7 +110,7 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
               stackStrategy: 'all' as const,
               data: line.points.map(([time, value, min, max]) => [time, value === null ? null : (max ?? value) - (min ?? value)]),
               lineStyle: { opacity: 0 },
-              areaStyle: { color: colour, opacity: 0.22 },
+              areaStyle: { color: colour, opacity: 0.16 },
             },
           ]
         : []),
@@ -97,8 +125,15 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
         showSymbol: true,
         symbol: dotted ? 'circle' : 'none',
         symbolSize: line.shape === 'points' ? 7 : 4,
+        ...(alone && fillUnder(colour) ? { areaStyle: fillUnder(colour) } : {}),
         itemStyle: line.shape === 'points' ? { color: palette.card, borderColor: colour, borderWidth: 1.5 } : { color: colour },
-        lineStyle: { width: line.dashed ? 1.2 : 1.6, type: line.dashed ? ('dashed' as const) : ('solid' as const), color: colour },
+        lineStyle: {
+          width: line.dashed ? 1.2 : 1.8,
+          type: line.dashed ? ('dashed' as const) : ('solid' as const),
+          color: colour,
+          join: 'round' as const,
+          cap: 'round' as const,
+        },
         markArea: {
           silent: true,
           data:
@@ -109,7 +144,7 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
                     { xAxis: span.to },
                   ]),
                   ...plot.bands.map(band => [
-                    { xAxis: band.from, yAxis: band.low, itemStyle: { color: palette.band } },
+                    { xAxis: band.from, yAxis: band.low, itemStyle: { color: palette.band, opacity: 0.7 } },
                     { xAxis: band.to, yAxis: band.high },
                   ]),
                   ...plot.alarms.map(span => [{ xAxis: span.from, itemStyle: { color: `${palette.alarm}30` } }, { xAxis: span.to }]),
