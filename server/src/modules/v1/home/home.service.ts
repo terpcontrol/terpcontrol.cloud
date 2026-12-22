@@ -186,17 +186,36 @@ export class HomeService {
       ).map(grow => [grow.id, grow]),
     );
 
+    const tails = await Promise.all(
+      cards.map(({ space, grow }) =>
+        // The grow's diary where there is a grow; the place's own lines - an alarm's, the plan's - where there is none.
+        diaryTail(
+          this.entries,
+          grow ? linesOfGrow(seen.get(grow.id)!) : { spaceId: space!.id },
+          KEEPER,
+          clampRange(undefined),
+          ENTRIES_PER_CARD,
+          now,
+        ),
+      ),
+    );
+    // Asked of all cards at once: what a line may tell is worked out in the same few reads for one place as for ten.
+    const told = new Map(
+      (
+        await this.access.seenLines(
+          tails.flatMap(tail => tail.lines),
+          reader,
+        )
+      ).map(line => [line.id, line]),
+    );
+
     const answers = await Promise.all(
-      cards.map(async ({ space, grow: stored }): Promise<HomeSpaceCard> => {
+      cards.map(async ({ space, grow: stored }, index): Promise<HomeSpaceCard> => {
         const grow = stored && seen.get(stored.id)!;
+        const tail = tails[index];
         const here = space ? devices.filter(device => device.spaceId === space.id).map(device => device.id) : [];
         const eyes = space ? cameras.filter(camera => camera.spaceId === space.id).map(camera => camera.id) : [];
-        const [tail, still] = await Promise.all([
-          // The grow's diary where there is a grow; the place's own lines - an alarm's, the plan's - where there is none.
-          diaryTail(this.entries, grow ? linesOfGrow(grow) : { spaceId: space!.id }, KEEPER, clampRange(undefined), ENTRIES_PER_CARD, now),
-          this.latestStill(eyes),
-        ]);
-        const lines = await this.access.seenLines(tail.lines, reader);
+        const still = await this.latestStill(eyes);
         const inSpace = readings.filter(reading => here.includes(reading.deviceId));
         const climates = space
           ? climateDevicesOf(
@@ -224,7 +243,7 @@ export class HomeService {
                 now,
               )
             : null,
-          entries: lines.map(entry => serialiseDiaryEntry(entry, hide(grow?.ownerId ?? space!.ownerId), reader)),
+          entries: tail.lines.map(({ id }) => serialiseDiaryEntry(told.get(id)!, hide(grow?.ownerId ?? space!.ownerId), reader)),
           events: tail.events,
           latestStill: still,
           openAlerts: alerts

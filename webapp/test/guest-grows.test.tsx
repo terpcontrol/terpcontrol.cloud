@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
 import { Route, Routes } from 'react-router';
@@ -132,6 +134,22 @@ describe('its page', () => {
     expect(screen.getByRole('button', { name: 'Move' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete grow' })).not.toBeInTheDocument();
     expect(screen.getByText('Only @lea can delete or share this grow.')).toBeInTheDocument();
+  });
+
+  /** At 390 px it wraps under "Woche 1", whose taps it took. jsdom lays nothing out, so the rule is read from the sheet. */
+  it('keeps the tap area of whose it is off the line above', () => {
+    drawAt(
+      <LogProvider>
+        <GrowHead grow={grow} plants={plants} spaces={[tent]}>
+          {null}
+        </GrowHead>
+      </LogProvider>,
+    );
+    expect(screen.getByRole('button', { name: /by @lea/ }).parentElement).toHaveClass(/whose/);
+
+    const sheet = readFileSync(resolve(__dirname, '../src/screens/grow/GrowPage.module.css'), 'utf8');
+    expect(sheet).toMatch(/\.whose button \{[^}]*margin-top: 0;[^}]*padding-top: 0;/);
+    expect(sheet).toMatch(/\.whose button::after \{[^}]*top: 0;/);
   });
 
   it('offers to take back a phase the host set, and not one somebody else did', async () => {

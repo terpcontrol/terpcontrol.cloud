@@ -1,5 +1,6 @@
 import { createAccount, Session } from '../support/api';
 import { provisionDevice } from '../support/device';
+import { setRow } from '../support/fixtures';
 import { A_JPEG } from '../support/pictures';
 
 /**
@@ -159,6 +160,32 @@ describe.each([
     await one.host.client.delete(`/v1/media/${mine}`).expect(204);
     await one.guest.client.get(`/v1/media/${theirs}`).expect(200);
     await one.host.client.delete(`/v1/grows/${own}`).expect(204);
+  });
+
+  it('corrects a guest´s reading and puts no other in its place, nor takes a line off its plant', async () => {
+    const [plant, other] = (await one.host.client.get(`/v1/grows/${one.grow}/plants`).expect(200)).body.items.map((row: { id: string }) => row.id);
+    const water = (key: string, value: number) => ({ values: { kind: 'water', litres: 2, readings: [{ key, value, plantId: null }] } });
+    const line = (
+      await one.guest.client
+        .post('/v1/entries')
+        .send({ kind: 'water', growId: one.grow, plantIds: [plant], ...water('ph', 6.1) })
+        .expect(201)
+    ).body.id;
+    const patch = (body: object) => one.host.client.patch(`/v1/entries/${line}`).send(body);
+
+    for (const less of [water('ec', 1.4), { plantIds: [other] }, { plantIds: [] }]) {
+      expect((await patch(less).expect(403)).body.code).toBe('not_yours_to_delete');
+    }
+    await patch({ ...water('ph', 6.3), plantIds: [plant, other] }).expect(200);
+  });
+
+  it('takes back no phase of somebody whose account is gone', async () => {
+    const phase = (await one.guest.client.post(`/v1/grows/${one.grow}/phases`).send({ stage: 'vegetative' }).expect(201)).body.id;
+    await setRow('entries', { 'values.phaseId': phase }, { authorId: null });
+    await one.host.client.delete(`/v1/grows/${one.grow}/phases/${phase}`).expect(403);
+
+    await setRow('entries', { 'values.phaseId': phase }, { source: 'plan' });
+    await one.host.client.delete(`/v1/grows/${one.grow}/phases/${phase}`).expect(204);
   });
 
   it('is told of its tasks', async () => {

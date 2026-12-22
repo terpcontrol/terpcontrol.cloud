@@ -42,6 +42,10 @@ const REFUSED: Readonly<Record<Need, string>> = { own: 'owned', manage: 'managed
 export const needToEditEntry = (ctx: AccessContext, authorId: string | null): Need =>
   !ctx.isDemo && ctx.userId !== null && ctx.userId === authorId ? 'log' : 'manage';
 
+/** Whether somebody else wrote it; one whose writer has left has no author any more and is still theirs. A machine's line is nobody's. */
+export const writtenByAnother = (ctx: AccessContext, entry: Pick<EntryDocument, 'authorId' | 'source'>): boolean =>
+  entry.authorId !== ctx.userId && (entry.authorId !== null || entry.source === 'human');
+
 /** The owner of a place runs a guest's grow in it and deletes nothing of it that somebody else put there (Chris, 2026-12-22). */
 export const refuseTheHost = (grant: Pick<Grant, 'asHost'>): void => {
   if (grant.asHost)

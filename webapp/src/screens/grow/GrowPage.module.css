@@ -108,6 +108,16 @@
   content: '';
 }
 
+/* Whose grow it is stands last and is what wraps on a phone: its tap area grows down and not up, over the terms above. */
+.whose button {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.whose button::after {
+  top: 0;
+}
+
 .public {
   display: inline-flex;
   align-items: center;

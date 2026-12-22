@@ -25,7 +25,7 @@ import type {
   SplitResult,
 } from '@fg2/shared-types/v1';
 import { nameKey } from '@fg2/shared-types/v1-schemas';
-import { AccessService, refuseTheHost, subjectRef } from '@common/v1/access.service';
+import { AccessService, refuseTheHost, subjectRef, writtenByAnother } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { EVERYWHERE, Eyes, eyesIn, eyesOf, isHidden, shotDuring } from '@common/v1/grow-sight';
 import { LineReader } from '@common/v1/line-sight';
@@ -769,7 +769,10 @@ export class GrowsService {
    * person wrote, and none of a guest's: a wrong one they correct.
    */
   public async refuseTakingBack(ctx: AccessContext, grant: Grant, line: QueryFilter<EntryDocument>): Promise<void> {
-    if (grant.asHost && !(await this.entryRows.exists({ ...line, authorId: { $in: [ctx.userId, null] } }))) refuseTheHost(grant);
+    if (!grant.asHost) return;
+
+    const written = await this.entryRows.findOne(line, { authorId: 1, source: 1 }).lean<Pick<EntryDocument, 'authorId' | 'source'>>();
+    if (!written || writtenByAnother(ctx, written)) refuseTheHost(grant);
   }
 
   public removePhase(growId: string, phaseId: string): Promise<void> {

@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import type { Entry, EntryCreate, EntryUpdate, HarvestEntryValues } from '@fg2/shared-types/v1';
+import type { Entry, EntryCreate, EntryDose, EntryReading, EntryUpdate, HarvestEntryValues } from '@fg2/shared-types/v1';
 import { MAINTENANCE_VISIT_SECONDS } from '@fg2/shared-types/v1-schemas';
-import { AccessService, needToEditEntry, refuseTheHost, subjectRef } from '@common/v1/access.service';
+import { AccessService, needToEditEntry, refuseTheHost, subjectRef, writtenByAnother } from '@common/v1/access.service';
 import { AccessContext, Need } from '@common/v1/access.types';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { serialiseEntry } from '@common/v1/entries';
@@ -217,7 +217,7 @@ export class EntryWritesService {
       ...(body.values ? { values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)) } : {}),
     };
 
-    if (writtenByAnother(ctx, entry) && takesOut(entry, changed, grow)) refuseTheHost(grant);
+    if (writtenByAnother(ctx, entry) && takesOut(entry, changed, grow, gone)) refuseTheHost(grant);
 
     await this.entries.updateOne({ id }, { $set: changed }).catch(error => {
       if (!isDuplicateKey(error)) throw error;
@@ -370,15 +370,11 @@ export class EntryWritesService {
   }
 }
 
-/** Whether somebody else wrote it; one whose writer has left has no author any more and is still theirs. A machine's line is nobody's. */
-const writtenByAnother = (ctx: AccessContext, entry: Pick<EntryDocument, 'authorId' | 'source'>): boolean =>
-  entry.authorId !== ctx.userId && (entry.authorId !== null || entry.source === 'human');
-
 /**
  * Whether a correction leaves less of a line than there was, which is deleting by another name: out of its grow or past
- * its end, without its words, a picture, a reading or a figure.
+ * its end, without its words, a picture, a plant that is still there, a reading, a dose or a figure.
  */
-const takesOut = (was: EntryDocument, now: Partial<EntryDocument>, grow: Pick<GrowDocument, 'endedAt'> | null): boolean => {
+const takesOut = (was: EntryDocument, now: Partial<EntryDocument>, grow: Pick<GrowDocument, 'endedAt'> | null, gone: Set<string>): boolean => {
   const values = now.values as unknown as Record<string, unknown> | undefined;
   const end = grow?.endedAt ?? null;
 
@@ -387,12 +383,20 @@ const takesOut = (was: EntryDocument, now: Partial<EntryDocument>, grow: Pick<Gr
     (end !== null && now.occurredAt !== undefined && now.occurredAt > end && was.occurredAt <= end) ||
     (now.text !== undefined && lost(was.text?.trim(), now.text?.trim())) ||
     (now.mediaIds !== undefined && was.mediaIds.some(mediaId => !now.mediaIds!.includes(mediaId))) ||
+    (now.plantIds !== undefined && was.plantIds.some(plantId => !gone.has(plantId) && !now.plantIds!.includes(plantId))) ||
     (values !== undefined && Object.entries(was.values).some(([field, value]) => lost(value, values[field])))
   );
 };
 
-const lost = (was: unknown, now: unknown): boolean =>
-  Array.isArray(was) ? was.length > (Array.isArray(now) ? now.length : 0) : Boolean(was) && !now;
+const lost = (was: unknown, now: unknown): boolean => {
+  if (!Array.isArray(was)) return Boolean(was) && !now;
+
+  const left = Array.isArray(now) ? now.map(nameOf) : [];
+  return was.length > left.length || was.some(one => !left.includes(nameOf(one)));
+};
+
+/** What a reading or a dose is of, whatever its figure says. */
+const nameOf = (one: Partial<EntryReading & EntryDose>): string => [one.key ?? one.productKey, one.plantId ?? ''].join(' ');
 
 /**
  * Every line a person writes carries its author, which is what the undo window
