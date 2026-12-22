@@ -78,7 +78,7 @@ export function DayCard({
   const alt = picture ? t(picture.entry ? 'grow.diary.photoAlt' : 'grow.diary.stillAlt', { day: day.dayNumber }) : '';
 
   return (
-    <article className={styles.day} aria-label={title} ref={into}>
+    <article className={styles.day} aria-label={title} ref={into} data-today={live || undefined}>
       {picture && src ? (
         live && picture.cameraId && picture.entry === null && reader.cameras ? (
           <Link to={`/cameras/${picture.cameraId}`} className={styles.dayPicture}>

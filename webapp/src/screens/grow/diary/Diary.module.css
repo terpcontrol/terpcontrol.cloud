@@ -201,6 +201,32 @@ a.dayClimate::after,
   border-radius: var(--radius-sm);
 }
 
+/* A phone's first look at today: the place as it stands now across the head of the card, the day's name a size up
+   under it, then the day as every card says it. The days before keep the small picture beside their name, so the
+   page opens on one picture and reads on as a list. */
+@media (max-width: 599px) {
+  .day[data-today] {
+    overflow: hidden;
+  }
+
+  .day[data-today] > .dayPicture {
+    grid-column: 1 / -1;
+    width: calc(100% + 2 * var(--space-4));
+    height: auto;
+    aspect-ratio: 16 / 9;
+    margin: -14px calc(-1 * var(--space-4)) 2px;
+    border-radius: 0;
+  }
+
+  .day[data-today] > .dayHead {
+    grid-column: 1 / -1;
+  }
+
+  .day[data-today] .dayTitle {
+    font-size: var(--text-xl);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chevron {
     transition: none;

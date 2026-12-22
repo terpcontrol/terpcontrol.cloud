@@ -188,6 +188,25 @@
   text-align: right;
 }
 
+/* On a phone the two ways out of this grow - to every grow, to a new one - are words in the brand's blue, a finger
+   high and without a frame: the first framed thing on the page is then the grow's own name and bar, not two
+   buttons over it. */
+@media (max-width: 899px) {
+  .actions > .pill {
+    padding: 0;
+    background: none;
+    border-color: transparent;
+  }
+
+  .actions > .pill + .pill {
+    margin-left: var(--space-3);
+  }
+
+  .actions {
+    margin-bottom: 0;
+  }
+}
+
 @media (min-width: 900px) {
   .page {
     max-width: var(--page-width);
