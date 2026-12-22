@@ -1,4 +1,4 @@
-import { growWeekOfDay, plantsAtHead, schemeDayOf } from '@fg2/shared-types/v1-schemas/feeding.js';
+import { growWeekOfDay, schemeDayOf } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { useTranslation } from 'react-i18next';
 import type { GrowCard, GrowthStage } from '@fg2/shared-types/v1';
 import { useGrow } from '@/api/grows';
@@ -26,7 +26,7 @@ export const useProgress = (grow: {
   const weeks = fed?.scheme?.grid.length;
   const reached = grow.stage ? STAGES.indexOf(grow.stage) + 1 : 0;
   if (fed && weeks && grow.dayNumber !== null && reached <= GROWING) {
-    const schemeDay = schemeDayOf(fed, grow.dayNumber, fed.summary.zone, plantsAtHead(fed.summary));
+    const schemeDay = schemeDayOf(fed, grow.dayNumber, fed.summary.zone, fed.summary.headPlantIds);
     const daysLeft = Math.max(0, weeks * 7 - schemeDay);
     return { fill: grow.dayNumber / (grow.dayNumber + daysLeft), reached, weeksLeft: Math.max(0, weeks - growWeekOfDay(schemeDay)) };
   }

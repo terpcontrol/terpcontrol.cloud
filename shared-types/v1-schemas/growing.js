@@ -319,6 +319,9 @@ exports.growSummary = (0, common_js_1.named)('GrowSummary', zod_1.z.object({
         .describe('Which week of its stage the grow is in, counted from the stage’s own start: days 1 to 7 of the stage are week 1 (`stageWeekOf`). Null before the first phase.'),
     isAuto: zod_1.z.boolean().describe('The phase was set by the plan rather than by a person: what the app marks "von allein".'),
     groups: zod_1.z.array(exports.phaseGroup).describe('Empty while every plant shares the headline phase; otherwise every group, that one included.'),
+    headPlantIds: zod_1.z
+        .array(zod_1.z.string())
+        .describe('The plants that stand in the headline phase: those still standing, or all of them where none stands. A feed for the whole grow goes by the phases they went through. Empty where the counts are hidden.'),
     locations: zod_1.z.array(exports.growLocation),
 }));
 /**

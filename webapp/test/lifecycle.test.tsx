@@ -84,6 +84,7 @@ const grow: GrowListItem = {
     zone: 'UTC',
     isAuto: false,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: ['plant-1', 'plant-2', 'plant-3'] }],
   },
 };

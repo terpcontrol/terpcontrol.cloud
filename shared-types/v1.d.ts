@@ -2664,6 +2664,10 @@ export interface GrowSummary {
    * Empty while every plant shares the headline phase; otherwise every group, that one included.
    */
   groups: PhaseGroup[];
+  /**
+   * The plants that stand in the headline phase: those still standing, or all of them where none stands. A feed for the whole grow goes by the phases they went through. Empty where the counts are hidden.
+   */
+  headPlantIds: string[];
   locations: GrowLocation[];
 }
 

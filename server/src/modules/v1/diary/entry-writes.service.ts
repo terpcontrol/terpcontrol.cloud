@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { Entry, EntryCreate, EntryUpdate, EntryValues, HarvestEntryValues } from '@fg2/shared-types/v1';
-import { MAINTENANCE_VISIT_SECONDS, plantsAtHead } from '@fg2/shared-types/v1-schemas';
+import { MAINTENANCE_VISIT_SECONDS } from '@fg2/shared-types/v1-schemas';
 import { AccessService, needToEditEntry, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Need } from '@common/v1/access.types';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
@@ -67,7 +67,8 @@ export class EntryWritesService {
 
   /**
    * What is stored of what was typed. A feed's week is counted on the calendar of the grow's owner, by the phases of
-   * the plants it names; one for the whole of a split grow goes by the plants the grow is headed by, as its pages do.
+   * the plants it names; one for the whole of a split grow goes by the plants the grow is headed by, as its pages do
+   * (`summary.headPlantIds`).
    */
   private async resolved(
     values: Parameters<typeof resolveEntryValues>[0],
@@ -80,7 +81,7 @@ export class EntryWritesService {
     const zone = await zoneOfOwner(this.users, grow.ownerId);
     const split = plantIds.length === 0 && grow.phases.some(phase => phase.plantIds !== null);
     const fed = split
-      ? plantsAtHead(summaryOf(grow, await this.plants.find({ growId: grow.id }).lean<PlantDocument[]>(), NOTHING_HIDDEN, zone))
+      ? summaryOf(grow, await this.plants.find({ growId: grow.id }).lean<PlantDocument[]>(), NOTHING_HIDDEN, zone).headPlantIds
       : plantIds;
 
     return resolveEntryValues(values, grow, occurredAt, zone, fed);

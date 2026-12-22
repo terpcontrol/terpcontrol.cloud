@@ -1542,6 +1542,8 @@
       "thisWeekLine": "Schema-Woche {{week}} ist diese Woche.",
       "flowerWeekLine": "Schema-Woche {{week}} ist diese Woche: Blüte, Woche {{flower}}.",
       "heldWeekLine": "Schema-Woche {{week}} gilt, bis der Grow in die Blüte geht.",
+      "heldPlantsWeekLine": "Schema-Woche {{week}} gilt, bis diese Pflanzen in die Blüte gehen.",
+      "flipMovedLine": "Das Schema beginnt die Blüte in W{{week}}, eingestellt ist W{{set}}.",
       "howLine": "Tipp auf eine Zelle, um sie zu ändern. Jede Zeile ist ein Produkt; mit „+ Produkt“ fügst du ein eigenes hinzu.",
       "addProduct": "+ Produkt",
       "productName": "Produkt",

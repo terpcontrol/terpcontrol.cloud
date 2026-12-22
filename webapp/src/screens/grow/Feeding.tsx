@@ -3,7 +3,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import type { GrowListItem, GrowScheme, SchemeWeek } from '@fg2/shared-types/v1';
-import { growWeekOfDay, plantsAtHead, schemeDayOf } from '@fg2/shared-types/v1-schemas/feeding.js';
+import { flipWeekOf, growWeekOfDay, schemePlaceOf, type SchemePlace } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { useUpdateGrow } from '@/api/grows';
 import { growSchemeLabel, schemeVersionLabel, useOwnSchemes, useScheme, useSchemes } from '@/api/schemes';
 import type { Translate } from '@/i18n/i18n';
@@ -13,7 +13,7 @@ import { Asking } from '@/ui/Asking';
 import { NothingHere, Refused } from '@/ui/PageState';
 import ui from '@/ui/ui.module.css';
 import { sameScheme, useSchemeEdit } from './scheme/edit-store';
-import { flipWeekOf, withFlipWeek } from './scheme/grid';
+import { withFlipWeek } from './scheme/grid';
 import { GridEditor } from './scheme/GridEditor';
 import { LeaveGuard } from './scheme/LeaveGuard';
 import { useAnswered } from './told';
@@ -183,9 +183,14 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
   // The week the next feed is dosed from. A grow that has ended is in none: the server freezes the summary at the day it
   // finished, and "week 32 is this week" stood under a header that reads "ended 24 Aug 2026".
   const { dayNumber, zone } = grow.summary;
-  const schemeDay =
-    grow.endedAt === null && dayNumber !== null ? schemeDayOf({ ...grow, scheme: draft }, dayNumber, zone, plantsAtHead(grow.summary)) : null;
-  const currentWeek = schemeDay === null ? null : growWeekOfDay(schemeDay);
+  const place =
+    grow.endedAt === null && dayNumber !== null ? schemePlaceOf({ ...grow, scheme: draft }, dayNumber, zone, grow.summary.headPlantIds) : null;
+  const currentWeek = place === null ? null : growWeekOfDay(place.day);
+  // The flip used to be read as the week of the grower's own, and set to it: the bloom feed then comes too early or too
+  // late. A flip that is not the scheme's is said and can be put back; "none" is a choice and is left alone.
+  const schemeFlip = published ? flipWeekOf(published) : null;
+  const flipMoved =
+    grow.endedAt === null && grow.type !== 'autoflower' && draft.flipWeek !== null && schemeFlip !== null && draft.flipWeek !== schemeFlip;
   const strengths = [...new Set([...STRENGTHS, draft.strength])].sort((a, b) => a - b);
 
   return (
@@ -299,7 +304,7 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
         mayEdit={mayManage}
         waterEc={draft.waterEc}
         reset={
-          published && draft.edited
+          published && (draft.edited || flipMoved)
             ? {
                 name: label,
                 // Back to the chart as this build ships it, which for a
@@ -308,7 +313,7 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
                   setDraft({
                     ...draft,
                     edited: false,
-                    flipWeek: draft.flipWeek === null ? null : flipWeekOf(published),
+                    flipWeek: draft.flipWeek === null ? null : schemeFlip,
                     grid: published,
                     origin: draft.origin.type === 'asset' && asset.data ? { ...draft.origin, version: asset.data.version } : draft.origin,
                   }),
@@ -319,8 +324,13 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
       >
         {/* Which week it is, and behind it how the grid is read and changed: nothing is explained above the buttons. */}
         <p className={styles.note}>
-          {schemeDay !== null ? <Term topic="feedGrid">{weekLine(t, schemeDay, dayNumber!, draft.flipWeek)}</Term> : <Help topic="feedGrid" />}
+          {place !== null ? <Term topic="feedGrid">{weekLine(t, place, dayNumber!, draft.flipWeek)}</Term> : <Help topic="feedGrid" />}
         </p>
+        {mayManage && flipMoved ? (
+          <p className={styles.note}>
+            <Term topic="feedFlip">{t('grow.scheme.flipMovedLine', { week: schemeFlip, set: draft.flipWeek })}</Term>
+          </p>
+        ) : null}
       </GridEditor>
 
       {unsaved}
@@ -335,11 +345,12 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
  * Which week of the scheme the grow is fed from. Where that is not the grow's own week, it also says why: the last
  * week before the flip is held until the grow flowers, or the flowering weeks began with the grow's.
  */
-const weekLine = (t: Translate, schemeDay: number, growDay: number, flipWeek: number | null): string => {
-  const week = growWeekOfDay(schemeDay);
-  if (flipWeek === null || week === growWeekOfDay(growDay)) return t('grow.scheme.thisWeekLine', { week });
+const weekLine = (t: Translate, { day, held }: SchemePlace, growDay: number, flipWeek: number | null): string => {
+  const week = growWeekOfDay(day);
+  if (held) return t('grow.scheme.heldWeekLine', { week });
+  if (flipWeek === null || week < flipWeek || week === growWeekOfDay(growDay)) return t('grow.scheme.thisWeekLine', { week });
 
-  return week < flipWeek ? t('grow.scheme.heldWeekLine', { week }) : t('grow.scheme.flowerWeekLine', { week, flower: week - flipWeek + 1 });
+  return t('grow.scheme.flowerWeekLine', { week, flower: week - flipWeek + 1 });
 };
 
 /** Where the grid came from, and whether it is still what that chart says. */

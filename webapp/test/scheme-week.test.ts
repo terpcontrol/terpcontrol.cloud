@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GrowListItem, GrowthStage } from '@fg2/shared-types/v1';
-import { plantsAtHead, schemeDayOf, schemeWeekAt, type FedGrow } from '@fg2/shared-types/v1-schemas/feeding.js';
+import { schemeDayOf, schemePlaceOf, schemeWeekAt, type FedGrow } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { schemeStep } from '@/log/defaults';
 
 /**
@@ -74,18 +74,22 @@ describe('the week of a scheme a grow is on', () => {
     expect(weekOn(fed, 17)).toBe(3);
   });
 
+  /** Two of three went ahead and a later phase then took in every plant: read by the grow's own phases alone they began flower again. */
+  it('keeps the flip a plant had where a later phase of flower is the whole grow´s', () => {
+    const fed = grow([phase('vegetative', 1), phase('flowering', 10, ['a']), phase('flowering', 31)]);
+    expect(weekOn(fed, 31, ['a'])).toBe(7);
+  });
+
+  it('says that the scheme waits from the day its flowering would begin until the flip', () => {
+    const waits = (fed: FedGrow, day: number) => schemePlaceOf(fed, day, 'UTC').held;
+    const late = grow([phase('vegetative', 1), phase('flowering', 50)]);
+    expect([21, 22, 49, 50].map(day => waits(late, day))).toEqual([false, true, true, false]);
+    expect(waits(grow([phase('vegetative', 1)], { scheme: { flipWeek: 1 } }), 3)).toBe(true);
+    expect(waits(grow([phase('vegetative', 1)], { type: 'autoflower' }), 40)).toBe(false);
+  });
+
   it('counts days as well, for what is left of the scheme', () => {
     expect(schemeDayOf(grow([phase('vegetative', 1), phase('flowering', 10)]), 12, 'UTC')).toBe(24);
-  });
-});
-
-describe('the plants a split grow is headed by', () => {
-  const group = (stage: GrowthStage, plantIds: string[]) => ({ stage, preset: null, phaseDay: 5, plantIds });
-
-  it('are those in the phase the grow is named by, and nobody where every plant shares it', () => {
-    const groups = [group('drying', ['a', 'b']), group('flowering', ['c'])];
-    expect(plantsAtHead({ stage: 'flowering', preset: null, phaseDay: 5, groups })).toEqual(['c']);
-    expect(plantsAtHead({ stage: 'flowering', preset: null, phaseDay: 5, groups: [] })).toEqual([]);
   });
 });
 
@@ -94,14 +98,8 @@ describe('the row the feed sheet is dosed from', () => {
     ...grow([phase('vegetative', 1), phase('flowering', 10, ['b', 'c'])]),
     scheme: { flipWeek: 4, grid: [2, 3, 4, 5].map(week => ({ week, stage: null, amounts: [] })) },
     summary: {
-      stage: 'flowering',
-      preset: null,
-      phaseDay: 3,
       zone: 'UTC',
-      groups: [
-        { stage: 'flowering', preset: null, phaseDay: 3, plantIds: ['b', 'c'] },
-        { stage: 'vegetative', preset: null, phaseDay: 12, plantIds: ['a'] },
-      ],
+      headPlantIds: ['b', 'c'],
     },
   } as unknown as GrowListItem;
 

@@ -7609,6 +7609,13 @@
         },
         "description": "Empty while every plant shares the headline phase; otherwise every group, that one included."
       },
+      "headPlantIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The plants that stand in the headline phase: those still standing, or all of them where none stands. A feed for the whole grow goes by the phases they went through. Empty where the counts are hidden."
+      },
       "locations": {
         "type": "array",
         "items": {
@@ -7626,6 +7633,7 @@
       "stageWeek",
       "isAuto",
       "groups",
+      "headPlantIds",
       "locations"
     ]
   },

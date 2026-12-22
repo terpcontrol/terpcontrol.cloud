@@ -1369,7 +1369,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     in their place. The week follows the flip (Chris, 2026-12-22; [ADR 0001](../adr/0001-app-rewrite-data-model.md),
     `scheme`): the flowering weeks begin with the phase Blüte, and the last week before them holds until then. Düngung
     says so under the grid where the scheme's week is not the grow's: "Schema-Woche 4 ist diese Woche: Blüte, Woche
-    1.", "Schema-Woche 3 gilt, bis der Grow in die Blüte geht."
+    1.", "Schema-Woche 3 gilt, bis der Grow in die Blüte geht." The sheet says the second as well, since that is where the dose is
+    read - for a line about some plants "…, bis diese Pflanzen in die Blüte gehen." An "Umstellung" that is not the
+    scheme's own is said under the grid ("Das Schema beginnt die Blüte in W7, eingestellt ist W4.") beside the way back.
   - *The moment's pop-up stays inside the window*, also with what it says about the grow's start in it.
   - *A correction and a line taken back are answered by a toast*: the sheet is gone, and the line may be days up
     the page.

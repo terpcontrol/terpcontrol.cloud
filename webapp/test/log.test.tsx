@@ -7,6 +7,7 @@ import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import { useCorrecting } from '@/log/corrections';
 import { keepDraft } from '@/log/draft';
+import { EntryDetails } from '@/log/EntryDetails';
 import { LogProvider } from '@/log/LogProvider';
 import { useLog, type LogOpening } from '@/log/log-context';
 import { openingTarget } from '@/log/targets';
@@ -129,6 +130,7 @@ const grow: GrowListItem = {
     zone: 'UTC',
     isAuto: false,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: ['plant-1', 'plant-2'] }],
   },
 };
@@ -462,11 +464,37 @@ describe('the log sheet', () => {
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
       text: undefined,
-      // The doses are the server's to read off the grid: what goes on the wire is the can.
-      values: { kind: 'feed', litres: 4, readings: [] },
+      // What the sheet showed is what was poured: a grid or a flip this page has not heard of must not make another line of it.
+      values: {
+        kind: 'feed',
+        litres: 4,
+        schemeWeek: 5,
+        doses: [
+          { productKey: 'bio_bloom', name: 'Bio·Bloom', amount: 8, unit: 'ml' },
+          { productKey: 'top_max', name: 'Top·Max', amount: 4, unit: 'ml' },
+        ],
+        readings: [],
+      },
     });
     // Its toast offers the details once the line is saved.
     expect(await screen.findByRole('button', { name: 'Details' })).toBeInTheDocument();
+  });
+
+  /** A phase nobody entered keeps a plant in flower on the last week before it: said where the dose is read, not only on the grow's tab. */
+  it.each([
+    ['', [], 'Scheme week 3 holds until the grow goes into flower.'],
+    [' for some plants', ['plant-1'], 'Scheme week 3 holds until these plants go into flower.'],
+  ])('says on a feed%s that the scheme waits for the flip', async (_, plantIds, said) => {
+    const veg = { ...grow, phases: [{ stage: 'vegetative', startedAt: daysAgo(34), plantIds: null }] } as unknown as GrowListItem;
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(path === '/grows/grow-1' ? veg : answers(path)));
+    const target = { key: 'grow:grow-1', label: 'Spring run', growId: 'grow-1', spaceId: null, plantIds, dayNumber: 34, standsIn: 'space-1' };
+    drawAt(
+      <LogProvider>
+        <EntryDetails kind="feed" target={target} entry={null} at={null} onClose={() => undefined} />
+      </LogProvider>,
+    );
+
+    expect(await screen.findByRole('button', { name: said })).toBeInTheDocument();
   });
 
   it('dates a line to the day it says, and doses a backdated feed at that day´s week of the scheme', async () => {

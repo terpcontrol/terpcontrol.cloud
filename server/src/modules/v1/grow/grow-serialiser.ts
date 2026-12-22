@@ -188,7 +188,8 @@ export const summaryOf = (grow: GrowDocument, plants: PlantDocument[], hide: Red
   // The grow is in the stage of the plants still standing: one cut in its own drying is in no stage of the grow's,
   // and a grow headed by it read "Trocknung" over a plant in flower, offering Reifung next.
   const standing = plants.filter(plant => plant.status === 'active');
-  const headline = (standing.length > 0 ? groupsOf(grow.phases, standing) : groups)[0]?.phase ?? latestPhase(grow.phases);
+  const head = (standing.length > 0 ? groupsOf(grow.phases, standing) : groups)[0];
+  const headline = head?.phase ?? latestPhase(grow.phases);
   // Counted from the grow's start whether a phase was entered or not, as its diary counts: one count everywhere.
   const dayNumber = growDayUpTo(origin, asOf, zone);
 
@@ -212,6 +213,7 @@ export const summaryOf = (grow: GrowDocument, plants: PlantDocument[], hide: Red
     isAuto: headline !== null && headline.source !== 'human',
     // One group is every plant in the same phase, which the headline already says.
     groups: told.length > 1 ? told : [],
+    headPlantIds: hide.counts ? [] : (head?.plantIds ?? []),
     locations: locationsOf(
       grow.placements,
       plants.map(plant => plant.id),

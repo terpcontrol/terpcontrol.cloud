@@ -1532,6 +1532,8 @@
       "thisWeekLine": "Scheme week {{week}} is this week.",
       "flowerWeekLine": "Scheme week {{week}} is this week: flower, week {{flower}}.",
       "heldWeekLine": "Scheme week {{week}} holds until the grow goes into flower.",
+      "heldPlantsWeekLine": "Scheme week {{week}} holds until these plants go into flower.",
+      "flipMovedLine": "The scheme begins flower in w{{week}}; it is set to w{{set}}.",
       "howLine": "Tap a cell to edit; a row is a product, and “+ product” adds one of your own.",
       "addProduct": "+ product",
       "productName": "Product",

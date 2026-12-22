@@ -320,7 +320,7 @@ rule that names an output and a threshold nothing would read cannot be written d
   is printed for a vegetative time nobody keeps to the day, so its flowering weeks begin where the grow's do: the day
   the phase `flowering` was entered is day 1 of the grid's week `flipWeek`. An earlier flip skips the weeks left
   before it, a later one stays on the last of them until it comes - Biobizz prints its growth column as lasting "as
-  long as needed". Nothing is stored for it and no grid is rewritten: `schemeDayOf` and `schemeWeekAt` in
+  long as needed". Nothing is stored for it and no grid is rewritten: `schemePlaceOf` and `schemeWeekAt` in
   `shared-types/src/v1/feeding.ts` work the week out from the phases, for the feed sheet, the entry writer, the
   Düngung tab and what is left to the harvest alike. How single cases are read is the builder's decision
   (2026-12-22), not Chris's word:
@@ -330,12 +330,16 @@ rule that names an output and a threshold nothing would read cannot be written d
     doses, and a new line dated back is dosed as that day reads now. The day of the flip is flower from its midnight.
   - *Without a flip the grow's own weeks count*: `type: autoflower`, whatever its grid says (the tab asks an
     autoflower for no flip), a scheme with `flipWeek: null` - which is also how a grower switches the shift off - and
-    a grow no phase was ever entered for.
+    a grow no phase was ever entered for. An autoflower turned photoperiodic takes the flip week of its grid: nobody
+    chose "none" for it (`flipRegained`, `grows.service.ts`).
   - *A grow put back into veg* waits on the last week before the flip again and starts the flowering weeks anew.
     A second phase of the same bloom (`preset`) and drying do not restart it.
   - *A split* is read by the plants: a feed that names plants goes by the phases they went through, the least far
-    along of several; one for the whole grow goes by the plants the grow is headed by, as its page is
-    (`plantsAtHead`).
+    along of several; one for the whole grow goes by the plants the grow is headed by, as its page is. The server
+    says who they are (`summary.headPlantIds`): `groups` is empty again once one group is left, and read by the phases
+    of the whole grow alone two plants in flower went back to their vegetative feed when the third was taken out.
+  - *A flip week that is not the scheme's own* cannot be told from one a grower set to the week of his own flip, as the
+    old help text could be read, so nothing is migrated: the Düngung tab says it and offers the scheme's back.
   - *A scheme chosen in the middle of a grow* starts on the week the phases put it on. One whose grid begins with its
     flowering has nothing to hold and stays on its first week until the flip.
   - The strength is a factor on the doses and moves nothing. A share link and the public page show the week a feed was
@@ -602,7 +606,9 @@ test stack, a self-hosted one on master - are what the second and third are for)
   scheme is edited: litres without doses resolve against the scheme row the grow was on when the feed happened, doses
   given are stored as given, `schemeWeek` records the row, doses are rounded to two decimals. The arithmetic
   (`shared-types/src/v1/feeding.ts`) is shared by the sheet, which draws the figures before anybody taps, and the
-  server, which resolves "log as planned". A correction of a feed sends the `schemeWeek` and the doses it
+  server, which resolves a feed sent without doses. *Amended 2026-12-22:* the sheet sends the week and the doses it
+  showed. A page that had not heard of a flip or an edited grid showed one dose, and the server wrote another; what was
+  shown is what was poured. An app from before that sends the can alone and is resolved as ever. A correction of a feed sends the `schemeWeek` and the doses it
   recorded (scaled per litre for another can), so a line saved unchanged stays as it was, whatever week its date
   falls in now (the third whole-app walk).
 - **Tasks are derived**, never stored: from reminders, the grow's scheme grid, the plan's step end and plan

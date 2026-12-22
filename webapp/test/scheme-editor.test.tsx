@@ -264,6 +264,24 @@ describe('the feeding tab', () => {
     expect(screen.getByRole('combobox', { name: 'Flip' })).toHaveValue('4');
   });
 
+  /** The old help read the field as the week of the grower's own flip, and a flip moved to it feeds bloom too early or too late. */
+  it('says that the flip is not the scheme´s and offers it back, also where no figure was changed', async () => {
+    await drawn(growOn({ ...SCHEME, edited: false, flipWeek: 3 }));
+
+    expect(screen.getByRole('button', { name: 'The scheme begins flower in w4; it is set to w3.' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Reset to/ }));
+    expect(screen.getByRole('combobox', { name: 'Flip' })).toHaveValue('4');
+    expect(screen.queryByText(/The scheme begins flower/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reset to/ })).not.toBeInTheDocument();
+  });
+
+  it('leaves "none" alone, which is a choice', async () => {
+    await drawn(growOn({ ...SCHEME, edited: false, flipWeek: null }));
+
+    expect(screen.queryByText(/The scheme begins flower/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reset to/ })).not.toBeInTheDocument();
+  });
+
   it('sends the whole grid with the one figure changed, and nothing else moved', async () => {
     await drawn();
 

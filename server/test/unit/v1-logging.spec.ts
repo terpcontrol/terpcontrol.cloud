@@ -439,6 +439,44 @@ describe('a feed, which is the one with arithmetic in it', () => {
     expect(await weekFor([])).toBe(5);
   });
 
+  /** Two of three flipped on day 22; the grow stays in flower when the third is gone, however it went. */
+  it.each([
+    ['taken out of the grow', () => db.plants.deleteOne({ id: PLANT })],
+    ['cut', () => db.plants.updateOne({ id: PLANT }, { $set: { status: 'harvested' } })],
+    [
+      'moved away',
+      () =>
+        db.grows.updateOne(
+          { id: GROW },
+          { $push: { placements: { id: 'placement-3', spaceId: null, startedAt: new Date(), endedAt: null, plantIds: [PLANT] } } },
+        ),
+    ],
+  ])('goes on feeding a split grow in flower once the plant left in veg is %s', async (_, leaves) => {
+    await db.plants.create([
+      { id: 'plant-2', growId: GROW, strain: 'Gelato', label: 'Gelato 1' },
+      { id: 'plant-3', growId: GROW, strain: 'Gelato', label: 'Gelato 2' },
+    ]);
+    await db.grows.updateOne(
+      { id: GROW },
+      { $set: { phases: [phase('phase-1', 'vegetative', 1), phase('phase-2', 'flowering', 22, ['plant-2', 'plant-3'])] } },
+    );
+    await leaves();
+    const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+
+    expect(entry.values).toMatchObject({ schemeWeek: 5 });
+  });
+
+  it('writes the week and the doses the sheet showed where it says them', async () => {
+    const doses = [{ productKey: 'bio_grow', name: 'Bio·Grow', amount: 8, unit: 'ml' }];
+    const entry = await entries.create(session(OWNER), {
+      kind: 'feed',
+      growId: GROW,
+      values: { kind: 'feed', litres: 4, schemeWeek: 3, doses },
+    });
+
+    expect(entry.values).toMatchObject({ schemeWeek: 3, doses });
+  });
+
   it('stores what was actually given when the doses were edited', async () => {
     const given = [{ productKey: 'bio_bloom', name: 'Bio·Bloom', amount: 6, unit: 'ml' }];
     const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 4, doses: given } });
