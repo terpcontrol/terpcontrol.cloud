@@ -182,6 +182,7 @@ describe('claiming a device with a place to join', () => {
           settings: { vpdLeafOffsetDay: -4, vpdLeafOffsetNight: -1, ppfdLuxFactor: 0.03 },
           firmware: { channel: 'manual', targetId: null },
           germinationChoices: { warnTooHumid: true, humidifierHolds: false },
+          awaitedClimate: { spaceId: 'their-tent', stage: 'vegetative', preset: null, choices: null },
         },
       },
     );
@@ -197,6 +198,7 @@ describe('claiming a device with a place to join', () => {
       settings: { vpdLeafOffsetDay: -2, vpdLeafOffsetNight: 0, ppfdLuxFactor: 0.015 },
       firmware: { channel: 'stable', targetId: null },
       germinationChoices: null,
+      awaitedClimate: null,
     });
   });
 

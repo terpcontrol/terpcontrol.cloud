@@ -26,7 +26,7 @@
       "forInvitation": "An invitation is waiting: {{name}}. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "forInvitationUnnamed": "An invitation is waiting. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "handle": "Username",
-      "handleNote": "The only name anybody here ever sees. Allowed: a–z, 0–9 and . _ -",
+      "handleNote": "The only name anybody here ever sees. Allowed: a–\u2060z, 0–\u20609 and . _ -",
       "needed": {
         "email": "Enter your e-mail address.",
         "handle": "Choose a username.",
@@ -3911,7 +3911,7 @@
       "account_not_active": "An account nobody can sign in to cannot be the demo account.",
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
-      "handle_invalid": "A username is made of the letters a–z, digits and . _ - and has at most 30 characters.",
+      "handle_invalid": "A username is made of the letters a–\u2060z, digits and . _ - and has at most 30 characters.",
       "name_taken": "Another place or room already carries that name. Choose another.",
       "not_a_stream_address": "A stream address starts with rtsp:// or rtsps:// and names the camera, such as rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.",

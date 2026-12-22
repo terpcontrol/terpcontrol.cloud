@@ -369,7 +369,7 @@ describe('the username', () => {
     await drawLoaded();
     await rename('new grower/1');
 
-    expect(screen.getByLabelText('New username')).toHaveAccessibleDescription(/^A username is made of the letters a–z/);
+    expect(screen.getByLabelText('New username')).toHaveAccessibleDescription(/^A username is made of the letters a–\u2060z/);
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('New username'), { target: { value: 'new_grower.1' } });
     expect(screen.getByLabelText('New username')).toBeValid();
@@ -655,6 +655,7 @@ describe('taking everything away', () => {
 
     expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('That is not this account');
     expect(screen.getByLabelText('Current password')).toBeInvalid();
+    expect(screen.getByLabelText('Current password')).toHaveAccessibleDescription(/^That is not this account/);
   });
 
   it('ends on the sign-in page, told that the account is gone, and asks the server to end no session it has forgotten', async () => {

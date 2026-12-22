@@ -26,7 +26,7 @@
       "forInvitation": "Eine Einladung wartet: {{name}}. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "forInvitationUnnamed": "Eine Einladung wartet. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "handle": "Benutzername",
-      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–z, 0–9 und . _ -",
+      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–\u2060z, 0–\u20609 und . _ -",
       "needed": {
         "email": "Gib deine E-Mail-Adresse ein.",
         "handle": "Wähle einen Benutzernamen.",
@@ -3921,7 +3921,7 @@
       "account_not_active": "Ein Konto, mit dem sich niemand anmelden kann, kann nicht das Demo-Konto sein.",
       "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
-      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
+      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–\u2060z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
       "not_a_stream_address": "Eine Stream-Adresse beginnt mit rtsp:// oder rtsps:// und nennt die Kamera, etwa rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Jedes Bild in diesem Zeitraum wurde bei ausgeschaltetem Licht aufgenommen. Einen Film daraus stellst du unter „Eigenen Zeitraffer zusammenstellen“ mit „Bilder aus der Dunkelphase“ zusammen.",

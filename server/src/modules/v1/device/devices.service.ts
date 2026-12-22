@@ -396,6 +396,7 @@ export class DevicesService {
             scheduleClock: null,
             settings: DEFAULT_DEVICE_SETTINGS,
             germinationChoices: null,
+            awaitedClimate: null,
             'firmware.channel': DEFAULT_FIRMWARE_CHANNEL,
             'state.claimedAt': null,
             'state.readsFrom': null,

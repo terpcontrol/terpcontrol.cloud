@@ -258,7 +258,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
 - `@RateLimited` (per address and route, in memory) guards only the doors without a session: sign-in, sign-up,
   activation, password reset, recovery and change, the demo and automation logins (each with its own budget, so demo visitors
   cannot throttle sign-ins), invite lookups, the public and Open Graph routes. Few doors with a session have a budget
-  too: a new password, a new address and deleting the account, where the current password could be guessed at, and
+  too: a new password, a new address and deleting the account, which ask for the current password, and
   testing a stream's address (`POST /v1/cameras/test-captures`, ten a minute), because each start is an ffmpeg
   run at an address of the caller's choosing that writes nothing to look back at (Chris, 2026-11-14, gave the
   route; the budget is the redesign session's).
@@ -298,8 +298,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   and `users.handleKey` hold `nameKey` of them and carry the unique indexes; `AccountsService.store` and `apply`, the
   only writers, set them. Everything that finds an account by its address goes by `namedLike`: sign-in, sign-up, a
   reset - whose mail goes to the stored address, not to the one typed -, and the `ADMINUSER_*` account at boot, so
-  another case in the environment does not create a second administrator. Until then addresses were compared
-  exactly, so one mailbox could have two accounts, each with devices. Step `045-account-names-and-former-owners`
+  another case in the environment does not create a second administrator. A username is found the same way where a
+  member is added and at `/@name`; `accountNamed` (`common/v1/people.ts`) is the one lookup for both names. Until
+  then addresses were compared exactly, so one mailbox could have two accounts, each with devices. Step `045-account-names-and-former-owners`
   gave the key to one of them (active, with devices, the oldest) and null to the others, renamed and merged none and
   logged their ids. A lookup takes the exact spelling first, so each still signs in as before; any other
   spelling means the holder of the key. An account without a key gets one when its address is changed; when the

@@ -264,7 +264,7 @@ describe('the stranger an invitation was sent to', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Konto anlegen' }));
 
       await waitFor(() => expect(screen.getByLabelText('E-Mail')).toHaveAccessibleDescription('Das ist keine E-Mail-Adresse.'));
-      expect(screen.getByLabelText('Benutzername')).toHaveAccessibleDescription(/^Ein Benutzername besteht aus den Buchstaben a–z/);
+      expect(screen.getByLabelText('Benutzername')).toHaveAccessibleDescription(/^Ein Benutzername besteht aus den Buchstaben a–\u2060z/);
       expect(server.wrote).toEqual([]);
 
       // What only the server sees through is said in the same words at the same field.

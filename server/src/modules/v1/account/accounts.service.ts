@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { AdminUserCreate, AdminUserUpdate, Me, MeUpdate, NotificationCategory, NotificationSettings, User } from '@fg2/shared-types/v1';
 import { nameKey, USERNAME_MAX_LENGTH, usernameFits } from '@fg2/shared-types/v1-schemas';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
+import { accountNamed } from '@common/v1/people';
 import { PageQuery } from '@common/v1/validation';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
 import { duplicateField, isDuplicateKey } from '@database/duplicate-key';
@@ -115,18 +116,7 @@ export class AccountsService implements OnModuleInit {
 
   /** By the login identity. Never answers whether an address is registered to anyone but the caller of this. */
   public async byEmail(email: string): Promise<StoredUser | null> {
-    return this.spelled(email, '');
-  }
-
-  /**
-   * The account an address means. Case does not matter, except where two
-   * accounts from before that rule differ in nothing else: each is still found
-   * by its own spelling, and any third one means the account holding the key.
-   */
-  private async spelled(email: string, select: string): Promise<StoredUser | null> {
-    const found = await this.users.find(namedLike('email', email)).select(select).lean();
-
-    return found.find(user => user.email === email) ?? found[0] ?? null;
+    return accountNamed(this.users, 'email', email);
   }
 
   /** The same, as a demand: a route that names an account it cannot find has been given a wrong id. */
@@ -147,7 +137,7 @@ export class AccountsService implements OnModuleInit {
    * middle of one would write into the half that is still standing.
    */
   public async verify(email: string, password: string): Promise<StoredUser | null> {
-    const user = await this.spelled(email, WITH_PASSWORD);
+    const user = await accountNamed(this.users, 'email', email, WITH_PASSWORD);
     if (!user || user.deletionStartedAt) return null;
 
     return (await compare(password, user.passwordHash)) ? user : null;

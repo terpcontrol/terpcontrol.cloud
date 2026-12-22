@@ -1,6 +1,8 @@
 import { jest } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import type { EntryKind, EntrySource } from '@fg2/shared-types/v1';
+import { Model } from 'mongoose';
+import { accountNamed } from '@common/v1/people';
 import { DataStoredInToken } from '@common/auth/auth.interface';
 import { TokenService } from '@common/auth/token.service';
 import { AccountsService } from '@modules/v1/account/accounts.service';
@@ -832,6 +834,17 @@ describe('signing in', () => {
     expect((await accounts.updateAsAdmin(other.id, { email: 'twin@test.invalid', handle: 'twin-2' })).emailKey).toBeNull();
     await accounts.moveEmail(holder.id, 'moved-twin@test.invalid');
     expect((await refusal(() => accounts.moveEmail(holder.id, 'twin@test.invalid'))).problem.code).toBe('email_taken');
+  });
+
+  it.each([
+    ['first', ['Twin', 'twin']],
+    ['last', ['twin', 'Twin']],
+  ])('takes the exact spelling of two where the database answers it %s', async (_where, handles) => {
+    const rows = handles.map(handle => ({ id: `the-${handle}`, handle }));
+    const users = { find: () => ({ select: () => ({ lean: async () => rows }) }) } as unknown as Model<StoredUser>;
+
+    expect((await accountNamed(users, 'handle', 'Twin'))?.id).toBe('the-Twin');
+    expect((await accountNamed(users, 'handle', 'twin'))?.id).toBe('the-twin');
   });
 
   it('refuses an account that has not been activated, and says which it is', async () => {

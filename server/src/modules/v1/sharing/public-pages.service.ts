@@ -15,6 +15,7 @@ import type {
 import { AccessService, stayInside, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { CursorPage } from '@common/v1/pages';
+import { accountNamed } from '@common/v1/people';
 import { clampRange, isoRange, pictureOutsideRange, storyEndsAt } from '@common/v1/range';
 import { notFound } from '@common/v1/problem';
 import { PageQuery } from '@common/v1/validation';
@@ -187,8 +188,9 @@ export class PublicPagesService {
    * an empty page would still confirm that the handle is taken.
    */
   public async publicUser(handle: string): Promise<{ author: StoredUser; grows: GrowDocument[] }> {
-    const author = await this.users.findOne({ handle, publicProfile: true, isActive: true, deletionStartedAt: null }).lean<StoredUser>();
-    if (!author) throw notFound('user_not_found', 'There is no public profile at that address.');
+    const author = await accountNamed(this.users, 'handle', handle);
+    if (!author?.publicProfile || !author.isActive || author.deletionStartedAt)
+      throw notFound('user_not_found', 'There is no public profile at that address.');
 
     // Newest first: a profile opens on what its author is growing now.
     const grows = await this.growRows.find({ ownerId: author.id, visibility: 'public' }).sort({ updatedAt: -1, id: -1 }).lean<GrowDocument[]>();

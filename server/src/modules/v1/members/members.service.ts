@@ -6,7 +6,7 @@ import type { Membership, MembershipCreate, MembershipPage, MembershipUpdate, Pe
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { findPage, mapPage } from '@common/v1/pages';
-import { peopleNamed } from '@common/v1/people';
+import { accountNamed, peopleNamed } from '@common/v1/people';
 import { conflict, notFound } from '@common/v1/problem';
 import { PageQuery } from '@common/v1/validation';
 import { isDuplicateKey } from '@database/duplicate-key';
@@ -271,9 +271,9 @@ export class MembersService {
    */
   private async knownTo(ctx: AccessContext, handle: string): Promise<StoredUser> {
     const userId = accountOf(ctx);
-    const person = await this.users.findOne({ handle, isActive: true, deletionStartedAt: null }).lean<StoredUser>();
+    const person = await accountNamed(this.users, 'handle', handle);
     const unknown = notFound('handle_not_found', 'Nobody you grow with goes by that name.');
-    if (!person || person.id === userId) throw unknown;
+    if (!person?.isActive || person.deletionStartedAt || person.id === userId) throw unknown;
 
     const [mine, theirs] = await Promise.all([this.spacesOf(userId), this.spacesOf(person.id)]);
     if (![...mine].some(id => theirs.has(id))) throw unknown;

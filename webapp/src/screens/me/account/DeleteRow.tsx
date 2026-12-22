@@ -20,8 +20,9 @@ import { Answer } from '@/ui/Asking';
  * taken back.
  *
  * So the sheet asks for the current password, which an open browser does not
- * know, and for the username to be typed rather than for a tap to be repeated: a confirmation that is one more tap is answered by the same
- * reflex that opened it, and this is the only control in the app where being
+ * know, and for the username to be typed rather than for a tap to be
+ * repeated: a confirmation that is one more tap is answered by the same reflex
+ * that opened it, and this is the only control in the app where being
  * wrong costs everything. What it says it will do is what the server does -
  * the rows are deleted rather than hidden, whoever was let into the account's
  * places loses them, and the hardware goes back to being claimable by whoever
@@ -44,8 +45,8 @@ export function DeleteRow({ handle, disabled }: { handle: string; disabled: bool
 }
 
 /**
- * The question itself: type the username and the password, and the button lives. What it asks for
- * has to be what it takes, so a mismatch says that it is one rather than
+ * The question itself: type the username and the password, and the button
+ * lives. What it asks for has to be what it takes, so a mismatch says that it is one rather than
  * leaving the button grey with nothing on the screen saying why.
  */
 function DeleteSheet({ handle, onClose }: { handle: string; onClose: () => void }) {
@@ -86,11 +87,12 @@ function DeleteSheet({ handle, onClose }: { handle: string; onClose: () => void 
             data-no-draft
             autoComplete="current-password"
             aria-invalid={wrong || undefined}
+            aria-describedby={wrong ? 'delete-refused' : undefined}
             value={currentPassword}
             onChange={event => setCurrentPassword(event.target.value)}
           />
         </label>
-        <Refused error={remove.error} />
+        <Refused error={remove.error} id="delete-refused" />
       </div>
     </Sheet>
   );
