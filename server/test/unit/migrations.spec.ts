@@ -50,6 +50,7 @@ import { co2FanWindows } from '@/migrations/steps/036-co2-fan-windows';
 import { firstStill } from '@/migrations/steps/037-first-still';
 import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
 import { buildsOfPastUpdates } from '@/migrations/steps/040-builds-of-past-updates';
+import { accountNamesAndFormerOwners } from '@/migrations/steps/045-account-names-and-former-owners';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
@@ -3273,5 +3274,77 @@ describe('the builds named on past update lines', () => {
     await buildsOfPastUpdates.run(new MigrationContext(db(), false, new Date(AT)));
     expect(await firmwareOf('rerun')).toEqual({ id: 'rerun-done', version: '5d5d5d5-rerun', previousId: 'fw-old' });
     expect(await firmwareOf('twice')).toEqual({ id: 'twice-first', version: '6e6e6e6-twice', previousId: 'rerun-done' });
+  });
+});
+
+describe('the keys addresses and usernames are compared by', () => {
+  const account = (id: string, email: string, handle: string, more: Record<string, unknown> = {}) => ({
+    id,
+    email,
+    handle,
+    isActive: true,
+    createdAt: new Date(AT),
+    deletionStartedAt: null,
+    ...more,
+  });
+  const keysOf = async (id: string) => {
+    const row = await one<Record<string, any>>('users', { id });
+    return [row?.email, row?.emailKey, row?.handle, row?.handleKey];
+  };
+  const run = async (dryRun = false) => {
+    const context = new MigrationContext(db(), dryRun, new Date(AT));
+    await accountNamesAndFormerOwners.run(context);
+    return context.stats;
+  };
+
+  it('gives every account its own, whatever its spelling, changes no name and writes nothing the second time', async () => {
+    await collection('users').deleteMany({});
+    await collection('users').insertMany([
+      account('plain', 'plain@test.invalid', 'plain'),
+      account('capital', 'Capital@Test.invalid', 'Capital Name'),
+      // The old shape, which only a dry run can meet under this name.
+      { user_id: 'old', username: 'old@test.invalid' },
+    ]);
+
+    expect(await run(true)).toEqual({ 'users.addressesKeyed': 2, 'users.usernamesKeyed': 2, rejected: 0 });
+    expect(await keysOf('plain')).toEqual(['plain@test.invalid', undefined, 'plain', undefined]);
+
+    await run();
+    expect(await keysOf('plain')).toEqual(['plain@test.invalid', 'plain@test.invalid', 'plain', 'plain']);
+    expect(await keysOf('capital')).toEqual(['Capital@Test.invalid', 'capital@test.invalid', 'Capital Name', 'capital name']);
+    expect(await run()).toEqual({ 'users.addressesKeyed': 0, 'users.usernamesKeyed': 0, rejected: 0 });
+  });
+
+  it('gives a shared one to the account in use, keeps every other as it is, and leaves the unique indexes buildable', async () => {
+    await collection('users').deleteMany({});
+    await collection('devices').insertOne({ id: 'theirs', ownerId: 'with-device' });
+    await collection('users').insertMany([
+      account('oldest', 'max@test.invalid', 'max', { createdAt: new Date(AT - 2 * DAY) }),
+      account('with-device', 'Max@test.invalid', 'Max'),
+      account('inactive', 'MAX@test.invalid', 'MAX', { isActive: false, createdAt: new Date(AT - 3 * DAY) }),
+      account('leaving', 'mAx@test.invalid', 'mAx', { deletionStartedAt: new Date(AT), createdAt: new Date(AT - 4 * DAY) }),
+      account('early', 'Kim@test.invalid', 'kim-1', { createdAt: new Date(AT - DAY) }),
+      account('late', 'kim@test.invalid', 'kim-2'),
+    ]);
+
+    expect(await run()).toEqual({
+      'users.addressesShared': 4,
+      'users.addressesKeyed': 6,
+      'users.usernamesShared': 3,
+      'users.usernamesKeyed': 6,
+      rejected: 0,
+    });
+    expect(await keysOf('with-device')).toEqual(['Max@test.invalid', 'max@test.invalid', 'Max', 'max']);
+    expect(await keysOf('oldest')).toEqual(['max@test.invalid', null, 'max', null]);
+    expect(await keysOf('inactive')).toEqual(['MAX@test.invalid', null, 'MAX', null]);
+    expect(await keysOf('leaving')).toEqual(['mAx@test.invalid', null, 'mAx', null]);
+    expect(await keysOf('early')).toEqual(['Kim@test.invalid', 'kim@test.invalid', 'kim-1', 'kim-1']);
+    expect(await keysOf('late')).toEqual(['kim@test.invalid', null, 'kim-2', 'kim-2']);
+
+    // A key once given stays, also when another account would get it today.
+    await collection('users').updateOne({ id: 'with-device' }, { $set: { isActive: false } });
+    expect(await run()).toMatchObject({ 'users.addressesKeyed': 0, 'users.usernamesKeyed': 0 });
+
+    for (const [fields, options] of usersSchema.indexes()) await collection('users').createIndex(fields as never, options as never);
   });
 });

@@ -112,7 +112,6 @@ const build = (): void => {
     resets,
     devices,
     data as never,
-    { ...AUTH },
   );
 };
 
