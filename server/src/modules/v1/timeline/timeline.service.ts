@@ -238,12 +238,14 @@ export class TimelineService {
     // value of the curve it stands under and not on another climate's that happens to be newer. Read only where the
     // window has no curve: one with curves has answered the question already.
     const heard =
-      closed || panels.length > 0
+      panels.length > 0
         ? new Map<string, string | null>()
         : await lastReadingsOf(
             this.data,
             devices.filter(device => device.spaceId === spaceId && (!steering || asked.deviceId !== undefined || device.id === steering.id)),
             spaceId,
+            grant.range,
+            now,
           );
     // The silences are the drawn device's: the one the curves are of, else the one device whose outputs speak for the place.
     const quiet = own ?? series.find(one => one.series.deviceId === drawn?.id) ?? null;

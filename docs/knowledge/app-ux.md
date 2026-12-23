@@ -1252,8 +1252,19 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     link to it when it stands still, and offers the place first; rooms are not offered for a link
     (`screens/me/sharing/NewLinkSheet.tsx`), as "Freigabelink erstellen ›" on a place's edit page offers that
     place (`?place=`). "Link erstellen" answers with a toast, but from Verlauf, which shows the link itself. A
-    link's card says how long it lasts once, by its end ("läuft ab 21. Nov"), and says nothing of camera pictures
-    where no camera could take any (`picturesPossible`, `screens/me/sharing/links.ts`). "Zurückziehen" asks first,
+    link's card is titled by what of its subject opens - "Blütezelt · Ort", "Amnesia · Tagebuch", "Tagebuch und
+    Kurven" for a grow's link over days that end -, not "Verlauf" for all of them (`titleOf`,
+    `screens/me/sharing/ShareLinks.tsx`). It says how long it lasts once, by its end ("läuft ab 21. Nov"), and says nothing of camera pictures
+    where no camera could take any (`picturesPossible`, `screens/me/sharing/links.ts`). What shared views leave out
+    of a harvest and of the plant counts is the account's one setting, so it is one sentence under the list with the
+    way to it, not a word on every card. "Ändern" is offered there as in a grow's share sheet, with the same form
+    (`LinkEditor.tsx`): the days, the pictures and the end; a public page has none. A day left as it was keeps the
+    link's own hour, or saving the pictures alone would widen a window made in Verlauf to whole days, and only what was
+    changed is sent - the window as one part, so its two ends go together. A date typed by half reads as an empty
+    field to the page, and empty means open: the field is marked, says so in its own line, and nothing can be saved
+    until it is whole or really empty (`validity.badInput`). Under a grow's days an end says what it brings, the
+    curves of the place. The share sheet lists the
+    links that open before those that stopped, and both say "3× geöffnet" alike (`opensOf`). "Zurückziehen" asks first,
     with the one danger yes, on Ich › Freigabelinks and in a grow's share sheet alike: nothing starts a link again
     (Chris, 2026-11-14). With none active above links that stopped, the page says "Gerade ist keiner aktiv", not
     that none was ever handed out. A line from an earlier year says
@@ -1320,7 +1331,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     the sheet was last pointed at in this session, else the one standing there longest (`placeAim`,
     `log/targets.ts`; `usePlaceGrow`, `log/underneath.ts`): Start's picture and first card, the place's page, Grow
     (the bar's item) and Verlauf without `grow=`, whose days, chips and cursor note are that grow's and whose line
-    names it where two stand ("Tag 28–29 · Amnesia"). The other is a card of its own, leading to `/grows/:id`; a place's card among several names both, the lead first and then by how long each has
+    names it where two stand ("Tag 28–29 · Amnesia") - and always where the address names a grow, which the window's
+    title says too ("Verlauf · Amnesia · Terp Control"): of an ended grow "Tag 1–79" said not whose. The other is a card of its own, leading to `/grows/:id`; a place's card among several names both, the lead first and then by how long each has
     stood there, and the entry sheet's chips are in that standing order, which a chip pressed does not reorder (the
     focused critic after the eleventh walk's fix round found both newest first); every grow page,
     the bar's Grow included, says "Hier wächst auch: Amnesia ›" (`AlsoHere`, `screens/space/AlsoHere.tsx`;
@@ -2165,8 +2177,11 @@ page the same day ("after the walk" below) - none of those is Chris's.
 - **"Anpassen" holds what the page has no room for** - one sheet: a tick per curve the place has (temperature,
   humidity and VPD are ticked where nobody chose; CO₂, the leaf, lux, PPFD and a grow's own charted measurements
   wait for theirs), the lamp, the outputs, the diary's lines and the devices' own; all curves in one picture,
-  each against its own scale and named with its figure; another run laid over as a dashed line - an earlier grow
-  of the place on the same grow days, or another place at the same hours; the views kept in the account; a
+  each against its own scale and named with its figure, in a plot that grows with its curves up to half the window
+  (`.plot[data-many]`) - at one panel's height four lines lay on each other; another run laid over as a dashed line - an earlier grow
+  of the place on the same grow days, or another place at the same hours; the views kept in the account, each with
+  everything the sheet had set - the diary's and the devices' ticks, what is laid over and the half of VPD too, which
+  a view kept before December 2026 does not say and opens without; a
   day of the calendar to jump to; the step; VPD of the day, the night or both; a link; the table. A tick is in
   the address at once, and the last choice is remembered in the browser for an address that names none. The
   reading a link was about is drawn whatever is ticked. A place that measures nothing is offered only what
@@ -2181,7 +2196,7 @@ page the same day ("after the walk" below) - none of those is Chris's.
   on, over the grow, from the read that page already has, drawn by Verlauf's plot (`measurementCurve`,
   `plotOption`), and there as on Verlauf a line for each plant where it is read per plant - one line through all was a
   zig-zag nobody measured. Under it "zuletzt" says each plant's own; of more than five plants the lines are thin and
-  without dots and only how many they are is said. Verlauf's head and cursor still read all plants as one curve. A
+  without dots and only how many they are is said. A
   target from its higher end down and a name another measurement of the grow has are refused under their field and by
   the server, by one rule (`shared-types/src/v1/measurement-rules.ts`): only what a change brings, so a list stored
   before that holds back nothing else, and "Widerrufen" is not offered where it would bring such a list back. The
@@ -2189,7 +2204,8 @@ page the same day ("after the walk" below) - none of those is Chris's.
 - **The page is met in the order it is seen** (the redesign session of 2026-11-13): in one column "Anpassen"
   beside the title and the cursor card before the plots; from 1200 px, two columns, the ranges and the window
   before "Anpassen", then the plots, then the card - the markup follows the layout (`useTwoColumns`,
-  `Timeline.tsx`), no CSS `order`. Its title is every page's size, 30 and 36 px.
+  `Timeline.tsx`), no CSS `order`. A page read through a link stands in a narrower column and keeps the phone's rows
+  at any width; in one row its buttons broke wherever the column ended. Its title is every page's size, 30 and 36 px.
 - **The table is one row per drawn point**: every curve with the lowest and highest of its window beside its
   mean - a window cut short where a stretch ends between two steps at the middle of what is left of it -, and
   every output as its mean level over that window's samples in per cent ("Licht (%)"; one that only
@@ -2199,6 +2215,20 @@ page the same day ("after the walk" below) - none of those is Chris's.
   in, so the reading stands once (after the whole-app walk) -, at the step on screen: with
   semicolons and decimal commas where the reader's figures have commas, a byte-order mark, one number of
   decimals to a column, no row in which nothing is said, and a deficit's column named as worked out.
+- **A reading taken plant by plant is read plant by plant**: the head, the cursor card and the dots at the cursor say
+  each plant's own figure under its label ("pH B1: 6,1 · B2: 7,4"), and the table has a column for each ("pH · B1"),
+  in the grow's order, a plant deleted since after them as "gelöschte Pflanze" and a reading of the grow as a whole
+  last as "Ganzer Grow" (`plants` of a `Curve`, `plantsOf`, `timeline/model.ts`). Of more than five plants the head and
+  the card say one line, what they lie between and how many were read, "5,5 bis 7 · 20 Pflanzen", as Messwerte does
+  (`PLANTS_NAMED`): twenty
+  names were a thousand pixels of a phone, and empty room at rest. The table keeps a column for each. As one list, two plants of one round were one figure and the other's stood nowhere. A plant
+  not read near the cursor is left out rather than given a dash, a grow of one plant names none, and at rest the
+  head and the card hold the room of what they say of all plants.
+- **A dot on the plot's edge is whole**: Verlauf's canvas reaches 5 px past its plot at either side and draws that far
+  inside itself (`inset` of a `Plot`, `INSET` in `Panel.tsx`), so a reading taken now is not half a dot and the cursor,
+  laid over by its share of the plot's width, still stands on its time.
+- **A comparison the place does not offer says so without guessing why**: "Dieser Vergleich geht hier nicht." comes
+  after a stale link and after a saved view opened at another place alike.
 - **The diary of the window is told as the diary tells it** (`DiaryLine`): oldest first, as the curves run, a run
   of the same device line folded - standing at its first, "3× bis 01:03", the other end said in the form the
   list's stamps are in ("Do 00:39 … 3× bis Do 01:03"; `moment` of `DiaryLine` and `EntryWords`) - and an instant
@@ -2237,7 +2267,7 @@ page the same day ("after the walk" below) - none of those is Chris's.
   and the camera page's "Kurven zu diesem Tag" open that day of the calendar - today up to now, live -, the
   camera's with the cursor on the day's picture, so this morning's picture is two taps from the camera page.
 - **Nothing to draw is said as what it is**: a device that has sent nothing "wartet auf erste Werte"; a window
-  nothing was measured in is dated by the last reading and leads to it - and so is one that keeps a lamp module's
+  nothing was measured in is dated by the last reading, however many months ago that was, and leads to it - and so is one that keeps a lamp module's
   strip or the grow's own readings but lost its climate, "In diesem Zeitraum kamen keine Klimawerte · letzter Wert
   vor 2 T" (the eighth whole-app walk: a day wholly inside the controller's silence lost its panels without a
   word) - its age in a window that ends now, its time in one that is past, "letzter Wert Sa 18:14", which "vor 1
@@ -2568,7 +2598,8 @@ pages are `/g/<slug>` and do not move). A share link and a public page name a li
 (`plants`, `PlantLabel`) whatever the counts switch says: it hides how many, not which (Chris, 2026-11-13);
 `plantCount` stays hidden. Following a public grow puts it on one's own Start;
 Follow is offered on the grow's public page and its author's profile to an account of its own, never to the demo nor
-through a share link, which is a window, not a subscription (`screens/public/FollowButton.tsx`). A sign-up links the
+through a share link, which is a window, not a subscription (`screens/public/FollowButton.tsx`). On Abonniert its (i)
+stands once, beside the count over the list, not under every tile's button. A sign-up links the
 privacy statement as information, with no box (the install's `PRIVACY_URL`, else the app's own `/privacy`). Where
 the install has terms of use (`TERMS_URL`) one required box confirms being 18 or older and accepts them, and the
 server records it; an account the terms are new to sees a door-styled gate before the shell until it accepts them

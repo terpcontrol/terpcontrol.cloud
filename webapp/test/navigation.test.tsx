@@ -413,6 +413,19 @@ const marked = () =>
     .queryAllByRole('link', { current: 'page' })
     .map(link => link.textContent);
 
+/** Between a phone and the rail Verlauf fills the window, and the header's ends stood 80 px inside it. */
+describe('the header', () => {
+  const header = () => document.querySelector('header[data-print="omit"]');
+
+  it('is as wide as the page under it: the window`s width over Verlauf, the column elsewhere', async () => {
+    const router = open('/timeline');
+    await waitFor(() => expect(header()).toHaveAttribute('data-wide'));
+
+    await act(() => router.navigate(QUIET));
+    expect(header()).not.toHaveAttribute('data-wide');
+  });
+});
+
 describe('the bar', () => {
   it('has the items the account has something for and the session may use, always in one order', () => {
     const labels = (shape: Parameters<typeof tabsOf>[0], mayLog: boolean) =>

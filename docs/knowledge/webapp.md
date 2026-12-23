@@ -302,7 +302,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   `setSearchParams` with `replace`, which React Router applies as a transition: what has to show at once - a tick
   in the sheet, the cursor under a thumb - is held in state beside it. `terp.curves` remembers the last ticks for
   an address that names none. The page a share link shows (`SharedTimeline`) is the same screen without the
-  account's half (`Own`), held inside a link's window where it ends (`bounds`, through `inside` of `view.ts`;
+  account's half (`Own`), its head in rows at any width, held inside a link's window where it ends (`bounds`, through `inside` of `view.ts`;
   [app-ux.md §7](app-ux.md#7-verlauf-day-and-night)).
 - The old Angular app's addresses still work (`OldAddresses.tsx`, `old-charts.ts`, redirects at the end of
   `screens`): `/login?recovery=|?code=` from old mails, `/demo` (website buttons; a signed-in user goes straight in),
@@ -596,6 +596,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
 
 ## Styling, Erweitert, small helpers
 
+- Between a phone and the rail (600-899 px) the top bar's ends stand over the page's column. A route whose page is as
+  wide as the window says `handle: WIDE` (`app/shell/bare.ts`), as Verlauf's does, and the bar goes out with it.
 - The theme is the `data-theme` attribute on `<html>` (`ThemeProvider`; `terp.theme` in `localStorage`, absent means
   follow the system), so colours switch in CSS alone; only the chart canvas redraws. Tokens and look: ADR 0002 and
   app-ux.md §9.

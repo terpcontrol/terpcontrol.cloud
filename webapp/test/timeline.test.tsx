@@ -6,6 +6,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { BrowserRouter, Link, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccessNeed, CardValue, SpaceTimeline } from '@fg2/shared-types/v1';
+import type { ChartPalette } from '@/charts/tokens';
 import { LogContext, type Told } from '@/log/log-context';
 import { SharedTimeline } from '@/screens/timeline/Timeline';
 import { Timeline } from '@/screens/Timeline';
@@ -36,7 +37,12 @@ vi.mock('@/api/session', async importOriginal => {
 });
 
 // A chart is a canvas, which jsdom has not got. What it draws is held by the model's tests.
-vi.mock('@/charts/Chart', () => ({ Chart: ({ ariaLabel }: { ariaLabel: string }) => <div role="img" aria-label={ariaLabel} /> }));
+/** The picture itself stays out; how far it is drawn inside its canvas is kept, as the page's style answers to it. */
+vi.mock('@/charts/Chart', () => ({
+  Chart: ({ ariaLabel, option }: { ariaLabel: string; option: (palette: ChartPalette) => { grid?: unknown } }) => (
+    <div role="img" aria-label={ariaLabel} data-grid={JSON.stringify(option(new Proxy({}, { get: () => '#000000' }) as ChartPalette).grid)} />
+  ),
+}));
 
 const NOW = Date.now();
 /**
@@ -182,6 +188,9 @@ const server = {
   grows: null as unknown[] | null,
   /** The plants of the grow standing here, where a test reads them. */
   plants: null as unknown[] | null,
+  /** What that grow measures by hand, and what was read of it. */
+  measurements: [] as unknown[],
+  series: [] as unknown[],
   /** The phases of the grow standing here, oldest first. */
   phases: [] as { id: string; stage: string; preset: string | null; startedAt: string; plantIds: null }[],
   /** Whether the account has a place that has ended, "Old tent", where an ended grow stood last. */
@@ -248,7 +257,7 @@ const wire = async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({
       id: 'grow-1',
       name: 'Amnesia',
-      measurements: [],
+      measurements: server.measurements,
       placements,
       startedAt: ago(28 * 24),
       phases: server.phases,
@@ -267,6 +276,7 @@ const wire = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (path === '/chart-views') return json({ items: server.views, nextCursor: null });
   if (path === '/grows' && server.grows) return json({ items: server.grows, nextCursor: null });
+  if (path === '/grows/grow-1/series') return json({ measurements: server.series });
   if (path === '/grows/grow-1/plants' && server.plants) return json({ items: server.plants, nextCursor: null });
   return json(NOT_FOUND, 404);
 };
@@ -331,6 +341,8 @@ beforeEach(() => {
     lamp: false,
     grows: null,
     plants: null,
+    measurements: [],
+    series: [],
     phases: [],
     gone: false,
     growsFail: false,
@@ -1378,6 +1390,21 @@ describe('a window that is not what the address asked for', () => {
     expect(screen.queryByText(/has no place/)).not.toBeInTheDocument();
   });
 
+  /** Of an ended grow the page said "Day 1-79" and nowhere whose. */
+  it('names the grow the address is about under the range and in the window`s title, and neither on the place`s own page', async () => {
+    const title = () => screen.getByRole('heading', { name: 'Timeline' }).closest('[data-title]')?.getAttribute('data-title');
+    draw('/timeline?range=grow&grow=grow-1');
+    await settled();
+    await waitFor(() => expect(screen.getByRole('group', { name: /window/i })).toHaveTextContent(/Day[^·]* · Amnesia/));
+    expect(title()).toBe('Timeline · Amnesia');
+    cleanup();
+
+    draw('/timeline');
+    await settled();
+    expect(screen.getByRole('group', { name: /window/i })).not.toHaveTextContent('Amnesia');
+    expect(title()).toBeUndefined();
+  });
+
   it('lights no chip for a stretch of a grow the address names no grow for: it is the last day that is drawn', async () => {
     draw('/timeline?range=grow');
     await settled();
@@ -1516,6 +1543,8 @@ describe('the sheet "Adjust"', () => {
     const one = await screen.findByRole('region', { name: 'Temperature, Humidity, VPD, CO₂', hidden: true });
     expect(one).toHaveTextContent('Temperature 25.2 °C');
     expect(one).toHaveTextContent('VPD 1.40 kPa');
+    // It is as high as its curves are many; a picture of one curve keeps its panel's height.
+    expect(one.querySelector<HTMLElement>('[data-many]')!.style.getPropertyValue('--curves')).toBe('4');
     expect(address().searchParams.get('one')).toBe('1');
   });
 
@@ -1994,6 +2023,70 @@ describe('the diary of the window', () => {
     expect(line()).not.toHaveTextContent(/6\.1 pH/);
   });
 
+  /** Two plants measured in one round were one figure without a name, and the other's was nowhere on the page. */
+  it('says a measurement taken plant by plant of each plant, in the head, on the card and as a dot', async () => {
+    const plant = { growId: 'grow-1', strain: 'Haze', status: 'active', harvest: null, createdAt: ago(28 * 24) };
+    server.plants = [
+      { ...plant, id: 'plant-1', label: 'B1' },
+      { ...plant, id: 'plant-2', label: 'B2' },
+    ];
+    server.measurements = [{ key: 'ph', name: 'pH', unit: '', perPlant: true, targetMin: null, targetMax: null, chart: true }];
+    const read = (value: number, plantId: string) => ({ measuredAt: ago(3), value, plantId, entryId: 'entry-round' });
+    server.series = [{ key: 'ph', points: [read(6.1, 'plant-1'), read(7.4, 'plant-2')] }];
+    draw(`/timeline?show=temperature,m.ph&at=${ago(3)}`);
+    await settled();
+
+    const panel = await screen.findByRole('region', { name: 'pH' });
+    await waitFor(() => expect(panel.querySelector('header')).toHaveTextContent(/B1: 6\.1 · B2: 7\.4/));
+    expect(within(panel).getByRole('slider').querySelectorAll('[class*="dot"]')).toHaveLength(2);
+    // At rest neither was read just now, and the head keeps the room both figures take: no plot moves under a finger.
+    expect(panel.querySelector('header [data-rest]')).toHaveAttribute('data-rest', expect.stringMatching(/B1: 6\.1 · B2: 7\.4/));
+    expect(screen.getByRole('region', { name: 'Cursor' })).toHaveTextContent(/Temperature .*°C · pH B1: 6\.1 · B2: 7\.4/);
+  });
+
+  /** The dot of a reading taken now was half a dot at the plot's right edge. */
+  it('draws the edges of a plot whole, on a canvas as much wider as its picture is drawn inside it', async () => {
+    draw();
+    await settled();
+
+    const picture = screen.getByRole('region', { name: 'Temperature' }).querySelector('[data-grid]')!;
+    const { left, right } = JSON.parse(picture.getAttribute('data-grid')!) as { left: number; right: number };
+    expect([left, right]).toEqual([5, 5]);
+    const sheet = readFileSync(resolve(__dirname, '../src/screens/timeline/Timeline.module.css'), 'utf8');
+    expect(sheet).toMatch(/\.plot > \[role='img'\] \{\s*margin-inline: -5px;/);
+  });
+
+  /** Twenty names filled the cursor card, a thousand pixels of a phone, and at rest it was empty room. */
+  it('says of many plants how many were read and what they lie between, in one line it holds at rest', async () => {
+    const plant = { growId: 'grow-1', strain: 'Haze', status: 'active', harvest: null, createdAt: ago(28 * 24) };
+    const numbers = [1, 2, 3, 4, 5, 6];
+    server.plants = numbers.map(one => ({ ...plant, id: `plant-${one}`, label: `B${one}` }));
+    server.measurements = [{ key: 'ph', name: 'pH', unit: '', perPlant: true, targetMin: null, targetMax: null, chart: true }];
+    const read = (value: number, plantId: string | null) => ({ measuredAt: ago(3), value, plantId, entryId: 'entry-round' });
+    server.series = [{ key: 'ph', points: [...numbers.map(one => read(5 + one / 10, `plant-${one}`)), read(6.7, null)] }];
+    draw(`/timeline?show=temperature,m.ph&at=${ago(3)}`);
+    await settled();
+
+    const said = '5.1 to 5.6 · 6 plants · Whole grow: 6.7';
+    const panel = await screen.findByRole('region', { name: 'pH' });
+    await waitFor(() => expect(panel.querySelector('header strong')).toHaveTextContent(new RegExp(`^${said}$`)));
+    expect(panel.querySelector('header [data-rest]')).toHaveAttribute(
+      'data-rest',
+      expect.stringMatching(new RegExp(`^${said.replaceAll(' ', '\\s')}$`)),
+    );
+    const card = screen.getByRole('region', { name: 'Cursor' });
+    expect(card).toHaveTextContent(/°C · pH 5\.1 to 5\.6 · 6 plants · Whole grow: 6\.7/);
+    expect(card.querySelector('[data-rest*="pH"]')?.getAttribute('data-rest')).not.toMatch(/B\d/);
+  });
+
+  /** A saved view brings its comparison to any place: one this place does not offer was called gone, and from a link. */
+  it('says a comparison this place does not offer does not work here', async () => {
+    draw('/timeline?compare=grow:grow-9');
+    await settled();
+
+    expect(await screen.findByText('This comparison does not work here. Shown is the place alone.')).toBeInTheDocument();
+  });
+
   /** A note corrected from Verlauf was headed "Note · Tent 1", the place; from the grow's diary "Note · Amnesia · Day 10". */
   it('heads a line´s correction with its grow and the grow´s day, wherever it is opened', async () => {
     const note = entry('entry-grow-note', { growId: 'grow-1', occurredAt: ago(3) });
@@ -2289,7 +2382,9 @@ describe('Verlauf with nothing to draw', () => {
     server.over = { panels: [], outputs: [], cameras: [], deviceIds: [] };
     draw();
 
-    expect(await screen.findByText('No device measures here, so there are no curves.')).toBeInTheDocument();
+    const none = await screen.findByText('No device measures here, so there are no curves.');
+    // In the middle of its shape under a mark, as every empty page says it.
+    expect(none.closest('p')!.querySelector('svg')).toBeInTheDocument();
   });
 
   it('rests the cursor on the last reading of a place gone quiet, and says that it is the last', async () => {
@@ -2334,6 +2429,21 @@ describe('a place read through a link', () => {
       '/shared/token-1',
       <SharedTimeline spaceId="space-1" shared={{ token: 'token-1', picture: id => `/shared-media/${id}` }} title={<h2>Timeline</h2>} />,
     );
+
+  /** The narrower column of a link's page broke the one row of a wide window wherever it happened to end. */
+  it('keeps "Adjust" beside the title on a wide window too, with the ranges in a row under them', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(min-width: 1200px)',
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    shared();
+    await settled();
+
+    const adjust = screen.getByRole('button', { name: 'Adjust' });
+    expect(adjust.compareDocumentPosition(screen.getByRole('group', { name: /range/i })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(adjust.closest('header')).toHaveAttribute('data-rows');
+  });
 
   it('reads with the link`s token, draws the curves and the strips, and keeps nothing of the account', async () => {
     // What the server answers a link: no device id, no alarm, no machine line, no grow.

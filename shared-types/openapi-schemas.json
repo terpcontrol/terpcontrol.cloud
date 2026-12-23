@@ -11989,6 +11989,14 @@
       "overlay"
     ]
   },
+  "ChartViewVpdHalf": {
+    "type": "string",
+    "enum": [
+      "all",
+      "day",
+      "night"
+    ]
+  },
   "ChartViewDefinition": {
     "type": "object",
     "properties": {
@@ -12040,6 +12048,29 @@
         "minimum": -9007199254740991,
         "maximum": 9007199254740991,
         "description": "Width of one bucket, which is what decides how many points come back."
+      },
+      "diary": {
+        "description": "Whether the window's diary lines stand beside the curves. Absent in a request means they do; an answer always says it.",
+        "type": "boolean"
+      },
+      "machine": {
+        "description": "Whether the devices' own lines do, answered and left out as `diary` is.",
+        "type": "boolean"
+      },
+      "vpdHalf": {
+        "description": "Absent means day and night.",
+        "$ref": "#/components/schemas/ChartViewVpdHalf"
+      },
+      "compare": {
+        "description": "An earlier grow or another place laid over the curves. Absent means none.",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/GrowOrSpaceRef"
+          },
+          {
+            "type": "null"
+          }
+        ]
       }
     },
     "required": [

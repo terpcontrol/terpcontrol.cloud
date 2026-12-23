@@ -262,6 +262,8 @@ export type ChartViewSpan =
 
 export type ChartViewLayout = 'stacked' | 'overlay';
 
+export type ChartViewVpdHalf = 'all' | 'day' | 'night';
+
 export type GrowDayEvent =
   | {
       kind: 'light';
@@ -3951,6 +3953,22 @@ export interface ChartViewDefinition {
    * Width of one bucket, which is what decides how many points come back.
    */
   intervalSeconds: number;
+  /**
+   * Whether the window's diary lines stand beside the curves. Absent in a request means they do; an answer always says it.
+   */
+  diary?: boolean;
+  /**
+   * Whether the devices' own lines do, answered and left out as `diary` is.
+   */
+  machine?: boolean;
+  /**
+   * Absent means day and night.
+   */
+  vpdHalf?: 'all' | 'day' | 'night';
+  /**
+   * An earlier grow or another place laid over the curves. Absent means none.
+   */
+  compare?: GrowOrSpaceRef | null;
 }
 
 export interface ChartView {

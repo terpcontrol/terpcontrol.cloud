@@ -34,7 +34,7 @@ export function FollowedTile({ grow, now }: { grow: FollowedGrowCard; now: DateT
         </span>
         <span className={styles.tileMeta}>{followedMeta(t, grow, now, zone)}</span>
       </Link>
-      <FollowButton growId={grow.growId} />
+      <FollowButton growId={grow.growId} explained={false} />
     </li>
   );
 }

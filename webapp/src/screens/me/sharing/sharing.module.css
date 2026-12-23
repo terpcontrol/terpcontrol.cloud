@@ -77,6 +77,12 @@
   line-height: var(--line-body);
 }
 
+.privacy {
+  color: var(--brand);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
 /* The button that starts a link: outlined like a card and as wide, as every "add one" of the app is, what it does
    in the button's own words and under it, smaller, what a link can be of. It was a dashed box, the shape the app
    says "nothing here" in, and read as a note. */

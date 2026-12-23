@@ -412,6 +412,21 @@ describe('a view kept in the account', () => {
     expect(appliedOf(kept(read('range=phase&grow=grow-1')), null)).toMatchObject({ range: '24h', growId: null });
   });
 
+  it('keeps what was unticked, laid over and said of VPD, and opens an older view that says none of it with both kinds of lines', () => {
+    const view = read('show=temperature,machine&vpd=night&compare=grow:grow-0');
+    const again = appliedOf(kept(view), 'grow-1');
+    expect(again.show).toEqual(['temperature', 'vpd', 'm.runoff', 'light', 'outputs', 'machine']);
+    expect(again).toMatchObject({ vpdHalf: 'night', compare: { kind: 'grow', id: 'grow-0' } });
+    expect(appliedOf(kept(read('compare=space:space-2')), null)).toMatchObject({ vpdHalf: 'all', compare: { kind: 'space', id: 'space-2' } });
+
+    const { diary: _diary, machine: _machine, vpdHalf: _half, compare: _compare, ...older } = kept(view).definition;
+    expect(appliedOf({ ...kept(view), definition: older }, null)).toMatchObject({
+      show: ['temperature', 'vpd', 'm.runoff', 'light', 'outputs', 'diary', 'machine'],
+      vpdHalf: 'all',
+      compare: null,
+    });
+  });
+
   it('keeps the hour as the hour', () => {
     const hour = read('last=3600');
     expect(kept(hour).definition.span).toEqual({ kind: 'last', forSeconds: 3600 });

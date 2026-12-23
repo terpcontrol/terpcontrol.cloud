@@ -13,6 +13,7 @@ import { SharedRoute } from '@/screens/public/SharedRoute';
 import { SharedSpace } from '@/screens/public/SharedSpace';
 import { windowIsCurrent } from '@/screens/public/window';
 import { ThemeProvider } from '@/theme/ThemeProvider';
+import pageState from '@/ui/PageState.module.css';
 import { drawAt, json } from './harness';
 import { growOf } from './place-wire';
 import { translate } from './translations';
@@ -876,7 +877,8 @@ describe('a tent behind a link', () => {
 
     drawAt(<SharedSpace space={space} token="a-token" picture={publicPicture('spring-run')} now={NOW} />);
 
-    expect(screen.getByText('Nothing reported yet')).toBeInTheDocument();
+    // In the middle of its shape, as every page says that there is nothing here.
+    expect(screen.getByText('Nothing reported yet').closest('p')).toHaveClass(pageState.nothing);
   });
 });
 

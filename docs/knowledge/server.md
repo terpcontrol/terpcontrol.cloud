@@ -37,6 +37,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `/api-docs/?query` and a wrongly cased slashed form get the relative `../api-docs`. `index.spec.ts` resolves every
   asset from each spelling (2026-12-12, when `/api/api-docs/` bounced to the webapp). In a browser that has opened
   the app, the app's service worker must also let the path through ([webapp.md](webapp.md#pwa-install-push)).
+  Nest's Swagger page names no viewport and offers no option for one, so the same hook writes it in; without it a
+  phone lays the page out 980 px wide.
 
 ## Process
 - One Node process (`node dist/main.js`), one compose `server` service. The in-memory rate limits, the per-device

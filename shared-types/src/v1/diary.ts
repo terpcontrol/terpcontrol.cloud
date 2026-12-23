@@ -1076,6 +1076,9 @@ export const chartViewSpan = named(
 /** How the panels are drawn: one per series, or all on shared axes. */
 export const chartViewLayout = named('ChartViewLayout', z.enum(['stacked', 'overlay']));
 
+/** The half of the day VPD is drawn for. */
+export const chartViewVpdHalf = named('ChartViewVpdHalf', z.enum(['all', 'day', 'night']));
+
 /**
  * What a saved chart draws, structured rather than the query string the old app
  * saved.
@@ -1096,6 +1099,10 @@ export const chartViewDefinition = named(
     span: chartViewSpan,
     layout: chartViewLayout,
     intervalSeconds: z.number().int().describe('Width of one bucket, which is what decides how many points come back.'),
+    diary: z.boolean().optional().describe("Whether the window's diary lines stand beside the curves. Absent in a request means they do; an answer always says it."),
+    machine: z.boolean().optional().describe("Whether the devices' own lines do, answered and left out as `diary` is."),
+    vpdHalf: chartViewVpdHalf.optional().describe('Absent means day and night.'),
+    compare: growOrSpaceRef.nullable().optional().describe('An earlier grow or another place laid over the curves. Absent means none.'),
   }),
 );
 

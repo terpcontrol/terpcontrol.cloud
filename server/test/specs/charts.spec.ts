@@ -1,4 +1,5 @@
 import { anonymous, createAccount, demoSession, Session } from '../support/api';
+import { seedMeasurements } from '../support/control';
 import { provisionDevice } from '../support/device';
 
 /**
@@ -112,6 +113,35 @@ describe('GET /v1/grows/{id}/series', () => {
     expect(answer.endsAt).toBe(week.endsAt);
     // The reading was written today, which is outside the week the link opens.
     expect(answer.measurements[0].points).toEqual([]);
+  });
+});
+
+describe('GET /v1/spaces/{id}/timeline of a place that fell silent', () => {
+  it('says when it last measured though that is months ago, and nothing where a device was only seen', async () => {
+    const silent = await provisionDevice(owner, 'controller');
+    const { spaceId } = (await owner.client.get(`/v1/devices/${silent.deviceId}`).expect(200)).body;
+    const read = async () => (await owner.client.get(`/v1/spaces/${spaceId}/timeline?range=24h`).expect(200)).body;
+    const at = Date.now() - 95 * 24 * 3600_000;
+
+    // An output it reported since is no reading of the climate.
+    await seedMeasurements([{ device_id: silent.deviceId, time: at + 24 * 3600_000, fields: { out_heater: 1 } }]);
+    expect(await read()).toMatchObject({ panels: [], lastReadingAt: null });
+
+    await seedMeasurements([{ device_id: silent.deviceId, time: at, fields: { temperature: 24, humidity: 55 } }]);
+    expect(await read()).toMatchObject({ panels: [], lastReadingAt: new Date(at).toISOString() });
+  });
+
+  it('says so too where only the means of its days are kept', async () => {
+    const silent = await provisionDevice(owner, 'controller');
+    const { spaceId } = (await owner.client.get(`/v1/devices/${silent.deviceId}`).expect(200)).body;
+    // A day's mean is stamped where its UTC day begins.
+    const day = new Date(Math.floor(Date.now() / 86_400_000 - 391) * 86_400_000);
+    await seedMeasurements([
+      { device_id: silent.deviceId, measurement: 'status_daily', time: day.getTime(), fields: { temperature: 24, humidity: 55 } },
+    ]);
+
+    const page = (await owner.client.get(`/v1/spaces/${spaceId}/timeline?range=24h`).expect(200)).body;
+    expect(page).toMatchObject({ panels: [], lastReadingAt: day.toISOString() });
   });
 });
 

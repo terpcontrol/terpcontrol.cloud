@@ -2062,6 +2062,12 @@ export declare const chartViewLayout: z.ZodEnum<{
     overlay: "overlay";
     stacked: "stacked";
 }>;
+/** The half of the day VPD is drawn for. */
+export declare const chartViewVpdHalf: z.ZodEnum<{
+    all: "all";
+    day: "day";
+    night: "night";
+}>;
 /**
  * What a saved chart draws, structured rather than the query string the old app
  * saved.
@@ -2115,6 +2121,20 @@ export declare const chartViewDefinition: z.ZodObject<{
         stacked: "stacked";
     }>;
     intervalSeconds: z.ZodNumber;
+    diary: z.ZodOptional<z.ZodBoolean>;
+    machine: z.ZodOptional<z.ZodBoolean>;
+    vpdHalf: z.ZodOptional<z.ZodEnum<{
+        all: "all";
+        day: "day";
+        night: "night";
+    }>>;
+    compare: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        type: z.ZodEnum<{
+            grow: "grow";
+            space: "space";
+        }>;
+        id: z.ZodString;
+    }, z.core.$strip>>>;
 }, z.core.$strip>;
 export declare const chartView: z.ZodObject<{
     id: z.ZodString;
@@ -2165,6 +2185,20 @@ export declare const chartView: z.ZodObject<{
             stacked: "stacked";
         }>;
         intervalSeconds: z.ZodNumber;
+        diary: z.ZodOptional<z.ZodBoolean>;
+        machine: z.ZodOptional<z.ZodBoolean>;
+        vpdHalf: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            day: "day";
+            night: "night";
+        }>>;
+        compare: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            type: z.ZodEnum<{
+                grow: "grow";
+                space: "space";
+            }>;
+            id: z.ZodString;
+        }, z.core.$strip>>>;
     }, z.core.$strip>;
 }, z.core.$strip>;
 export declare const chartViewPage: z.ZodObject<{
@@ -2217,6 +2251,20 @@ export declare const chartViewPage: z.ZodObject<{
                 stacked: "stacked";
             }>;
             intervalSeconds: z.ZodNumber;
+            diary: z.ZodOptional<z.ZodBoolean>;
+            machine: z.ZodOptional<z.ZodBoolean>;
+            vpdHalf: z.ZodOptional<z.ZodEnum<{
+                all: "all";
+                day: "day";
+                night: "night";
+            }>>;
+            compare: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+                type: z.ZodEnum<{
+                    grow: "grow";
+                    space: "space";
+                }>;
+                id: z.ZodString;
+            }, z.core.$strip>>>;
         }, z.core.$strip>;
     }, z.core.$strip>>;
     nextCursor: z.ZodNullable<z.ZodString>;
@@ -2268,6 +2316,20 @@ export declare const chartViewCreate: z.ZodObject<{
             stacked: "stacked";
         }>;
         intervalSeconds: z.ZodNumber;
+        diary: z.ZodOptional<z.ZodBoolean>;
+        machine: z.ZodOptional<z.ZodBoolean>;
+        vpdHalf: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            day: "day";
+            night: "night";
+        }>>;
+        compare: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            type: z.ZodEnum<{
+                grow: "grow";
+                space: "space";
+            }>;
+            id: z.ZodString;
+        }, z.core.$strip>>>;
     }, z.core.$strip>;
 }, z.core.$strip>;
 /** `PATCH /chart-views/{id}`: the same two, each only if it changes. */
@@ -2317,6 +2379,20 @@ export declare const chartViewUpdate: z.ZodObject<{
             stacked: "stacked";
         }>;
         intervalSeconds: z.ZodNumber;
+        diary: z.ZodOptional<z.ZodBoolean>;
+        machine: z.ZodOptional<z.ZodBoolean>;
+        vpdHalf: z.ZodOptional<z.ZodEnum<{
+            all: "all";
+            day: "day";
+            night: "night";
+        }>>;
+        compare: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            type: z.ZodEnum<{
+                grow: "grow";
+                space: "space";
+            }>;
+            id: z.ZodString;
+        }, z.core.$strip>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const shareLinkState: z.ZodObject<{

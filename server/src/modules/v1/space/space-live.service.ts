@@ -52,7 +52,14 @@ export class SpaceLiveService {
    * where `devicesIn` is what a read about now is made of.
    */
   public stoodIn(spaceIds: string[], span: Span): Promise<Stood[]> {
-    return stoodIn(this.devices, spaceIds, span, { ...CALLED_FIELDS, configuration: 1, 'state.hardware': 1 });
+    return stoodIn(this.devices, spaceIds, span, {
+      ...CALLED_FIELDS,
+      configuration: 1,
+      'state.hardware': 1,
+      // Where its readings begin for whoever holds it now (`readsFromOf`).
+      'state.claimedAt': 1,
+      'state.readsFrom': 1,
+    });
   }
 
   /** What the devices some lines of a place name are called there (`calledIn`). */

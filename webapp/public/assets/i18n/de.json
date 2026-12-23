@@ -831,24 +831,27 @@
       "noneActive": "Gerade ist keiner aktiv",
       "kind": {
         "public_page": "öffentliche Seite",
-        "view": "Verlauf"
+        "grow": "Tagebuch",
+        "growCurves": "Tagebuch und Kurven",
+        "space": "Ort"
       },
       "days_one": "{{count}} Tag",
       "days_other": "{{count}} Tage",
       "permanentLink": "der dauerhafte Link des Grows",
       "growPrivate": "Grow jetzt privat · öffnet nicht mehr",
-      "readOnly": "nur lesen",
       "permanent": "dauerhaft",
       "expires": "läuft ab {{date}}",
       "expired": "abgelaufen {{date}}",
       "revoked": "zurückgezogen {{date}}",
       "camsOn": "Kamerabilder an",
       "camsOff": "Kamerabilder aus",
-      "weightsHidden": "Gewichte verborgen",
-      "countsHidden": "Pflanzenzahlen verborgen",
-      "opens_one": "{{count}} Aufruf",
-      "opens_other": "{{count}} Aufrufe",
-      "notOpened": "noch nie geöffnet",
+      "hidden": {
+        "both": "Geteilte Ansichten zeigen keine Erntegewichte und keine Pflanzenzahlen.",
+        "weights": "Geteilte Ansichten zeigen Pflanzenzahlen, aber keine Erntegewichte.",
+        "counts": "Geteilte Ansichten zeigen Erntegewichte, aber keine Pflanzenzahlen.",
+        "none": "Geteilte Ansichten zeigen auch Erntegewichte und Pflanzenzahlen.",
+        "unread": "Ob geteilte Ansichten Erntegewichte und Pflanzenzahlen zeigen, ließ sich gerade nicht laden."
+      },
       "gone": "nicht mehr da",
       "closing": "Es gibt zwei Arten: die öffentliche Seite eines Grows (dauerhaft, bis du den Grow privat stellst) und eine Nur-Lesen-Ansicht eines Orts oder eines Zeitraums mit Ablaufdatum. Beide gibt es mit oder ohne Kamerabilder. Wer folgt, sieht die öffentliche Seite; mit einem Link kann niemand etwas schreiben.",
       "new": "+ Neuer Link · Grow oder Ort · Kamerabilder · Ablauf",
@@ -1998,11 +2001,11 @@
       },
       "remove": {
         "title": "{{place}}: @{{name}} entfernen?",
-        "body": "Sie sehen diesen Ort dann nicht mehr; was sie hier eingetragen haben, bleibt.",
-        "bodyKeepsRoom": "Über den Raum {{room}} sehen sie diesen Ort weiter; sie verlieren nur ihre Rolle hier.",
+        "body": "@{{name}} sieht diesen Ort dann nicht mehr. Was hier schon eingetragen ist, bleibt.",
+        "bodyKeepsRoom": "@{{name}} sieht diesen Ort über den Raum {{room}} weiter und verliert nur die Rolle hier.",
         "yes": "Entfernen",
-        "alsoTheLink": "Der Link {{code}}, über den sie dazugekommen sind, gilt dann nicht mehr.",
-        "bodyRoom": "Sie sehen dann keinen Ort dieses Raums mehr; was sie dort eingetragen haben, bleibt."
+        "alsoTheLink": "Der Link {{code}}, über den @{{name}} dazugekommen ist, gilt dann nicht mehr.",
+        "bodyRoom": "@{{name}} sieht dann keinen Ort dieses Raums mehr. Was dort schon eingetragen ist, bleibt."
       },
       "leave": {
         "title": "{{place}} verlassen?",
@@ -2304,6 +2307,9 @@
     "low": "Tief",
     "high": "Hoch",
     "comparedAt": "Vergleich {{value}}",
+    "plantsBetween": "{{low}} bis {{high}}",
+    "plantsRead_one": "{{figures}} · {{count}} Pflanze",
+    "plantsRead_other": "{{figures}} · {{count}} Pflanzen",
     "comparedWith": "Gestrichelt: {{name}}",
     "comparedEnd": "Vergleich beenden",
     "plotAlt": "Kurven über den Zeitraum: {{names}}",
@@ -2384,7 +2390,7 @@
       "growUnread": "Der Grow aus dem Link ließ sich gerade nicht laden.",
       "growNoPlace": "„{{name}}“ hat keinen Ort und damit keine Klimakurven. Was du von Hand gemessen hast, steht als Kurve unter",
       "toPlace": "Verlauf von {{place}}",
-      "compare": "Den Vergleich aus dem Link gibt es nicht mehr. Gezeigt wird der Ort allein."
+      "compare": "Dieser Vergleich geht hier nicht. Gezeigt wird der Ort allein."
     },
     "meanOver": "Mittel {{from}}–{{to}}",
     "every": {
@@ -2394,7 +2400,7 @@
       "d_one": "jeden Tag",
       "d_other": "alle {{n}} Tage"
     },
-    "csvVpd": "VPD, berechnet aus Temperatur und Luftfeuchte",
+    "csvVpd": "VPD, berechnet aus Blatttemperatur und Luftfeuchte",
     "csvLevel": "{{output}} (%)",
     "ofMeans": "aus {{minutes}}-Min-Mitteln",
     "stretchBefore": "Zeitraum davor",
@@ -2842,11 +2848,14 @@
     "expires": "Läuft ab",
     "fromStart": "ab dem Anfang",
     "toOpen": "offenes Ende",
+    "dayUnclear": "Dieses Datum ist nicht vollständig oder gibt es nicht.",
+    "endCurves": "Mit einem Ende zeigt der Link auch die Kurven des Orts aus dieser Zeit.",
     "never": "nie",
     "cameras": "Kamerabilder",
     "camerasNote": "Ohne Kamerabilder zeigt der Link das Tagebuch mit seinen Fotos, aber kein Bild vom Ort.",
     "withPictures": "mit Bildern",
     "withoutPictures": "ohne Bilder",
+    "notOpened": "noch nie geöffnet",
     "opened_one": "{{count}}× geöffnet",
     "opened_other": "{{count}}× geöffnet",
     "lastOpened": "zuletzt vor {{age}}",

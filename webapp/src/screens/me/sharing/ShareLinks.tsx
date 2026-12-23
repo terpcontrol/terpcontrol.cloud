@@ -2,7 +2,7 @@ import { Link2 } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import type { GrowListItem, ShareLink, Space } from '@fg2/shared-types/v1';
 import { useMe } from '@/api/account';
 import { useCameras } from '@/api/cameras';
@@ -14,7 +14,6 @@ import type { Translate } from '@/i18n/i18n';
 import { useLog } from '@/log/log-context';
 import { Asking } from '@/ui/Asking';
 import { Sheet } from '@/ui/Sheet';
-import { ageLabel } from '@/ui/age';
 import { CopyButton } from '@/ui/CopyButton';
 import { LoadFailed, NothingHere, RefreshFailed, Refused, Waiting } from '@/ui/PageState';
 import { useMayManage } from '@/ui/session-access';
@@ -22,7 +21,8 @@ import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
 import { useZone } from '@/ui/zone';
 import { LinkAddress } from '@/screens/space/members/InviteTerms';
-import { dayLabel, isDead, linkAddress, picturesPossible } from './links';
+import { ChangeLink } from './LinkEditor';
+import { dayLabel, isDead, linkAddress, opensOf, picturesPossible } from './links';
 import { NewLinkSheet } from './NewLinkSheet';
 import { MePage } from '../parts';
 import { SectionHead } from './SectionHead';
@@ -32,10 +32,10 @@ import styles from './sharing.module.css';
  * Me › Share links: every address this account has handed out, and what each
  * one lets through.
  *
- * A card says two things about a link: what it is about and of which kind, in
- * words, and then in mono exactly what it grants - for how long, whether the
- * cameras are part of it, what the privacy settings strip, and how often it
- * has been opened. Every figure on that line is the server's: a link that has
+ * A card says two things about a link: what it is about and what of it opens,
+ * in words, and then exactly what it grants - for how long, whether the cameras
+ * are part of it, and how often it has been opened. What the privacy settings
+ * strip is the account's, alike for every link, and said once under the list. Every figure on that line is the server's: a link that has
  * run out says the day it ran out rather than how long ago that was, and the
  * only question asked of this browser's clock is which of the two labels a
  * card sorts under.
@@ -66,18 +66,7 @@ export function ShareLinks() {
  * that the name is still coming, or that it could not be read, and the grant
  * line states nothing about a grow whose visibility nobody has answered.
  */
-type Subject = { known: 'named'; name: string; isPublic: boolean | null } | { known: 'unread'; word: string } | { known: 'gone' };
-
-/**
- * What a shared view strips, which is the account's own privacy setting and so
- * its own read. Until that read answers, the grant line says that rather than
- * listing nothing: a line with no "weights hidden" on it is read as a link that
- * hides nothing, which is a claim this screen cannot make before it knows.
- */
-type Stripping = { known: true; hideWeights: boolean; hideCounts: boolean } | { known: false; word: string };
-
-/** What a link onto a place where nothing grows hides of a grow: nothing, because it shows none. */
-const NOTHING_TO_HIDE: Stripping = { known: true, hideWeights: false, hideCounts: false };
+type Subject = { known: 'named'; name: string; isPublic: boolean | null; stood?: boolean } | { known: 'unread'; word: string } | { known: 'gone' };
 
 function Links({ userId }: { userId: string | null }) {
   const { t, i18n } = useTranslation();
@@ -109,7 +98,9 @@ function Links({ userId }: { userId: string | null }) {
     if (link.subject.type === 'grow') {
       if (!grows.data) return unread(grows);
       const grow = grows.data.items.find(row => row.id === link.subject.id);
-      if (grow) return { known: 'named', name: grow.name, isPublic: grow.visibility === 'public' };
+      if (grow) {
+        return { known: 'named', name: grow.name, isPublic: grow.visibility === 'public', stood: grow.placements.some(one => one.spaceId !== null) };
+      }
 
       return grows.data.complete ? { known: 'gone' } : { known: 'unread', word: t('shell.loadFailed') };
     }
@@ -123,9 +114,6 @@ function Links({ userId }: { userId: string | null }) {
 
   const active = links.data.items.filter(link => !isDead(link, now));
   const dead = links.data.items.filter(link => isDead(link, now));
-  const privacy: Stripping = me.data
-    ? { known: true, hideWeights: me.data.privacy.hideWeights, hideCounts: me.data.privacy.hideCounts }
-    : { known: false, word: me.isPending ? t('home.waiting') : t('shell.loadFailed') };
   const opened = links.data.items.find(link => link.id === openId) ?? null;
   const own = <T extends GrowListItem | Space>(rows: T[] | undefined): T[] => (rows ?? []).filter(row => row.ownerId === userId);
   /**
@@ -140,18 +128,16 @@ function Links({ userId }: { userId: string | null }) {
     const subject = subjectOf(link);
     // Whether it carries pictures is said only where it could: until the cameras are read, as it was made.
     const pictures = !cameras.data || picturesPossible(cameras.data.items, link.subject);
-    // A place's link shows plants and harvests only of a grow standing there: without one, it hides none of them.
-    const growing =
-      link.subject.type === 'grow' ||
-      !grows.data ||
-      grows.data.items.some(grow => grow.endedAt === null && grow.placements.some(one => one.spaceId === link.subject.id && one.endedAt === null));
     return {
       title: titleOf(t, link, subject),
-      parts: isDead(link, now)
-        ? deadParts(t, link, now, i18n.language, zone)
-        : grantParts(t, link, subject, growing ? privacy : NOTHING_TO_HIDE, pictures, now, i18n.language, zone),
+      parts: isDead(link, now) ? deadParts(t, link, now, i18n.language, zone) : grantParts(t, link, subject, pictures, now, i18n.language, zone),
     };
   };
+  // A place's link shows plants and harvests only of a grow standing there: without one, there is nothing to hide.
+  const showsAGrow = (link: ShareLink) =>
+    link.subject.type === 'grow' ||
+    !grows.data ||
+    grows.data.items.some(grow => grow.endedAt === null && grow.placements.some(one => one.spaceId === link.subject.id && one.endedAt === null));
 
   return (
     <>
@@ -180,6 +166,7 @@ function Links({ userId }: { userId: string | null }) {
         </>
       ) : null}
 
+      {active.some(showsAGrow) ? <Hidden me={me} /> : null}
       <p className={`${ui.note} ${styles.closing}`}>{t('me.shareLinks.closing')}</p>
 
       {/* A picker built from half a list offers half the tents, so the sheet
@@ -218,10 +205,28 @@ function Links({ userId }: { userId: string | null }) {
           {...describe(opened)}
           name={nameOf(t, subjectOf(opened))}
           dead={isDead(opened, now)}
+          pictures={!cameras.data || picturesPossible(cameras.data.items, opened.subject)}
           onClose={() => setOpenId(null)}
         />
       ) : null}
     </>
+  );
+}
+
+/** What every shared view leaves out of a grow, by the account's own setting, and the way to it - or that the setting could not be read. */
+function Hidden({ me }: { me: ReturnType<typeof useMe> }) {
+  const { t } = useTranslation();
+  if (!me.data) return me.isPending ? null : <p className={`${ui.note} ${styles.closing}`}>{t('me.shareLinks.hidden.unread')}</p>;
+
+  const { hideWeights, hideCounts } = me.data.privacy;
+  return (
+    <p className={`${ui.note} ${styles.closing}`}>
+      {t(`me.shareLinks.hidden.${hideWeights ? (hideCounts ? 'both' : 'weights') : hideCounts ? 'counts' : 'none'}`)}{' '}
+      <Link to="/me/privacy" className={styles.privacy}>
+        {t('me.privacy.title')}
+        {'\u00a0›'}
+      </Link>
+    </p>
   );
 }
 
@@ -265,8 +270,8 @@ function LinkCard({ link, title, parts, dead, onOpen }: { link: ShareLink; title
 }
 
 /**
- * The link's own sheet: its address in full, and the one thing that can still
- * be done to it. A live link is revoked, which keeps its card and dates it -
+ * The link's own sheet: its address in full, and what can still be done to it. A
+ * live link is changed as in its grow's share sheet, or revoked, which keeps its card and dates it -
  * asked first, since nothing starts it again (Chris, 2026-11-14), by the bare
  * question: what revoking does stands in the paragraph above it -, and answered
  * with a toast; a link that has already stopped is forgotten, which takes the
@@ -279,6 +284,7 @@ function LinkSheet({
   name,
   parts,
   dead,
+  pictures,
   onClose,
 }: {
   link: ShareLink;
@@ -287,6 +293,8 @@ function LinkSheet({
   name: string;
   parts: Part[];
   dead: boolean;
+  /** Whether a camera's pictures could be part of it. */
+  pictures: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -295,6 +303,7 @@ function LinkSheet({
   const remove = useDeleteShareLink();
   const end = dead ? remove : revoke;
   const [asking, setAsking] = useState(false);
+  const [changing, setChanging] = useState(false);
   const address = linkAddress(link);
   const ended = () =>
     end.mutate(link.id, {
@@ -309,7 +318,7 @@ function LinkSheet({
       title={title}
       onClose={onClose}
       actions={
-        asking ? (
+        changing ? undefined : asking ? (
           <Asking
             note={t('me.shareLinks.revokeAsk')}
             yes={t('sharing.revoke')}
@@ -323,6 +332,12 @@ function LinkSheet({
             <button type="button" className={`${ui.button} ${ui.danger}`} disabled={end.isPending} onClick={dead ? ended : () => setAsking(true)}>
               {t(dead ? 'sharing.forget' : 'sharing.revoke')}
             </button>
+            {/* A public page is what the grow itself is set to; a view's days, pictures and end are the link's own. */}
+            {dead || link.kind === 'public_page' ? null : (
+              <button type="button" className={ui.button} onClick={() => setChanging(true)}>
+                {t('sharing.change')}
+              </button>
+            )}
             <button type="button" className={ui.button} onClick={onClose}>
               {t('sharing.cancel')}
             </button>
@@ -343,7 +358,11 @@ function LinkSheet({
         <p className={styles.cardLine}>
           <Line parts={parts} />
         </p>
-        <p className={styles.sentence}>{t(dead ? 'me.shareLinks.forgetNote' : 'me.shareLinks.revokeNote')}</p>
+        {changing ? (
+          <ChangeLink link={link} cameras={pictures} onDone={() => setChanging(false)} />
+        ) : (
+          <p className={styles.sentence}>{t(dead ? 'me.shareLinks.forgetNote' : 'me.shareLinks.revokeNote')}</p>
+        )}
         <Refused error={end.error} />
       </div>
     </Sheet>
@@ -354,8 +373,15 @@ function LinkSheet({
 const nameOf = (t: Translate, subject: Subject): string =>
   subject.known === 'named' ? subject.name : subject.known === 'gone' ? t('me.shareLinks.gone') : subject.word;
 
-/** "Tent 1 · timeline": what it is about, and of which kind. How long it lasts is the line's, by the day it ends. */
-const titleOf = (t: Translate, link: ShareLink, subject: Subject): string => [nameOf(t, subject), t(`me.shareLinks.kind.${link.kind}`)].join(' · ');
+/**
+ * "Tent 1 · place", "Spring run · diary": what it is about and what of it opens. A link onto a grow over days that end
+ * carries the curves of where it stood beside its diary (`SharedRoute`). How long it lasts is the line's.
+ */
+const titleOf = (t: Translate, link: ShareLink, subject: Subject): string => {
+  const curves = link.range.endsAt !== null && subject.known === 'named' && subject.stood;
+  const what = link.kind === 'public_page' ? 'public_page' : link.subject.type === 'space' ? 'space' : curves ? 'growCurves' : 'grow';
+  return [nameOf(t, subject), t(`me.shareLinks.kind.${what}`)].join(' · ');
+};
 
 /** The link's window, in the words the grow's share sheet uses, where it has one. */
 const windowOf = (t: Translate, link: ShareLink, now: DateTime, locale: string, zone: string | null): string | null => {
@@ -364,14 +390,6 @@ const windowOf = (t: Translate, link: ShareLink, now: DateTime, locale: string, 
   if (startsAt === null) return t('sharing.window.until', { to: dayLabel(endsAt!, now, locale, zone) });
   if (endsAt === null) return t('sharing.window.since', { from: dayLabel(startsAt, now, locale, zone) });
   return t('sharing.window.between', { from: dayLabel(startsAt, now, locale, zone), to: dayLabel(endsAt, now, locale, zone) });
-};
-
-/** "41 opens · last 2 h ago", or that nobody has opened it, which is a fact and not a zero. */
-const opensOf = (t: Translate, link: ShareLink, now: DateTime): Part[] => {
-  if (link.state.openCount === 0) return [{ text: t('me.shareLinks.notOpened') }];
-  const parts = [{ text: t('me.shareLinks.opens', { count: link.state.openCount }) }];
-  if (link.state.lastOpenedAt) parts.push({ text: t('sharing.lastOpened', { age: ageLabel(link.state.lastOpenedAt, now) }) });
-  return parts;
 };
 
 /**
@@ -390,7 +408,6 @@ const grantParts = (
   t: Translate,
   link: ShareLink,
   subject: Subject,
-  privacy: Stripping,
   pictures: boolean,
   now: DateTime,
   locale: string,
@@ -402,8 +419,6 @@ const grantParts = (
     if (subject.known === 'named') {
       parts.push(subject.isPublic === false ? { text: t('me.shareLinks.growPrivate'), warn: true } : { text: t('me.shareLinks.permanentLink') });
     }
-  } else {
-    parts.push({ text: t('me.shareLinks.readOnly') });
   }
 
   const window = windowOf(t, link, now, locale, zone);
@@ -415,14 +430,8 @@ const grantParts = (
   }
 
   if (pictures) parts.push({ text: t(link.includeCameras ? 'me.shareLinks.camsOn' : 'me.shareLinks.camsOff') });
-  if (!privacy.known) {
-    parts.push({ text: privacy.word });
-  } else {
-    if (privacy.hideWeights) parts.push({ text: t('me.shareLinks.weightsHidden') });
-    if (privacy.hideCounts) parts.push({ text: t('me.shareLinks.countsHidden') });
-  }
 
-  return [...parts, ...opensOf(t, link, now)];
+  return [...parts, ...opensOf(t, link, now).map(text => ({ text }))];
 };
 
 /** Which of the two ends a dead link met, on which day, and whether anybody read it while it lived. */
@@ -432,7 +441,7 @@ const deadParts = (t: Translate, link: ShareLink, now: DateTime, locale: string,
       ? t('me.shareLinks.revoked', { date: dayLabel(link.revokedAt, now, locale, zone) })
       : t('me.shareLinks.expired', { date: dayLabel(link.expiresAt!, now, locale, zone) }),
   },
-  ...opensOf(t, link, now),
+  ...opensOf(t, link, now).map(text => ({ text })),
 ];
 
 /**
