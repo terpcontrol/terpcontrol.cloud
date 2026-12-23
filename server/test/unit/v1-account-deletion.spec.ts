@@ -71,6 +71,7 @@ const build = (): void => {
     { ...PREMIUM },
     { ...NOTIFICATIONS },
     { climateDays: 0 },
+    db.media,
   );
 
   const sessions = new SessionsService(db.sessions, accounts, { ...AUTH });
@@ -99,6 +100,7 @@ const build = (): void => {
     db.media,
     db.memberships,
     db.notificationLog,
+    db.plans,
     db.planTemplates,
     db.plants,
     db.pushSubscriptions,
@@ -112,7 +114,6 @@ const build = (): void => {
     resets,
     devices,
     data as never,
-    { ...AUTH },
   );
 };
 
@@ -200,7 +201,7 @@ describe('what the account owns', () => {
 
   it('includes the avatar, which nothing else names once the row is gone', async () => {
     const leaving = await signUp('leaving');
-    await db.media.create({ id: 'media-face', kind: 'avatar', mime: 'image/jpeg', bytes: 1, capturedAt: new Date() });
+    await db.media.create({ id: 'media-face', kind: 'avatar', uploadedBy: leaving.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() });
     await db.users.updateOne({ id: leaving.id }, { $set: { avatarMediaId: 'media-face' } });
 
     await deletion.deleteAccount(leaving.id);
@@ -210,6 +211,58 @@ describe('what the account owns', () => {
 });
 
 describe('what belongs to somebody else', () => {
+  /** What goes is decided by who uploaded a picture and where it hangs. */
+  it('stays, whatever the account´s own row names', async () => {
+    const leaving = await signUp('leaving');
+    const staying = await signUp('staying');
+    await db.media.create({ id: 'their-photo', kind: 'photo', uploadedBy: staying.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() });
+    await db.users.updateOne({ id: leaving.id }, { $set: { avatarMediaId: 'their-photo' } });
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect(await db.media.countDocuments({ id: 'their-photo' })).toBe(1);
+  });
+
+  /** A guest's photo in a host's diary is the diary's. */
+  it('keeps what the account uploaded to somebody else´s grow', async () => {
+    const leaving = await signUp('leaving');
+    const staying = await signUp('staying');
+    const photo = { kind: 'photo', growId: 'host-grow', uploadedBy: leaving.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() } as const;
+    await db.grows.create([
+      { id: 'host-grow', ownerId: staying.id, name: 'Host', type: 'photoperiod', slug: 'host', startedAt: new Date() },
+      { id: 'own-grow', ownerId: leaving.id, name: 'Own', type: 'photoperiod', slug: 'own', startedAt: new Date(), coverMediaId: 'as-cover' },
+    ]);
+    await db.media.create([
+      { id: 'as-avatar', ...photo },
+      { id: 'as-cover', ...photo },
+    ]);
+    await db.users.updateOne({ id: leaving.id }, { $set: { avatarMediaId: 'as-avatar' } });
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect(await db.media.countDocuments({ growId: 'host-grow' })).toBe(2);
+  });
+
+  it('keeps when a guest´s grow last saw the place that goes with its account', async () => {
+    const leaving = await signUp('leaving');
+    const staying = await signUp('staying');
+    await db.spaces.create({ id: 'our-tent', ownerId: leaving.id, kind: 'tent', name: 'Our tent' });
+    await db.memberships.create({ id: 'membership-1', spaceId: 'our-tent', userId: staying.id, role: 'can_manage' });
+    await db.grows.create({
+      id: 'their-grow',
+      ownerId: staying.id,
+      name: 'Theirs',
+      type: 'photoperiod',
+      slug: 'theirs',
+      startedAt: new Date(),
+      placements: [{ id: 'placement-1', spaceId: 'our-tent', startedAt: new Date(), endedAt: null }],
+    });
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect((await db.grows.findOne({ id: 'their-grow' }).lean())?.placements[0].seenUntil).toBeInstanceOf(Date);
+  });
+
   it('keeps the row and loses only the name on it', async () => {
     const leaving = await signUp('leaving');
     const staying = await signUp('staying');
@@ -263,6 +316,59 @@ describe('what belongs to somebody else', () => {
     expect((await db.memberships.findOne({ id: 'member-1' }).lean())?.invitedBy).toBeNull();
     expect((await db.reminders.findOne({ id: 'reminder-1' }).lean())?.assigneeId).toBeNull();
     expect((await db.grows.findOne({ id: 'their-grow' }).lean())?.phases[0].setBy).toBeNull();
+  });
+
+  /** As when that one grow is deleted alone: the plan's lines are the host's, and nothing of theirs names a grow that is gone. */
+  it('keeps what a host´s plan recorded while the account´s grow stood in their place', async () => {
+    const leaving = await signUp('leaving');
+    const host = await signUp('host');
+    await db.spaces.create([
+      { id: 'host-tent', ownerId: host.id, kind: 'tent', name: 'Host tent' },
+      { id: 'own-tent', ownerId: leaving.id, kind: 'tent', name: 'Own tent' },
+    ]);
+    await db.grows.create({ id: 'guest-grow', ownerId: leaving.id, name: 'Guest', type: 'photoperiod', slug: 'guest', startedAt: new Date() });
+    await db.plans.create({ id: 'host-plan', deviceId: 'host-device', name: 'Nights off', growId: 'guest-grow' });
+    await db.chartViews.create({
+      id: 'host-chart',
+      ownerId: host.id,
+      name: 'The guest´s heights',
+      definition: { growId: 'guest-grow', span: { kind: 'last', forSeconds: 86_400 }, intervalSeconds: 300 },
+    });
+    const line = { occurredAt: new Date(), growId: 'guest-grow', values: {} };
+    await db.entries.create([
+      { ...line, id: 'plan-step', kind: 'system', source: 'plan', spaceId: 'host-tent', deviceId: 'host-device', plantIds: ['guest-plant'] },
+      { ...line, id: 'plan-step-at-home', kind: 'system', source: 'plan', spaceId: 'own-tent' },
+      { ...line, id: 'watered', kind: 'water', source: 'human', authorId: leaving.id, spaceId: 'host-tent' },
+      { ...line, id: 'moved', kind: 'move', source: 'human', authorId: leaving.id, spaceId: 'host-tent' },
+    ]);
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect(await db.entries.find({}, { _id: 0, id: 1, growId: 1, plantIds: 1 }).lean()).toEqual([{ id: 'plan-step', growId: null, plantIds: [] }]);
+    expect((await db.plans.findOne({ id: 'host-plan' }).lean())?.growId).toBeNull();
+    expect(await db.chartViews.countDocuments({ id: 'host-chart' })).toBe(0);
+  });
+
+  it('lets two go who sent a line with the same id into the same place', async () => {
+    const staying = await signUp('staying');
+    await db.spaces.create({ id: 'their-tent', ownerId: staying.id, kind: 'tent', name: 'Their tent' });
+    for (const name of ['first', 'second']) {
+      const leaving = await signUp(name);
+      await db.entries.create({
+        id: `entry-${name}`,
+        kind: 'note',
+        occurredAt: new Date(),
+        source: 'human',
+        authorId: leaving.id,
+        spaceId: 'their-tent',
+        sendId: 'a-script-with-one-id',
+        values: {},
+      });
+      await deletion.deleteAccount(leaving.id);
+    }
+
+    expect(await db.users.countDocuments({})).toBe(1);
+    expect(await db.entries.countDocuments({ authorId: null, sendId: { $exists: false } })).toBe(2);
   });
 
   it('takes a line somebody else wrote on the deleted account´s own timeline', async () => {
@@ -465,6 +571,19 @@ describe('the hardware', () => {
     expect(await db.alarmRules.countDocuments({})).toBe(0);
     expect(await db.alerts.countDocuments({})).toBe(0);
     expect(await db.entries.countDocuments({})).toBe(0);
+  });
+
+  it('that was given up before keeps neither whose it was nor what they called it', async () => {
+    const [leaving, staying] = [await signUp('leaving'), await signUp('staying')];
+    const givenUp = (id: string, ownerId: string) =>
+      db.devices.create({ id, type: 'fan', ownerId: null, state: { released: { at: new Date(), by: 'given_up', ownerId, name: 'A fan of mine' } } });
+    await givenUp('device-theirs', leaving.id);
+    await givenUp('device-other', staying.id);
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect((await db.devices.findOne({ id: 'device-theirs' }).lean())?.state.released).toMatchObject({ by: 'given_up', ownerId: null, name: null });
+    expect((await db.devices.findOne({ id: 'device-other' }).lean())?.state.released).toMatchObject({ ownerId: staying.id, name: 'A fan of mine' });
   });
 
   it('takes what the device measured for the account with it, back past its first stay', async () => {

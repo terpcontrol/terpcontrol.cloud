@@ -182,6 +182,38 @@ describe('writing the diary', () => {
     expect(page.items.map((line: { id: string }) => line.id)).toEqual([written.id]);
   });
 
+  /** The app sends a line again when the connection broke before the answer, and the diary held it twice. */
+  it('writes a line that is sent again once, told by the id it was sent with and by nothing else', async () => {
+    const line = { growId, occurredAt: new Date(now - 60_000).toISOString(), kind: 'water', values: { kind: 'water', litres: 2 } };
+    const send = async (over: object = {}): Promise<string> =>
+      (
+        await owner.client
+          .post('/v1/entries')
+          .send({ ...line, ...over })
+          .expect(201)
+      ).body.id;
+    const water = async (): Promise<string[]> =>
+      (await owner.client.get(`/v1/entries?growId=${growId}&kinds=water`).expect(200)).body.items.map((one: { id: string }) => one.id);
+    const before = (await water()).length;
+
+    const first = await send({ sendId: 'a'.repeat(32) });
+    expect(await send({ sendId: 'a'.repeat(32) })).toBe(first);
+    expect(await water()).toHaveLength(before + 1);
+
+    // Two cans of the same size in the same minute are two, and so are two from an app that gives no id.
+    const second = await send({ sendId: 'b'.repeat(32) });
+    expect(new Set([first, second, await send(), await send()]).size).toBe(4);
+
+    // Sent again while the first is still being written.
+    const together = await Promise.all(Array.from({ length: 4 }, () => send({ sendId: 'c'.repeat(32) })));
+    expect(new Set(together).size).toBe(1);
+    expect(await water()).toHaveLength(before + 5);
+
+    // Taken back, it is no longer there, and sent once more it is written again.
+    await owner.client.delete(`/v1/entries/${first}`).expect(204);
+    expect(await send({ sendId: 'a'.repeat(32) })).not.toBe(first);
+  });
+
   it('takes a picture in whatever the phone took it as, and stores one JPEG of it', async () => {
     // A PNG, so the JPEG that comes back proves the conversion rather than the passthrough.
     const picture = (

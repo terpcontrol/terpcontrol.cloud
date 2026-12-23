@@ -1,5 +1,6 @@
 import { DevicesService } from '@modules/v1/device/devices.service';
 import { admin, demo, session } from './support/callers';
+import { DeviceConfigurationWriter } from '@modules/v1/plan/device-configuration.port';
 import { accessOn, devicesOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
@@ -169,6 +170,36 @@ describe('claiming a device with a place to join', () => {
     await devices.claim(session(OWNER), { code: CODE, joinSpaceId: TENT });
     const again = await db.devices.findOne({ id: NEW }).lean();
     expect(again?.state.readsFrom).toEqual(again?.state.claimedAt);
+  });
+
+  it('hands on nothing the last owner had set about it, whether the broker is there or not', async () => {
+    await unclaimed('controller');
+    await devices.claim(session(OWNER), { code: CODE });
+    await db.devices.updateOne(
+      { id: NEW },
+      {
+        $set: {
+          settings: { vpdLeafOffsetDay: -4, vpdLeafOffsetNight: -1, ppfdLuxFactor: 0.03 },
+          firmware: { channel: 'manual', targetId: null },
+          germinationChoices: { warnTooHumid: true, humidifierHolds: false },
+          awaitedClimate: { spaceId: 'their-tent', stage: 'vegetative', preset: null, choices: null },
+        },
+      },
+    );
+
+    const offline = {
+      lampsFollow: async () => undefined,
+      forgetGerminationChoices: async () => Promise.reject(new Error('Not connected')),
+    } as unknown as DeviceConfigurationWriter;
+    await devicesOn(db, accessOn(db), null, offline).releaseClaim(NEW);
+
+    expect(await db.devices.findOne({ id: NEW }).lean()).toMatchObject({
+      ownerId: null,
+      settings: { vpdLeafOffsetDay: -2, vpdLeafOffsetNight: 0, ppfdLuxFactor: 0.015 },
+      firmware: { channel: 'stable', targetId: null },
+      germinationChoices: null,
+      awaitedClimate: null,
+    });
   });
 
   it.each(['controller', 'fridge'])('gives a %s its own place all the same', async type => {

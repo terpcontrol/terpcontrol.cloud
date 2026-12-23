@@ -484,7 +484,7 @@ describe('the socket form', () => {
 });
 
 describe('Erweitert of an AIR fan, opened by its address', () => {
-  const fan = () => controller({ id: 'fan-1', name: 'Exhaust', type: 'fan', classId: 'class-fan' });
+  const fan = (over: Partial<Device> = {}) => controller({ id: 'fan-1', name: 'Exhaust', type: 'fan', classId: 'class-fan', ...over });
 
   it('waits for its place instead of turning the reader away, while it is not known whether the fan leads it', async () => {
     place.leads = null;
@@ -506,6 +506,14 @@ describe('Erweitert of an AIR fan, opened by its address', () => {
 
     expect(await screen.findByRole('button', { name: /^Change Leaf against air · day/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Change Leaf against air · night/ })).toBeInTheDocument();
+  });
+
+  /** Start works a VPD out of the leaf offsets of whichever device leads the place. */
+  it.each(['light', 'plug'] as const)('offers the leaf offsets of a %s leading its place', async type => {
+    answer(fan({ type, configuration: type === 'light' ? { day: 21600, night: 64800, limit: 100 } : { workmode: 'heater', day: {}, night: {} } }));
+    drawDevicePages('/devices/fan-1/advanced');
+
+    expect(await screen.findByRole('button', { name: /^Change Leaf against air · day/ })).toBeInTheDocument();
   });
 
   it("sends a reader to the fan's own page where it stands beside the place's climate, for it has nothing there", async () => {

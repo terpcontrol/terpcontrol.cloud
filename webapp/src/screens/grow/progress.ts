@@ -1,6 +1,6 @@
 import { growWeekOfDay, schemeDayOf } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { useTranslation } from 'react-i18next';
-import type { GrowCard, GrowthStage } from '@fg2/shared-types/v1';
+import type { GrowCard, GrowListItem, GrowthStage, SpaceOverview } from '@fg2/shared-types/v1';
 import { useGrow } from '@/api/grows';
 import type { Translate } from '@/i18n/i18n';
 import { STAGES } from '@/ui/stages';
@@ -58,26 +58,46 @@ export const splitWords = (
 };
 
 /**
+ * The stage a grow's plants in one place are in, as that place's own card heads them (`SpaceOverview.grows`): of a
+ * split grow the plants there, whatever the rest of it does. Null where every plant there is cut.
+ */
+export const stageThere = (grow: GrowListItem, place: SpaceOverview | undefined): GrowthStage | null => {
+  const card = place?.grows.find(one => one.growId === grow.id);
+  if (!card) return grow.summary.stage;
+  return card.allCut ? null : card.stage;
+};
+
+/**
+ * What a running grow says in place of its phase, where the phase alone would mislead: that every plant is cut -
+ * whichever stage they were cut in -, or a split's stage by its plants, "Blüte · 1 von 2 Pflanzen". Null for a grow
+ * whose phase says it all. Every card and row of a grow asks here, a shared page's too; `said` is the stage where the
+ * caller names it its own way.
+ */
+export const insteadOfPhase = (
+  t: Translate,
+  grow: Pick<GrowCard, 'stage' | 'allCut' | 'stageGroups'>,
+  said = grow.stage ? t(`home.stage.${grow.stage}`) : '',
+): string | null =>
+  grow.allCut
+    ? t('start.allCut')
+    : splitWords(
+        t,
+        said,
+        grow.stage,
+        grow.stageGroups.map(group => ({ stage: group.stage, count: group.plantCount })),
+      );
+
+/**
  * What a grow's row and the picture card say of where it stands: its phase and
- * week - a split's stage by its plants, "Blüte · 1 von 2 Pflanzen" - and what is
- * left where a feeding scheme says how long it runs. A grow reopened after its
- * last plant came down has no stage to be in: that it is cut is what is true of it.
+ * week, or what is said in their place (`insteadOfPhase`), and what is left
+ * where a feeding scheme says how long it runs.
  */
 export const useGrowWords = (grow: GrowCard): { phase: string; left: string | null } => {
   const { t } = useTranslation();
   const { weeksLeft } = useProgress(grow);
-  const cut = !!grow.plantCount && grow.standingCount === 0;
   const said = grow.stage ? t(`home.stage.${grow.stage}`) : t('home.card.noPhase');
-  const split = splitWords(
-    t,
-    said,
-    grow.stage,
-    grow.stageGroups.map(group => ({ stage: group.stage, count: group.plantCount })),
-  );
   return {
-    phase: cut
-      ? t('start.allCut')
-      : (split ?? (grow.stage && grow.stageWeek !== null ? [said, t('start.week', { week: grow.stageWeek })].join(' · ') : said)),
-    left: weeksLeft && !cut ? t('start.harvestIn', { count: weeksLeft }) : null,
+    phase: insteadOfPhase(t, grow) ?? (grow.stage && grow.stageWeek !== null ? [said, t('start.week', { week: grow.stageWeek })].join(' · ') : said),
+    left: weeksLeft && !grow.allCut ? t('start.harvestIn', { count: weeksLeft }) : null,
   };
 };

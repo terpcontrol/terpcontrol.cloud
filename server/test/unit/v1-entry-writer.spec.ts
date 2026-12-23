@@ -104,6 +104,14 @@ describe('what a device writes', () => {
 });
 
 describe('what the four writers have in common', () => {
+  /** Asked for every line the app sends, so it must not read the diary of everybody. */
+  it('is looked up by the id it was sent with through the index', async () => {
+    const plan = await db.entries.findOne({ authorId: 'user-1', sendId: 'a'.repeat(32) }).explain('queryPlanner');
+
+    expect(JSON.stringify(plan)).toContain('"IXSCAN"');
+    expect(JSON.stringify(plan)).toContain('authorId_1_sendId_1');
+  });
+
   it('takes the kind from the values, so the two cannot disagree', async () => {
     const entry = await writer.write({
       source: 'plan',

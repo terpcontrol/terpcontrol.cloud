@@ -10,7 +10,7 @@ import { ApiTokensService } from '@modules/v1/api-tokens/api-tokens.service';
 import { PasswordResetService } from '@modules/v1/account/password-reset.service';
 import { SessionsService } from '@modules/v1/sessions/sessions.service';
 import { ProblemException } from '@common/v1/problem';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { useV1TestDatabase } from './support/v1-database';
 
 /**
@@ -83,6 +83,7 @@ const build = (termsUrl: string | null = null): void => {
     { ...premium },
     { ...notifications },
     { ...retention },
+    database.media,
   );
   resets = new PasswordResetService(database.passwordResets, accounts, new AccountMailService(mail as never, app as never));
   sessions = new SessionsService(database.sessions, accounts, { ...auth });
@@ -152,6 +153,7 @@ describe('signing up', () => {
       { ...premium },
       { ...notifications },
       { ...retention },
+      database.media,
     );
 
     const user = await signUp('activating');
@@ -174,6 +176,53 @@ describe('signing up', () => {
 });
 
 describe('a new password', () => {
+  it('takes no address and no username another account has in another case', async () => {
+    await accounts.signUp('Case.One@test.invalid', 'CaseOne', PASSWORD);
+    const other = await accounts.signUp('case-two@test.invalid', 'casetwo', PASSWORD);
+
+    expect((await refusal(() => accounts.signUp('case.one@TEST.invalid', 'free', PASSWORD))).problem.code).toBe('email_taken');
+    expect((await refusal(() => accounts.signUp('free@test.invalid', 'caseone', PASSWORD))).problem.code).toBe('handle_taken');
+    expect((await refusal(() => accounts.updateAsAdmin(other.id, { email: 'CASE.ONE@test.invalid' }))).problem.code).toBe('email_taken');
+    expect((await refusal(() => accounts.updateOwn(other.id, { handle: 'CASEONE' }))).problem.code).toBe('handle_taken');
+    // The case of one's own name is one's own to change.
+    expect((await accounts.updateOwn(other.id, { handle: 'CaseTwo' })).handle).toBe('CaseTwo');
+  });
+
+  it('takes a new username of letters, digits and . _ - only, and leaves one from before the rule alone', async () => {
+    const user = await signUp('ruled');
+
+    for (const handle of ['a b', 'a/b?c#d', '<b>x</b>', '../me', '..', 'müller', ' ruled-2', 'x'.repeat(31)]) {
+      const refused = await refusal(() => accounts.updateOwn(user.id, { handle }));
+      expect([handle, refused.problem.code, refused.problem.errors[0]?.field]).toEqual([handle, 'handle_invalid', 'handle']);
+      expect((await refusal(() => accounts.signUp('unruled@test.invalid', handle, PASSWORD))).problem.code).toBe('handle_invalid');
+    }
+    for (const handle of ['Ruled.2', '_x_', 'x'.repeat(30)]) expect((await accounts.updateOwn(user.id, { handle })).handle).toBe(handle);
+
+    const old = 'Old Name / 1';
+    await database.users.updateOne({ id: user.id }, { $set: { handle: old, handleKey: 'old name / 1' } });
+    expect(await accounts.updateOwn(user.id, { handle: old, bio: 'Kept.' })).toMatchObject({ handle: old, bio: 'Kept.' });
+    expect(await accounts.updateAsAdmin(user.id, { handle: old, isActive: true })).toMatchObject({ handle: old });
+  });
+
+  it('answers the second of two that ask for one name at once as taken', async () => {
+    const outcomes = async (requests: Promise<unknown>[]) =>
+      (await Promise.allSettled(requests)).map(one => (one.status === 'fulfilled' ? 'made' : (one.reason as ProblemException).problem.code)).sort();
+
+    expect(
+      await outcomes([accounts.signUp('race@test.invalid', 'race-a', PASSWORD), accounts.signUp('Race@test.invalid', 'race-b', PASSWORD)]),
+    ).toEqual(['email_taken', 'made']);
+    expect(
+      await outcomes([accounts.signUp('race-c@test.invalid', 'race-c', PASSWORD), accounts.signUp('race-d@test.invalid', 'Race-C', PASSWORD)]),
+    ).toEqual(['handle_taken', 'made']);
+
+    const one = await accounts.signUp('race-e@test.invalid', 'race-e', PASSWORD);
+    const two = await accounts.signUp('race-f@test.invalid', 'race-f', PASSWORD);
+    expect(await outcomes([accounts.updateOwn(one.id, { handle: 'race-won' }), accounts.updateOwn(two.id, { handle: 'race-won' })])).toEqual([
+      'handle_taken',
+      'made',
+    ]);
+  });
+
   it('is refused under eight characters on sign-up, naming the field', async () => {
     const refused = await refusal(() => accounts.signUp('short@test.invalid', 'short', 'Sh0rt!x'));
 
@@ -284,6 +333,7 @@ describe('what is serialised', () => {
       { ...premium },
       { ...notifications },
       { ...retention },
+      database.media,
     );
     const user = await signUp('serialised');
 
@@ -344,6 +394,7 @@ describe('what is serialised', () => {
         { ...premium },
         { ...notifications },
         { climateDays: days },
+        database.media,
       );
 
     it('names the install´s window, and does not let an account that named none be told its samples are kept for ever', async () => {
@@ -698,6 +749,60 @@ describe('a webhook saved with no headers of its own', () => {
   });
 });
 
+describe('what an account may name', () => {
+  const channels = (over: Record<string, unknown>) => ({
+    notifications: {
+      channels: { email: null, telegram: null, webhook: null, ...over },
+      routing: { alerts: [], warnings: [], tasks: [], plan: [], weekly_timelapse: [] },
+      quietHours: null,
+      mutedUntil: null,
+    },
+  });
+  const picture = (over: Record<string, unknown>) =>
+    database.media.create({ kind: 'photo', mime: 'image/jpeg', bytes: 1, capturedAt: new Date(), ...over } as never);
+
+  it('is a picture it uploaded as its face, and no photo of a diary, nobody else´s and no camera´s', async () => {
+    const user = await signUp('faced');
+    const other = await signUp('faced-other');
+    await picture({ id: 'own-picture', kind: 'avatar', uploadedBy: user.id });
+    await picture({ id: 'own-photo', uploadedBy: user.id, growId: 'grow-of-a-host' });
+    await picture({ id: 'other-picture', kind: 'avatar', uploadedBy: other.id });
+    await picture({ id: 'camera-picture', kind: 'still', cameraId: 'camera-1' });
+
+    for (const avatarMediaId of ['other-picture', 'own-photo', 'camera-picture', 'no-picture']) {
+      expect((await refusal(() => accounts.updateOwn(user.id, { avatarMediaId }))).problem).toMatchObject({ status: 422, code: 'avatar_not_own' });
+    }
+    expect((await accounts.updateOwn(user.id, { avatarMediaId: 'own-picture' })).avatarMediaId).toBe('own-picture');
+    expect((await accounts.updateOwn(user.id, { avatarMediaId: null })).avatarMediaId).toBeNull();
+  });
+
+  it('is the Telegram chat it linked, which stays or goes - and no other, nor that one once it is gone', async () => {
+    const user = await signUp('chatting');
+    const linkedAt = new Date('2026-06-01T10:00:00.000Z');
+    const chat = (chatId: string) => channels({ telegram: { chatId, linkedAt: '2026-12-01T00:00:00.000Z' } });
+
+    expect((await refusal(() => accounts.updateOwn(user.id, chat('4711')))).problem).toMatchObject({ status: 422, code: 'telegram_not_linked' });
+
+    await database.users.updateOne({ id: user.id }, { $set: { 'notifications.channels.telegram': { chatId: '815', linkedAt } } });
+    expect((await refusal(() => accounts.updateOwn(user.id, chat('4711')))).problem.code).toBe('telegram_not_linked');
+    expect((await accounts.updateOwn(user.id, chat('815'))).notifications.channels.telegram).toMatchObject({ chatId: '815', linkedAt });
+
+    expect((await accounts.updateOwn(user.id, channels({}))).notifications.channels.telegram).toBeNull();
+    expect((await refusal(() => accounts.updateOwn(user.id, chat('815')))).problem.code).toBe('telegram_not_linked');
+  });
+
+  it('is so many addresses for its alarms in a day, its login and one already named not counted', async () => {
+    const user = await signUp('addressed');
+    const name = (email: string) => accounts.updateOwn(user.id, channels({ email }));
+
+    for (const number of [1, 2, 3, 4, 5]) await name(`alarms-${number}@test.invalid`);
+
+    expect((await refusal(() => name('alarms-6@test.invalid'))).problem).toMatchObject({ status: 429, code: 'too_many_addresses' });
+    expect((await name('alarms-1@test.invalid')).notifications.channels.email).toBe('alarms-1@test.invalid');
+    expect((await name(user.email)).notifications.channels.email).toBe(user.email);
+  });
+});
+
 /**
  * The one tap that mails critical alarms to the login address. It is the only
  * way that address becomes a notification address untyped, so what it may
@@ -760,6 +865,17 @@ describe('signing in', () => {
     expect(await accounts.verify('nobody@test.invalid', PASSWORD)).toBeNull();
   });
 
+  it('takes the address in any case, by an index', async () => {
+    const user = await accounts.signUp('Signs.In@test.invalid', 'signs-in', PASSWORD);
+
+    for (const typed of ['Signs.In@test.invalid', 'signs.in@test.invalid', 'SIGNS.IN@TEST.INVALID']) {
+      expect((await accounts.verify(typed, PASSWORD))?.id).toBe(user.id);
+    }
+    const plan = JSON.stringify(await database.users.find(namedLike('email', 'signs.in@test.invalid')).explain('queryPlanner'));
+    expect(plan).toContain('emailKey_1');
+    expect(plan).not.toContain('COLLSCAN');
+  });
+
   it('refuses an account that has not been activated, and says which it is', async () => {
     accounts = new AccountsService(
       database.users,
@@ -774,6 +890,7 @@ describe('signing in', () => {
       { ...premium },
       { ...notifications },
       { ...retention },
+      database.media,
     );
     sessions = new SessionsService(database.sessions, accounts, { ...auth }, new AccountMailService(mail as never, app as never));
 
@@ -790,6 +907,21 @@ describe('signing in', () => {
     // A wrong password learns nothing and is sent nothing.
     expect((await refusal(() => sessions.logIn(user.email, 'not the password', false, null))).problem.code).toBe('credentials_wrong');
     expect(mailed).toHaveLength(1);
+  });
+
+  /** Whether an account is on is the administrator's decision once they have made it. */
+  it('tells an account an administrator switched off that it is switched off, and no code lets it back in', async () => {
+    const user = await signUp('switched-off');
+    await database.users.updateOne({ id: user.id }, { $set: { activationCode: 'still-in-the-mailbox' } });
+    await accounts.updateAsAdmin(user.id, { isActive: false });
+    mailed.length = 0;
+
+    expect((await database.users.findOne({ id: user.id }).lean())?.activationCode).toBeNull();
+    expect((await refusal(() => sessions.logIn(user.email, PASSWORD, false, null))).problem).toMatchObject({
+      status: 403,
+      code: 'account_deactivated',
+    });
+    expect(mailed).toEqual([]);
   });
 
   it('writes a row that can be listed, and three tokens that say the same about who is asking', async () => {
@@ -898,6 +1030,14 @@ describe('recovering a password', () => {
     expect(mailed[0].to).toBe(user.email);
     expect(mailed[0].text).toContain(`https://app.test.invalid/recover/${token}`);
     expect(mailed[0].text.split('\n')).toContain(token);
+  });
+
+  it('mails the address the account has, however the one asked for was typed', async () => {
+    await accounts.signUp('Reset.Me@test.invalid', 'reset-me', PASSWORD);
+    mailed.length = 0;
+
+    await resets.request('reset.me@test.invalid');
+    expect(mailed.map(mail => mail.to)).toEqual(['Reset.Me@test.invalid']);
   });
 
   it('mails nothing, and says nothing, for an address with no account here', async () => {
@@ -1189,11 +1329,38 @@ describe('the account the install seeds', () => {
       { ...premium },
       { ...notifications },
       { ...retention },
+      database.media,
     );
     await accounts.onModuleInit();
 
     expect(await database.users.countDocuments({ email: auth.adminUsername })).toBe(1);
     expect(await accounts.verify(auth.adminUsername, NEW_PASSWORD)).not.toBeNull();
+  });
+
+  it('is the same account when the environment spells its address in another case', async () => {
+    await accounts.onModuleInit();
+    const seeded = (await accounts.byEmail(auth.adminUsername))!;
+
+    accounts = new AccountsService(
+      database.users,
+      database.pushSubscriptions,
+      database.sessions,
+      database.emailChanges,
+      database.grows,
+      database.entries,
+      database.memberships,
+      database.spaces,
+      { ...auth, adminUsername: 'Admin@Test.invalid', adminPassword: NEW_PASSWORD },
+      { ...premium },
+      { ...notifications },
+      { ...retention },
+      database.media,
+    );
+    await accounts.onModuleInit();
+
+    expect(await database.users.countDocuments(namedLike('email', auth.adminUsername))).toBe(1);
+    expect((await accounts.verify('Admin@Test.invalid', NEW_PASSWORD))?.id).toBe(seeded.id);
+    expect(await accounts.addressKept(seeded)).toBe(true);
   });
 });
 
@@ -1237,7 +1404,13 @@ describe('who a token still answers for', () => {
   it('shows a demo session the one account an administrator made the demo, from its next request on', async () => {
     const [first, second] = [await signUp('demo-first'), await signUp('demo-second')];
     const claims = claimsOf((await sessions.openDemo(null)).userToken.token);
-    const shown = async () => (await tokens.resolve(claims))?.demoOwnerId;
+    // What is offered before anybody opens it is the same answer, without whose it is.
+    const shown = async () => {
+      const owner = (await tokens.resolve(claims))?.demoOwnerId;
+      expect(await sessions.demoOffer()).toEqual({ available: owner !== null });
+      return owner;
+    };
+    expect(await shown()).toBeNull();
 
     await accounts.updateAsAdmin(first.id, { isDemo: true });
     expect(await shown()).toBe(first.id);

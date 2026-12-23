@@ -6,7 +6,7 @@ import type { OutputLevel } from '@/api/devices';
 import { heldWords, lampName, litInTheDark } from '@/screens/control/held-light';
 import type { Held } from '@/screens/devices/HandHold';
 import { valueAge } from '@/ui/age';
-import { type DarkSpell, darkSpellOf } from '@/ui/climate-hardware';
+import { type DarkSpell, darkSpellOf, sensorFailed } from '@/ui/climate-hardware';
 import { decimalFigure } from '@/ui/figures';
 import { figure, figureWithUnit, UNIT } from '@/ui/units';
 import {
@@ -61,6 +61,8 @@ export interface Reading {
    * its age.
    */
   said?: string | null;
+  /** For a lamp module dark because its sensor failed: that it stays off, in words. */
+  failed?: string | null;
   /** For the lamp keeping to its schedule: when it switches next, as its tile says it - "aus um 19:00". */
   switches?: string | null;
 }
@@ -148,12 +150,14 @@ export const readingsOf = (t: Translate, { values, setpoints, device, lit, hold,
     const label = lampName(t, lamp.device, lamps);
     const percent = decimalFigure(Math.round(level.percent), 0);
     const shown = on ? `${percent} %` : t('start.light.off');
+    const failed = !dark && sensorFailed(lamp, now) ? t('start.light.sensorFailed') : null;
     // When a lamp that keeps to its schedule switches next.
-    const next = byHand || despite || age !== 'live' || dark ? null : lightNote(t, lamp, on, now, zone);
+    const next = byHand || despite || failed || age !== 'live' || dark ? null : lightNote(t, lamp, on, now, zone);
     const window = next?.note ?? null;
     const note =
       despite ??
       byHand ??
+      failed ??
       (age !== 'live'
         ? verdictSaid(t, { kind: 'last', at: level.measuredAt }, 'temperature', now, zone)
         : dark
@@ -174,9 +178,11 @@ export const readingsOf = (t: Translate, { values, setpoints, device, lit, hold,
       held: byHand,
       despite: despite !== null ? dark : null,
       deviceId: lamp.device.id,
+      failed,
       switches: next?.at ?? null,
     };
     // The figure says the level; the line what goes with it, as one phrase: "Licht an bis 20:00", "Licht aus · Keimung".
+    // Why a failed sensor keeps it off is the card's own sentence.
     const more = byHand ?? despite ?? (!on && dark && age === 'live' ? t(`start.light.dark.${dark}`) : window);
     reading.said = more ? `${label} ${more}` : null;
     readings.push(reading);

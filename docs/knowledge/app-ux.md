@@ -24,7 +24,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   finger high) -, drawn only where one of its items applies
   ([how an item is made](webapp.md#styling-erweitert-small-helpers)).
 - **A setting is offered only where it can take effect** (Chris, 2026-10-07): "CO₂ auch nachts" needs a CO2 sensor,
-  and on a tent controller a socket paired as `co2` too - a fridge has its own valve (`Tuning.advanced.tsx`).
+  and on a tent controller a socket paired as `co2` too - a fridge has its own valve (`Tuning.advanced.tsx`). Where it
+  is on, the CO₂ target stands beside the night as beside the day (`dosesAtNight`). A lone AIR fan's climates leave out
+  germination, since a fan cannot make it dark (Chris, 2026-12-22; `choicesFor`, `PresetSheet.tsx`).
 - **Grows without devices and devices without grows are both first class** (Chris, 2026-09-16).
 - **The diary is offered from the first day, and the device-only Start stays lean** (Chris, 2026-11-11; it replaces
   the rule of 2026-10-01 to design every screen first for one device, no grow and no diary). Setting a device up ends
@@ -131,7 +133,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     write °C, grams and litres, and the stored preference waits for views that convert.
   - *A refusal is said where it belongs*: a wrong current password under its field ("Das aktuelle Passwort
     stimmt nicht."), a taken, unchanged or malformed address under
-    the address field, and the session stays. Deleting the account says in its question that everybody who sees
+    the address field, and the session stays. Deleting the account asks for the username typed out and the current
+    password (Chris, 2026-12-22), says in its question that everybody who sees
     the account's places loses them, forgets the session without asking a server that has already ended it, and
     lands on the sign-in page under "Dein Konto ist gelöscht.".
   - *The login address is changed like the password* (`EmailRow`, `screens/me/account/Account.tsx`; issue #254):
@@ -500,7 +503,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   minutes. A session that may write nothing is not shown the card.
 - **A state is said over the figures**: a place gone quiet says since when in a box over them ("Das Gerät
   meldet sich seit 13:49 nicht."), keeps the last readings and the camera's last picture, dimmed, offers what to
-  try behind "Was du tun kannst", and its targets card says that changing them works all the same and, under the
+  try behind "Was du tun kannst", and its targets card says that changing them works all the same - or what is
+  stored and not at the device yet, below - and, under the
   table, which half the schedule puts the device in ("Laut Zeitplan gelten gerade die Zielwerte für den Tag." - a
   tag beside "Tag" took its row a line deeper). **Figures that have stopped coming look it**: from stale on, a tile's figure steps back, and
   once the place is silent each tile's line says as of when its value is ("Tagesziel laut Zeitplan 25 °C · letzter
@@ -512,7 +516,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   "Der Server meldet einen Fehler", which is not the reader's connection - says that the devices regulate on
   (to an account this browser last saw with one, §3) and when this browser last had an answer (`terp.loaded.<user>`), and its "Nochmal versuchen" says "Versuche es …"
   for as long as it is asking. An account with nothing is asked "Womit fängst du an?" - a device, a grow without
-  one, the demo, an invitation. A member let into somebody's place is told whose it is and what they may do ("von
+  one, the demo where the install has one, an invitation. A member let into somebody's place is told whose it is and what they may do ("von
   @… · du darfst eintragen"; a long room or handle is cut inside its own box and never runs under the pill) and reads the targets with who can change them; the demo says under a banner that
   it may try anything and nothing is saved, with the way to an account.
 - **A place is one climate on Start** (Chris, 2026-11-11): its readings, its sentence and its targets are those of
@@ -652,24 +656,38 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   it is online (a current device does on connect, [device-protocol.md](../device-protocol.md)). A climate chosen
   for the place before then reaches the device as its first settings arrive (`awaitedClimate`,
   [server-engines.md](server-engines.md#device-settings-and-plans)), so Start never says "Alles im Ziel" over
-  figures the device brought along, and while it waits Steuerung's note and Start's Zielwerte say it ("Veg wird
-  gesetzt, sobald das Gerät seine Einstellungen schickt"; `DeviceState.awaitedClimate`, after the sixth walk). Under a waiting lead Start draws no socket's figure at all - no tile but a
+  figures the device brought along. Until the settings are there Steuerung's note and Start's Zielwerte say the same
+  sentence (`unsentSettings`, `screens/control/unsent-settings.ts`), with the awaited climate in it where there is one
+  ("Veg wird gesetzt, sobald sie da sind"; `DeviceState.awaitedClimate`, after the sixth walk), and neither page offers
+  a change: nothing can be set before they arrive, silent or not. Under a waiting lead Start draws no socket's figure at all - no tile but a
   lamp's, no 24-hour curves, which are the lead's (`useLastDay`). A lead heard whose first values have yet to reach the read
   - a device just claimed - is as alive as it was heard: "online · vor 13 s · erste Werte kommen" on Start and
-  Steuerung's head (`comingOf`, `screens/start/attention.ts`); only one never heard waits. Every reading on target
+  Steuerung's head (`comingOf`, `screens/start/attention.ts`); only one never heard waits. **A lamp module whose sensor
+  delivers nothing waits for none**: its firmware keeps the lamp dark, since without a reading it cannot protect the
+  plants from the lamp's heat, and says so once in the diary, while Start said "erste Werte kommen" and "aus, an um
+  08:00" in the middle of the light hours. The place's sentence, its card and its title say "Sensor ausgefallen · Licht
+  bleibt aus" and lead to the device, the light's tile says "Sensor ausgefallen", and its light card under Steuerung
+  why and what to check (`sensorFailed`, `ui/climate-hardware.ts`: a light output at 0 that goes on being reported
+  while the temperature has aged past it). The sentence stands after "Regelung aus", maintenance and the alerts, and
+  not at all while the place is dark for germination or drying. It is no alert: nothing is sent for it. **A Plantalytix
+  Socket that measures nothing** is told apart by what it is set to (`airlessPlugOf`, read off its relay the same way):
+  on its timer, or switched off, it needs no sensor, so the place is online, says "Plantalytix Socket: Zeitschaltung"
+  and claims no fault; in a mode that switches by a reading the place says "Kein Sensorwert · Plantalytix Socket bleibt
+  aus", or "läuft trotzdem" where its relay is on, as older firmware leaves it, and its settings say why. A place that
+  has never measured anything is not sorted up as one gone silent. Every reading on target
   but one between day and night is "Temperatur im Übergang bis 18:16", never "Alles im Ziel"; a card beside its
   "Wartung" pill says only until when; "Zuletzt" says a stored switch-off without the time its stamp already
   says, and lists a critical alarm before a warning of the same minute; a place's targets card says a switch-off
-  not yet taken as "Regelung aus gespeichert, noch nicht am Gerät", and an offline fan's or lamp's card keeps its
+  not yet taken as "Regelung aus gespeichert, noch nicht am Gerät" under the targets that hold till then, and an offline fan's or lamp's card keeps its
   own title, its box saying it runs on its last settings. A place kept by hand whose grow ended offers "Was wächst
   hier?" again, and its last lines name their plants. A grow split into stages is said by the stage at its head with
-  how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head and Start's grow row (`splitWords`,
-  `screens/grow/progress.ts`), and the Bericht gives the split a chapter of its own, counting only the lines about
+  how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head, Start's grow row, a place's card, in Alle
+  Grows and, where the owner shows the counts, on the shared pages (`splitWords` and `insteadOfPhase`, `screens/grow/progress.ts`), and the Bericht gives the split a chapter of its own, counting only the lines about
   its plants and the whole grow's and taking its cover from them. A grow is in the stage of its plants still
   standing (`summary.stage`; Start's card counts its split by them, `standingCount`): with the drying plant cut, the
   one left in flower is what the head, "Alle Grows" and Eintrag's "jetzt" say. A running grow whose plants are all
   harvested - one reopened - says "Alle Pflanzen geerntet" on Start, in its head and in Alle Grows rather than a
-  phase it waits for ("Noch keine Phase"). A grow that
+  phase it waits for ("Noch keine Phase") or the one its plants were cut in. A grow that
   never entered a phase counts its days from its start like its diary. What was ticked off today stays under
   "Erledigt" when its grow ends. Where a place holds a second device measuring what an alarm watched, Start's
   sentence names the device the reading is of, "Zu feucht · 62 % Luftfeuchte · Lampe", as Meldungen does
@@ -1042,8 +1060,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   after the prototype and its critic's walk): the picture with the grow's name, its day and the picture's moment
   on it; under it one picture per day of the grow running there, as the diary heads that day
   (`screens/camera/days.ts`) - the slider rests only on days this camera pictured and is not drawn where there is
-  no second one; the films as four chips and one button that plays the newest of that kind or, for whoever may
-  manage, makes it (`Films.tsx`, `film-spans.ts`), with "Jetzt ein Bild" beside it; then rows to the curves of the
+  no second one; the films as four chips and one button that plays the newest of that kind - of a phase or a grow
+  the film that begins with it, never the one before's - or, for whoever may manage, makes it (`Films.tsx`, `film-spans.ts`), with "Jetzt ein Bild" beside it; then rows to the curves of the
   day shown, the diary, a film of one's own, all films, the camera's settings and "Bilder löschen" (for
   `manage`; [terp-cam.md](terp-cam.md), Deleting stills), each only where its target exists. Today's picture is Start's; a picture just taken is shown whatever the light. Two columns from 1280 px.
   A day's stills are not scrubbed here: the day's film and Verlauf's cursor show them.
@@ -1060,8 +1078,11 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     weeks before are read until they hold it (`useReadBackTo`, `screens/grow/diary/read-back.ts`), and its card
     is brought into view once per history entry.
   - *A film asked for is followed by its own row* while it renders; once it plays it is the film of its kind,
-    and the button plays it. One the server refuses - a span whose every picture was taken in the dark - is said
-    under the buttons ([terp-cam.md](terp-cam.md)).
+    and the button plays it. Until then the film it replaces plays, and the rest is not offered a second time. Where
+    retention has deleted pictures of the film, no rest is offered; a line says that it is kept and where newer pictures are filmed. A failed film's
+    row under "Alle Filme" offers "Noch einmal versuchen" where another try can help. One the server refuses - a span whose every picture was taken in the dark - is said
+    under the buttons ([terp-cam.md](terp-cam.md)), or in the sheet it was asked for in - the composer, the list of
+    films - until the next change there, and not again on the page once that is closed (`FilmRefused.tsx`).
   - *The settings are one sheet with one Save* (`CameraSettings.tsx`), behind their row. Fields, switches and the
     stream's Erweitert are a draft, a value put back leaves it, and nothing in the sheet writes on the tap;
     closing with something unsaved asks first. What changing a stream's address keeps - the login left empty,
@@ -1111,7 +1132,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   the grow has is refused under the field (`refused` of `ui/NameSheet.tsx`). On Düngung and in the scheme
   editor a dose is written in the language's format ("2,5") and typed with either sign, and **a scheme that is
   not saved says so in view**: the bar "nicht gespeichert · Verwerfen · Speichern" stands at the window's foot
-  above the tab bar; no editor has a leave guard, and a reload loses the draft. Bericht's "Einträge" are the
+  above the tab bar. Bericht's "Einträge" are the
   grower's own, as a share link counts them - an alarm's line is told by the diary and is no entry; every
   chapter's "% im Zielband" carries its help, not the first alone. Düngung's head names the water and its unit
   ("Leitungswasser · EC 0,4").
@@ -1263,7 +1284,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     the plants up again and takes the harvest's line back (`useTakeHarvestBack`, `api/lifecycle.ts`); the harvest
     that ends the grow has none.
   - *Where a grow goes*: "+ Neuer Grow" proposes the place in view (the header's) where nothing grows there,
-    else the first place where nothing grows; "Grow hierher" chooses the only candidate; where the chosen place grows nothing, the bar's Grow
+    else the first place where nothing grows; "Grow ohne Gerät starten" opens on "Kein fester Ort"
+    (`/grows/new?space=none`; Chris, 2026-12-22), as it proposed the tent with the device in it; "Grow hierher" chooses the only candidate; where the chosen place grows nothing, the bar's Grow
     shows a grow standing in no place rather than "Hier wächst noch nichts".
   - *Two grows in one place* (the redesign session of 2026-11-14; one lead since the fix round after the eleventh
     whole-app walk, 2026-11-16): a place leads with one grow everywhere - the one Eintrag over it aims at, the grow
@@ -1326,10 +1348,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   plant, the strains and the scheme are the grow page's: "Name und Art" in the grow's menu, Pflanzen, Düngung.
 - **Where nothing grows** in the chosen place, Grow offers to start a grow, and to move one there only where one
   runs somewhere else. After a harvest it says that the grow has ended and leads to its report.
-- **A half-written entry survives a release, and a line survives its plant** (the fifth whole-app walk): before a
-  release reloads the page, an open entry view's draft - kind, target, text, figures, time - is kept for the tab
-  and the view opens on it again with "Die App wurde gerade aktualisiert. Was du hier geschrieben hattest, ist noch
-  da." (`log/draft.ts`; a new photo's pictures and a new measurement round are not kept). A line naming a plant
+- **A release waits for a form, and a line survives its plant**: a new release reloads the page only once no sheet is
+  open and no field holds something typed (Chris, 2026-12-22; webapp.md, PWA). Where that takes longer than ten
+  seconds it says "Neue Version bereit. Sie lädt nach dem Speichern oder Schließen." with "Ohne Speichern neu
+  laden", so a sheet left open on a tablet does not keep the old release without a word. A line naming a plant
   deleted since is corrected as any other: the sheet calls that plant "gelöschte Pflanze", the diary its reading
   "pH 5,9 · gelöschte Pflanze", and a refusal is said in its own words. A new line refused because a plant it names
   was deleted while its sheet stood open is not offered again as it was: the sheet opens again on what was typed,
@@ -1383,7 +1405,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     unchanged leaves the line as it was (`test/log.test.tsx`).
   - *No moment before the grow began*: for a line about a grow the moment's pop-up says when the grow began and
     does not take an earlier one; whoever may manage the grow is offered to move its start there ("Start auf den
-    … vorverlegen", which writes the grow's `startedAt`).
+    … vorverlegen", which writes the grow's `startedAt`) - a round of measurements included. The day fields of the
+    lifecycle sheets offer no earlier day than can be meant (`since` of `WhenField`): a move and a split into another
+    place none before the plants came to where they stand, a harvest and a corrected stay none before the grow began.
   - *A phase set from its tile* goes to the plants the line names, as a split of them (`plantIds`), and to the
     whole grow where it names none or every plant standing - which the view then says ("Die Phase gilt für den ganzen
     Grow, beide Pflanzen", from three "alle 3 Pflanzen", a split rejoined named as such); the stage marked "jetzt" and the one picked first are
@@ -1468,7 +1492,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   else on Steuerung says as a count on the device's card. Control switched off while the device was silent is such a
   setting: Steuerung says that it is stored and that the device goes on regulating, the cards stay until it has
   taken it, and the device's own page says "Regelung aus gespeichert um …, noch nicht am Gerät" where it said
-  "Regelung aus" (§2). All of it is `pending` of the device's live read
+  "Regelung aus" (§2). **The place's own page shows what the device holds**: its tiles, its Zielwerte, its light and its
+  mode are read from the device's document with `pending` put back (`asHeld`, `screens/start/held.ts`), and what is
+  stored stands under them in the same note, from the lines Steuerung's cards draw (`climate/pending-items.ts`,
+  `devices/said-settings.ts`) - a tile naming the stored 25 °C said that of a tent still kept at 24. All of it is `pending` of the device's live read
   ([server-engines.md](server-engines.md#read-models)) and nothing else: where the cloud does not know what the
   device holds, the page says only that it takes it over, and in the first ten minutes of silence - before a
   device counts as offline - nothing is said. Only what needs the device listening waits, `aria-disabled` with
@@ -1772,8 +1799,12 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
 - **Edits by hand ask before they are left** (Chris, 2026-11-13): a feeding scheme's cells changed and not saved
   ask in the unsaved bar before another page of the app, a reload, a closed tab or a typed address takes them
   ("Verwerfen" in the danger style; `LeaveGuard`, `screens/grow/scheme/LeaveGuard.tsx` - the router's blocker and
-  `beforeunload`); the grow's own tabs keep the cells and ask nothing, and the scheme shelf's sheet asks on close.
-  The plan editor asks as it did.
+  `beforeunload`); the grow's own tabs keep the cells and ask nothing.
+- **A sheet asks before it throws away what was typed** (Chris, 2026-12-22), every sheet with the one sentence "Was du
+  hier eingegeben hast, ist noch nicht gespeichert." and "Verwerfen" / "Abbrechen" in the place of its buttons, and
+  only where something was typed: opened and closed, or typed and put back, it goes at once. The slips ask - a tap
+  beside it, Escape, Back, the cross, the pull at its handle, a link in it, a tapped push; a button of the sheet's own ("Abbrechen", "Fertig")
+  is an answer and asks nothing (`ui/Sheet.tsx`; webapp.md, "asking and answering").
 - **A phase without its climate writes no device, whatever the stage** (the redesign session of 2026-11-13, after
   the whole-app walk's blocker: Trocknung under "Lassen, wie sie sind" put the tent into drying and its light off):
   "Lassen, wie sie sind" is a record, on the route as in the sheet, and drying, like germination, starts and ends
@@ -1784,10 +1815,17 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   brings back the targets from before drying. Entering, correcting and
   taking back a phase from the grow's menu answer with a toast, with the way back where one call takes it (a phase
   that wrote targets, and a take-back, have none). The correction's two chip rows are labelled "Phase" and
-  "Klima-Preset". **The first climate chip reads "Lassen, wie sie sind"** in the phase, split and plan sheets
+  "Klima-Preset". **The first climate chip reads "Lassen, wie sie sind"** in the phase and split sheets
   (Chris, 2026-11-13; `keep` of `StageClimates`, `screens/grow/ClimatePick.tsx`), under a "Klima-Preset" label;
-  a split writes a climate only with a preset, and in a plan step the chip means no closer climate than the
-  stage. The phase correction keeps the climates' own names, since it writes none. What the devices hold under it
+  a split writes a climate only with a preset. **In a plan step a climate chip fills in the step's figures** - targets,
+  light limit, light hours - which stay the grower's to change (Chris, 2026-12-22; `withPreset`,
+  `screens/control/plan-edit.ts`): it used to name the phase and set nothing. Its chips are "Lassen, wie sie sind", which
+  empties the figures so that the step changes the phase alone and is the one chosen while it sets none - a drying step
+  has no such chip, since it dries by its stage alone -, the stage's own climate and what refines it, none chosen while the figures are nobody's; where they differ from the phase's climate or the chosen one, a line says
+  so and that a tap takes them over - not over a step that sets no figure, which has none to differ. A phase changed
+  after a climate brings its own climate with it (`movedToStage`), as long as no figure was changed since: a step filled
+  in for "Veg" and moved on to "Blüte" kept 18 hours of light. A stage alone still writes nothing, germination has no chips there, and an
+  AIR fan's step is given no light and no CO₂. The phase correction keeps the climates' own names, since it writes none. What the devices hold under it
   is said in figures with each half's own humidity ("Tag 25 °C · 60 % · Nacht 21 °C · 55 %" - one figure after the
   night's read as the night's), and under "Lassen, wie sie sind" every other lamp of the place with the times it
   keeps (`lampsLeft`); the line that says a phase is the whole grow's stands apart from the chips above it (the
@@ -2345,7 +2383,8 @@ page the same day ("after the walk" below) - none of those is Chris's.
   targets. The support view says a device's configuration in the app's words - also what the server writes into a
   fridge's document (`co2.sunsetOff`, the dehumidifier's tuning) and what the cloud keeps beside it (the leaf
   offsets where the device's VPD is read - a fridge's and a tent controller's always, an AIR fan's where it leads its
-  place or stands in none, as the specification of issue #275 approved on 2026-12-11 -, the lux factor where its light
+  place or stands in none, as the specification of issue #275 approved on 2026-12-11, and since 2026-12-22 a lamp
+  module's and a socket's on the same terms, whose VPD Start draws there just so -, the lux factor where its light
   sensor reports lux - `sensorFactorsOf`,
   `ui/climate-hardware.ts`, as the device page offers them -, `control.*`) -, the stored path small under each name and a time on both clocks, and a device
   nobody owns whether its owner gave it up or deleted their account (`DeviceState.released`); a never-heard device's
@@ -2540,6 +2579,12 @@ The app has to be usable by somebody who cannot see it, above all the place's cu
   the harvest's weights, a grid cell, which keeps what it had and says so; a moment the pop-up refuses keeps Save
   disabled. A disabled Save says beside it what it still waits for (the reminder sheet, whose Save stands in the
   sheet's foot).
+- **A number field keeps what is typed, an empty field included**, and Save waits for a figure it can take. Put
+  right on every key, "every 3 days" could not be cleared: backspace and 7 made 17.
+- **A form closes when its save is stored, not when it is sent**: closed before, a refused save takes what was typed
+  with it (the webhook and the e-mail address, `done` in `screens/notifications/write.ts`).
+- **A button that shows a value has the value in its name.** An `aria-label` that says only what the tap does hides
+  what stands on the button; the deed follows as hidden words after the content (`, Correct this line`).
 - A stepper or a slider moved step by step is sent once it rests (1.5 s), not on every step: the first step would
   already pause a running plan (the light limit, `useResting` in `screens/control/climate/LightCard.tsx`). The
   camera's slider is local and its address follows it. Closing the plan editor with edits asks first, since screen

@@ -85,7 +85,7 @@ describe('what a token does not open', () => {
       ['delete', '/v1/sessions', undefined],
       ['put', '/v1/me/password', { currentPassword: user.password, password: 'An0ther!password' }],
       ['put', '/v1/me/email', { email: 'taken@test.invalid', password: user.password }],
-      ['delete', '/v1/me', undefined],
+      ['delete', '/v1/me', { currentPassword: user.password }],
     ] as const) {
       const answer = await program[method](path).send(body ?? {});
       expect([method, path, answer.status, answer.body.code]).toEqual([method, path, 403, 'session_required']);
@@ -184,7 +184,7 @@ describe('what a token does not open', () => {
     const program = anonymous().as((await user.client.post('/v1/api-tokens').send({ name: 'Script' }).expect(201)).body.token);
     await program.get('/v1/me').expect(200);
 
-    await user.client.delete('/v1/me').expect(204);
+    await user.client.delete('/v1/me').send({ currentPassword: user.password }).expect(204);
     await program.get('/v1/me').expect(401);
   });
 });

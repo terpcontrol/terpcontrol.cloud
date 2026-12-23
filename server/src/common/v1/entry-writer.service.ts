@@ -57,6 +57,8 @@ interface EntryDraft extends EntrySubject {
   /** The build a device ran when it wrote the line. */
   firmware?: EntryFirmware | null;
   mediaIds?: string[];
+  /** The id a person's app gave the line; written twice under one it is refused as a duplicate key. */
+  sendId?: string;
 }
 
 /** One line off a device's log topic, with what the protocol module knows about where the device stands. */
@@ -105,6 +107,7 @@ export class EntryWriterService {
       firmware: draft.firmware ?? null,
       mediaIds: draft.mediaIds ?? [],
       undoUntil: undoUntil(draft, createdAt),
+      ...(draft.sendId ? { sendId: draft.sendId } : {}),
     };
 
     await this.entries.create(entry);

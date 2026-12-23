@@ -1,5 +1,8 @@
 #pragma once
 
+#include <functional>
+#include <time.h>
+
 #include "fghmi.h"
 
 namespace fg {
@@ -27,6 +30,11 @@ namespace fg {
 
   /** "UTC", "UTC+1", "UTC+5:30", "UTC-3". */
   void formatTimezone(float minutes, char* buf, size_t size);
+
+  /** Sets the clock's time of day and keeps its date, because readings from
+   *  1970 are never sent. `timeofday` is the controller's UTC second of the
+   *  day, `set_rtc` puts the new time on the battery clock. */
+  void showClockEditor(UserInterface* ui, uint32_t* timeofday, std::function<void(time_t)> set_rtc);
 
   void showTimezoneEditor(UserInterface* ui, std::function<void()> done);
 

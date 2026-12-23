@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
 import type { DeviceConfiguration, PlanReplace, PlanStep, PlanStepInput } from '@fg2/shared-types/v1';
 import { cycleKindOf, lightWindowOf } from '@fg2/shared-types/v1-schemas/day-night.js';
+import { OutgoingMessagesService } from '@common/outgoing-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { MailService } from '@modules/mail/mail.service';
@@ -46,7 +47,11 @@ let appliedFor: (string | null | undefined)[];
 let presetsFor: ({ stage: string; preset: string | null } | null | undefined)[];
 let choicesFor: unknown[];
 let mailed: { to: string; subject: string; text: string }[];
+/** What the mail server does with a mail it has taken: it answers, unless a test says otherwise. */
+let mailAnswers: () => Promise<void>;
 let stages: { deviceId: string; stage: string; preset: string | null }[];
+/** What somebody does while the pass writes a line of the diary. */
+let whileTelling: () => Promise<void>;
 
 const step = (partial: Partial<PlanStep> & Pick<PlanStep, 'id' | 'name'>): PlanStep => ({
   stage: null,
@@ -115,6 +120,12 @@ const stored = async (): Promise<StoredPlan> => (await db.plans.findOne({ id: 'p
 
 const grow = async () => (await db.grows.findOne({ id: GROW }).lean().exec())!;
 
+/** The mails once that many have gone out: the engine does not wait for them. */
+const posted = async (count: number) => {
+  for (let look = 0; look < 200 && mailed.length < count; look += 1) await new Promise(resolve => setTimeout(resolve, 10));
+  return mailed;
+};
+
 const entries = () => db.entries.find({}).sort({ createdAt: 1 }).lean().exec();
 
 beforeEach(async () => {
@@ -124,7 +135,9 @@ beforeEach(async () => {
   presetsFor = [];
   choicesFor = [];
   mailed = [];
+  mailAnswers = async () => undefined;
   stages = [];
+  whileTelling = async () => undefined;
 
   const configuration: DeviceConfigurationWriter = {
     applyConfiguration: async (deviceId, settings, stage, choices, preset) => {
@@ -136,6 +149,7 @@ beforeEach(async () => {
     },
     lampsFollow: async () => undefined,
     awaitClimate: async () => undefined,
+    forgetGerminationChoices: async () => undefined,
   };
   const alarms: StageAlarms = {
     applyStage: async (deviceId, stage, preset) => {
@@ -144,14 +158,22 @@ beforeEach(async () => {
     followClimate: async () => undefined,
     dropStage: async () => undefined,
     leaveClimate: async () => undefined,
+    leaveSpell: async () => undefined,
     climateHere: async () => null,
     stageOf: async () => null,
   };
-  const mail = { send: async (message: (typeof mailed)[number]) => void mailed.push(message) } as unknown as MailService;
+  const mail = { send: (message: (typeof mailed)[number]) => (mailed.push(message), mailAnswers()) } as unknown as MailService;
+  const lines = new EntryWriterService(db.entries);
+  const diary = {
+    write: async (line: Parameters<EntryWriterService['write']>[0]) => {
+      const written = await lines.write(line);
+      await whileTelling();
+      return written;
+    },
+  } as unknown as EntryWriterService;
 
-  const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, alarms);
-  const progressWith = (announcer: PlanAnnouncer | null) =>
-    new PlanProgressService(db.plans, db.devices, db.users, new EntryWriterService(db.entries), phases, mail, announcer);
+  const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, alarms);
+  const progressWith = (announcer: PlanAnnouncer | null) => new PlanProgressService(db.plans, db.devices, db.users, diary, phases, mail, announcer);
   const progress = progressWith(null);
 
   engine = new PlanEngineService(db.plans, db.devices, configuration, progress);
@@ -180,7 +202,25 @@ describe('the pass over the running plans', () => {
     expect(written).toHaveLength(1);
     expect(written[0].message).toEqual({ key: 'message-recipe-advanced', params: ['2 (Flower)'] });
     expect(written[0].values).toEqual({ kind: 'plan', planId: 'plan-1', stepIndex: 1, transition: null });
-    expect(mailed.map(message => message.to)).toEqual(['grower@example.com']);
+    expect((await posted(1)).map(message => message.to)).toEqual(['grower@example.com']);
+  });
+
+  it('moves on though the mail server never answers: the pass walks the plans of every account', async () => {
+    let answer: () => void = () => undefined;
+    mailAnswers = () => new Promise(resolve => (answer = resolve));
+    await aDevice();
+    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower' })]);
+
+    const waited = new Promise(resolve => setTimeout(() => resolve('still waiting'), 2000).unref());
+    expect(await Promise.race([engine.run(at(24 * HOUR)), waited])).toBeUndefined();
+    expect((await stored()).state.activeStepIndex).toBe(1);
+
+    // A server that stops does wait: the step has moved on, so no later pass would send it.
+    const stopping = new OutgoingMessagesService().onModuleDestroy().then(() => 'stopped');
+    expect(await Promise.race([stopping, new Promise(resolve => setTimeout(() => resolve('waits'), 50))])).toBe('waits');
+    await posted(1);
+    answer();
+    expect(await stopping).toBe('stopped');
   });
 
   it('completes a plan that has run out of steps, and loops one that says so', async () => {
@@ -207,6 +247,50 @@ describe('the pass over the running plans', () => {
 
     expect((await stored()).state.activeStepIndex).toBe(0);
     expect(await entries()).toHaveLength(0);
+  });
+
+  /** A pass writes its lines as it goes, and a preset pauses the plan it is about to undo. */
+  it('leaves a plan alone that somebody paused while the pass was with the one before it', async () => {
+    await aDevice(at(24 * HOUR));
+    const steps = [step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', settings: { workmode: 'small' } })];
+    await db.devices.create({ id: 'device-0', type: 'controller', ownerId: OWNER, serialNumber: 2 });
+    await aPlan(steps, { id: 'plan-0', deviceId: 'device-0' });
+    await aPlan(steps);
+    whileTelling = async () => void (await transitions.transition(DEVICE, { kind: 'pause', reason: 'preset' }));
+
+    await engine.run(at(24 * HOUR));
+
+    expect(await entries()).toHaveLength(1);
+    expect((await stored()).state).toMatchObject({ status: 'paused', pauseReason: 'preset', activeStepIndex: 0, lastAppliedAt: null });
+    expect(applied).toEqual([]);
+  });
+
+  it('sends nothing of a step whose own announcement the plan was paused in', async () => {
+    await aDevice(at(24 * HOUR));
+    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', settings: { workmode: 'small' } })]);
+    whileTelling = async () => void (await transitions.transition(DEVICE, { kind: 'pause', reason: 'preset' }));
+
+    await engine.run(at(24 * HOUR));
+
+    expect((await stored()).state).toMatchObject({ status: 'paused', pauseReason: 'preset', activeStepIndex: 1, lastAppliedAt: null });
+    expect(applied).toEqual([]);
+  });
+
+  /** No later step puts the device right again, so the last one is left with it for when it is back. */
+  it('stores the last step for a device that was offline over the plan´s end, once, whether or not it waits', async () => {
+    await aDevice(at(-HOUR));
+    for (const waitForConfirmation of [false, true]) {
+      applied = [];
+      await db.plans.deleteMany({});
+      await aPlan([step({ id: 'a', name: 'Dry', stage: 'drying', settings: { day: { temperature: 18 } }, waitForConfirmation })]);
+
+      await engine.run(at(HOUR));
+      expect(applied).toEqual([]);
+      for (const minutes of [0, 1, 2]) await engine.run(at(24 * HOUR + minutes * MINUTE));
+
+      expect(applied).toEqual([{ deviceId: DEVICE, settings: { day: { temperature: 18 } } }]);
+      expect((await stored()).state.status).toBe(waitForConfirmation ? 'running' : 'completed');
+    }
   });
 
   it('writes the step change down before it sends anything', async () => {
@@ -452,7 +536,7 @@ describe('a step that waits for a person', () => {
     await engine.run(at(25 * HOUR));
 
     expect((await stored()).state).toMatchObject({ activeStepIndex: 0, confirmationNotifiedAt: at(24 * HOUR) });
-    expect(mailed).toHaveLength(1);
+    expect(await posted(1)).toHaveLength(1);
     expect(mailed[0].text).toContain('Cut the plants');
     expect((await entries()).map(entry => entry.message?.key)).toEqual(['message-recipe-step-awaiting-confirmation']);
   });
@@ -485,7 +569,7 @@ describe('a step that waits for a person', () => {
     expect(asked).toHaveLength(2);
 
     // What the plan itself sends stays a once-only thing throughout.
-    expect(mailed).toHaveLength(1);
+    expect(await posted(1)).toHaveLength(1);
     expect(await entries()).toHaveLength(1);
   });
 
@@ -874,6 +958,7 @@ describe('removing a plan', () => {
 
 describe('the phase a step puts the grow into', () => {
   it('writes the phase and the entry once, with the targets the controller runs, and no threshold of its own', async () => {
+    await db.spaces.create({ id: SPACE, ownerId: OWNER, kind: 'tent', name: 'Tent' });
     await aDevice();
     await aGrowIn(SPACE);
     await aPlan([
@@ -899,6 +984,22 @@ describe('the phase a step puts the grow into', () => {
     // The step after it carries the same stage, which is not a phase change.
     await engine.run(at(48 * HOUR));
     expect((await grow()).phases).toHaveLength(1);
+  });
+
+  it('writes the stage alone, no targets and no controller, on a grow whose owner has no access to the place any more', async () => {
+    await db.spaces.create({ id: SPACE, ownerId: 'user-host', kind: 'tent', name: 'Tent' });
+    await aDevice(at(24 * HOUR));
+    await aGrowIn(SPACE);
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.0.seenUntil': at(-24 * HOUR) } });
+    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', stage: 'flowering', settings: { day: { temperature: 25 } } })]);
+
+    await engine.run(at(24 * HOUR));
+
+    expect((await grow()).phases).toHaveLength(1);
+    expect((await grow()).phases[0]).toMatchObject({ stage: 'flowering', source: 'plan', targets: null, deviceId: null });
+    expect((await entries()).find(entry => entry.kind === 'phase')).toMatchObject({ growId: GROW, spaceId: SPACE, deviceId: null });
+    // The place's own devices get the step all the same.
+    expect(applied.map(one => one.deviceId)).toContain(DEVICE);
   });
 
   /** A second grow begun beside the one a plan was started for is not put into the plan's stages; the plan names its grow. */
@@ -963,7 +1064,7 @@ describe('the phase a step puts the grow into', () => {
   it('invents no grow for a controller that is simply on', async () => {
     await aDevice();
     await aGrowIn('another-space');
-    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', stage: 'flowering' })]);
+    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', stage: 'flowering', settings: { day: { temperature: 25 } } })]);
 
     await engine.run(at(24 * HOUR));
 

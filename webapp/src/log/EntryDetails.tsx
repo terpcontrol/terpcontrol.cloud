@@ -18,11 +18,12 @@ import type {
 } from '@fg2/shared-types/v1';
 import { MAX_LITRES } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { serverNow } from '@/api/clock';
-import { correctEntry, diaryChanged, startPhase, takeEntryBack, useRecentEntries, writeEntry } from '@/api/entries';
+import { correctEntry, diaryChanged, startPhase, takeEntryBack, useRecentEntries, lineSender } from '@/api/entries';
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import { useGrow, useGrowPlants } from '@/api/grows';
 import { useHome } from '@/api/home';
+import { growChanged } from '@/api/lifecycle';
 import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
 import type { Translate } from '@/i18n/i18n';
 import { slotOf } from '@/screens/grow/measurements/definitions';
@@ -114,7 +115,7 @@ interface DetailsProps {
   /** Back to the tiles the kind was chosen on, where it was chosen there. */
   onBack?: (() => void) | null;
   onClose: () => void;
-  /** What was typed here before a release reloaded the page: the view opens on it again, and says why. */
+  /** What was typed into a line the server refused: the view opens on it again, and the toast says why. */
   draft?: Draft | null;
 }
 
@@ -204,7 +205,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   /** The new-grow sheet takes this one's place once it is opened, rather than standing over it. */
   const [startingGrow, setStartingGrow] = useState(false);
 
-  // What is typed here, for a release that reloads the page while the view stands open (`app/update.ts`).
+  // What is typed here, for a refusal that opens the view on it again.
   const typedHere = useRef<Draft | null>(null);
   useEffect(() => {
     typedHere.current = {
@@ -281,6 +282,13 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
     }
   };
 
+  /** What the server refused is said in its words ("Diese Pflanze gibt es nicht mehr."); a fault, generally. */
+  const refuse = (what: 'save' | 'back', error: unknown) => {
+    setSaving(false);
+    setFailed(what);
+    setRefusedWith(error instanceof ApiError && error.problem.status < 500 ? refusalText(error) : null);
+  };
+
   /**
    * A phase is not an entry: it is written as the grow's phase, and the diary line follows from it. It goes to the
    * plants the line names, as a split of them, and to the whole grow where it names none - or every plant still
@@ -304,15 +312,13 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         ...(dated ? { startedAt: occurredAt(dated).occurredAt } : {}),
         ...(wholeGrow ? {} : { plantIds }),
       });
-      diaryChanged(client);
-      void client.invalidateQueries({ queryKey: ['devices'] });
+      growChanged(client);
       onClose();
       // The sheet is gone and nothing on the page need have moved: the toast says what was set (`phaseTold`).
-      const withdraw = (phaseId: string) => api.delete(`/grows/${growId}/phases/${phaseId}`).then(() => diaryChanged(client));
+      const withdraw = (phaseId: string) => api.delete(`/grows/${growId}/phases/${phaseId}`).then(() => growChanged(client));
       tell(phaseTold(t, { phase, before: grow?.phases ?? [], stage, pick: climate, name: target.label, withdraw, takeBack }));
-    } catch {
-      setSaving(false);
-      setFailed('save');
+    } catch (error) {
+      refuse('save', error);
     }
   };
 
@@ -336,10 +342,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       // The sheet is gone and the line may be days up the page: the toast says it was taken.
       tell({ label: t('log.corrected'), undo: null });
     } catch (error) {
-      setSaving(false);
-      setFailed('save');
-      // What the server refused is said in its words ("Diese Pflanze gibt es nicht mehr."); a fault, generally.
-      setRefusedWith(error instanceof ApiError && error.problem.status < 500 ? refusalText(error) : null);
+      refuse('save', error);
     }
   };
 
@@ -358,9 +361,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       diaryChanged(client);
       onClose();
       tell({ label: t('log.takenBack'), undo: null });
-    } catch {
-      setSaving(false);
-      setFailed('back');
+    } catch (error) {
+      refuse('back', error);
     }
   };
 
@@ -378,7 +380,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       values: values(),
       ...(taskId ? { taskId } : {}),
     };
-    log({ label: lineLabel(t, kind, filed), details: { kind, target }, send: () => writeEntry(body) });
+    const send = lineSender();
+    log({ label: lineLabel(t, kind, filed), details: { kind, target }, send: () => send(body) });
   };
 
   const add = (key: string) => setShown(current => [...current, slotOf(key, perPlantSlot(definitions, key, aimed))]);
@@ -396,6 +399,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       title={kind === 'visit' ? t('home.entryKind.visit') : t(`log.tile.${kind}`)}
       corner={<Moment at={said} onChange={setDated} begins={begins} onRefused={setRefusedMoment} />}
       onBack={onBack}
+      // Opened again on a refused line, it holds what is written nowhere.
+      dirty={draft ? true : undefined}
       onClose={onClose}
       // Kept on the sheet's bottom edge, so it is in view with the keyboard up.
       actions={
@@ -410,13 +415,6 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         </button>
       }
     >
-      {/* Opened again on a refusal, the toast says why; on a release's reload, this. */}
-      {draft && !draft.refused ? (
-        <p className={ui.note} role="status">
-          {t('log.draftKept')}
-        </p>
-      ) : null}
-
       {/* Which grid the doses come from, and which week of it, sits with what the line is about: the corner is the moment's. */}
       <p className={styles.subject}>
         <Facts
@@ -604,7 +602,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
 
       {failed ? (
         <p className={ui.problem} role="alert">
-          {failed === 'back' ? t('log.deleteFailed') : (refusedWith ?? t('log.saveFailed'))}
+          {refusedWith ?? t(failed === 'back' ? 'log.deleteFailed' : 'log.saveFailed')}
         </p>
       ) : null}
 

@@ -24,6 +24,7 @@ import { stageChoiceName } from '@/ui/presets';
 import { Sheet } from '@/ui/Sheet';
 import ui from '@/ui/ui.module.css';
 import { deviceName } from '@/ui/naming';
+import { useHoldsRelease } from '@/ui/release-hold';
 import { useZone } from '@/ui/zone';
 import { usePlaceClimate } from '../phase-climate';
 import { growBody, growIn, recordsOnly, START_STAGES, suggestedName } from './new-grow';
@@ -71,6 +72,7 @@ const NOWHERE = '';
  */
 export function WhatGrows({
   spaceId: fixed = null,
+  nowhere = false,
   stage: given,
   onStarting,
   onStarted,
@@ -79,6 +81,8 @@ export function WhatGrows({
 }: {
   /** The place the form was opened for; null where it asks. */
   spaceId?: string | null;
+  /** The form asks where and opens on "no fixed place": the grow was asked for without a device. */
+  nowhere?: boolean;
   /** The stage the place was put on a moment ago, which its device may not say yet. */
   stage?: GrowthStage | null;
   /** The form was sent: from here on the grow may exist, whatever the page around the form reads next. */
@@ -98,13 +102,14 @@ export function WhatGrows({
   const { start, busy, refused } = useStartGrow();
   const chosen = useChosenPlace();
   const { tell } = useLog();
+  useHoldsRelease();
   const [name, setName] = useState('');
   const [since, setSince] = useState<Since>('today');
   const [date, setDate] = useState(() => serverNow().toJSDate());
   // As typed: a count the form cannot read is refused under the field, never turned into one it can.
   const [count, setCount] = useState('1');
   const [picked, setStage] = useState<GrowthStage | null>(null);
-  const [where, setWhere] = useState<string | null>(null);
+  const [where, setWhere] = useState<string | null>(nowhere ? NOWHERE : null);
   const [germination, setGermination] = useState<Partial<Choices>>({});
   const [asking, setAsking] = useState(false);
 
@@ -328,12 +333,14 @@ export function WhatGrows({
 export function StartGrowSheet({
   spaceId = null,
   name = null,
+  nowhere = false,
   replace = false,
   onClose,
 }: {
   spaceId?: string | null;
   /** What the place is called, where the sheet was opened for one. */
   name?: string | null;
+  nowhere?: boolean;
   /** True where the sheet is the address itself, so the grow's page takes its place rather than stacking on it. */
   replace?: boolean;
   onClose: () => void;
@@ -344,6 +351,7 @@ export function StartGrowSheet({
   return (
     <WhatGrows
       spaceId={spaceId}
+      nowhere={nowhere}
       sheet={{ title: spaceId && name ? t('start.grow.title', { name }) : t('grow.new.title'), noEntry: replace, onClose }}
       onStarted={(growId, where) => {
         if (!replace) onClose();

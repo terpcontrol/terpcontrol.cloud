@@ -7,6 +7,7 @@ import { useMoveGrowHere } from '@/api/lifecycle';
 import { useSpaces } from '@/api/spaces';
 import { useLog } from '@/log/log-context';
 import { StartGrowSheet } from '@/screens/grow/new/WhatGrows';
+import { standsSince } from '@/screens/grow/placement';
 import { Sheet } from '@/ui/Sheet';
 import { instantOf } from '@/ui/age';
 import { Refused } from '@/ui/PageState';
@@ -63,6 +64,7 @@ export function MoveHereSheet({
 
   // The only grow that could come stands chosen: there is nothing to pick among one.
   const growId = picked ?? (movable.items.length === 1 ? movable.items[0].id : null);
+  const moving = movable.items.find(one => one.id === growId);
 
   const standing = (grow: GrowListItem): string | null => {
     const open = grow.placements.find(one => one.endedAt === null);
@@ -104,7 +106,7 @@ export function MoveHereSheet({
           )}
         </Block>
 
-        <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} />
+        <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} since={moving ? standsSince(moving, null) : null} />
 
         <p className={ui.note}>{t('grow.lifecycle.move.hereNote')}</p>
         <Refused error={move.error} />
@@ -121,8 +123,7 @@ export function MoveHereSheet({
                   {
                     onSuccess: () => {
                       onClose();
-                      const name = movable.items.find(one => one.id === growId)?.name ?? '';
-                      tell({ label: t('grow.told.moved', { place: spaceName, name }), undo: null });
+                      tell({ label: t('grow.told.moved', { place: spaceName, name: moving?.name ?? '' }), undo: null });
                     },
                   },
                 )

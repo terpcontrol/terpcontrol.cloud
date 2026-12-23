@@ -220,4 +220,7 @@ namespace fg {
 
   /** A number as the display language writes it: a decimal comma in German. */
   void formatNumber(char* buf, size_t size, float value, int precision);
+  /** The decimals a temperature somebody set is written with: the app sets
+   *  half degrees, which would read as the next whole one; whole ones get none. */
+  int degreesPrecision(float value);
 }

@@ -1,6 +1,6 @@
 import { DateTime } from 'luxon';
 import type { CardValue, Device, HomeSpaceCard, ValueState } from '@fg2/shared-types/v1';
-import { fetchedAt } from '@/api/clock';
+import { fetchedAt, serverNow } from '@/api/clock';
 import { WORST_FIRST, worstFirst } from '@/screens/alerts/inbox';
 import { deviceLiveness, LIVENESS_RANK, valueAge } from '@/ui/age';
 import { awaitingClimate, statesTargets } from '@/ui/climate-hardware';
@@ -79,8 +79,18 @@ type Silence = ReturnType<typeof silenceOf>;
  * still reporting kept a place "online" whose controller had gone quiet. Where the lead is known and silent, the
  * place is silent with it, since it was last heard, whatever else of the place reports: none of its values is judged.
  * The values themselves are still drawn, each with its own age.
+ *
+ * A lead that is heard and measures nothing (`unmeasured`) - a lamp module or a socket without a working sensor - is
+ * online: the values it left behind age, and the place does not fall silent with them.
  */
-export const judgedBy = (values: CardValue[], here: Device[], lead: Device | null, now: DateTime): { values: CardValue[]; silence: Silence } => {
+export const judgedBy = (
+  values: CardValue[],
+  here: Device[],
+  lead: Device | null,
+  now: DateTime,
+  unmeasured = false,
+): { values: CardValue[]; silence: Silence } => {
+  if (unmeasured) return { values: [], silence: { waiting: true } };
   const steers = lead !== null && (statesTargets(lead.configuration) || awaitingClimate(lead));
   const heard = lead?.state.lastSeenAt ?? null;
   if (!steers || (heard !== null && deviceLiveness(heard, now) !== 'offline')) return { values, silence: silenceOf(values, here, now) };
@@ -106,9 +116,12 @@ export const measuredAtOf = (values: CardValue[]): string | null =>
 const NOTHING_DUE: ReadonlySet<string> = new Set();
 
 /** How badly a card wants a person: an alarm first - as bad as the one Meldungen would lead with -, then something due, then something offline. */
-const attentionOf = (card: HomeSpaceCard, due: boolean): number => {
+const attentionOf = (card: HomeSpaceCard, due: boolean, devices: readonly Device[]): number => {
   const worst = worstFirst(card.openAlerts)[0];
-  const offline = livenessOf(card) === 'offline' ? 1 : 0;
+  // One without any value may have no sensor to measure with, so there its devices say whether anything is still heard.
+  const here = devices.filter(device => card.deviceIds?.includes(device.id));
+  const silent = card.values.length > 0 ? livenessOf(card) === 'offline' : silenceOf([], here, serverNow())?.waiting === false;
+  const offline = silent ? 1 : 0;
   return (worst ? (3 - WORST_FIRST[worst.severity]) * 10 : 0) + (due ? 5 : 0) + offline;
 };
 
@@ -117,8 +130,12 @@ const attentionOf = (card: HomeSpaceCard, due: boolean): number => {
  * in. `due` holds the places with something due for the reader (`duePlaces`): the one list a card's count is read
  * from, so no card moves up for a task its own count does not show.
  */
-export const sortedByAttention = <T extends HomeSpaceCard>(cards: T[], due: ReadonlySet<string> = NOTHING_DUE): T[] =>
+export const sortedByAttention = <T extends HomeSpaceCard>(
+  cards: T[],
+  due: ReadonlySet<string> = NOTHING_DUE,
+  devices: readonly Device[] = [],
+): T[] =>
   cards
-    .map((card, index) => ({ card, index, attention: attentionOf(card, card.spaceId !== null && due.has(card.spaceId)) }))
+    .map((card, index) => ({ card, index, attention: attentionOf(card, card.spaceId !== null && due.has(card.spaceId), devices) }))
     .sort((a, b) => b.attention - a.attention || a.index - b.index)
     .map(row => row.card);

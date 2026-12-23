@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
 import type { GrowListItem, GrowScheme, SchemeWeek } from '@fg2/shared-types/v1';
@@ -9,8 +9,9 @@ import { growSchemeLabel, schemeVersionLabel, useOwnSchemes, useScheme, useSchem
 import type { Translate } from '@/i18n/i18n';
 import { looseFigure, typedFigure } from '@/ui/figures';
 import { Help, Term } from '@/ui/Help';
-import { Asking } from '@/ui/Asking';
+import { Unsaved } from '@/ui/Asking';
 import { NothingHere, Refused } from '@/ui/PageState';
+import { typingSaved } from '@/ui/typed';
 import ui from '@/ui/ui.module.css';
 import { sameScheme, useSchemeEdit } from './scheme/edit-store';
 import { withFlipWeek } from './scheme/grid';
@@ -62,6 +63,7 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
   // The grow's own pages, between which what is typed is kept (`useSchemeEdit`): its address without the tab.
   const grows = here.pathname.replace(/\/feeding$/, '');
   const [choosing, setChoosing] = useState(false);
+  const settings = useRef<HTMLDivElement>(null);
 
   // With nothing typed the screen is the stored grow, so a correction saved
   // elsewhere is what is drawn rather than a grid that no longer feeds anything.
@@ -92,7 +94,10 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
       { scheme: draft },
       t(draft ? 'grow.scheme.told.saved' : 'grow.scheme.told.none'),
       { to: { scheme: stored }, undone: t(stored ? 'grow.scheme.told.back' : 'grow.scheme.told.none') },
-      () => setEdit(null),
+      () => {
+        typingSaved(settings.current);
+        setEdit(null);
+      },
     );
 
   // Another scheme, or none, replaces the grid with whatever was typed into it, as the sheet says before the tap.
@@ -117,16 +122,12 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
           stays={next => next.search === here.search && (next.pathname === grows || next.pathname.startsWith(`${grows}/`))}
           asking={held => (
             <div className={styles.leaving}>
-              <Asking
-                note={t('grow.scheme.leaveUnsaved')}
-                yes={t('grow.scheme.discard')}
-                danger
-                busy={false}
-                onYes={() => {
+              <Unsaved
+                onDiscard={() => {
                   setEdit(null);
                   held.proceed();
                 }}
-                onCancel={held.stay}
+                onStay={held.stay}
               />
             </div>
           )}
@@ -209,7 +210,7 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
         openLabel={t('grow.scheme.sheet.title')}
       />
 
-      <div className={styles.settings}>
+      <div className={styles.settings} ref={settings}>
         <label className={`${ui.card} ${styles.setting}`} htmlFor={`${fieldId}-strength`}>
           <span className="label">
             {t('grow.scheme.strength')}
@@ -389,8 +390,9 @@ function BasedOn({
   );
 
   return onOpen ? (
-    <button type="button" className={`${ui.card} ${styles.basedOn}`} aria-label={openLabel} onClick={onOpen}>
+    <button type="button" className={`${ui.card} ${styles.basedOn}`} onClick={onOpen}>
       {inside}
+      <span className={ui.visuallyHidden}>{`, ${openLabel}`}</span>
     </button>
   ) : (
     <section className={`${ui.card} ${styles.basedOn}`}>{inside}</section>

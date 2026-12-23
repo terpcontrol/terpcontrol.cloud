@@ -19,13 +19,13 @@ import { refusalText } from '@/ui/refusal';
  * that, offering the same tap again - in the caller's `fallback` where it can
  * say what was being tried.
  */
-export function Refused({ error, fallback, className }: { error: unknown; fallback?: string; className?: string }) {
+export function Refused({ error, fallback, className, id }: { error: unknown; fallback?: string; className?: string; id?: string }) {
   // Subscribed so the sentence is written again when the language changes.
   useTranslation();
   if (!error) return null;
 
   return (
-    <p className={className ? `${ui.problem} ${className}` : ui.problem} role="alert">
+    <p id={id} className={className ? `${ui.problem} ${className}` : ui.problem} role="alert">
       {refusalText(error, fallback)}
     </p>
   );

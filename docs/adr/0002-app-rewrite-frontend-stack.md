@@ -1,6 +1,6 @@
 ---
 summary: Which libraries the React web app is built from and why, its session and API client, its service worker, and the look its design tokens carry - read before adding a dependency, changing the build, the service worker, the fonts or a token
-updated: 2026-11-26
+updated: 2026-12-22
 source: Chris (2026-11-25 master's look preferred to "Nebel"; 2026-11-26 "Marke fein" chosen from three drafted directions, with the navy rail and a Start between calm and full, and the same day master's cockpit back on a place's Start); the look's build session of 2026-11-26 (its values, Inter's digit rule, the control radius, the overlays' weights); its fix round after the critic's walk, 2026-11-26 (a figure's tracking, the rail's focus ring and count, the small curve's band); giving a device up and removing a socket confirmed in the danger style, a switch's own target (the third whole-app walk's fix round, 2026-11-14); one answer to every question, a dotted term's own box and a tab row without a veil (the redesign session's fix round of 2026-11-14); Chris (platform 2026-09-16, the brand look 2026-09-24, releases take over at once 2026-10-09, the rail's look with the navigation redesign 2026-11-12, the look "Nebel" chosen and the green kept for the one action 2026-11-13; the cut "1" narrower, every page centred, the lamp's light value kept, a logo on the share card, 2026-11-13); the redesign session of 2026-11-13 after the whole-app walk's third report (one danger style, one logo in the phone's bar); the redesign session of 2026-11-13 (Nebel's values; after the whole-app walk the digit rule, the weights, the lamp's two values, paper light, the overlays' figures); rewrite sessions and the commits of PR #104 (2026-09-18..10-04); checked against webapp/ on 2026-10-08
 paths:
   - webapp/package.json
@@ -394,6 +394,10 @@ now calls `skipWaiting()` and `clients.claim()`, and the page reloads itself onc
 (`src/app/update.ts`), so the code that runs and the files the worker answers with are always one release. The
 page also asks for an update whenever it comes back to the front. The price is accepted: a screen open in the
 middle of an entry reloads when a release lands, which happens seldom and costs that entry.
+
+*Amended 2026-12-22 (Chris):* that price is no longer paid. The new worker still takes over at once, but the page
+waits with its reload while a form is open and reloads as soon as none is (`src/ui/release-hold.ts`). Until then
+the old code runs against the new worker and the server, which is the state of any page open while a release lands.
 
 ### Types: only from `@fg2/shared-types/v1`
 
