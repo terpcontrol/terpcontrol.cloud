@@ -58,6 +58,7 @@ export const entry = (id: string, over: Partial<Entry>): Entry => ({
   occurredAt: ago(60),
   source: 'human',
   authorId: 'user-1',
+  editedBy: null,
   growId: null,
   spaceId: 'space-1',
   deviceId: null,

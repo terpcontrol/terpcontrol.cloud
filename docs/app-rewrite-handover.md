@@ -1320,10 +1320,6 @@ button does, a plan started for the place's lead grow, a nudged spell ending on 
 An audit of the whole app on 2026-12-22 asked Chris 19 questions; his answers of that day. Where a pull request
 builds one, it writes the rule into the matching document and takes the line out here.
 
-- A grow a guest started in somebody's place stays visible to whoever invited them, also after the guest is gone. It
-  does not lose its place with the guest. The host may read, log, end and move it, not delete, share or export it.
-- A guest may share the host's camera and climate by link, only as long as they have access themselves.
-- A note somebody else changed says so.
 - Daisy-chained plugs are in use and go on working unchanged, wire format and behaviour: a failed sensor travelling
   along the chain as a good value is known and stays.
 - Link previews stayed out of this round.

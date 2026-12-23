@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import type { Entry, EntryCreate, EntryUpdate, EntryValues, HarvestEntryValues } from '@fg2/shared-types/v1';
+import type { Entry, EntryCreate, EntryDose, EntryReading, EntryUpdate, EntryValues, HarvestEntryValues } from '@fg2/shared-types/v1';
 import { MAINTENANCE_VISIT_SECONDS } from '@fg2/shared-types/v1-schemas';
-import { AccessService, needToEditEntry, subjectRef } from '@common/v1/access.service';
+import { AccessService, needToEditEntry, refuseTheHost, subjectRef, writtenByAnother } from '@common/v1/access.service';
 import { AccessContext, Need } from '@common/v1/access.types';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { serialiseEntry } from '@common/v1/entries';
@@ -218,9 +218,14 @@ export class EntryWritesService {
   /** One's own, and only what it says: the kind an entry is is what it is, and nothing here writes a second one. */
   public async update(ctx: AccessContext, id: string, body: EntryUpdate): Promise<Entry> {
     const entry = await this.require(id);
-    await this.access.require(ctx, subjectRef('entry', id), needToEditEntry(ctx, entry.authorId));
+    const grant = await this.access.require(ctx, subjectRef('entry', id), needToEditEntry(ctx, entry.authorId));
 
     if (body.values) requireMatchingKind(entry.kind, body.values);
+
+    // A picture its reader is not shown is not one they took off: a list of pictures leaves it where it is.
+    const [shown] = await this.access.seenLines([entry], grant);
+    const kept = entry.mediaIds.filter(mediaId => !shown.mediaIds.includes(mediaId));
+    const mediaIds = body.mediaIds === undefined ? undefined : [...new Set([...(body.mediaIds ?? []), ...kept])];
 
     // What it is about after the edit, which is what has to be writable - moving
     // a line onto somebody else's grow is writing to that grow.
@@ -230,12 +235,23 @@ export class EntryWritesService {
       deviceId: body.deviceId ?? entry.deviceId,
       cameraId: body.cameraId ?? entry.cameraId,
       plantIds: body.plantIds ?? entry.plantIds,
-      mediaIds: body.mediaIds ?? entry.mediaIds,
+      mediaIds: mediaIds ?? entry.mediaIds,
     };
     // A plant deleted since the line was written is still what the line recorded: the line is corrected with it, and
     // only a plant it is newly about has to be there to be written to. Refused, such a line could never be put right.
     const gone = await this.goneOf(entry.plantIds);
-    await requireLogOn(this.access, ctx, { ...targets, plantIds: targets.plantIds.filter(plantId => !gone.has(plantId)) });
+    // Nor is a line that stays in its grow asked for the place and the pictures it names already: a guest whose access
+    // ended corrects the diary they kept.
+    const stays = entry.growId !== null && (body.growId === undefined || body.growId === entry.growId);
+    const asked = <T>(now: T, was: T): T | null => (stays && now === was ? null : now);
+    await requireLogOn(this.access, ctx, {
+      ...targets,
+      spaceId: asked(targets.spaceId, entry.spaceId),
+      deviceId: asked(targets.deviceId, entry.deviceId),
+      cameraId: asked(targets.cameraId, entry.cameraId),
+      plantIds: targets.plantIds.filter(plantId => !gone.has(plantId)),
+      mediaIds: targets.mediaIds.filter(mediaId => !stays || !entry.mediaIds.includes(mediaId)),
+    });
     // Moved onto an ended place it would be a new line there; a line that already stands on one stays correctable.
     if (body.spaceId && body.spaceId !== entry.spaceId) await refuseEndedId(this.spaces, body.spaceId);
 
@@ -246,6 +262,7 @@ export class EntryWritesService {
     const closes = body.taskId && body.taskId !== entry.taskId ? await this.taskClosedBy(ctx, body.taskId, targets.spaceId, grow) : body.taskId;
 
     const changed: Partial<EntryDocument> = {
+      editedBy: ctx.userId === entry.authorId ? null : ctx.userId,
       ...(body.growId !== undefined ? { growId: body.growId } : {}),
       ...(body.spaceId !== undefined ? { spaceId: body.spaceId } : {}),
       ...(body.deviceId !== undefined ? { deviceId: body.deviceId } : {}),
@@ -253,10 +270,13 @@ export class EntryWritesService {
       ...(body.plantIds !== undefined ? { plantIds: body.plantIds ?? [] } : {}),
       ...(closes !== undefined ? { taskId: closes } : {}),
       ...(body.text !== undefined ? { text: body.text } : {}),
-      ...(body.mediaIds !== undefined ? { mediaIds: body.mediaIds ?? [] } : {}),
+      ...(mediaIds !== undefined ? { mediaIds } : {}),
       ...(body.occurredAt !== undefined ? { occurredAt } : {}),
       ...(body.values ? { values: await this.resolved(body.values, grow, occurredAt, targets.plantIds ?? []) } : {}),
     };
+
+    // Asked before the grow is touched. A harvest that ended its grow moves that end with it, so it never lies past it.
+    if (writtenByAnother(ctx, entry) && takesOut(entry, changed, entry.kind === 'harvest' ? null : grow, gone)) refuseTheHost(grant);
 
     if (entry.kind === 'harvest' && occurredAt.getTime() !== entry.occurredAt.getTime()) {
       // The day of a harvest is the grow's: its plants come down on it and the grow may end with it.
@@ -270,7 +290,7 @@ export class EntryWritesService {
       return this.entries.updateOne({ id }, { $set: changed });
     });
     if (entry.values.kind === 'harvest' && changed.values?.kind === 'harvest') await this.reshare(entry, entry.values, changed.values);
-    return serialiseEntry({ ...entry, ...changed });
+    return serialiseEntry((await this.access.seenLines([{ ...entry, ...changed }], grant))[0]);
   }
 
   /**
@@ -297,11 +317,13 @@ export class EntryWritesService {
   /**
    * The Undo the sheet draws, and what is left of it afterwards: inside the
    * window an author takes their own line back, and after it a line is removed
-   * by whoever manages the place it was written in.
+   * by whoever manages the place it was written in. In a guest's grow the owner of the place removes no line of anybody
+   * else's: they run it, and its diary stays the guest's.
    */
   public async remove(ctx: AccessContext, id: string, now: Date = new Date()): Promise<void> {
     const entry = await this.require(id);
-    await this.access.require(ctx, subjectRef('entry', id), this.needToRemove(ctx, entry, now));
+    const grant = await this.access.require(ctx, subjectRef('entry', id), this.needToRemove(ctx, entry, now));
+    if (writtenByAnother(ctx, entry)) refuseTheHost(grant);
 
     if (await this.withdrawn(ctx, entry)) return;
 
@@ -320,7 +342,7 @@ export class EntryWritesService {
     const { values, growId } = entry;
     if (growId !== null && values.kind === 'harvest') {
       await this.access.require(ctx, subjectRef('grow', growId), 'manage');
-      await this.growing.takeHarvestBack(entry);
+      await this.growing.takeHarvestBack(ctx, entry);
       return false;
     }
     if (growId === null || (values.kind !== 'phase' && values.kind !== 'move')) return false;
@@ -440,6 +462,34 @@ export class EntryWritesService {
     return entry;
   }
 }
+
+/**
+ * Whether a correction leaves less of a line than there was, which is deleting by another name: out of its grow or past
+ * its end, without its words, a picture, a plant that is still there, a reading, a dose or a figure.
+ */
+const takesOut = (was: EntryDocument, now: Partial<EntryDocument>, grow: Pick<GrowDocument, 'endedAt'> | null, gone: Set<string>): boolean => {
+  const values = now.values as unknown as Record<string, unknown> | undefined;
+  const end = grow?.endedAt ?? null;
+
+  return (
+    (now.growId !== undefined && now.growId !== was.growId) ||
+    (end !== null && now.occurredAt !== undefined && now.occurredAt > end && was.occurredAt <= end) ||
+    (now.text !== undefined && lost(was.text?.trim(), now.text?.trim())) ||
+    (now.mediaIds !== undefined && was.mediaIds.some(mediaId => !now.mediaIds!.includes(mediaId))) ||
+    (now.plantIds !== undefined && was.plantIds.some(plantId => !gone.has(plantId) && !now.plantIds!.includes(plantId))) ||
+    (values !== undefined && Object.entries(was.values).some(([field, value]) => lost(value, values[field])))
+  );
+};
+
+const lost = (was: unknown, now: unknown): boolean => {
+  if (!Array.isArray(was)) return Boolean(was) && !now;
+
+  const left = Array.isArray(now) ? now.map(nameOf) : [];
+  return was.length > left.length || was.some(one => !left.includes(nameOf(one)));
+};
+
+/** What a reading or a dose is of, whatever its figure says. */
+const nameOf = (one: Partial<EntryReading & EntryDose>): string => [one.key ?? one.productKey, one.plantId ?? ''].join(' ');
 
 /**
  * Every line a person writes carries its author, which is what the undo window

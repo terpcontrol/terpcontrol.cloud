@@ -98,6 +98,7 @@ export class EntryWriterService {
       occurredAt: draft.occurredAt ?? createdAt,
       source: draft.source,
       authorId: draft.authorId,
+      editedBy: null,
       growId: draft.growId ?? null,
       spaceId: draft.spaceId ?? null,
       deviceId: draft.deviceId ?? null,

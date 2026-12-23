@@ -136,14 +136,14 @@ export const useWeighAgain = () =>
 
 /**
  * A harvest that did not end the grow, taken back: its plants stand again and its line goes. The one that ended the
- * grow is not - an end is taken back by reopening the grow.
+ * grow is not - an end is taken back by reopening the grow. The line goes last: it says whose harvest it was, which the
+ * server asks before the plants stand again.
  */
 export const useTakeHarvestBack = () =>
-  useWrite(
-    ({ plants, entryId }: HarvestResult) =>
-      Promise.all([...plants.map(plant => api.patch(`/plants/${plant.id}`, { status: 'active', harvest: null })), takeEntryBack(entryId)]),
-    growChanged,
-  );
+  useWrite(async ({ plants, entryId }: HarvestResult) => {
+    await Promise.all(plants.map(plant => api.patch(`/plants/${plant.id}`, { status: 'active', harvest: null })));
+    await takeEntryBack(entryId);
+  }, growChanged);
 
 /** Some plants go their own way: their own phase, their own place, or both, while the rest of the grow carries on. */
 export const useSplit = (growId: string) =>

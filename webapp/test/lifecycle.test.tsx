@@ -32,6 +32,12 @@ vi.mock('@/api/devices', async importOriginal => ({
   useDevices: () => ({ data: { items: hardware.devices, nextCursor: null }, isPending: false, refetch: () => {} }),
 }));
 
+/** The account's places, which the sheet asks whether the grow is a guest's in one of them: none here. */
+vi.mock('@/api/spaces', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  useSpaces: () => ({ data: { items: [], nextCursor: null }, isPending: false }),
+}));
+
 /**
  * What the lifecycle sheets promise before anything is sent.
  *
@@ -75,6 +81,7 @@ const grow: GrowListItem = {
   endedAt: null,
   createdAt: at(34),
   updatedAt: at(0),
+  owner: null,
   summary: {
     dayNumber: 35,
     stage: 'flowering',
@@ -548,6 +555,10 @@ describe('the harvest sheet', () => {
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         asked.push({ method: init?.method ?? 'GET', url: String(input), body: init?.body ? JSON.parse(String(init.body)) : null });
         if (init?.method === 'DELETE') return new Response(null, { status: 204 });
+        if (init?.method === 'PATCH') {
+          await new Promise(resolve => setTimeout(resolve, 20));
+          asked.push({ method: 'answered', url: String(input), body: null });
+        }
         return init?.method === 'POST'
           ? json({
               plants: [{ ...plants[1], status: 'harvested', harvest: { harvestedAt: at(0), wetWeightG: null, dryWeightG: null } }],
@@ -568,6 +579,8 @@ describe('the harvest sheet', () => {
       url: expect.stringMatching(/\/plants\/plant-2$/),
       body: { status: 'active', harvest: null },
     });
+    // The line says whose harvest it was, which the server asks while the plants are put back: it goes after them.
+    expect(asked.map(call => call.method).filter(method => method !== 'GET')).toEqual(['POST', 'PATCH', 'answered', 'DELETE']);
     expect(await screen.findByText(reading('Undone · Amnesia 2 is standing again'))).toBeInTheDocument();
     vi.unstubAllGlobals();
   });

@@ -26,6 +26,7 @@ export const HELP_TOPICS = [
   'growDay',
   'growWeek',
   'autoTag',
+  'guestGrow',
   'phasePreset',
   'phaseCorrection',
   'autoflower',

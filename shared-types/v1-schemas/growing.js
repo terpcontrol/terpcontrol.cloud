@@ -330,7 +330,12 @@ exports.growSummary = (0, common_js_1.named)('GrowSummary', zod_1.z.object({
  * carries a grow - `GET /grows/{id}` as much as a page of them - and no client
  * counts days for itself.
  */
-exports.growListItem = (0, common_js_1.named)('GrowListItem', exports.grow.extend({ summary: exports.growSummary }));
+exports.growListItem = (0, common_js_1.named)('GrowListItem', exports.grow.extend({
+    owner: common_js_1.person
+        .nullable()
+        .describe('Whose grow it is, where it is not the reader’s own: a guest’s in the reader’s place, or one in a place they are a guest of. Null on their own, and wherever nobody is named.'),
+    summary: exports.growSummary,
+}));
 /**
  * `POST /spaces`. A space is little more than a name and a kind; the room it
  * hangs in and the two settings have defaults, so the sheet that creates one

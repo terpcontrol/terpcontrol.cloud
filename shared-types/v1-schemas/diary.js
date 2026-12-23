@@ -189,6 +189,9 @@ exports.entry = (0, common_js_1.named)('Entry', zod_1.z.object({
     authorId: (0, common_js_1.id)()
         .nullable()
         .describe("Who made this happen, whatever wrote it down. Null for what a device, an alarm or the plan engine's own clock did, and set for a plan line somebody drove: a transition carries the person who asked for it."),
+    editedBy: (0, common_js_1.id)()
+        .nullable()
+        .describe('Who changed the line last, where that is not its author; null once its author corrected it again. The handle is among the `people` the answer names.'),
     growId: (0, common_js_1.id)().nullable(),
     spaceId: (0, common_js_1.id)().nullable(),
     deviceId: (0, common_js_1.id)().nullable(),

@@ -31,7 +31,7 @@ import { startOrder } from './rooms';
 import { useHumidifiers } from '@/screens/control/germination/germination-choices';
 import { growDay, insteadOfPhase } from '@/screens/grow/progress';
 import { alsoIn } from '@/screens/space/movable-grows';
-import { namesInLeadOrder, targetsOf } from '@/log/targets';
+import { inLeadOrder, targetsOf } from '@/log/targets';
 import { usePlaceGrow } from '@/log/underneath';
 import { DemoBanner, GuestLine } from './states';
 import { duePlaces, useDue } from './due';
@@ -252,16 +252,26 @@ function PlaceCard({
   const grows = useGrows(diary && card.grow !== null).data?.items;
   const others = alsoIn(grows, card.spaceId, card.grow?.growId);
   const lead = usePlaceGrow(others.length > 0 ? card.spaceId : null);
+  // Somebody else's grow says whose it is: a guest's in a place of one's own, or the host's where one is the guest.
+  const whose = (growId: string | null): string | null => {
+    const owner = grows?.find(one => one.id === growId)?.owner;
+    return owner ? t('grow.all.sharedBy', { handle: owner.handle }) : null;
+  };
   const grow =
     diary && card.grow
       ? others.length > 0
-        ? [namesInLeadOrder(targetsOf({ spaces: [card] }, grows), card.spaceId, lead).join(', ')]
+        ? [
+            inLeadOrder(targetsOf({ spaces: [card] }, grows), card.spaceId, lead)
+              .map(target => [target.label, whose(target.growId)].filter(Boolean).join(' '))
+              .join(', '),
+          ]
         : [
             <span key="name" className={styles.placeGrowName}>
               {unbroken(card.grow.name)}
             </span>,
             growDay(t, card.grow),
             stageSaid(t, card.grow),
+            whose(card.grow.growId),
           ]
       : [];
 

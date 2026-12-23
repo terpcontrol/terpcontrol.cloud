@@ -2722,6 +2722,10 @@ export interface GrowListItem {
   endedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Whose grow it is, where it is not the reader’s own: a guest’s in the reader’s place, or one in a place they are a guest of. Null on their own, and wherever nobody is named.
+   */
+  owner: Person | null;
   summary: GrowSummary;
 }
 
@@ -3280,6 +3284,10 @@ export interface Entry {
    * Who made this happen, whatever wrote it down. Null for what a device, an alarm or the plan engine's own clock did, and set for a plan line somebody drove: a transition carries the person who asked for it.
    */
   authorId: string | null;
+  /**
+   * Who changed the line last, where that is not its author; null once its author corrected it again. The handle is among the `people` the answer names.
+   */
+  editedBy: string | null;
   growId: string | null;
   spaceId: string | null;
   deviceId: string | null;

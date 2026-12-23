@@ -814,8 +814,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     found "Das gibt es nicht mehr" under a placeholder that promised any account). The "Hinzufügen" inside the field
     is drawn in a button's colour and weight, grey only while nothing is typed (`.fieldAction`, `ui/ui.module.css`) -
     in the placeholder's grey it read as a hint. A link's "Code · QR" opens the invitation sheet on its code; a link just made
-    opens it on the link. Removing somebody confirms in the danger style and says one sentence, and the link it
-    stops (`RemoveSheet.tsx`). The invitation sheet is headed "Einladen" with the place's name as its second line, and has no paragraph: that a guest needs an account and
+    opens it on the link. Removing somebody confirms in the danger style and says one sentence, the link it
+    stops, and which of their grows stays here and who runs it on (`RemoveSheet.tsx`); so does leaving. The invitation sheet is headed "Einladen" with the place's name as its second line, and has no paragraph: that a guest needs an account and
     what they will and will not see is behind the (i) beside "Gültig" (`help.invite`). The link and the code are
     set in the app's face, and the link breaks only after a slash, never inside its code (`InviteAddress`,
     `space/members/InviteTerms.tsx`; the redesign session of 2026-11-14).
@@ -1140,7 +1140,11 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   Start draws, `screens/grow/progress.ts`). A grow that has ended says how long it ran, the date it ended and where
   it stood. The menu holds what happens to a grow rather than in it (`GrowMenu.tsx`): phase, sharing, what it
   measures, moving, splitting, harvesting, its name, and four tips for the stage - each offered only to who may do
-  it, and nothing is said above the tabs about what a guest may not: it is simply not offered. Tabs:
+  it, and nothing is said above the tabs about what a guest may not: it is simply not offered. **Somebody else's grow
+  says "von @…" in its head**, with the rule behind it (`help.guestGrow`), wherever a grow is named: Start, Alle
+  Grows, the place, removing the place. The owner of the place it stands in, who manages it, finds in one line at the
+  menu's foot and in the report who can delete, share and export it (after Chris's decision of 2026-12-22): on their
+  own place they would look for a button that is not there. Tabs:
   **Tagebuch · Bilder · Pflanzen · Düngung · Bericht**; the diary is the page's own address. A long name takes
   two lines of the head and is cut there, and a sheet opened from the page is titled by what it does, not by the
   grow's name again. The page is **one column beside the rail until two fit** (the redesign session of 2026-11-12;
@@ -1670,7 +1674,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   releasing, members, publishing) and what is the account's (settings, links, saved views, notifications, adding
   hardware) stays closed to it, since it has no account those would belong to. A diary line is corrected by its
   author with log, anybody else's needs manage, machine lines never; shared and public rows stay words
-  (`log/corrections.ts`).
+  (`log/corrections.ts`). **A line somebody else changed says "geändert von …"** (Chris, 2026-12-22; `ui/EntryWords.tsx`),
+  and the host of a guest's grow corrects a line there and does not delete one another person wrote, nor take back a
+  phase another person set.
 - **Offer only what exists**, derived from the hardware the device reports, never stored or asked: a setting for
   optional hardware only when `hardwareInfo` reports it (PPFD factor only with `ppfd: on`, CO₂ rows only with a
   sensor, the humidifier choice only with a socket paired as humidifier); without a camera no Premium door, Cam-Bild

@@ -4,11 +4,13 @@ import { QueryFilter, Model } from 'mongoose';
 import type { CameraStill, ClimateVerdict, OverviewCamera, OverviewGrow, OverviewTargets, SpaceOverview, Setpoints } from '@fg2/shared-types/v1';
 import { STEERED, growDayAt, growOriginOf, metric as metricSchema, outputMetric } from '@fg2/shared-types/v1-schemas';
 import { cycleOf } from '@fg2/shared-types/v1-schemas/day-night.js';
+import { AccessService } from '@common/v1/access.service';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { lastStillSeen, stillsSeen } from '@common/v1/camera-placements';
+import { eyesOf } from '@common/v1/grow-sight';
 import { localOf } from '@common/v1/local-time';
 import { zonesOfOwners } from '@common/v1/owner-zone';
-import { peopleNamed } from '@common/v1/people';
+import { peopleNamed, peopleOf } from '@common/v1/people';
 import { clampRange, seenOf, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
@@ -24,7 +26,7 @@ import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
 import { setpointsOf } from '../device/setpoints';
 import { climateOf, newestAsHeld, recordOf, settlingsOf } from '../phase/target-record';
-import { diaryTail, readingNamesOf, serialiseDiaryEntry } from '../diary/diary-entries';
+import { diaryTail, linesNaming, readingNamesOf, serialiseDiaryEntry } from '../diary/diary-entries';
 import { standingIn } from '../grow/grow-places';
 import { Redaction, growCardOf, growUpTo, labelOf, plantsIn, plantsUpTo, redactionOf, summaryOf } from '../grow/grow-serialiser';
 import { ownerRedactions } from '../grow/redactions';
@@ -83,6 +85,7 @@ export class OverviewService {
     private readonly live: SpaceLiveService,
     private readonly data: DataService,
     @InjectModel(MODEL_V1.targetChange) private readonly targetRecord: Model<StoredTargetChange>,
+    private readonly access: AccessService,
   ) {}
 
   public async read(grant: Grant, spaceId: string, now: Date = new Date()): Promise<SpaceOverview> {
@@ -106,7 +109,7 @@ export class OverviewService {
 
     const [readings, grows, cameras, alerts, owner] = await Promise.all([
       closed ? Promise.resolve([]) : Promise.all(devices.map(async device => ({ device, reading: await this.data.live(device.id) }))),
-      this.growsHere(spaceId, range, closed),
+      this.growsHere(spaceId, range, closed).then(here => this.access.seen(here, eyesOf(grant))),
       // The cameras that stand here as the window ends, which is now unless it closed before.
       shownCameras(this.cameras, [spaceId], grant.includeCameras, { startsAt: until, endsAt: new Date(until.getTime() + 1) }),
       this.alerts
@@ -154,7 +157,7 @@ export class OverviewService {
         .find({ growId: { $in: growIds } })
         .sort({ createdAt: 1, _id: 1 })
         .lean<PlantDocument[]>(),
-      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until, this.targetRecord),
+      diaryTail(this.entries, { $or: [{ spaceId }, ...grows.map(linesNaming)] }, grant, range, ENTRIES_ON_THE_PAGE, until, this.targetRecord),
       this.stillsToday(cameras, owner?.preferences.timezone ?? null, range, until),
       this.litStills(cameras, range, until),
       ownerRedactions(
@@ -189,7 +192,7 @@ export class OverviewService {
     // hiding, and a photo line names the camera a link may not have been made
     // to carry.
     const lines = redactionOf(grant.redacted, owner?.privacy);
-    const told = tail.lines.map(entry => serialiseDiaryEntry(entry, lines, grant));
+    const told = (await this.access.seenLines(tail.lines, grant)).map(entry => serialiseDiaryEntry(entry, lines, grant));
 
     return {
       spaceId: space.id,
@@ -240,10 +243,7 @@ export class OverviewService {
       // By name whatever the counts switch says: it hides how many there are, and a line about some of them says which.
       plants: grows.flatMap(grow => plants.filter(plant => plant.growId === grow.id).map(labelOf)),
       openAlerts: outsider ? [] : alerts.map(openAlertOf),
-      people: await peopleNamed(
-        this.users,
-        told.map(entry => entry.authorId),
-      ),
+      people: await peopleNamed(this.users, told.flatMap(peopleOf)),
     };
   }
 
