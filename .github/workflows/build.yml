@@ -5,6 +5,39 @@ on:
     branches: [ "master" ]
 
 jobs:
+  # Picks where the other jobs run: on the self-hosted runner labelled
+  # terpcontrol-runner while it is online, on GitHub's hosted runners otherwise,
+  # so the self-hosted one speeds pull requests up but nothing waits for it.
+  # Only a branch of this repository goes there - a fork's code never runs on
+  # it. Whether it is online only the runners API says, which GITHUB_TOKEN
+  # cannot read: RUNNER_STATUS_TOKEN is a fine-grained token with read access to
+  # the repository's administration. Without it, or if the API fails, the jobs
+  # run hosted and this job warns; it never fails, because a required check
+  # behind a failed `needs` counts as skipped, and skipped as passed.
+  runner:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      labels: ${{ steps.pick.outputs.labels }}
+    steps:
+      - id: pick
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          OWN_BRANCH: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          labels='"ubuntu-latest"'
+          if [ "$OWN_BRANCH" = true ]; then
+            if [ -z "$GH_TOKEN" ]; then
+              echo '::warning::RUNNER_STATUS_TOKEN is not set - running on hosted runners'
+            elif ! online=$(gh api "repos/$GITHUB_REPOSITORY/actions/runners" --paginate \
+                --jq '.runners[] | select(.status == "online") | .labels[].name' 2>&1); then
+              echo "::warning::Cannot list the self-hosted runners - running on hosted runners: $online"
+            elif grep -qx terpcontrol-runner <<<"$online"; then
+              labels='["self-hosted","terpcontrol-runner"]'
+            fi
+          fi
+          echo "labels=$labels" | tee -a "$GITHUB_OUTPUT"
+
   detect:
     runs-on: ubuntu-latest
     outputs:
@@ -59,7 +92,8 @@ jobs:
   # test them ship in neither. The lockfiles are all npm audit reads, so
   # nothing is installed.
   audit:
-    runs-on: ubuntu-latest
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - name: Use Node.js
@@ -81,7 +115,8 @@ jobs:
   # before a turn ends; this catches a pull request no agent made. Against
   # HEAD^1, the base branch's tip, as in detect.
   changelog:
-    runs-on: ubuntu-latest
+    needs: runner
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -96,9 +131,9 @@ jobs:
   # Every document in docs/ carries frontmatter and a line in docs/index.md,
   # which is loaded into every agent session (docs/adr/0003-knowledge-base.md).
   docs:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.docs == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - name: Use Node.js
@@ -110,9 +145,9 @@ jobs:
   # The env file reading every root script and the deploy start with, and
   # restore.sh, under this runner's dash and bash.
   scripts:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.scripts == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - name: Use Node.js
@@ -122,9 +157,9 @@ jobs:
       - run: node --test scripts/env-and-restore.test.mjs
 
   shared-types:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.shared_types == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - name: Use Node.js
@@ -152,9 +187,9 @@ jobs:
           fi
 
   webapp:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.webapp == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - name: Use Node.js
@@ -191,9 +226,9 @@ jobs:
           npm test
 
   server:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.server == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       # 24, as the container the server ships in runs (docker-compose.yaml:
@@ -230,9 +265,9 @@ jobs:
           HARNESS_BUILT=1 npm test
 
   docker-server:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.docker_server == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -248,8 +283,11 @@ jobs:
           provenance: false
           build-args: |
             DOCKER_NODE_SERVER_IMAGE=node:24-alpine
-          cache-from: type=gha,scope=docker-server
-          cache-to: type=gha,mode=max,scope=docker-server
+          # One cache per architecture: the self-hosted runner is ARM64, the
+          # hosted ones x86, and a shared scope would be overwritten by
+          # whichever built last.
+          cache-from: type=gha,scope=docker-server-${{ runner.arch }}
+          cache-to: type=gha,mode=max,scope=docker-server-${{ runner.arch }}
       # The image installs the production dependencies only. An import that
       # resolves through a dev dependency's tree compiles and passes the server
       # job's tests, and then stops the container at its first require. Every
@@ -278,9 +316,9 @@ jobs:
           EOF
 
   docker-webapp:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.docker_webapp == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -295,16 +333,22 @@ jobs:
             DOCKER_NGINX_IMAGE=nginx:1-alpine
             API_URL_EXTERNAL=http://localhost
             CUSTOM_LINKS_HTML=
-          cache-from: type=gha,scope=docker-webapp
-          cache-to: type=gha,mode=max,scope=docker-webapp
+          cache-from: type=gha,scope=docker-webapp-${{ runner.arch }}
+          cache-to: type=gha,mode=max,scope=docker-webapp-${{ runner.arch }}
 
   firmware:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.firmware == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      # On the self-hosted runner the build container is built by the runner's
+      # own docker, which keeps its layers from one run to the next; a buildx
+      # builder from setup-buildx-action is thrown away after the job, and the
+      # gha cache never reaches a build in a `run:` step (Known gaps in
+      # docs/knowledge/ci-and-release.md). The same holds for garmin below.
+      - if: runner.environment == 'github-hosted'
+        uses: docker/setup-buildx-action@v4
       - name: Build firmware (no upload)
         env:
           API_URL_EXTERNAL: http://192.168.0.100:8081
@@ -313,17 +357,18 @@ jobs:
           FW_UPLOAD_VERSION: ci-test
           FW_VERSION_ID: ci-test
           FW_NO_UPLOAD: 1
-          FW_BUILDCONTAINER_CACHE_FROM: type=gha,scope=fw-buildcontainer
-          FW_BUILDCONTAINER_CACHE_TO: type=gha,mode=max,scope=fw-buildcontainer
+          FW_BUILDCONTAINER_CACHE_FROM: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=fw-buildcontainer' || '' }}
+          FW_BUILDCONTAINER_CACHE_TO: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=fw-buildcontainer' || '' }}
         run: ./build-fw.sh
 
   garmin:
-    needs: detect
+    needs: [runner, detect]
     if: needs.detect.outputs.garmin == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - if: runner.environment == 'github-hosted'
+        uses: docker/setup-buildx-action@v4
 
       # Garmin only serves the per-device compiler definitions to a logged-in
       # developer account, so they are cached to keep the login off the hot path.
@@ -341,6 +386,6 @@ jobs:
           GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
           GARMIN_SDK_AGREEMENT_ACCEPTED: ${{ vars.GARMIN_SDK_AGREEMENT_ACCEPTED }}
           GARMIN_ALLOW_EPHEMERAL_KEY: 1
-          GARMIN_BUILDCONTAINER_CACHE_FROM: type=gha,scope=garmin-buildcontainer
-          GARMIN_BUILDCONTAINER_CACHE_TO: type=gha,mode=max,scope=garmin-buildcontainer
+          GARMIN_BUILDCONTAINER_CACHE_FROM: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=garmin-buildcontainer' || '' }}
+          GARMIN_BUILDCONTAINER_CACHE_TO: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=garmin-buildcontainer' || '' }}
         run: ./build-garmin.sh

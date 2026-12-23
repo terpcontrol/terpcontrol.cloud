@@ -32,7 +32,7 @@ matters are not kept here - is [ADR 0003](adr/0003-knowledge-base.md).
 - [How the app behaves and looks](knowledge/app-ux.md) - before changing a screen: one design, honest states, value ages, controls, help texts, charts, screen readers
 - [How the app speaks](knowledge/app-wording.md) - before writing a catalogue string: du-form, one word per thing, numbers, dates and units
 - [Garmin widget](knowledge/garmin.md) - the Connect IQ widget, trying it in the simulator (`/garmin-run`), the routes it calls, its build and release
-- [CI and release](knowledge/ci-and-release.md) - CI jobs, images, deploys and firmware releases; when a job or a deploy fails
+- [CI and release](knowledge/ci-and-release.md) - CI jobs, the self-hosted runner, images, deploys and firmware releases; when a job or a deploy fails
 - [Testing](knowledge/testing.md) - the suites and their pitfalls, the simulator beyond `CLAUDE.md`, test stacks, browser checks
 - [Testing with real devices and data](knowledge/testing-real-devices-and-data.md) - /firmware-check, connection-loss tests, the development devices, a device's screen and knob over USB, copies of production data
 - [Development workflow](knowledge/development-workflow.md) - branches, pushing, review comments, rounds, commit and PR texts, what needs Chris's word, /pr-merge
