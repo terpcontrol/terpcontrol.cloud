@@ -169,6 +169,14 @@ echo "API: ${API:-the default} - $([ -n "$TOKEN" ] && echo "signed in with an AP
 # Settings menu; the app then shows "Failed authentication (-1001)".
 [[ "$API" != http://* ]] || echo "WARNING: $API is plain HTTP; the simulator refuses it (error -1001) unless 'Settings > Use Device HTTPS Requirements' is off."
 
+# A server without the web app's address refuses the sign-in with a 503 that names what is missing.
+if [ -z "$TOKEN$TEST" ] && [ -n "$API" ]; then
+    SIGN_IN="$API/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=connectiq://oauth&state=abcdefgh12345678"
+    if curl -s -m 10 "$SIGN_IN" | grep -q APP_URL_EXTERNAL; then
+        echo "WARNING: the server has no APP_URL_EXTERNAL, so signing in will fail with a 503. Add it to the stack's .env with the web app's URL and recreate the server, or use --make-token."
+    fi
+fi
+
 PRG="$WORK/terp-control.prg"
 JUNGLE=monkey.jungle; [ -z "$TEST" ] || { JUNGLE=test.jungle; PRG="$WORK/terp-control-test.prg"; }
 echo "Compiling for $DEVICE with SDK $SDK_VERSION..."
@@ -192,4 +200,6 @@ if [ -n "$TEST" ]; then
     exit 0
 fi
 echo "Running on $DEVICE - the simulator's console follows (Ctrl-C to stop following)."
-"$BIN/monkeydo" "$PRG" "$DEVICE"
+STATUS=0; "$BIN/monkeydo" "$PRG" "$DEVICE" || STATUS=$?
+echo "monkeydo has ended, and the simulator drops the app with it (it shows the Connect IQ triangle): run this script again."
+exit "$STATUS"

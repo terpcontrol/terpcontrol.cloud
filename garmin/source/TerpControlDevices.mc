@@ -35,7 +35,6 @@ class TerpControlDevices {
         "humidity",
         "co2",
         "out_light",
-        "out_dehumidifier",
         "vpd",
     ];
 
