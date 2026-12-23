@@ -290,11 +290,12 @@ describe('a plan step that is waiting for somebody', () => {
     await startWaiting('on_step');
 
     const announced = await waitForMail(to(KEEPER), A_PASS_MS);
-    expect(announced.subject).toContain('step #1 Defoliate is waiting for you');
+    expect(announced.subject).toContain('step 1 “Defoliate” is waiting for you');
     expect(announced.body).toContain('Take the big fan leaves off.');
 
     const recipes = await waitForMail(to(RECIPE), A_PASS_MS);
-    expect(recipes.subject).toContain('waiting for confirmation');
+    expect(recipes.subject).toContain('step 1 “Defoliate” is waiting for you');
+    expect(recipes.subject).not.toContain(controller);
     expect((await capturedMail()).filter(to(HELPER))).toEqual([]);
   }, 60_000);
 

@@ -9,6 +9,7 @@
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -53,6 +54,7 @@
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 .text {
@@ -69,7 +71,9 @@
   color: var(--muted);
 }
 
-.line[data-tone='warn'] {
+/* The whole line, or the facts of it that need a person. */
+.line[data-tone='warn'],
+.line [data-tone='warn'] {
   font-weight: var(--weight-medium);
   color: var(--warning);
 }
@@ -107,6 +111,7 @@
     background: none;
     border: 0;
     border-radius: 0;
+    box-shadow: none;
     overflow: visible;
   }
 
@@ -123,5 +128,6 @@
     background: var(--card);
     border: var(--rule-solid);
     border-radius: var(--radius);
+    box-shadow: var(--shadow);
   }
 }

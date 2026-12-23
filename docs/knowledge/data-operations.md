@@ -122,6 +122,9 @@ Pi) are in the [MongoDB upgrade runbook](../runbooks/mongodb-upgrade.md).
   somebody lit since its spell darkened it keeps that brightness. The lamp is handed the stored document at its next
   `fetch`, which the release's recreated broker makes every device send; a second run finds every such lamp at
   nothing.
+  `044-camera-placements` does not come back after a rollback: the server of before ignores `placements` and
+  `filmedIn`, and writes only `spaceId` when a camera moves. The step stays on record as done, so after rolling
+  forward again a camera moved in the meantime files its pictures under its old place until it is moved once more.
   Its reads are empty over "the last 24 hours" for a
   reason that is not the migration: a backup's readings end on the day it was taken, so a place's curves are checked
   there with `?at=` on that day, and a grow's diary on its older pages.

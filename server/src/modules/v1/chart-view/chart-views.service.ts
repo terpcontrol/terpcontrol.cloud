@@ -87,6 +87,14 @@ const storedSpan = (span: ChartViewSpan): StoredDefinition['span'] => ({
   range: span.kind === 'fixed' ? dateRange(span.range) : null,
 });
 
+/** What a view that does not say it means: both kinds of lines beside the curves, VPD of the whole day, nothing laid over. */
+const unsaid = ({ diary, machine, vpdHalf, compare }: Pick<ChartViewDefinition, 'diary' | 'machine' | 'vpdHalf' | 'compare'>) => ({
+  diary: diary ?? true,
+  machine: machine ?? true,
+  vpdHalf: vpdHalf ?? ('all' as const),
+  compare: compare ? { type: compare.type, id: compare.id } : null,
+});
+
 const storedDefinition = (definition: ChartViewDefinition): StoredDefinition => ({
   deviceIds: definition.deviceIds,
   growId: definition.growId,
@@ -96,6 +104,7 @@ const storedDefinition = (definition: ChartViewDefinition): StoredDefinition => 
   span: storedSpan(definition.span),
   layout: definition.layout,
   intervalSeconds: definition.intervalSeconds,
+  ...unsaid(definition),
 });
 
 /**
@@ -129,5 +138,6 @@ const chartViewOf = (view: ChartViewDocument): ChartView => ({
     // A view counted in days of the grow was a layout no client ever drew; one stored so reads as stacked.
     layout: view.definition.layout === 'overlay' ? 'overlay' : 'stacked',
     intervalSeconds: view.definition.intervalSeconds,
+    ...unsaid(view.definition),
   },
 });

@@ -19,7 +19,11 @@
    than with the edges of the screen. */
 @media (min-width: 600px) {
   .bar {
-    padding-inline: max(var(--space-4), calc((100% - var(--column-width)) / 2 - var(--space-2)));
+    padding-inline: max(var(--space-4), calc((100% - var(--bar-width, var(--column-width))) / 2 - var(--space-2)));
+  }
+
+  .bar[data-wide] {
+    --bar-width: var(--page-width);
   }
 }
 

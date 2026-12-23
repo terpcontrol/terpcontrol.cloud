@@ -147,8 +147,11 @@ function Watch({
   const me = useAccountMe();
   const zone = zoneOf(me.data);
   // Its settings and the films it renders are `manage` where it stands; taking it off the account is `own`.
+  // One taken off the account keeps its page for the pictures it left and the films made from them; nothing asks it for more.
+  const gone = camera.removedAt !== null;
   const youMay = useMayWith()(camera);
   const mayManage = enough(youMay, 'manage');
+  const mayShoot = mayManage && !gone;
   const mayOwn = enough(youMay, 'own');
   const called = useCameraCalled();
   const { tell } = useLog();
@@ -172,7 +175,7 @@ function Watch({
   // A silent device is said once, by the pill: what the camera waits for, in the device's own age. The held button
   // points at it for its reason.
   const waits = carrier && carrierSilent ? deviceName(carrier, t) : null;
-  const age = waits ? carrierHeard : freshness;
+  const age = gone ? 'offline' : waits ? carrierHeard : freshness;
   const pill = useId();
 
   const [asked, setAsked] = useDayInAddress();
@@ -209,7 +212,7 @@ function Watch({
       : (today ?? (newest && camera.state.lastStillAt ? { mediaId: newest, capturedAt: camera.state.lastStillAt } : null));
   const picture = day ?? live;
   const shownDay = day?.dayNumber ?? lastDay;
-  const old = day === null && freshness === 'offline';
+  const old = day === null && (gone || freshness === 'offline');
   // The picture carries the instant it was taken in its corner, so the caption says only what makes it not the newest:
   // "letztes Bild von …" - a plain "Bild von 18:17" would say the stamp's time twice.
   const moment = picture && old ? t('camera.picture.last', { time: sinceLabel(picture.capturedAt, now, zone) }) : null;
@@ -223,16 +226,31 @@ function Watch({
   const ask = useRequestTimelapse(camera.id);
   const [job, setJob] = useState<Media | null>(null);
   const [open, setOpen] = useState<'composer' | 'films' | 'settings' | null>(null);
-  const make = (body: TimelapseCreate) =>
+  // Where the film last asked for was asked for, which is where its refusal is said: in that sheet, or on the page.
+  const [askedIn, setAskedIn] = useState<typeof open>(null);
+  // Whether the sheet it was asked for in still stands. Only that one closes with the answer: another may hold typed input.
+  const askerStands = useRef(false);
+  const refusedIn = (where: typeof open) => (askedIn === where ? ask.error : null);
+  const make = (body: TimelapseCreate) => {
+    setAskedIn(open);
+    askerStands.current = open !== null;
     ask.mutate(body, {
       onSuccess: ({ media }) => {
         setJob(media);
-        setOpen(null);
+        if (askerStands.current) setOpen(null);
         // A film that was there already plays at once, which the button then says.
         if (filmStatus(media) !== 'ready')
           tell({ label: t('camera.film.asked', { film: t(`camera.film.kind.${media.window ?? 'custom'}`) }), undo: null });
       },
     });
+  };
+  // A refusal a sheet has said goes with the sheet; one still to come is then the page's to say.
+  const closeSheet = () => {
+    if (refusedIn(open)) ask.reset();
+    setAskedIn(null);
+    askerStands.current = false;
+    setOpen(null);
+  };
   // A picture taken is on the frame, and the toast says of when it is; one that failed is said under the button.
   const shoot = () =>
     test.mutate(undefined, {
@@ -244,7 +262,6 @@ function Watch({
       {/* The camera belongs to the place it watches: the way back leads there, as Start's picture led here. */}
       <PageHead title={called(camera.name)} back={{ to: place ? placePath(place.id) : '/', label: place?.name ?? t('shell.tabs.home') }}>
         <span id={pill} className={`${ui.live} ${styles.pill} ${styles.cut}`} data-liveness={age}>
-          {age === 'live' ? <span className={ui.liveDot} aria-hidden /> : null}
           {pillOf(t, camera, freshness, waits, now, zone)}
         </span>
       </PageHead>
@@ -256,7 +273,7 @@ function Watch({
           server's own words stay a tap below for the one who can fix it. While
           the device it is read through is not heard, that is the reason, and
           the pill has said it. */}
-      {carrier && carrierOffline ? (
+      {carrier && carrierOffline && !gone ? (
         <OfflineBox
           title={t('offline.title', {
             device: deviceName(carrier, t),
@@ -266,7 +283,7 @@ function Watch({
         >
           {t('camera.carrierOffline', { device: deviceName(carrier, t) })}
         </OfflineBox>
-      ) : mayOwn && camera.state.lastError && !carrierSilent ? (
+      ) : mayOwn && camera.state.lastError && !carrierSilent && !gone ? (
         <div className={styles.said} role="alert">
           <p className={ui.problem}>{t('camera.lastError', { reason: t(causeOf(camera.state.lastError)) })}</p>
           <Raw summary={t('camera.whatItSaid')}>{camera.state.lastError}</Raw>
@@ -278,7 +295,9 @@ function Watch({
           {picture ? (
             <img src={src} onLoad={onStill} alt={frameAlt} />
           ) : (
-            <p className={ui.matNote}>{t(camera.state.lastStillAt ? 'home.waiting' : 'camera.noPicture')}</p>
+            <p className={ui.matNote}>
+              {t(camera.state.lastStillAt ? 'home.waiting' : movedHere(camera) ? 'camera.noPictureHere' : 'camera.noPicture')}
+            </p>
           )}
           {picture ? <StillStamp at={picture.capturedAt} ratio={ratio} /> : null}
           {picture ? (
@@ -346,9 +365,9 @@ function Watch({
           dayAt={day?.capturedAt ?? null}
           mayManage={mayManage}
           mayOwn={mayOwn}
-          ask={{ make, pending: ask.isPending, error: ask.error, job }}
+          ask={{ make, pending: ask.isPending, error: refusedIn(null), job }}
           beside={
-            mayManage ? (
+            mayShoot ? (
               // Held while the device is silent, and dropped from a press it fell silent under, which then never answers:
               // its reason is what the pill says.
               <button
@@ -363,7 +382,7 @@ function Watch({
               </button>
             ) : null
           }
-          below={mayManage && !carrierSilent ? <Shot test={test} mayOwn={mayOwn} /> : null}
+          below={mayShoot && !carrierSilent ? <Shot test={test} mayOwn={mayOwn} /> : null}
         />
 
         <Rows>
@@ -373,11 +392,13 @@ function Watch({
           {grow ? <Row to={`${ALL_GROWS}/${grow.id}${day ? `?day=${day.dayNumber}` : ''}`} title={t('camera.row.diary')} /> : null}
           {mayManage ? <Row onOpen={() => setOpen('composer')} title={t('camera.makeOne')} /> : null}
           {films.length > 0 ? <Row onOpen={() => setOpen('films')} title={t('camera.allFilms')} /> : null}
-          <Row
-            onOpen={() => setOpen('settings')}
-            title={t(mayManage ? 'camera.settings' : 'camera.about')}
-            line={mayManage ? t(mayOwn ? 'camera.row.settingsOwn' : 'camera.row.settingsLine') : t('camera.row.aboutLine')}
-          />
+          {gone ? null : (
+            <Row
+              onOpen={() => setOpen('settings')}
+              title={t(mayManage ? 'camera.settings' : 'camera.about')}
+              line={mayManage ? t(mayOwn ? 'camera.row.settingsOwn' : 'camera.row.settingsLine') : t('camera.row.aboutLine')}
+            />
+          )}
           {mayManage ? (
             <Row
               to={`/cameras/${camera.id}/pictures${day ? `?date=${dayOf(new Date(day.capturedAt), zone)}` : ''}`}
@@ -402,9 +423,26 @@ function Watch({
         />
       ) : null}
       {open === 'composer' ? (
-        <Composer camera={camera} grow={filmed} growFilms={growFilms} pending={ask.isPending} onRender={make} onClose={() => setOpen(null)} />
+        <Composer
+          camera={camera}
+          grow={filmed}
+          growFilms={growFilms}
+          pending={ask.isPending}
+          refused={refusedIn('composer')}
+          onRender={make}
+          onClose={closeSheet}
+        />
       ) : null}
-      {open === 'films' ? <FilmsSheet camera={camera} me={me.data} mayOwn={mayOwn} onClose={() => setOpen(null)} /> : null}
+      {open === 'films' ? (
+        <FilmsSheet
+          camera={camera}
+          me={me.data}
+          mayOwn={mayOwn}
+          onAgain={mayManage && !ask.isPending ? make : null}
+          refused={refusedIn('films')}
+          onClose={closeSheet}
+        />
+      ) : null}
       {open === 'settings' ? (
         <CameraSettings camera={camera} mayManage={mayManage} mayOwn={mayOwn} tell={tell} onClose={() => setOpen(null)} />
       ) : null}
@@ -412,15 +450,20 @@ function Watch({
   );
 }
 
+/** Whether a camera without a picture has delivered before, somewhere else: its pictures from there are not this reader's. */
+const movedHere = (camera: Camera): boolean => camera.state.lastStillAt === null && camera.state.firstStillAt !== null;
+
 /**
  * How old the camera's read is, as the pill in the head says it: online with
  * the age of its newest picture, the device it waits for where that is not
  * heard, late with that age alone, and once it has stopped - by the stills it
- * has missed (`cameraFreshness`) - since when nothing came.
+ * has missed (`cameraFreshness`) - since when nothing came. One taken off
+ * the account says since when it is, whatever it had delivered.
  */
 const pillOf = (t: Translate, camera: Camera, freshness: string, waitsFor: string | null, now: DateTime, zone: string | null): string => {
   const last = camera.state.lastStillAt;
-  if (!last) return t('camera.pill.never');
+  if (camera.removedAt) return t('camera.pill.unpaired', { time: sinceLabel(camera.removedAt, now, zone) });
+  if (!last) return t(movedHere(camera) ? 'camera.pill.neverHere' : 'camera.pill.never');
   if (waitsFor) return t('camera.pill.waits', { device: waitsFor });
   if (freshness === 'live') return t('camera.pill.live', { age: ageLabel(last, now) });
   if (freshness === 'stale') return t('camera.pill.late', { age: ageLabel(last, now) });

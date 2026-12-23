@@ -4,6 +4,8 @@
 
 namespace fg {
 
+  /** A message. With a timeout and no callback it closes itself, or on a press;
+   *  with neither it stays until whoever pushed it takes it away. */
   class TextDisplay: public MenuItem {
     std::string text;
     std::string name;

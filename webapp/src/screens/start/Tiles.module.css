@@ -372,6 +372,18 @@
 
 .band {
   fill: var(--band-small);
+  opacity: 0.75;
+}
+
+/* The soft fall of the line's colour under it, as Verlauf's curves have it (`charts/series.ts`). */
+.fallTop {
+  stop-color: var(--tone, var(--temperature));
+  stop-opacity: 0.16;
+}
+
+.fallEnd {
+  stop-color: var(--tone, var(--temperature));
+  stop-opacity: 0;
 }
 
 .path {

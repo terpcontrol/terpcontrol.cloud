@@ -2360,7 +2360,6 @@ export declare const alarmRulePage: z.ZodObject<{
  * so neither is here.
  */
 export declare const alarmRuleCreate: z.ZodObject<{
-    name: z.ZodString;
     delivery: z.ZodObject<{
         mode: z.ZodEnum<{
             custom: "custom";
@@ -2439,13 +2438,13 @@ export declare const alarmRuleCreate: z.ZodObject<{
     enabled: z.ZodBoolean;
     cooldownSeconds: z.ZodNumber;
     repeatSeconds: z.ZodNumber;
+    name: z.ZodString;
 }, z.core.$strip>;
 /**
  * `PATCH /alarm-rules/{id}`: the same fields, each only if it changes. `watch`
  * is given whole or not at all - half a watch is a rule watching two things.
  */
 export declare const alarmRuleUpdate: z.ZodObject<{
-    name: z.ZodOptional<z.ZodString>;
     delivery: z.ZodOptional<z.ZodObject<{
         mode: z.ZodEnum<{
             custom: "custom";
@@ -2524,6 +2523,7 @@ export declare const alarmRuleUpdate: z.ZodObject<{
     enabled: z.ZodOptional<z.ZodBoolean>;
     cooldownSeconds: z.ZodOptional<z.ZodNumber>;
     repeatSeconds: z.ZodOptional<z.ZodNumber>;
+    name: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 /**
  * `PUT /alarm-rules/{id}/silence`. A duration rather than the instant the rule

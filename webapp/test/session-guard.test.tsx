@@ -122,6 +122,30 @@ describe('a boot while the API is restarting', () => {
   });
 });
 
+describe('a boot the server has not answered yet', () => {
+  /** The page stood blank for as long as the server took, up to the half minute a request waits. */
+  it('says that the sign-in is being checked, and draws nothing of the screens', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    );
+    const { RequireSession, queryClient } = await freshGuard();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <RequireSession>
+            <p>the tent</p>
+          </RequireSession>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('Checking your sign-in …');
+    expect(screen.queryByText('the tent')).not.toBeInTheDocument();
+  });
+});
+
 describe('a deep link followed while the session is gone', () => {
   it('signs in and lands on the address that was asked for, query and hash and all', async () => {
     answeringSignedOut();

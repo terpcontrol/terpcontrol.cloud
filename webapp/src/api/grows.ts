@@ -93,23 +93,20 @@ export const useGrowReport = (growId: string) =>
 
 /**
  * Changing the grow itself: its name, its end, what it shares and how it is
- * fed. The answer is the grow, so it is put in place rather than read again; a
- * new visibility also changes the list of grows that says which are public, and
- * a new cover the cards every grow is listed by, so those are read again with
- * it.
+ * fed. The answer is the grow, so it is put in place rather than read again; the
+ * list of grows, the home cards and the place it stands in draw its name, its
+ * picture and its day, so those are read again with it.
  */
 export const useUpdateGrow = (growId: string) =>
   useWrite(
     (body: GrowUpdate) => api.patch<GrowListItem>(`/grows/${growId}`, body),
     (client, grow, body) => {
       client.setQueryData(['grow', growId], grow);
-      void invalidate(client, ['home']);
-      // The list carries the start too: a twin of a place is ordered by it, and its day counted from it.
-      if (body.visibility !== undefined || body.startedAt !== undefined) void invalidate(client, ['grows']);
+      void invalidate(client, ['home'], ['space'], ['grows']);
       // An end or a reopen moves the grow's last day and its reminders: its diary and report are read again - a diary
       // read before a reopen ended on the day the grow had ended -, with the lists that tell a running grow from an
       // ended one and the tasks its reminders come back to.
-      if (body.endedAt !== undefined) void invalidate(client, ['grow', growId], ['grows'], ['space'], ['tasks'], ['reminders']);
+      if (body.endedAt !== undefined) void invalidate(client, ['grow', growId], ['tasks'], ['reminders']);
     },
   );
 

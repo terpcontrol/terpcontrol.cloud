@@ -1,6 +1,10 @@
-import { Model } from 'mongoose';
+import { Model, QueryFilter } from 'mongoose';
 import { AccessRange } from '@common/v1/access.types';
+import { CameraView, EVER, PlacedCamera, filmedOnlyIn, staysIn, stillsSeen } from '@common/v1/camera-placements';
+import { isCut } from '@common/v1/grow-sight';
 import { Span, picturesWithinRange } from '@common/v1/range';
+import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { PlacementDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 
 /**
@@ -25,6 +29,44 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
  * of rows and only the newest answers many.
  */
 const STILL_WINDOW_MS = 90 * 60 * 1000;
+
+/** A camera's time in front of a grow during one of its stays. */
+export interface GrowView extends CameraView {
+  /** The stay all of a film has to be taken in to count: for a reader whom the place is not open to. Null for everybody else. */
+  within: Span | null;
+}
+
+/**
+ * What the cameras of the places showed of a grow, stay by stay, each while it stood there itself: a picture taken there
+ * before the grow came or after it left is another's. A grow's first stay speaks for the hours before it, as a device's does.
+ */
+export const viewsOf = (
+  placements: readonly PlacementDocument[],
+  cameras: readonly (PlacedCamera & Pick<CameraDocument, 'id'>)[],
+  outsider: boolean,
+): GrowView[] =>
+  placements.flatMap((stay, index) => {
+    const wholeFilms = outsider || isCut(stay);
+    const during = { startsAt: index === 0 && !wholeFilms ? EVER.startsAt : stay.startedAt, endsAt: stay.endedAt ?? EVER.endsAt };
+    if (stay.spaceId === null || during.endsAt <= during.startsAt) return [];
+
+    const place = stay.spaceId;
+    return cameras.flatMap(camera => {
+      const stays = staysIn(camera, [place], during);
+      return stays.length > 0 ? [{ id: camera.id, stays, within: wholeFilms ? during : null }] : [];
+    });
+  });
+
+/** The films these views reach into, and only the ones wholly inside a stay where the view says so. */
+const filmsSeen = (views: readonly GrowView[]): QueryFilter<MediaDocument> => ({
+  $or: views.flatMap(({ id, stays, within }) =>
+    stays.map(stay => ({
+      cameraId: id,
+      capturedAt: { $lt: stay.endsAt, ...(within ? { $gte: within.startsAt } : {}) },
+      $and: [reaches(stay), ...(within ? [{ $or: [{ endsAt: null }, { endsAt: { $lte: within.endsAt } }] }] : [])],
+    })),
+  ),
+});
 
 /** A day to find the picture of. `key` is whatever the caller tells its days apart by. */
 interface PicturedDay {
@@ -53,41 +95,34 @@ const PROJECTION = { id: 1, cameraId: 1, capturedAt: 1 };
  */
 export const stillsOfDays = async (
   media: Model<MediaDocument>,
-  cameraIds: readonly string[],
+  views: readonly CameraView[],
   days: readonly PicturedDay[],
   seen: Span,
 ): Promise<Map<number, DayStill>> => {
-  if (cameraIds.length === 0 || days.length === 0) return new Map();
+  if (views.length === 0 || days.length === 0) return new Map();
 
   const around = await media
-    .find(
-      {
-        $and: [
-          { cameraId: { $in: cameraIds }, kind: 'still', lit: { $ne: false } },
-          { capturedAt: { $gte: seen.startsAt, $lte: seen.endsAt } },
-          {
-            $or: days.map(day => ({
-              capturedAt: { $gte: new Date(day.nearest.getTime() - STILL_WINDOW_MS), $lte: new Date(day.nearest.getTime() + STILL_WINDOW_MS) },
-            })),
-          },
-        ],
-      },
-      PROJECTION,
-    )
+    .find({ lit: { $ne: false }, ...stillsSeen(views, ...days.map(day => aroundNearest(day, seen))) }, PROJECTION)
     .lean<DayStill[]>();
 
   const found = await Promise.all(
     days.map(async day => {
       const still =
         nearestTo(around, day) ??
-        (await nearestInDay(media, cameraIds, day, seen, true)) ??
-        (day.darkToo === false ? null : await nearestInDay(media, cameraIds, day, seen, false));
+        (await nearestInDay(media, views, day, seen, true)) ??
+        (day.darkToo === false ? null : await nearestInDay(media, views, day, seen, false));
       return still ? ([[day.key, still]] as const) : [];
     }),
   );
 
   return new Map(found.flat());
 };
+
+/** What is read around a day's instant: the window either side, as far as the reader sees. */
+const aroundNearest = ({ nearest }: PicturedDay, seen: Span): Span => ({
+  startsAt: new Date(Math.max(nearest.getTime() - STILL_WINDOW_MS, seen.startsAt.getTime())),
+  endsAt: new Date(Math.min(nearest.getTime() + STILL_WINDOW_MS, seen.endsAt.getTime())),
+});
 
 /** The still nearest the day's instant among those read around it: inside the day, and no further off than the window. */
 const nearestTo = (rows: readonly DayStill[], day: PicturedDay): DayStill | null =>
@@ -101,7 +136,7 @@ const nearestTo = (rows: readonly DayStill[], day: PicturedDay): DayStill | null
 /** The still nearest the day's instant from anywhere inside the day and the window, or nothing where the day holds none. */
 const nearestInDay = async (
   media: Model<MediaDocument>,
-  cameraIds: readonly string[],
+  views: readonly CameraView[],
   day: PicturedDay,
   seen: Span,
   lit: boolean,
@@ -115,11 +150,11 @@ const nearestInDay = async (
   const light = lit ? { lit: { $ne: false } } : {};
   const [before, after] = await Promise.all([
     media
-      .findOne({ cameraId: { $in: cameraIds }, kind: 'still', ...light, capturedAt: { $gte: from, $lte: upTo } }, PROJECTION)
+      .findOne({ ...light, ...stillsSeen(views, { startsAt: from, endsAt: upTo }) }, PROJECTION)
       .sort({ capturedAt: -1 })
       .lean<DayStill>(),
     media
-      .findOne({ cameraId: { $in: cameraIds }, kind: 'still', ...light, capturedAt: { $gt: day.nearest, $gte: from, $lt: until } }, PROJECTION)
+      .findOne({ ...light, capturedAt: { $gt: day.nearest, $lt: until }, ...stillsSeen(views, { startsAt: from }) }, PROJECTION)
       .sort({ capturedAt: 1 })
       .lean<DayStill>(),
   ]);
@@ -129,26 +164,38 @@ const nearestInDay = async (
   return distance(before) <= distance(after) ? before : after;
 };
 
+/** Whether a film goes on past where a stretch begins; one without an end is told by its start. */
+const reaches = (span: Pick<Span, 'startsAt'>): QueryFilter<MediaDocument> => ({
+  $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }],
+});
+
 export type WeekFilm = Pick<MediaDocument, 'id' | 'capturedAt' | 'endsAt' | 'lengthSeconds'>;
 
 /**
  * The week films the timelapse builder has already made that reach into a
  * span, so a week points at one rather than asking for it to be built. Only a
  * film that ends inside the reader's window is one: the media route refuses
- * the rest, and a week naming it would be pointing at days nobody sent.
+ * the rest, and a week naming it would be pointing at days nobody sent. And
+ * only one that shows nothing but the grow's places, while the camera stood
+ * with it there.
  */
-export const weekFilmsOf = (media: Model<MediaDocument>, cameraIds: readonly string[], span: Span, range: AccessRange): Promise<WeekFilm[]> => {
-  if (cameraIds.length === 0) return Promise.resolve([]);
+export const weekFilmsOf = (
+  media: Model<MediaDocument>,
+  views: readonly GrowView[],
+  spaceIds: readonly string[],
+  span: Span,
+  range: AccessRange,
+): Promise<WeekFilm[]> => {
+  if (views.length === 0) return Promise.resolve([]);
   const held = picturesWithinRange(range);
 
   return media
     .find(
       {
-        cameraId: { $in: cameraIds },
         kind: 'timelapse',
         window: 'week',
         capturedAt: { $lt: span.endsAt },
-        $and: [{ $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }] }, ...held],
+        $and: [reaches(span), filmsSeen(views), filmedOnlyIn(spaceIds), ...held],
       },
       { id: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1 },
     )

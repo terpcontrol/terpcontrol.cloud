@@ -1,4 +1,5 @@
 import type { DateTime } from 'luxon';
+import { metricName, ruleTitle } from '@/i18n/alarm-line';
 import type { Translate } from '@/i18n/i18n';
 import { headersOf } from '@/ui/headers';
 import type {
@@ -17,15 +18,18 @@ import type {
 } from '@fg2/shared-types/v1';
 import {
   CRITICAL_REPEAT_SECONDS,
+  OFFLINE_RULE_NAME,
   alertCategory,
   inQuietWindow,
   mailFloorSecondsOf,
   repeatSecondsOf,
   silenceOf,
 } from '@fg2/shared-types/v1-schemas/alert-routing.js';
+import { alarmFiguresRefused, outputScale } from '@fg2/shared-types/v1-schemas/alarm-figures.js';
 import { UNIT, targetFigure } from '@/ui/units';
 import { CO2_HOLDERS, hasCo2Sensor, outputWord, outputsOf } from '@/ui/climate-hardware';
 import { looseFigure } from '@/ui/figures';
+import type { Range } from '../climate/range';
 import { channelsLabel, routedChannels } from '@/screens/notifications/reach';
 import { timeOf } from '@/screens/notifications/settings';
 import { durationLabel, isAhead } from '@/ui/age';
@@ -61,7 +65,7 @@ export const repeatsEvery = (rule: Pick<AlarmRule, 'repeatSeconds' | 'delivery'>
 export const watchesOffline = (watch: AlarmWatch | RuleDraft['watch']): boolean => watch.kind === 'reading' && watch.metric === 'offline';
 
 /** What a rule is called, here and wherever else it is named. */
-export { metricName, ruleTitle } from '@/i18n/alarm-line';
+export { metricName, ruleTitle };
 
 /** A rule can only watch a series the device actually sends, so a tent controller is not offered the fridge's three fans and a fridge is not offered a relay. */
 export { outputsOf };
@@ -128,32 +132,9 @@ export const measures = (device: Device, metric: Metric): boolean => {
 
 export const readingsOf = (device: Device): Metric[] => (READINGS_OF[device.type] ?? []).filter(metric => measures(device, metric));
 
-/**
- * What an output's series actually carries, from `docs/device-protocol.md`
- * section 5.4, which lists it output by output because the outputs disagree
- * with one another: a fan runs at 100 where a heater runs at 1, so one answer
- * per output, taken from what that output sends.
- */
-type OutputScale = 'percent' | 'fraction' | 'switch' | 'ticks';
-
-const SCALE_OF: Partial<Record<OutputMetric, OutputScale>> = {
-  fan: 'percent',
-  light: 'percent',
-  heater: 'fraction',
-  fanInternal: 'fraction',
-  fanExternal: 'fraction',
-  fanBackwall: 'fraction',
-  dehumidifier: 'switch',
-  relais: 'switch',
-  co2: 'ticks',
-};
-
-/** A level this build has never heard of is described as the commonest of them rather than as a percent, which is the reading that misleads. */
-const scaleOf = (output: OutputMetric): OutputScale => SCALE_OF[output] ?? 'fraction';
-
 /** What the sheet says a level means, where the figure alone does not say it. A percentage says it with its own sign. */
 export const scaleNote = (output: OutputMetric): string | null => {
-  const scale = scaleOf(output);
+  const scale = outputScale(output);
 
   return scale === 'percent' ? null : `alarms.sheet.${scale}Note`;
 };
@@ -167,7 +148,7 @@ export const scaleNote = (output: OutputMetric): string | null => {
 export const unitOf = (watch: AlarmWatch): string => {
   if (watch.kind === 'reading') return UNIT[watch.metric] ?? '';
 
-  return scaleOf(watch.output) === 'percent' ? '%' : '';
+  return outputScale(watch.output) === 'percent' ? '%' : '';
 };
 
 /** A level is written as exactly as it was sent: a heater runs between nought and one, so a rounded figure would say nothing. */
@@ -414,7 +395,58 @@ const deliveryOf = (draft: RuleDraft): AlarmDelivery => {
   };
 };
 
-const seconds = (minutes: number): number => Math.max(0, Math.round(minutes * 60));
+const seconds = (minutes: number): number => Math.round(minutes * 60);
+
+/** The fields of the sheet a figure can be refused in. */
+export type FigureField = 'upper' | 'lower' | 'forMinutes' | 'repeatMinutes';
+
+const FIELD_OF = { 'watch.upper': 'upper', 'watch.lower': 'lower', forSeconds: 'forMinutes', repeatSeconds: 'repeatMinutes' } as const;
+
+/**
+ * Which fields of the sheet hold a figure the rule may not be written with, each with the range it is held to in the
+ * field's own unit: a limit no reading reaches, a time that is empty, negative or without end. What the rule already
+ * holds is let through, as the server does.
+ */
+export const figuresRefused = (t: Translate, draft: RuleDraft, rule: AlarmRule | null): { field: FigureField; value: number; range: Range }[] =>
+  alarmFiguresRefused({ watch: watchOf(draft), forSeconds: seconds(draft.forMinutes), repeatSeconds: seconds(draft.repeatMinutes) }, rule).map(
+    ({ field, value, range }) => ({
+      field: FIELD_OF[field],
+      value,
+      range: field.startsWith('watch.')
+        ? { ...range, decimals: 0, unit: unitOf(watchOf(draft)) }
+        : { min: range.min / 60, max: range.max / 60, decimals: 0, unit: t('alarms.sheet.minutes') },
+    }),
+  );
+
+/**
+ * The names the rules of a single tap are stored under: ones `ruleTitle` knows, as a stage's rules are, so that they
+ * read in the language of whoever looks - an account that changes its language, a second person in the place.
+ */
+export const STORED_NAME = {
+  warm: 'Too hot',
+  cold: 'Too cold',
+  humid: 'Too humid',
+  dry: 'Too dry',
+  co2Empty: 'CO₂ cylinder empty',
+  running: 'Fridge runs without a break',
+} as const;
+
+/**
+ * What a rule saved without a name is called: after what it watches. A single edge on the climate has a name every
+ * language knows; everything else is the reading's or the output's own, without the limit, which stands beside it
+ * everywhere and would be wrong in a name the day it is moved.
+ */
+export const nameOf = (t: Translate, draft: RuleDraft, deviceType: string | null): string => {
+  const watch = watchOf(draft);
+  if (watchesOffline(watch)) return OFFLINE_RULE_NAME;
+  if (watch.kind !== 'reading') return watchLabel(t, watch, deviceType) ?? outputName(t, watch.output, deviceType);
+
+  const edge = watch.upper !== null && watch.lower === null ? 'upper' : watch.lower !== null && watch.upper === null ? 'lower' : null;
+  if (edge && watch.metric === 'temperature') return edge === 'upper' ? STORED_NAME.warm : STORED_NAME.cold;
+  if (edge && watch.metric === 'humidity') return edge === 'upper' ? STORED_NAME.humid : STORED_NAME.dry;
+
+  return metricName(t, watch.metric);
+};
 
 /**
  * The body a new rule is created with. It starts enabled - a rule written and

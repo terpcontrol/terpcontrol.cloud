@@ -55,11 +55,17 @@ rest of at least 240 s.
   every 120 s. Fridge: a 0.2 s pulse every 120 s that doubles while CO2 stays low and halves once it is reached; with
   `co2.sunsetOff` no dosing during the evening ramp (a rule by day only: with `co2.night` dosing resumes at night). The reported `co2` output is valve-open time in ticks, not
   openings.
+- The valve never opens on a missing or frozen reading: once the last sample is 10 s old (the sensor gives one every
+  5 s) the mean is thrown away, and an empty mean keeps the valve shut, a fridge's CO2 socket with it. Before, it read as a real low value.
+- A controller keeps `co2.target` while it has no reading. It used to write 0 into its settings whenever a document
+  arrived before the sensor's first sample, so after a boot without the cloud, or a settings change during a sensor
+  fault, no CO2 was dosed until the cloud sent the target again - and a change at the device's menu uploaded the 0.
 
 ## Lamp
 
 - Heat dimming: from the day target (on a fridge the gliding target) + 1 °C it dims linearly to 15 % at + 2 °C, holds
-  15 %, and is off above + 7 °C. The output follows its target by 1 % of the gap per second.
+  15 %, and is off above + 7 °C. On a fridge whose two sensors are far apart the warmer one counts
+  ([firmware.md](firmware.md#safety-stops-and-failsafe)). The output follows its target by 1 % of the gap per second.
 - In maintenance the lamp is capped at 15 % by day; `lights.maintenanceOn` (read by the fridge only) holds it at 15 %
   whatever the time.
 - A second light on a `secondary_light` socket (typically an under-canopy bar) is not a copy of the lamp (Chris,
@@ -72,20 +78,21 @@ rest of at least 240 s.
 
 - Dehumidifying (on a fridge the compressor) starts when the humidity is above target + `targetHumidityDiff`, and
   stops when the mean of 100 readings (240 with `useLongHumidityAvg > 0`) is below target, or after
-  `maxDehumidifySeconds` (0 means no limit). It is held off once the air is more than 1 °C below the temperature
+  `maxDehumidifySeconds` (0 means no limit), counted from the start of the run. It was counted from the wish to run,
+  so the rest waited out first came off the run: a limit as long as the rest left runs of seconds. It is held off once the air is more than 1 °C below the temperature
   target, until it is back above it, because the compressor cools as it dries.
 - `minimalDehumidifierOffTime` is the least rest between runs, cooling included; it keeps the compressor from
   short-cycling. The firmware defaults to 240 s and clamps nothing; the cloud holds a fridge at 240 s or more
   (`MIN_COMPRESSOR_REST_SECONDS`).
-- On a fridge the rest counts from whatever stopped the compressor's pin - the regulation, maintenance, mode "Aus",
-  the sensor failsafe, test mode, direct control, or the loads switched off for pairing - so a mode that starts it
-  next waits too; only test mode and direct control switch it on by command, without waiting. It is kept on the
-  time since boot (`esp_timer_get_time()`), not on the time of day, so it holds across 00:00 UTC and a clock that
-  SNTP or the menu sets; `maxDehumidifySeconds` is measured the same way. After every boot the full rest runs
-  before the compressor's first start: the module cannot tell how long its power was gone, and a reset from a
-  supply dip under a running compressor (`POWERON`) must not be followed by the same inrush at once. The
-  controller still keeps both on the time of day, so there a stop shortly before 00:00 UTC lets the dehumidifier
-  start again at midnight.
+- The rest counts from whatever stopped the compressor (`CompressorRest` in `src/automation.h`, for both types): the
+  regulation, maintenance, mode "Aus", the sensor failsafe, on a fridge also test mode, direct control, or the loads
+  switched off for pairing - so a mode that starts it next waits too; only test mode and direct control switch it on
+  by command, without waiting. It is kept on the time since boot (`esp_timer_get_time()`), not on the time of day, so
+  it holds across 00:00 UTC and a clock that SNTP or the menu sets; `maxDehumidifySeconds` is measured the same way.
+  After every boot the full rest runs before the first start: the module cannot tell how long its power was gone, and
+  a reset from a supply dip under a running compressor (`POWERON`) must not be followed by the same inrush at once. A
+  controller does not know what hangs on the socket, so an exhaust waits the same rest as a dehumidifier. A socket
+  overridden from the cloud is outside this: the controller tracks its own output.
 - Cooling (`temp`, `breed`): on above target + 0.8 °C, off below target + 0.3 °C, with the same rest; the
   back-wall fan runs at 100 %.
 - Every dehumidifying mode on a fridge (`full`, `small`, `dry`) sets the back-wall fan's speeds for compressor run
@@ -107,17 +114,5 @@ rest of at least 240 s.
   ([device-protocol.md 7.3](../device-protocol.md#73-times-of-day)) - a controller's window across midnight UTC has
   no morning ramp, and an off time within one ramp length after 00:00 UTC or an on time within one ramp length
   before it cuts that ramp short - and an unknown work mode, or `exp`, regulating nothing.
-- Found by reading the code on 2026-10-08, not decided yet: the dehumidifier's rest and its maximum run (when set)
-  are measured in UTC seconds of the day, so both end early at 00:00 UTC.
-- A controller forgets the dehumidifier's rest when it restarts: with a rest of 240 s it ran again 30 s after its
-  last run, 15 s after a remote reboot; without a restart it kept the rest (measured on the development controller,
-  2026-12-22). Take this line out with the fix.
-- A fridge whose compressor rest reaches its longest run (both 900 s, below 55 % target humidity) never dehumidifies:
-  the run's clock starts with the demand, not with the compressor. Development fridge, target 40 %, 51 % measured: no
-  start in 44 minutes (2026-12-22). Take this line out with the fix.
-- A firmware download that stops getting bytes stops the whole device: no regulation, no samples, no knob, for as long
-  as the connection stays open (six minutes watched). Once it is cut the device regulates and reports again, but the
-  screen stays on "Update läuft... 31%" and the knob does nothing until the server's next instruction brings a whole
-  download through and the device restarts (development fridge, 2026-12-22). Take this line out with the fix.
 - A lamp module without a working sensor stays dark by design (heat protection), whatever its schedule says. It writes
   one `message-ext-sensor-fail` line and stays online (seen on the development light, 2026-12-22).

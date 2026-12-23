@@ -1,5 +1,5 @@
 import type { DateTime } from 'luxon';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Device, DeviceClass, DeviceClassUpdate, Firmware, FleetClass } from '@fg2/shared-types/v1';
 import { RELEASE_CHANNELS } from '@fg2/shared-types/v1-schemas/firmware-channels.js';
@@ -7,6 +7,7 @@ import { useUpdateDeviceClass } from '@/api/admin';
 import { Sheet } from '@/ui/Sheet';
 import type { Translate } from '@/i18n/i18n';
 import { typeName } from '@/ui/naming';
+import { typingSaved } from '@/ui/typed';
 import { Label } from './parts';
 import { Refused } from '@/ui/PageState';
 import ui from '@/ui/ui.module.css';
@@ -90,6 +91,7 @@ export function ClassRollout({
   // Pointed at by id, because a label names the first control inside it and the (i) would come first.
   const failuresId = useId();
   const [asking, setAsking] = useState(false);
+  const block = useRef<HTMLDivElement>(null);
   const zone = useZone();
   const update = useUpdateDeviceClass();
 
@@ -153,7 +155,7 @@ export function ClassRollout({
   const described = descriptionOf(t, deviceClass.description);
 
   return (
-    <div className={styles.block}>
+    <div className={styles.block} ref={block}>
       <div className={styles.blockHead}>
         <span className={styles.blockName}>{typeName(deviceClass.name, t)}</span>
         <span className={styles.consequence}>
@@ -302,7 +304,10 @@ export function ClassRollout({
                 update.mutate(
                   { classId: deviceClass.id, body: changes },
                   {
-                    onSuccess: () => setAsking(false),
+                    onSuccess: () => {
+                      typingSaved(block.current);
+                      setAsking(false);
+                    },
                   },
                 )
               }

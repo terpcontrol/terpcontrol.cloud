@@ -8,6 +8,7 @@ import { ModelsModule } from '@database/models.module';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { logger } from '@utils/logger';
 import { DeviceSettingsSink } from '../../device-protocol/device-sinks';
+import { hasWorkModes } from '../../device-protocol/work-modes';
 import { AppliedPreset, ClimatePresets } from '../grow/climate-presets.port';
 import { targetsOf } from '../phase/phase-targets';
 import { DEVICE_CONFIGURATION_WRITER, DeviceConfigurationWriter } from '../plan/device-configuration.port';
@@ -54,6 +55,9 @@ export class ClimatePresetsService implements ClimatePresets, DeviceSettingsSink
   ): Promise<AppliedPreset[]> {
     const here = await this.devices.find({ spaceId }, { id: 1, type: 1, configuration: 1, 'state.hardware': 1 }).lean<StoredDevice[]>();
     const applied: AppliedPreset[] = [];
+    // A fan before the controller it stands beside: the end of a drying there gives the fan the climate from before it back
+    // (`lampsFollow`), which is not to be written only to be written over.
+    const ordered = [...here].sort((one, other) => Number(hasWorkModes(one.type)) - Number(hasWorkModes(other.type)));
     const germination = stage === 'germination' ? choices : undefined;
 
     // A controller or a fridge module that has not sent its settings has nothing to write the climate into yet: it
@@ -62,7 +66,7 @@ export class ClimatePresetsService implements ClimatePresets, DeviceSettingsSink
     const awaiting = here.filter(device => device.configuration === null && OWN_CLIMATE_TYPES.includes(device.type)).map(device => device.id);
     if (awaiting.length > 0) await this.configuration.awaitClimate(awaiting, { spaceId, stage, preset, choices: germination ?? null });
 
-    for (const device of here) {
+    for (const device of ordered) {
       const settings =
         targetsOf(device.configuration) === null
           ? null

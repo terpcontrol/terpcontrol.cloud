@@ -201,8 +201,8 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
         '**Calling it.** Send an API token as `Authorization: Bearer tc_…`. There are two ways to get one: make one in ' +
         'the app under *Me → API tokens* and paste it into **Authorize** here, or press **Authorize** and sign in with ' +
         '`signIn` - the app asks whether this page may have a token and hands it one named *Swagger*. A token opens ' +
-        "what your account opens, never expires and is revoked in the app. Signing in, the account's sessions and " +
-        'tokens, its password, its login address and deleting it stay with the app, and so does handing anybody else a way in. ' +
+        'what your account opens except the admin pages, never expires and is revoked in the app. Signing in, the ' +
+        "account's sessions and tokens, its password, its login address and deleting it stay with the app. " +
         'This page keeps the token in this browser until you press **Logout** under **Authorize**. Reading this page needs no account.' +
         (apiDocsAllRoutes
           ? "\n\n**Every route.** This server lists the apps' own routes too - the device protocol, signing in, " +
@@ -327,13 +327,19 @@ export const setupOpenApi = (app: NestFastifyApplication): void => {
         void reply.header('Cross-Origin-Opener-Policy', 'unsafe-none');
       } else if (path === '/api-docs' || path === '/api-docs/' || path === '/api-docs/index.html') {
         void reply.header('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        // Nest's page names no viewport, and a phone lays such a page out 980 px wide.
+        if (typeof payload === 'string') {
+          done(null, payload.replace('<head>', '<head>\n  <meta name="viewport" content="width=device-width, initial-scale=1">'));
+          return;
+        }
       }
       done(null, payload);
     });
 
   SwaggerModule.setup('api-docs', app, document, {
     jsonDocumentUrl: 'swagger.json',
-    explorer: true,
+    // One document, so the bar that asks for the address of another has nothing to say.
+    customCss: '.swagger-ui .topbar { display: none }',
     swaggerOptions: {
       // A token survives a reload of the page, which is what somebody trying
       // routes out does all the time.

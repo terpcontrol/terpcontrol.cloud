@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime, Settings } from 'luxon';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FollowedGrowCard, HomeAnswer } from '@fg2/shared-types/v1';
@@ -87,7 +87,11 @@ describe('the followed grows', () => {
     expect(await screen.findByText('@greenthumb · Autoflower run')).toBeInTheDocument();
     expect(screen.getByText(/Day 51 · Flower · entry 3 h ago/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Autoflower run/ })).toHaveAttribute('href', '/g/autoflower-run');
-    expect(screen.getByText('Following', { selector: 'span.label' }).nextElementSibling).toHaveTextContent('1 grow');
+    expect(screen.getByText('1 grow')).toBeInTheDocument();
+    // The page's own title says "Following", and what following is stands once, over the list.
+    expect(screen.getAllByText('Following', { ignore: 'button' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /[Ff]ollow/ })).toHaveLength(2);
+    expect(within(screen.getByRole('listitem')).getAllByRole('button')).toHaveLength(1);
   });
 
   it('dates a finished diary on the account’s calendar rather than the browser’s', async () => {

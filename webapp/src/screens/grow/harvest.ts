@@ -11,6 +11,10 @@ export const weightRefusal = (typed: string): 'number' | 'negative' | null => {
   return value === null ? 'number' : value < 0 ? 'negative' : null;
 };
 
+/** What is said, and held back by nothing, where a harvest weighs more dry than wet: two fields filled the wrong way round. */
+export const weightDoubt = (t: Translate, { wetWeightG, dryWeightG }: Weights): string | null =>
+  wetWeightG !== null && dryWeightG !== null && dryWeightG > wetWeightG ? t('grow.lifecycle.harvest.dryOverWet') : null;
+
 /** "300 g wet over 3 plants · 100 g each": what the server will do with the total, before it does it. */
 export const shareNote = (t: Translate, count: number, wet: number | null, dry: number | null): string => {
   if (count === 0) return t('grow.lifecycle.harvest.pickSomething');

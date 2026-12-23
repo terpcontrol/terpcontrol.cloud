@@ -1,7 +1,6 @@
 import type { CardSetpoint, CardValue, Metric, SpaceLiveDevice } from '@fg2/shared-types/v1';
 import { STEERED, TARGET_BAND, metric } from '@fg2/shared-types/v1-schemas';
 import { SETTLE_SECONDS, cycleAt, cycleOf } from '@fg2/shared-types/v1-schemas/day-night.js';
-import { steeredIn } from '@common/v1/steering';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { LiveReading } from '@modules/data/data.service';
 import type { Settling } from '../device/held-targets';
@@ -29,11 +28,8 @@ interface DeviceReading {
 /**
  * What one device reads and what it is aiming at right now.
  *
- * The configuration fills both halves of the cycle from the controller's single
- * CO2 target, which is a faithful reading of it - so it is here, where the half
- * that is running is known, that the day-only rule applies. Without it a card
- * called a tent's CO2 "in band" at three in the morning against a target the
- * Timeline panel two taps away said it did not have.
+ * The figures of the half running now, as the device holds them: the night has
+ * no CO2 target unless the device doses then too (`halvesHeldBy`).
  *
  * `fromTheNight` marks the CO2 card whose surplus the night left (`co2MorningOf`).
  */
@@ -45,23 +41,20 @@ export const liveOfDevice = (
 ): SpaceLiveDevice => {
   const targets = setpointsOf(device.configuration, reading.isDay, device.state?.hardware, device.type, at, settling);
   const active = targets ? targets[targets.active] : {};
-  const aimed = steeredIn(targets?.active ?? 'day');
   // While a fridge glides, what it aims at is between the halves' figures.
   const now = targets?.transition?.targets ?? {};
 
   return {
     deviceId: device.id,
     values: orderValues(Object.entries(reading.metrics).map(([name, value]) => ({ metric: name as Metric, ...value }))),
-    setpoints: aimed
-      .filter(name => active[name] !== undefined)
-      .map(name => {
-        const transition = targets && cardTransitionOf(targets, name, settling, at);
-        return {
-          ...setpointOf(name, now[name] ?? (active[name] as number)),
-          ...(transition ? { transition } : {}),
-          ...(fromTheNight && name === 'co2' ? { fromTheNight } : {}),
-        };
-      }),
+    setpoints: STEERED.filter(name => active[name] !== undefined).map(name => {
+      const transition = targets && cardTransitionOf(targets, name, settling, at);
+      return {
+        ...setpointOf(name, now[name] ?? (active[name] as number)),
+        ...(transition ? { transition } : {}),
+        ...(fromTheNight && name === 'co2' ? { fromTheNight } : {}),
+      };
+    }),
   };
 };
 

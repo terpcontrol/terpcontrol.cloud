@@ -5,6 +5,7 @@ import { Model } from 'mongoose';
 import type { EntryKind, GrowReport, GrowReportPhase, GrowTotals, PhaseTargets } from '@fg2/shared-types/v1';
 import { STAGES_WITH_CLIMATE, type StageSpan, growDayAt, growDayUpTo, growOriginOf, stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { everStoodIn, stillsSeen } from '@common/v1/camera-placements';
 import { peopleNamed } from '@common/v1/people';
 import { clampRange, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
@@ -16,8 +17,9 @@ import { StoredUser } from '@database/schemas/v1/users.schema';
 import { spacesDuring } from '../grow/grow-places';
 import { Redaction, growUpTo, harvestOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
+import { viewsOf } from './diary-pictures';
 import { DIARY_KINDS, serialiseDiaryEntry, writtenFor } from './diary-entries';
-import { horizonOf, linesOf } from './grow-calendar';
+import { dateStartOf, horizonOf } from './grow-calendar';
 import { GrowClimateService } from './grow-climate.service';
 
 /**
@@ -97,7 +99,7 @@ export class GrowReportService {
     const chapters = [...stageSpansOf(grow, horizon, zone), ...splitSpansOf(grow, horizon, zone)]
       .sort((one, other) => one.startsAt.getTime() - other.startsAt.getTime())
       .filter(chapter => overlapsRange(range, chapter.startsAt, chapter.endsAt ?? horizon));
-    const told = await Promise.all(chapters.map(chapter => this.chapterOf(chapter, { grow, hide, grant, range, horizon, diary })));
+    const told = await Promise.all(chapters.map(chapter => this.chapterOf(chapter, { grow, hide, grant, range, horizon, zone, diary, chapters })));
 
     const people = await peopleNamed(
       this.users,
@@ -143,19 +145,15 @@ export class GrowReportService {
       ? { ...grow, placements: grow.placements.filter(one => one.plantIds === null || one.plantIds.some(id => split.includes(id))) }
       : grow;
     const spaceIds = spacesDuring(stood, seen.startsAt, seen.endsAt);
-    const lines = linesOf(grow, seen);
     // A split's chapter counts the lines about its own plants and those about the whole grow, never the other plants'.
     const entries = world.diary.filter(
-      entry =>
-        entry.occurredAt >= lines.startsAt &&
-        entry.occurredAt < lines.endsAt &&
-        (!split || entry.plantIds.length === 0 || entry.plantIds.some(id => split.includes(id))),
+      entry => tellsOf(chapter, entry.occurredAt, world) && (!split || entry.plantIds.length === 0 || entry.plantIds.some(id => split.includes(id))),
     );
 
     const controllers = await this.climate.controllersIn(spaceIds, seen);
     const [climate, coverMediaId] = await Promise.all([
       this.climate.summarise(controllers, stood.placements, seen, bandOf(chapter)),
-      this.coverOf(spaceIds, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant, world.range).then(
+      this.coverOf(stood, spaceIds, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant, world.range).then(
         cover => cover ?? photoOf(entries, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant),
       ),
     ]);
@@ -213,7 +211,13 @@ export class GrowReportService {
    * different pictures: the one a reader is shown a fortnight of should be
    * headed by a picture from that fortnight.
    */
-  private async coverOf(spaceIds: readonly (string | null)[], middle: Date, grant: Grant, range: AccessRange): Promise<string | null> {
+  private async coverOf(
+    grow: GrowDocument,
+    spaceIds: readonly (string | null)[],
+    middle: Date,
+    grant: Grant,
+    range: AccessRange,
+  ): Promise<string | null> {
     if (!grant.includeCameras) return null;
 
     const named = spaceIds.filter((id): id is string => id !== null);
@@ -221,8 +225,9 @@ export class GrowReportService {
 
     // A camera that has since been removed is a tombstone and its pictures keep
     // their link, so a chapter that is over still has the cover it was taken with.
-    const cameras = await this.cameras.find({ spaceId: { $in: named } }, { id: 1 }).lean<CameraDocument[]>();
-    if (cameras.length === 0) return null;
+    const cameras = await this.cameras.find(everStoodIn(named), { id: 1, spaceId: 1, placements: 1 }).lean<CameraDocument[]>();
+    const views = viewsOf(grow.placements, cameras, isOutsider(grant));
+    if (views.length === 0) return null;
 
     const searched = seenOf({ startsAt: new Date(middle.getTime() - COVER_WINDOW_MS), endsAt: new Date(middle.getTime() + COVER_WINDOW_MS) }, range);
     if (searched.startsAt > searched.endsAt) return null;
@@ -230,11 +235,9 @@ export class GrowReportService {
     const stills = await this.media
       .find(
         {
-          cameraId: { $in: cameras.map(camera => camera.id) },
-          kind: 'still',
+          ...stillsSeen(views, searched),
           // A chapter is told under a picture of the tent lit, never of it dark.
           lit: { $ne: false },
-          capturedAt: { $gte: searched.startsAt, $lte: searched.endsAt },
         },
         { id: 1, capturedAt: 1 },
       )
@@ -372,8 +375,35 @@ interface ReportWorld {
   /** The window the chapters and everything they are built from are clamped to. */
   range: AccessRange;
   horizon: Date;
+  zone: string | null;
   diary: EntryDocument[];
+  /** Every chapter told, oldest first. */
+  chapters: Chapter[];
 }
+
+/**
+ * Whether a chapter tells what happened at an instant. A chapter states the days it covers and the diary beside it
+ * files its lines under those same days, so its lines are the ones of its days and not of the hours its phase ran: a
+ * watering in the morning of the day the grow went into flower in the evening is on the first day of the flowering
+ * chapter. Where two phases of the same plants began on one day, that day's lines are divided at the hour the second
+ * began. The harvest that ends a grow at midnight is on its last day, as in the diary, and a line from before the grow
+ * began is in no chapter: the diary keeps those under a heading of their own.
+ */
+const tellsOf = (chapter: Chapter, at: Date, { grow, horizon, zone, chapters }: ReportWorld): boolean => {
+  if (at > horizon) return false;
+  const origin = growOriginOf(grow);
+  if (at < dateStartOf(origin, zone)) return false;
+  const day = Math.min(growDayAt(origin, at, zone), growDayUpTo(origin, horizon, zone));
+  const plantIds = chapter.phase.plantIds;
+  const thatDay = chapters.filter(
+    one =>
+      day >= one.dayFrom &&
+      day <= one.dayTo &&
+      (plantIds === null ? one.phase.plantIds === null : one.phase.plantIds?.some(id => plantIds.includes(id))),
+  );
+
+  return (thatDay.filter(one => one.startsAt <= at).pop() ?? thatDay[0]) === chapter;
+};
 
 /**
  * A chapter the cameras did not see lit around its middle is told under the

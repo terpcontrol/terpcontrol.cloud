@@ -635,6 +635,34 @@ describe('a climate chosen before the device first sent its settings', () => {
     }
   });
 
+  /**
+   * The settings are held to its type and sent back before the climate is written, and the server hears both sends: the
+   * first of them says "small", which is no word from the device that the spell is over.
+   */
+  it('keeps a fridge germinating or drying that is put on it with its first settings', async () => {
+    for (const [stage, workmode] of [
+      ['germination', 'breed'],
+      ['drying', 'dry'],
+    ]) {
+      const device = await provisionDevice(owner, 'fridge');
+      const spaceId = (await owner.client.get(`/v1/devices/${device.deviceId}`).expect(200)).body.spaceId;
+      await owner.client.post(`/v1/spaces/${spaceId}/preset-applications`).send({ stage }).expect(201);
+
+      const sim = await startSimulator(device);
+      try {
+        await settle();
+        await sim.publish('fetch', { firmware_id: 'awaited-spell', configuration: document() });
+        for (let tries = 0; tries < 50 && (await configurationOf(device))?.workmode !== workmode; tries++) await settle(100);
+        await settle(1000);
+
+        expect(await configurationOf(device)).toMatchObject({ workmode });
+        expect(await controlOf(device)).toMatchObject({ preset: { stage } });
+      } finally {
+        await sim.close();
+      }
+    }
+  });
+
   /** "Was wächst hier?" sets the phase and its climate in one answer: the grow's phase waits on the device all the same. */
   it('reaches it from the phase a new grow is started in, as from a preset applied to the place', async () => {
     const device = await provisionDevice(owner, 'controller');

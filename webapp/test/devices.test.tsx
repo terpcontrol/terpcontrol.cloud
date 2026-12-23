@@ -529,7 +529,7 @@ describe('a device on its own page', () => {
       wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'manual', targetId: null }, state: { firmwareId: 'unknown-build' } })];
       builds(NEWER);
       await draw();
-      expect(await screen.findByText('version not known')).toBeInTheDocument();
+      expect(await screen.findByText('Version not known')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
       cleanup();
 

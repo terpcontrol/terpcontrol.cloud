@@ -1,7 +1,7 @@
 ---
 summary: The Garmin Connect IQ widget in garmin/ - trying it in the simulator, which API routes it calls, the watch platform's limits, releasing it, build pitfalls beyond AGENTS.md and the README, and what is still open
-updated: 2026-12-17
-source: API tokens and the sign-in flow (Chris, 2026-12-16); Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm, the webcam picture works in production and its 404 in a test setup is expected); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
+updated: 2026-12-23
+source: API tokens and the sign-in flow (Chris, 2026-12-16); Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm, the webcam picture works in production and its 404 in a test setup is expected; 2026-12-23, "the widget" is the glance, its last line was cut off and "(OFF)" said nothing); a /garmin-run of 2026-12-23; agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
 paths:
   - garmin/**
   - garmin-buildcontainer/**
@@ -40,6 +40,16 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
 - The app's glance is not selected when the simulator starts the glance loop: Down first, then Start opens the app.
   *Settings > Glance Launch Mode > Launch in Normal Mode* starts the app itself instead; the simulator keeps that
   setting, and a launch after it opens the app's first page (2026-12-17).
+- **When Chris says "the widget" he means the glance** (`TerpControlGlanceView`), not the app's pages (Chris,
+  2026-12-23). A check of "the widget" starts with *Settings > Glance Launch Mode > Launch in Glance Mode*.
+- The simulator keeps the app loaded only while `monkeydo`, the last step of `garmin-run.sh`, runs; when it ends, the
+  watch shows the Connect IQ triangle. Twice on 2026-12-23 it ended by itself, one to three minutes after the start,
+  while the app sat untouched on *Start to sign in*; with stdin held open (`tail -f /dev/null | garmin-run.sh`) it
+  ended too, so a closed stdin is not the cause. The cause is unknown; a run that was in use stayed loaded.
+- **Starting the app again without losing a sign-in**, for instance after switching *Glance Launch Mode*: not with
+  `garmin-run.sh`, which deletes the app's settings and storage. While it still runs, copy the `.prg` out of its
+  temporary folder under the same name, `terp-control.prg`, which is what the storage is keyed by; stop its
+  `monkeydo`; then run `<sdk>/bin/monkeydo <copy> fenix8solar47mm`.
 - Computer use (2026-12-17): a background `app_screenshot` of the simulator holds its window, and every full-screen
   key and click is swallowed until `app_release`; take only full-screen screenshots while driving it. Down as a held
   arrow key arrived; Return held for 0.3 s did not act as Start, nor did a 0.3 s mouse press on the Start button of
@@ -69,6 +79,37 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).
+- `garmin-run.sh --test` builds the app from `garmin/test.jungle`, which adds the unit tests of `garmin/test/`, and
+  runs them in the simulator. CI builds from `monkey.jungle` and runs none. The simulator serves one `monkeydo` at a
+  time: while an earlier run still follows its console, or one was killed and left its `shell` process behind, the
+  next one waits without a word (2026-12-22). Runs hung the same way while the simulator sat in the background, and no
+  longer once it was started with `-NSAppSleepDisabled YES`, as the script does now; one started by hand sleeps.
+- A static function that reads a private field of an object crashes monkeyc 9.2.0 with nothing but "A critical error
+  has occurred"; `--debug-log-level 3 --debug-log-output <zip>` names the symbol.
+
+## Old values and failures
+
+- **A reading is shown by the state the server gives it**, as in the app ([app-ux.md](app-ux.md), "Every value carries
+  an age"): the live read answers readings of up to 30 days ago. From stale on a value is grey. An offline device's
+  values page is headed "Offline for 3 d", the glance says it in place of its last line, and both leave the outputs
+  out, which nobody reports then. A sensor that went silent while the device still reports carries its age on the
+  values page ("Temperature: 24°C, 3 h") and is "n/a" on the glance, which has no room for it. The camera picture says
+  how old it is.
+- **A device is offline when the newest of all metrics and outputs of the live read is**, those the widget does not
+  show included: a light whose sensor failed, or a fan without a reading, goes on sending its outputs and is online.
+  `TerpControlReading.mc` holds this rule and the one above. The page does not age a value while it stays open: Start reads it anew.
+- **No reading is `null`, never a figure.** The server drops the devices' "no sensor" figures (`sentinels.ts`), so a
+  missing sensor is missing in the answer. Neither that nor an offline reading turns the glance red.
+- **A failure belongs to the page that asked.** `onError` takes the view a request was started for and drops the
+  failure when another page has taken its place - except a 401, which concerns them all. Start on a chart that shows
+  an error loads it again; otherwise it moves the highlight.
+- **"No camera" is said only after the list was read for it.** The cached device list keeps no `camera` key when the
+  camera list could not be read, and the webcam page reads the list again before it says that there is none, which
+  also finds a camera paired since.
+- **The glance has three lines and about 200 pixels** (198 on the Fenix 8 of 47 mm, 217 on the 51 mm one), and cuts
+  off what is longer: "Lights 100% | VPD 0.91kPa" leaves a few pixels there, with colons it did not fit. A watch where
+  it still does not fit drops the unit (`lightsAndVpd`). The dehumidifier's state stood behind the title as a bare
+  "(OFF)" that nobody could read (Chris, 2026-12-23); in words it has no room, so only the values page says it.
 
 ## Releasing
 
@@ -91,9 +132,9 @@ device-protocol routes are never used.
 | --- | --- |
 | `GET /oauth/authorize` (opened on the phone), `POST /oauth/token` (form-encoded) | the API token, by the sign-in flow below |
 | `GET /v1/devices`, `GET /v1/cameras` | the device list and which camera hangs where; cached in `Storage` |
-| `GET /v1/devices/{id}/live` | the values page and the glance |
+| `GET /v1/devices/{id}/live` | the values page and the glance, each value with its `state` and `measuredAt` |
 | `GET /v1/devices/{id}/series` | charts, one series per request and at most 25 points; the outputs' latest state |
-| `GET /v1/cameras/{id}/frames?limit=1`, then `GET /v1/media/{id}/content?token=<API token>&width=&height=` | the webcam page |
+| `GET /v1/cameras/{id}/frames?limit=1`, then `GET /v1/media/{id}/content?token=<API token>&width=&height=` | the webcam page; the frame's `capturedAt` is the age on the picture |
 | `POST /v1/devices/{id}/commands` with `{"kind": "maintenance", "forSeconds": n}` | start a maintenance window, or end it with 0 |
 
 Check the status code each route answers, not only 200: the commands route answers 202. The widget took 200 and 201

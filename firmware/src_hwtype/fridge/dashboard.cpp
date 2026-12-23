@@ -7,8 +7,10 @@ namespace fg {
 
   Dashboard::Dashboard(FridgeController* fridge, UserInterface* ui) : CardHome(ui), fridge(*fridge) {}
 
+  // Tag and Nacht exist in the modes with a light; drying and germination
+  // hold the night's targets throughout.
   bool Dashboard::dayNightTemperature() { return fridge.modeUsesLight(); }
-  bool Dashboard::dayNightHumidity() { return fridge.modeUsesHumidity(); }
+  bool Dashboard::dayNightHumidity() { return fridge.modeUsesLight() && fridge.modeUsesHumidity(); }
   float Dashboard::targetTemperature(bool day) { return fridge.targetTemperature(day); }
   float Dashboard::targetHumidity(bool day) { return fridge.targetHumidity(day); }
   bool Dashboard::hasLight() { return fridge.modeUsesLight(); }
@@ -45,7 +47,7 @@ namespace fg {
     else {
       // The targets in force now, sunrise and sunset ramps included.
       const float temperature = state.target_temperature;
-      formatCompact(value, sizeof(value), temperature, roundf(temperature) == temperature ? 0 : 1, L_deg "C");
+      formatCompact(value, sizeof(value), temperature, degreesPrecision(temperature), L_deg "C");
       snprintf(line, sizeof(line), tr(Text::TARGET_VALUE), value);
       display.setCursor(0, 32);
       display.write(line);

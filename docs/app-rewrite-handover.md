@@ -259,7 +259,7 @@ from 42,771 to 43,599.
   route; a plant page's actions are words; a page's tab row fits from 320 px without a veil; a help term is a
   37 px box that does not grow its line (app-ux §2, §5, §9; app-wording; ADR 0001; ADR 0002).
 - A page that cannot be read says so in the one failed state under its own title - Meldungen, Aufgaben, Ich's
-  pages, Benachrichtigungen, Düngepläne, admin, the pages behind Steuerung's rows, a device's Erweitert and
+  pages, Benachrichtigungen, Düngeschemas, admin, the pages behind Steuerung's rows, a device's Erweitert and
   Technische Details - and keeps its title while it waits (Verlauf, Grow); an account without a device is not
   told that its devices regulate on (app-ux §3).
 - Behind a status that outranks an alert's sentence, Start counts the place's open alerts as Meldungen, the bell
@@ -409,7 +409,7 @@ Start +99, Steuerung +74, the claim +41, admin +40.
   socket's figures; the place a claim lands on says a heard device as heard, its first values coming (app-ux §1,
   §2; server-engines.md).
 - A line naming a deleted plant is corrected (the server takes plants a line already named as recorded); a release
-  keeps a half-written entry and opens it again (`log/draft.ts`); a new plant is numbered past the highest number in
+  waits for an open form (Chris, 2026-12-22; webapp.md); a new plant is numbered past the highest number in
   use; an open alarm ends during maintenance's hold, silently, its duration true; a silence's diary line starts when
   Meldungen says it began (app-ux §2, §5; server-engines.md; ADR 0001).
 - A grow counts its days from its start before it enters a phase, as its diary does; a split is named "Blüte · 1 von
@@ -677,7 +677,7 @@ fix round after it built all of it (where it is described now in brackets).
 - The public page and a share link draw the day cards; a reader from outside gets no device lines, no alarm
   lines (a rule's name is the owner's own words) and no share of the day inside its targets. A member let into
   a place still sees device lines and alarms.
-- The doors Düngepläne, Freigabelinks and Abonniert live under `/grows/`; the row "Gerät hinzufügen" under Ich
+- The doors Düngeschemas, Freigabelinks and Abonniert live under `/grows/`; the row "Gerät hinzufügen" under Ich
   went - the way is Start ("+ Ort hinzufügen") and a place's ⋯.
 - "Wartung · 15 Min" starts with one tap, from Start and a device's card and from nowhere else - not from an
   alert's card.
@@ -891,7 +891,8 @@ otherwise - where it is described now in brackets)
   (migration step 031, ADR 0001).
 - The one-width "1" is cut narrower; every page is centred in the room beside the rail at wide widths, reading
   pages too; the lamp's straw at 2.4:1 in light mode stays (ADR 0002).
-- The first climate chip reads "Lassen, wie sie sind" in the phase, split and plan sheets alike (app-ux §5).
+- The first climate chip reads "Lassen, wie sie sind" in the phase and split sheets alike (app-ux §5); a plan step's
+  chips are climates that fill in its figures (Chris, 2026-12-22).
 - An editor with unsaved hand edits (the feeding scheme's cells) asks before it is left (app-ux §5).
 - **Not in this pull request**: "Erledigt" on an open alert, and what an alert delivered stored when it is raised
   - a small round of their own after the final fix round; a light output's hold reported by the firmware, as a
@@ -934,7 +935,7 @@ otherwise - where it is described now in brackets)
   keeps an offline line's silence raw (`silent=…`); a grow counts its days from its start before it enters a phase,
   as built. The builder's other questions of that round stand as built (a shared harvest corrected on its line is
   shared out again, `plants.csv` following; a grow reopened after its place was removed stands at "Kein fester Ort"
-  from its end; a release keeps an open entry's draft but not a new photo's pictures or a new measurement round).
+  from its end).
 - Asked after the sixth walk's fix round (2026-11-15): the device type `light` is called "Lampenmodul" / "Lamp
   module", the claim included; a one-plant watering or feed opens on that plant's own last can (empty if it had
   none); an open alarm's run in Verlauf stands at its newest firing with "seit", one that is over says "bis … ·
@@ -1072,8 +1073,8 @@ otherwise - where it is described now in brackets)
 50. **A grow's link for a stretch** reaches the curves and also the overview of each place the grow stood in,
     clamped to its stay there (the access a place's link has); a route of its own would reach the curves alone.
     Only a link whose window ends shows curves - a link onto a running grow stays its diary.
-52. **"Lassen, wie sie sind" in a plan step** stands for no closer climate than the stage, since a step's preset
-    writes nothing; the phase correction keeps the climates' own names ("Blüte" first), since it records how a
+52. **Answered: a plan step's "Klima-Preset" fills in the step's figures** (Chris, 2026-12-22; app-ux §5); the phase
+    correction keeps the climates' own names ("Blüte" first), since it records how a
     phase was entered and writes nothing.
 53. **A claim into a place where a grow runs** asks a diary-keeping account neither the stage nor what grows; the
     device keeps its own targets until a phase or preset is set.
@@ -1166,8 +1167,10 @@ button does, a plan started for the place's lead grow, a nudged spell ending on 
 96. **A choice chip stays a pill** while every button is rectangular at 8 px, and its height is open; the critic found
     it the one place that still feels like Nebel.
 97. **Status pills differ between pages** in size and dot; making them one is a design pass across several pages.
+    *(Done: one pill with one dot on every page - Chris, 2026-12-22, app-ux §9.)*
 98. **On a phone, a place in alarm or offline puts its pill on a row of its own**, right-aligned under the sentence,
-    because the sentence takes the row; the re-walk found it reads as an afterthought.
+    because the sentence takes the row; the re-walk found it reads as an afterthought. *(Done: such a pill stands at
+    the left edge - Chris, 2026-12-22, app-ux §9.)*
 99. **Start's big figures keep Inter's own digits** by the digit rule (app-ux §9: a figure that stands alone), so
     their width moves as a reading changes; tabular digits would hold it still at the cost of a looser "1".
 
@@ -1210,7 +1213,8 @@ button does, a plan started for the place's lead grow, a nudged spell ending on 
      the tiles; the walk proposes the sentence say the value of now or none.
 111. **Fewer dotted words in a tile**: "im Ziel", "24 Std", "VPD", "PPFD 600" and the lamp's whole window
      "07:00–19:00 · 12 Std" each carry the help's dotted line, the last the heaviest thing in its tile after the
-     figure; the walk proposes dotting "12 Std" alone, or leaving that line plain on Start.
+     figure; the walk proposes dotting "12 Std" alone, or leaving that line plain on Start. *(Half done: the dotted
+     line is a hairline at 55 % of the label's colour - Chris, 2026-12-22, app-ux §9; fewer of them is still open.)*
 
 ### What the walks could not see
 
@@ -1319,20 +1323,11 @@ builds one, it writes the rule into the matching document and takes the line out
 - A grow a guest started in somebody's place stays visible to whoever invited them, also after the guest is gone. It
   does not lose its place with the guest. The host may read, log, end and move it, not delete, share or export it.
 - A guest may share the host's camera and climate by link, only as long as they have access themselves.
-- A camera that moves leaves its old pictures with the old place.
-- Notifications are written in the account's language. An alarm that is already over when buffered readings arrive
-  goes into the diary and to Meldungen only.
-- A new release does not reload the page while a form is open; a sheet asks before typed input is thrown away.
-- Deleting the account needs the password. User names: letters, digits, `.`, `_`, `-`, a length limit, unique without
-  regard to case; existing names stay.
-- A note somebody else changed says so. A device given up loses its sensor factors, germination choices and update
-  channel.
-- The photo entry's chips "Gegossen" and "Gedüngt" go. A plan step's "Klima-Preset" fills in the step's figures.
-- A feeding scheme shifts with an earlier or later flip.
+- A note somebody else changed says so.
 - Daisy-chained plugs are in use and go on working unchanged, wire format and behaviour: a failed sensor travelling
   along the chain as a good value is known and stays.
-- The look's variants A and B are taken as built. Link previews stayed out of this round.
-- Merge order: #296 first, #301 only after the controller keeps its CO2 target through a start.
+- Link previews stayed out of this round.
+- Merge order: #301 only after the controller keeps its CO2 target through a start.
 
 ## Left open
 

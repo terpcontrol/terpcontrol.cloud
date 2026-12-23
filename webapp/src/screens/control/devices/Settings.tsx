@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Device } from '@fg2/shared-types/v1';
 import advanced from '@/ui/advanced/Advanced.module.css';
@@ -81,9 +81,22 @@ export function SettingsBlock({
 }
 
 /** One line of a block: what the setting is called, and beside it what it is set to. */
-export function SettingLine({ label, help, pending = false, children }: { label: string; help?: HelpTopic; pending?: boolean; children: ReactNode }) {
+export function SettingLine({
+  label,
+  help,
+  pending = false,
+  muted = false,
+  children,
+}: {
+  label: string;
+  help?: HelpTopic;
+  pending?: boolean;
+  /** Kept, and doing nothing while the switch it belongs to is off. */
+  muted?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className={styles.line} data-pending={pending || undefined}>
+    <div className={styles.line} data-pending={pending || undefined} data-muted={muted || undefined}>
       <span className={styles.name}>
         <Named label={label} topic={help} />
       </span>
@@ -105,6 +118,7 @@ export function NumberSetting({
   step,
   fallback = null,
   invalid,
+  muted,
 }: SettingProps & {
   unit: string;
   decimals?: number;
@@ -114,6 +128,7 @@ export function NumberSetting({
   step?: number;
   /** What the firmware runs with where its document does not state the figure, shown rather than nothing. */
   fallback?: number | null;
+  muted?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const field = fieldOf(device, name);
@@ -123,7 +138,7 @@ export function NumberSetting({
   const say = figureSaid(unit, decimals);
 
   return (
-    <SettingLine label={label} help={help}>
+    <SettingLine label={label} help={help} muted={muted}>
       <FigureButton
         name={label}
         text={standing === null ? '–' : say(standing)}
@@ -158,13 +173,27 @@ export function SwitchSetting({ device, settings, mayManage, name, label, help, 
           label={label}
           on={on}
           disabled={disabled || settings.busy}
-          onChange={next => void settings.write({ [name]: next }, held => `${label} ${onOff(t, Boolean(held[name]))}`)}
+          onChange={next => void settings.write({ [name]: next }, held => `${label}: ${onOff(t, Boolean(held[name]))}`)}
         />
       ) : (
         <span className={styles.read}>{onOff(t, on)}</span>
       )}
     </SettingLine>
   );
+}
+
+/** Why a switch went back, right under it - and brought into view, since it may stand at the bar's edge. */
+export function SwitchRefused({ error }: { error: Error | null }) {
+  const said = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) said.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
+
+  return error ? (
+    <div ref={said}>
+      <Refused error={error} />
+    </div>
+  ) : null;
 }
 
 interface Option {

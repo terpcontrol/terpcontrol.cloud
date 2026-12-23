@@ -258,6 +258,20 @@ describe('who is signed in', () => {
     expect(await lineUnder('Account')).toBe('E-mail, password, time zone');
   });
 
+  it('draws the handle´s first letter and a mark per row for the eye alone', async () => {
+    draw();
+
+    await screen.findByRole('link', { name: 'Premium' });
+    // The letter beside the handle says nothing the handle does not, and a row is named by its words, not its picture.
+    const initial = screen.getByText('Y');
+    expect(initial).toHaveAttribute('aria-hidden', 'true');
+    expect(initial.parentElement).toContainElement(screen.getByText('@you'));
+    const rows = screen.getAllByRole('link').filter(link => link.getAttribute('href')?.startsWith('/me/'));
+    expect(rows).not.toHaveLength(0);
+    for (const row of rows) expect(row.querySelector('svg')?.closest('[aria-hidden]')).not.toBeNull();
+    expect(screen.getByRole('link', { name: 'About' })).toBeInTheDocument();
+  });
+
   it('says every line is loading until its answer is there, rather than guessing a figure', () => {
     draw();
 

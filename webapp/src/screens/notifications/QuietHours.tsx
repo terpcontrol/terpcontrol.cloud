@@ -93,7 +93,7 @@ export function QuietHoursCard({ me, held, locked }: { me: Me; held: boolean; lo
       below={
         <>
           {shown ? (
-            <div className={styles.times}>
+            <div className={styles.times} data-no-draft>
               {field('fromMinute', t('notifications.quiet.from'))}
               {field('toMinute', t('notifications.quiet.to'))}
             </div>

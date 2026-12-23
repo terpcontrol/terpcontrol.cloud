@@ -27,6 +27,10 @@ const aDefinition = (over: Record<string, unknown> = {}) => ({
   span: { kind: 'last', forSeconds: 7 * 24 * 60 * 60 },
   layout: 'stacked',
   intervalSeconds: 300,
+  diary: false,
+  machine: true,
+  vpdHalf: 'night',
+  compare: { type: 'grow', id: 'an-earlier-one' },
   ...over,
 });
 
@@ -101,6 +105,19 @@ describe('saving a chart', () => {
     await setRow('chartViews', { id: counted.id }, { 'definition.layout': 'day_of_grow' });
     const listed = (await owner.client.get('/v1/chart-views').expect(200)).body.items;
     expect(listed.find((view: { id: string }) => view.id === counted.id).definition.layout).toBe('stacked');
+  });
+
+  it('reads a view that does not say what stands beside the curves as one with both, over the whole day and laid over nothing', async () => {
+    const told = { diary: true, machine: true, vpdHalf: 'all', compare: null };
+    const { diary: _diary, machine: _machine, vpdHalf: _half, compare: _compare, ...bare } = aDefinition();
+
+    const saved = await create(owner, aView({ definition: bare }));
+    expect(saved.definition).toEqual({ ...bare, ...told });
+
+    // One saved before these were kept has none of them in its row.
+    await setRow('chartViews', { id: saved.id }, { definition: bare });
+    const listed = (await owner.client.get('/v1/chart-views').expect(200)).body.items;
+    expect(listed.find((view: { id: string }) => view.id === saved.id).definition).toEqual({ ...bare, ...told });
   });
 
   it('refuses a span that names no kind, one whose seconds are not a span, and a layout the charts cannot draw', async () => {

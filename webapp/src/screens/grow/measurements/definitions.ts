@@ -1,4 +1,5 @@
 import type { Entry, EntryReading, GrowMeasurementSeries, MeasurementDefinition } from '@fg2/shared-types/v1';
+import { nameKey } from '@fg2/shared-types/v1-schemas/place-names.js';
 import type { Translate } from '@/i18n/i18n';
 import { looseFigure } from '@/ui/figures';
 
@@ -26,6 +27,7 @@ type MeasurementTemplate = Pick<MeasurementDefinition, 'key' | 'unit' | 'perPlan
 export const TEMPLATES: MeasurementTemplate[] = [
   { key: 'air_temp', unit: '°C', perPlant: false, chart: true },
   { key: 'air_humidity', unit: '%', perPlant: false, chart: true },
+  { key: 'ph', unit: '', perPlant: false, chart: true },
   { key: 'water_temp', unit: '°C', perPlant: false, chart: true },
   { key: 'ppfd', unit: 'µmol', perPlant: false, chart: true },
   { key: 'pot_size', unit: 'L', perPlant: true, chart: false },
@@ -98,6 +100,10 @@ export const keyFor = (name: string): string => {
 
   return slug || 'measurement';
 };
+
+/** Whether another measurement of the grow is called this, as a person reads a name: two of one name cannot be told apart. */
+export const nameTaken = (measurements: readonly MeasurementDefinition[], name: string, key?: string): boolean =>
+  measurements.some(one => one.key !== key && nameKey(one.name) === nameKey(name));
 
 /** How many readings each key holds, from the one series read the screen makes anyway. */
 export const readingCounts = (series: GrowMeasurementSeries[] | undefined): Map<string, number> =>

@@ -20,9 +20,21 @@ export type Query = Record<string, string | number | boolean | readonly (string 
  * A server that accepts the connection and never answers would otherwise hold
  * a screen in "refreshing" forever, and a screen that never hears back can
  * never say that its values are old. Long enough for a grow's diary, which
- * costs the server a time-series read per week.
+ * costs the server a time-series read per week. What a call carries is given
+ * the time a slow uplink needs for it on top: a phone's pictures ran into the
+ * limit while they were still on their way.
  */
 const REQUEST_TIMEOUT_MS = 30_000;
+/** 128 kbit/s: three pictures at once still get through at 400. */
+const SLOWEST_UPLOAD_BYTES_PER_MS = 16;
+
+const sizeOf = (body: FormData | string | undefined): number => {
+  if (body === undefined) return 0;
+  if (typeof body === 'string') return body.length;
+  let size = 0;
+  body.forEach(value => (size += typeof value === 'string' ? value.length : value.size));
+  return size;
+};
 
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
@@ -46,19 +58,20 @@ const send = async (path: string, options: RequestOptions, token: string | null)
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   // A form names its own type, boundary and all, so saying it here would break it.
-  const form = options.body instanceof FormData;
-  if (options.body !== undefined && !form) headers['Content-Type'] = 'application/json';
+  const body = options.body === undefined || options.body instanceof FormData ? options.body : JSON.stringify(options.body);
+  if (typeof body === 'string') headers['Content-Type'] = 'application/json';
 
   // Every answer says what the server's clock read as it was written, and the
   // ages the screens draw are measured against that rather than against this
   // browser's own clock. It costs a pair of local readings around a call that
   // is being made anyway.
+  const limit = AbortSignal.timeout(REQUEST_TIMEOUT_MS + Math.ceil(sizeOf(body) / SLOWEST_UPLOAD_BYTES_PER_MS));
   const sentAt = Date.now();
   const response = await fetch(v1(withQuery(path, options.query)), {
     method: options.method ?? 'GET',
     headers,
-    body: options.body === undefined ? undefined : form ? (options.body as FormData) : JSON.stringify(options.body),
-    signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    body,
+    signal: options.signal ? AbortSignal.any([options.signal, limit]) : limit,
   });
   noteServerDate(response.headers.get('date'), sentAt, Date.now());
 
@@ -120,5 +133,5 @@ export const api = {
   /** A `PUT` that states a fact - a link is revoked, a grow is followed - carries nothing, so the body is optional. */
   put: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'PUT', body }),
   /** Most deletions answer nothing; the ones that hand a device a command answer its receipt. */
-  delete: <T = void>(path: string) => apiRequest<T>(path, { method: 'DELETE' }),
+  delete: <T = void>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'DELETE', body }),
 };

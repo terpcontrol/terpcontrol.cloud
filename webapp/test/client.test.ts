@@ -73,6 +73,30 @@ describe('a call the server answers with 401', () => {
   });
 });
 
+/** A phone's photo on a slow uplink was cut off while it was still on its way, and every retry began it from zero. */
+describe('the time a call is given', () => {
+  const given = async (call: () => Promise<unknown>): Promise<number> => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    await call();
+    const [ms] = timeout.mock.calls.at(-1)!;
+    timeout.mockRestore();
+    return ms;
+  };
+
+  it('is the same half minute for what carries nothing to speak of', async () => {
+    expect(await given(() => api.get('/x'))).toBe(30_000);
+    expect(await given(() => api.patch('/x', { name: 'Tent' }))).toBeLessThan(30_100);
+  });
+
+  it('grows with a picture, and with a file sent as text', async () => {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(4_800_000)]));
+    // 4.8 MB at 128 kbit/s are five minutes.
+    expect(await given(() => api.post('/media', form))).toBeGreaterThan(300_000);
+    expect(await given(() => api.put('/x', { data: 'a'.repeat(1_600_000) }))).toBeGreaterThan(120_000);
+  });
+});
+
 /**
  * The demo is shown every form and saves none of them: a write is refused
  * here, before it is sent, with the refusal the server would give. It still

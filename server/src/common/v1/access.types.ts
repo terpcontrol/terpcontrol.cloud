@@ -1,4 +1,5 @@
 import type { AccessNeed } from '@fg2/shared-types/v1';
+import type { CameraStay } from './camera-placements';
 
 /**
  * What every request of `/v1` is decided by. The decision itself is
@@ -80,6 +81,22 @@ export interface Grant {
    * link on one grow is not. Absent for every other grant.
    */
   linkOn?: SubjectType;
+  /**
+   * Of a camera, how long it stood in the places a member or a link holds: what it took and filmed elsewhere is the
+   * people's of that place. Absent where everything it ever took may be read, and for every subject that is no camera.
+   */
+  stays?: CameraStay[];
+  /**
+   * The one grow a link is on, where it reaches a place through it: the place is then told as that grow's, and no other
+   * grow standing there is part of the answer. Absent for every other grant.
+   */
+  onlyGrow?: string;
+  /**
+   * Whose access the places of a grow are read with: the caller's own, the demo account's for its tour, the place's
+   * owner's for a link on a place. Null where the reader has none of their own and sees what the grow's owner does
+   * (`grow-sight.ts`).
+   */
+  seesAs?: string | null;
   /** The account a `demo` grant shows: of a grow, only its time in that account's places. Absent for every other grant. */
   tourOf?: string;
 }
@@ -108,6 +125,13 @@ export interface ResolvedSubject {
   /** Every space a membership could cover it through, rooms included. */
   spaceIds: string[];
   /**
+   * Of a film, each place it shows with the room around it: a membership or a link has to cover every one of them, and
+   * a stretch in no place is covered by none. Null for everything else, which any of `spaceIds` covers.
+   */
+  shows: string[][] | null;
+  /** Of a camera, everywhere it ever stood, each stay with its place and the room around it; null for everything else. */
+  stood: { spaceIds: string[]; stay: CameraStay }[] | null;
+  /**
    * The grows it belongs to, which is what a share link on a grow covers.
    *
    * Usually one or none. A still names no grow at all - it belongs to the
@@ -130,6 +154,11 @@ export interface ResolvedSubject {
   standsIn: string[];
   /** A camera, or a picture one took. */
   ofACamera: boolean;
+  /**
+   * Whose grows a picture of a camera shows, with the moment inside what they saw of the place: they may look at it
+   * after their access to the place has ended, because their diary points at it. Empty for everything else.
+   */
+  witnesses: string[];
   /** A file that is one person's alone, whatever else they let anybody see: an export of the account. */
   personal: boolean;
   /** An entry's author, who may edit their own with `log` where anyone else needs `manage`. */

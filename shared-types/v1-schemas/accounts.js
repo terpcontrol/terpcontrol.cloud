@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.apiTokenPage = exports.apiToken = exports.apiTokenFlowClient = exports.apiTokenClient = exports.pushPayload = exports.adminUserUpdate = exports.adminUserCreate = exports.adminUserPage = exports.notificationLogEntry = exports.notificationSubjectType = exports.telegramLink = exports.pushSubscriptionCreate = exports.pushSubscription = exports.pushSubscriptionKeys = exports.passwordResetRedemption = exports.passwordResetCreate = exports.automationSession = exports.automationSessionCreate = exports.sessionRefresh = exports.sessionResult = exports.sessionUser = exports.sessionCreate = exports.sessionPage = exports.session = exports.sessionTokens = exports.authToken = exports.termsAcceptanceCreate = exports.userActivation = exports.signupUser = exports.userCreate = exports.emailChange = exports.passwordChange = exports.emailAlarmsCreate = exports.meUpdate = exports.me = exports.meClimateRetention = exports.premium = exports.premiumFree = exports.user = exports.notificationSettings = exports.quietHours = exports.notificationRouting = exports.notificationChannels = exports.telegramChannel = exports.webhookChannel = exports.notificationCategory = exports.userRetention = exports.userPreferences = exports.layoutSeen = exports.userPrivacy = void 0;
-exports.apiTokenAuthorizationResult = exports.apiTokenAuthorization = exports.apiTokenCreated = exports.apiTokenUpdate = exports.apiTokenCreate = void 0;
+exports.apiTokenFlowClient = exports.apiTokenClient = exports.pushPayload = exports.adminUserUpdate = exports.adminUserCreate = exports.adminUserPage = exports.notificationLogEntry = exports.notificationSubjectType = exports.telegramLink = exports.pushSubscriptionCreate = exports.pushSubscription = exports.pushSubscriptionKeys = exports.passwordResetRedemption = exports.passwordResetCreate = exports.automationSession = exports.automationSessionCreate = exports.sessionRefresh = exports.sessionResult = exports.demoOffer = exports.sessionUser = exports.sessionCreate = exports.sessionPage = exports.session = exports.sessionTokens = exports.authToken = exports.termsAcceptanceCreate = exports.userActivation = exports.signupUser = exports.userCreate = exports.emailChange = exports.accountDeletion = exports.passwordChange = exports.emailAlarmsCreate = exports.meUpdate = exports.me = exports.meClimateRetention = exports.premium = exports.premiumFree = exports.user = exports.notificationSettings = exports.quietHours = exports.notificationRouting = exports.notificationChannels = exports.telegramChannel = exports.webhookChannel = exports.notificationCategory = exports.userRetention = exports.userPreferences = exports.layoutSeen = exports.userPrivacy = void 0;
+exports.apiTokenAuthorizationResult = exports.apiTokenAuthorization = exports.apiTokenCreated = exports.apiTokenUpdate = exports.apiTokenCreate = exports.apiTokenPage = exports.apiToken = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 /**
@@ -294,6 +294,11 @@ exports.passwordChange = (0, common_js_1.named)('PasswordChange', zod_1.z.object
     newPassword: password(),
 }));
 /**
+ * `DELETE /me`. The current password, for the same reason as at `PUT /me/password`: an open browser is not its owner,
+ * and nothing here can be undone less than this.
+ */
+exports.accountDeletion = (0, common_js_1.named)('AccountDeletion', zod_1.z.object({ currentPassword: password() }));
+/**
  * `PUT /me/email`: the login address this account should move to. The current
  * password is asked for again, for the same reason as at `PUT /me/password`: a
  * session somebody else is holding must not be able to take the account by
@@ -319,6 +324,9 @@ const accountCreate = exports.user.pick({ email: true, handle: true }).extend({ 
  * `terms_not_accepted`, and the acceptance is recorded with the account.
  */
 exports.userCreate = (0, common_js_1.named)('UserCreate', accountCreate.extend({
+    // The one address nobody has vouched for yet, and the only way back in: it has to be one a mail can reach. Signing
+    // in and what an administrator creates stay free text, for the accounts whose login never was an address.
+    email: zod_1.z.string().trim().pipe(zod_1.z.email()),
     acceptTerms: zod_1.z.literal(true).optional().describe('Confirms being at least 18 and accepting the install\'s terms of use, which it asks for where it has any.'),
 }));
 /**
@@ -395,6 +403,8 @@ exports.sessionUser = (0, common_js_1.named)('SessionUser', zod_1.z.object({
     isAdmin: zod_1.z.boolean(),
     isDemo: zod_1.z.boolean(),
 }));
+/** `GET /sessions/demo`: whether the install has a demo to open. An app offers it only then; opened without one it is empty. */
+exports.demoOffer = (0, common_js_1.named)('DemoOffer', zod_1.z.object({ available: zod_1.z.boolean() }));
 /** What `POST /sessions` and `POST /sessions/demo` answer. The id is how this session revokes itself. */
 exports.sessionResult = (0, common_js_1.named)('SessionResult', exports.sessionTokens.extend({
     sessionId: (0, common_js_1.id)(),

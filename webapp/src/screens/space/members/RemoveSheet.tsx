@@ -98,7 +98,7 @@ export function RemoveSheet({ leaving, now, onClose }: { leaving: Leaving; now: 
     >
       <p className={styles.sheetBody}>
         {t(`space.members.${what}.${room ? 'bodyKeepsRoom' : ofRoom ? 'bodyRoom' : 'body'}`, { name, place, room })}
-        {stopping ? ` ${t('space.members.remove.alsoTheLink', { code: stopping })}` : null}
+        {stopping ? ` ${t('space.members.remove.alsoTheLink', { code: stopping, name })}` : null}
         {isYou ? null : <Help topic="removeMember" />}
       </p>
       <Refused error={remove.error} />
