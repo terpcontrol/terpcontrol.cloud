@@ -837,7 +837,8 @@ exports.alarmRulePage = (0, common_js_1.named)('AlarmRulePage', (0, common_js_1.
  * and a silence is something done to a rule rather than part of what it says,
  * so neither is here.
  */
-exports.alarmRuleCreate = (0, common_js_1.named)('AlarmRuleCreate', exports.alarmRule.pick({
+exports.alarmRuleCreate = (0, common_js_1.named)('AlarmRuleCreate', exports.alarmRule
+    .pick({
     name: true,
     watch: true,
     forSeconds: true,
@@ -846,7 +847,9 @@ exports.alarmRuleCreate = (0, common_js_1.named)('AlarmRuleCreate', exports.alar
     cooldownSeconds: true,
     repeatSeconds: true,
     delivery: true,
-}));
+})
+    .extend({ name: zod_1.z.string().trim().min(1).describe('What a message and the lists call the rule, so it cannot be blank.') })
+    .describe('Limits and times outside what `alarm-figures.ts` allows are refused, unless the rule already holds them.'));
 /**
  * `PATCH /alarm-rules/{id}`: the same fields, each only if it changes. `watch`
  * is given whole or not at all - half a watch is a rule watching two things.

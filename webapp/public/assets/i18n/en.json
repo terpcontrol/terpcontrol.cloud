@@ -2951,7 +2951,6 @@
       "newTitle": "New alarm",
       "title": "Edit the alarm",
       "name": "Name",
-      "nameHint": "Too warm",
       "watch": "Watch",
       "how": "What about it",
       "level": "its level",
@@ -3323,8 +3322,7 @@
       "method": "Method",
       "headers": "Headers",
       "headersHint": "One per line, as Name: value",
-      "urlNeeded": "enter a URL to switch on",
-      "json": "JSON"
+      "urlNeeded": "enter a URL to switch on"
     },
     "grid": {
       "cell": "{{category}} by {{channel}}"

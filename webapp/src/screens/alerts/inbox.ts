@@ -1,14 +1,14 @@
 import { DateTime } from 'luxon';
-import type { AlarmRule, Alert, OutputLevelWatch, OutputMetric, ReadingWatch, Severity } from '@fg2/shared-types/v1';
-import { metricName, ruleTitle } from '@/i18n/alarm-line';
+import type { AlarmRule, Alert, Severity } from '@fg2/shared-types/v1';
+import { crossedBound } from '@fg2/shared-types/v1-schemas/called.js';
+import { metricName, outputName, ruleTitle } from '@/i18n/alarm-line';
 import type { Translate } from '@/i18n/i18n';
 import { silentSince, spanLabel, timeWords } from '@/ui/age';
 import { calledIn } from '@/ui/naming';
 import type { AlertNames } from './names';
 
 /**
- * How the inbox is ordered, which bound a reading crossed, how long an episode
- * stood and what it is called: worked out from the server's answers, kept out
+ * How the inbox is ordered, how long an episode stood and what it is called: worked out from the server's answers, kept out
  * of the card so it can be checked without drawing anything.
  */
 
@@ -43,29 +43,6 @@ export const worstFirst = <T extends Ranked>(open: T[], silent = silentDevices(o
       WORST_FIRST[a.severity] - WORST_FIRST[b.severity] ||
       millis(b.startedAt) - millis(a.startedAt),
   );
-
-/**
- * The bound the reading went past: the lower edge for a reading below it, the
- * upper for one above, and neither for a reading inside the band - a band may
- * be moved while its episode is open, and an episode older than the copy it
- * keeps of its rule is measured against today's, so naming an edge there
- * would assert a crossing that never happened. The comparison is the
- * engine's: only strictly past the edge is out. Without a reading the rule's
- * first edge stands in.
- */
-export const crossedBound = (
-  { upper, lower }: Pick<ReadingWatch | OutputLevelWatch, 'upper' | 'lower'>,
-  value: number | null,
-): { over: boolean; bound: number } | null => {
-  if (value === null) {
-    if (upper !== null) return { over: true, bound: upper };
-    return lower !== null ? { over: false, bound: lower } : null;
-  }
-
-  if (lower !== null && value < lower) return { over: false, bound: lower };
-  if (upper !== null && value > upper) return { over: true, bound: upper };
-  return null;
-};
 
 /**
  * When what an alert is about began: the reading that crossed the edge, or for
@@ -110,8 +87,6 @@ export const silenceLeads = (alerts: readonly Alert[]): Map<string, Alert> => {
 export const ruleName = (t: Translate, alert: Alert, rule: AlarmRule | null): string | null =>
   rule ? ruleTitle(t, rule) : alert.watched ? ruleTitle(t, { name: alert.watched.name }) : null;
 
-const outputName = (t: Translate, output: OutputMetric): string => t(`alerts.output.${output}`, { defaultValue: output });
-
 /** How long episodes that are over stood, never rounded down by most of an hour: "22 Min", "4 Std 39 Min", "1 Tag 3 Std". */
 export const lastedWords = (t: Translate, seconds: number): string => (seconds < 60 ? spanLabel(seconds) : timeWords(t, seconds, Math.floor, true));
 
@@ -144,10 +119,11 @@ export const titleOf = (t: Translate, alert: Alert, rule: AlarmRule | null, name
     return said('camera', (alert.cameraId && names.cameras.get(alert.cameraId)) || t('shell.gone.title.camera'), true);
 
   const watch = alert.watched?.watch ?? rule?.watch;
-  if (watch?.kind === 'output_running') return said('running', outputName(t, watch.output));
+  const type = alert.deviceId ? names.devices.get(alert.deviceId)?.type : null;
+  if (watch?.kind === 'output_running') return said('running', outputName(t, watch.output, type));
   const crossed = watch ? crossedBound(watch, alert.value ?? alert.extremeValue) : null;
   if (watch && crossed)
-    return said(crossed.over ? 'high' : 'low', watch.kind === 'reading' ? metricName(t, watch.metric) : outputName(t, watch.output));
+    return said(crossed.over ? 'high' : 'low', watch.kind === 'reading' ? metricName(t, watch.metric) : outputName(t, watch.output, type));
 
   return ruleName(t, alert, rule) ?? t('alerts.what.threshold');
 };

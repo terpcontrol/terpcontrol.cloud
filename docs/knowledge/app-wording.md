@@ -270,7 +270,11 @@ string exists in English and German, with no English left in the German catalogu
   names, so a rule somebody called exactly "Too hot" reads as the stage's wherever only its line is in hand. A
   rule a person or the firmware named keeps its name. The rule's sheet opens its name field on that title - one
   set up in one tap ("Mit einem Tipp einrichten") as one a stage wrote -, and a name left as it opened is saved
-  under the name it is stored by, so the rule goes on reading in every reader's language (`RuleSheet.tsx`).
+  under the name it is stored by, so the rule goes on reading in every reader's language (`RuleSheet.tsx`). A rule
+  saved without a name is named after what it watches: one climate edge as those rules are, anything else by the
+  reading or the output alone. **A notification uses the same words** in the account's language: a word changed here
+  for a reading, an output, a device type or a rule is changed in `server/src/common/v1/words.ts` too, and
+  `server-words.spec.ts` fails until it is.
 - Films: Tagesfilm, Wochenfilm, Film der Phase, Film des Grows, Eigener Film. A picture's caption has one form,
   "Bild von 18:17" (`start.picture.takenAt`), with what makes it not the newest in front: "letztes Bild von 18:17".
 - Open alerts behind a status that is not an alert's own sentence are said in words, "3 Meldungen offen", and

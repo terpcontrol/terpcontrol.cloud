@@ -3,6 +3,7 @@ import type { DeviceConfiguration, PlanReplace, PlanStep, PlanStepInput } from '
 import { cycleKindOf, lightWindowOf } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { OutgoingMessagesService } from '@common/outgoing-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { MailService } from '@modules/mail/mail.service';
 import { PhaseWriterService } from '@modules/v1/phase/phase-writer.service';
@@ -129,6 +130,8 @@ const posted = async (count: number) => {
 const entries = () => db.entries.find({}).sort({ createdAt: 1 }).lean().exec();
 
 beforeEach(async () => {
+  // A mail of the case before is still being written: nobody waits for it.
+  await new OutgoingMessagesService().onModuleDestroy();
   await db.reset();
   applied = [];
   appliedFor = [];
@@ -173,7 +176,17 @@ beforeEach(async () => {
   } as unknown as EntryWriterService;
 
   const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, alarms);
-  const progressWith = (announcer: PlanAnnouncer | null) => new PlanProgressService(db.plans, db.devices, db.users, diary, phases, mail, announcer);
+  const progressWith = (announcer: PlanAnnouncer | null) =>
+    new PlanProgressService(
+      db.plans,
+      db.devices,
+      db.users,
+      diary,
+      phases,
+      mail,
+      announcer,
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
+    );
   const progress = progressWith(null);
 
   engine = new PlanEngineService(db.plans, db.devices, configuration, progress);
@@ -538,6 +551,7 @@ describe('a step that waits for a person', () => {
     expect((await stored()).state).toMatchObject({ activeStepIndex: 0, confirmationNotifiedAt: at(24 * HOUR) });
     expect(await posted(1)).toHaveLength(1);
     expect(mailed[0].text).toContain('Cut the plants');
+    expect(mailed[0].subject).not.toContain(DEVICE);
     expect((await entries()).map(entry => entry.message?.key)).toEqual(['message-recipe-step-awaiting-confirmation']);
   });
 

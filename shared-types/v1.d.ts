@@ -1968,7 +1968,14 @@ export interface AlarmRulePage {
   germination?: GerminationChoices | null;
 }
 
+/**
+ * Limits and times outside what `alarm-figures.ts` allows are refused, unless the rule already holds them.
+ */
+
 export interface AlarmRuleCreate {
+  /**
+   * What a message and the lists call the rule, so it cannot be blank.
+   */
   name: string;
   watch: AlarmWatch;
   /**
@@ -1989,6 +1996,9 @@ export interface AlarmRuleCreate {
 }
 
 export interface AlarmRuleUpdate {
+  /**
+   * What a message and the lists call the rule, so it cannot be blank.
+   */
   name?: string;
   watch?: AlarmWatch;
   /**

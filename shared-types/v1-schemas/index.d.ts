@@ -19,6 +19,8 @@ export * from './feeding.js';
 export * from './grow-days.js';
 export * from './climate-presets.js';
 export * from './alert-routing.js';
+export * from './alarm-figures.js';
+export * from './called.js';
 export * from './vpd.js';
 export * from './maintenance.js';
 export * from './configuration-fields.js';

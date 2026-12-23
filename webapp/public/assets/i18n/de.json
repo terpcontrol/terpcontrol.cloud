@@ -2961,7 +2961,6 @@
       "newTitle": "Neuer Alarm",
       "title": "Alarm bearbeiten",
       "name": "Name",
-      "nameHint": "Zu warm",
       "watch": "Beobachten",
       "how": "Was daran",
       "level": "seine Stufe",
@@ -3333,8 +3332,7 @@
       "method": "Methode",
       "headers": "Header",
       "headersHint": "Einer pro Zeile, als Name: Wert",
-      "urlNeeded": "URL eintragen, um einzuschalten",
-      "json": "JSON"
+      "urlNeeded": "URL eintragen, um einzuschalten"
     },
     "grid": {
       "cell": "{{category}} per {{channel}}"

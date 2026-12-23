@@ -834,7 +834,7 @@ target, the light limit or a plan step's figure written by a person is held to `
 `validation_failed`, `too_big` / `too_small` per field (`configuration.day.temperature`,
 `steps.N.settings.day.temperature`), never clamped; a figure the device already holds and what the server writes
 itself are not held to it again. An alarm rule whose lower limit is not below its upper one rings at every value:
-422 `limits_contradict` (`watch.lower`, `not_below_upper`). A stream camera's address is `rtsp://` or `rtsps://`
+422 `limits_contradict` (`watch.lower`, `not_below_upper`). (*Added 2026-12-22:* a limit or a time outside `alarm-figures.ts` is refused as a target is, a blank name too.) A stream camera's address is `rtsp://` or `rtsps://`
 with a host: 422 `not_a_stream_address`. Two devices standing in one place cannot share a name: 409 `name_taken`
 on a rename or a move, compared as place names are; a claim numbers a second "Abluft" on, and duplicates stored
 before stay until somebody renames them. **A window link's curves**: a `view` link onto a grow whose window ends
