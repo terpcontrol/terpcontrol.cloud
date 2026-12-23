@@ -1,8 +1,6 @@
 import { jest } from '@jest/globals';
 import jwt from 'jsonwebtoken';
 import type { EntryKind, EntrySource } from '@fg2/shared-types/v1';
-import { Model } from 'mongoose';
-import { accountNamed } from '@common/v1/people';
 import { DataStoredInToken } from '@common/auth/auth.interface';
 import { TokenService } from '@common/auth/token.service';
 import { AccountsService } from '@modules/v1/account/accounts.service';
@@ -818,33 +816,6 @@ describe('signing in', () => {
     const plan = JSON.stringify(await database.users.find(namedLike('email', 'signs.in@test.invalid')).explain('queryPlanner'));
     expect(plan).toContain('emailKey_1');
     expect(plan).not.toContain('COLLSCAN');
-  });
-
-  it('keeps two accounts from before the rule apart: each by its own spelling, any third one meaning the holder of the key', async () => {
-    const holder = await accounts.signUp('Twin@test.invalid', 'twin-1', PASSWORD);
-    const other = await accounts.signUp('other-twin@test.invalid', 'twin-2', NEW_PASSWORD);
-    await database.users.updateOne({ id: other.id }, { $set: { email: 'twin@test.invalid', emailKey: null } });
-
-    expect((await accounts.verify('Twin@test.invalid', PASSWORD))?.id).toBe(holder.id);
-    expect((await accounts.verify('twin@test.invalid', NEW_PASSWORD))?.id).toBe(other.id);
-    expect(await accounts.verify('twin@test.invalid', PASSWORD)).toBeNull();
-    expect((await accounts.verify('TWIN@test.invalid', PASSWORD))?.id).toBe(holder.id);
-
-    // Saving what it has already is not a claim, and nobody else may have its spelling.
-    expect((await accounts.updateAsAdmin(other.id, { email: 'twin@test.invalid', handle: 'twin-2' })).emailKey).toBeNull();
-    await accounts.moveEmail(holder.id, 'moved-twin@test.invalid');
-    expect((await refusal(() => accounts.moveEmail(holder.id, 'twin@test.invalid'))).problem.code).toBe('email_taken');
-  });
-
-  it.each([
-    ['first', ['Twin', 'twin']],
-    ['last', ['twin', 'Twin']],
-  ])('takes the exact spelling of two where the database answers it %s', async (_where, handles) => {
-    const rows = handles.map(handle => ({ id: `the-${handle}`, handle }));
-    const users = { find: () => ({ select: () => ({ lean: async () => rows }) }) } as unknown as Model<StoredUser>;
-
-    expect((await accountNamed(users, 'handle', 'Twin'))?.id).toBe('the-Twin');
-    expect((await accountNamed(users, 'handle', 'twin'))?.id).toBe('the-twin');
   });
 
   it('refuses an account that has not been activated, and says which it is', async () => {

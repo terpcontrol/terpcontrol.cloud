@@ -24,6 +24,7 @@ import { grows } from '@/migrations/steps/010-grows';
 import { newestRepeatedLines } from '@/migrations/steps/011-entries';
 import { MigrationContext } from '@/migrations/migration';
 import { MigrationRunner, RejectedRows, RunEvent, runProgress } from '@/migrations/migration-runner';
+import { AccountsSharingAName } from '@/migrations/account-names';
 import { StaleMigrationRecord, TwoGenerationsOfOldData } from '@/migrations/preflight';
 import { MIGRATION_STEPS } from '@/migrations/steps';
 import { warningsRouting } from '@/migrations/steps/015-warnings-routing';
@@ -3297,8 +3298,21 @@ describe('the keys addresses and usernames are compared by', () => {
     return context.stats;
   };
 
+  /** The runner over a database every step has run on, so that only what each start asks is left. */
+  const start = async () => {
+    const runner = new MigrationRunner(connection);
+    await runner.run({ dryRun: false, allowRejects: true });
+    await runner.finish();
+  };
+  const recordEveryStep = () => collection('migrations').insertMany(MIGRATION_STEPS.map(step => ({ name: step.name })));
+  /** An account in the new shape stands under `users`, so the fixture's old rows have to be gone. */
+  const emptied = async () => {
+    for (const existing of await db().collections()) await existing.drop();
+  };
+  const allUsers = () => collection('users').find().sort({ id: 1 }).toArray();
+
   it('gives every account its own, whatever its spelling, changes no name and writes nothing the second time', async () => {
-    await collection('users').deleteMany({});
+    await emptied();
     await collection('users').insertMany([
       account('plain', 'plain@test.invalid', 'plain'),
       account('capital', 'Capital@Test.invalid', 'Capital Name'),
@@ -3306,47 +3320,104 @@ describe('the keys addresses and usernames are compared by', () => {
       { user_id: 'old', username: 'old@test.invalid' },
     ]);
 
-    expect(await run(true)).toMatchObject({ 'users.addressesKeyed': 2, 'users.usernamesKeyed': 2, rejected: 0 });
+    expect(await run(true)).toMatchObject({ 'users.keyed': 2, rejected: 0 });
     expect(await keysOf('plain')).toEqual(['plain@test.invalid', undefined, 'plain', undefined]);
 
-    await run();
+    expect(await run()).toMatchObject({ 'users.keyed': 2 });
     expect(await keysOf('plain')).toEqual(['plain@test.invalid', 'plain@test.invalid', 'plain', 'plain']);
     expect(await keysOf('capital')).toEqual(['Capital@Test.invalid', 'capital@test.invalid', 'Capital Name', 'capital name']);
-    expect(await run()).toEqual({ 'users.addressesKeyed': 0, 'users.usernamesKeyed': 0, 'devices.formerOwnersForgotten': 0, rejected: 0 });
+    expect(await run()).toEqual({ 'users.keyed': 0, 'devices.formerOwnersForgotten': 0, rejected: 0 });
   });
 
-  it('gives a shared one to the account in use, keeps every other as it is, and leaves the unique indexes buildable', async () => {
-    await collection('users').deleteMany({});
-    await collection('devices').insertOne({ id: 'theirs', ownerId: 'with-device' });
-    await collection('users').insertMany([
-      account('oldest', 'max@test.invalid', 'max', { createdAt: new Date(AT - 2 * DAY) }),
-      account('with-device', 'Max@test.invalid', 'Max'),
-      account('inactive', 'MAX@test.invalid', 'MAX', { isActive: false, createdAt: new Date(AT - 3 * DAY) }),
-      account('leaving', 'mAx@test.invalid', 'mAx', { deletionStartedAt: new Date(AT), createdAt: new Date(AT - 4 * DAY) }),
-      account('early', 'Kim@test.invalid', 'kim-1', { createdAt: new Date(AT - DAY) }),
-      account('late', 'kim@test.invalid', 'kim-2'),
+  it.each([
+    ['e-mail address', account('one', 'Max@test.invalid', 'first'), account('two', 'max@test.invalid', 'second', { isActive: false })],
+    ['username', account('one', 'first@test.invalid', 'Max'), account('two', 'second@test.invalid', 'max', { isActive: false })],
+  ])('refuses two accounts whose %s differs only in case, writes nothing, and goes on once one is gone', async (said, one, two) => {
+    await emptied();
+    // The fixture row is shared between runs of the file, and the driver writes `_id` into what it inserts.
+    await collection('users').insertMany([{ ...one }, { ...two }, account('three', 'three@test.invalid', 'three')]);
+    await collection('devices').insertMany([
+      { id: 'theirs', ownerId: 'one' },
+      { id: 'given-up', ownerId: null, state: { released: { at: new Date(AT), by: 'given_up', ownerId: 'gone', name: 'My fan' } } },
     ]);
+    const before = [await allUsers(), await collection('devices').find().sort({ id: 1 }).toArray()];
+    const refused = [
+      'Refusing to start: there are accounts whose e-mail address or username differs only in upper and lower case.',
+      'Both are unique whatever their case, so one account of each group has to go. No account has been changed.',
+      '',
+      `The same ${said}:`,
+      `  account one: created ${new Date(AT).toISOString().slice(0, 10)}, active, owns 1 device`,
+      `  account two: created ${new Date(AT).toISOString().slice(0, 10)}, not activated, owns 0 devices`,
+      '',
+      'Decide which account of each group stays, remove the others from the database (collection `users`, by `id`), then start again.',
+    ].join('\n');
 
-    expect(await run()).toEqual({
-      'users.addressesShared': 4,
-      'users.addressesKeyed': 6,
-      'users.usernamesShared': 3,
-      'users.usernamesKeyed': 6,
-      'devices.formerOwnersForgotten': 0,
-      rejected: 0,
-    });
-    expect(await keysOf('with-device')).toEqual(['Max@test.invalid', 'max@test.invalid', 'Max', 'max']);
-    expect(await keysOf('oldest')).toEqual(['max@test.invalid', null, 'max', null]);
-    expect(await keysOf('inactive')).toEqual(['MAX@test.invalid', null, 'MAX', null]);
-    expect(await keysOf('leaving')).toEqual(['mAx@test.invalid', null, 'mAx', null]);
-    expect(await keysOf('early')).toEqual(['Kim@test.invalid', 'kim@test.invalid', 'kim-1', 'kim-1']);
-    expect(await keysOf('late')).toEqual(['kim@test.invalid', null, 'kim-2', 'kim-2']);
+    const runner = new MigrationRunner(connection);
+    for (const attempt of [
+      () => run(),
+      () => run(true),
+      () => runner.check(),
+      () => runner.run({ dryRun: true }),
+      () => runner.run({ dryRun: false, allowRejects: true }),
+    ]) {
+      const error = await attempt().then(
+        () => null,
+        reason => reason as Error,
+      );
+      expect(error).toBeInstanceOf(AccountsSharingAName);
+      expect(error?.message).toBe(refused);
+    }
+    expect([await allUsers(), await collection('devices').find().sort({ id: 1 }).toArray()]).toEqual(before);
+    expect(await collection('migrations').countDocuments()).toBe(0);
 
-    // A key once given stays, also when another account would get it today.
-    await collection('users').updateOne({ id: 'with-device' }, { $set: { isActive: false } });
-    expect(await run()).toMatchObject({ 'users.addressesKeyed': 0, 'users.usernamesKeyed': 0 });
+    await collection('users').deleteOne({ id: 'two' });
+    expect(await run()).toMatchObject({ 'users.keyed': 2, 'devices.formerOwnersForgotten': 1 });
+    await expect(runner.check()).resolves.toBeUndefined();
+  });
 
+  it('prints the refusal of the step itself as it is written, with nothing in front of it', async () => {
+    await emptied();
+    await recordEveryStep();
+    await collection('migrations').deleteOne({ name: '045-account-names-and-former-owners' });
+    // Let in after the run has asked, as an earlier step of the same run might.
+    const index = MIGRATION_STEPS.findIndex(step => step.name === '045-account-names-and-former-owners');
+    const original = MIGRATION_STEPS[index];
+    MIGRATION_STEPS[index] = {
+      name: original.name,
+      run: async context => {
+        await collection('users').insertMany([account('one', 'Max@test.invalid', 'first'), account('two', 'max@test.invalid', 'second')]);
+        await original.run(context);
+      },
+    };
+    try {
+      await expect(new MigrationRunner(connection).run({ dryRun: false })).rejects.toThrow(AccountsSharingAName);
+    } finally {
+      MIGRATION_STEPS[index] = original;
+    }
+    expect(await collection('migrations').countDocuments({ name: original.name })).toBe(0);
+  });
+
+  it('on every start, fills what an earlier version of the server left out and corrects what it moved, by unique indexes', async () => {
+    await emptied();
+    await recordEveryStep();
+    await collection('users').insertMany([
+      account('kept', 'kept@test.invalid', 'kept', { emailKey: 'kept@test.invalid', handleKey: 'kept' }),
+      account('swapped-1', 'B@test.invalid', 'b', { emailKey: 'a@test.invalid', handleKey: 'a' }),
+      account('swapped-2', 'A@test.invalid', 'a', { emailKey: 'b@test.invalid', handleKey: 'b' }),
+    ]);
     for (const [fields, options] of usersSchema.indexes()) await collection('users').createIndex(fields as never, options as never);
+    // Made while an earlier version ran.
+    await collection('users').insertOne(account('made-since', 'Since@test.invalid', 'Since'));
+
+    await start();
+    expect(await keysOf('made-since')).toEqual(['Since@test.invalid', 'since@test.invalid', 'Since', 'since']);
+    expect(await keysOf('swapped-1')).toEqual(['B@test.invalid', 'b@test.invalid', 'b', 'b']);
+    expect(await keysOf('swapped-2')).toEqual(['A@test.invalid', 'a@test.invalid', 'a', 'a']);
+    expect(await keysOf('kept')).toEqual(['kept@test.invalid', 'kept@test.invalid', 'kept', 'kept']);
+
+    // And one it let in although another had the name.
+    await collection('users').insertOne(account('twin', 'KEPT@test.invalid', 'twin'));
+    await expect(start()).rejects.toThrow(AccountsSharingAName);
   });
 
   it('takes an account that is gone off the devices it had given up, and leaves one that is there', async () => {

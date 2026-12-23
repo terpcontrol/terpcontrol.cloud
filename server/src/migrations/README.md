@@ -75,6 +75,25 @@ the two: a handful of steps count as applied, the rest transform freshly restore
 *succeeds* half-migrated. The collections no recorded step has reached yet are not asked about — that is
 precisely where a resumable run leaves them.
 
+## Two accounts that differ only in case
+
+An e-mail address and a username are unique whatever their case. Where a database holds two accounts that differ in
+nothing else, which is the unwanted one is a person's to say (Chris, 2026-12-23), so the server **refuses to start**
+and `migrate:check` refuses in the same words (`account-names.ts`, `AccountsSharingAName`). The report names each
+group by what it shares, and each account by its id, the day it was made, whether it is active and how many devices it
+owns - never by its address or username. No account has been changed by then.
+
+1. Decide which account of each group stays; the ids lead to the rows in `users`.
+2. Remove the others. Where `./migrate-check.sh` said it before the upgrade, delete them under Verwaltung in the
+   version that is still running: that takes what the account owns along and frees its devices to be claimed again. Where the
+   server is down already, `db.users.deleteOne({ id: "<id>" })` in the database is enough for the start, but removes
+   the account alone: its places and grows stay with nobody to open them, and a device it owns stays claimed until
+   its `ownerId` and `spaceId` are set to null. So keep the one that owns the devices where that is possible.
+3. Start again. A run that was stopped by this carries on with the steps that are left.
+
+It is asked on every start, not only while `045` is pending, and the keys of accounts an earlier version of the server
+wrote in the meantime are filled then too.
+
 ## A row it cannot take stops it
 
 A transform that meets a row it cannot carry records it with its reason and **stops the run there**. The steps
@@ -135,7 +154,7 @@ whatsoever about the transforms after it.
 | `035-lamps-dark-where-it-is-dark` | Puts every lamp module standing where the place germinates or dries to nothing (`limit` 0, its brightness kept in `limitBeforeDark`), as the server does when such a spell begins (`lampsFollow`), because a place that was germinating or drying before that was built kept its lamp burning. A lamp a spell darkened and somebody lit since keeps their brightness. Reads the new `devices` and moves nothing aside. |
 | `036-co2-fan-windows` | Writes every AIR fan slowed for a smart socket's CO2 the section the server writes it from the socket's document - its dosing windows, its day and night, the speed, on the socket's schedule clock - because the old app left the day and night out and the fan then slowed on its compile-time 06:00-22:00 UTC, through the socket's dark hours. A fan whose socket no longer names it is told it is slowed for nothing; a fan that already says it is left alone. Reads the new `devices` and moves nothing aside. |
 | `039-demo-account` | Takes `isDemo` off every device, space, camera and grow and drops the two indexes on it: the demo shows one account, which an administrator picks, and no account is picked here - so the demo is empty until somebody does. Counts `<collection>.demoFlagRemoved`. `025-demo-places`, which kept those flags in step with the devices, is gone with them. Reads the new collections and moves nothing aside. |
-| `045-account-names-and-former-owners` | Gives every account `emailKey` and `handleKey`, its address and username without regard to case, by which they are unique and looked up since. Of several that differ only in case one gets the key - active first, then with devices, then the oldest - and the others null: no name is changed and no account merged, each signs in with its own spelling as before, and the log names their ids for the administrator. A key once given stays, so a second run writes nothing. Counts `users.addressesKeyed`, `users.usernamesKeyed` and, where there were any, `users.addressesShared` and `users.usernamesShared`. Clears who held a device given up before, and what they called it, where that account no longer exists (`devices.formerOwnersForgotten`). Reads the new collections and moves nothing aside. |
+| `045-account-names-and-former-owners` | Gives every account `emailKey` and `handleKey`, its address and username without regard to case, by which they are unique and looked up since. Refuses, before it writes anything and on a dry run too, where two accounts differ only in case ([below](#two-accounts-that-differ-only-in-case)). Changes no name; counts `users.keyed`, and a second run writes nothing. Clears who held a device given up before, and what they called it, where that account no longer exists (`devices.formerOwnersForgotten`). Reads the new collections and moves nothing aside. |
 
 Each step declares the collections it reads as `moves` and the runner moves them aside before calling it; the move
 is skipped when it has already happened, so a step that shares a source with an earlier one finds it already moved,

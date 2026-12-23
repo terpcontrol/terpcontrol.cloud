@@ -15,7 +15,6 @@ import type {
 import { AccessService, stayInside, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { CursorPage } from '@common/v1/pages';
-import { accountNamed } from '@common/v1/people';
 import { clampRange, isoRange, pictureOutsideRange, storyEndsAt } from '@common/v1/range';
 import { notFound } from '@common/v1/problem';
 import { PageQuery } from '@common/v1/validation';
@@ -29,7 +28,7 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { MediaService } from '../camera/media.service';
 import { readingNamesOf } from '../diary/diary-entries';
 import { GrowReportService } from '../diary/report.service';
@@ -188,9 +187,10 @@ export class PublicPagesService {
    * an empty page would still confirm that the handle is taken.
    */
   public async publicUser(handle: string): Promise<{ author: StoredUser; grows: GrowDocument[] }> {
-    const author = await accountNamed(this.users, 'handle', handle);
-    if (!author?.publicProfile || !author.isActive || author.deletionStartedAt)
-      throw notFound('user_not_found', 'There is no public profile at that address.');
+    const author = await this.users
+      .findOne({ ...namedLike('handle', handle), publicProfile: true, isActive: true, deletionStartedAt: null })
+      .lean<StoredUser>();
+    if (!author) throw notFound('user_not_found', 'There is no public profile at that address.');
 
     // Newest first: a profile opens on what its author is growing now.
     const grows = await this.growRows.find({ ownerId: author.id, visibility: 'public' }).sort({ updatedAt: -1, id: -1 }).lean<GrowDocument[]>();

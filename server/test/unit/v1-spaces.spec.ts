@@ -319,15 +319,10 @@ describe('somebody let in, and out again', () => {
     expect((await invites.preview('CELLAR23')).hasCamera).toBe(true);
   });
 
-  it('is found by their username in any case, and never as somebody else whose name differs only in it', async () => {
-    const named = (id: string, handle: string, own: object = {}) =>
-      db.users.create({ id, email: `${id}@test.invalid`, handle, passwordHash: 'x', isActive: true, ...own });
-    await named(MEMBER, 'Pal');
-    await named(STRANGER, 'pal', { handleKey: null });
+  it('is found by their username in any case', async () => {
+    await db.users.create({ id: MEMBER, email: 'member@test.invalid', handle: 'Pal', passwordHash: 'x', isActive: true });
 
-    const known = (handle: string) => members.add(session(OWNER), OTHER_SPACE, { handle, role: 'can_log' });
-    expect((await refusal(() => known('pal'))).problem.code).toBe('handle_not_found');
-    expect((await known('PAL')).userId).toBe(MEMBER);
+    expect((await members.add(session(OWNER), OTHER_SPACE, { handle: 'PAL', role: 'can_log' })).userId).toBe(MEMBER);
   });
 
   it('is in once where two of their taps arrive together', async () => {

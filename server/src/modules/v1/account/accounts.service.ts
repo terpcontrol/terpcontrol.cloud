@@ -7,7 +7,6 @@ import { randomUUID } from 'node:crypto';
 import { AdminUserCreate, AdminUserUpdate, Me, MeUpdate, NotificationCategory, NotificationSettings, User } from '@fg2/shared-types/v1';
 import { nameKey, USERNAME_MAX_LENGTH, usernameFits } from '@fg2/shared-types/v1-schemas';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
-import { accountNamed } from '@common/v1/people';
 import { PageQuery } from '@common/v1/validation';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
 import { duplicateField, isDuplicateKey } from '@database/duplicate-key';
@@ -116,7 +115,7 @@ export class AccountsService implements OnModuleInit {
 
   /** By the login identity. Never answers whether an address is registered to anyone but the caller of this. */
   public async byEmail(email: string): Promise<StoredUser | null> {
-    return accountNamed(this.users, 'email', email);
+    return this.users.findOne(namedLike('email', email)).lean();
   }
 
   /** The same, as a demand: a route that names an account it cannot find has been given a wrong id. */
@@ -137,8 +136,11 @@ export class AccountsService implements OnModuleInit {
    * middle of one would write into the half that is still standing.
    */
   public async verify(email: string, password: string): Promise<StoredUser | null> {
-    const user = await accountNamed(this.users, 'email', email, WITH_PASSWORD);
-    if (!user || user.deletionStartedAt) return null;
+    const user = await this.users
+      .findOne({ ...namedLike('email', email), deletionStartedAt: null })
+      .select(WITH_PASSWORD)
+      .lean();
+    if (!user) return null;
 
     return (await compare(password, user.passwordHash)) ? user : null;
   }
@@ -582,7 +584,7 @@ export class AccountsService implements OnModuleInit {
   /**
    * An update without the names it does not change, and with the ones it does
    * checked. What an account already has stays its own whatever the rules have
-   * become since, so it is not claimed again and its key is not written again.
+   * become since, so it is not claimed again.
    */
   private async claimed<T extends { email?: string; handle?: string }>(id: string, body: T): Promise<T> {
     if (body.email === undefined && body.handle === undefined) return body;
@@ -599,8 +601,7 @@ export class AccountsService implements OnModuleInit {
 
   /**
    * The two unique names, checked before they are written. The indexes are what
-   * make them unique - `nameTaken` words what they refuse in a race -; this is
-   * what sees an account that shares its key as well.
+   * make them unique, and `nameTaken` words what they refuse in a race.
    */
   public async claimEmail(email: string, ownedBy: string | null): Promise<void> {
     if (await this.users.exists({ id: { $ne: ownedBy }, ...namedLike('email', email) })) throw emailTaken();

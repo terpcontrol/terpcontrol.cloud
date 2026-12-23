@@ -1,6 +1,6 @@
 ---
 summary: How the server is put together and what every route obeys - process and boot, configuration and env variables, the /v1 contract and status codes, sessions and accounts, demo mode, share links, the broker side of MQTT, security decisions
-updated: 2026-12-22
+updated: 2026-12-23
 source: API tokens and the sign-in flow (Chris, 2026-12-16); the docs page behind the /api prefix (2026-12-12); a demo account instead of demo devices (Chris, 2026-12-10); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/**
@@ -295,16 +295,17 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   account keeps its address (409 `admin_address_kept`, `Me.emailKept`): the next boot would create it again under
   the configured one. An administrator's change under Verwaltung stays as it was.
 - **An address and a username are one whatever their case, and stored as typed** (Chris, 2026-12-22). `users.emailKey`
-  and `users.handleKey` hold `nameKey` of them and carry the unique indexes; `AccountsService.store` and `apply`, the
-  only writers, set them. Everything that finds an account by its address goes by `namedLike`: sign-in, sign-up, a
-  reset - whose mail goes to the stored address, not to the one typed -, and the `ADMINUSER_*` account at boot, so
-  another case in the environment does not create a second administrator. A username is found the same way where a
-  member is added and at `/@name`; `accountNamed` (`common/v1/people.ts`) is the one lookup for both names. Until
-  then addresses were compared exactly, so one mailbox could have two accounts, each with devices. Step `045-account-names-and-former-owners`
-  gave the key to one of them (active, with devices, the oldest) and null to the others, renamed and merged none and
-  logged their ids. A lookup takes the exact spelling first, so each still signs in as before; any other
-  spelling means the holder of the key. An account without a key gets one when its address is changed; when the
-  holder goes, it is not handed on.
+  and `users.handleKey` hold `nameKey` of them, required and unique; `AccountsService.store` and `apply`, the only
+  writers, set them. Everything that finds an account by either name goes by `namedLike`: sign-in, sign-up, a reset -
+  whose mail goes to the stored address, not to the one typed -, adding a member, `/@name`, and the `ADMINUSER_*`
+  account at boot, so another case in the environment does not create a second administrator.
+- **Two accounts that differ only in case are not wanted** (Chris, 2026-12-23): the server does not start on a database
+  that holds such a pair, `migrate:check` says so beforehand, and a person removes the unwanted one
+  (`AccountsSharingAName`, `migrations/account-names.ts`; what to do is in `server/src/migrations/README.md`). Nothing
+  else in the code knows such pairs. Every start asks, not only step `045-account-names-and-former-owners`, and fills
+  the keys that are missing or old: a version from before the keys, run for a while after a rollback, writes accounts
+  without them and moves names without moving their key. While it runs, the unique index takes one account without a
+  key and refuses the next, so after a rollback past this step only one more account can be made.
 - **A username is letters a-z, digits and `. _ -`, with at least one letter or digit, at most 30 characters** (Chris,
   2026-12-22), because it is an address (`/@name`) and the only name others see: 422 `handle_invalid`, by
   `usernameFits` (`shared-types/src/v1/usernames.ts`), which the forms ask too. It is asked of a name being taken, by

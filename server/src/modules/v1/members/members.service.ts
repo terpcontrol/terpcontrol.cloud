@@ -6,7 +6,7 @@ import type { Membership, MembershipCreate, MembershipPage, MembershipUpdate, Pe
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { findPage, mapPage } from '@common/v1/pages';
-import { accountNamed, peopleNamed } from '@common/v1/people';
+import { peopleNamed } from '@common/v1/people';
 import { conflict, notFound } from '@common/v1/problem';
 import { PageQuery } from '@common/v1/validation';
 import { isDuplicateKey } from '@database/duplicate-key';
@@ -17,7 +17,7 @@ import { InviteDocument } from '@database/schemas/v1/invites.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { SpacesService } from '@modules/v1/space/spaces.service';
 import { accountOf } from '../caller';
 
@@ -271,9 +271,9 @@ export class MembersService {
    */
   private async knownTo(ctx: AccessContext, handle: string): Promise<StoredUser> {
     const userId = accountOf(ctx);
-    const person = await accountNamed(this.users, 'handle', handle);
+    const person = await this.users.findOne({ ...namedLike('handle', handle), isActive: true, deletionStartedAt: null }).lean<StoredUser>();
     const unknown = notFound('handle_not_found', 'Nobody you grow with goes by that name.');
-    if (!person?.isActive || person.deletionStartedAt || person.id === userId) throw unknown;
+    if (!person || person.id === userId) throw unknown;
 
     const [mine, theirs] = await Promise.all([this.spacesOf(userId), this.spacesOf(person.id)]);
     if (![...mine].some(id => theirs.has(id))) throw unknown;

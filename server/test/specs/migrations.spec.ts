@@ -274,7 +274,9 @@ describe('the migration command', () => {
     expect((await migrate('--allow-rejects')).code).toBe(0);
 
     // And once a run has finished, where a boot builds them.
-    expect(await indexesOf('users')).toEqual(expect.arrayContaining(['{"id":1} unique', '{"email":1} unique', '{"handle":1} unique']));
+    expect(await indexesOf('users')).toEqual(
+      expect.arrayContaining(['{"id":1} unique', '{"email":1} unique', '{"handle":1} unique', '{"emailKey":1} unique', '{"handleKey":1} unique']),
+    );
     expect(await indexesOf('devices')).toContain('{"id":1} unique');
   }, 120_000);
 
@@ -317,6 +319,25 @@ describe('the migration command', () => {
     // The real run says nothing of the sort, because its duration is the outage.
     expect((await migrate('--allow-rejects')).output).not.toContain('How long that took is not how long the upgrade takes.');
   }, 120_000);
+
+  it('refuses two accounts whose address differs only in case, days before an upgrade and at the start, without naming the address', async () => {
+    expect((await migrate('--allow-rejects')).code).toBe(0);
+    const { _id, email, emailKey, handleKey, ...rest } = (await database.collection('users').findOne({}))!;
+    await database.collection('users').insertOne({ ...rest, id: 'the-twin', email: String(email).toUpperCase(), handle: 'the-twin' });
+
+    for (const refused of [await migrate('--check'), await migrate('--allow-rejects')]) {
+      expect(refused.code).toBe(1);
+      expect(refused.output).toContain('The same e-mail address:');
+      expect(refused.output).toContain(`  account ${rest.id}: `);
+      expect(refused.output).toContain('  account the-twin: ');
+      expect(refused.output.toLowerCase()).not.toContain(String(emailKey));
+      expect(refused.output).not.toContain('    at ');
+    }
+    expect(await boot()).toContain('The same e-mail address:');
+
+    await database.collection('users').deleteOne({ id: 'the-twin' });
+    expect((await migrate('--check')).output).toContain('Nothing stands in the way of a migration.');
+  }, 180_000);
 
   it('refuses a database holding two generations of the old data, and says what to do with it', async () => {
     await migrate('--allow-rejects');

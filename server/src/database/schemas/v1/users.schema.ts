@@ -46,16 +46,13 @@ export interface StoredUser extends Omit<User, 'createdAt' | 'deletionStartedAt'
   notifications: StoredNotificationSettings;
   passwordHash: string;
   termsAcceptance?: StoredTermsAcceptance | null;
-  emailKey: string | null;
-  handleKey: string | null;
+  emailKey: string;
+  handleKey: string;
 }
 
-/**
- * The accounts an address or a username means, however its case was typed: the one spelled exactly so and the one
- * holding the name's key. They are two only among the accounts made before the keys, see `emailKey` below.
- */
+/** The account an address or a username means, however its case was typed. */
 export const namedLike = (field: 'email' | 'handle', typed: string): QueryFilter<StoredUser> => ({
-  $or: [{ [field]: typed }, { [`${field}Key`]: nameKey(typed) }],
+  [`${field}Key`]: nameKey(typed),
 });
 
 /** The account the demo shows: the one marked as it, while it can be signed in to and is not being deleted. */
@@ -122,17 +119,19 @@ export const usersSchema = new Schema<StoredUser>(
     email: { type: String, required: true, unique: true },
     // The address and the username without regard to case, which is what they
     // are unique by; the fields themselves keep the spelling, for display and
-    // for mail. Null for an account that had to share: of several whose address
-    // differed only in case when step 045 gave out the keys, one has it and the
-    // others are found by their own spelling alone.
+    // for mail.
     emailKey: {
       type: String,
+      required: true,
+      unique: true,
       default(this: StoredUser) {
         return nameKey(this.email);
       },
     },
     handleKey: {
       type: String,
+      required: true,
+      unique: true,
       default(this: StoredUser) {
         return nameKey(this.handle);
       },
@@ -209,10 +208,6 @@ export const usersSchema = new Schema<StoredUser>(
 );
 
 usersSchema.index({ isDemo: 1 }, { unique: true, partialFilterExpression: { isDemo: true } });
-
-// `$gt: ''` is "a string": unlike `$type`, a lookup by key is recognised as covered by it.
-usersSchema.index({ emailKey: 1 }, { unique: true, partialFilterExpression: { emailKey: { $gt: '' } } });
-usersSchema.index({ handleKey: 1 }, { unique: true, partialFilterExpression: { handleKey: { $gt: '' } } });
 
 // Deletion is resumable, so the boot sweep asks for the accounts whose deletion
 // began and never finished.
