@@ -1,7 +1,7 @@
 ---
 summary: The Garmin Connect IQ widget in garmin/ - trying it in the simulator, which API routes it calls, the watch platform's limits, releasing it, build pitfalls beyond AGENTS.md and the README, and what is still open
-updated: 2026-12-22
-source: API tokens and the sign-in flow (Chris, 2026-12-16); Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm, the webcam picture works in production and its 404 in a test setup is expected); agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
+updated: 2026-12-23
+source: API tokens and the sign-in flow (Chris, 2026-12-16); Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm, the webcam picture works in production and its 404 in a test setup is expected; 2026-12-23, "the widget" is the glance, its last line was cut off and "(OFF)" said nothing); a /garmin-run of 2026-12-23; agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
 paths:
   - garmin/**
   - garmin-buildcontainer/**
@@ -40,6 +40,16 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
 - The app's glance is not selected when the simulator starts the glance loop: Down first, then Start opens the app.
   *Settings > Glance Launch Mode > Launch in Normal Mode* starts the app itself instead; the simulator keeps that
   setting, and a launch after it opens the app's first page (2026-12-17).
+- **When Chris says "the widget" he means the glance** (`TerpControlGlanceView`), not the app's pages (Chris,
+  2026-12-23). A check of "the widget" starts with *Settings > Glance Launch Mode > Launch in Glance Mode*.
+- The simulator keeps the app loaded only while `monkeydo`, the last step of `garmin-run.sh`, runs; when it ends, the
+  watch shows the Connect IQ triangle. Twice on 2026-12-23 it ended by itself, one to three minutes after the start,
+  while the app sat untouched on *Start to sign in*; with stdin held open (`tail -f /dev/null | garmin-run.sh`) it
+  ended too, so a closed stdin is not the cause. The cause is unknown; a run that was in use stayed loaded.
+- **Starting the app again without losing a sign-in**, for instance after switching *Glance Launch Mode*: not with
+  `garmin-run.sh`, which deletes the app's settings and storage. While it still runs, copy the `.prg` out of its
+  temporary folder under the same name, `terp-control.prg`, which is what the storage is keyed by; stop its
+  `monkeydo`; then run `<sdk>/bin/monkeydo <copy> fenix8solar47mm`.
 - Computer use (2026-12-17): a background `app_screenshot` of the simulator holds its window, and every full-screen
   key and click is swallowed until `app_release`; take only full-screen screenshots while driving it. Down as a held
   arrow key arrived; Return held for 0.3 s did not act as Start, nor did a 0.3 s mouse press on the Start button of
@@ -96,6 +106,10 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
 - **"No camera" is said only after the list was read for it.** The cached device list keeps no `camera` key when the
   camera list could not be read, and the webcam page reads the list again before it says that there is none, which
   also finds a camera paired since.
+- **The glance has three lines and about 200 pixels** (198 on the Fenix 8 of 47 mm, 217 on the 51 mm one), and cuts
+  off what is longer: "Lights 100% | VPD 0.91kPa" leaves a few pixels there, with colons it did not fit. A watch where
+  it still does not fit drops the unit (`lightsAndVpd`). The dehumidifier's state stood behind the title as a bare
+  "(OFF)" that nobody could read (Chris, 2026-12-23); in words it has no room, so only the values page says it.
 
 ## Releasing
 
