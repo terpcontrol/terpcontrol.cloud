@@ -1323,7 +1323,6 @@ builds one, it writes the rule into the matching document and takes the line out
 - Daisy-chained plugs are in use and go on working unchanged, wire format and behaviour: a failed sensor travelling
   along the chain as a good value is known and stays.
 - Link previews stayed out of this round.
-- Merge order: #301 only after the controller keeps its CO2 target through a start.
 
 ## Left open
 

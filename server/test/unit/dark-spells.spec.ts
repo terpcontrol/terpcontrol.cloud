@@ -62,6 +62,13 @@ const asFloats = (value: unknown): unknown =>
 const atMenu = async (change: Record<string, unknown>) =>
   ingest.handle(`/devices/${DEVICE}/configuration`, JSON.stringify({ ...(asFloats((await stored()).configuration) as object), ...change }));
 
+/** The same change made while the device was offline: it comes with the next fetch, dated later than the cloud's copy. */
+const atMenuOffline = async (change: Record<string, unknown>) => {
+  await db.devices.updateOne({ id: DEVICE }, { $set: { configurationChangedAt: new Date(Date.now() - 3600_000) } });
+  const running = { ...(asFloats((await stored()).configuration) as object), ...change };
+  await ingest.handle(`/devices/${DEVICE}/fetch`, JSON.stringify({ firmware_id: 'build-1', configuration: running, configuration_age: 60 }));
+};
+
 /** A climate picked under Steuerung: the targets are saved whole, under its name. */
 const picked = async (stage: GrowthStage) => {
   const current = (await stored()).configuration!;
@@ -130,6 +137,7 @@ const BEGUN: Record<string, () => Promise<unknown>> = {
 
 const ENDED: Record<string, () => Promise<unknown>> = {
   'at the menu': () => atMenu({ workmode: 'small' }),
+  'at the menu while offline': () => atMenuOffline({ workmode: 'small' }),
   'in the app': async () => {
     const dries = (await stored()).configuration!.workmode === 'dry';
     await configuration.configure(DEVICE, dries ? { drying: false } : { mode: 'standard' }, OWNER);

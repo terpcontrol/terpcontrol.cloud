@@ -42,6 +42,7 @@ import { endedAccess } from './041-ended-access';
 import { filmsByTheirSpan } from './043-films-by-their-span';
 import { cameraPlacements } from './044-camera-placements';
 import { accountNamesAndFormerOwners } from './045-account-names-and-former-owners';
+import { configurationChangedAt } from './046-configuration-changed-at';
 
 /**
  * In order, and the order matters in eleven places:
@@ -120,4 +121,5 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   filmsByTheirSpan,
   cameraPlacements,
   accountNamesAndFormerOwners,
+  configurationChangedAt,
 ];

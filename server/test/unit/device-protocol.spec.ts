@@ -279,6 +279,69 @@ describe('what a device reports', () => {
     expect(await recordOf()).toEqual([]);
   });
 
+  /**
+   * A setting changed on the device's own knob while it was offline: before,
+   * the cloud's copy won on every reconnect and the change was taken back.
+   * The later of the two copies wins now, dated by the age the device sends.
+   */
+  it('keeps the settings a fetch carries when the device changed them later than the cloud´s copy, and sends them back', async () => {
+    const changedAt = new Date(Date.now() - 30 * 60_000);
+    await device({ configuration: { day: { temperature: 24 }, workmode: 'small' }, configurationChangedAt: changedAt });
+
+    await messageOn('fetch', { firmware_id: 'build-1', configuration: { day: { temperature: 25 }, workmode: 'small' }, configuration_age: 600 });
+
+    const now = await stored();
+    expect(now?.configuration).toEqual({ day: { temperature: 25 }, workmode: 'small' });
+    expect(now?.configurationChangedAt?.getTime()).toBeGreaterThan(changedAt.getTime());
+    // The reply is how the device learns the cloud heard: it is sent even though nothing needed putting right.
+    expect(published).toEqual([{ topic: `/devices/${DEVICE}/configuration`, message: '{"day":{"temperature":25},"workmode":"small"}\n' }]);
+    expect(await recordOf()).toEqual([{ deviceId: DEVICE, targets: targets({ day: { temperature: 25, humidity: null } }) }]);
+  });
+
+  it('keeps its own copy when the cloud changed it later than the device changed its settings', async () => {
+    await device({ configuration: { day: { temperature: 27 }, workmode: 'small' }, configurationChangedAt: new Date(Date.now() - 5 * 60_000) });
+
+    await messageOn('fetch', { firmware_id: 'build-1', configuration: { day: { temperature: 25 }, workmode: 'small' }, configuration_age: 600 });
+
+    expect((await stored())?.configuration).toEqual({ day: { temperature: 27 }, workmode: 'small' });
+    expect(published).toEqual([{ topic: `/devices/${DEVICE}/configuration`, message: '{"day":{"temperature":27},"workmode":"small"}\n' }]);
+  });
+
+  it('keeps its own copy when the device cannot say how old its change is', async () => {
+    for (const age of [undefined, -5, '600', null]) {
+      await db.reset();
+      published.length = 0;
+      await device({ configuration: { day: { temperature: 27 } }, configurationChangedAt: new Date(Date.now() - 60 * 60_000) });
+
+      await messageOn('fetch', { firmware_id: 'build-1', configuration: { day: { temperature: 25 } }, configuration_age: age });
+
+      expect((await stored())?.configuration).toEqual({ day: { temperature: 27 } });
+      expect(published).toEqual([{ topic: `/devices/${DEVICE}/configuration`, message: '{"day":{"temperature":27}}\n' }]);
+    }
+  });
+
+  it('keeps a save that lands between reading the device and taking its later change', async () => {
+    await device({ configuration: { day: { temperature: 24 } }, configurationChangedAt: new Date(Date.now() - 30 * 60_000) });
+    const before = await stored();
+    await db.devices.updateOne({ id: DEVICE }, { $set: { configuration: { day: { temperature: 27 } }, configurationChangedAt: new Date() } });
+
+    const fetch = (ingest as unknown as { fetch(device: StoredDevice, payload: string): Promise<void> }).fetch.bind(ingest);
+    await fetch(before!, JSON.stringify({ firmware_id: 'build-1', configuration: { day: { temperature: 25 } }, configuration_age: 600 }));
+
+    expect((await stored())?.configuration).toEqual({ day: { temperature: 27 } });
+  });
+
+  it('dates the cloud´s copy when a device upload changes it, and not when it says what the cloud has', async () => {
+    const changedAt = new Date(Date.now() - 60 * 60_000);
+    await device({ configuration: { day: { temperature: 24 } }, configurationChangedAt: changedAt });
+
+    await messageOn('configuration', { day: { temperature: 24 } });
+    expect((await stored())?.configurationChangedAt).toEqual(changedAt);
+
+    await messageOn('configuration', { day: { temperature: 25 } });
+    expect((await stored())?.configurationChangedAt?.getTime()).toBeGreaterThan(changedAt.getTime());
+  });
+
   it('takes nothing from a fetch whose settings are not a document', async () => {
     await device();
 
@@ -737,6 +800,18 @@ describe('what the cloud tells a device', () => {
     const expected = { workmode: 'small', day: { temperature: 25, humidity: 55, heating: 'hard' }, lights: { limit: 0, sunrise: 15 } };
     expect((await stored())?.configuration).toEqual(expected);
     expect(sent()).toEqual(expected);
+  });
+
+  it('dates the cloud´s copy when a write changes it, and not when it leaves it as it was', async () => {
+    const changedAt = new Date(Date.now() - 60 * 60_000);
+    await device({ configuration: { workmode: 'small', day: { temperature: 24, humidity: 60 } }, configurationChangedAt: changedAt });
+    const configuration = new DeviceConfigurationService(db.devices, db.users, db.targetChanges, publisher, new EntryWriterService(db.entries));
+
+    await configuration.applyConfiguration(DEVICE, { day: { temperature: 24 } });
+    expect((await stored())?.configurationChangedAt).toEqual(changedAt);
+
+    await configuration.applyConfiguration(DEVICE, { day: { temperature: 25 } });
+    expect((await stored())?.configurationChangedAt?.getTime()).toBeGreaterThan(changedAt.getTime());
   });
 
   it('writes down which figures a person moved when they save the whole document, and nothing when none moved', async () => {
