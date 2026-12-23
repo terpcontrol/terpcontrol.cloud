@@ -29,8 +29,8 @@ paths:
    whole, and a figure outside what the firmware reads is refused before anything is written. The automation token
    does not open this route: its session passes only the admin routes (`/v1/admin/...`).
 5. **Check.** A device that is online reports within seconds. One that is offline gets the stored configuration
-   when it next connects - the cloud's copy wins over the device's. The diary shows the change under the
-   administrator's name.
+   when it next connects - the cloud's copy wins over the device's, unless somebody changes a setting at the device
+   after this. The diary shows the change under the administrator's name.
 
 **What cannot be restored:** the figures the server decides itself and recomputes on every save - for a fridge
 `daynight.maxDehumidifySeconds`, `daynight.targetHumidityDiff`, `daynight.useLongHumidityAvg`,

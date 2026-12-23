@@ -125,9 +125,20 @@ namespace fg {
     // The settings the device runs, as the document it would publish after a
     // change on its own menu. Sent along with every fetch, so a cloud that holds
     // no configuration for the device - a fresh registration, a restored backup -
-    // learns it without anyone touching the hardware. The cloud keeps it only
-    // while it has none of its own; one it already holds is never replaced.
+    // learns it without anyone touching the hardware, and one that holds an
+    // older copy than a change made here while it was away takes the change.
     std::function<std::string()> config_reporter;
+
+    // When the settings were last changed on the device itself, by its clock,
+    // until a configuration from the cloud shows the cloud has heard: 0 for
+    // none, and for a change made while the clock could not be trusted, which
+    // the cloud's copy then wins over. In NVS (`config_at`), so a change made
+    // offline is still dated after a reboot. The loop task's own.
+    time_t config_changed_at = 0;
+    // A clock below this was never set: the RTC lost its battery, or a type
+    // without one has had no SNTP since it booted.
+    static constexpr time_t CLOCK_SET = 1767225600;  // 2026-01-01
+    void noteConfigChanged(time_t at);
 
     bool custom_mqtt = false;
 
