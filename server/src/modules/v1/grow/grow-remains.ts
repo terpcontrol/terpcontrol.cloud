@@ -31,9 +31,11 @@ export interface GrowRemainsModels {
  * Every step is a delete or an update by the grow's id, so a run that stops halfway is finished by running it again,
  * which is what the daily sweep does for a grow whose remains are still there. Its pictures, lines and plants go last:
  * they are what the sweep finds such a grow by.
+ *
+ * Answers how many lines were deleted.
  */
-export const removeGrowRemains = async (models: GrowRemainsModels, growIds: string[]): Promise<void> => {
-  if (growIds.length === 0) return;
+export const removeGrowRemains = async (models: GrowRemainsModels, growIds: string[]): Promise<number> => {
+  if (growIds.length === 0) return 0;
   const growId = { $in: growIds };
 
   await models.shareLinks.deleteMany({ 'subject.type': 'grow', 'subject.id': growId });
@@ -43,10 +45,12 @@ export const removeGrowRemains = async (models: GrowRemainsModels, growIds: stri
   await models.plans.updateMany({ growId }, { $set: { growId: null } });
   // The schema's delete hook takes the stored bytes along.
   await models.media.deleteMany({ growId });
-  await models.entries.deleteMany({
+  const { deletedCount } = await models.entries.deleteMany({
     growId,
     $or: [{ source: { $in: ['human', 'preset'] } }, { kind: { $in: ['phase', 'move', 'harvest'] } }, ...BY_THE_GROWER.$or!],
   });
   await models.entries.updateMany({ growId }, { $set: { growId: null, plantIds: [] } });
   await models.plants.deleteMany({ growId });
+
+  return deletedCount ?? 0;
 };

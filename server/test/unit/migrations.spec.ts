@@ -24,6 +24,7 @@ import { grows } from '@/migrations/steps/010-grows';
 import { newestRepeatedLines } from '@/migrations/steps/011-entries';
 import { MigrationContext } from '@/migrations/migration';
 import { MigrationRunner, RejectedRows, RunEvent, runProgress } from '@/migrations/migration-runner';
+import { AccountsSharingAName } from '@/migrations/account-names';
 import { StaleMigrationRecord, TwoGenerationsOfOldData } from '@/migrations/preflight';
 import { MIGRATION_STEPS } from '@/migrations/steps';
 import { warningsRouting } from '@/migrations/steps/015-warnings-routing';
@@ -51,6 +52,9 @@ import { firstStill } from '@/migrations/steps/037-first-still';
 import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
 import { buildsOfPastUpdates } from '@/migrations/steps/040-builds-of-past-updates';
 import { endedAccess } from '@/migrations/steps/041-ended-access';
+import { filmsByTheirSpan } from '@/migrations/steps/043-films-by-their-span';
+import { cameraPlacements } from '@/migrations/steps/044-camera-placements';
+import { accountNamesAndFormerOwners } from '@/migrations/steps/045-account-names-and-former-owners';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
@@ -852,6 +856,109 @@ describe('the demo account', () => {
 
   it('runs where there is no collection yet', async () => {
     await demoAccount.run(new MigrationContext(db(), false, new Date(AT)));
+  });
+});
+
+describe('films known by both ends of their span', () => {
+  const BY_START = { cameraId: 1, kind: 1, window: 1, capturedAt: 1 } as const;
+  const startsAt = new Date(AT - 7 * DAY);
+  const endsAt = new Date(AT);
+  const film = (id: string, window: string) => ({ id, kind: 'timelapse', cameraId: 'cam', window, capturedAt: startsAt, endsAt });
+
+  it('gives the films somebody chose their end, drops the index that allowed one a start, and frees a grow of a film that is gone', async () => {
+    await collection('media').insertMany([film('chosen', 'custom'), film('the-week', 'week')]);
+    await collection('media').createIndex(BY_START, { unique: true });
+    await collection('grows').insertMany([
+      { id: 'filmed', filmMediaId: 'chosen' },
+      { id: 'dead', filmMediaId: 'gone' },
+    ]);
+    const seen = async () => ({
+      chosen: (await one<Record<string, any>>('media', { id: 'chosen' }))?.spanEndsAt ?? null,
+      week: (await one<Record<string, any>>('media', { id: 'the-week' }))?.spanEndsAt ?? null,
+      filmed: (await one<Record<string, any>>('grows', { id: 'filmed' }))?.filmMediaId,
+      dead: (await one<Record<string, any>>('grows', { id: 'dead' }))?.filmMediaId,
+      indexed: (await collection('media').indexes()).some(index => index.name === 'cameraId_1_kind_1_window_1_capturedAt_1'),
+    });
+
+    await filmsByTheirSpan.run(new MigrationContext(db(), true, new Date(AT)));
+    expect(await seen()).toEqual({ chosen: null, week: null, filmed: 'chosen', dead: 'gone', indexed: true });
+
+    const context = new MigrationContext(db(), false, new Date(AT));
+    await filmsByTheirSpan.run(context);
+    const done = { chosen: endsAt, week: null, filmed: 'chosen', dead: null, indexed: false };
+    expect(await seen()).toEqual(done);
+    expect(context.stats).toMatchObject({ 'media.filmsGivenTheirSpan': 1, 'grows.filmGone': 1, 'media.startIndexDropped': 1 });
+
+    await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
+    expect(await seen()).toEqual(done);
+  });
+
+  it('marks a film whose beginning has no pictures left, and none whose camera was added later, was off or took few', async () => {
+    const phase = (id: string, cameraId: string) => ({ ...film(id, 'phase'), cameraId });
+    await collection('cameras').insertMany([
+      { id: 'swept', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'kept', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'late', createdAt: new Date(AT - 4 * DAY) },
+      { id: 'off', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'seldom', createdAt: new Date(AT - 90 * DAY) },
+    ]);
+    const stills = (cameraId: string, from: number, count = 24) =>
+      Array.from({ length: count }, (_, hour) => ({
+        id: `${cameraId}-${from + hour}`,
+        kind: 'still',
+        cameraId,
+        capturedAt: new Date(from + (hour * DAY) / count),
+      }));
+    await collection('media').insertMany([
+      ...stills('swept', AT - 2 * DAY),
+      ...stills('kept', AT - 7 * DAY),
+      ...stills('late', AT - 4 * DAY),
+      // Off on the film's first day, with pictures from before it and after it.
+      ...stills('off', AT - 9 * DAY),
+      ...stills('off', AT - 5 * DAY),
+      ...stills('seldom', AT - 7 * DAY, 4),
+      // What a diary holds and a grow's cover are spared by retention, so they say nothing about it.
+      ...stills('swept', AT - 12 * DAY, 20).map((still, index) => ({ ...still, id: `held-${index}` })),
+      phase('film-swept', 'swept'),
+      phase('film-kept', 'kept'),
+      phase('film-late', 'late'),
+      phase('film-off', 'off'),
+      phase('film-seldom', 'seldom'),
+    ]);
+    await collection('entries').insertMany([{ id: 'line', mediaIds: Array.from({ length: 19 }, (_, index) => `held-${index}`) }]);
+    await collection('grows').insertOne({ id: 'grow', coverMediaId: 'held-19' });
+
+    await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
+
+    expect(await collection('media').distinct('id', { picturesGone: true })).toEqual(['film-swept']);
+  });
+
+  /** MongoDB up to 4.4 drops no index of a collection while another one of it is being built, which mongoose does meanwhile. */
+  it('waits with the drop while the new index is being built', async () => {
+    await collection('media').createIndex(BY_START, { unique: true });
+    let refused = 0;
+    const building = Object.create(db(), {
+      collection: {
+        value: (name: string) => {
+          const one = db().collection(name);
+          const drop = one.dropIndex.bind(one);
+          one.dropIndex = async index => {
+            if (refused++ < 2) throw Object.assign(new Error('building'), { codeName: 'BackgroundOperationInProgressForNamespace' });
+            return drop(index);
+          };
+          return one;
+        },
+      },
+    });
+
+    await filmsByTheirSpan.run(new MigrationContext(building, false, new Date(AT)));
+
+    expect(refused).toBe(3);
+    expect((await collection('media').indexes()).map(index => index.name)).toEqual(['_id_']);
+  });
+
+  it('runs where there is no collection yet', async () => {
+    await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
   });
 });
 
@@ -3161,6 +3268,167 @@ describe('the date a camera first delivered', () => {
   });
 });
 
+describe('where the cameras stood', () => {
+  const at = (days: number) => new Date(AT + days * DAY);
+  const stay = (spaceId: string | null, from: number, to: number | null) => ({
+    spaceId,
+    startedAt: at(from),
+    endedAt: to === null ? null : at(to),
+  });
+  const camera = (id: string, spaceId: string | null, more: object = {}) => ({
+    id,
+    createdAt: at(0),
+    deviceId: null,
+    spaceId,
+    removedAt: null,
+    ...more,
+  });
+  const film = (id: string, cameraId: string, from: number, to: number | null) => ({
+    id,
+    cameraId,
+    kind: 'timelapse',
+    capturedAt: at(from),
+    endsAt: to === null ? null : at(to),
+  });
+  const still = (id: string, cameraId: string, days: number) => ({ id, cameraId, kind: 'still', capturedAt: at(days) });
+  const stood = async (id: string) => (await one<Record<string, any>>('cameras', { id }))?.placements ?? null;
+  const shows = async (id: string) => (await one<Record<string, any>>('media', { id }))?.filmedIn;
+
+  it('is read off the device a camera went along with, else taken as where it stands, and says what each film shows', async () => {
+    await collection('devices').insertMany([
+      { id: 'moved', spaceId: 'new', placements: [stay('old', -5, 4), stay('new', 4, null)] },
+      { id: 'left', spaceId: null, placements: [stay('old', -5, 4)] },
+      { id: 'came-later', spaceId: 'new', placements: [stay('older', -9, -6), stay('new', 2, null)] },
+    ]);
+    await collection('cameras').insertMany([
+      camera('along', 'new', { deviceId: 'moved' }),
+      camera('nowhere-now', null, { deviceId: 'left' }),
+      camera('before-its-device', 'new', { deviceId: 'came-later' }),
+      camera('taken-away-before', 'old', { deviceId: 'moved', removedAt: at(3) }),
+      camera('put-elsewhere', 'other', { deviceId: 'moved' }),
+      camera('by-itself', 'tent'),
+      camera('never-placed', null),
+      camera('has-one', 'tent', { placements: [stay('tent', 1, null)] }),
+    ]);
+    await collection('media').insertMany([
+      film('f-old', 'along', 1, 2),
+      film('f-across', 'along', 3, 5),
+      film('f-new', 'along', 5, null),
+      film('f-alone', 'by-itself', 1, 2),
+      film('f-nowhere', 'never-placed', 1, 2),
+      still('a-still', 'along', 1),
+      still('across-old', 'along', 3.5),
+      still('across-new', 'along', 4.5),
+    ]);
+
+    const rehearsal = new MigrationContext(db(), true, at(9));
+    await cameraPlacements.run(rehearsal);
+    expect(await stood('along')).toBeNull();
+
+    const context = new MigrationContext(db(), false, at(9));
+    await cameraPlacements.run(context);
+    expect(rehearsal.stats).toEqual(context.stats);
+    expect(context.stats).toEqual({
+      'cameras.movedWithTheirDevice': 2,
+      'cameras.whereTheirDeviceStood': 2,
+      'cameras.takenAsNeverMoved': 2,
+      'cameras.standingNowhere': 1,
+      'media.filmsPlaced': 5,
+      'media.filmsAcrossAMove': 1,
+      rejected: 0,
+    });
+
+    expect(await stood('along')).toEqual([stay('old', -5, 4), stay('new', 4, null)]);
+    expect(await stood('nowhere-now')).toEqual([stay('old', -5, 4)]);
+    expect(await stood('before-its-device')).toEqual([stay(null, 0, 2), stay('new', 2, null)]);
+    expect(await stood('taken-away-before')).toEqual([stay('old', -5, null)]);
+    expect(await stood('put-elsewhere')).toEqual([stay('other', 0, null)]);
+    expect(await stood('by-itself')).toEqual([stay('tent', 0, null)]);
+    expect(await stood('never-placed')).toEqual([stay(null, 0, null)]);
+    expect(await stood('has-one')).toEqual([stay('tent', 1, null)]);
+
+    expect([await shows('f-old'), await shows('f-across'), await shows('f-new')]).toEqual([['old'], ['old', 'new'], ['new']]);
+    expect([await shows('f-alone'), await shows('f-nowhere')]).toEqual([['tent'], [null]]);
+    expect(await shows('a-still')).toBeUndefined();
+
+    const again = new MigrationContext(db(), false, at(10));
+    await cameraPlacements.run(again);
+    expect(Object.values(again.stats).filter(count => count !== 0)).toEqual([]);
+  });
+
+  it('counts a time nothing was taken in as no place of a film, unless its film is known to have lost pictures', async () => {
+    const away = { placements: [stay('tent', 0, 4), stay(null, 4, 5), stay('tent', 5, null)] };
+    await collection('cameras').insertMany([
+      camera('given-up', 'tent', away),
+      camera('used-outside', 'tent', away),
+      camera('unplaced-at-first', 'tent', { placements: [stay(null, 0, 2), stay('tent', 2, null)] }),
+    ]);
+    await collection('media').insertMany([
+      film('f-given-up', 'given-up', 3, 6),
+      still('g1', 'given-up', 3.5),
+      still('g2', 'given-up', 5.5),
+      film('f-used-outside', 'used-outside', 3, 6),
+      still('u1', 'used-outside', 3.5),
+      still('u2', 'used-outside', 4.5),
+      still('u3', 'used-outside', 5.5),
+      { ...film('f-marked', 'given-up', 2, 6), picturesGone: true },
+      film('f-first', 'unplaced-at-first', 1, 6),
+      still('f1', 'unplaced-at-first', 3),
+    ]);
+
+    await cameraPlacements.run(new MigrationContext(db(), false, at(9)));
+
+    expect([await shows('f-given-up'), await shows('f-first')]).toEqual([['tent'], ['tent']]);
+    expect([await shows('f-used-outside'), await shows('f-marked')]).toEqual([
+      ['tent', null],
+      ['tent', null],
+    ]);
+  });
+
+  describe('where a free camera´s stills go after thirty days', () => {
+    const setting = { PREMIUM_ENFORCED: 'true', PREMIUM_FREE_RETENTION: 'true', PREMIUM_FREE_STILL_DAYS: '30' };
+    const before = { ...process.env };
+    beforeEach(() => void Object.assign(process.env, setting));
+    afterEach(() => {
+      for (const name of Object.keys(setting)) {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    });
+
+    /** On the sixtieth day everything before the thirtieth is gone; the film reaches from before it to after. */
+    const filmOf = async (moved: number, ...stills: number[]) => {
+      await collection('cameras').insertOne(camera('moved', 'tent', { placements: [stay('host', 0, moved), stay('tent', moved, null)] }));
+      await collection('media').insertMany([
+        { ...film('f-week', 'moved', 26, 33), window: 'week' },
+        ...stills.map(day => still(`still-${day}`, 'moved', day)),
+      ]);
+      for (const step of [firstStill, filmsByTheirSpan, cameraPlacements]) await step.run(new MigrationContext(db(), false, at(60)));
+      return shows('f-week');
+    };
+
+    it('keeps the place of a stay from before that, though the camera is dated by a still from after it', async () => {
+      expect(await filmOf(28, 31)).toEqual(['host', 'tent']);
+    });
+
+    it('keeps it though an older still is left, which a diary holds', async () => {
+      await collection('entries').insertOne({ id: 'line', mediaIds: ['still-20'] });
+      expect(await filmOf(28, 20, 31)).toEqual(['host', 'tent']);
+    });
+
+    it('keeps it where only the end of the stay is younger, and leaves out one that is younger as a whole', async () => {
+      expect(await filmOf(31, 32)).toEqual(['host', 'tent']);
+
+      await collection('cameras').insertOne(
+        camera('away', 'tent', { placements: [stay('tent', 0, 31), stay(null, 31, 32), stay('tent', 32, null)] }),
+      );
+      await collection('media').insertMany([film('f-away', 'away', 30.5, 33), still('a1', 'away', 30.6), still('a2', 'away', 32.5)]);
+      await cameraPlacements.run(new MigrationContext(db(), false, at(60)));
+      expect(await shows('f-away')).toEqual(['tent']);
+    });
+  });
+});
+
 describe('the stage rule for CO2 raised to 8000 ppm', () => {
   const rule = (id: string, origin: string, presetKey: string | null, upper: number) => ({
     id,
@@ -3353,5 +3621,194 @@ describe('the codes of accounts an administrator switched off', () => {
     const again = new MigrationContext(db(), false, new Date(AT + DAY));
     await endedAccess.run(again);
     expect(again.stats).toMatchObject({ 'users.codesDropped': 0 });
+  });
+});
+
+describe('the keys addresses and usernames are compared by', () => {
+  const account = (id: string, email: string, handle: string, more: Record<string, unknown> = {}) => ({
+    id,
+    email,
+    handle,
+    isActive: true,
+    createdAt: new Date(AT),
+    deletionStartedAt: null,
+    ...more,
+  });
+  const keysOf = async (id: string) => {
+    const row = await one<Record<string, any>>('users', { id });
+    return [row?.email, row?.emailKey, row?.handle, row?.handleKey];
+  };
+  const run = async (dryRun = false) => {
+    const context = new MigrationContext(db(), dryRun, new Date(AT));
+    await accountNamesAndFormerOwners.run(context);
+    return context.stats;
+  };
+
+  /** The runner over a database every step has run on, so that only what each start asks is left. */
+  const start = async () => {
+    const runner = new MigrationRunner(connection);
+    await runner.run({ dryRun: false, allowRejects: true });
+    await runner.finish();
+  };
+  const recordEveryStep = () => collection('migrations').insertMany(MIGRATION_STEPS.map(step => ({ name: step.name })));
+  /** An account in the new shape stands under `users`, so the fixture's old rows have to be gone. */
+  const emptied = async () => {
+    for (const existing of await db().collections()) await existing.drop();
+  };
+  const allUsers = () => collection('users').find().sort({ id: 1 }).toArray();
+
+  it('gives every account its own, whatever its spelling, changes no name and writes nothing the second time', async () => {
+    await emptied();
+    await collection('users').insertMany([
+      account('plain', 'plain@test.invalid', 'plain'),
+      account('capital', 'Capital@Test.invalid', 'Capital Name'),
+      // The old shape, which only a dry run can meet under this name.
+      { user_id: 'old', username: 'old@test.invalid' },
+    ]);
+
+    expect(await run(true)).toMatchObject({ 'users.keyed': 2, rejected: 0 });
+    expect(await keysOf('plain')).toEqual(['plain@test.invalid', undefined, 'plain', undefined]);
+
+    expect(await run()).toMatchObject({ 'users.keyed': 2 });
+    expect(await keysOf('plain')).toEqual(['plain@test.invalid', 'plain@test.invalid', 'plain', 'plain']);
+    expect(await keysOf('capital')).toEqual(['Capital@Test.invalid', 'capital@test.invalid', 'Capital Name', 'capital name']);
+    expect(await run()).toEqual({ 'users.keyed': 0, 'devices.formerOwnersForgotten': 0, rejected: 0 });
+  });
+
+  const HOW_LONG = `created ${new Date(AT).toISOString().slice(0, 10)}`;
+  it.each([
+    {
+      said: 'e-mail address',
+      rows: [account('one', 'Max@test.invalid', 'first'), account('two', 'max@test.invalid', 'second', { isActive: false })],
+      group: 'The same e-mail address. The unwanted account has to go:',
+      ways: [
+        '  db.users.updateOne({ id: "<unwanted id>" }, { $set: { email: "remove-<unwanted id>@example.invalid" } })',
+        '  Then start again and delete that account under Admin (Verwaltung): only that takes along everything it owns.',
+      ],
+      way: { email: 'remove-two@example.invalid' },
+    },
+    {
+      said: 'username',
+      // Spacing is folded as case is; nothing refused such a name before the rule.
+      rows: [account('one', 'first@test.invalid', 'Max M'), account('two', 'second@test.invalid', 'max  m', { isActive: false })],
+      group: 'The same username. These may well be two people, so one of them needs another username:',
+      ways: ['  db.users.updateOne({ id: "<id>" }, { $set: { handle: "<another username>" } })', '  Then start again.'],
+      way: { handle: 'max-2' },
+    },
+  ])('refuses two accounts whose $said is one but for case or spacing, writes nothing, and goes on after the write it advises', async one => {
+    await emptied();
+    await collection('users').insertMany([...one.rows.map(row => ({ ...row })), account('three', 'three@test.invalid', 'three')]);
+    await collection('devices').insertMany([
+      { id: 'theirs', ownerId: 'one' },
+      { id: 'given-up', ownerId: null, state: { released: { at: new Date(AT), by: 'given_up', ownerId: 'gone', name: 'My fan' } } },
+    ]);
+    const before = [await allUsers(), await collection('devices').find().sort({ id: 1 }).toArray()];
+    const refused = [
+      'Refusing to start: there are accounts whose e-mail address or username differs only in case or spacing.',
+      'Both are unique whatever their case and spacing. No account has been changed.',
+      '',
+      one.group,
+      `  account one: ${HOW_LONG}, active, owns 1 device`,
+      `  account two: ${HOW_LONG}, not activated, owns 0 devices`,
+      '',
+      'While the previous version still runs, do it there under Admin (Verwaltung): delete the account, or change the username.',
+      'Where it no longer runs, in the database:',
+      ...one.ways,
+      '',
+      'The steps are in server/src/migrations/README.md, "Two accounts with one address or username".',
+    ].join('\n');
+
+    const runner = new MigrationRunner(connection);
+    for (const attempt of [
+      () => run(),
+      () => run(true),
+      () => runner.check(),
+      () => runner.run({ dryRun: true }),
+      () => runner.run({ dryRun: false, allowRejects: true }),
+    ]) {
+      const error = await attempt().then(
+        () => null,
+        reason => reason as Error,
+      );
+      expect(error).toBeInstanceOf(AccountsSharingAName);
+      expect(error?.message).toBe(refused);
+    }
+    expect([await allUsers(), await collection('devices').find().sort({ id: 1 }).toArray()]).toEqual(before);
+    expect(await collection('migrations').countDocuments()).toBe(0);
+
+    await collection('users').updateOne({ id: 'two' }, { $set: one.way });
+    expect(await run()).toMatchObject({ 'users.keyed': 3, 'devices.formerOwnersForgotten': 1 });
+    await expect(runner.check()).resolves.toBeUndefined();
+  });
+
+  it('prints the refusal of the step itself as it is written, with nothing in front of it', async () => {
+    await emptied();
+    await recordEveryStep();
+    await collection('migrations').deleteOne({ name: '045-account-names-and-former-owners' });
+    // Let in after the run has asked, as an earlier step of the same run might.
+    const index = MIGRATION_STEPS.findIndex(step => step.name === '045-account-names-and-former-owners');
+    const original = MIGRATION_STEPS[index];
+    MIGRATION_STEPS[index] = {
+      name: original.name,
+      run: async context => {
+        await collection('users').insertMany([account('one', 'Max@test.invalid', 'first'), account('two', 'max@test.invalid', 'second')]);
+        await original.run(context);
+      },
+    };
+    try {
+      await expect(new MigrationRunner(connection).run({ dryRun: false })).rejects.toThrow(AccountsSharingAName);
+    } finally {
+      MIGRATION_STEPS[index] = original;
+    }
+    expect(await collection('migrations').countDocuments({ name: original.name })).toBe(0);
+  });
+
+  it('on every start, fills what an earlier version of the server left out and corrects what it moved, by unique indexes', async () => {
+    await emptied();
+    await recordEveryStep();
+    await collection('users').insertMany([
+      account('kept', 'kept@test.invalid', 'kept', { emailKey: 'kept@test.invalid', handleKey: 'kept' }),
+      account('swapped-1', 'B@test.invalid', 'b', { emailKey: 'a@test.invalid', handleKey: 'a' }),
+      account('swapped-2', 'A@test.invalid', 'a', { emailKey: 'b@test.invalid', handleKey: 'b' }),
+    ]);
+    for (const [fields, options] of usersSchema.indexes()) await collection('users').createIndex(fields as never, options as never);
+    // Made while an earlier version ran, which knows no keys: more than one of them stands under the indexes.
+    await collection('users').insertMany([
+      account('made-since', 'Since@test.invalid', 'Since'),
+      account('made-later', 'Later@test.invalid', 'Later'),
+    ]);
+
+    await start();
+    expect(await keysOf('made-since')).toEqual(['Since@test.invalid', 'since@test.invalid', 'Since', 'since']);
+    expect(await keysOf('made-later')).toEqual(['Later@test.invalid', 'later@test.invalid', 'Later', 'later']);
+    expect(await keysOf('swapped-1')).toEqual(['B@test.invalid', 'b@test.invalid', 'b', 'b']);
+    expect(await keysOf('swapped-2')).toEqual(['A@test.invalid', 'a@test.invalid', 'a', 'a']);
+    expect(await keysOf('kept')).toEqual(['kept@test.invalid', 'kept@test.invalid', 'kept', 'kept']);
+
+    // And one it let in although another had the name.
+    await collection('users').insertOne(account('twin', 'KEPT@test.invalid', 'twin'));
+    await expect(start()).rejects.toThrow(AccountsSharingAName);
+  });
+
+  it('takes an account that is gone off the devices it had given up, and leaves one that is there', async () => {
+    await collection('users').deleteMany({});
+    await collection('devices').deleteMany({});
+    await collection('users').insertOne(account('here', 'here@test.invalid', 'here'));
+    const released = (ownerId: string | null, name: string | null) => ({ state: { released: { at: new Date(AT), by: 'given_up', ownerId, name } } });
+    await collection('devices').insertMany([
+      { id: 'of-nobody', ownerId: null, ...released('gone', 'My fan') },
+      { id: 'of-somebody', ownerId: null, ...released('here', 'My lamp') },
+      { id: 'never-released', ownerId: 'here', state: { released: null } },
+    ]);
+    const releasedOf = async (id: string) => (await one<{ id: string; state: { released: unknown } }>('devices', { id }))?.state.released;
+
+    expect(await run(true)).toMatchObject({ 'devices.formerOwnersForgotten': 1 });
+    expect(await releasedOf('of-nobody')).toMatchObject({ ownerId: 'gone' });
+
+    expect(await run()).toMatchObject({ 'devices.formerOwnersForgotten': 1 });
+    expect(await releasedOf('of-nobody')).toEqual({ at: new Date(AT), by: 'given_up', ownerId: null, name: null });
+    expect(await releasedOf('of-somebody')).toMatchObject({ ownerId: 'here', name: 'My lamp' });
+    expect(await releasedOf('never-released')).toBeNull();
+    expect(await run()).toMatchObject({ 'devices.formerOwnersForgotten': 0 });
   });
 });

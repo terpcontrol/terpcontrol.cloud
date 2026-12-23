@@ -1,6 +1,7 @@
 import type { PlanStep } from '@fg2/shared-types/v1';
 import { stageAlarmBands } from '@fg2/shared-types/v1-schemas';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { MailService } from '@modules/mail/mail.service';
 import { PlanEngineService } from '@modules/v1/plan/plan-engine.service';
 import { PlanProgressService } from '@modules/v1/plan/plan-progress.service';
@@ -323,6 +324,7 @@ describe('a device stood in a space', () => {
       followClimate: async () => undefined,
       dropStage: async deviceId => void dropped.push(deviceId),
       leaveClimate: async () => undefined,
+      leaveSpell: async () => undefined,
       climateHere: async () => null,
       stageOf: deviceIds => service.stageOf(deviceIds),
     };
@@ -676,6 +678,33 @@ describe('every climate written moves the place´s bands', () => {
     expect(await bands()).toEqual(VEG);
   });
 
+  /** The menu's own "Standard" is the end of a spell like any other: name and bands with the figures. */
+  it('ends a spell ended at the device´s own menu on the climate it came from, through an "off" in between too', async () => {
+    ({ configuration, ingest } = deviceStackOn(db, null, { [STAGE_ALARMS]: service }));
+    const menu = async (workmode: string) => ingest.handle(`/devices/${DEVICE}/configuration`, JSON.stringify({ ...(await document()), workmode }));
+    const named = async () => (await db.devices.findOne({ id: DEVICE }).lean())!.appliedClimate;
+
+    for (const spell of ['drying', 'germination'] as const) {
+      for (const way of [['small'], ['off', 'small']]) {
+        await steuerung('flowering');
+        await steuerung(spell);
+        expect(await bands()).not.toEqual(FLOWER);
+        for (const mode of way) await menu(mode);
+
+        expect(await bands()).toEqual(FLOWER);
+        expect(await bands(OTHER)).toEqual(FLOWER);
+        expect(await named()).toEqual({ stage: 'flowering', preset: null });
+      }
+    }
+
+    // From no named climate, the place watches no stage's lines until one is written.
+    await db.devices.updateOne({ id: DEVICE }, { $set: { appliedClimate: null } });
+    await steuerung('drying');
+    await menu('small');
+    expect(await bands()).toEqual([undefined, undefined, undefined]);
+    expect(await named()).toBeNull();
+  });
+
   describe('a Grow-Plan step', () => {
     const NOW = new Date();
     /** The device's Grow-Plan, standing on one step, and the engine's pass at `now` (the device answering). */
@@ -694,7 +723,16 @@ describe('every climate written moves the place´s bands', () => {
       });
       const mail = { send: async () => undefined } as unknown as MailService;
       const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, service);
-      const progress = new PlanProgressService(db.plans, db.devices, db.users, new EntryWriterService(db.entries), phases, mail);
+      const progress = new PlanProgressService(
+        db.plans,
+        db.devices,
+        db.users,
+        new EntryWriterService(db.entries),
+        phases,
+        mail,
+        null,
+        new NamesService(db.spaces, db.devices, db.cameras, db.users),
+      );
       await new PlanEngineService(db.plans, db.devices, configuration, progress).run(now);
     };
     const named = async () => (await db.devices.findOne({ id: DEVICE }).lean())!.appliedClimate;
@@ -794,6 +832,27 @@ describe('every climate written moves the place´s bands', () => {
     const seedling = presetConfiguration('seedling', null, DOCUMENT, true)!;
     expect(await document()).toMatchObject({ day: seedling.day, night: seedling.night, workmode: 'small' });
     expect(await db.devices.findOne({ id: DEVICE }).lean()).toMatchObject({ appliedClimate: { stage: 'seedling', preset: null } });
+  });
+
+  /** Ended while the device is switched off, the figures from before come back, and the end sheet is told so. */
+  it('ends a germination begun from no named climate on the figures from before while regulation is off, and says so', async () => {
+    await steuerung('germination');
+    await configuration.configure(DEVICE, { control: false }, OWNER);
+    const told = async () => {
+      const device = (await db.devices.findOne({ id: DEVICE }).lean())!;
+      return spellEndsOn(controlOf('controller', device.configuration, device.baseWorkmode), device);
+    };
+    expect(await told()).toEqual({ endsOn: null });
+    // Switched on again it germinates on, and ends on "Sämling · mit Licht" as ever.
+    await configuration.configure(DEVICE, { control: true }, OWNER);
+    expect(await told()).toEqual({ endsOn: { stage: 'seedling', preset: null } });
+    await configuration.configure(DEVICE, { control: false }, OWNER);
+
+    await configuration.configure(DEVICE, { mode: 'standard' }, OWNER);
+
+    expect(await bands()).toEqual([undefined, undefined, undefined]);
+    expect(await document()).toMatchObject({ day: DOCUMENT.day, night: DOCUMENT.night, workmode: 'off' });
+    expect((await db.devices.findOne({ id: DEVICE }).lean())?.appliedClimate ?? null).toBeNull();
   });
 
   /** A spell's figures are thrown away at its end anyway: one nudged by hand ends on the climate it came from, as an untouched one does. */

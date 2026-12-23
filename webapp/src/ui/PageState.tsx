@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,13 +20,13 @@ import { refusalText } from '@/ui/refusal';
  * that, offering the same tap again - in the caller's `fallback` where it can
  * say what was being tried.
  */
-export function Refused({ error, fallback, className }: { error: unknown; fallback?: string; className?: string }) {
+export function Refused({ error, fallback, className, id }: { error: unknown; fallback?: string; className?: string; id?: string }) {
   // Subscribed so the sentence is written again when the language changes.
   useTranslation();
   if (!error) return null;
 
   return (
-    <p className={className ? `${ui.problem} ${className}` : ui.problem} role="alert">
+    <p id={id} className={className ? `${ui.problem} ${className}` : ui.problem} role="alert">
       {refusalText(error, fallback)}
     </p>
   );
@@ -168,19 +169,23 @@ export function Waiting({ lines = 3, title }: { lines?: number; title?: string }
 
 /**
  * Nothing here yet: the sentence that says what is missing, in the dashed shape every screen says it in, and - where
- * the page has no other - the way to where it is set or added.
+ * the page has no other - the way to where it is set or added, as the button it is. The page's main lists name what
+ * is missing with a picture too (`icon`): a small mark in a soft round, above the sentence, so an empty page reads
+ * as that page rather than as a note left on it. The picture says nothing the sentence does not.
  */
-export function NothingHere({ children, to, where }: { children: ReactNode; to?: string; where?: string }) {
+export function NothingHere({ children, to, where, icon: Icon }: { children: ReactNode; to?: string; where?: string; icon?: LucideIcon }) {
   return (
-    <p className={`${ui.cardDashed} ${ui.note}`}>
-      {children}
+    <p className={`${ui.cardDashed} ${ui.note} ${styles.nothing}`}>
+      {Icon ? (
+        <span className={`${ui.mark} ${styles.nothingMark}`} aria-hidden>
+          <Icon size={20} strokeWidth={1.75} />
+        </span>
+      ) : null}
+      <span>{children}</span>
       {to ? (
-        <>
-          {' '}
-          <Link to={to} className={styles.wayOn}>
-            {where}
-          </Link>
-        </>
+        <Link to={to} className={`${ui.button} ${styles.wayOn}`}>
+          {where}
+        </Link>
       ) : null}
     </p>
   );

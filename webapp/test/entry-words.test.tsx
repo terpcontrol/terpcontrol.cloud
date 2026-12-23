@@ -363,10 +363,33 @@ describe('a line about some of a grow´s plants', () => {
     });
     const ph = [{ key: 'ph', name: 'pH', unit: '' }];
     const { container, rerender } = render(<Words entry={measured} people={[]} measurements={ph} plants={plants} />);
-    expect(container.textContent).toMatch(/A1 · pH 6\.2 · A1 · pH 5\.9 · deleted plant/);
+    expect(container.textContent).toMatch(/A1, deleted plant · pH 6\.2 · A1 · pH 5\.9 · deleted plant/);
 
     // A reader not told the grow's plants cannot say which are gone, and says nothing of it.
     rerender(<Words entry={measured} people={[]} measurements={ph} plants={[]} />);
+    expect(container.textContent).not.toMatch(/deleted/);
+    cleanup();
+  });
+
+  /** "Du hast gedüngt · Haze 2 · 2 L" read "Du hast gedüngt · 2 L" once Haze 2 was deleted: a line about the whole grow. */
+  it('goes on saying that a line was about a plant deleted since', () => {
+    const { container, rerender } = render(<Words entry={water(['gone'])} people={[]} plants={plants} />);
+    expect(container.textContent).toMatch(/ · deleted plant · 1\.5/);
+
+    rerender(<Words entry={water(['a1', 'gone', 'gone-2'])} people={[]} plants={plants} />);
+    expect(container.textContent).toMatch(/ · A1, 2 deleted plants · 1\.5/);
+
+    // A line about that plant alone names it once, its reading not again.
+    const alone = entryOf({
+      kind: 'measurement',
+      plantIds: ['gone'],
+      values: { kind: 'measurement', readings: [{ key: 'ph', value: 5.9, plantId: 'gone' }] },
+    });
+    rerender(<Words entry={alone} people={[]} measurements={[{ key: 'ph', name: 'pH', unit: '' }]} plants={plants} />);
+    expect(container.textContent).toMatch(/deleted plant · pH 5\.9$/);
+
+    // Until the grow's plants are read nobody is called deleted.
+    rerender(<Words entry={water(['gone'])} people={[]} plants={[]} />);
     expect(container.textContent).not.toMatch(/deleted/);
     cleanup();
   });

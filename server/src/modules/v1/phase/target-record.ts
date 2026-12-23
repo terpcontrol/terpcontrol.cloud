@@ -7,9 +7,8 @@ import { SETTLE_SECONDS, cycleOf, type Cycle } from '@fg2/shared-types/v1-schema
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { CONFIGURATION_UPDATED, linesOf } from '@modules/device-protocol/change-lines';
-import { settlingOf, type RecordedClimate, type Settling } from '../device/held-targets';
+import { aimedAt, settlingOf, type RecordedClimate, type Settling } from '../device/held-targets';
 import { pendingSettingsOf } from '../device/pending-settings';
-import { targetsOf } from './phase-targets';
 
 /**
  * The record of what a device aimed at over time: written wherever its stored
@@ -23,10 +22,10 @@ import { targetsOf } from './phase-targets';
 
 /** The row a write leaves, or nothing where the targets and the cycle came out of it where they went in. */
 const targetChangeOf = (deviceId: string, type: string, before: unknown, after: unknown, at: Date): StoredTargetChange | null => {
-  const targets = targetsOf(asConfiguration(after));
+  const targets = aimedAt(type, asConfiguration(after));
   const cycle = cycleOf(type, asConfiguration(after));
   const same =
-    JSON.stringify(targetsOf(asConfiguration(before))) === JSON.stringify(targets) &&
+    JSON.stringify(aimedAt(type, asConfiguration(before))) === JSON.stringify(targets) &&
     JSON.stringify(cycleOf(type, asConfiguration(before))) === JSON.stringify(cycle);
 
   return same ? null : { id: uuidv4(), deviceId, at, targets, cycle };
@@ -77,6 +76,29 @@ export const recordOf = async (
     .sort({ at: 1, _id: 1 })
     .lean<StoredTargetChange>();
   return first ? [first] : [];
+};
+
+/**
+ * A device's rows, oldest first and reaching to now, with the newest read as the device runs it now: what a fan's mode
+ * follows and whether CO2 holds at night were not written down until the server learnt to, and a row written before
+ * stands until somebody changes something. Every change of either writes a row of its own since.
+ */
+export const newestAsHeld = (
+  rows: readonly StoredTargetChange[],
+  device: { type: string; configuration?: Record<string, unknown> | null },
+): StoredTargetChange[] => {
+  const newest = rows.at(-1);
+  const cycle = cycleOf(device.type, device.configuration);
+  if (!newest) return [];
+
+  return [
+    ...rows.slice(0, -1),
+    {
+      ...newest,
+      targets: device.type === 'fan' ? aimedAt(device.type, device.configuration) : newest.targets,
+      cycle: newest.cycle && cycle?.co2AtNight ? { ...newest.cycle, co2AtNight: true } : (newest.cycle ?? null),
+    },
+  ];
 };
 
 /** A stretch of a window and the cycle the record says stood over it; null where it does not say. */

@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { useHome } from '@/api/home';
+import { Help } from '@/ui/Help';
 import { LoadFailed, NothingHere, RefreshFailed, Waiting } from '@/ui/PageState';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
 import { MePage } from '../parts';
 import { FollowedTile } from './FollowedTile';
-import { SectionHead } from './SectionHead';
 import styles from './sharing.module.css';
 
 /**
@@ -35,7 +35,12 @@ function Followed() {
   return (
     <>
       <RefreshFailed failedAt={home.isError ? home.dataUpdatedAt : null} now={now} />
-      <SectionHead label={t('me.following.title')} count={t('me.following.count', { count: grows.length })} />
+      {grows.length === 0 ? null : (
+        <p className="label">
+          {t('me.following.count', { count: grows.length })}
+          <Help topic="follow" />
+        </p>
+      )}
       {grows.length === 0 ? (
         <NothingHere>{t('me.following.none')}</NothingHere>
       ) : (

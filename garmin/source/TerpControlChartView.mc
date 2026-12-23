@@ -84,7 +84,7 @@ class TerpControlChartView extends WatchUi.View {
         }
 
         if (_highlight != null) {
-            if (_series != null && _series[_highlight] != null) {
+            if (_error == null && _series != null && _series[_highlight] != null) {
                 dc.setColor(TYPE_TO_COLOR[_highlight], Graphics.COLOR_TRANSPARENT);
                 anyDataDrawn = drawGraphLine(dc, _highlight, graphWidth, graphHeight, graphX, graphY) || anyDataDrawn;
             }
@@ -204,8 +204,15 @@ class TerpControlChartView extends WatchUi.View {
         }
     }
 
+    function onSeriesLoading() as Void {
+        _series = null;
+        _error = null;
+        WatchUi.requestUpdate();
+    }
+
     function onSeriesLoaded(series as Dictionary) as Void {
         _series = series;
+        _error = null;
         WatchUi.requestUpdate();
     }
 
@@ -220,6 +227,10 @@ class TerpControlChartView extends WatchUi.View {
 
     function getSeries() as Dictionary? {
         return _series;
+    }
+
+    function hasError() as Boolean {
+        return _error != null;
     }
 
     function getTimePeriod() as String {

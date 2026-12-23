@@ -1,7 +1,7 @@
-import type { CardValue, SpaceTimeline } from '@fg2/shared-types/v1';
+import type { CardValue, Plant, SpaceTimeline } from '@fg2/shared-types/v1';
 import { beforeAll, describe, expect, it } from 'vitest';
 import i18next from 'i18next';
-import { csvOf, plotOption } from '@/charts/series';
+import { csvOf, plotOption, type Plot, type PlotLine } from '@/charts/series';
 import type { ChartPalette } from '@/charts/tokens';
 import {
   blocksOf,
@@ -158,9 +158,55 @@ const drawn = (data: SpaceTimeline, keys: string[] | null = null, over: Partial<
   };
 };
 
+/** pH of two plants measured in one round, and later of the first, of one deleted since and of the grow as a whole. */
+const roundOfTwo = () => {
+  const definition = { key: 'ph', name: 'pH', unit: '', perPlant: true, targetMin: null, targetMax: null, chart: true };
+  const read = (hours: number, value: number, plantId: string | null) => ({ measuredAt: at(hours), value, plantId, entryId: `${plantId}-${hours}` });
+  const plants = [
+    { id: 'a', label: 'B1' },
+    { id: 'b', label: 'B2' },
+  ] as Plant[];
+  const measured = [{ definition, points: [read(1, 7.4, 'b'), read(1, 6.1, 'a'), read(5, 6.7, null), read(5, 5.9, 'gone'), read(5, 6.3, 'a')] }];
+  return drawn(answer(), [], { shown: { ...drawn(answer()).shown, metrics: [], measurements: ['ph'] }, measured, plants });
+};
+
 beforeAll(() => translate());
 
 describe('what is drawn', () => {
+  /** pH 6,1 and 7,4 of two plants measured in one round were one line with a stroke straight up between them. */
+  it('draws a measurement read per plant as a line for each plant, on one scale', () => {
+    const definition = { key: 'ph', name: 'pH', unit: '', perPlant: true, targetMin: 5.8, targetMax: 6.4, chart: true };
+    const read = (hours: number, value: number, plantId: string) => ({
+      measuredAt: new Date(FROM + hours * HOUR).toISOString(),
+      value,
+      plantId,
+      entryId: `${plantId}-${hours}`,
+    });
+    const measured = [{ definition, points: [read(1, 6.1, 'a'), read(1, 7.4, 'b'), read(5, 6.3, 'a')] }];
+    const { panels } = drawn(answer(), ['m.ph'], { shown: { ...drawn(answer()).shown, metrics: [], measurements: ['ph'] }, measured });
+
+    const { lines, bands } = panels.find(panel => panel.key === 'm.ph')!.plot;
+    expect(lines.map(line => line.points.map(([, value]) => value))).toEqual([[6.1, 6.3], [7.4]]);
+    expect(lines[0].scale).toBe(lines[1].scale);
+    expect(new Set(lines.map(line => line.key)).size).toBe(2);
+    expect(bands).toHaveLength(1);
+
+    // Of more than five plants the lines and dots lay over each other and the band.
+    const strokes = (plants: number) => {
+      const points = Array.from({ length: plants }, (_, plant) => [read(1, 6, `${plant}`), read(5, 6.3, `${plant}`)]).flat();
+      const { panels: many } = drawn(answer(), ['m.ph'], {
+        shown: { ...drawn(answer()).shown, metrics: [], measurements: ['ph'] },
+        measured: [{ definition, points }],
+      });
+      const { series } = plotOption({} as ChartPalette, many.find(panel => panel.key === 'm.ph')!.plot) as {
+        series: { symbol: string; lineStyle: { width: number } }[];
+      };
+      return [series[0].symbol, series[0].lineStyle.width];
+    };
+    expect(strokes(5)).toEqual(['circle', 1.8]);
+    expect(strokes(6)).toEqual(['none', 1]);
+  });
+
   it('opens on temperature, humidity, VPD and CO2, with the strips and the diary, and leaves the rest to a tick', () => {
     const { shown } = drawn(answer());
 
@@ -685,6 +731,21 @@ describe('the cursor', () => {
     expect(restOf([], [], TO, HOUR, null)).toBe(TO);
   });
 
+  /** Of two plants measured in one round the cursor read one figure and nobody's name. */
+  it('reads a measurement taken plant by plant of each plant at the cursor', () => {
+    const { panels } = roundOfTwo();
+    const readings = (hours: number) =>
+      readAt(panels[0].curves, FROM + hours * HOUR, () => HOUR / 4, null).points[0].plants?.map(one => [one.name, one.point[1]]);
+
+    expect(readings(1)).toEqual([
+      ['B1', 6.1],
+      ['B2', 7.4],
+    ]);
+    // Between two readings of one plant stands its nearer one; the other was not read there.
+    expect(readings(3.5)).toEqual([['B1', 6.3]]);
+    expect(readings(12)).toEqual([]);
+  });
+
   it('reads one point for every curve: the figures under one stamp are of the same instant, and a curve without one says so', () => {
     // The leaf sensor is sparse: it has the hours 1 to 12 and 20, the air every hour but a silence from 13 to 16.
     const sparse = answer({
@@ -898,6 +959,39 @@ describe('the picture a plot comes to', () => {
     expect(series[0].data[201]).toEqual({ value: [900_000, 21], symbol: 'circle' });
     expect(series[0].data[5]).toEqual([5000, 20]);
   });
+
+  const lineOf = (count: number, over: Partial<PlotLine> = {}): PlotLine => ({
+    key: 'a',
+    colour: 'temperature',
+    shape: 'line',
+    points: Array.from({ length: count }, (_, index) => [index * 1000, 20 + (index % 3)] as const),
+    scale: { low: 0, high: 30 },
+    ...over,
+  });
+  const plotOf = (...lines: PlotLine[]): Plot => ({ from: 0, to: 1_000_000, nights: [], bands: [], alarms: [], lines });
+
+  /** A day at half-hour means is about fifty points: dotted throughout it read as a string of beads (Chris, 2026-12-22). */
+  it('dots a line of forty points and none of forty-one', () => {
+    const symbolOf = (count: number) => (plotOption(palette, plotOf(lineOf(count))) as { series: { symbol: string }[] }).series[0].symbol;
+
+    expect(symbolOf(40)).toBe('circle');
+    expect(symbolOf(41)).toBe('none');
+  });
+
+  it('lets the colour of a curve that has its plot to itself fall away under it, and of no other', () => {
+    const tokens = { temperature: '#c2410c', humidity: '#1d4ed8', muted: '#64748b' } as unknown as ChartPalette;
+    const fallOf = (...lines: PlotLine[]) =>
+      (plotOption(tokens, plotOf(...lines)) as { series: { areaStyle?: { color: { colorStops: { color: string }[] } } }[] }).series.map(
+        one => one.areaStyle?.color.colorStops.map(stop => stop.color) ?? null,
+      );
+
+    // Strongest at the line and gone at the floor, in the line's own colour.
+    expect(fallOf(lineOf(60))).toEqual([['#c2410c24', '#c2410c00']]);
+    // Two curves on one plot would lie over each other; a run laid over and a row of single readings are no area.
+    expect(fallOf(lineOf(60), lineOf(60, { key: 'b', colour: 'humidity' }))).toEqual([null, null]);
+    expect(fallOf(lineOf(60, { dashed: true }))).toEqual([null]);
+    expect(fallOf(lineOf(6, { shape: 'points' }))).toEqual([null]);
+  });
 });
 
 describe('the table', () => {
@@ -964,11 +1058,25 @@ describe('the table', () => {
     expect(csvOf([column], 'UTC', 'Zeit').slice(1).split('\n')[0]).toBe('"Zeit","Licht · Lampenmodul (%)"');
   });
 
+  it('writes a heading that begins as a formula as the words it is', () => {
+    const column = { label: '=1+1', points: [[FROM, -1] as [number, number]] };
+    expect(csvOf([column], 'UTC', 'Zeit').slice(1).split('\n')).toEqual([`"Zeit","'=1+1"`, expect.stringMatching(/,-1$/)]);
+  });
+
   it('says of the deficit`s column that it is worked out', () => {
     const { panels } = drawn(answer(), ['vpd']);
     expect(csvFor(t, panels, [], HOUR, null, new Map(), 'UTC', false).slice(1).split('\n')[0]).toBe(
-      '"Time","VPD, worked out from temperature and humidity (kPa)"',
+      '"Time","VPD, worked out from leaf temperature and humidity (kPa)"',
     );
+  });
+
+  it('has a column for each plant of a reading taken plant by plant', () => {
+    const { panels } = roundOfTwo();
+    expect(csvFor(t, panels, [], HOUR, null, new Map(), 'UTC', false).slice(1).split('\n')).toEqual([
+      '"Time","pH · B1","pH · B2","pH · deleted plant","pH · Whole grow"',
+      '2026-11-11T15:30:00.000Z,6.1,7.4,,',
+      '2026-11-11T19:30:00.000Z,6.3,,5.9,6.7',
+    ]);
   });
 
   it('is written with semicolons and decimal commas where figures are written with a comma, so a spreadsheet there reads columns', () => {

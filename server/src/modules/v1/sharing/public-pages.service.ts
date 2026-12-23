@@ -15,7 +15,8 @@ import type {
 import { AccessService, stayInside, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { isAvatarOf } from '@common/v1/avatar';
-import { eyesOf, livedStays, shotDuring } from '@common/v1/grow-sight';
+import { PlacedCamera, shotsOf } from '@common/v1/camera-placements';
+import { eyesOf, livedStays, showsGrow } from '@common/v1/grow-sight';
 import { CursorPage } from '@common/v1/pages';
 import { clampRange, isoRange, pictureOutsideRange, storyEndsAt } from '@common/v1/range';
 import { notFound } from '@common/v1/problem';
@@ -30,13 +31,23 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { MediaService } from '../camera/media.service';
 import { readingNamesOf } from '../diary/diary-entries';
 import { GrowReportService } from '../diary/report.service';
 import { GrowDiaryService } from '../diary/grow-diary.service';
 import { coveredBy, growsMoved } from '../grow/grow-moved';
-import { growUpTo, harvestLinesOf, harvestOf, labelOf, redactionOf, serialisePublicCard, summaryOf } from '../grow/grow-serialiser';
+import {
+  growUpTo,
+  harvestLinesOf,
+  harvestOf,
+  labelOf,
+  plantsUpTo,
+  redactionOf,
+  serialisePublicCard,
+  standingOf,
+  summaryOf,
+} from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { OverviewService } from '../overview/overview.service';
 import { CardCache, baseUrlOf, cardWords, growSentence, renderCard } from './link-card';
@@ -123,7 +134,9 @@ export class PublicPagesService {
       this.grows.zoneOf(grow),
     ]);
 
-    const summary = summaryOf(seen, plants, hide, zone, until);
+    const stood = plantsUpTo(plants, until);
+    const summary = summaryOf(seen, stood, hide, zone, until);
+    const { allCut, stageGroups } = standingOf(summary, stood, hide);
 
     return {
       slug: grow.slug,
@@ -146,6 +159,8 @@ export class PublicPagesService {
       // owner's own header states and the newest week of the diary carries,
       // worked out against the reader's window like everything else here.
       stageWeek: summary.stageWeek,
+      allCut,
+      stageGroups,
       plantCount: hide.counts ? null : plants.length,
       strains: [...new Set(plants.map(plant => plant.strain))],
       coverMediaId: grow.coverMediaId,
@@ -188,7 +203,9 @@ export class PublicPagesService {
    * an empty page would still confirm that the handle is taken.
    */
   public async publicUser(handle: string): Promise<{ author: StoredUser; grows: GrowDocument[] }> {
-    const author = await this.users.findOne({ handle, publicProfile: true, isActive: true, deletionStartedAt: null }).lean<StoredUser>();
+    const author = await this.users
+      .findOne({ ...namedLike('handle', handle), publicProfile: true, isActive: true, deletionStartedAt: null })
+      .lean<StoredUser>();
     if (!author) throw notFound('user_not_found', 'There is no public profile at that address.');
 
     // Newest first: a profile opens on what its author is growing now.
@@ -352,12 +369,12 @@ export class PublicPagesService {
       this.ownerOf(grow.ownerId),
       picture.cameraId === null
         ? Promise.resolve(null)
-        : this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<Pick<CameraDocument, 'spaceId'>>(),
+        : this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1, placements: 1 }).lean<Pick<CameraDocument, 'spaceId' | 'placements'>>(),
     ]);
 
     const face = isAvatarOf(picture, grow.ownerId) ? (owner?.avatarMediaId ?? null) : null;
 
-    if (!belongsToGrow({ ...seen, placements: livedStays(seen) }, grant, picture, face, camera?.spaceId ?? null)) {
+    if (!belongsToGrow({ ...seen, placements: livedStays(seen) }, grant, picture, face, camera)) {
       throw notFound('media_not_found', 'There is no picture of that grow with that id.');
     }
 
@@ -468,7 +485,7 @@ export const belongsToGrow = (
   grant: Grant,
   picture: MediaDocument,
   avatarMediaId: string | null,
-  cameraSpaceId: string | null,
+  camera: PlacedCamera | null,
 ): boolean => {
   // An account's export is a zip of everything it has; no public page ever serves one, whatever names it.
   if (picture.kind === 'export') return false;
@@ -480,11 +497,11 @@ export const belongsToGrow = (
   if (pictureOutsideRange(picture, clampRange(grant))) return false;
 
   if (picture.growId === grow.id) return true;
-  if (picture.cameraId === null || !grant.includeCameras || cameraSpaceId === null) return false;
+  if (picture.cameraId === null || !grant.includeCameras || camera === null) return false;
 
   // A camera that has since been removed keeps its pictures, so its tombstone
   // counts here exactly as a camera still hanging in the tent does.
-  return shotDuring(grow.placements, cameraSpaceId, picture);
+  return showsGrow(grow.placements, shotsOf(camera, picture));
 };
 
 /**

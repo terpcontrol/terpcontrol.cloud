@@ -4,6 +4,8 @@ import { Model } from 'mongoose';
 import type { NotificationChannel, Severity } from '@fg2/shared-types/v1';
 import { inQuietWindow, silenceOf } from '@fg2/shared-types/v1-schemas';
 import { localOf } from '@common/v1/local-time';
+import { NamesService } from '@common/v1/names.service';
+import { readerOf } from '@common/v1/words';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
@@ -11,7 +13,7 @@ import { StoredNotificationSettings, StoredUser } from '@database/schemas/v1/use
 import { AlarmEvent, AlarmRouting } from '@modules/alarm/alarm.types';
 import { logger } from '@utils/logger';
 import { alertAnnouncement } from './notification-messages';
-import { NOTIFICATION_CHANNELS, Announcement, NotificationChannelSender } from './notification.types';
+import { NOTIFICATION_CHANNELS, Announcement, News, NotificationChannelSender } from './notification.types';
 import { NotificationLogService } from './notification-log.service';
 import { RecipientsService } from './recipients.service';
 
@@ -39,6 +41,7 @@ export class NotificationService implements AlarmRouting {
     @Inject(NOTIFICATION_CHANNELS) private readonly channels: NotificationChannelSender[],
     private readonly log: NotificationLogService,
     private readonly recipients: RecipientsService,
+    private readonly names: NamesService,
   ) {}
 
   /**
@@ -49,44 +52,47 @@ export class NotificationService implements AlarmRouting {
    * which row of the grid it goes out on, and an info alarm is on no row at
    * all: it is in the inbox and in the diary, and nobody's phone goes off.
    */
-  public async deliver(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null): Promise<void> {
-    const message = alertAnnouncement(event, alert, rule);
+  public async deliver(event: AlarmEvent, alert: StoredAlert, rule: StoredAlarmRule | null, value: number | null): Promise<void> {
+    const message = alertAnnouncement(event, alert, rule, value, await this.names.of(alert));
     if (!message) return;
 
-    for (const userId of await this.peopleFor(alert)) await this.tell(userId, message);
+    await Promise.all((await this.peopleFor(alert)).map(userId => this.tell(userId, message)));
   }
 
   /**
-   * The decision, for one person and one message. It is the only way anything
-   * is sent, and it answers which channels actually said it.
+   * The decision, for one person and one message, written in their language. It
+   * is the only way anything is sent, and it answers which channels actually
+   * said it. The channels are asked beside each other, so one that does not
+   * answer holds up no other.
    */
-  public async tell(userId: string, message: Announcement): Promise<NotificationChannel[]> {
+  public async tell(userId: string, { words, ...news }: News): Promise<NotificationChannel[]> {
     const user = await this.users.findOne({ id: userId }).lean<StoredUser>();
     if (!user || !user.isActive || user.deletionStartedAt) return [];
-    if (heldBack(user.notifications, message.severity, user.preferences.timezone)) return [];
+    if (heldBack(user.notifications, news.severity, user.preferences.timezone)) return [];
 
+    const message: Announcement = { ...news, ...words(readerOf(user)) };
     const wanted = new Set(user.notifications.routing[message.category] ?? []);
-    const sent: NotificationChannel[] = [];
+    const asked = this.channels.filter(channel => wanted.has(channel.name));
+    const said = await Promise.all(asked.map(channel => this.sayOn(channel, user, message)));
 
-    for (const channel of this.channels) {
-      if (!wanted.has(channel.name)) continue;
+    return asked.filter((_channel, index) => said[index]).map(channel => channel.name);
+  }
 
-      try {
-        const delivered = await channel.send(user, message);
-        if (!delivered) continue;
+  private async sayOn(channel: NotificationChannelSender, user: StoredUser, message: Announcement): Promise<boolean> {
+    try {
+      const delivered = await channel.send(user, message);
+      if (!delivered) return false;
 
-        await this.log.record(user.id, channel.name, message.category, message.subject, delivered.externalMessageId);
-        sent.push(channel.name);
-      } catch (error) {
-        logger.error(`Failed to notify ${user.id} on ${channel.name}: ${error}`);
-      }
+      await this.log.record(user.id, channel.name, message.category, message.subject, delivered.externalMessageId);
+      return true;
+    } catch (error) {
+      logger.error(`Failed to notify ${user.id} on ${channel.name}: ${error}`);
+      return false;
     }
-
-    return sent;
   }
 
   /** The same, unless this person has already been told about this thing. */
-  public async tellOnce(userId: string, message: Announcement): Promise<NotificationChannel[]> {
+  public async tellOnce(userId: string, message: News): Promise<NotificationChannel[]> {
     if (await this.told(userId, message.subject)) return [];
 
     return this.tell(userId, message);

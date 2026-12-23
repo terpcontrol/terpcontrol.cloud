@@ -20,6 +20,7 @@ import i18next from 'i18next';
 
 const state = vi.hoisted(() => ({
   youMay: 'own' as AccessNeed,
+  every: 60,
   /** Every selection a preview was asked for, the span's own layout first. */
   previews: [] as StillDeletion[],
   deleted: [] as StillDeletion[],
@@ -40,7 +41,7 @@ vi.mock('@/api/cameras', async importOriginal => {
   const { YOU: you, THE_HOST: host } = await import('./session');
   return {
     ...(await importOriginal<object>()),
-    useCamera: () => ({ isPending: false, data: { ...CAMERA, ownerId: state.youMay === 'own' ? you : host } }),
+    useCamera: () => ({ isPending: false, data: { ...CAMERA, stillIntervalSeconds: state.every, ownerId: state.youMay === 'own' ? you : host } }),
     useStillDeletionPreview: (_cameraId: string, selection: StillDeletion | null) => {
       if (selection) state.previews.push(selection);
       return { data: selection ? impactOf(selection) : undefined, isPending: false, error: null };
@@ -83,6 +84,7 @@ const CAMERA = {
   spaceId: 'space-1',
   name: 'Canopy cam',
   removedAt: null,
+  stillIntervalSeconds: 60,
 } as unknown as Camera;
 
 const draw = () =>
@@ -101,6 +103,7 @@ beforeAll(() => translate());
 
 beforeEach(() => {
   state.youMay = 'own';
+  state.every = 60;
   state.previews.length = 0;
   state.deleted.length = 0;
   state.told.length = 0;
@@ -117,6 +120,13 @@ describe('deleting pictures', () => {
     expect(screen.getByRole('button', { name: 'Picture from 10:04' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: 'Picture from 10:00, in the diary, stays' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText('1 picture stays because it is in the diary. Take it out there to delete it.')).toBeInTheDocument();
+  });
+
+  it('names the pictures of a camera that takes more than one a minute to the second', () => {
+    state.every = 30;
+    draw();
+
+    expect(screen.getByRole('button', { name: 'Picture from 10:04:00' })).toBeInTheDocument();
   });
 
   it('deletes the pictures tapped, after saying it is for good and which films are made again', () => {

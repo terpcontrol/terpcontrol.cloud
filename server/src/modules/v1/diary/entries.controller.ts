@@ -96,7 +96,11 @@ export class EntriesController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @UseGuards(AuthGuard)
-  @ApiOperation({ summary: 'Take a line back' })
+  @ApiOperation({
+    summary: 'Take a line back',
+    description:
+      'The line of a phase, a move or a harvest takes it along - the plants of a harvest stand again, and a grow that ended with it runs on - and needs `manage` on the grow.',
+  })
   @ApiNoContentResponse({ description: 'The line is gone. Its pictures go with the next sweep if nothing else names them.' })
   public remove(@Caller() ctx: AccessContext, @Param('id') id: string): Promise<void> {
     return this.writes.remove(ctx, id);

@@ -1,6 +1,6 @@
 ---
 summary: The /v1 data model, the API conventions and routes, the access rule, the frozen device protocol and the migration from the old database - read before changing a collection, a route, a migration step or anything a device touches
-updated: 2026-12-22
+updated: 2026-12-23
 source: entries made at a fridge's display, nobody's (Chris, 2026-12-16); the lines of second-hand hardware (the review of the demo account, 2026-12-11); a demo account instead of demo devices (Chris, 2026-12-10); Ives on the exhaust and the humidifier (2026-12-01); the focused critic's amendments after the eleventh walk's fix round - a plan step ending a germination, a plan started for the lead grow, a save that names no preset (the redesign session's fix round of 2026-11-16); the eleventh walk's amendments - a plan step's climate, the bands a save answers and its undo sends, a spell's end, a plan's grow (the redesign session's fix round of 2026-11-16); the tenth whole-app walk's lists built - every climate written moves the bands by the settings writer, a spell's name kept, a day's devices, a place link's grows, a silence past a window's ends (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a place's bands follow the climate written, an alarm line the place's, a move to where a grow stands refused, a device called alike everywhere (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - a lane of the reading, the devices of a window, a grow's climate by its stays, a move taken back, a lamp's kept brightness (the redesign session's fix round of 2026-11-15); a lamp module dark while its place dries too (Chris, 2026-11-15); the seventh whole-app walk's lists built - a device's past where it stood, step 033 with its past, an alert's starting place, the plants still standing, an unnamed grow's plants, a reset code checked (the redesign session's fix round of 2026-11-15); a climate written only into the sections a document carries, step 034 (the redesign session's fix round of 2026-11-15); places holding two climates split by step 033 (Chris, 2026-11-14, after the fifth walk's fix round); the fifth whole-app walk's lists built - one climate a place and a grow reopened (Chris, 2026-11-14), a harvest line's weights, a line's deleted plant, a grow's days before a phase, a silence's seconds, a released device, an invitation's camera, a split's chapter (the redesign session's fix round of 2026-11-14, not Chris, but the first two); the fourth whole-app walk's lists built - one yield, a grow's end instant, an awaited climate, Verlauf's stretches, a grow's reminders (the redesign session's fix round of 2026-11-14, not Chris); the third whole-app walk's lists built - a correction's recorded doses, a task named by its line, a plant's harvest taken along, a followed grow's newest sign of life (the redesign session's fix round of 2026-11-14); a target changed by hand clears the preset's name (Chris, 2026-11-14); the second whole-app walk's lists built - a diary day's stage, a harvest's plants, the climate preset a device was put on, the watering's bound, a film of the dark refused (the redesign session's fix round of 2026-11-14); Chris's answers of 2026-11-14 (six kinds of a place, a stream's address tested by a route that makes no camera); Chris's answers of 2026-11-13 (what nothing asks removed, more kinds of a place, hand-set phases migrated to their person, plants named on a share link, a paired camera called Terp Cam); the final fix round's second part - refusals, a window link's curves (the redesign session of 2026-11-13, not Chris); Chris's confirmation of the amendment on places, rooms and where a device stood (2026-11-13); the final fix round's contract additions (the redesign session of 2026-11-13, not Chris); Chris (decisions 2026-09-17, backend sign-off 2026-09-19, a still's colour 2026-10-08, several climates per place 2026-10-11); rewrite sessions and the commits of PR #104 (2026-09-16..10-04); PR #141; checked against server/, shared-types/ and firmware/ on 2026-10-08; the diary read of the navigation redesign (2026-11-12); places, rooms and device placements: the redesign session of 2026-11-12 within Chris's brief for the redesign, confirmed by him on 2026-11-13; an ended place's refusals, the archive routes' `own` and alerts by `resolvedAt`: the redesign session's clearing-up round of 2026-11-13, confirmed by him the same day; the wider refusal of an ended place (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/src/database/**
@@ -214,7 +214,7 @@ schemas in `server/src/database/schemas/v1/` are the field-level truth.
 
 | Collection | Fields |
 | --- | --- |
-| `users` | `email` (unique), `passwordHash`, `isAdmin`, `isActive`, `isDemo` (*added 2026-12-10, Chris:* the one account the demo shows; unique where true), `activationCode`, `handle` (unique, the only name others ever see), `bio`, `avatarMediaId`, `publicProfile`, `privacy { hideWeights, hideCounts }`, `preferences { units, locale, timezone, timezoneChosen, diary, layoutSeen, notifyLaterUntil, deviceOfferDeclined }`, `retention { climateDays }`, `notifications { channels, routing, quietHours, mutedUntil }`, `deletionStartedAt` |
+| `users` | `email` (unique), `emailKey` and `handleKey` (*added 2026-12-22:* both names without regard to case, unique, on every account; *Chris, 2026-12-23:* two accounts whose address or username differ only in case are not wanted - the migration stops and names them, a person removes the unwanted one, or gives one of two people who share a username another, and no code carries such a pair along), `passwordHash`, `isAdmin`, `isActive`, `isDemo` (*added 2026-12-10, Chris:* the one account the demo shows; unique where true), `activationCode`, `handle` (unique, the only name others ever see), `bio`, `avatarMediaId`, `publicProfile`, `privacy { hideWeights, hideCounts }`, `preferences { units, locale, timezone, timezoneChosen, diary, layoutSeen, notifyLaterUntil, deviceOfferDeclined }`, `retention { climateDays }`, `notifications { channels, routing, quietHours, mutedUntil }`, `deletionStartedAt` |
 | `sessions` | `userId`, `userAgent`, `lastSeenAt`, `expiresAt` (TTL). A session can be listed and revoked |
 | `api_tokens`, `api_token_codes` | A program's key to an account and the sign-in codes that make one (`expiresAt` TTL); only hashes are stored ([ADR 0008](0008-api-tokens-and-the-sign-in-flow.md)) |
 | `passwordResets` | `userId`, `tokenHash`, `expiresAt` (TTL) |
@@ -230,7 +230,8 @@ did. `timezoneChosen` says whether a person picked the zone; until somebody does
 device it is signed in on, once, and says so. That replaced the rule of 2026-09-23 that the device's zone is only
 shown as a hint and never written, which left the times of every migrated grower hours off. `diary` (`on`, `off`,
 `null` for not said) is the answer to whether the grow diary is offered; while it is `null` the server works the
-answer out from whether the account can see a grow or has written a diary line itself, and `/home` and `/me` both
+answer out from whether the account can see a grow or has written a diary line itself (a CO2 cylinder noted under a
+device's settings is none), and `/home` and `/me` both
 answer it as `layers.diary`, so every device agrees. `PATCH /me` merges `preferences` key by key and a client
 sends only the preference it changes: an object written back whole once raced an adopted zone back to UTC.
 
@@ -304,19 +305,56 @@ rule that names an output and a threshold nothing would read cannot be written d
   phase scoped to four plants. `seenUntil` (server-side only, *amended 2026-12-22*) is when the grow's owner lost
   their access to that place, see "Access".
 - **A lifecycle fact is one fact** (agreed with the sign-off, 2026-09-19). A phase or a placement is told twice,
-  as its row and as the diary line that announced it, so correcting it moves both and withdrawing it deletes both;
+  as its row and as the diary line that announced it, so correcting it moves both and withdrawing it deletes both -
+  whichever of the two is taken back: the line of a phase or a move that still stands takes it along, and asks for
+  `manage` on the grow as withdrawing it does (Chris, 2026-12-22); a harvest's line goes by the
+  same rule: dated anew it takes its plants' harvest and the end of the grow it ended with it (`redateHarvest`), and
+  taken back it stands its plants up again and runs a grow it ended on (`takeHarvestBack`), either with `manage`;
   who decided and which controller ran are never corrected. Withdrawing a move reopens the stay it closed, so the
   plants stand where they stood (`undoneMove`, `grows.service.ts`; the eighth whole-app walk, 2026-11-15). A grow
   always stands somewhere: withdrawing the stay it first stood in, with nothing before it and nothing else open, is
   refused (`grow_stands_nowhere`), and "nowhere" is a move to `spaceId: null`. A move of plants into the place they
   all stand in is refused too (`grow_already_there`, 409; the ninth whole-app walk, 2026-11-15): it would end their
-  stay and begin it again there, with a diary line saying they were put where they stood. A typed wet or
+  stay and begin it again there, with a diary line saying they were put where they stood. **No fact lies outside
+  what it is about** (Chris, 2026-12-22): a move or a split dated before the stay it ends began is refused
+  (`moved_before_it_stood_there`), a corrected stay and a harvest dated before the grow began too
+  (`before_the_grow_began`), and of two moves made at once the second (`grow_moved_meanwhile`, 409), which would
+  have left two open stays. A typed wet or
   dry harvest total is shared evenly over the plants named, the last plant taking the rounding remainder so the
   sum is what was typed, and the last harvest ends the grow. A split is a scoped phase and placement inside the
   same grow, not a second grow. Migrated grows have no plants, which every plant-scoped rule has to allow.
 - **`scheme`** `{ origin { type: asset · own, assetId, version, schemeId }, strength, waterEc, plantType,
   flipWeek, edited, grid }`. Shipped schemes are JSON assets in the client and the server never reads one, so
   the grow stores the effective grid. That also keeps a grow's history stable when a scheme is edited later.
+  *Amended 2026-12-22:* **the scheme shifts with the flip** (Chris, 2026-12-22: built at once, not postponed). A chart
+  is printed for a vegetative time nobody keeps to the day, so its flowering weeks begin where the grow's do: the day
+  the phase `flowering` was entered is day 1 of the grid's week `flipWeek`. An earlier flip skips the weeks left
+  before it, a later one stays on the last of them until it comes - Biobizz prints its growth column as lasting "as
+  long as needed". Nothing is stored for it and no grid is rewritten: `schemePlaceOf` and `schemeWeekAt` in
+  `shared-types/src/v1/feeding.ts` work the week out from the phases, for the feed sheet, the entry writer, the
+  Düngung tab and what is left to the harvest alike. How single cases are read is the builder's decision
+  (2026-12-22), not Chris's word:
+  - *Only the phases say when the flip was* - set by hand, by a plan step or along with a climate, all alike. A
+    planned flip moves nothing until its step begins, and a phase dated ahead nothing until its day. One entered
+    later, corrected or withdrawn moves the week from then on; a feed already written keeps its `schemeWeek` and its
+    doses, and a new line dated back is dosed as that day reads now. The day of the flip is flower from its midnight.
+  - *Without a flip the grow's own weeks count*: `type: autoflower`, whatever its grid says (the tab asks an
+    autoflower for no flip), a scheme with `flipWeek: null` - which is also how a grower switches the shift off - and
+    a grow no phase was ever entered for. An autoflower turned photoperiodic takes the flip week of its grid: nobody
+    chose "none" for it (`flipRegained`, `grows.service.ts`).
+  - *A grow put back into veg* waits on the last week before the flip again and starts the flowering weeks anew.
+    A second phase of the same bloom (`preset`) and drying do not restart it.
+  - *A split* is read by the plants: a feed that names plants goes by the phases they went through, the least far
+    along of several; one for the whole grow goes by the plants the grow is headed by, as its page is. The server
+    says who they are (`summary.headPlantIds`): `groups` is empty again once one group is left, and read by the phases
+    of the whole grow alone two plants in flower went back to their vegetative feed when the third was taken out.
+  - *A flip week that is not the scheme's own* cannot be told from one a grower set to the week of his own flip, as the
+    old help text could be read, so nothing is migrated: the Düngung tab says it and offers the scheme's back -
+    except on a grid the grower edited, whose flowering may begin elsewhere on purpose.
+  - *A scheme chosen in the middle of a grow* starts on the week the phases put it on. One whose grid begins with its
+    flowering has nothing to hold and stays on its first week until the flip.
+  - The strength is a factor on the doses and moves nothing. A share link and the public page show the week a feed was
+    written with; the report counts feedings and names no week.
 - **`measurements[]`** `{ key, name, unit, perPlant, targetMin, targetMax, chart }`, the definitions of this grow.
   *Amended 2026-09-22:* the single `target` became `targetMin` and `targetMax`, each nullable, because the boards
   draw a target as a band ("1.4-1.8"). Two nullable ends rather than an object leave one spelling of "no target";
@@ -460,7 +498,10 @@ like a place.
      the devices.
    - *Lines* are not joined through the history: a line a device writes has carried the place it was written in
      since the rewrite, so it already stays where it was written.
-   - *Pictures* are a camera's and are untouched: a camera follows the device it is paired at, as before.
+   - *Pictures* belong to the place the camera stood in when it took them (Chris, 2026-12-22; until then they all
+     went with the camera to wherever it stands). A camera keeps its stays as a device does (`cameras.placements`,
+     `common/v1/camera-placements.ts`), its own because a stream camera moves without a device; it still follows
+     the device it is paired at.
 3. **Names are unique per owner** - among the places an account owns that have not ended, and among its rooms that
    have not ended; a place may be called what a room is called. Compared as a person reads them: surrounding blanks
    and upper or lower case make no second name. `POST /spaces` and `PATCH /spaces/{id}` refuse a second one with
@@ -556,8 +597,8 @@ test stack, a self-hosted one on master - are what the second and third are for)
 | --- | --- |
 | `entries` | `kind: water · feed · photo · note · measurement · training · phase · move · harvest · visit · alarm · plan · system`, `occurredAt`, `source: human · device · plan · preset · alarm`, `authorId`, `growId`, `spaceId`, `deviceId`, `plantIds[]`, `cameraId`, `taskId`, `alertId`, `severity`, `text`, `message { key, params[] }`, `values` (typed per kind), `mediaIds[]`, `undoUntil` |
 | `reminders` | `subject { type: grow · space, id }`, `kind: water · feed · chore · custom`, `label`, `everyDays`, `onceAt`, `assigneeId`, `defaults`, `createdBy`; server-side only: `restingSince`, `resumedAt` (amended 2026-11-14, a grow's reminders resting while it is ended) |
-| `cameras` | `ownerId`, `kind: terpcam_controller · terpcam_standalone · rtsp`, `deviceId`, `spaceId`, `name`, `looksAt`, `plantIds[]`, `did`, `uid`, `ip`, `secret` (server only), `url`, `transport`, `tunnel`, `model`, `stillIntervalSeconds`, `nightOff`, `maintenanceOff`, `logErrors`, `staleWarning` (amended 2026-09-19, see "The alarm engine"), `entitlement { validUntil, grant }`, `removedAt`, `state { firstStillAt (amended 2026-12-01), lastStillAt, lastError, firmwareVersion }` |
-| `media` | `kind: still · timelapse · photo · avatar · export` (`export` amended 2026-09-22, see "Exports"), `mime`, `bytes`, `cameraId`, `growId`, `spaceId`, `uploadedBy`, `capturedAt`, `endsAt`, `window: day · week · month · custom`, `quality`, `lengthSeconds`, `render` (composer options and status), `exportJob` (an export's scope and status), `lit` (whether a still was taken with the light on), `monochrome` (whether a still came out grey, a camera's night mode; server-side only, amended 2026-10-08, ADR 0006). Unique on `{cameraId, kind, window, capturedAt}` for camera media |
+| `cameras` | `ownerId`, `kind: terpcam_controller · terpcam_standalone · rtsp`, `deviceId`, `spaceId`, `name`, `looksAt`, `plantIds[]`, `did`, `uid`, `ip`, `secret` (server only), `url`, `transport`, `tunnel`, `model`, `stillIntervalSeconds`, `nightOff`, `maintenanceOff`, `logErrors`, `staleWarning` (amended 2026-09-19, see "The alarm engine"), `entitlement { validUntil, grant }`, `removedAt`, `placements[] { spaceId, startedAt, endedAt }` (where it stood, no place included; server-side only, amended 2026-12-22), `state { firstStillAt (amended 2026-12-01), lastStillAt, lastError, firmwareVersion }` |
+| `media` | `kind: still · timelapse · photo · avatar · export` (`export` amended 2026-09-22, see "Exports"), `mime`, `bytes`, `cameraId`, `growId`, `spaceId`, `uploadedBy`, `capturedAt`, `endsAt`, `window: day · week · month · custom`, `quality`, `lengthSeconds`, `render` (composer options and status), `exportJob` (an export's scope and status), `lit` (whether a still was taken with the light on), `monochrome` (whether a still came out grey, a camera's night mode; server-side only, amended 2026-10-08, ADR 0006). `spanEndsAt` (the end a `custom` film was asked for) and `replaces` (the film a new version takes the place of once it is made; both server-side only, amended 2026-12-22), `picturesGone` (a film retention has deleted pictures of, which is not made again) and `renderStarts` (how often its render was begun; server-side only), both amended 2026-12-22. `filmedIn` (the places a film shows, null among them for a camera that stood in none; server-side only, amended 2026-12-22). Unique on `{cameraId, kind, window, capturedAt, spanEndsAt, replaces}` for camera media (amended 2026-12-22) |
 | `schemes` | `ownerId`, `name`, `origin { assetId, version }`, `grid` (a user's own feeding schemes) |
 | `chartViews` | `ownerId`, `name`, `definition` (structured, not a query string) |
 | `shareLinks` | `token` (unique, separate from `id`), `kind: view · public_page`, `subject { type: grow · space, id }`, `range { startsAt, endsAt }`, `includeCameras`, `createdBy`, `expiresAt`, `revokedAt`, `state { openCount, lastOpenedAt }` |
@@ -576,10 +617,12 @@ test stack, a self-hosted one on master - are what the second and third are for)
   in the places the grow stood, while it stood there, for the people who keep the place - a curated list of keys,
   joined at read time by place and placement, so no line gained a `growId` and nothing stored changed.
 - **A feed stores what was poured** (2026-09-18), absolute and resolved, so the line reads the same after the
-  scheme is edited: litres without doses resolve against the scheme row of the week the feed happened in, doses
+  scheme is edited: litres without doses resolve against the scheme row the grow was on when the feed happened, doses
   given are stored as given, `schemeWeek` records the row, doses are rounded to two decimals. The arithmetic
   (`shared-types/src/v1/feeding.ts`) is shared by the sheet, which draws the figures before anybody taps, and the
-  server, which resolves "log as planned". A correction of a feed sends the `schemeWeek` and the doses it
+  server, which resolves a feed sent without doses. *Amended 2026-12-22:* the sheet sends the week and the doses it
+  showed. A page that had not heard of a flip or an edited grid showed one dose, and the server wrote another; what was
+  shown is what was poured. An app from before that sends the can alone and is resolved as ever. A correction of a feed sends the `schemeWeek` and the doses it
   recorded (scaled per litre for another can), so a line saved unchanged stays as it was, whatever week its date
   falls in now (the third whole-app walk).
 - **Tasks are derived**, never stored: from reminders, the grow's scheme grid, the plan's step end and plan
@@ -605,7 +648,8 @@ test stack, a self-hosted one on master - are what the second and third are for)
   the newest diary line, else its start; `growsMoved`, `server/src/modules/v1/grow/grow-moved.ts`), never by the
   grow row's `updatedAt`, which a grow nothing edits keeps for weeks.
 - **Pictures belong to a camera, a grow or a space, never to a device.** The bytes stay where they are, in the
-  GridFS bucket, whose file id is the media id.
+  GridFS bucket, whose file id is the media id. A camera's picture is seen by the people of the place the camera
+  stood in when it was taken, a film by those who may see every place it shows (Chris, 2026-12-22).
 - **Time series** stay in InfluxDB, measurement `status`, tagged by `device_id`. The `user_id` tag, which
   records whoever owned the device when a sample arrived and is never read, is no longer written. The API names
   metrics with one enum in `shared-types`, which the server maps to the device's field names
@@ -739,9 +783,9 @@ removed together with the Angular app.
 
 | Area | Routes |
 | --- | --- |
-| Sessions | `POST /sessions` (log in), `POST /sessions/demo`, `POST /sessions/automation`, `POST /sessions/refresh`, `GET /sessions`, `DELETE /sessions` (every other session), `DELETE /sessions/{id}` |
+| Sessions | `POST /sessions` (log in), `POST /sessions/demo`, `GET /sessions/demo` (whether there is one), `POST /sessions/automation`, `POST /sessions/refresh`, `GET /sessions`, `DELETE /sessions` (every other session), `DELETE /sessions/{id}` |
 | API tokens | `GET /api-tokens`, `POST /api-tokens`, `PATCH /api-tokens/{id}`, `DELETE /api-tokens/{id}`, `POST /api-tokens/authorizations`; beside `/v1`, `GET /oauth/authorize` and `POST /oauth/token` ([ADR 0008](0008-api-tokens-and-the-sign-in-flow.md)) |
-| Account | `POST /users` (sign up), `POST /users/activations`, `POST /password-resets`, `GET /password-resets/{token}` (whether it can still set a password), `POST /password-resets/{token}/redemptions`, `GET/PATCH/DELETE /me`, `PUT /me/password`, `PUT /me/email` (the current password and the new address), `DELETE /me/email-change`, `POST /email-changes/{code}/redemptions`, `GET /me/export`, `POST/DELETE /me/push-subscriptions[/{id}]`, `POST /me/telegram-link`, `POST /me/email-alarms` |
+| Account | `POST /users` (sign up), `POST /users/activations`, `POST /password-resets`, `GET /password-resets/{token}` (whether it can still set a password), `POST /password-resets/{token}/redemptions`, `GET/PATCH/DELETE /me` (deleting asks for the current password), `PUT /me/password`, `PUT /me/email` (the current password and the new address), `DELETE /me/email-change`, `POST /email-changes/{code}/redemptions`, `GET /me/export`, `POST/DELETE /me/push-subscriptions[/{id}]`, `POST /me/telegram-link`, `POST /me/email-alarms` |
 | Home | `GET /home` (one card per space, and one per grow that stands in no place: live values with age, setpoints, the 24-hour trend, the grow with its newest entries, latest still, open alerts; followed grows; `layers`), `GET /home/grows` (every grow the account can see, in one read) |
 | Spaces | `GET/POST /spaces`, `GET/PATCH/DELETE /spaces/{id}`, `GET /spaces/{id}/overview` (with the 24 h climate verdict), `GET /spaces/{id}/live`, `GET /spaces/{id}/timeline` (one answer per range chip: panels with their bands, night, alarms, output lanes, the event rail and the camera frames), `GET /spaces/{id}/co2-report`, `DELETE /spaces/{id}/devices/{deviceId}`, `POST /spaces/{id}/preset-applications` |
 | Members | `GET/POST /spaces/{id}/members`, `PATCH/DELETE /spaces/{id}/members/{userId}`, `GET/POST /spaces/{id}/invites`, `PUT /invites/{code}/revocation`, `DELETE /invites/{code}`, `GET /invites/{code}` (public preview), `POST /invites/{code}/acceptances` |
@@ -816,7 +860,7 @@ target, the light limit or a plan step's figure written by a person is held to `
 `validation_failed`, `too_big` / `too_small` per field (`configuration.day.temperature`,
 `steps.N.settings.day.temperature`), never clamped; a figure the device already holds and what the server writes
 itself are not held to it again. An alarm rule whose lower limit is not below its upper one rings at every value:
-422 `limits_contradict` (`watch.lower`, `not_below_upper`). A stream camera's address is `rtsp://` or `rtsps://`
+422 `limits_contradict` (`watch.lower`, `not_below_upper`). (*Added 2026-12-22:* a limit or a time outside `alarm-figures.ts` is refused as a target is, a blank name too.) A stream camera's address is `rtsp://` or `rtsps://`
 with a host: 422 `not_a_stream_address`. Two devices standing in one place cannot share a name: 409 `name_taken`
 on a rename or a move, compared as place names are; a claim numbers a second "Abluft" on, and duplicates stored
 before stay until somebody renames them. **A window link's curves**: a `view` link onto a grow whose window ends
@@ -964,7 +1008,7 @@ stays. Giving a device up now deletes its alerts, as it already deleted its rule
   phases[0].startedAt) / 1 d) + 1`; a plant's phase is the latest phase whose scope includes it; the headline is
   the largest plant group, and the groups are listed when they differ; `auto` is `source` in `{preset, plan}`.
   *Amended 2026-09-22 and 09-23:* the arithmetic is shared rather than the serialiser's - `growOriginOf`,
-  `growDayAt` and `growWeekAt` in `shared-types/src/v1/feeding.ts`, `stageSpansOf` and `stageWeekOf` in
+  `growDayAt` and `growWeekOfDay` in `shared-types/src/v1/feeding.ts`, `stageSpansOf` and `stageWeekOf` in
   `grow-days.ts`. Day 1 begins at the earlier of the grow's start and its first phase and is
   counted in elapsed 24-hour periods, so it is zone-free (*amended 2026-11-12:* no longer - a grow's day is a date
   on its owner's calendar, day 1 the date it began on, counted by `growDayAt(origin, at, zone)` in dates and never

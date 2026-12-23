@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { DateTime } from 'luxon';
 import { Route, Routes } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -179,10 +179,10 @@ describe('its page', () => {
       </LogProvider>,
       { at: '/grows/grow-1/plants/plant-0' },
     );
-    const actions = await screen.findByRole('group', { name: 'What happens to this plant' });
+    fireEvent.click(await screen.findByRole('button', { name: /^More for / }));
 
-    expect(within(actions).getByRole('button', { name: 'Rename' })).toBeInTheDocument();
-    await waitFor(() => expect(within(actions).queryByRole('button', { name: 'Delete plant' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Delete plant' })).not.toBeInTheDocument());
   });
 });
 

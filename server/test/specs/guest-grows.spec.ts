@@ -231,6 +231,30 @@ describe.each([
     expect(phase.targets === null).toBe(gone);
   });
 
+  it('corrects the day of the harvest that ended it, and does not take the harvest back', async () => {
+    const run = (
+      await one.guest.client
+        .post('/v1/grows')
+        .send({ name: 'Second run', type: 'photoperiod', startedAt: daysAgo(10), plants: [{ strain: 'Haze', count: 1 }], spaceId: null })
+        .expect(201)
+    ).body.id;
+    await setRow('grows', { id: run }, { 'placements.0.spaceId': one.tent });
+    await one.guest.client
+      .post(`/v1/grows/${run}/harvests`)
+      .send({ harvestedAt: daysAgo(3) })
+      .expect(201);
+    const lines = (await one.guest.client.get(`/v1/entries?growId=${run}`).expect(200)).body.items as { id: string; kind: string }[];
+    const cut = lines.find(line => line.kind === 'harvest')!.id;
+
+    const later = daysAgo(1);
+    await one.host.client.patch(`/v1/entries/${cut}`).send({ occurredAt: later }).expect(200);
+    expect((await one.guest.client.get(`/v1/grows/${run}`).expect(200)).body.endedAt).toBe(later);
+
+    expect((await one.host.client.delete(`/v1/entries/${cut}`).expect(403)).body.code).toBe('not_yours_to_delete');
+    expect((await one.guest.client.get(`/v1/grows/${run}`).expect(200)).body.endedAt).toBe(later);
+    await one.guest.client.delete(`/v1/grows/${run}`).expect(204);
+  });
+
   it('ends it and opens it again, moves it away, and can then remove the place', async () => {
     await one.host.client.patch(`/v1/grows/${one.grow}`).send({ endedAt: new Date().toISOString() }).expect(200);
     await one.host.client.patch(`/v1/grows/${one.grow}`).send({ endedAt: null }).expect(200);

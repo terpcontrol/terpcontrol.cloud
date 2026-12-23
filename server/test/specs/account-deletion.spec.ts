@@ -376,7 +376,13 @@ describe('deleting yourself', () => {
   it('deletes the caller´s own account and ends the session it asked with', async () => {
     const home = await aHousehold();
 
-    await home.owner.client.delete('/v1/me').expect(204);
+    // An open browser alone deletes nothing.
+    expect((await home.owner.client.delete('/v1/me').expect(400)).body.code).toBe('validation_failed');
+    const wrong = await home.owner.client.delete('/v1/me').send({ currentPassword: 'not-the-password' }).expect(401);
+    expect(wrong.body.code).toBe('current_password_wrong');
+    await home.owner.client.get('/v1/me').expect(200);
+
+    await home.owner.client.delete('/v1/me').send({ currentPassword: home.owner.password }).expect(204);
 
     await anonymous().post('/v1/sessions/refresh').send({ refreshToken: home.owner.refreshToken }).expect(401);
     await anonymous().get(`/v1/public/grows/${home.slug}`).expect(404);
@@ -385,7 +391,7 @@ describe('deleting yourself', () => {
   });
 
   it('refuses a session that is not an account at all', async () => {
-    await (await demoSession()).client.delete('/v1/me').expect(403);
+    await (await demoSession()).client.delete('/v1/me').send({ currentPassword: 'any' }).expect(403);
   });
 
   /**
@@ -397,7 +403,7 @@ describe('deleting yourself', () => {
     const refused = await admin.client.delete(`/v1/admin/users/${admin.userId}`).expect(409);
     expect(refused.body.code).toBe('admin_account_kept');
 
-    await admin.client.delete('/v1/me').expect(409);
+    await admin.client.delete('/v1/me').send({ currentPassword: admin.password }).expect(409);
     await loginAsAdmin();
   });
 

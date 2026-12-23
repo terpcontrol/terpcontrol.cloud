@@ -4,6 +4,7 @@ import { DateTime, Settings } from 'luxon';
 import { Route, Routes } from 'react-router';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Device, GrowListItem, Plant } from '@fg2/shared-types/v1';
+import { meKey } from '@/api/account';
 import { LogProvider } from '@/log/LogProvider';
 import { HarvestSheet } from '@/screens/grow/HarvestSheet';
 import { GrowMenu } from '@/screens/grow/GrowMenu';
@@ -14,7 +15,7 @@ import { PhaseSheet } from '@/screens/grow/PhaseSheet';
 import { correctionEffect, withdrawalEffect } from '@/screens/grow/phase-effect';
 import { deviceWith } from './fixtures';
 import { drawAt, testClient, json, reading } from './harness';
-import { spaceWhere } from './session';
+import { meWith, spaceWhere } from './session';
 import { translate } from './translations';
 
 vi.mock('@/api/session', async importOriginal => {
@@ -91,6 +92,7 @@ const grow: GrowListItem = {
     zone: 'UTC',
     isAuto: false,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: ['plant-1', 'plant-2', 'plant-3'] }],
   },
 };
@@ -486,6 +488,12 @@ describe('the harvest sheet', () => {
   });
 
   /** A weight that is no number, or below nothing, was sent as no weight at all: refused with a word, the harvest held back. */
+  it('offers no day before the grow began', () => {
+    drawHarvest(<HarvestSheet grow={grow} plants={plants} onClose={() => {}} />);
+
+    expect(screen.getByLabelText('On')).toHaveAttribute('min', '2026-08-15');
+  });
+
   it('refuses a weight it cannot read by the field´s name, and harvests nothing until it is put right', () => {
     drawHarvest(<HarvestSheet grow={grow} plants={plants} onClose={() => {}} />);
     const [wet, dry] = screen.getAllByPlaceholderText('—');
@@ -502,9 +510,29 @@ describe('the harvest sheet', () => {
     expect(dry).toHaveAttribute('aria-invalid', 'true');
     expect(wet).not.toHaveAttribute('aria-invalid');
 
-    fireEvent.change(dry, { target: { value: '' } });
+    fireEvent.change(dry, { target: { value: '500' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // Dry over wet is asked about and held back by nothing.
+    expect(screen.getByText('Dry weighs more than wet here. Are the fields swapped?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Harvest/ })).toBeEnabled();
+
+    fireEvent.change(dry, { target: { value: '' } });
+    expect(screen.queryByText(/Dry weighs more/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Harvest/ })).toBeEnabled();
+  });
+
+  /** It named the day in the browser's zone, beside a date field that is read in the account's. */
+  it.each(['Pacific/Kiritimati', 'Pacific/Pago_Pago'])('names the day the grow ends on where the account is: %s', timezone => {
+    const client = testClient();
+    client.setQueryData(meKey, meWith({ preferences: { ...meWith().preferences, timezone } }));
+    const now = DateTime.now().setZone(timezone);
+    drawAt(
+      <LogProvider>
+        <HarvestSheet grow={grow} plants={plants} onClose={() => {}} />
+      </LogProvider>,
+      { client },
+    );
+    expect(screen.getByText(`The grow ends on ${now.toFormat('d LLL yyyy')}.`)).toBeInTheDocument();
   });
 
   it('says the grow ends before the last plants come down, and on which day', () => {
@@ -792,6 +820,57 @@ describe('the answer of a move and a split', () => {
     expect(await screen.findByText(reading('Spring run · new place: Second tent'))).toBeInTheDocument();
     expect(sent.find(one => one.method === 'POST')).toMatchObject({ path: '/grows/grow-1/placements', body: { spaceId: 'space-2' } });
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+  });
+
+  /** Moved by somebody else meanwhile, the sheet told to look where the grow stands and went on naming the old place. */
+  it('reads the grow again where the move is refused', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ status: 409, code: 'grow_moved_meanwhile', title: 'Conflict', detail: 'Moved meanwhile.', errors: [] }, 409)),
+    );
+    const { client } = drawAt(
+      <LogProvider>
+        <MoveSheet grow={grow} plants={plants} spaces={[tent, other]} onClose={() => {}} />
+      </LogProvider>,
+    );
+    client.setQueryData(['grow', 'grow-1'], grow);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move · Second tent' }));
+    await waitFor(() => expect(client.getQueryState(['grow', 'grow-1'])?.isInvalidated).toBe(true));
+  });
+
+  /** The plants came to the tent ten days ago: the server refuses a move out of it before that, so it is not offered. */
+  it('takes no day before the plants came to where they stand, and that very day as the moment they came', async () => {
+    const sent = wire();
+    const came = NOW.minus({ days: 10 }).set({ hour: 23 }).toISO()!;
+    const stands = { ...grow, placements: [{ id: 'pl2', spaceId: 'space-1', startedAt: came, endedAt: null, plantIds: null }] };
+    drawAt(
+      <LogProvider>
+        <MoveSheet grow={stands} plants={plants} spaces={[tent, other]} onClose={() => {}} />
+      </LogProvider>,
+    );
+
+    const day = screen.getByLabelText('On');
+    expect(day).toHaveAttribute('min', '2026-09-08');
+    fireEvent.change(day, { target: { value: '2026-09-08' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move · Second tent' }));
+
+    await waitFor(() => expect(sent.some(one => one.method === 'POST')).toBe(true));
+    const { startedAt } = sent.find(one => one.method === 'POST')!.body as { startedAt: string };
+    expect(Date.parse(startedAt)).toBeGreaterThanOrEqual(Date.parse(came));
+  });
+
+  it('holds a split to that day only once it moves the plants', () => {
+    drawAt(
+      <LogProvider>
+        <SplitSheet grow={grow} plants={plants} spaces={[tent, other]} onClose={() => {}} />
+      </LogProvider>,
+    );
+    const day = () => screen.getByLabelText('On');
+
+    expect(day()).not.toHaveAttribute('min');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Their place' })).getByRole('button', { name: 'Second tent' }));
+    expect(day()).toHaveAttribute('min', '2026-08-15');
   });
 
   it('says how many plants went their own way, and into what', async () => {
@@ -1459,12 +1538,17 @@ describe('the climate beside a phase', () => {
       phases: [phase('p1', 'germination', 3)],
       summary: { ...grow.summary, stage: 'germination' },
     };
+    /** What the place's own card says of the grows standing there. */
+    let cards: { growId: string; stage: string; allCut: boolean }[] = [];
     beforeEach(() => {
+      cards = [];
       vi.stubGlobal(
         'fetch',
-        vi.fn(async (input: RequestInfo | URL) =>
-          new URL(String(input), 'http://localhost').pathname.endsWith('/grows') ? json({ items: [seeds, blueDream], nextCursor: null }) : json({}),
-        ),
+        vi.fn(async (input: RequestInfo | URL) => {
+          const { pathname } = new URL(String(input), 'http://localhost');
+          if (pathname.endsWith('/grows')) return json({ items: [seeds, blueDream], nextCursor: null });
+          return json(pathname.endsWith('/overview') ? { grows: cards } : {});
+        }),
       );
     });
     afterEach(() => vi.unstubAllGlobals());
@@ -1484,6 +1568,22 @@ describe('the climate beside a phase', () => {
         'This applies to Blue Dream in the Flower phase too – until now: Light on 06:00–00:00 · 18 h · day 26 °C · 62 % · night 22 °C · 58 %';
       // Each figure bound to its unit: "night 22 / °C" broke at 390.
       expect((await screen.findByText(said)).textContent).toContain('night 22\u00a0°C · 58\u00a0%');
+    });
+
+    it.each([
+      ['of its plants standing here where it is split', false, 'This applies to Blue Dream in the Drying phase too – until now: '],
+      ['of none where its plants here are all cut', true, 'This applies to Blue Dream too – until now: '],
+    ])('names the stage %s', async (_what, allCut, said) => {
+      cards = [{ growId: 'grow-2', stage: 'drying', allCut }];
+      hardware.devices = [tent()];
+      drawAt(
+        <LogProvider>
+          <PhaseSheet grow={seeds} onClose={() => {}} />
+        </LogProvider>,
+      );
+      fireEvent.click(within(screen.getByRole('group', { name: 'Targets' })).getByRole('button', { name: 'Seedling · with light' }));
+
+      expect(await screen.findByText(line => line.startsWith(said))).toBeInTheDocument();
     });
 
     it('starts on leaving the targets though the device germinates', async () => {

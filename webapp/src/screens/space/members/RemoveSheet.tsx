@@ -118,7 +118,7 @@ export function RemoveSheet({ leaving, now, onClose }: { leaving: Leaving; now: 
               ),
             })}`
           : null}
-        {stopping ? ` ${t('space.members.remove.alsoTheLink', { code: stopping })}` : null}
+        {stopping ? ` ${t('space.members.remove.alsoTheLink', { code: stopping, name })}` : null}
         {isYou ? null : <Help topic="removeMember" />}
       </p>
       <Refused error={remove.error} />

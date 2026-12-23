@@ -540,6 +540,7 @@ export declare const growSummary: z.ZodObject<{
         phaseDay: z.ZodNumber;
         plantIds: z.ZodArray<z.ZodString>;
     }, z.core.$strip>>;
+    headPlantIds: z.ZodArray<z.ZodString>;
     locations: z.ZodArray<z.ZodObject<{
         spaceId: z.ZodNullable<z.ZodString>;
         plantIds: z.ZodArray<z.ZodString>;
@@ -686,6 +687,7 @@ export declare const growListItem: z.ZodObject<{
             phaseDay: z.ZodNumber;
             plantIds: z.ZodArray<z.ZodString>;
         }, z.core.$strip>>;
+        headPlantIds: z.ZodArray<z.ZodString>;
         locations: z.ZodArray<z.ZodObject<{
             spaceId: z.ZodNullable<z.ZodString>;
             plantIds: z.ZodArray<z.ZodString>;
@@ -1564,6 +1566,7 @@ export declare const growPage: z.ZodObject<{
                 phaseDay: z.ZodNumber;
                 plantIds: z.ZodArray<z.ZodString>;
             }, z.core.$strip>>;
+            headPlantIds: z.ZodArray<z.ZodString>;
             locations: z.ZodArray<z.ZodObject<{
                 spaceId: z.ZodNullable<z.ZodString>;
                 plantIds: z.ZodArray<z.ZodString>;

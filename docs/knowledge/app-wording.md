@@ -69,6 +69,7 @@ string exists in English and German, with no English left in the German catalogu
 | writing into the diary; what is written | log; entry | eintragen; Eintrag (never loggen) |
 | readings where the targets are | on target | im Ziel ("in band" / "im Zielband" only for the share of a day) |
 | the account | account | Konto, also in sign-in and activation |
+| the name others see | username | Benutzername (`handle` only in the code, never Handle on screen) |
 | the page of curves | Timeline | Verlauf; what it draws are Kurven, not Graphen, Charts or Diagramme |
 | what a device holds | targets | Zielwerte, not Sollwerte |
 | a stage's climate in one tap; a saved plan | climate preset; template | Klima-Preset; Vorlage |
@@ -177,7 +178,7 @@ string exists in English and German, with no English left in the German catalogu
 - **A line somebody else changed says "geändert von …"** / "changed by …", "von dir" for the reader (Chris,
   2026-12-22). Whose grow it is, is "von @…" / "by @…", as whose place it is.
 - **A plant deleted after a line named it is "gelöschte Pflanze"** / "deleted plant" - in the correction sheet, and
-  in the diary beside its reading, "pH 5,9 · gelöschte Pflanze", as a living plant's reading is "pH 6,1 · Haze 1";
+  in the diary for the plant the line is about ("2 gelöschte Pflanzen" for several) and beside its reading, "pH 5,9 · gelöschte Pflanze", as a living plant's reading is "pH 6,1 · Haze 1";
   a unit that only repeats the reading's name is not said. **A guest's role is said as what they may do**: "wer … steuern
   darf" on Start, Steuerung and Aufgaben alike, as the role is "darf steuern". **Every window title ends "· Terp
   Control"**, in the app and on its public pages (`windowTitle`). (The fifth whole-app walk.)
@@ -242,7 +243,7 @@ string exists in English and German, with no English left in the German catalogu
   A line of a card carries its hour and no day. Weeks of the diary are seven of those dates: "Tag 22 bis 26 ·
   Blüte, Woche 2".
 - **A grow whose plants went their own ways is named by the stage at its head with how many stand in it**: "Blüte ·
-  1 von 2 Pflanzen", on its head, Start's phase line and its chapter of the Bericht - not "Blüte, Woche 1 · 1 Blüte,
+  1 von 2 Pflanzen", on its head, Start's phase line, a place's card, Alle Grows, the shared pages (where the owner shows the counts) and its chapter of the Bericht - not "Blüte, Woche 1 · 1 Blüte,
   1 Veg", which read as if the whole grow flowered (`splitWords`; the fifth whole-app walk).
 - **A stage is counted in weeks from its own start** (Chris, 2026-11-13): days 1 to 7 of the stage are "Blüte,
   Woche 1", day 8 begins week 2 - the server counts it (`stageWeek`, from `stageWeekOf` in
@@ -252,7 +253,7 @@ string exists in English and German, with no English left in the German catalogu
   still running. **A row of folded days carries the stage most of its days lay in**, with that stage's week at
   their middle, read from each day's own stage (the redesign session of 2026-11-14, after "Tag 11 bis 8 · Veg,
   Woche 1" for days that were Sämling; `GrowDiaryDay.phase`, `stageOfDays` in `screens/grow/diary/days.ts`). A
-  feeding scheme's own week is always "Schema-Woche".
+  feeding scheme's own week is always "Schema-Woche": it follows the flip and is often not the grow's week.
 - What a device or the plan did without a person is marked "von allein" (English "automatic" as a tag; "by
   itself" read translated there and stays only inside a sentence - the redesign session of 2026-11-13) - not what somebody
   switched, such as maintenance ("Wartung · 2 Min"), nor a line a device wrote of somebody's doing: maintenance
@@ -271,7 +272,11 @@ string exists in English and German, with no English left in the German catalogu
   names, so a rule somebody called exactly "Too hot" reads as the stage's wherever only its line is in hand. A
   rule a person or the firmware named keeps its name. The rule's sheet opens its name field on that title - one
   set up in one tap ("Mit einem Tipp einrichten") as one a stage wrote -, and a name left as it opened is saved
-  under the name it is stored by, so the rule goes on reading in every reader's language (`RuleSheet.tsx`).
+  under the name it is stored by, so the rule goes on reading in every reader's language (`RuleSheet.tsx`). A rule
+  saved without a name is named after what it watches: one climate edge as those rules are, anything else by the
+  reading or the output alone. **A notification uses the same words** in the account's language: a word changed here
+  for a reading, an output, a device type or a rule is changed in `server/src/common/v1/words.ts` too, and
+  `server-words.spec.ts` fails until it is.
 - Films: Tagesfilm, Wochenfilm, Film der Phase, Film des Grows, Eigener Film. A picture's caption has one form,
   "Bild von 18:17" (`start.picture.takenAt`), with what makes it not the newest in front: "letztes Bild von 18:17".
 - Open alerts behind a status that is not an alert's own sentence are said in words, "3 Meldungen offen", and
@@ -361,7 +366,7 @@ the German it became:
 - **The device's restart reasons say what happened**: "Dein Gerät hat neu gestartet, weil es kurz ohne Strom war
   (POWERON)" - not "Der Grund war ein Stromzyklus". A link in the address bar is "der Link", not "die Adresse"
   ("Der Grow aus dem Link …"); "Einblendungen" and "Erstellen" stand for a film's overlays and its render.
-- Short labels that read as German already stay ("Grow hierher", "Hier wächst noch nichts"), and so does a name the
+- Short labels that read as German already stay ("Grow hierher", "Hier wächst noch nichts" - "Hier wächst gerade nichts" once a grow has ended there), and so does a name the
   old app printed that a migration keeps on purpose (`server/src/migrations/measurements.ts`).
 
 From the redesign review (2026-08-24), the ones a native reader notices first: wrong plurals ("1 Einträge" - use the

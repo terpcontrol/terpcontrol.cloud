@@ -1,7 +1,7 @@
 ---
 summary: How agents and people work here - branches and pushing, PR review comments, long runs and rounds, what needs Chris's word, commit and PR texts, worktrees and parallel agents
-updated: 2026-12-17
-source: hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
+updated: 2026-12-23
+source: ready for review as the word to merge, for a series (Chris, 2026-12-23); PRs merged together locally first (the audit session, 2026-12-22); the audit's fixes split into about 20 PRs, stacked where needed, security fixes among them in neutral words (Chris, 2026-12-22); an agent's command that printed the session's environment and a security check stopped by the model's safeguards (the audit session, 2026-12-22); merge order and mergeable PRs (Chris, 2026-12-22, relayed by the app audit session); review rounds and a hardware walk for a firmware change (Chris, 2026-12-17); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
 paths:
   - .claude/**
   - .worktreeinclude
@@ -28,6 +28,14 @@ Checks and test stacks in detail: [testing](testing.md); releases and deploys: [
   review found, say - is either pushed to that PR's branch or opened from `origin/master` after it merged, never with
   the open PR's branch as its base. A stacked PR cannot be retargeted to `master` while its base is open, and both
   then have to be rebased before they can merge.
+  For the fixes of the audit of 2026-12-22 Chris did ask: independent PRs where possible, else stacked ones, each
+  with a code and functional review by an independent agent, repeated until only trifles are found. He approved the
+  split into about 20 PRs the same day. All of them are finished before he starts reviewing, and they are handed over
+  with an overview of the order to merge them in.
+- **CI runs only for a PR whose base is `master`** (`build.yml`), so a stacked one has none until its base is merged:
+  run its whole suites locally. With many agents building at once, leave the whole suites of the others to CI and run
+  only lint, types and the affected specs here: ten agents taking turns at one machine waited over half an hour each
+  (the audit's fixes, 2026-12-22).
 - **Hardware experiments do not come here as PRs** (Chris, 2026-12-17, closing #89). Trying out a new board or
   learning to drive new hardware is proof-of-concept work: it lives on a branch outside this repository, never
   meant to be merged, and its findings go to Chris, who implements the feature here in a PR of its own. An agent
@@ -41,6 +49,14 @@ Checks and test stacks in detail: [testing](testing.md); releases and deploys: [
 - **Agents never merge a PR** - unless Chris calls `/pr-merge` on it ([skill](../../.claude/skills/pr-merge/SKILL.md)),
   which is his word for that one merge. Otherwise Chris merges; before he does, present the finished state: what was
   built and checked, what was left out and why.
+- **For a series, Chris can give that word once, for all its PRs** (Chris, 2026-12-23, the audit's PRs): marking a
+  draft ready for review is then his approval, and the agent watching the series runs `/pr-merge` on it, its comments
+  addressed first, until every PR is merged or closed. The planned order stands: a PR approved early waits for the
+  ones before it. Without that word a ready PR is not an approval, and it does not cover a PR outside the series.
+- **PRs that touch the same code merge in the order Chris names, and he only reviews and merges** (Chris,
+  2026-12-22, for the network task #296, the app audit's fixes and the newer-settings PR #301: #296 first, #301
+  last). The agent of each PR keeps it mergeable meanwhile: master comes in as a merge commit (no rebase, no
+  force-push), every firmware type is compiled with `FW_NO_UPLOAD=1`, and the result is pushed - before he is asked.
 - **`/pr-merge` stands in for GitHub's auto-merge** (Chris, 2026-10-13). He is the only developer; `master` asks for
   one approving review so that nobody else can merge, which also removes the auto-merge button. The skill addresses
   the review comments, merges master in, watches CI and fixes it, and squash-merges with `--admin` - the bypass is
@@ -105,6 +121,12 @@ A round is one pass of building or fixing with its checks, ending in a short rep
   The code ends lean - nothing built twice, one concern per module - with the tests changed along with it. Any
   number of sub-agents is allowed for this, kept in proportion to the size of the app so that they do not cost more
   than they help.
+- **A firmware change is reviewed in rounds, then tried on the hardware** (Chris, 2026-12-17, on the network task):
+  squash the branch to one commit, rebase it on `origin/master` and push; a fresh sub-agent then reviews the code
+  critically, without the session's own conclusions; every finding is fixed, and another review round follows unless
+  the last one found only minors. Then `/firmware-check`, and then the device itself is driven through its display
+  and knob ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)), error
+  conditions included (broker away, a socket that does not answer), to find what the review could not.
 - **One writer per checkout, the critic beside the next round** (how the navigation redesign ran, 2026-11-12): a
   round that is committed is built into the stack's image, and the critic walks that image while the next round is
   built in the working tree - so a critic never judges an app that moves under it. The session decides each
@@ -265,6 +287,17 @@ A round is one pass of building or fixing with its checks, ending in a short rep
 - **Never get round a hook or guard**, e.g. by writing through the shell what Edit was refused. A session hook refuses
   Edit/Write into another session's worktree: launch the agent with its working directory inside its own worktree. If
   a hook blocks legitimate work, tell Chris.
+- **Brief agents never to print an environment**: no bare `env`, `set` or `export`, no `docker inspect` of a
+  container's variables, no `cat .env`. The session's shell carries tokens and `.env` real credentials, and whatever a
+  command prints stays in the agent's transcript; an auditor's test command printed the whole environment that way
+  (2026-12-22). Name the variables wanted instead (`grep -oE '^[A-Z_]+' .env` lists names without values).
+- **The fix of a security hole is an ordinary PR with neutral wording** (Chris, 2026-12-22; he deploys soon after
+  merging): commit, PR and `docs/` say what is checked now, not how the hole could be used. One that has no fix yet is
+  reported to Chris directly and not described here.
+- **An agent that checks security findings can be stopped by the model's safeguards** (a `[cyber]` API error, the
+  agent's work lost; 2026-12-22). Give findings about security an agent of their own, apart from ordinary data and
+  regulation findings, so that a stop costs only those. Do not reword the task to get past it: report the findings as
+  not independently checked and let Chris decide who checks them.
 - **Sub-agents inherit the session's model**: launch them without a model override, at a reasoning effort that fits
   the task (Chris, 2026-09-17 and 2026-09-24). `model: "opus"` resolves to whatever the account maps that alias to -
   on 2026-09-24 an older model, whose weekly limit stopped six fix agents mid-work; those that had committed each
@@ -274,6 +307,19 @@ A round is one pass of building or fixing with its checks, ending in a short rep
   main checkout's, and its simulators and dev servers are stopped by PID; keep one whose commits match nothing until
   someone confirms. `.claude/skills/`, `.claude/hooks/`, `.claude/rules/` and `.claude/settings.json` are tracked and
   must survive a cleanup; `.claude/launch.json` describes one machine's preview server and is never committed.
+- **A throwaway merge teaches git its resolutions.** `rerere` is on in the main checkout's config and its memory
+  (`rr-cache` in the shared `.git`) belongs to all worktrees, so a quick "ours" in a trial merge is applied again,
+  silently, when the same conflict comes up in the real one. Do trial merges with
+  `git -c rerere.enabled=false merge ...` and the same switch on the commit that ends them.
+- **Many PRs that touch each other are first merged together locally** (the audit session, 2026-12-22), on a branch that
+  is never pushed, one merge commit per PR in the planned order, with the whole suites on the result. That finds the
+  faults that exist only in the sum - git merges them without a conflict - and resolves every conflict once. When a
+  PR's turn comes and `git diff origin/master <local commit of the step before>` is empty, its resolved tree can be
+  taken over: on the PR's branch `git merge --no-commit --no-ff origin/master`, then
+  `git read-tree -u --reset <local commit of its step>`, commit, push. If the diff is not empty, something else landed
+  on `master`: merge that into the local branch first, or the PR would silently take it out again.
+- **Squash merges make a stacked PR conflict more**: git no longer knows that its base is in, so the base's files
+  conflict as well. The takeover above avoids resolving them.
 
 ## Background
 - The history starts on 2025-10-28 with the original developer's public release of the Plantalytix stack; Chris

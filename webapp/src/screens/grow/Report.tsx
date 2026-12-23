@@ -198,7 +198,9 @@ function Chapter({
           facts={[
             chapter.dayTo === null
               ? t('grow.report.dayFromToToday', { from: chapter.dayFrom })
-              : t('grow.dayRange', { from: chapter.dayFrom, to: chapter.dayTo }),
+              : chapter.dayTo === chapter.dayFrom
+                ? t('home.card.dayN', { day: chapter.dayFrom })
+                : t('grow.dayRange', { from: chapter.dayFrom, to: chapter.dayTo }),
             t('grow.days', { count: chapter.dayCount }),
             where,
           ]}

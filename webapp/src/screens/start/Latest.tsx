@@ -90,7 +90,7 @@ export function Latest({
 
   return (
     <section className={`${ui.panel} ${styles.latest}`} aria-labelledby="start-latest">
-      <h2 className={`${ui.cardHeading} ${styles.cardTitle}`} id="start-latest">
+      <h2 className={ui.cardHeading} id="start-latest">
         {t('start.latest.title')}
       </h2>
       <Lines>

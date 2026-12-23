@@ -24,15 +24,21 @@
 /* How bad it is, as the card's left edge - an inside stripe, so the card
    keeps its rounded corner. The last line says it as a word. */
 .card[data-severity='critical'] {
-  box-shadow: inset 4px 0 0 var(--alarm);
+  box-shadow:
+    inset 4px 0 0 var(--alarm),
+    var(--shadow);
 }
 
 .card[data-severity='warning'] {
-  box-shadow: inset 4px 0 0 var(--warning);
+  box-shadow:
+    inset 4px 0 0 var(--warning),
+    var(--shadow);
 }
 
 .card[data-severity='info'] {
-  box-shadow: inset 4px 0 0 var(--label);
+  box-shadow:
+    inset 4px 0 0 var(--label),
+    var(--shadow);
 }
 
 /* A card of one sentence and one way on: the two side by side, the way on under the words once they need the line. */

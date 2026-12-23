@@ -5,21 +5,36 @@ import { z } from 'zod';
 import type { Entry, GrowDayEvent, GrowDiaryDay, GrowDiaryPage, GrowDiaryWeek, GrowPicturesPage } from '@fg2/shared-types/v1';
 import { growDayAt, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { everStoodIn } from '@common/v1/camera-placements';
 import { pageOf } from '@common/v1/pages';
 import { peopleNamed, peopleOf } from '@common/v1/people';
-import { Span, clampRange, overlapsRange, seenOf } from '@common/v1/range';
+import { Span, clampRange, overlapsRange, seenOf, withinRange } from '@common/v1/range';
 import { pageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
+import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { spacesDuring } from '../grow/grow-places';
 import { Redaction } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { dayClimateOf } from './day-climate';
-import { DIARY_KINDS, TOLD_OF_MACHINES, linesOfGrow, serialiseDiaryEntry, stretchEvent, toldOf, writtenFor } from './diary-entries';
+import {
+  DIARY_KINDS,
+  EDGE_LINES,
+  STILL_RUNNING,
+  TOLD_AS_STRETCHES,
+  TOLD_OF_MACHINES,
+  linesOfGrow,
+  mergedRuns,
+  serialiseDiaryEntry,
+  stretchEvent,
+  switchedOnAgain,
+  toldOf,
+  writtenFor,
+} from './diary-entries';
 import { DayStill, WeekFilm, stillsOfDays, viewsOf, weekFilmsOf } from './diary-pictures';
 import { DiaryDay, DiaryWeek, dateStartOf, diaryWeeksOf, headlinePhaseAt, horizonOf, linesOf, middayOf, weeksAfter } from './grow-calendar';
 import { GrowClimateService, RecordedController } from './grow-climate.service';
@@ -124,6 +139,7 @@ export class GrowDiaryService {
     @InjectModel(MODEL_V1.camera) private readonly cameras: Model<CameraDocument>,
     @InjectModel(MODEL_V1.media) private readonly media: Model<MediaDocument>,
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
+    @InjectModel(MODEL_V1.targetChange) private readonly targetRecord: Model<StoredTargetChange>,
     private readonly grows: GrowsService,
     private readonly climate: GrowClimateService,
   ) {}
@@ -242,7 +258,7 @@ export class GrowDiaryService {
     const [hide, { lines, maintenance, controlOff }, films, stills] = await Promise.all([
       this.grows.redaction(grant),
       this.linesIn(grow, grant, seen, linesWhere),
-      weekFilmsOf(this.media, views, seen, range),
+      weekFilmsOf(this.media, views, named, seen, range),
       stillsOfDays(
         this.media,
         views,
@@ -293,6 +309,7 @@ export class GrowDiaryService {
     const seen = seenOn(day, world);
     if (!seen) return null;
 
+    const running = world.grow.endedAt === null && day.endsAt > world.horizon;
     // The day's lines are filed by the date; its climate and its picture are of the hours the grow lived.
     const life = lifeOf(seen, { startsAt: world.origin, endsAt: world.horizon });
     // Only the controllers that stood where the grow stood that day speak for it, each for the hours it did.
@@ -300,17 +317,18 @@ export class GrowDiaryService {
       ? dayClimateOf(
           devices.filter(device => device.alongside.some(stay => stay.startsAt < life.endsAt && stay.endsAt > life.startsAt)),
           life,
-          world.grow.endedAt === null && day.endsAt > world.horizon,
+          running,
         )
       : { climate: null, events: [] };
     // What the devices did, and how well they kept to their targets, is for the people who keep the place: a page
     // anybody may open says how the day was and what was done to the plants.
     const outsider = isOutsider(world.grant);
-    // Maintenance and regulation switched off, each the part of its stretch that falls on this day.
+    // Maintenance and regulation switched off, each the part of its stretch that falls on this day. Only the day still
+    // running can say it is on: one that is over ends the stretch with itself, whatever the days after it held.
     const stretches = (kind: 'maintenance' | 'controlOff', runs: Span[]): GrowDayEvent[] =>
       runs.flatMap(run => {
         const part = lifeOf(run, seen);
-        return part ? [stretchEvent(kind, { startsAt: part.startsAt, endsAt: run.endsAt }, part.endsAt)] : [];
+        return part ? [stretchEvent(kind, running ? { startsAt: part.startsAt, endsAt: run.endsAt } : part, part.endsAt)] : [];
       });
     const switched = [...stretches('maintenance', world.maintenance), ...stretches('controlOff', world.controlOff)];
 
@@ -347,12 +365,13 @@ export class GrowDiaryService {
    * so it is found by the place and kept by the placement; one about another
    * grow sharing the tent is that grow's. Beside them the lines that say
    * maintenance went on and off and regulation off and on, which are told as
-   * stretches and not as lines.
+   * stretches and not as lines - read from before the page as well, since one
+   * begun there runs on into it, and kept for the time the grow stood there.
    */
   private async linesIn(grow: GrowDocument, grant: Grant, span: Span, spaceIds: string[]): Promise<ReturnType<typeof toldOf>> {
     const lived = linesOf(grow, span);
     const during = { occurredAt: { $gte: lived.startsAt, $lt: lived.endsAt } };
-    const [diary, machines] = await Promise.all([
+    const [diary, machines, before] = await Promise.all([
       this.entries
         .find({ $and: [linesOfGrow(grow), { kind: { $in: DIARY_KINDS }, ...during, ...writtenFor(grant) }] })
         .sort({ occurredAt: -1, id: -1 })
@@ -367,6 +386,16 @@ export class GrowDiaryService {
             .sort({ occurredAt: -1, id: -1 })
             .limit(MAX_ENTRIES_PER_PAGE)
             .lean<EntryDocument[]>(),
+      // Each place its own, so a busy one does not crowd out the last word of another.
+      Promise.all(
+        spaceIds.map(spaceId =>
+          this.entries
+            .find({ $and: [{ spaceId, occurredAt: { $lt: lived.startsAt } }, TOLD_AS_STRETCHES, withinRange('occurredAt', clampRange(grant))] })
+            .sort({ occurredAt: -1, id: -1 })
+            .limit(EDGE_LINES)
+            .lean<EntryDocument[]>(),
+        ),
+      ),
     ]);
     const there = machines.filter(entry =>
       grow.placements.some(
@@ -377,7 +406,25 @@ export class GrowDiaryService {
       ),
     );
 
-    return toldOf([...(await this.grows.linesFor(diary, grant)), ...there]);
+    const machine = [...before.flat(), ...machines];
+    const again = await switchedOnAgain(this.targetRecord, machine, clampRange(grant));
+    const inPlaces = spaceIds.map(spaceId => {
+      const { maintenance, controlOff } = toldOf(
+        machine.filter(entry => entry.spaceId === spaceId),
+        again,
+      );
+      const stays = grow.placements
+        .filter(placement => placement.spaceId === spaceId)
+        .map(placement => ({ startsAt: placement.startedAt, endsAt: placement.endedAt ?? STILL_RUNNING }));
+      const whileThere = (runs: Span[]) => stays.flatMap(stay => runs.flatMap(run => lifeOf(run, stay) ?? []));
+      return { maintenance: whileThere(maintenance), controlOff: whileThere(controlOff) };
+    });
+
+    return {
+      lines: toldOf([...(await this.grows.linesFor(diary, grant)), ...there], again).lines,
+      maintenance: mergedRuns(inPlaces.flatMap(place => place.maintenance)),
+      controlOff: mergedRuns(inPlaces.flatMap(place => place.controlOff)),
+    };
   }
 
   /** What was written to the grow for a moment before the date it began on, newest first, inside the reader's window. */
@@ -398,8 +445,10 @@ export class GrowDiaryService {
   }
 
   /** A removed camera is included: it is a tombstone and its pictures keep their link. */
-  private camerasIn(spaceIds: string[]): Promise<Pick<CameraDocument, 'id' | 'spaceId'>[]> {
-    return this.cameras.find({ spaceId: { $in: spaceIds } }, { id: 1, spaceId: 1 }).lean<Pick<CameraDocument, 'id' | 'spaceId'>[]>();
+  private camerasIn(spaceIds: string[]): Promise<Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>[]> {
+    return this.cameras
+      .find(everStoodIn(spaceIds), { id: 1, spaceId: 1, placements: 1 })
+      .lean<Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>[]>();
   }
 }
 

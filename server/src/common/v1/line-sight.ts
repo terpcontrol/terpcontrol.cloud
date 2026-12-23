@@ -5,7 +5,8 @@ import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { AccessContext, Grant } from './access.types';
-import { EVERYWHERE, SightModels, eyesIn, eyesOf, isHidden, livedStays, placesFor, seenGrows, shotDuring } from './grow-sight';
+import { PlacedCamera, placeAt, placesShownBy, shotsOf } from './camera-placements';
+import { EVERYWHERE, SightModels, eyesIn, eyesOf, isHidden, livedStays, placesFor, seenGrows, showsGrow } from './grow-sight';
 import { clampRange, pictureOutsideRange } from './range';
 
 /** What the lines of a grow, its phases and its pictures are narrowed by: where the hardware they name stands, and whose picture it is. */
@@ -19,7 +20,10 @@ export interface LineModels extends SightModels {
 type LineGrow = Pick<GrowDocument, 'id' | 'ownerId' | 'placements' | 'endedAt' | 'coverMediaId' | 'filmMediaId'>;
 const GROW_FIELDS = { id: 1, ownerId: 1, placements: 1, endedAt: 1, coverMediaId: 1, filmMediaId: 1 };
 
-type Picture = Pick<MediaDocument, 'id' | 'kind' | 'cameraId' | 'growId' | 'spaceId' | 'capturedAt' | 'endsAt'>;
+type Picture = Pick<MediaDocument, 'id' | 'kind' | 'cameraId' | 'growId' | 'spaceId' | 'capturedAt' | 'endsAt' | 'filmedIn'>;
+
+/** A camera with where it stood and when: a picture is of the place it was taken in, wherever its camera hangs now. */
+type Eye = Pick<CameraDocument, 'id' | 'ownerId'> & PlacedCamera;
 
 /** How much of a grow's lines a reader is let into, which every grant says. */
 export type LineReader = Pick<Grant, 'grantee' | 'seesAs' | 'includeCameras' | 'linkTo' | 'range'>;
@@ -57,7 +61,8 @@ export const seenLines = async (models: LineModels, lines: readonly EntryDocumen
     [
       ...lines.flatMap(line => [line.spaceId, line.values.kind === 'move' ? line.values.spaceId : null]),
       ...stored.flatMap(grow => grow.placements.map(stay => stay.spaceId)),
-      ...[...cameras.values(), ...shot].map(one => one.spaceId),
+      ...shot.flatMap(picture => [picture.spaceId, ...takenIn(cameras, picture)]),
+      ...lines.map(line => stoodAt(cameras, line)),
     ].filter((id): id is string => id !== null),
   );
   const isOpen = (spaceId: string | null): boolean => eyes !== null && spaceId !== null && places.open(eyes, spaceId);
@@ -82,9 +87,15 @@ export const seenLines = async (models: LineModels, lines: readonly EntryDocumen
 
     const camera = cameras.get(picture.cameraId);
     if (!camera) return false;
-    if (reaches(camera.spaceId) || (eyes !== null && camera.ownerId === eyes)) return true;
-    if (camera.spaceId === null || grant.linkTo !== undefined || (eyes !== null && eyes !== grow.ownerId)) return false;
-    return shotDuring(witnessed.get(grow.id) ?? [], camera.spaceId, picture.id === grow.filmMediaId ? { capturedAt: picture.capturedAt } : picture);
+    if (takenIn(cameras, picture).every(reaches) || (grant.linkTo === undefined && eyes !== null && camera.ownerId === eyes)) return true;
+    if (grant.linkTo !== undefined || (eyes !== null && eyes !== grow.ownerId)) return false;
+
+    // The grow's own film is asked by its first stretch, as the access rule asks it.
+    const shots = shotsOf(camera, picture);
+    return showsGrow(
+      witnessed.get(grow.id) ?? [],
+      picture.id === grow.filmMediaId ? shots.slice(0, 1).map(shot => ({ ...shot, endsAt: null })) : shots,
+    );
   };
 
   return lines.map(line => {
@@ -106,7 +117,7 @@ export const seenLines = async (models: LineModels, lines: readonly EntryDocumen
       mediaIds,
       values: movedInSight(line, grow, isOpen),
       ...(told ? {} : { spaceId: null, deviceId: null, firmware: null }),
-      cameraId: line.cameraId !== null && isOpen(cameras.get(line.cameraId)?.spaceId ?? null) ? line.cameraId : null,
+      cameraId: isOpen(stoodAt(cameras, line)) ? line.cameraId : null,
     };
   });
 };
@@ -143,12 +154,17 @@ export const withoutHidden = async <T extends Pick<GrowDocument, 'placements'> &
     picturesNamed(models, distinct(partly.flatMap(grow => [grow.coverMediaId ?? null, grow.filmMediaId ?? null]))),
   ]);
   const cameras = await camerasOf(models, distinct([...pictures.values()].map(picture => picture.cameraId)));
-  const places = await placesFor(models, [eyes], distinct([...devices, ...cameras.values()].map(one => one.spaceId)));
+  const places = await placesFor(
+    models,
+    [eyes],
+    distinct([...devices.map(device => device.spaceId), ...[...pictures.values()].flatMap(picture => takenIn(cameras, picture))]),
+  );
   const reaches = (one: { ownerId: string | null; spaceId: string | null } | undefined): boolean =>
     one !== undefined && (one.ownerId === eyes || (one.spaceId !== null && places.open(eyes, one.spaceId)));
   const closed = (mediaId: string | null | undefined): boolean => {
-    const cameraId = pictures.get(mediaId ?? '')?.cameraId ?? null;
-    return cameraId !== null && !reaches(cameras.get(cameraId));
+    const picture = pictures.get(mediaId ?? '');
+    if (!picture || picture.cameraId === null || cameras.get(picture.cameraId)?.ownerId === eyes) return false;
+    return !takenIn(cameras, picture).every(spaceId => spaceId !== null && places.open(eyes, spaceId));
   };
 
   return grows.map(grow => {
@@ -178,6 +194,18 @@ export const withoutHidden = async <T extends Pick<GrowDocument, 'placements'> &
 
 const distinct = (ids: readonly (string | null)[]): string[] => [...new Set(ids.filter((id): id is string => id !== null))];
 
+/** The places a camera's picture shows (`placesShownBy`); of a camera that is not there, none anybody could be let into. */
+const takenIn = (cameras: ReadonlyMap<string, Eye>, picture: Picture): (string | null)[] => {
+  const camera = picture.cameraId === null ? undefined : cameras.get(picture.cameraId);
+  return camera ? placesShownBy(camera, picture) : [null];
+};
+
+/** Where the camera a line names stood when the line happened. */
+const stoodAt = (cameras: ReadonlyMap<string, Eye>, line: Pick<EntryDocument, 'cameraId' | 'occurredAt'>): string | null => {
+  const camera = line.cameraId === null ? undefined : cameras.get(line.cameraId);
+  return camera ? placeAt(camera, line.occurredAt) : null;
+};
+
 const sharesPlants = (one: string[] | null, other: string[] | null): boolean => one === null || other === null || one.some(id => other.includes(id));
 
 const picturesNamed = async (models: LineModels, ids: string[]): Promise<Map<string, Picture>> =>
@@ -186,18 +214,17 @@ const picturesNamed = async (models: LineModels, ids: string[]): Promise<Map<str
       ? []
       : (
           await models.media
-            .find({ id: { $in: ids } }, { id: 1, kind: 1, cameraId: 1, growId: 1, spaceId: 1, capturedAt: 1, endsAt: 1 })
+            .find({ id: { $in: ids } }, { id: 1, kind: 1, cameraId: 1, growId: 1, spaceId: 1, capturedAt: 1, endsAt: 1, filmedIn: 1 })
             .lean<Picture[]>()
         ).map(picture => [picture.id, picture]),
   );
 
-const camerasOf = async (models: LineModels, ids: string[]): Promise<Map<string, Pick<CameraDocument, 'id' | 'ownerId' | 'spaceId'>>> =>
+const camerasOf = async (models: LineModels, ids: string[]): Promise<Map<string, Eye>> =>
   new Map(
     ids.length === 0
       ? []
-      : (
-          await models.cameras
-            .find({ id: { $in: ids } }, { id: 1, ownerId: 1, spaceId: 1 })
-            .lean<Pick<CameraDocument, 'id' | 'ownerId' | 'spaceId'>[]>()
-        ).map(camera => [camera.id, camera]),
+      : (await models.cameras.find({ id: { $in: ids } }, { id: 1, ownerId: 1, spaceId: 1, placements: 1 }).lean<Eye[]>()).map(camera => [
+          camera.id,
+          camera,
+        ]),
   );

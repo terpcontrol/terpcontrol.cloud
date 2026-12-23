@@ -4,6 +4,7 @@ import { QueryFilter, Model } from 'mongoose';
 import type { AccountLayers, CardTrend, FollowedGrowCard, HomeAnswer, HomeSpaceCard, LatestStill, SeriesPoint } from '@fg2/shared-types/v1';
 import { AccessService } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
+import { CameraView, seenIn, stillsSeen } from '@common/v1/camera-placements';
 import { eyesIn, seenGrows } from '@common/v1/grow-sight';
 import { keeperOf } from '@common/v1/line-sight';
 import { tourRows } from '@common/v1/owned-rows';
@@ -22,13 +23,14 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
+import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
 import { layersOf } from '../account/diary-layer';
 import { diaryTail, linesOfGrow, serialiseDiaryEntry } from '../diary/diary-entries';
 import { coveredBy, growsMoved } from '../grow/grow-moved';
 import { spacesNow } from '../grow/grow-places';
-import { growCardOf, redactionOf, serialisePublicCard } from '../grow/grow-serialiser';
+import { growCardOf, plantsIn, redactionOf, serialisePublicCard } from '../grow/grow-serialiser';
 import { ownerRedactions } from '../grow/redactions';
 import { climateDevicesOf, mergeLive } from '../space/space-live';
 import { SpaceLiveService } from '../space/space-live.service';
@@ -86,6 +88,7 @@ export class HomeService {
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
     @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
+    @InjectModel(MODEL_V1.targetChange) private readonly targetRecord: Model<StoredTargetChange>,
     private readonly places: SpacesService,
     private readonly live: SpaceLiveService,
     private readonly data: DataService,
@@ -151,7 +154,7 @@ export class HomeService {
         .find({ growId: { $in: growIds } })
         .sort({ createdAt: 1, _id: 1 })
         .lean<PlantDocument[]>(),
-      this.cameras.find({ spaceId: { $in: spaceIds }, removedAt: null }, { id: 1, spaceId: 1 }).lean<CameraDocument[]>(),
+      this.cameras.find({ spaceId: { $in: spaceIds }, removedAt: null }, { id: 1, spaceId: 1, placements: 1 }).lean<CameraDocument[]>(),
       this.alerts
         .find({
           resolvedAt: null,
@@ -196,6 +199,7 @@ export class HomeService {
           clampRange(undefined),
           ENTRIES_PER_CARD,
           now,
+          this.targetRecord,
         ),
       ),
     );
@@ -214,9 +218,15 @@ export class HomeService {
         const grow = stored && seen.get(stored.id)!;
         const tail = tails[index];
         const here = space ? devices.filter(device => device.spaceId === space.id).map(device => device.id) : [];
-        const eyes = space ? cameras.filter(camera => camera.spaceId === space.id).map(camera => camera.id) : [];
+        const eyes = space
+          ? seenIn(
+              cameras.filter(camera => camera.spaceId === space.id),
+              [space.id],
+            )
+          : [];
         const still = await this.latestStill(eyes);
         const inSpace = readings.filter(reading => here.includes(reading.deviceId));
+        const grown = grow ? plants.filter(plant => plant.growId === grow.id) : [];
         const climates = space
           ? climateDevicesOf(
               devices.filter(device => device.spaceId === space.id),
@@ -234,15 +244,7 @@ export class HomeService {
           ...mergeLive(inSpace),
           climates: climates.flatMap(device => inSpace.filter(reading => reading.deviceId === device.id)),
           trend: trendOf(here, trends, trendWindow),
-          grow: grow
-            ? growCardOf(
-                grow,
-                plants.filter(plant => plant.growId === grow.id),
-                hide(grow.ownerId),
-                zone(grow.ownerId),
-                now,
-              )
-            : null,
+          grow: grow ? growCardOf(grow, space ? plantsIn(grow, grown, space.id) : grown, hide(grow.ownerId), zone(grow.ownerId), now) : null,
           entries: tail.lines.map(({ id }) => serialiseDiaryEntry(told.get(id)!, hide(grow?.ownerId ?? space!.ownerId), reader)),
           events: tail.events,
           latestStill: still,
@@ -285,11 +287,11 @@ export class HomeService {
    * drying - on a picture from before, which read as a camera that had stopped
    * (Chris, 2026-11-30).
    */
-  private async latestStill(cameraIds: string[]): Promise<LatestStill | null> {
-    if (cameraIds.length === 0) return null;
+  private async latestStill(eyes: CameraView[]): Promise<LatestStill | null> {
+    if (eyes.length === 0) return null;
 
     const newest = await this.media
-      .findOne({ cameraId: { $in: cameraIds }, kind: 'still' }, { id: 1, cameraId: 1, capturedAt: 1, lit: 1 })
+      .findOne(stillsSeen(eyes), { id: 1, cameraId: 1, capturedAt: 1, lit: 1 })
       .sort({ capturedAt: -1 })
       .lean<Pick<MediaDocument, 'id' | 'cameraId' | 'capturedAt' | 'lit'> | null>();
     return newest?.cameraId

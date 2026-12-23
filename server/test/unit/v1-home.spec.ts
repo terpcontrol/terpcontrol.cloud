@@ -85,6 +85,7 @@ const build = (): HomeService => {
     db.users,
     db.memberships,
     db.devices,
+    db.targetChanges,
     spaces,
     live,
     fakeData,
@@ -312,6 +313,41 @@ describe('the cards', () => {
   });
 
   /** A fridge drying keeps its lamp off for weeks; its card showed the picture from before (Chris, 2026-11-30). */
+  /** With three plants drying in the fridge and one still in flower in the tent, the tent's card said "Trocknung". */
+  it('says of a grow split over two places what its plants in each of them are in', async () => {
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'placement-1', spaceId: TENT, startedAt: STARTED_AT, endedAt: NOW, plantIds: null },
+            { id: 'placement-stayed', spaceId: TENT, startedAt: NOW, endedAt: null, plantIds: ['plant-1'] },
+            { id: 'placement-moved', spaceId: FRIDGE, startedAt: NOW, endedAt: null, plantIds: ['plant-2', 'plant-3'] },
+          ],
+        },
+        $push: {
+          phases: {
+            id: 'phase-drying',
+            stage: 'drying',
+            preset: null,
+            startedAt: NOW,
+            source: 'human',
+            plantIds: ['plant-2', 'plant-3'],
+            deviceId: null,
+            targets: null,
+            setBy: OWNER,
+          },
+        },
+      },
+    );
+
+    const { spaces } = await home.read(session(OWNER), NOW);
+    const of = (spaceId: string) => spaces.find(card => card.spaceId === spaceId)!.grow;
+
+    expect(of(TENT)).toMatchObject({ stage: 'flowering', plantCount: 1, standingCount: 1, strains: ['Amnesia'], stageGroups: [] });
+    expect(of(FRIDGE)).toMatchObject({ stage: 'drying', stageWeek: 1, plantCount: 2, standingCount: 2, stageGroups: [] });
+  });
+
   it('shows a place by its newest picture, taken in the dark or not', async () => {
     await db.cameras.create({ id: 'camera-tent', ownerId: OWNER, kind: 'rtsp', spaceId: TENT, name: 'Cam', state: { lastStillAt: NOW } });
     const still = (id: string, minutesAgo: number, lit: boolean) => ({

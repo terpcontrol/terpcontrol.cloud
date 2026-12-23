@@ -317,11 +317,12 @@ export function EmailCard({ me, held }: CardProps) {
               onSubmit={event => {
                 event.preventDefault();
                 if (!typed) return;
-                setEditing(false);
                 write(
                   { channels: { ...me.notifications.channels, email: typed } },
                   t('notifications.told.email', { address: typed }),
                   address ? t('notifications.told.email', { address }) : off,
+                  undefined,
+                  () => setEditing(false),
                 );
               }}
             >
@@ -404,7 +405,9 @@ export function WebhookCard({ me, held }: CardProps) {
           t('notifications.webhook.urlNeeded')
         ) : (
           <Facts
-            facts={webhook ? [hostOf(webhook.url), t('notifications.webhook.json')] : [t('notifications.off'), t('notifications.notConfigured')]}
+            facts={
+              webhook ? [hostOf(webhook.url), <Carries me={me} channel="webhook" />] : [t('notifications.off'), t('notifications.notConfigured')]
+            }
           />
         )
       }
@@ -416,11 +419,12 @@ export function WebhookCard({ me, held }: CardProps) {
               onSubmit={event => {
                 event.preventDefault();
                 if (!draft.url) return;
-                setEditing(false);
                 write(
                   { channels: { ...me.notifications.channels, webhook: draft } },
                   t('notifications.told.webhook', { host: hostOf(draft.url) }),
                   webhook ? t('notifications.told.webhook', { host: hostOf(webhook.url) }) : off,
+                  undefined,
+                  () => setEditing(false),
                 );
               }}
             >

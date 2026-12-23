@@ -1,6 +1,6 @@
 import { Schema } from 'mongoose';
-import { ChartView, ChartViewDefinition, ChartViewSpan, TimeRange } from '@fg2/shared-types/v1';
-import { chartViewLayout, chartViewSpan, metric, outputMetric } from '@fg2/shared-types/v1-schemas';
+import { ChartView, ChartViewDefinition, ChartViewSpan, GrowOrSpaceRef, TimeRange } from '@fg2/shared-types/v1';
+import { chartViewLayout, chartViewSpan, chartViewVpdHalf, growOrSpaceType, metric, outputMetric } from '@fg2/shared-types/v1-schemas';
 
 /**
  * A saved chart, structured rather than the query string the old app stored, so
@@ -53,6 +53,14 @@ const spanSchema = new Schema<StoredChartViewSpan>(
   { _id: false, versionKey: false },
 );
 
+const compareSchema = new Schema<GrowOrSpaceRef>(
+  {
+    type: { type: String, enum: growOrSpaceType.options, required: true },
+    id: { type: String, required: true },
+  },
+  { _id: false },
+);
+
 const definitionSchema = new Schema<ChartViewDefinitionDocument>(
   {
     deviceIds: { type: [String], required: true, default: [] },
@@ -65,6 +73,11 @@ const definitionSchema = new Schema<ChartViewDefinitionDocument>(
     span: { type: spanSchema, required: true },
     layout: { type: String, enum: chartViewLayout.options, required: true, default: 'stacked' },
     intervalSeconds: { type: Number, required: true },
+    // Not on a view saved before they were kept: `chartViewOf` reads those as they opened then.
+    diary: { type: Boolean },
+    machine: { type: Boolean },
+    vpdHalf: { type: String, enum: chartViewVpdHalf.options },
+    compare: { type: compareSchema },
   },
   { _id: false },
 );

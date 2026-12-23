@@ -196,6 +196,34 @@ describe('a device that has announced everything', () => {
     expect(published).toEqual([]);
   });
 
+  it.each([
+    ['another role', { role: 'co2' as const, address: '10.0.0.1' }],
+    ['another address', { role: 'heater' as const, address: '10.0.0.9' }],
+  ])('ends a hold before it gives a socket %s, because builds in the field carry it over', async (_what, change) => {
+    await publisher.command(NEW, set({ slot: 0, ...change }));
+
+    expect(published.map(message => JSON.parse(message.message))).toEqual([
+      { action: 'socket_override', slot: 0, state: 'auto', seconds: 0 },
+      { action: 'socket_set', role: change.role, ip: change.address, slot: 0 },
+    ]);
+  });
+
+  it('ends a hold too where a socket is added at an address the table already holds', async () => {
+    await publisher.command(NEW, set({ role: 'co2', address: '10.0.0.1' }));
+
+    expect(published.map(message => JSON.parse(message.message))).toEqual([
+      { action: 'socket_override', slot: 0, state: 'auto', seconds: 0 },
+      { action: 'socket_set', role: 'co2', ip: '10.0.0.1', append: true },
+    ]);
+  });
+
+  it('leaves a hold alone where only the login or the timer changes', async () => {
+    await publisher.command(NEW, set({ slot: 0, address: '10.0.0.1', credentials: { username: 'admin', password: 'test' } }));
+
+    expect(published).toHaveLength(1);
+    expect(sent()).toMatchObject({ action: 'socket_set' });
+  });
+
   it('names a socket it is asked to remove or test by the role the table gives it', async () => {
     await publisher.socketAction(NEW, 'socket_test', 1);
     expect(sent()).toEqual({ action: 'socket_test', role: 'pump', slot: 1 });

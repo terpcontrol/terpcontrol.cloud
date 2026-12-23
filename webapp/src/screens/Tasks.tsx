@@ -1,3 +1,4 @@
+import { ListChecks } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -123,7 +124,7 @@ function Nothing({ demo, waiting, onAll }: { demo: boolean; waiting: number; onA
     );
   }
 
-  return <NothingHere>{t('tasks.nothingDue')}</NothingHere>;
+  return <NothingHere icon={ListChecks}>{t('tasks.nothingDue')}</NothingHere>;
 }
 
 function List({ tasks, failedAt, now }: { tasks: Task[]; failedAt: number | null; now: DateTime }) {

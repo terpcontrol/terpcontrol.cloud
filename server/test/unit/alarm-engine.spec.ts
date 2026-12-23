@@ -3,7 +3,9 @@ import { OutputMetric, SeriesPoint } from '@fg2/shared-types/v1';
 import { MAINTENANCE_SETTLE_SECONDS, RECEIPT_SECONDS } from '@fg2/shared-types/v1-schemas';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
+import { OutgoingMessagesService } from '@common/outgoing-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { AlarmDeliveryService } from '@modules/alarm/alarm-delivery.service';
 import { AlarmEngineService } from '@modules/alarm/alarm-engine.service';
 import { AlarmHealthService } from '@modules/alarm/alarm-health.service';
@@ -36,6 +38,8 @@ let engine: AlarmEngineService;
 let health: AlarmHealthService;
 let episodes: AlertService;
 let mailed: string[];
+/** What stood in those mails under the subject. */
+let texts: string[];
 
 /** What the measurement store answers a rule reading its own past back: set per case. */
 let stored: SeriesPoint[];
@@ -76,7 +80,11 @@ const ruleFor = (over: Partial<StoredAlarmRule> = {}): StoredAlarmRule => ({
   ...over,
 });
 
-const reads = (temperature: number, at: Date) => engine.onSample({ deviceId: DEVICE, measuredAt: at, values: { temperature }, outputs: {} });
+/** Judged, and what is sent for it out: the judging itself does not wait for that. */
+const reads = async (temperature: number, at: Date) => {
+  await engine.onSample({ deviceId: DEVICE, measuredAt: at, values: { temperature }, outputs: {} });
+  await new OutgoingMessagesService().onModuleDestroy();
+};
 
 /** The same message, read for what the controller was driving rather than for what it measured. */
 const drives = (outputs: Partial<Record<OutputMetric, number>>, at: Date) =>
@@ -92,15 +100,27 @@ const device = (over: Record<string, unknown> = {}) =>
 beforeEach(async () => {
   await db.reset();
   mailed = [];
+  texts = [];
   stored = [];
   seriesReads = 0;
   heard = new Map();
   heardAsked = [];
   unread = [];
 
-  const mail = { send: async (message: { subject: string }) => void mailed.push(message.subject) } as unknown as MailService;
+  const send = async (message: { subject: string; text: string }) => {
+    mailed.push(message.subject);
+    texts.push(message.text);
+  };
+  const mail = { send } as unknown as MailService;
   const entries = new EntryWriterService(db.entries);
-  const delivery = new AlarmDeliveryService(db.devices, entries, mail, {} as TunnelService, null);
+  const delivery = new AlarmDeliveryService(
+    db.devices,
+    entries,
+    mail,
+    {} as TunnelService,
+    null,
+    new NamesService(db.spaces, db.devices, db.cameras, db.users),
+  );
   const answer = async () => {
     seriesReads += 1;
     return stored;
@@ -335,7 +355,7 @@ describe('what keeps an alarm quiet', () => {
     await db.alarmRules.deleteMany({});
     await db.alarmRules.create(mailRule(new Date(Date.now() - 360_000)));
     await reads(32, new Date(Date.now() + 1_000));
-    expect(mailed).toEqual(['[TERP CONTROL] Alarm Too warm triggered for Device device-1']);
+    expect(mailed).toEqual(['[TERP CONTROL] Controller: Too warm']);
   });
 
   it('waits out the cooldown before triggering again', async () => {
@@ -644,6 +664,372 @@ describe('a rule that waits', () => {
     // The gap answers it; the stored series is not asked about a device that
     // was demonstrably not reporting.
     expect(seriesReads).toBe(0);
+  });
+});
+
+/**
+ * A device keeps its readings while it is offline and hands them all over within a second once it is back. What they
+ * say happened then: the record gets it, at its own times, and somebody's phone only where it still holds.
+ */
+describe('readings a device kept while it was offline', () => {
+  const mailing = {
+    mode: 'custom' as const,
+    custom: { channel: 'email' as const, target: 'somebody@example.test', includeDetails: false, webhook: null },
+  };
+  const ago = (seconds: number): Date => new Date(Date.now() - seconds * 1000);
+
+  beforeEach(() => device());
+
+  it('counts a rule`s duration on the readings` own clock, not on when they arrived', async () => {
+    await db.alarmRules.create(ruleFor({ forSeconds: 300, delivery: mailing }));
+
+    await reads(25, ago(480));
+    await reads(33, ago(420));
+    await reads(33, ago(415));
+    await reads(25, ago(410));
+    await reads(25, new Date());
+
+    expect(await db.alerts.countDocuments({})).toBe(0);
+    expect(mailed).toEqual([]);
+  });
+
+  it('keeps an episode that is already over in the record, at the times it had, and tells nobody', async () => {
+    await db.alarmRules.create(ruleFor({ forSeconds: 60, delivery: mailing }));
+    const [inside, began, raised, over] = [ago(480), ago(420), ago(360), ago(300)];
+
+    await reads(25, inside);
+    await reads(33, began);
+    await reads(34, raised);
+    await reads(25, over);
+    await reads(25, new Date());
+
+    const alerts = await db.alerts.find({}).lean<StoredAlert[]>();
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toMatchObject({ startedAt: began, resolvedAt: over, extremeValue: 34 });
+    expect((await db.entries.find({}).sort({ occurredAt: 1 }).lean()).map(entry => [entry.message?.key, entry.occurredAt])).toEqual([
+      ['message-alarm-triggered', began],
+      ['message-alarm-resolved', over],
+    ]);
+    expect(mailed).toEqual([]);
+  });
+
+  it('says one that is still on once, with the first reading of now', async () => {
+    await db.alarmRules.create(ruleFor({ delivery: mailing }));
+
+    await reads(33, ago(300));
+    await reads(33, ago(240));
+    expect(mailed).toEqual([]);
+
+    await reads(33, new Date());
+    await reads(33, new Date(Date.now() + 1000));
+    expect(mailed).toHaveLength(1);
+    expect(await db.alerts.countDocuments({})).toBe(1);
+
+    await reads(25, new Date(Date.now() + 2000));
+    expect(mailed).toHaveLength(2);
+  });
+
+  it('does not let an episode nobody was told about hold back the next one', async () => {
+    await db.alarmRules.create(ruleFor({ cooldownSeconds: 900, delivery: mailing }));
+
+    await reads(33, ago(300));
+    await reads(25, ago(240));
+    await reads(33, new Date());
+
+    expect(await db.alerts.countDocuments({})).toBe(2);
+    expect(mailed).toHaveLength(1);
+  });
+
+  it('sends the all-clear of an alarm that was told before the device went away', async () => {
+    await db.alarmRules.create(ruleFor({ delivery: mailing }));
+    await reads(33, ago(1));
+    expect(mailed).toHaveLength(1);
+
+    await db.alarmRules.updateOne({ id: 'rule-1' }, { $set: { 'state.lastSampleAt': ago(600) } });
+    await reads(25, ago(300));
+    expect(await openAlert()).toBeNull();
+    expect(mailed).toHaveLength(1);
+
+    await reads(25, new Date());
+    await reads(25, new Date(Date.now() + 1000));
+    expect(mailed).toHaveLength(2);
+    expect(mailed[1]).toContain('over');
+  });
+
+  it('still says the alarm of a device whose clock runs behind', async () => {
+    await db.alarmRules.create(ruleFor({ delivery: mailing }));
+
+    await reads(33, ago(600));
+    await reads(33, ago(599.9));
+
+    expect(mailed).toHaveLength(1);
+  });
+
+  /**
+   * Whole outages on a clock of their own: a reading every five seconds, the last 120 of an outage kept back and handed
+   * over within moments, as the firmware does it.
+   */
+  describe('played through an outage', () => {
+    const START = Date.parse('2026-12-22T10:00:00Z');
+    const REAL_TIMERS = ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate'] as const;
+    const BUFFERED = 120;
+    const detailed = { ...mailing, custom: { ...mailing.custom, includeDetails: true } };
+    const second = (at: number): Date => new Date(START + at * 1000);
+
+    beforeEach(() => jest.useFakeTimers({ now: START, doNotFake: [...REAL_TIMERS, 'nextTick', 'queueMicrotask', 'performance', 'hrtime'] }));
+    afterEach(() => jest.useRealTimers());
+
+    /** What a server that has just been started knows: what is stored, and nothing else. */
+    const restart = () => {
+      const { data, alerts } = engine as unknown as { data: DataService; alerts: AlertService };
+      engine = new AlarmEngineService(db.alarmRules, db.devices, data, alerts);
+    };
+
+    interface Outage {
+      off: number;
+      on: number;
+      /** How many seconds the device's clock is ahead. */
+      clock?: number;
+      /** Once the buffer is in, before the first reading of now. */
+      handedOver?: () => Promise<unknown> | void;
+    }
+
+    const play = async (temperature: (at: number) => number, until: number, { off, on, clock = 0, handedOver }: Outage) => {
+      const kept: number[] = [];
+      for (let at = 0; at <= until; at += 5) {
+        if (at >= off && at < on) {
+          if (kept.length < BUFFERED) kept.push(at);
+          continue;
+        }
+        jest.setSystemTime(second(at));
+        if (at === on) {
+          for (const [index, one] of kept.entries()) {
+            jest.setSystemTime(second(at + index * 0.02));
+            await reads(temperature(one), second(one + clock));
+          }
+          await handedOver?.();
+        }
+        await reads(temperature(at), second(at + clock));
+      }
+    };
+
+    /** Out of its band from 10:01 on, but for the one reading at 10:25. */
+    const oneGoodReading = (at: number): number => (at < 60 || at === 1500 ? 25 : 33);
+    /** The same, and back in it for good at 10:25. */
+    const backForGood = (at: number): number => (at < 60 || at >= 1500 ? 25 : 33);
+    const outage = { off: 1400, on: 5000 };
+    const patient = (over: Partial<StoredAlarmRule> = {}) => db.alarmRules.create(ruleFor({ forSeconds: 1200, delivery: mailing, ...over }));
+
+    it('goes on as one alarm where the good reading in the buffer did not last', async () => {
+      await patient();
+
+      await play(oneGoodReading, 7200, outage);
+
+      const alerts = await db.alerts.find({}).lean<StoredAlert[]>();
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0].resolvedAt).toBeNull();
+      expect((await db.entries.find({}).lean()).map(entry => entry.message?.key)).toEqual(['message-alarm-triggered']);
+      expect(mailed).toHaveLength(1);
+    });
+
+    it('writes the end down with the buffer, and holds what it says over a restart until a reading of now agrees', async () => {
+      await patient();
+      let known: StoredAlert | null = null;
+      let saidByThen = 0;
+      const handedOver = async () => {
+        known = await db.alerts.findOne({}).lean<StoredAlert>();
+        saidByThen = mailed.length;
+        restart();
+      };
+
+      await play(backForGood, 5100, { ...outage, handedOver });
+
+      expect(known).toMatchObject({ resolvedAt: second(1500), extremeValue: 33 });
+      expect(saidByThen).toBe(1);
+      expect(mailed).toHaveLength(2);
+      expect(mailed[1]).toContain('over');
+      expect((await storedRule()).state.endHeld).toBeNull();
+    });
+
+    it('asks no second patience of it after a restart either', async () => {
+      await patient();
+
+      await play(oneGoodReading, 5000, { ...outage, handedOver: restart });
+
+      expect(await openAlert()).toMatchObject({ startedAt: second(1255), resolvedAt: null });
+      expect((await storedRule()).state).toMatchObject({ triggered: true, extremeValue: 33 });
+    });
+
+    describe('back in its band from 10:11:40 on, for the rest of the buffer', () => {
+      const long = { off: 600, on: 5000 };
+      const calmUntil = (again: number) => (at: number) => (at < 60 || (at >= 700 && at < again) ? 25 : 33);
+      const alarms = async () =>
+        (await db.alerts.find({}).sort({ startedAt: 1 }).lean<StoredAlert[]>()).map(alert => [alert.startedAt, alert.resolvedAt]);
+
+      it.each([0, 1800])('is another alarm where it is out again long after, and that one says so (repeat %i s)', async repeatSeconds => {
+        await db.alarmRules.create(ruleFor({ forSeconds: 300, repeatSeconds, delivery: detailed }));
+
+        await play(calmUntil(3000), 5600, { ...long, handedOver: restart });
+
+        expect(await alarms()).toEqual([
+          [second(355), second(700)],
+          [second(5295), null],
+        ]);
+        expect(mailed.map(subject => subject.includes('over'))).toEqual([false, false]);
+        expect(texts[0]).not.toContain('since');
+        expect(texts[1]).toContain('new since 11:28');
+      });
+
+      it('goes on as one where it is out again within ten minutes', async () => {
+        await db.alarmRules.create(ruleFor({ forSeconds: 300, delivery: detailed }));
+
+        await play(calmUntil(1250), 1500, { off: 600, on: 1250 });
+
+        expect(await alarms()).toEqual([[second(355), null]]);
+        expect(mailed).toHaveLength(1);
+      });
+
+      it('tells the end after all where the reading that was out again on return did not last', async () => {
+        await db.alarmRules.create(ruleFor({ forSeconds: 300, delivery: detailed }));
+
+        await play(at => (at === 5000 ? 33 : calmUntil(6000)(at)), 5100, long);
+
+        expect(await alarms()).toEqual([[second(355), second(700)]]);
+        expect(mailed.map(subject => subject.includes('over'))).toEqual([false, true]);
+        expect(texts[1]).toContain('Lasted 5 min');
+      });
+    });
+
+    it('does not take a few messages a bad link lets out one by one for a clock that is off', async () => {
+      await db.alarmRules.create(ruleFor({ delivery: mailing }));
+      const arrives = async (measured: number, at: number) => {
+        jest.setSystemTime(second(at));
+        await reads(measured >= 600 && measured < 660 ? 33 : 25, second(measured));
+      };
+
+      for (let at = 0; at < 300; at += 5) await arrives(at, at);
+      // Four of the buffer five seconds apart, the rest of it at once.
+      for (let at = 300; at < 820; at += 5) await arrives(at, at < 320 ? at + 500 : 820 + (at - 320) / 250);
+      for (let at = 825; at < 1000; at += 5) await arrives(at, at);
+
+      expect(await db.alerts.find({}).lean<StoredAlert[]>()).toMatchObject([{ startedAt: second(600), resolvedAt: second(660) }]);
+      expect(mailed).toEqual([]);
+    });
+
+    it('says an alarm at once after a clock an hour fast has been put right', async () => {
+      await db.alarmRules.create(ruleFor({ delivery: mailing }));
+
+      for (let at = 0; at <= 300; at += 5) {
+        jest.setSystemTime(second(at));
+        await reads(at < 300 ? 25 : 33, second(at < 200 ? at + 3600 : at));
+      }
+
+      expect(mailed).toHaveLength(1);
+      expect(await openAlert()).toMatchObject({ startedAt: second(300) });
+    });
+
+    it('leaves an end it still holds alone once a newer alarm has been said', async () => {
+      await db.alarmRules.create(ruleFor({ delivery: mailing }));
+      await reads(33, second(0));
+      const said = (await openAlert())!;
+      // What a server that knew nothing of ends held back leaves behind.
+      await db.alerts.updateOne({ id: said.id }, { $set: { resolvedAt: second(1) } });
+      await db.alerts.create({ ...said, _id: undefined, id: 'newer', startedAt: second(2) });
+      await db.alarmRules.updateOne({ id: 'rule-1' }, { $set: { 'state.endHeld': said.id } });
+
+      jest.setSystemTime(second(60));
+      await reads(33, second(60));
+      expect((await openAlert())?.id).toBe('newer');
+
+      jest.setSystemTime(second(65));
+      await reads(25, second(65));
+      expect(await openAlert()).toBeNull();
+      expect(mailed).toHaveLength(2);
+    });
+
+    it('holds the end of each rule for itself', async () => {
+      await patient();
+      await patient({ id: 'rule-2', name: 'Much too warm', watch: { kind: 'reading', metric: 'temperature', upper: 40, lower: null } });
+
+      await play(at => (at < 60 || at === 1500 ? 25 : at > 1500 ? 35 : 45), 5100, outage);
+
+      const alerts = await db.alerts.find({}).lean<StoredAlert[]>();
+      expect(alerts.map(alert => [alert.ruleId, alert.resolvedAt]).sort()).toEqual([
+        ['rule-1', null],
+        ['rule-2', second(1500)],
+      ]);
+      expect(mailed).toHaveLength(3);
+      expect(mailed[2]).toContain('Much too warm');
+    });
+
+    it.each([
+      ['switched off', { enabled: false }],
+      ['pointed at another reading', { watch: { kind: 'reading' as const, metric: 'humidity' as const, upper: 60, lower: null } }],
+    ])('says no end of a rule that was %s meanwhile', async (_, change) => {
+      await patient();
+      const rules = new AlarmRuleService(db.alarmRules, db.alerts);
+      const handedOver = async () => rules.update(await storedRule(), change);
+
+      await play(backForGood, 5000, { ...outage, handedOver });
+      await engine.onSample({ deviceId: DEVICE, measuredAt: second(5005), values: { temperature: 25, humidity: 50 }, outputs: {} });
+
+      expect(mailed).toHaveLength(1);
+      expect((await storedRule()).state.endHeld).toBeNull();
+      expect(await openAlert()).toBeNull();
+    });
+
+    it('ends no alarm before it began, whatever the device`s clock says', async () => {
+      await db.alarmRules.create(ruleFor({ delivery: mailing }));
+
+      // Ten seconds slow: raised by the server's clock, over by the device's a reading later.
+      await play(at => (at === 595 ? 33 : 25), 1200, { off: 600, on: 1100, clock: -10 });
+
+      const [alert] = await db.alerts.find({}).lean<StoredAlert[]>();
+      expect(alert.resolvedAt!.getTime()).toBeGreaterThanOrEqual(alert.startedAt.getTime());
+    });
+
+    it.each([
+      ['ahead', 1800],
+      ['behind', -1800],
+    ])('tells a buffer from readings of now on a device whose clock is half an hour %s', async (_, clock) => {
+      await db.alarmRules.create(ruleFor({ delivery: mailing }));
+
+      // Too warm from 10:11:40 to 10:13:20 only, all of it in the buffer.
+      await play(at => (at >= 700 && at < 800 ? 33 : 25), 1300, { off: 600, on: 1100, clock });
+
+      const alerts = await db.alerts.find({}).lean<StoredAlert[]>();
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]).toMatchObject({ startedAt: second(700), resolvedAt: second(800) });
+      expect(mailed).toEqual([]);
+    });
+
+    it('leaves nobody with an alarm they were not told the end of, wherever the outage falls', async () => {
+      for (let seed = 1; seed <= 12; seed++) {
+        let state = seed * 7919;
+        const random = () => (state = (state * 48271) % 2147483647) / 2147483647;
+        const off = 300 + 5 * Math.floor(random() * 100);
+        const on = off + 20 + 5 * Math.floor(random() * 200);
+        const flips: number[] = [];
+        for (let at = 0; at < 2400; flips.push(at)) at += 5 * Math.ceil(random() * (random() < 0.5 ? 6 : 120));
+
+        await Promise.all([db.alarmRules.deleteMany({}), db.alerts.deleteMany({})]);
+        mailed = [];
+        texts = [];
+        restart();
+        await db.alarmRules.create(ruleFor({ forSeconds: [0, 60, 300][seed % 3], delivery: detailed }));
+        const warm = (at: number) => (flips.filter(flip => flip <= at).length % 2 === 1 ? 33 : 25);
+        await play(warm, 2400, { off, on });
+
+        const alerts = await db.alerts.find({}).lean<StoredAlert[]>();
+        const open = alerts.filter(alert => alert.resolvedAt === null).length;
+        const said = mailed.map((subject, index) => (subject.includes('over') ? 'over' : texts[index].includes('new since') ? 'new' : 'alarm'));
+        // An alarm, its end or a new one that says so: never an end nobody waits for, and none missing.
+        const waiting = said.map((_, index) => index > 0 && said[index - 1] !== 'over');
+        expect({ seed, said }).toEqual({ seed, said: said.map((one, index) => (waiting[index] ? (one === 'new' ? 'new' : 'over') : 'alarm')) });
+        expect({ seed, open: said.length > 0 && said.at(-1) !== 'over' ? 1 : 0 }).toEqual({ seed, open });
+        expect(alerts.filter(alert => alert.resolvedAt && alert.resolvedAt < alert.startedAt)).toEqual([]);
+      }
+    });
   });
 });
 

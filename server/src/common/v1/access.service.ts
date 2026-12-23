@@ -13,8 +13,9 @@ import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { AccessContext, AccessRange, Grant, Grantee, Need, ResolvedSubject, SubjectRef, SubjectType } from './access.types';
+import { PlacedCamera, placesShownBy, shotsOf, staysOf } from './camera-placements';
 import { readsFromOf } from './device-placements';
-import { Eyes, livedStays, seenGrows, shotDuring } from './grow-sight';
+import { Eyes, livedStays, seenGrows, showsGrow } from './grow-sight';
 import { LineModels, LineReader, seenLines, withoutHidden } from './line-sight';
 import { forbidden, notFound } from './problem';
 import { overlapsRange, stillValid } from './range';
@@ -129,16 +130,24 @@ export class AccessService {
     if (userId !== null && subject.ownerId === userId) return { ...this.grant(subject, need, 'owner'), seesAs: userId };
 
     if (userId !== null && subject.spaceIds.length > 0) {
+      const asked = [...subject.spaceIds, ...(subject.stood ?? []).flatMap(one => one.spaceIds)];
+      const [roles, theirs] = await Promise.all([this.rolesIn(userId, asked), this.ownedAmong(userId, asked)]);
       // Whose place it stands in is no membership row, and runs what a guest has there as a managing member runs what the
       // owner has.
-      const asHost = (await this.spaces.exists({ id: { $in: subject.spaceIds }, ownerId: userId })) !== null;
-      const role = asHost ? 'can_manage' : await this.roleIn(userId, subject.spaceIds);
+      for (const spaceId of theirs) roles.set(spaceId, 'can_manage');
+      const asHost = subject.spaceIds.some(spaceId => theirs.includes(spaceId));
+      const role = roleOver(roles, placesShown(subject));
       // A member logs and reads; managing takes the second role, and owning is
       // never a membership.
-      if (role !== null)
-        return need === 'own' || (need === 'manage' && role !== 'can_manage')
-          ? null
-          : { ...this.grant(subject, need, 'member'), seesAs: userId, ...(asHost ? { asHost } : {}) };
+      if (role !== null) {
+        return allows(role, need)
+          ? {
+              ...this.grant(subject, need, 'member', spaceId => allows(roles.get(spaceId), need)),
+              seesAs: userId,
+              ...(asHost ? { asHost } : {}),
+            }
+          : null;
+      }
     }
 
     if (need !== 'view') return null;
@@ -149,7 +158,10 @@ export class AccessService {
     if (subject.isPublic) return this.grant(subject, need, 'public');
 
     const covered = await this.coveringLink(ctx, subject, throughGrow);
-    return covered ? { ...this.grant(subject, need, 'share', covered.link, covered.range), ...(await this.reachOf(covered.link, subject)) } : null;
+    if (!covered) return null;
+
+    const { link, range } = covered;
+    return { ...this.grant(subject, need, 'share', spaceId => spaceId === link.subject.id, link, range), ...(await this.reachOf(link, subject)) };
   }
 
   /**
@@ -168,7 +180,15 @@ export class AccessService {
     );
   }
 
-  private grant(subject: ResolvedSubject, need: Need, grantee: Grantee, link?: ShareLinkDocument, range?: AccessRange): Grant {
+  /** `holds` says which places a member or a link holds, which is what a camera's pictures are narrowed to. */
+  private grant(
+    subject: ResolvedSubject,
+    need: Need,
+    grantee: Grantee,
+    holds?: (spaceId: string) => boolean,
+    link?: ShareLinkDocument,
+    range?: AccessRange,
+  ): Grant {
     const full = grantee === 'admin' || grantee === 'owner' || grantee === 'member';
 
     return {
@@ -180,6 +200,7 @@ export class AccessService {
       redacted: !full,
       includeCameras: link ? link.includeCameras : grantee === 'public' ? subject.publicCameras : true,
       ...(link ? { linkOn: link.subject.type } : {}),
+      ...(holds && subject.stood ? { stays: subject.stood.filter(one => one.spaceIds.some(holds)).map(one => one.stay) } : {}),
       ...(link?.subject.type === 'space' ? { linkTo: link.subject.id } : {}),
     };
   }
@@ -201,13 +222,15 @@ export class AccessService {
     return grantee === 'public' ? subject.publicRange : null;
   }
 
-  private async roleIn(userId: string, spaceIds: string[]): Promise<MemberRole | null> {
-    const rows = await this.memberships.find({ userId, spaceId: { $in: spaceIds } }, { role: 1 }).lean();
-    if (rows.length === 0) return null;
+  /** Which of these places are somebody's own. */
+  private async ownedAmong(userId: string, spaceIds: string[]): Promise<string[]> {
+    const rows = await this.spaces.find({ id: { $in: [...new Set(spaceIds)] }, ownerId: userId }, { id: 1 }).lean<Pick<SpaceDocument, 'id'>[]>();
+    return rows.map(row => row.id);
+  }
 
-    // A membership on the room and one on the space inside it are both real; the
-    // stronger of the two is what the person has.
-    return rows.some(row => row.role === 'can_manage') ? 'can_manage' : 'can_log';
+  private async rolesIn(userId: string, spaceIds: string[]): Promise<Map<string, MemberRole>> {
+    const rows = await this.memberships.find({ userId, spaceId: { $in: [...new Set(spaceIds)] } }, { spaceId: 1, role: 1 }).lean();
+    return new Map(rows.map(row => [row.spaceId, row.role]));
   }
 
   /**
@@ -237,7 +260,8 @@ export class AccessService {
       return stay ? { link, range: stay } : null;
     }
 
-    const covers = link.subject.type === 'grow' ? subject.growIds.includes(link.subject.id) : subject.spaceIds.includes(link.subject.id);
+    const covers =
+      link.subject.type === 'grow' ? subject.growIds.includes(link.subject.id) : placesShown(subject).every(ids => ids.includes(link.subject.id));
     if (!covers) return null;
 
     // A grow that stood in the tent only before or after the link's window is
@@ -301,7 +325,7 @@ export class AccessService {
         // An avatar hangs on nothing either; where it is shown beside a handle, the public page decides that for itself.
         if (picture.kind === 'avatar') return { ...this.blank(ref), ownerId: picture.uploadedBy };
 
-        const subject = await this.ofAttachment(ref, need, picture.growId, picture.spaceId, null, picture.cameraId, picture.capturedAt, picture);
+        const subject = await this.ofAttachment(ref, need, picture.growId, picture.spaceId, null, picture);
         return { ...subject, ofACamera: picture.cameraId !== null };
       }
     }
@@ -319,9 +343,8 @@ export class AccessService {
     growId: string | null,
     spaceId: string | null,
     deviceId: string | null,
-    cameraId: string | null = null,
+    picture: MediaDocument | null = null,
     happenedAt: Date | null = null,
-    picture: Shot | null = null,
   ): Promise<ResolvedSubject> {
     if (growId !== null) {
       const grow = await this.ofGrow(ref, growId, need);
@@ -338,9 +361,9 @@ export class AccessService {
       if (device) return device;
     }
 
-    if (cameraId !== null) {
-      const camera = await this.ofCamera(ref, cameraId, picture);
-      if (camera) return camera;
+    if (picture?.cameraId) {
+      const taken = await this.ofCameraPicture(ref, picture.cameraId, picture);
+      if (taken) return taken;
     }
 
     // Attached to nothing that still exists: nobody's but an admin's.
@@ -356,15 +379,39 @@ export class AccessService {
     return device ? { ...(await this.inSpaces(ref, device.spaceId)), ownerId: device.ownerId } : null;
   }
 
-  /** A camera, or a picture it took. */
-  private async ofCamera(ref: SubjectRef, id: string, picture: Shot | null = null): Promise<ResolvedSubject | null> {
-    const camera = await this.cameras.findOne({ id }, { ownerId: 1, spaceId: 1 }).lean();
+  /** A camera belongs to the place it stands in now; how long it stood where says what of its pictures a reader has. */
+  private async ofCamera(ref: SubjectRef, id: string): Promise<ResolvedSubject | null> {
+    const camera = await this.cameras.findOne({ id }, { ownerId: 1, spaceId: 1, placements: 1 }).lean();
     if (!camera) return null;
 
-    const shown = picture ? await this.growsShown(camera.spaceId, picture) : [];
+    const stays = staysOf(camera);
+    const rooms = await this.roomsOf([camera.spaceId, ...stays.map(stay => stay.spaceId)].filter(spaceId => spaceId !== null));
+    const around = (spaceId: string | null): string[] => (spaceId === null ? [] : (rooms.get(spaceId) ?? [spaceId]));
 
     return {
-      ...(await this.inSpaces(ref, camera.spaceId)),
+      ...this.blank(ref),
+      spaceIds: around(camera.spaceId),
+      ownerId: camera.ownerId,
+      ofACamera: true,
+      stood: stays.map(stay => ({ spaceIds: around(stay.spaceId), stay })),
+    };
+  }
+
+  /**
+   * A picture belongs to the place its camera stood in when the shutter closed, wherever the camera went since; a film
+   * to every place it shows.
+   */
+  private async ofCameraPicture(ref: SubjectRef, cameraId: string, picture: Taken): Promise<ResolvedSubject | null> {
+    const camera = await this.cameras.findOne({ id: cameraId }, { ownerId: 1, spaceId: 1, placements: 1 }).lean();
+    if (!camera) return null;
+
+    const places = placesShownBy(camera, picture);
+    const [shows, shown] = await Promise.all([Promise.all(places.map(spaceId => this.widen([spaceId]))), this.growsShown(camera, picture)]);
+
+    return {
+      ...this.blank(ref),
+      spaceIds: [...new Set(shows.flat())],
+      shows,
       ownerId: camera.ownerId,
       ofACamera: true,
       // A still names no grow: it belongs to the camera that took it. What
@@ -430,24 +477,24 @@ export class AccessService {
   /**
    * The grows that stood in a space at one instant. A tent holds one most of the
    * time and two while a grow is being handed over, and a picture taken then is
-   * a picture of both. A film is of the grows that stood there for the whole of
-   * it - and of the one whose own film it is, wherever that grow stood later -,
-   * and nothing is of a grow that had ended, or whose owner no longer saw the
-   * place.
+   * a picture of both. A film is of the grows that stood where its camera did for
+   * the whole of it - and of the one whose own film it is, wherever that grow
+   * stood later -, and nothing is of a grow that had ended, or whose owner no
+   * longer saw the place.
    */
-  private async growsShown(spaceId: string | null, picture: Shot): Promise<Pick<GrowDocument, 'id' | 'ownerId'>[]> {
-    if (spaceId === null) return [];
-    const at = picture.capturedAt;
+  private async growsShown(camera: PlacedCamera, picture: Taken): Promise<Pick<GrowDocument, 'id' | 'ownerId'>[]> {
+    const shots = shotsOf(camera, picture);
+    if (shots.length === 0 || shots.some(shot => shot.spaceId === null)) return [];
 
     const rows = await this.grows
       .find(
-        { placements: { $elemMatch: { spaceId, startedAt: { $lte: at }, $or: [{ endedAt: null }, { endedAt: { $gt: at } }] } } },
+        { 'placements.spaceId': { $all: [...new Set(shots.map(shot => shot.spaceId))] } },
         { id: 1, ownerId: 1, placements: 1, endedAt: 1, filmMediaId: 1 },
       )
       .lean<(StayedGrow & Pick<GrowDocument, 'id' | 'filmMediaId'>)[]>();
 
     return (await this.seen(rows, null)).filter(grow =>
-      shotDuring(livedStays(grow), spaceId, grow.filmMediaId === picture.id ? { capturedAt: at } : picture),
+      showsGrow(livedStays(grow), grow.filmMediaId === picture.id ? [{ ...shots[0], endsAt: null }] : shots),
     );
   }
 
@@ -477,6 +524,8 @@ export class AccessService {
       ownerId: null,
       isPublic: false,
       spaceIds: [],
+      shows: null,
+      stood: null,
       growIds: [],
       publicRange: null,
       publicCameras: true,
@@ -490,8 +539,26 @@ export class AccessService {
   }
 }
 
-/** A picture as far as it is decided whose it is: when its shutter closed, and a film's last frame. */
-type Shot = Pick<MediaDocument, 'id' | 'capturedAt' | 'endsAt'>;
+/** What has to be covered for a subject to be: any of its places, or - of a film - each place it shows. */
+const placesShown = (subject: ResolvedSubject): string[][] => subject.shows ?? [subject.spaceIds];
+
+/** Whether a role is enough; owning is never a membership. */
+const allows = (role: MemberRole | null | undefined, need: Need): boolean => !!role && need !== 'own' && (need !== 'manage' || role === 'can_manage');
+
+/**
+ * What somebody may do across several places, each with the room around it: a membership on the room and one on the
+ * space inside it are both real, and the stronger of the two is what the person has there. Nothing where one of the
+ * places is not theirs.
+ */
+const roleOver = (roles: ReadonlyMap<string, MemberRole>, places: readonly string[][]): MemberRole | null => {
+  const held = places.map(ids => ids.flatMap(id => roles.get(id) ?? []));
+  if (held.some(of => of.length === 0)) return null;
+
+  return held.every(of => of.includes('can_manage')) ? 'can_manage' : 'can_log';
+};
+
+/** A camera's picture as far as it is decided whose it is: when its shutter closed, and of a film its last frame and its places. */
+type Taken = Pick<MediaDocument, 'id' | 'kind' | 'capturedAt' | 'endsAt' | 'filmedIn'>;
 
 /** A grow as far as its stays are decided by. */
 type StayedGrow = Pick<GrowDocument, 'ownerId' | 'placements' | 'endedAt'>;

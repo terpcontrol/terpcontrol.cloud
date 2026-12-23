@@ -4,16 +4,27 @@ const { SMTPServer } = require('smtp-server');
 import { MailStore } from './stores';
 
 const headerValue = (raw: string, name: string): string => {
-  const match = new RegExp(`^${name}:\\s*(.*)$`, 'im').exec(raw);
-  return match ? match[1].trim() : '';
+  // A long header goes on in lines that begin with a blank.
+  const match = new RegExp(`^${name}:\\s*(.*(?:\\r?\\n[ \\t].*)*)$`, 'im').exec(raw);
+  return match ? match[1].replace(/\r?\n(?=[ \t])/g, '').trim() : '';
 };
 
-const decodeQuotedPrintable = (body: string): string =>
-  body
-    // Soft line breaks: nodemailer wraps at 76 columns, which would otherwise
-    // split a URL or a token in half.
-    .replace(/=\r?\n/g, '')
-    .replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+const bytesOf = (text: string): string =>
+  Buffer.from(
+    text.replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16))),
+    'latin1',
+  ).toString('utf8');
+
+// Soft line breaks: nodemailer wraps at 76 columns, which would otherwise split a URL or a token in half.
+const decodeQuotedPrintable = (body: string): string => bytesOf(body.replace(/=\r?\n/g, ''));
+
+/** A header as a mail client shows it: anything beyond ASCII travels as encoded words, between which a blank says nothing. */
+const decodeWords = (header: string): string =>
+  header
+    .replace(/\?=\s+=\?/g, '?==?')
+    .replace(/=\?utf-8\?([QB])\?(.*?)\?=/gi, (_, kind: string, text: string) =>
+      kind.toUpperCase() === 'B' ? Buffer.from(text, 'base64').toString('utf8') : bytesOf(text.replace(/_/g, ' ')),
+    );
 
 /** Everything after the header block, decoded so links survive intact. */
 const bodyOf = (raw: string): string => {
@@ -42,7 +53,7 @@ export const startFakeSmtp = async (store: MailStore): Promise<{ port: number; s
         store.add({
           from: session.envelope.mailFrom ? session.envelope.mailFrom.address : '',
           to: session.envelope.rcptTo.map((recipient: { address: string }) => recipient.address),
-          subject: headerValue(raw, 'Subject'),
+          subject: decodeWords(headerValue(raw, 'Subject')),
           body: bodyOf(raw),
           raw,
           receivedAt: Date.now(),

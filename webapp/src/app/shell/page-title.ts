@@ -35,8 +35,8 @@ export function usePageTitle(main: React.RefObject<HTMLElement | null>) {
     let focused = !arriving || root.contains(document.activeElement);
     const name = () => {
       const heading = root.querySelector('h1');
-      // A head that names whose page this is (`PageHead`'s `of`) says both parts for the window.
-      const text = (heading?.dataset.title ?? heading?.textContent)?.trim();
+      // A head that names whose page this is (`PageHead`'s `of`, the grow of a Verlauf) says both parts for the window.
+      const text = (heading?.closest<HTMLElement>('[data-title]')?.dataset.title ?? heading?.textContent)?.trim();
       document.title = windowTitle(text);
       if (heading && !focused) {
         focused = true;
@@ -46,7 +46,7 @@ export function usePageTitle(main: React.RefObject<HTMLElement | null>) {
     };
     name();
     const observer = new MutationObserver(name);
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    observer.observe(root, { childList: true, subtree: true, characterData: true, attributeFilter: ['data-title'] });
     // A heading drawn after this long belongs to something the person did on the page, not to arriving.
     const settle = window.setTimeout(() => (focused = true), 3000);
     return () => {

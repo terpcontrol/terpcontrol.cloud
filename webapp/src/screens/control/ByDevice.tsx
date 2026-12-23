@@ -2,11 +2,11 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import type { Device } from '@fg2/shared-types/v1';
-import { Facts } from '@/ui/Facts';
 import { useKept } from '@/ui/kept';
 import { deviceTitle } from '@/ui/naming';
 import { Row } from '@/ui/Rows';
-import { lineFacts, type RowLine } from './rows';
+import { LineFacts } from './LineFacts';
+import type { RowLine } from './rows';
 import styles from './Control.module.css';
 
 /**
@@ -99,14 +99,7 @@ function Folded({
   return (
     <section ref={arrive} className={styles.block} aria-label={title}>
       <h2 className={styles.foldHead}>
-        <Row
-          alone
-          title={title}
-          line={line && !open ? <Facts facts={lineFacts(line)} /> : null}
-          warn={line?.warn}
-          unfolded={open}
-          onOpen={() => setOpen(!open)}
-        />
+        <Row alone title={title} line={line && !open ? <LineFacts line={line} /> : null} unfolded={open} onOpen={() => setOpen(!open)} />
       </h2>
       {open ? children() : null}
     </section>

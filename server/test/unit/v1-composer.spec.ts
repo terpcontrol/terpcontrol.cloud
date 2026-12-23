@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { FastifyReply } from 'fastify';
 import sharp from 'sharp';
 import { GrowthStage, SeriesPoint, TimelapseCreate } from '@fg2/shared-types/v1';
+import { Grant } from '@common/v1/access.types';
 import { CamerasController } from '@modules/v1/camera/cameras.controller';
 import { CamerasService } from '@modules/v1/camera/cameras.service';
 import { EntitlementService } from '@modules/v1/camera/entitlement.service';
@@ -76,7 +77,7 @@ const picture = (colour: string): Promise<Buffer> =>
     .jpeg()
     .toBuffer();
 
-const compose = (body: TimelapseCreate, cameraId = CAMERA) => controller.requestTimelapse(session(OWNER), cameraId, body, reply());
+const compose = (body: TimelapseCreate, cameraId = CAMERA) => controller.requestTimelapse(session(OWNER), {} as Grant, cameraId, body, reply());
 
 const build = (): void => {
   const entitlement = new EntitlementService(PREMIUM);
@@ -86,7 +87,10 @@ const build = (): void => {
   const poller = { settingsChanged: () => undefined, forget: () => undefined };
   // The builder is asked to take the queue now rather than on its hourly pass;
   // what it then renders is the builder's own test.
-  const context = { contextFor: async () => ({ temperature: [], humidity: [], light, captions: [], growOrigin: null }) };
+  const context = {
+    contextFor: async () => ({ temperature: [], humidity: [], light, lightReachMs: 12 * HOUR_MS, captions: [], growOrigin: null }),
+    placesOfGrow: async (places: string[]) => places,
+  };
   const builder = new TimelapseService(cameras, media, entitlement, context as never);
   builder.renderQueued = () => undefined;
 
@@ -251,13 +255,17 @@ describe('what is asked of a render', () => {
         capturedAt,
       })),
     );
-    light = hours.map(at => ({ measuredAt: at.toISOString(), value: 0 }));
+    const phaseHours = Array.from(
+      { length: (Date.parse(PHASE.endsAt) - Date.parse(PHASE.startsAt)) / HOUR_MS + 1 },
+      (_, hour) => new Date(Date.parse(PHASE.startsAt) + hour * HOUR_MS),
+    );
+    light = phaseHours.map(at => ({ measuredAt: at.toISOString(), value: 0 }));
 
     await expect(compose(PHASE)).rejects.toThrow(/taken with the light off/);
     expect(await db.media.countDocuments({ kind: 'timelapse' })).toBe(0);
 
     expect((await compose({ ...PHASE, includeLightsOff: true })).queued).toBe(true);
-    light = hours.map((at, index) => ({ measuredAt: at.toISOString(), value: index % 2 === 0 ? 0 : 100 }));
+    light = phaseHours.map((at, index) => ({ measuredAt: at.toISOString(), value: index % 2 === 0 ? 0 : 100 }));
     expect((await compose({ ...PHASE, aspect: '1_1' })).queued).toBe(true);
   });
 
@@ -312,9 +320,9 @@ describe('asking twice', () => {
 
     // The second tap read before the first had written its row: its read misses
     // once, and its insert is the one the index refuses.
-    const found = media.newest.bind(media);
+    const found = media.filmsOfSpan.bind(media);
     let misses = 1;
-    media.newest = filter => (misses-- > 0 ? Promise.resolve(null) : found(filter));
+    media.filmsOfSpan = span => (misses-- > 0 ? Promise.resolve([]) : found(span));
 
     const raced = await compose(PHASE);
 
@@ -384,7 +392,7 @@ describe('asking twice', () => {
 
   it('never replaces the rolling film the builder keeps by itself', async () => {
     const today = new Date(Math.floor(Date.now() / (24 * 60 * 60 * 1000)) * (24 * 60 * 60 * 1000) - 24 * 60 * 60 * 1000);
-    await media.queue({ kind: 'timelapse', mime: 'video/mp4', cameraId: CAMERA, capturedAt: today, window: 'day' });
+    await media.queue({ kind: 'timelapse', mime: 'video/mp4', cameraId: CAMERA, capturedAt: today, window: 'day', filmedIn: [TENT] });
 
     // A plain "today" is that film; a composed one is the range it covers, and
     // the two live side by side.
@@ -414,8 +422,16 @@ describe('a film of a whole grow', () => {
     });
     const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
 
-    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
-    await context.attachGrowFilm({ spaceId: BALCONY }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-2');
+    await context.attachGrowFilm(
+      [{ spaceId: TENT, startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }],
+      { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') },
+      'film-1',
+    );
+    await context.attachGrowFilm(
+      [{ spaceId: BALCONY, startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }],
+      { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') },
+      'film-2',
+    );
 
     expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId).toBe('film-1');
   });
@@ -436,10 +452,14 @@ describe('a film of a whole grow', () => {
     const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
     const film = async () => (await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId ?? null;
 
-    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
+    await context.attachGrowFilm(
+      [{ spaceId: TENT, startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }],
+      { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') },
+      'film-1',
+    );
     expect(await film()).toBeNull();
 
-    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: seenUntil }, 'film-2');
+    await context.attachGrowFilm([{ spaceId: TENT, startsAt: startedAt, endsAt: seenUntil }], { startsAt: startedAt, endsAt: seenUntil }, 'film-2');
     expect(await film()).toBe('film-2');
   });
 
@@ -465,7 +485,11 @@ describe('a film of a whole grow', () => {
     });
     const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
 
-    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
+    await context.attachGrowFilm(
+      [{ spaceId: TENT, startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }],
+      { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') },
+      'film-1',
+    );
 
     expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId).toBe('film-1');
   });
@@ -494,9 +518,11 @@ describe('a film of a whole grow', () => {
     const span = { startsAt: new Date('2026-08-30T00:00:00.000Z'), endsAt: new Date('2026-09-01T00:00:00.000Z') };
     const wants = { dayCounter: true, climate: false, captions: false, light: false };
 
-    expect((await context.contextFor({ spaceId: TENT, deviceId: null }, span, wants)).growOrigin).toEqual(new Date('2026-07-29T00:00:00.000Z'));
+    expect((await context.contextFor({ deviceId: null }, [{ spaceId: TENT, ...span }], span, wants)).growOrigin).toEqual(
+      new Date('2026-07-29T00:00:00.000Z'),
+    );
     await db.grows.updateOne({ id: 'grow-1' }, { $pull: { phases: { stage: 'seedling' } } });
-    expect((await context.contextFor({ spaceId: TENT, deviceId: null }, span, wants)).growOrigin).toEqual(startedAt);
+    expect((await context.contextFor({ deviceId: null }, [{ spaceId: TENT, ...span }], span, wants)).growOrigin).toEqual(startedAt);
   });
 });
 
@@ -507,11 +533,12 @@ describe('what the builder makes of it', () => {
       { measuredAt: '2026-08-01T08:00:00.000Z', value: 100 },
     ];
 
-    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), light)).toBe(true);
-    expect(wasDark(new Date('2026-08-01T09:00:00.000Z'), light)).toBe(false);
+    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), light, HOUR_MS)).toBe(true);
+    expect(wasDark(new Date('2026-08-01T09:00:00.000Z'), light, HOUR_MS)).toBe(false);
     // Nothing measured is not the same as off: a frame is never dropped for a
     // night nobody can confirm.
-    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), [])).toBe(false);
+    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), [], HOUR_MS)).toBe(false);
+    expect(wasDark(new Date('2026-08-01T00:30:00.000Z'), light, HOUR_MS)).toBe(false);
   });
 
   /**

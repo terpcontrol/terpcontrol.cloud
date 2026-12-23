@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.dosesFor = exports.growWeekAt = exports.growWeekOfDay = exports.growDayUpTo = exports.growDayAt = exports.growOriginOf = exports.schemeWeekOf = exports.MAX_LITRES = void 0;
+exports.dosesFor = exports.schemeWeekAt = exports.schemeDayOf = exports.schemePlaceOf = exports.growWeekOfDay = exports.growDayUpTo = exports.growDayAt = exports.growOriginOf = exports.flipWeekOf = exports.schemeWeekOf = exports.MAX_LITRES = void 0;
 /**
  * Turning a feeding grid into the doses that go into the can, and working out
  * which row of it a given day of a grow is.
@@ -24,6 +24,9 @@ exports.MAX_LITRES = 100;
 /** The row a grid states for that week, or nothing where it states none. */
 const schemeWeekOf = (grid, weekNumber) => grid.find(week => week.week === weekNumber) ?? null;
 exports.schemeWeekOf = schemeWeekOf;
+/** The week a grid's flowering begins in, as its stages state it; null for one that states none. */
+const flipWeekOf = (grid) => grid.find(week => week.stage === 'flowering')?.week ?? null;
+exports.flipWeekOf = flipWeekOf;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const moment = (at) => new Date(at).getTime();
 /**
@@ -83,16 +86,61 @@ exports.growDayUpTo = growDayUpTo;
  */
 const growWeekOfDay = (day) => Math.floor((day - 1) / 7) + 1;
 exports.growWeekOfDay = growWeekOfDay;
+/** The stages before the light is flipped. Entered again after a bloom, they wait for another flip. */
+const BEFORE_FLIP = new Set(['germination', 'seedling', 'vegetative']);
+/** The day these phases went into flower, as far as that day of the grow knows; null while they have not. */
+const flippedOn = (phases, origin, day, zone) => {
+    let flip = null;
+    for (const phase of [...phases].sort((one, other) => moment(one.startedAt) - moment(other.startedAt))) {
+        const began = (0, exports.growDayAt)(origin, phase.startedAt, zone);
+        if (began > day)
+            break;
+        if (BEFORE_FLIP.has(phase.stage))
+            flip = null;
+        else if (phase.stage === 'flowering')
+            flip ??= began;
+    }
+    return flip;
+};
 /**
- * Which row of the grid the grow is on at that moment.
+ * Where in its feeding scheme a day of the grow is.
  *
- * It is here rather than in either consumer for the same reason `dosesFor` is:
- * the sheet reads the row for the day a feed is dated to and the entry writer
- * reads it again as the line arrives, and a line somebody backdated is exactly
- * where two copies of this would disagree.
+ * A chart is printed for a vegetative time nobody keeps to the day, so its flowering weeks begin where the grow's do:
+ * the day the phase `flowering` was entered is the first day of the scheme's flip week. An earlier flip skips the
+ * vegetative weeks that are left, and a later one stays on the last of them until it comes. A grow with no phase to
+ * go by, an autoflower and a scheme without a flip are read by the grow's own days.
+ *
+ * `plantIds` are the plants the can is for, each read by the phases it went through itself; the can is mixed for the
+ * one least far along. None reads only the phases of the whole grow, which misses what a split went through: a can for
+ * the whole grow is asked for with `summary.headPlantIds`.
  */
-const growWeekAt = (origin, at, zone) => (0, exports.growWeekOfDay)((0, exports.growDayAt)(origin, at, zone));
-exports.growWeekAt = growWeekAt;
+const schemePlaceOf = (grow, day, zone, plantIds = []) => {
+    const flipWeek = grow.scheme?.flipWeek ?? null;
+    if (flipWeek === null || grow.type === 'autoflower')
+        return { day, held: false };
+    const origin = (0, exports.growOriginOf)(grow);
+    const vegetativeDays = Math.max(0, (flipWeek - 1) * 7);
+    const placeOf = (plantId) => {
+        const phases = grow.phases.filter(phase => phase.plantIds === null || (plantId !== null && phase.plantIds.includes(plantId)));
+        if (phases.length === 0)
+            return { day, held: false };
+        const flip = flippedOn(phases, origin, day, zone);
+        return flip === null
+            ? { day: Math.max(1, Math.min(day, vegetativeDays)), held: day > vegetativeDays }
+            : { day: vegetativeDays + day - flip + 1, held: false };
+    };
+    return (plantIds.length > 0 ? plantIds : [null]).map(placeOf).reduce((least, place) => (place.day < least.day ? place : least));
+};
+exports.schemePlaceOf = schemePlaceOf;
+/** The day alone of `schemePlaceOf`. */
+const schemeDayOf = (grow, day, zone, plantIds = []) => (0, exports.schemePlaceOf)(grow, day, zone, plantIds).day;
+exports.schemeDayOf = schemeDayOf;
+/**
+ * Which row of the grid a feed at that moment is dosed from: the sheet reads it for the day a feed is dated to and
+ * the entry writer reads it again as the line arrives.
+ */
+const schemeWeekAt = (grow, at, zone, plantIds = []) => (0, exports.growWeekOfDay)((0, exports.schemeDayOf)(grow, (0, exports.growDayAt)((0, exports.growOriginOf)(grow), at, zone), zone, plantIds));
+exports.schemeWeekAt = schemeWeekAt;
 /**
  * The doses one can of water takes, at this week and this strength.
  *

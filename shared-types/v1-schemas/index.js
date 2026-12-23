@@ -38,6 +38,8 @@ __exportStar(require("./feeding.js"), exports); // the doses a feeding grid make
 __exportStar(require("./grow-days.js"), exports); // the days and weeks a stage covers
 __exportStar(require("./climate-presets.js"), exports); // the figures each growth stage asks of a tent
 __exportStar(require("./alert-routing.js"), exports); // which row of the routing grid an alarm falls in
+__exportStar(require("./alarm-figures.js"), exports); // the figures an alarm rule may be written with
+__exportStar(require("./called.js"), exports); // what a rule, an output and a device are called, by the app and in a message
 __exportStar(require("./vpd.js"), exports); // the curve a VPD is worked out along
 __exportStar(require("./maintenance.js"), exports); // how long after a maintenance window alarms stay held
 __exportStar(require("./configuration-fields.js"), exports); // the settings beyond the targets a device's type offers
@@ -45,6 +47,8 @@ __exportStar(require("./day-night.js"), exports); // day and night as the firmwa
 __exportStar(require("./capture.js"), exports); // how long one read of a camera may take, and how a failed one is named
 __exportStar(require("./plan-clock.js"), exports); // the clock on a plan's step
 __exportStar(require("./place-names.js"), exports); // one name per place, and the number a second one takes
+__exportStar(require("./usernames.js"), exports); // what a new username may be made of
+__exportStar(require("./measurement-rules.js"), exports); // which measurements of a grow are refused
 __exportStar(require("./value-age.js"), exports); // how old a value is
 __exportStar(require("./cadence.js"), exports); // what a silence is, by the interval a device was keeping
 __exportStar(require("./steering.js"), exports); // which readings a controller steers, and how far off still counts as on target

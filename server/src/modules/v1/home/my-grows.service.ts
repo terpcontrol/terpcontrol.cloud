@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { MyGrowCard, MyGrowPage, MyGrowPlace, StrainCount } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
+import { everStoodIn, seenIn, stillsSeen } from '@common/v1/camera-placements';
 import { eyesIn } from '@common/v1/grow-sight';
 import { keeperOf } from '@common/v1/line-sight';
 import { CursorPage, decodeCursor, pageLimit, pageOf, PagePosition } from '@common/v1/pages';
@@ -17,12 +18,14 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
-import { Redaction, harvestLinesOf, harvestOf, summaryOf } from '../grow/grow-serialiser';
+import { Redaction, harvestLinesOf, harvestOf, standingOf, summaryOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { ownerRedactions } from '../grow/redactions';
 
 /** Every window a harvest may fall in: the reader of this list owns the grows or is let in where they stand. */
 const WHOLE_LIFE = { startsAt: null, endsAt: null };
+
+type PlacedEye = Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>;
 
 type Ordered = Pick<GrowDocument, 'id' | 'startedAt' | 'endedAt'>;
 
@@ -72,7 +75,7 @@ export class MyGrowsService {
       harvestLinesOf(this.entries, ids),
       this.spaces.find({ id: { $in: spaceIds } }, { id: 1, name: 1 }).lean<Pick<SpaceDocument, 'id' | 'name'>[]>(),
       // A camera that has since been removed is a tombstone whose pictures keep their link, so it is asked as well.
-      this.cameras.find({ spaceId: { $in: spaceIds } }, { id: 1, spaceId: 1 }).lean<Pick<CameraDocument, 'id' | 'spaceId'>[]>(),
+      this.cameras.find(everStoodIn(spaceIds), { id: 1, spaceId: 1, placements: 1 }).lean<PlacedEye[]>(),
       this.newestPhotos(ctx, ids),
       // The list only ever holds what the reader owns or is a member where it
       // stands, so the demo tour is the one reader anything is hidden from - as
@@ -112,6 +115,7 @@ export class MyGrowsService {
         places: placesOf(grow, summary.locations, spaces),
         owner: owners.get(grow.ownerId) ?? null,
         plantCount: hidden.counts ? null : own.length,
+        ...standingOf(summary, own, hidden),
         strains: strainsOf(own, hidden),
         coverMediaId: grow.coverMediaId ?? stills.get(grow.id) ?? photos.get(grow.id) ?? null,
         harvest: harvestOf(
@@ -133,18 +137,18 @@ export class MyGrowsService {
    * so a tent that has moved on to the next grow does not lend it that one's
    * plants. A camera that never saw the tent lit gives nothing.
    */
-  private async newestLitStill(grow: GrowDocument, cameras: Pick<CameraDocument, 'id' | 'spaceId'>[], now: Date): Promise<string | null> {
+  private async newestLitStill(grow: GrowDocument, cameras: PlacedEye[], now: Date): Promise<string | null> {
     const end = grow.endedAt ?? now;
     const stays = grow.placements.flatMap(placement => {
-      const eyes = cameras.filter(camera => camera.spaceId !== null && camera.spaceId === placement.spaceId).map(camera => camera.id);
+      const eyes = placement.spaceId ? seenIn(cameras, [placement.spaceId]) : [];
       const from = placement.startedAt > grow.startedAt ? placement.startedAt : grow.startedAt;
       const until = placement.endedAt && placement.endedAt < end ? placement.endedAt : end;
-      return eyes.length > 0 && from <= until ? [{ cameraId: { $in: eyes }, capturedAt: { $gte: from, $lte: until } }] : [];
+      return eyes.length > 0 && from <= until ? [stillsSeen(eyes, { startsAt: from, endsAt: until })] : [];
     });
     if (stays.length === 0) return null;
 
     const still = await this.media
-      .findOne({ $and: [{ kind: 'still', lit: { $ne: false } }, { $or: stays }] }, { id: 1 })
+      .findOne({ $and: [{ lit: { $ne: false } }, { $or: stays }] }, { id: 1 })
       .sort({ capturedAt: -1 })
       .lean<Pick<MediaDocument, 'id'>>();
     return still?.id ?? null;

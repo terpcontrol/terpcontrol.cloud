@@ -59,9 +59,11 @@
   text-transform: inherit;
   text-decoration-line: underline;
   text-decoration-style: dotted;
-  text-decoration-color: var(--label);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 0.22em;
+  /* A hint under the word, not a second line of ink: a hairline of dots at half the label's strength. Five of them in
+     one tile - "im Ziel", "24 Std", "VPD", "PPFD 600", the lamp's window - were the heaviest thing after the figure. */
+  text-decoration-color: color-mix(in srgb, var(--label) 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.25em;
   cursor: help;
   position: relative;
 }

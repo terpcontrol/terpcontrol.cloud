@@ -26,10 +26,10 @@ mongodb_version_lt() {
     [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n1)" = "$1" ]
 }
 
-# Runs a mongo shell command against the running container, as the admin user.
+# Runs a mongosh command against the running container, as the admin user.
 mongodb_eval() {
     # shellcheck disable=SC2016 # Expanded inside the container.
-    terpcontrol_compose exec -T mongodb sh -c '"$(command -v mongosh || command -v mongo)" --quiet \
+    terpcontrol_compose exec -T mongodb sh -c 'mongosh --quiet \
         -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin \
         --eval "$1"' sh "$1"
 }
@@ -70,7 +70,7 @@ mongodb_fcv() {
     terpcontrol_compose run --rm --no-deps -T --user mongodb --entrypoint sh mongodb -c '
         [ -f /data/db/WiredTiger ] || exit 0
         if mongod --dbpath /data/db --bind_ip 127.0.0.1 --port 27099 --fork --logpath /tmp/mongod.log >/dev/null; then
-            "$(command -v mongosh || command -v mongo)" --quiet --port 27099 --eval \
+            mongosh --quiet --port 27099 --eval \
                 "db.adminCommand({ getParameter: 1, featureCompatibilityVersion: 1 }).featureCompatibilityVersion.version"
             mongod --dbpath /data/db --shutdown >/dev/null
         else

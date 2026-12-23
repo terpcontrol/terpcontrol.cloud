@@ -445,3 +445,38 @@ describe('a link on a grow', () => {
     await anonymous().get(`/v1/grows/${one.grow.id}/report?share=${since.token}`).expect(404);
   });
 });
+
+describe('cameras carried between the guest´s place and the host´s', () => {
+  it('leaves every picture with the place it was taken in, in the lines that name it too', async () => {
+    const one = await world('sight-carried');
+    const post = async (client: Session['client'], path: string, body: object) => (await client.post(path).send(body).expect(201)).body;
+    const home = await post(one.guest.client, '/v1/spaces', { name: 'Home', kind: 'tent' });
+    const other = await post(one.host.client, '/v1/spaces', { name: 'Other tent', kind: 'tent' });
+    const atHome = await post(one.guest.client, '/v1/cameras', { kind: 'rtsp', spaceId: home.id, name: 'At home', url: 'rtsp://10.0.0.63:554/s' });
+    for (const id of [atHome.id, one.camera]) await setRow('cameras', { id }, { 'placements.0.startedAt': daysAgo(20) });
+    await post(one.guest.client, `/v1/grows/${one.grow.id}/placements`, { spaceId: home.id, startedAt: daysAgo(3).toISOString() });
+    const still = await storeCameraStill(atHome.id, A_JPEG, daysAgo(1));
+    const line = await post(one.guest.client, '/v1/entries', {
+      kind: 'photo',
+      growId: one.grow.id,
+      mediaIds: [one.before, still],
+      occurredAt: daysAgo(1).toISOString(),
+      values: { kind: 'photo' },
+    });
+    const link = await viewLink(one.guest, { type: 'grow', id: one.grow.id });
+    const named = async (client: Session['client'], share = '') =>
+      (await client.get(`/v1/entries/${line.id}${share}`).expect(200)).body.mediaIds as string[];
+
+    const holds = async () => {
+      expect(await named(one.host.client)).toEqual([one.before]);
+      await one.host.client.get(`/v1/media/${still}`).expect(404);
+      expect(await named(one.guest.client)).toEqual([one.before, still]);
+      expect(await named(anonymous(), `?share=${link.token}`)).toEqual([one.before, still]);
+    };
+
+    await holds();
+    await one.guest.client.patch(`/v1/cameras/${atHome.id}`).send({ spaceId: one.tent }).expect(200);
+    await one.host.client.patch(`/v1/cameras/${one.camera}`).send({ spaceId: other.id }).expect(200);
+    await holds();
+  });
+});

@@ -58,9 +58,9 @@ import { SHARED_READ_OPERATION } from '../../../openapi';
  * A grow, and what a person does to one.
  *
  * Everything a screen shows about a grow that is not stored - the day counter,
- * the phase and its "auto" tag, the week the feeding grid is read at, the groups
- * a split left behind, where each plant stands - is worked out in the serialiser
- * and rides on every answer here, so that no client counts days for itself.
+ * the phase and its "auto" tag, the groups a split left behind, where each plant
+ * stands - is worked out in the serialiser and rides on every answer here, so
+ * that no client counts days for itself.
  *
  * The needs are the checklist of what a membership widens: reading is `view`,
  * changing the grow or what is in it is `manage`, and deleting it or publishing

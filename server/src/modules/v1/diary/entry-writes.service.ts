@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import type { Entry, EntryCreate, EntryDose, EntryReading, EntryUpdate, HarvestEntryValues } from '@fg2/shared-types/v1';
+import type { Entry, EntryCreate, EntryDose, EntryReading, EntryUpdate, EntryValues, HarvestEntryValues } from '@fg2/shared-types/v1';
 import { MAINTENANCE_VISIT_SECONDS } from '@fg2/shared-types/v1-schemas';
 import { AccessService, needToEditEntry, refuseTheHost, subjectRef, writtenByAnother } from '@common/v1/access.service';
 import { AccessContext, Need } from '@common/v1/access.types';
@@ -22,6 +22,8 @@ import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DEMO_WRITE_MESSAGE } from '@utils/demo';
 import { spacesNow } from '../grow/grow-places';
+import { NOTHING_HIDDEN, summaryOf } from '../grow/grow-serialiser';
+import { GrowsService } from '../grow/grows.service';
 import { shareOut } from '../grow/harvest-shares';
 import { completionsOf, dueTasksOf, remindersAbout } from './due-tasks';
 import { parseTaskId } from './task-ids';
@@ -63,26 +65,67 @@ export class EntryWritesService {
     private readonly writer: EntryWriterService,
     @Inject(MAINTENANCE_STARTER) private readonly maintenance: MaintenancePort,
     @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
+    private readonly growing: GrowsService,
   ) {}
 
-  /** The zone the week of a feed is counted in: the calendar of the grow's owner. */
-  private zoneOf(grow: GrowDocument | null): Promise<string | null> {
-    return grow ? zoneOfOwner(this.users, grow.ownerId) : Promise.resolve(null);
+  /**
+   * What is stored of what was typed. A feed's week is counted on the calendar of the grow's owner, by the phases of
+   * the plants it names; one for the whole of a split grow goes by the plants the grow is headed by, as its pages do
+   * (`summary.headPlantIds`).
+   */
+  private async resolved(
+    values: Parameters<typeof resolveEntryValues>[0],
+    grow: GrowDocument | null,
+    occurredAt: Date,
+    plantIds: string[],
+  ): Promise<EntryValues> {
+    if (values.kind !== 'feed' || !grow?.scheme) return resolveEntryValues(values, grow, occurredAt, null, plantIds);
+
+    const zone = await zoneOfOwner(this.users, grow.ownerId);
+    const split = plantIds.length === 0 && grow.phases.some(phase => phase.plantIds !== null);
+    const fed = split
+      ? summaryOf(grow, await this.plants.find({ growId: grow.id }).lean<PlantDocument[]>(), NOTHING_HIDDEN, zone).headPlantIds
+      : plantIds;
+
+    return resolveEntryValues(values, grow, occurredAt, zone, fed);
   }
 
-  public async create(ctx: AccessContext, body: EntryCreate): Promise<Entry> {
+  /**
+   * What a line somebody writes is refused for, and what it is written with where it is not: for a caller that changes
+   * something else before the line and must not have changed it for a line nobody gets.
+   */
+  public async requireWritable(ctx: AccessContext, body: EntryCreate): Promise<{ authorId: string; occurredAt: Date; grow: GrowDocument | null }> {
+    const { authorId, occurredAt } = await this.requireAllowed(ctx, body);
+
+    return { authorId, occurredAt, grow: await this.requireStanding(body) };
+  }
+
+  private async requireAllowed(ctx: AccessContext, body: EntryCreate): Promise<{ authorId: string; occurredAt: Date }> {
     requireMatchingKind(body.kind, body.values);
 
     const authorId = authorOf(ctx);
     const occurredAt = momentOf(body.occurredAt);
     await requireLogOn(this.access, ctx, body);
+
+    return { authorId, occurredAt };
+  }
+
+  private async requireStanding(body: EntryCreate): Promise<GrowDocument | null> {
     // A line somebody writes about a place that has ended would be read on no
     // screen. What a machine writes - an alarm, a device's message, a plan -
     // goes through the writer itself and is not asked: it records what
     // happened, and a refusal there would be thrown at nobody.
     if (body.spaceId) await refuseEndedId(this.spaces, body.spaceId);
 
-    const grow = await this.growOf(body.growId ?? null, body.plantIds ?? []);
+    return this.growOf(body.growId ?? null, body.plantIds ?? []);
+  }
+
+  public async create(ctx: AccessContext, body: EntryCreate): Promise<Entry> {
+    const { authorId, occurredAt } = await this.requireAllowed(ctx, body);
+    const sent = await this.sentAlready(authorId, body.sendId);
+    if (sent) return serialiseEntry(sent);
+
+    const grow = await this.requireStanding(body);
     const line = {
       source: 'human' as const,
       authorId,
@@ -94,23 +137,38 @@ export class EntryWritesService {
       plantIds: body.plantIds ?? [],
       text: body.text ?? null,
       mediaIds: body.mediaIds ?? [],
-      values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)),
+      values: await this.resolved(body.values, grow, occurredAt, body.plantIds ?? []),
+      sendId: body.sendId,
     };
     const closes =
       body.taskId === undefined
         ? await this.dueTaskOf(body.kind, grow, occurredAt, await this.openPlaces(ctx, grow))
         : await this.taskClosedBy(ctx, body.taskId, line.spaceId, grow);
 
-    const entry = await this.writer.write({ ...line, taskId: closes }).catch(error => {
-      // Ticked off by somebody else in the same moment - the task the sheet was opened from too: the watering is
-      // still written.
-      if (closes !== null && isDuplicateKey(error)) return this.writer.write({ ...line, taskId: null });
-      throw error;
-    });
+    const write = (taskId: string | null): Promise<EntryDocument> =>
+      this.writer.write({ ...line, taskId }).catch(async error => {
+        if (!isDuplicateKey(error)) throw error;
+        const same = await this.sentAlready(authorId, body.sendId);
+        if (same) return same;
+        // Ticked off by somebody else in the same moment - the task the sheet was opened from too: the watering is
+        // still written.
+        if (taskId === null) throw error;
+        return write(null);
+      });
+    const entry = await write(closes);
 
     if (entry.kind === 'visit') await this.quietenTheTent(entry, await this.openPlaces(ctx, grow));
 
     return serialiseEntry(entry);
+  }
+
+  /**
+   * The line as it stands where it was written before. An app whose connection broke before the answer sends the line
+   * again under the same id, and cannot know that it had arrived. Told by the id alone: two cans of the same size in
+   * the same minute are two lines.
+   */
+  private async sentAlready(authorId: string, sendId: string | undefined): Promise<EntryDocument | null> {
+    return sendId ? this.entries.findOne({ authorId, sendId }).lean<EntryDocument | null>() : null;
   }
 
   /**
@@ -143,7 +201,7 @@ export class EntryWritesService {
       plantIds: [],
       text: body.text ?? null,
       mediaIds: [],
-      values: resolveEntryValues(body.values, grow, body.occurredAt, await this.zoneOf(grow)),
+      values: await this.resolved(body.values, grow, body.occurredAt, []),
     };
     const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, body.occurredAt, grow ? spacesNow(grow) : []);
 
@@ -214,11 +272,17 @@ export class EntryWritesService {
       ...(body.text !== undefined ? { text: body.text } : {}),
       ...(mediaIds !== undefined ? { mediaIds } : {}),
       ...(body.occurredAt !== undefined ? { occurredAt } : {}),
-      ...(body.values ? { values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)) } : {}),
+      ...(body.values ? { values: await this.resolved(body.values, grow, occurredAt, targets.plantIds ?? []) } : {}),
     };
 
-    if (writtenByAnother(ctx, entry) && takesOut(entry, changed, grow, gone)) refuseTheHost(grant);
+    // Asked before the grow is touched. A harvest that ended its grow moves that end with it, so it never lies past it.
+    if (writtenByAnother(ctx, entry) && takesOut(entry, changed, entry.kind === 'harvest' ? null : grow, gone)) refuseTheHost(grant);
 
+    if (entry.kind === 'harvest' && occurredAt.getTime() !== entry.occurredAt.getTime()) {
+      // The day of a harvest is the grow's: its plants come down on it and the grow may end with it.
+      if (entry.growId !== null) await this.access.require(ctx, subjectRef('grow', entry.growId), 'manage');
+      await this.growing.redateHarvest(entry, occurredAt);
+    }
     await this.entries.updateOne({ id }, { $set: changed }).catch(error => {
       if (!isDuplicateKey(error)) throw error;
       // Another line closed that task: this one is corrected without it, as a new line is written without it.
@@ -261,10 +325,39 @@ export class EntryWritesService {
     const grant = await this.access.require(ctx, subjectRef('entry', id), this.needToRemove(ctx, entry, now));
     if (writtenByAnother(ctx, entry)) refuseTheHost(grant);
 
+    if (await this.withdrawn(ctx, entry)) return;
+
     // The pictures are left where they are: the daily sweep removes what nothing
     // points at any more, which is also what makes a picture uploaded and then
     // never attached disappear.
     await this.entries.deleteOne({ id });
+  }
+
+  /**
+   * A phase, a move or a harvest and the line that announces it are one fact, whichever of the two is taken back: the
+   * line of one that still stands in its grow takes it along, and asks for what withdrawing it asks for. Left behind,
+   * the grow would be in a stage its diary does not know of.
+   */
+  private async withdrawn(ctx: AccessContext, entry: EntryDocument): Promise<boolean> {
+    const { values, growId } = entry;
+    if (growId !== null && values.kind === 'harvest') {
+      await this.access.require(ctx, subjectRef('grow', growId), 'manage');
+      await this.growing.takeHarvestBack(ctx, entry);
+      return false;
+    }
+    if (growId === null || (values.kind !== 'phase' && values.kind !== 'move')) return false;
+
+    const grow = await this.grows.findOne({ id: growId }, { 'phases.id': 1, 'placements.id': 1 }).lean<Pick<GrowDocument, 'phases' | 'placements'>>();
+    const stands =
+      values.kind === 'phase'
+        ? grow?.phases.some(phase => phase.id === values.phaseId)
+        : grow?.placements.some(placement => placement.id === values.placementId);
+    if (!stands) return false;
+
+    await this.access.require(ctx, subjectRef('grow', growId), 'manage');
+    if (values.kind === 'phase') await this.growing.removePhase(growId, values.phaseId);
+    else await this.growing.removePlacement(growId, values.placementId);
+    return true;
   }
 
   private needToRemove(ctx: AccessContext, entry: EntryDocument, now: Date): Need {

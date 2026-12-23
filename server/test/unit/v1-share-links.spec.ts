@@ -1,9 +1,10 @@
 import { AccessContext } from '@common/v1/access.types';
 import { ProblemException } from '@common/v1/problem';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
+import { FollowsService } from '@modules/v1/sharing/follows.service';
 import { ShareLinksService } from '@modules/v1/sharing/share-links.service';
 import { admin, demo, session } from './support/callers';
-import { accessOn, spacesOn } from './support/services';
+import { accessOn, growsOn, spacesOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
 /**
@@ -227,6 +228,18 @@ describe('opening one', () => {
     // And a dead link is not counted as read: nothing was.
     const row = await db.shareLinks.findOne({ id: revoked.id }).lean<ShareLinkDocument>();
     expect(row?.state.openCount).toBe(0);
+  });
+});
+
+describe('following the public page', () => {
+  it('is one follow for two taps at once, and both are answered it', async () => {
+    const access = accessOn(db);
+    const follows = new FollowsService(db.follows, growsOn(db, access), access);
+
+    const [first, second] = await Promise.all([1, 2].map(() => follows.follow(session(OTHER), GROW)));
+
+    expect(first.id).toBe(second.id);
+    expect(await db.follows.countDocuments({})).toBe(1);
   });
 });
 
