@@ -69,12 +69,15 @@ export class TaskAnnouncerService implements OnModuleInit, OnApplicationShutdown
     // prepare for it, but nobody's phone should go off about it the day before.
     const due = dueTasksOf(wanted, completions, now).filter(task => Date.parse(task.dueAt) <= now.getTime());
 
-    for (const task of due) {
-      const reminder = reminderOfTask(wanted, task.id);
-      if (!reminder) continue;
+    // Beside each other: one person's receiver that does not answer must not hold up what everybody else is told.
+    await Promise.all(
+      due.map(async task => {
+        const reminder = reminderOfTask(wanted, task.id);
+        if (!reminder) return;
 
-      for (const userId of await this.whoToTell(reminder)) await this.notifications.tellOnce(userId, taskAnnouncement(task));
-    }
+        await Promise.all((await this.whoToTell(reminder)).map(userId => this.notifications.tellOnce(userId, taskAnnouncement(task))));
+      }),
+    );
   }
 
   /**
