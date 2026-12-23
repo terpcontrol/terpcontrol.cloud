@@ -8,8 +8,9 @@ import { lightWindowOf } from '@fg2/shared-types/v1-schemas/day-night.js';
  *
  * A fridge drying holds the night's temperature and humidity and nothing else;
  * germinating, the night's temperature and the humidity a humidifier holds; in
- * the greenhouse mode no humidity; with 24 hours of light no night, and with
- * none no day. The figures
+ * the greenhouse mode no humidity. Where the light schedule makes the day, 24
+ * hours of light leave no night and none no day; drying and germination hold
+ * the night's figures round the clock whatever the schedule says. The figures
  * a mode leaves alone are not lost: they are what the device holds again the
  * moment the mode ends, or the light schedule changes back. A page that shows
  * only what is held still sends a whole document, and whatever it put in the
@@ -41,6 +42,9 @@ const IDLE_IN_MODE: Readonly<Record<string, readonly string[]>> = {
   temp: ['day.humidity', 'night.humidity'],
 };
 
+/** The modes that hold the night's figures whatever the light schedule says. */
+const NIGHT_ONLY: readonly string[] = ['dry', 'breed'];
+
 const IDLE_ALWAYS_DAY = ['night.temperature', 'night.humidity'];
 const IDLE_ALWAYS_NIGHT = ['day.temperature', 'day.humidity', 'co2.target', 'lights.limit'];
 
@@ -61,7 +65,7 @@ export const withIdleFiguresKept = (before: DeviceConfiguration | null, asked: D
   const hours = hoursOf(asked);
   const idle = new Set<string>([
     ...Object.entries(IDLE_IN_MODE).flatMap(([mode, paths]) => (stays(mode) ? paths : [])),
-    ...(hours === 24 ? IDLE_ALWAYS_DAY : hours === 0 ? IDLE_ALWAYS_NIGHT : []),
+    ...(hours === 24 && !NIGHT_ONLY.includes(workmode ?? '') ? IDLE_ALWAYS_DAY : hours === 0 ? IDLE_ALWAYS_NIGHT : []),
   ]);
 
   const next: DeviceConfiguration = { ...asked };

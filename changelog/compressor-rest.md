@@ -1,9 +1,7 @@
 ---
 area: firmware
-devices: fridge
+devices: fridge, controller
 type: fixed
 important: true
-date: 2026-12-16T08:41:57+01:00
-commit: 04a20f50b2d5dcf549a416b38c1b60dcee42ea48
 ---
-The fridge's compressor could start again right after it stopped: its minimum rest was lost around midnight, after a restart, and after a stop by maintenance, off mode, test mode or a mode change. The rest now holds in all these cases, and after a restart the compressor waits out the full rest before it starts.
+A fridge's compressor, or a tent's dehumidifier on a smart socket, could start again right after it stopped: around midnight, after a restart or after maintenance. The minimum rest now always holds. After every restart the controller's "Dehumidifier" and "Exhaust" sockets therefore stay off for the full rest, 4 minutes unless set otherwise. A limited run time now counts from the start of the run.

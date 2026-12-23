@@ -119,7 +119,7 @@ export class AlertService {
    * repeat is not a second thing that happened.
    */
   public async repeat(subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
-    await this.delivery.deliver('triggered', alert, subject.rule, subject.name, value);
+    this.delivery.deliver('triggered', alert, subject.rule, subject.name, value);
   }
 
   /** The worst reading of the episode so far, kept on the alert and on the rule alike. */
@@ -129,7 +129,7 @@ export class AlertService {
 
   private async announce(event: AlarmEvent, subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
     await this.writeEntry(event, subject, alert, value);
-    await this.delivery.deliver(event, alert, subject.rule, subject.name, value);
+    this.delivery.deliver(event, alert, subject.rule, subject.name, value);
   }
 
   private async writeEntry(event: AlarmEvent, subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {

@@ -1,4 +1,5 @@
 import { AccessService, needToEditEntry } from '@common/v1/access.service';
+import { seenGrows } from '@common/v1/grow-sight';
 import { AccessContext, Need, SubjectRef } from '@common/v1/access.types';
 import { ProblemException } from '@common/v1/problem';
 import { admin, anonymous, demo, session, visitor } from './support/callers';
@@ -372,6 +373,75 @@ describe('a grow that has moved on', () => {
 
   it("stays its owner's, wherever it stands", async () => {
     expect(await access.access(session(OWNER), SUBJECTS.grow, 'own')).not.toBeNull();
+  });
+});
+
+/**
+ * A guest's grow stands in a place of somebody else's, and how much of the place comes with it is decided by the
+ * guest's access to it - now, or up to when it ended.
+ */
+describe('a grow in a place its owner is a guest of', () => {
+  const GUEST = 'user-guest';
+  const day = (days: number): Date => new Date(STARTED_AT.getTime() + days * 24 * 3600 * 1000);
+
+  const guestGrow = (seenUntil: Date | null) =>
+    db.grows.create({
+      id: 'grow-guest',
+      ownerId: GUEST,
+      name: 'Guest run',
+      type: 'photoperiod',
+      slug: 'guest-run',
+      startedAt: STARTED_AT,
+      placements: [{ id: 'placement-guest', spaceId: SPACE, startedAt: STARTED_AT, endedAt: null, plantIds: null, seenUntil }],
+    });
+  const staySeenBy = async (eyes: string | null) => {
+    const [grow] = await seenGrows(
+      { spaces: db.spaces, memberships: db.memberships },
+      [(await db.grows.findOne({ id: 'grow-guest' }).lean())!],
+      eyes,
+    );
+    return { spaceId: grow.placements[0].spaceId, endedAt: grow.placements[0].endedAt };
+  };
+
+  beforeEach(() => seed());
+
+  it.each([
+    ['the place', SPACE],
+    ['the room it stands in', ROOM],
+  ])('is told whole while they are a member of %s, whatever moment an earlier access ended at', async (_, spaceId) => {
+    await guestGrow(day(3));
+    await db.memberships.create({ id: 'membership-guest', spaceId, userId: GUEST, role: 'can_log' });
+
+    expect(await staySeenBy(GUEST)).toEqual({ spaceId: SPACE, endedAt: null });
+    expect(await staySeenBy(null)).toEqual({ spaceId: SPACE, endedAt: null });
+  });
+
+  it('is told up to the moment their access ended, to them and to whoever reads it through them, and whole to the host', async () => {
+    await guestGrow(day(3));
+
+    expect(await staySeenBy(GUEST)).toEqual({ spaceId: SPACE, endedAt: day(3) });
+    expect(await staySeenBy(null)).toEqual({ spaceId: SPACE, endedAt: day(3) });
+    expect(await staySeenBy(OWNER)).toEqual({ spaceId: SPACE, endedAt: null });
+  });
+
+  it('is told without the place where no access and no end of one is known', async () => {
+    await guestGrow(null);
+
+    expect(await staySeenBy(GUEST)).toEqual({ spaceId: null, endedAt: null });
+  });
+
+  it('shows them the camera´s pictures of those days, and none since', async () => {
+    await guestGrow(day(3));
+    await db.media.create([
+      { id: 'still-before', kind: 'still', mime: 'image/jpeg', bytes: 1, cameraId: CAMERA, capturedAt: day(2) },
+      { id: 'still-after', kind: 'still', mime: 'image/jpeg', bytes: 1, cameraId: CAMERA, capturedAt: day(4) },
+      { id: 'film-across', kind: 'timelapse', mime: 'video/mp4', bytes: 1, cameraId: CAMERA, capturedAt: day(2), endsAt: day(4) },
+    ]);
+    const seen = async (id: string) => (await access.access(session(GUEST), { type: 'media', id }, 'view')) !== null;
+
+    expect([await seen('still-before'), await seen('still-after'), await seen('film-across')]).toEqual([true, false, false]);
+    expect(await access.access(session(GUEST), SUBJECTS.camera, 'view')).toBeNull();
+    expect(await access.access(session(GUEST), SUBJECTS.space, 'view')).toBeNull();
   });
 });
 

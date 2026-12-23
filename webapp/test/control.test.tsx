@@ -843,6 +843,15 @@ describe('Steuerung of a place with several devices', () => {
     expect(card.querySelectorAll('span > span:empty')).toHaveLength(0);
   });
 
+  it('does not say everything can be set on a silent lead whose settings never arrived', async () => {
+    state.devices = [{ ...device(NOW.minus({ hours: 2 })), configuration: null }];
+    drawTab();
+
+    await screen.findByRole('heading', { name: /^Blue Dream tent has been offline since / });
+    expect(screen.getByText(/has not sent its settings yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/You can still set everything/)).not.toBeInTheDocument();
+  });
+
   it('names a device that has not sent its settings as its card does: no tail of its id beside one of its kind standing elsewhere', async () => {
     const unnamed = { ...device(), name: null, configuration: null };
     state.devices = [unnamed, { ...unnamed, id: 'device-9', spaceId: 'space-2' }];
@@ -1292,7 +1301,7 @@ describe('the clock under a running step', () => {
 
     draw();
 
-    expect(screen.getByText('This step writes nothing: the device keeps what it has.')).toBeInTheDocument();
+    expect(screen.getByText('This step changes nothing: the device keeps what it has.')).toBeInTheDocument();
     expect(screen.queryByText(/Step sent to the device/)).not.toBeInTheDocument();
     expect(screen.getByText(/ · 7 days left$/)).toBeInTheDocument();
   });

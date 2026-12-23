@@ -71,6 +71,7 @@ const build = (): void => {
     { ...PREMIUM },
     { ...NOTIFICATIONS },
     { climateDays: 0 },
+    db.media,
   );
 
   const sessions = new SessionsService(db.sessions, accounts, { ...AUTH });
@@ -200,7 +201,7 @@ describe('what the account owns', () => {
 
   it('includes the avatar, which nothing else names once the row is gone', async () => {
     const leaving = await signUp('leaving');
-    await db.media.create({ id: 'media-face', kind: 'avatar', mime: 'image/jpeg', bytes: 1, capturedAt: new Date() });
+    await db.media.create({ id: 'media-face', kind: 'avatar', uploadedBy: leaving.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() });
     await db.users.updateOne({ id: leaving.id }, { $set: { avatarMediaId: 'media-face' } });
 
     await deletion.deleteAccount(leaving.id);
@@ -210,6 +211,58 @@ describe('what the account owns', () => {
 });
 
 describe('what belongs to somebody else', () => {
+  /** What goes is decided by who uploaded a picture and where it hangs. */
+  it('stays, whatever the account´s own row names', async () => {
+    const leaving = await signUp('leaving');
+    const staying = await signUp('staying');
+    await db.media.create({ id: 'their-photo', kind: 'photo', uploadedBy: staying.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() });
+    await db.users.updateOne({ id: leaving.id }, { $set: { avatarMediaId: 'their-photo' } });
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect(await db.media.countDocuments({ id: 'their-photo' })).toBe(1);
+  });
+
+  /** A guest's photo in a host's diary is the diary's. */
+  it('keeps what the account uploaded to somebody else´s grow', async () => {
+    const leaving = await signUp('leaving');
+    const staying = await signUp('staying');
+    const photo = { kind: 'photo', growId: 'host-grow', uploadedBy: leaving.id, mime: 'image/jpeg', bytes: 1, capturedAt: new Date() } as const;
+    await db.grows.create([
+      { id: 'host-grow', ownerId: staying.id, name: 'Host', type: 'photoperiod', slug: 'host', startedAt: new Date() },
+      { id: 'own-grow', ownerId: leaving.id, name: 'Own', type: 'photoperiod', slug: 'own', startedAt: new Date(), coverMediaId: 'as-cover' },
+    ]);
+    await db.media.create([
+      { id: 'as-avatar', ...photo },
+      { id: 'as-cover', ...photo },
+    ]);
+    await db.users.updateOne({ id: leaving.id }, { $set: { avatarMediaId: 'as-avatar' } });
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect(await db.media.countDocuments({ growId: 'host-grow' })).toBe(2);
+  });
+
+  it('keeps when a guest´s grow last saw the place that goes with its account', async () => {
+    const leaving = await signUp('leaving');
+    const staying = await signUp('staying');
+    await db.spaces.create({ id: 'our-tent', ownerId: leaving.id, kind: 'tent', name: 'Our tent' });
+    await db.memberships.create({ id: 'membership-1', spaceId: 'our-tent', userId: staying.id, role: 'can_manage' });
+    await db.grows.create({
+      id: 'their-grow',
+      ownerId: staying.id,
+      name: 'Theirs',
+      type: 'photoperiod',
+      slug: 'theirs',
+      startedAt: new Date(),
+      placements: [{ id: 'placement-1', spaceId: 'our-tent', startedAt: new Date(), endedAt: null }],
+    });
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect((await db.grows.findOne({ id: 'their-grow' }).lean())?.placements[0].seenUntil).toBeInstanceOf(Date);
+  });
+
   it('keeps the row and loses only the name on it', async () => {
     const leaving = await signUp('leaving');
     const staying = await signUp('staying');

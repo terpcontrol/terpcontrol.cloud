@@ -167,7 +167,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   compared with `<` once kept a fridge in maintenance for two days and could hold the CO2 valve open.
 - Devices run on UTC (`gmtime`); only the app converts time zones. A window across 00:00 UTC is the firmware's to
   handle: the plug timer is on while `t >= ontime || t < end - 24 h`, and its menu allows up to 1080 min.
-- The clock comes from SNTP; the controller also has an MCP7940 battery RTC and starts from it.
+- The clock comes from SNTP; the controller also has an MCP7940 battery RTC and starts from it. A clock set at the
+  knob keeps its date (`showClockEditor`, every type with a clock in its menu): readings from 1970 are never sent.
+  Until 2026-12-22 the plug and the light put the date back, and sent nothing until the next time from SNTP.
 
 ## Connection and recovery
 
@@ -281,8 +283,22 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - The controller has no actuator but the light: heater, dehumidifier and CO2 are smart sockets since July 2026 (no
   relay pins, fans, test mode, direct control or custom MQTT). Its failsafe zeroes heater, dehumidifier, CO2 and light
   after 10 consecutive sensor failures (a failed read, an SCD tick without data, a failed re-init without a sensor).
-- The fridge takes the SCD4x readings once its SHT has failed 10 reads; its failsafe (heater, compressor, CO2, light)
+- The fridge takes the SCD4x readings once its SHT has failed 10 reads, and while the two are more than 15 °C apart -
+  all the time then, not only on the pass with a new SCD4x sample - until the SCD4x goes quiet. Apart, one of the two
+  is wrong and the firmware cannot tell which, so each load needs both to ask for it: it heats only with both below
+  the target, cools and dries only with both above (`state.warmest`, `coldest`, `dampest`, `driest`), and the lamp's
+  heat dimming goes by the warmer one, or it would run undimmed while the compressor is held back. A sensor broken
+  high therefore keeps the lamp dark until it is replaced. Display and chart show the SCD4x. It ends below 12 °C, so
+  readings at the border do not switch it back and forth. Its failsafe (heater, compressor, CO2, light)
   trips when the SCD4x fails 10 times.
+- An SCD4x that lost its supply for a moment answers on the bus but measures only once it is told to. The fridge used
+  to start it at boot only and stayed in the failsafe until a restart. It now starts it again when no sample came for
+  10 s, at most every 15 s and only while the CO2 valve is shut, because the start blocks the loop for about 500 ms.
+  The controller looks for its sensor anew once its failsafe has tripped.
+- The controller regulates from the first reading of its sensor on, after a boot as after a failure. Until the first
+  reading after a boot its outputs are off and its sockets are told nothing, so they stay as they were for those
+  seconds; the dehumidifier's rest therefore counts from the first reading. Without a sensor the failsafe trips after
+  10 passes and reports every socket off.
 - The light's overheat protection (`max_temperature`, menu `Overheat Protection`) dims the lamp from full at that
   temperature to dark 1 °C above it, on the light's own SHT. Until the SHT has given a reading since boot, the light
   reports no temperature or humidity and does not dim. Before 2026-10-08 a placeholder of 20 °C and 20 % stood in
@@ -303,14 +319,14 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   stored as readings and the regulation acted on: a fan without a sensor ran as if the air were 20 °C and 20 %,
   at `min_speed` under the default targets. A read that fails later holds the last good reading; the fan counts
   no failures and has no failsafe.
+- The Plantalytix Socket (`plug`) has its relay off until it has a reading and once its readings fail, in every
+  mode but `timer`, and reports no climate then ([smart-sockets.md](smart-sockets.md#the-plantalytix-socket-plug)).
 - A socket keeps the last target reported to it (`wifiReportSmartSocketOutputs()`) and has it re-sent every minute,
   so every branch that zeroes outputs has to report too. The controller's and the fridge's failsafes report every
   target off, `running` included, as the OFF mode does; cloud overrides and the timer roles still apply. Until #145
   they reported nothing, and a heater socket that was on when the sensor failed kept heating.
 - **Known gaps (code reading, 2026-10-08):** a fridge reports no socket targets in test mode or under direct MQTT
-  control. The controller counts its first passes after boot as valid before any reading has arrived
-  (`sensor_fails` < 10, `state` still 0 °C / 0 %): a controller booted with a dead sensor switches the heater and
-  humidifier sockets on until the failsafe turns them off again, after about the 30 s socket send interval. The
+  control. A fridge booted with a dead SHT regulates on 0 °C / 0 % for the seconds until the first SCD4x sample. The
   controller's failsafe writes no diary line (`sensor_fail_logged` in `controller.h` is never used) and keeps
   sending its last temperature and humidity; only `sensor_type` 0 tells the cloud.
 
@@ -484,9 +500,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   sheet, Home with cards - is done now, in #302, rather than in a later phase; plug, fan and light, which never had
   a maintenance mode, keep their Home and menu plus the grow cards. What both share lives outside the types: `src/cardhome.*` is Home with its row of cards (each type says what
   its mode regulates and draws the top of Home), `src/devicemenu.*` the light window, the day/night editors and the
-  System menu. The controller's germination and drying keep no day (`checkDayCycle` holds them at night), so they
+  System menu. Germination and drying keep no day (`checkDayCycle` holds them at night), so on both they
   have no Tag/Nacht cards and their menu edits the night's targets as "Temperatur" and, in drying, "Luftfeuchte" -
-  the old list offered a day humidity in drying that nothing read. Home shows a humidity target only where the mode
+  the old list, and the fridge's until 2026-12-22, offered a day humidity in drying that nothing read. Home shows a humidity target only where the mode
   dehumidifies (`small`, `dry`), as the fridge's does: in `temp` and `breed` only a humidifier socket holds one, and
   in germination the server writes a night humidity of 0 while the humidifier rests (ADR 0007), so "Ziel 0%" would
   mislead (independent review of #302, 2026-12-17). CO2 appears only with a CO2 sensor, as before.

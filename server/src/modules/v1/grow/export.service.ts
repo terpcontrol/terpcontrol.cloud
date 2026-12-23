@@ -1,4 +1,5 @@
-import { linesHeldOf, stoodIn } from '@common/v1/device-placements';
+import { isAvatarOf } from '@common/v1/avatar';
+import { linesHeldOf, staysWith, stoodIn } from '@common/v1/device-placements';
 import { Span } from '@common/v1/range';
 import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -332,7 +333,9 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     await this.writeGrow(zip, growId, '', directory);
 
     const grow = await this.grows.findOne({ id: growId }).lean<GrowDocument>();
-    if (grow) await this.writeStills(zip, grow, directory);
+    if (!grow) return;
+    const [seen] = await this.access.seen([grow], null);
+    await this.writeStills(zip, seen, directory);
   }
 
   /**
@@ -349,6 +352,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   ): Promise<void> {
     const grow = await this.grows.findOne({ id: growId }).lean<GrowDocument>();
     if (!grow) return;
+    const [seen] = await this.access.seen([grow], null);
 
     const [plants, spaces, people] = await Promise.all([
       this.plants.find({ growId }).sort({ createdAt: 1 }).lean<PlantDocument[]>(),
@@ -360,9 +364,9 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
 
     await zip.add(`${prefix}grow.csv`, grow.startedAt, growCsv(grow, spaces, zone), true);
     await zip.add(`${prefix}plants.csv`, grow.startedAt, plantsCsv(plants), true);
-    await zip.add(`${prefix}diary.csv`, grow.startedAt, Readable.from(this.diaryOf(linesOfGrow(grow), grow, people, labels, zone)), true);
+    await zip.add(`${prefix}diary.csv`, grow.startedAt, Readable.from(this.diaryOf(linesOfGrow(seen), grow, people, labels, zone)), true);
     await zip.add(`${prefix}measurements.csv`, grow.startedAt, await this.measurementsOf(grow, labels, zone), true);
-    await zip.add(`${prefix}climate.csv`, grow.startedAt, Readable.from(this.climateOf(grow)), true);
+    await zip.add(`${prefix}climate.csv`, grow.startedAt, Readable.from(this.climateOf(seen)), true);
     await this.writePictures(zip, prefix, grow, directory);
   }
 
@@ -552,7 +556,8 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
    */
   private async writeOwnPictures(zip: ZipWriter, user: StoredUser, elsewhere: Record<string, unknown>, directory: string): Promise<void> {
     const named: string[] = await this.entries.distinct('mediaIds', elsewhere);
-    await this.writeFiles(zip, '', [...named, user.avatarMediaId], directory, user.createdAt);
+    const avatar = user.avatarMediaId ? await this.media.byId(user.avatarMediaId) : null;
+    await this.writeFiles(zip, '', [...named, isAvatarOf(avatar, user.id) ? user.avatarMediaId : null], directory, user.createdAt);
   }
 
   /**
@@ -592,8 +597,8 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * The climate of everything that stood where the grow stood, half a day at a
-   * time. The store answers a bounded number of points per read, so a season is
+   * The climate of everything that stood where the grow stood, while it stood
+   * there and its owner saw the place (`seenGrows`), half a day at a time. The store answers a bounded number of points per read, so a season is
    * a few hundred reads rather than one that would be widened until a row was
    * an hour of a heater.
    */
@@ -601,13 +606,13 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     const endsAt = grow.endedAt ?? new Date();
     const whole = { startsAt: grow.startedAt, endsAt };
     const spaceIds = spacesDuring(grow, grow.startedAt, endsAt).filter((id): id is string => id !== null);
-    // Every device that stood there while the grow did, each for its days there.
+    // Every device that stood there while the grow did, each for the days the two were there together.
     const stood = await stoodIn(this.devices, spaceIds, whole, {});
-
-    yield* this.climateBetween(
-      stood.map(one => ({ deviceId: one.device.id, stay: one.stay })),
-      whole,
+    const together = stood.flatMap(one =>
+      joined(staysWith(one.device.placements, grow.placements, whole)).map(stay => ({ deviceId: one.device.id, stay })),
     );
+
+    yield* this.climateBetween(together, whole);
   }
 
   /**
@@ -754,6 +759,15 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
     return new Map(spaces.map(space => [space.id, space.name]));
   }
 }
+
+/** Stretches in order with those that overlap or touch made one: two stays of a split grow in one place are read once. */
+const joined = (spans: readonly Span[]): Span[] =>
+  spans.reduce<Span[]>((all, span) => {
+    const last = all[all.length - 1];
+    if (!last || span.startsAt > last.endsAt) return [...all, span];
+
+    return [...all.slice(0, -1), { startsAt: last.startsAt, endsAt: span.endsAt > last.endsAt ? span.endsAt : last.endsAt }];
+  }, []);
 
 const isReady = (row: MediaDocument): boolean => row.exportJob?.status === 'ready';
 
