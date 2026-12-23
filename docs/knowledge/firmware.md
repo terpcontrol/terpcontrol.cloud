@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, the network task, reconnecting and the daily recovery reboot, which settings copy wins after an offline change, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
-updated: 2026-12-22
-source: the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back); a missing sensor zeroing the CO2 target in the settings (the audit session, 2026-12-22); the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+updated: 2026-12-23
+source: the reconnect storm after a setup AP drops (code and framework, 2026-12-23); the SCD4x reading hot after a power-on reset (hosted data, 2026-12-23); the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back); a missing sensor zeroing the CO2 target in the settings (the audit session, 2026-12-22); the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -216,6 +216,12 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - Three failed publishes force an MQTT reconnect (`notePublishFailure()`). WiFi is left alone on purpose: dropping
   healthy WiFi to free a wedged MQTT socket only caused churn on every broker hiccup. WiFi reconnects by itself and
   restarts the station after 120 s; `EspMQTTClient`'s own recovery never runs here (it is built without WiFi details).
+- arduino-esp32 2.x with auto-reconnect on answers every `BEACON_TIMEOUT` and `NO_AP_FOUND` with `disconnect()` and
+  `begin()` from its event task, so a station whose AP disappears scans every channel back to back until another
+  `begin()` takes it elsewhere; a `disconnect()` of our own (`ASSOC_LEAVE`) is never retried. Code that makes the AP
+  it is on go away (a pairing's last request to a camera or socket) switches auto-reconnect off first and
+  disconnects after it (`beforeSetupApVanishes` / `afterSetupApVanished` in `wifi.cpp`; why:
+  [terp-cam.md](terp-cam.md), "A reset when the setup AP goes away").
 - `connect()` sets the MQTT packet size on every (re)connect; while it set 1024 there, every tunnel message over
   1 KB was dropped without a word.
 - A broker connection attempt - DNS, TCP, TLS handshake, CONNECT/CONNACK - runs in a task of its own
@@ -309,6 +315,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   high therefore keeps the lamp dark until it is replaced. Display and chart show the SCD4x. It ends below 12 °C, so
   readings at the border do not switch it back and forth. Its failsafe (heater, compressor, CO2, light)
   trips when the SCD4x fails 10 times.
+- After a power-on reset the SCD4x's first samples read 40-43 °C for about 20 s, more than 15 °C above the SHT, so
+  the fridge shows the SCD4x for those seconds and logs `message-ext-sensor-deviate` - a false alarm once per such
+  reset (hosted data, a fridge resetting at camera pairing, 2026-12-23). Not fixed.
 - An SCD4x that lost its supply for a moment answers on the bus but measures only once it is told to. The fridge used
   to start it at boot only and stayed in the failsafe until a restart. It now starts it again when no sample came for
   10 s, at most every 15 s and only while the CO2 valve is shut, because the start blocks the loop for about 500 ms.

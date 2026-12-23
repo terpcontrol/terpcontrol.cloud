@@ -259,6 +259,8 @@ static bool socketRoleRunsOnTimer(const std::string& role);
 boolean createConfigurationAP();
 bool connectToWifi(std::string ssid, std::string password);
 static void switchLoadsOffForRadioWork();
+static void beforeSetupApVanishes();
+static void afterSetupApVanished();
 
 // Whether the station is configured for another network than the home one.
 // Read from the station's own configuration, not from WiFi.SSID(): that is
@@ -1574,7 +1576,11 @@ static bool resetTerpCamOverAp(const std::string& did) {
       ok = httpGet((std::string(TERP_CAM_AP_BASE) + "/set_users.cgi?" + auth +
                     "&pwd_change_realtime=1&ExUser=admin&ExPwd=" + fg::TERP_CAM_DEFAULT_PASSWORD + "&ExUserSwitch=0&").c_str());
       // The camera reboots on it, often before it answers.
-      if(ok) httpGet((std::string(TERP_CAM_AP_BASE) + "/restore_factory.cgi?" + auth + "&").c_str());
+      if(ok) {
+        beforeSetupApVanishes();
+        httpGet((std::string(TERP_CAM_AP_BASE) + "/restore_factory.cgi?" + auth + "&").c_str());
+        afterSetupApVanished();
+      }
     }
   }
   connectToWifi(primary_ssid, primary_password);
@@ -1675,7 +1681,9 @@ bool provisionTerpCam(const std::string& home_ssid, const std::string& home_pass
                       + "&encrypt=0&keyformat=0&defkey=0"
                       + "&key1=&key1_bits=0&key2=&key2_bits=0&key3=&key3_bits=0&key4=&key4_bits=0"
                       + "&wpa_psk=" + urlEncode(home_password_clean);
+  beforeSetupApVanishes();
   httpGet(set_url.c_str());   // return value ignored: the AP drops before replying
+  afterSetupApVanished();
 
   if(!reconnect_home()) {
     error_message = tr(Text::RECONNECT_FAIL);
@@ -3325,6 +3333,22 @@ static void switchLoadsOffForRadioWork() {
   if(loads_off_hook) loads_off_hook();
 }
 
+// A camera told to join the home Wi-Fi, a socket told to switch its AP off and
+// a camera reset over its AP all take away the AP the station is on. With
+// auto-reconnect on, the framework answers every beacon timeout and every "no
+// AP found" with disconnect() and begin() from its event task, so the station
+// would scan every channel back to back, beside the pairing's own begin() for
+// home. Auto-reconnect goes off before the request that takes the AP away, and
+// the station leaves the AP itself afterwards; connectToWifi() switches
+// auto-reconnect on again for home.
+static void beforeSetupApVanishes() {
+  WiFi.setAutoReconnect(false);
+}
+
+static void afterSetupApVanished() {
+  WiFi.disconnect(false, false);
+}
+
 static void reportTerpCamHardwareInfo(fg::Fridgecloud* cloud);
 
 void wifiInitAuxCloudReporting(fg::Fridgecloud* cloud) {
@@ -3858,7 +3882,9 @@ bool provisionSmartSocket(const std::string& socket_role, const std::string& hom
   const std::string socket_id = readSocketId(SMART_SOCKET_AP_IP, auth_query);
 
   std::string ap_url = std::string("http://") + SMART_SOCKET_AP_IP + "/cm?" + auth_query + "cmnd=Ap%202";
+  beforeSetupApVanishes();
   bool ap_command_ok = httpGet(ap_url.c_str());
+  afterSetupApVanished();
 
   if(!reconnect_home()) {
     error_message = tr(Text::RECONNECT_FAIL);
