@@ -53,6 +53,16 @@ export const useRecentEntries = (growId: string | null, spaceId: string | null) 
     enabled: Boolean(growId ?? spaceId),
   });
 
+/**
+ * The sender of one new line: an id made once goes with every attempt, so a line sent again because no answer came is
+ * the one the server already has. Made anew per line, never per attempt - and never by what the line says: two cans of
+ * the same size in the same minute are two. (`randomUUID` is missing where the app is served over plain HTTP.)
+ */
+export const lineSender = () => {
+  const sendId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+  return (body: EntryCreate): Promise<Entry> => writeEntry({ ...body, sendId });
+};
+
 export const writeEntry = (body: EntryCreate): Promise<Entry> => api.post<Entry>('/entries', body);
 
 export const correctEntry = (id: string, body: EntryUpdate): Promise<Entry> => api.patch<Entry>(`/entries/${id}`, body);

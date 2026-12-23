@@ -84,6 +84,8 @@ const silent = (id: string, type: string, configuration: DeviceConfiguration): D
 const calls: { method: string; path: string; body: { set?: Record<string, unknown> } }[] = [];
 /** What the cloud stored that a silent device has not been handed, as its live read says it. */
 let pending: PendingSettings['settings'] | null = null;
+/** What the device reports live, where a case has it report. */
+let live: { metrics: object; outputs: object } | null = null;
 /** The account's devices, where a case lists them. */
 let listed: Device[] | null = null;
 
@@ -97,8 +99,15 @@ vi.stubGlobal(
 
     if (method === 'PATCH') return json(device(path.split('/')[2], 'plug', PLUG));
     if (path === '/devices' && listed) return json({ items: listed, nextCursor: null });
-    if (path.endsWith('/live') && pending)
-      return json({ deviceId: path.split('/')[2], metrics: {}, outputs: {}, setpoints: null, pending: { since: HEARD, settings: pending } });
+    if (path.endsWith('/live') && (pending || live))
+      return json({
+        deviceId: path.split('/')[2],
+        metrics: {},
+        outputs: {},
+        setpoints: null,
+        ...live,
+        pending: pending && { since: HEARD, settings: pending },
+      });
     return json({ status: 404, code: path.endsWith('/plan') ? 'plan_not_found' : 'not_found', title: '', detail: '', errors: [] }, 404);
   }),
 );
@@ -144,6 +153,7 @@ beforeEach(() => {
   calls.length = 0;
   told.length = 0;
   pending = null;
+  live = null;
   listed = null;
 });
 
@@ -353,6 +363,38 @@ describe('an AIR fan', () => {
   });
 });
 
+describe('a Plantalytix Socket that measures nothing', () => {
+  const now = () => DateTime.now().toISO();
+  const reports = (relay: number, air: Record<string, number> = {}) => {
+    const at = { measuredAt: now(), state: 'live' };
+    live = {
+      metrics: Object.fromEntries(Object.entries(air).map(([metric, value]) => [metric, { ...at, value }])),
+      outputs: { relais: { ...at, value: relay } },
+    };
+  };
+  const answered = async (id: string) => {
+    await waitFor(() => expect(calls.some(call => call.path === `/devices/${id}/live`)).toBe(true));
+    await act(async () => {});
+  };
+
+  it('says so where it switches by a reading, and nothing of it on its timer or while it measures', async () => {
+    reports(0);
+    const heating = draw(device('plug-1', 'plug', PLUG));
+    expect(await screen.findByText(/^The sensor measures nothing, and that is what the Plantalytix Socket switches by here\./)).toBeInTheDocument();
+    heating.unmount();
+
+    const timed = draw(device('plug-2', 'plug', { ...PLUG, workmode: 'timer' }));
+    await answered('plug-2');
+    expect(screen.queryByText(/^The sensor measures nothing/)).not.toBeInTheDocument();
+    timed.unmount();
+
+    reports(1, { temperature: 21, humidity: 55 });
+    draw(device('plug-3', 'plug', PLUG));
+    await answered('plug-3');
+    expect(screen.queryByText(/^The sensor measures nothing/)).not.toBeInTheDocument();
+  });
+});
+
 describe('a LIGHT', () => {
   it('has the card a controller’s lamp has, and changes its times on the light plan’s sheet', async () => {
     draw(device('light-1', 'light', LIGHT));
@@ -390,6 +432,20 @@ describe('a LIGHT', () => {
 
     expect(plain(await screen.findByText(/^dark while the place germinates/))).toBe('dark while the place germinates · then 100 % again');
     expect(screen.queryByText(/^Light limit 0 %/)).not.toBeInTheDocument();
+  });
+
+  it('says that it stays dark, and why, while its sensor measures nothing', async () => {
+    const light = { value: 0, measuredAt: DateTime.now().toISO(), state: 'live' };
+    live = { metrics: {}, outputs: { light } };
+    const { unmount } = draw(device('light-1', 'light', LIGHT));
+    expect(await screen.findByText(/^The sensor measures nothing\. Without it the lamp module/)).toBeInTheDocument();
+    unmount();
+
+    live = { metrics: { temperature: { ...light, value: 24 } }, outputs: { light } };
+    draw(device('light-2', 'light', LIGHT));
+    await waitFor(() => expect(calls.some(call => call.path === '/devices/light-2/live')).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByText(/^The sensor measures nothing/)).not.toBeInTheDocument();
   });
 
   it('steps its limit where it stands and sends it once it rests', async () => {

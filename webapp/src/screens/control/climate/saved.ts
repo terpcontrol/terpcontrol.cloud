@@ -2,10 +2,10 @@ import { useTranslation } from 'react-i18next';
 import type { Device, DeviceConfigurationPatch, PendingSetting } from '@fg2/shared-types/v1';
 import { useConfigure, useDeviceLive, useHeardAt } from '@/api/devices';
 import { useLog, type Back } from '@/log/log-context';
-import { fieldValue, heldSetting } from '@/ui/advanced/field-values';
+import { fieldValue } from '@/ui/advanced/field-values';
 import { deviceLiveness } from '@/ui/age';
 import { useNow } from '@/ui/useNow';
-import { fieldOf, pendingByPath, pendingField } from './figures';
+import { pendingByPath, pendingSetting } from './figures';
 
 /** What a save did beyond storing its figures - a plan paused, control switched on - and what the way back does about it. */
 export interface Also {
@@ -69,16 +69,7 @@ export const useSettings = (device: Device) => {
     refused: (name: string): Error | null => (configure.variables && name in configure.variables ? configure.error : null),
     /** What is on its way to the server, shown rather than what it replaces. */
     asked: (name: string): SettingsSet[string] | undefined => (configure.isPending ? configure.variables?.[name] : undefined),
-    /**
-     * What the device has not been handed of a setting. One it holds in another spelling of the same thing - a
-     * switch its document kept as `false` and the cloud now stores as 0 - is not a setting it has yet to take.
-     */
-    held: (name: string): PendingSetting | undefined => {
-      const held = pendingField(pending, device, name);
-      const field = fieldOf(device, name);
-      const before = held && field ? heldSetting(field, held.held) : null;
-      return before !== null && JSON.stringify(before) === JSON.stringify(fieldValue(device, name)) ? undefined : held;
-    },
+    held: (name: string): PendingSetting | undefined => pendingSetting(pending, device, name),
     /**
      * Stores `set` and says what holds, in the words `says` gives a set of values; true once the server has it.
      * Taken back by writing what stood before, which is then said the same way.

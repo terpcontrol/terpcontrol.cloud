@@ -193,6 +193,19 @@ describe('which half holds, by the clock and the work mode', () => {
     expect(greenhouse?.night).toEqual({ temperature: 21 });
   });
 
+  it('holds the CO2 target in the night as well where the device doses then, and in no mode that doses none', () => {
+    const night = at('2026-10-03T23:00:00Z');
+    const nightly = (over: Record<string, unknown> = {}) => fridge({ co2: { target: 1000, night: 1 }, ...over });
+
+    expect(setpointsOf(nightly(), null, {}, 'fridge', night)?.night).toEqual({ temperature: 21, humidity: 55, co2: 1000 });
+    expect(setpointsOf(nightly(), null, { co2: 'off' }, 'fridge', night)?.night).toEqual({ temperature: 21, humidity: 55 });
+    expect(setpointsOf(nightly({ workmode: 'dry' }), null, {}, 'fridge', night)?.night).toEqual({ temperature: 21, humidity: 55 });
+    expect(setpointsOf(fridge({ co2: { target: 1000, night: 0 } }), null, {}, 'fridge', night)?.night).toEqual({ temperature: 21, humidity: 55 });
+    // In the hour after the light went out the reading is held to the same figure it was held to before.
+    const evening = setpointsOf(nightly(), null, {}, 'fridge', at('2026-10-03T18:05:00Z'));
+    expect(evening?.transition?.targets).toMatchObject({ co2: 1000 });
+  });
+
   it('takes an AIR fan´s word for it, from its light sensor', () => {
     const fan = { mode: 3, day: { temperature: 25, humidity: 60 }, night: { temperature: 21, humidity: 55 } };
     expect(setpointsOf(fan, false, {}, 'fan', at('2026-10-03T12:00:00Z'))).toMatchObject({ active: 'night', period: 'night', cycle: 'sensor' });
@@ -756,6 +769,69 @@ describe('the targets a mode leaves alone', () => {
     const ended = withIdleFiguresKept({ ...fridge(), workmode: 'dry' }, { ...fridge(), day: { temperature: 26, humidity: 62 } }, 'small');
     expect(ended).toMatchObject({ day: { temperature: 26, humidity: 62 } });
   });
+});
+
+describe('drying and germination by hours of light', () => {
+  const DEVICE = 'sim-fridge-1';
+  const db = useV1TestDatabase();
+  let configuration: DeviceConfigurationService;
+
+  const day = { temperature: 24, humidity: 70 };
+  const night = { temperature: 21, humidity: 65 };
+  const SPELLS = {
+    dry: { asked: { temperature: 18, humidity: 58 }, tuned: { temperature: 17, humidity: 56 } },
+    breed: { asked: { temperature: 24, humidity: 75 }, tuned: { temperature: 25, humidity: 72 } },
+  };
+
+  beforeEach(async () => {
+    await db.reset();
+    ({ configuration } = deviceStackOn(db));
+  });
+
+  const stored = async () => (await db.devices.findOne({ id: DEVICE }).lean<{ configuration: DeviceConfiguration }>())!.configuration;
+
+  for (const [mode, { asked, tuned }] of Object.entries(SPELLS))
+    for (const lightHours of [24, 12, 0]) {
+      const lit = () =>
+        fridge({ day, night, daynight: { ...lightWindowTimes({ lightsOn: 6 * HOUR, lightHours }), linearChange: 1 }, lights: { limit: 80 } });
+      // A page shows the one climate a dark mode holds and sends it for the day as well.
+      const save = async (figures: object, workmode: string) =>
+        configuration.replace(DEVICE, { ...(await stored()), day: figures, night: figures }, 'user-1', workmode === 'dry', workmode === 'breed');
+
+      it(`${mode} at ${lightHours} h holds what is asked of the night, and gives back what stood there before`, async () => {
+        await db.devices.create({
+          id: DEVICE,
+          type: 'fridge',
+          ownerId: 'user-1',
+          configuration: lit(),
+          appliedClimate: { stage: 'vegetative', preset: null },
+        });
+
+        await save(asked, mode);
+        expect(await stored()).toMatchObject({ workmode: mode, night: asked });
+        await save(tuned, mode);
+        expect(await stored()).toMatchObject({ workmode: mode, night: tuned });
+
+        await configuration.configure(DEVICE, mode === 'dry' ? { drying: false } : { mode: 'standard' }, 'user-1');
+        expect(await stored()).toMatchObject({ workmode: 'small', day, night });
+      });
+
+      it(`${mode} at ${lightHours} h, ended by a save of the targets, leaves nothing of it in the half the schedule does not hold`, async () => {
+        await db.devices.create({
+          id: DEVICE,
+          type: 'fridge',
+          ownerId: 'user-1',
+          configuration: lit(),
+          appliedClimate: { stage: 'vegetative', preset: null },
+        });
+        await save(asked, mode);
+        await save(tuned, mode);
+
+        const set = { temperature: 26, humidity: 60 };
+        await save(set, 'small');
+        expect(await stored()).toMatchObject({ workmode: 'small', day: lightHours === 0 ? day : set, night: lightHours === 24 ? night : set });
+      });
+    }
 });
 
 describe('a save of the targets', () => {

@@ -262,11 +262,7 @@ export function TelegramCard({ me, held }: CardProps) {
               onYes={() => {
                 setAsking(false);
                 setOffered(null);
-                write(
-                  { channels: { ...me.notifications.channels, telegram: null } },
-                  t('notifications.told.unlinked'),
-                  t('notifications.told.on', { what: t('notifications.channel.telegram') }),
-                );
+                write({ channels: { ...me.notifications.channels, telegram: null } }, t('notifications.told.unlinked'), null);
               }}
               onCancel={() => setAsking(false)}
             />
@@ -321,11 +317,12 @@ export function EmailCard({ me, held }: CardProps) {
               onSubmit={event => {
                 event.preventDefault();
                 if (!typed) return;
-                setEditing(false);
                 write(
                   { channels: { ...me.notifications.channels, email: typed } },
                   t('notifications.told.email', { address: typed }),
                   address ? t('notifications.told.email', { address }) : off,
+                  undefined,
+                  () => setEditing(false),
                 );
               }}
             >
@@ -420,11 +417,12 @@ export function WebhookCard({ me, held }: CardProps) {
               onSubmit={event => {
                 event.preventDefault();
                 if (!draft.url) return;
-                setEditing(false);
                 write(
                   { channels: { ...me.notifications.channels, webhook: draft } },
                   t('notifications.told.webhook', { host: hostOf(draft.url) }),
                   webhook ? t('notifications.told.webhook', { host: hostOf(webhook.url) }) : off,
+                  undefined,
+                  () => setEditing(false),
                 );
               }}
             >

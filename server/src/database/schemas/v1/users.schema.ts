@@ -1,7 +1,8 @@
-import { Schema } from 'mongoose';
+import { QueryFilter, Schema } from 'mongoose';
 import type { LayoutSeen, NotificationChannels, NotificationSettings, TelegramChannel, User, UserPreferences } from '@fg2/shared-types/v1';
 import {
   diaryChoice,
+  nameKey,
   notificationCategory,
   notificationChannel,
   temperatureUnit,
@@ -45,7 +46,17 @@ export interface StoredUser extends Omit<User, 'createdAt' | 'deletionStartedAt'
   notifications: StoredNotificationSettings;
   passwordHash: string;
   termsAcceptance?: StoredTermsAcceptance | null;
+  emailKey: string;
+  handleKey: string;
 }
+
+/** The account an address or a username means, however its case was typed. */
+export const namedLike = (field: 'email' | 'handle', typed: string): QueryFilter<StoredUser> => ({
+  [`${field}Key`]: nameKey(typed),
+});
+
+/** The account the demo shows: the one marked as it, while it can be signed in to and is not being deleted. */
+export const SHOWN_AS_DEMO = { isDemo: true, isActive: true, deletionStartedAt: null } as const;
 
 const termsAcceptanceSchema = new Schema<StoredTermsAcceptance>(
   {
@@ -106,6 +117,28 @@ export const usersSchema = new Schema<StoredUser>(
     id: { type: String, required: true, unique: true },
     createdAt: { type: Date, required: true, default: () => new Date() },
     email: { type: String, required: true, unique: true },
+    // The address and the username without regard to case, which is what they
+    // are unique by; the fields themselves keep the spelling, for display and
+    // for mail. Sparse, because a version of the server from before the keys, run
+    // after a rollback, writes accounts without; the next start fills them.
+    emailKey: {
+      type: String,
+      required: true,
+      unique: true,
+      sparse: true,
+      default(this: StoredUser) {
+        return nameKey(this.email);
+      },
+    },
+    handleKey: {
+      type: String,
+      required: true,
+      unique: true,
+      sparse: true,
+      default(this: StoredUser) {
+        return nameKey(this.handle);
+      },
+    },
     // Read by the authentication service alone, which signs somebody in and
     // changes the password; `select: false` keeps it out of every other read.
     passwordHash: { type: String, required: true, select: false },

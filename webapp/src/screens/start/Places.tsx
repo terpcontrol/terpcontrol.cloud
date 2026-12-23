@@ -1,7 +1,7 @@
 import type { DateTime } from 'luxon';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Device, HomeAnswer, HomeSpaceCard, Metric, Space } from '@fg2/shared-types/v1';
+import type { Device, GrowCard, HomeAnswer, HomeSpaceCard, Metric, Space } from '@fg2/shared-types/v1';
 import { useDevices, useHourMeans } from '@/api/devices';
 import { mediaUrl, THUMBNAIL_WIDTH, useSession } from '@/api/session';
 import { useGrows } from '@/api/grows';
@@ -26,10 +26,10 @@ import { Figures, type Figure } from './Figures';
 import { placeOutputs, outputWords } from './outputs';
 import { dayOf, toneOf, youngFrom, type Status } from './place';
 import { readingsOf } from './readings';
-import { useLamp, useLastDay } from './reads';
+import { useLastDay } from './reads';
 import { startOrder } from './rooms';
 import { useHumidifiers } from '@/screens/control/germination/germination-choices';
-import { growDay } from '@/screens/grow/progress';
+import { growDay, insteadOfPhase } from '@/screens/grow/progress';
 import { alsoIn } from '@/screens/space/movable-grows';
 import { namesInLeadOrder, targetsOf } from '@/log/targets';
 import { usePlaceGrow } from '@/log/underneath';
@@ -75,7 +75,7 @@ export function Places({
   };
   // What a card says is due is what "Heute" lists for it, and what moves it up.
   const due = useDue(now).rows;
-  const groups = startOrder(places, spaces, duePlaces(due));
+  const groups = startOrder(places, spaces, duePlaces(due), devices);
   const dueIn = (spaceId: string): number => due.filter(one => one.spaceId === spaceId).length;
   // A refresh that fails ages the page, not the devices: each place is judged as the last answer left it.
   const judged = judgedAt(now, failedAt);
@@ -213,8 +213,8 @@ function PlaceCard({
 }) {
   const { t } = useTranslation();
   const zone = useZone();
-  const { here, device, values, setpoints, status, words, behind } = useCardStatus(card, devices, judged);
-  const { lit, live } = useLamp(device, here, now);
+  const { device, lamp, values, setpoints, status, words, behind } = useCardStatus(card, devices, judged);
+  const { lit, live } = lamp;
   const tone = toneOf(status);
   const asks = tone === 'warn' || tone === 'alarm';
   const offline = status.kind === 'offline';
@@ -261,7 +261,7 @@ function PlaceCard({
               {unbroken(card.grow.name)}
             </span>,
             growDay(t, card.grow),
-            card.grow.stage ? t(`home.stage.${card.grow.stage}`) : null,
+            stageSaid(t, card.grow),
           ]
       : [];
 
@@ -322,6 +322,9 @@ function PlaceCard({
   );
 }
 
+/** The stage a card names its grow by, without the week the grow's own row has room for; nothing for one with no phase yet. */
+const stageSaid = (t: Translate, grow: GrowCard): string | null => insteadOfPhase(t, grow) ?? (grow.stage ? t(`home.stage.${grow.stage}`) : null);
+
 /** The readings a card draws the last day of: the two every climate device reports. */
 const CARD_CURVES = ['temperature', 'humidity'] as const;
 
@@ -371,7 +374,7 @@ function LooseGrowCard({ card }: { card: HomeSpaceCard }) {
   return (
     <Link to={`/grows/${grow.growId}`} className={styles.place}>
       <span className={styles.placeName}>{grow.name}</span>
-      <Facts className={styles.placeGrow} facts={[t('grow.noFixedPlace'), growDay(t, grow), grow.stage ? t(`home.stage.${grow.stage}`) : null]} />
+      <Facts className={styles.placeGrow} facts={[t('grow.noFixedPlace'), growDay(t, grow), stageSaid(t, grow)]} />
     </Link>
   );
 }

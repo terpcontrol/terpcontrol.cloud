@@ -108,6 +108,27 @@ describe('defining what a grow measures', () => {
       .expect(422);
     expect(later.body.code).toBe('measurement_key_twice');
   });
+
+  it('refuses a target that runs downwards and a second measurement of one name', async () => {
+    const grow = await startAGrow();
+    const write = (measurements: Record<string, unknown>[]) => owner.client.patch(`/v1/grows/${grow.id}`).send({ measurements });
+
+    const downwards = await write([HEIGHT, { ...EC, targetMin: 50, targetMax: 10 }]).expect(422);
+    expect(downwards.body.code).toBe('measurement_target_inverted');
+    const twice = await write([HEIGHT, EC, { ...EC, key: 'ec_again', name: ' ec · INPUT' }]).expect(422);
+    expect(twice.body.code).toBe('measurement_name_taken');
+    const renamed = await write([HEIGHT, { ...EC, name: 'height' }]).expect(422);
+    expect(renamed.body.code).toBe('measurement_name_taken');
+
+    const made = await owner.client
+      .post('/v1/grows')
+      .send({ name: unique('Downwards run'), type: 'photoperiod', plants: [], measurements: [{ ...EC, targetMin: 50, targetMax: 10 }] })
+      .expect(422);
+    expect(made.body.code).toBe('measurement_target_inverted');
+
+    // One end alone, or both ends alike, is a target.
+    await write([HEIGHT, { ...EC, targetMin: 1.6, targetMax: null }]).expect(200);
+  });
 });
 
 describe('a definition entries already carry readings for', () => {

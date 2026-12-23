@@ -8,7 +8,7 @@ import { nameKey } from '@fg2/shared-types/v1-schemas/place-names.js';
 import { Term } from '@/ui/Help';
 import { lineGrow, readingNamesOf } from '@/ui/entries';
 import ui from '@/ui/ui.module.css';
-import { growDay } from '@/screens/grow/progress';
+import { growDay, insteadOfPhase } from '@/screens/grow/progress';
 import { livenessOf, measuredAtOf } from '@/screens/start/attention';
 import { LivenessPill } from '@/ui/LivenessPill';
 import { figure, targetFigure, UNIT } from '@/ui/units';
@@ -123,7 +123,7 @@ export function SharedSpace({
               <span className={styles.cardMeta}>
                 {[
                   growDay(t, grow),
-                  grow.stage ? t(`home.stage.${grow.stage}`) : null,
+                  insteadOfPhase(t, grow) ?? (grow.stage ? t(`home.stage.${grow.stage}`) : null),
                   grow.strains.join(', ') || null,
                   grow.plantCount ? t('home.card.plants', { count: grow.plantCount }) : null,
                 ]

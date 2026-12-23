@@ -8,6 +8,7 @@ import { AccessContext } from '@common/v1/access.types';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { conflict } from '@common/v1/problem';
 import { PageQuery } from '@common/v1/validation';
+import { isDuplicateKey } from '@database/duplicate-key';
 import { MODEL_V1 } from '@database/models';
 import { FollowDocument } from '@database/schemas/v1/follows.schema';
 import { accountOf } from '../caller';
@@ -55,7 +56,14 @@ export class FollowsService {
     if (existing) return serialise(existing);
 
     const follow: FollowDocument = { id: uuidv4(), userId, growId, createdAt: new Date() };
-    await this.follows.create(follow);
+    try {
+      await this.follows.create(follow);
+    } catch (error) {
+      // Two taps at once are one follow as well: the other one made it.
+      const made = isDuplicateKey(error) ? await this.follows.findOne({ userId, growId }).lean<FollowDocument>() : null;
+      if (!made) throw error;
+      return serialise(made);
+    }
 
     return serialise(follow);
   }

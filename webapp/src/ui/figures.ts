@@ -42,11 +42,11 @@ const GROUPED = /^\d{1,3}([.,]\d{3})+$/;
  * twelve hundred, as a German writes it; where decimals are typed it is 1.2.
  */
 export const typedFigure = (typed: string, whole = false): number | null => {
-  const written = typed.trim();
-  const trimmed = whole && GROUPED.test(written) ? written.replace(/[.,]/g, '') : written;
-  const value = Number(trimmed.replace(',', '.'));
+  const trimmed = typed.trim();
+  const written = whole && GROUPED.test(trimmed) ? trimmed.replace(/[.,]/g, '') : trimmed.replace(',', '.');
 
-  return trimmed !== '' && Number.isFinite(value) ? value : null;
+  // Digits, a sign and one mark: `Number` alone also reads "1e3" and "0x10", which nobody means by them.
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(written) ? Number(written) : null;
 };
 
 /** A figure to fixed decimals, or a dash where there is none. */

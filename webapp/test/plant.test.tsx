@@ -203,8 +203,8 @@ describe('a member who may only log', () => {
     await drawLoaded();
 
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
-    expect(within(own[0]).getByRole('button', { name: 'Correct this line' })).toBeInTheDocument();
-    expect(within(own[1]).queryByRole('button', { name: 'Correct this line' })).not.toBeInTheDocument();
+    expect(within(own[0]).getByRole('button', { name: /, Correct this line$/ })).toBeInTheDocument();
+    expect(within(own[1]).queryByRole('button', { name: /, Correct this line$/ })).not.toBeInTheDocument();
   });
 
   it('is what the owner is not: the owner opens both lines and keeps the moves', async () => {
@@ -213,8 +213,8 @@ describe('a member who may only log', () => {
     await drawLoaded();
 
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
-    expect(within(own[0]).getByRole('button', { name: 'Correct this line' })).toBeInTheDocument();
-    expect(within(own[1]).getByRole('button', { name: 'Correct this line' })).toBeInTheDocument();
+    expect(within(own[0]).getByRole('button', { name: /, Correct this line$/ })).toBeInTheDocument();
+    expect(within(own[1]).getByRole('button', { name: /, Correct this line$/ })).toBeInTheDocument();
     expect(behindMore('Rename')).toBeInTheDocument();
   });
 });
@@ -238,7 +238,7 @@ describe('a plant of a grow', () => {
     await drawLoaded();
 
     expect(screen.getByText('58')).toBeInTheDocument();
-    expect(screen.getByText('cm · +6 in 3 d')).toBeInTheDocument();
+    expect(screen.getByText('Height · cm · +6 in 3 d')).toBeInTheDocument();
     expect(screen.getAllByText('D 19')[0]).toHaveClass(/figureValue/);
     expect(screen.getByText('Day 35')).toBeInTheDocument();
   });
@@ -408,7 +408,7 @@ describe('a plant of a grow', () => {
     await drawLoaded();
 
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
-    fireEvent.click(within(own[0]).getByRole('button', { name: 'Correct this line' }));
+    fireEvent.click(within(own[0]).getByRole('button', { name: /, Correct this line$/ }));
 
     const sheet = await screen.findByRole('dialog', { name: 'Measure' });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Delete this entry' }));
@@ -457,7 +457,10 @@ describe('a harvest´s weights, later', () => {
     expect(within(sheet).getByText(/^Amnesia 1, Amnesia 2 · harvested on/)).toBeInTheDocument();
     expect((within(sheet).getByLabelText('Wet') as HTMLInputElement).value).toMatch(/^1,?000$/);
     fireEvent.change(within(sheet).getByLabelText('Wet'), { target: { value: '100' } });
+    fireEvent.change(within(sheet).getByLabelText('Dry'), { target: { value: '220' } });
+    expect(within(sheet).getByRole('status')).toHaveTextContent('Dry weighs more than wet here.');
     fireEvent.change(within(sheet).getByLabelText('Dry'), { target: { value: '22' } });
+    expect(within(sheet).queryByRole('status')).not.toBeInTheDocument();
     expect(within(sheet).getByText(/100 g wet shared over 2 plants/)).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
 
@@ -478,7 +481,7 @@ describe('a harvest´s weights, later', () => {
     await drawLoaded();
 
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
-    fireEvent.click(within(own[0]).getByRole('button', { name: 'Correct this line' }));
+    fireEvent.click(within(own[0]).getByRole('button', { name: /, Correct this line$/ }));
     expect(await screen.findByRole('dialog', { name: 'Harvest weight' })).toBeInTheDocument();
   });
 

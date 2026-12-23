@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
+import { useState } from 'react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   AccessNeed,
@@ -44,12 +45,16 @@ import { translate } from './translations';
  */
 
 const state = vi.hoisted(() => ({
+  /** Films further back than the page of the list that was read, found by where they begin. */
+  older: [] as { id: string; capturedAt?: string }[],
   /** Every film asked for, by the composer's own callback and by the page's button alike. */
   asked: [] as TimelapseCreate[],
   /** The film row a request is answered with; null is a request still out. */
   accepted: null as unknown,
-  /** What the server refused a request with. */
+  /** What the server refuses a request with. */
   askError: null as unknown,
+  /** Lets the answer to a request come later; null where it comes at once. */
+  held: null as { answer: () => void } | null,
   /** The cameras standing where this one does, itself among them. */
   beside: [] as Camera[],
   film: null as unknown,
@@ -172,14 +177,26 @@ vi.mock('@/api/cameras', async importOriginal => ({
     error: state.captureError,
     isPending: state.capturing,
   }),
-  useRequestTimelapse: () => ({
-    mutate: (body: TimelapseCreate, options?: { onSuccess?: (accepted: { media: unknown }) => void }) => {
-      state.asked.push(body);
-      if (state.accepted) options?.onSuccess?.({ media: state.accepted });
-    },
-    error: state.askError,
-    isPending: false,
-  }),
+  useRequestTimelapse: () => {
+    const [error, setError] = useState<unknown>(null);
+    return {
+      mutate: (body: TimelapseCreate, options?: { onSuccess?: (accepted: { media: unknown }) => void }) => {
+        state.asked.push(body);
+        setError(null);
+        const answer = () => {
+          setError(state.askError);
+          if (state.accepted) options?.onSuccess?.({ media: state.accepted });
+        };
+        if (state.held) state.held.answer = answer;
+        else answer();
+      },
+      reset: () => setError(null),
+      error,
+      isPending: false,
+    };
+  },
+  useFilmsBegun: (_cameraId: string, instants: string[]) =>
+    state.older.filter(film => instants.some(at => Date.parse(at) === Date.parse(film.capturedAt!))),
   useTimelapses: () => ({
     data: { pages: [{ items: state.films, nextCursor: state.moreFilms ? 'cursor' : null }] },
     hasNextPage: state.moreFilms,
@@ -293,12 +310,14 @@ beforeEach(() => {
   state.asked.length = 0;
   state.accepted = null;
   state.askError = null;
+  state.held = null;
   state.beside = [];
   state.film = null;
   window.history.replaceState(null, '', '/');
   state.youMay = 'own';
   state.lastError = null;
   state.films = [];
+  state.older = [];
   state.moreFilms = false;
   state.askedForMore = 0;
   state.zone = 'UTC';
@@ -1406,7 +1425,7 @@ describe('what the camera is set to', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'off in the dark' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(closed).not.toHaveBeenCalled();
-    expect(screen.getByText('What you changed is not saved yet.')).toBeInTheDocument();
+    expect(screen.getByText('What you entered here is not saved yet.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(closed).toHaveBeenCalledTimes(1);
@@ -1545,6 +1564,129 @@ describe('the films', () => {
     drawAt(<CameraScreen camera={{ ...camera, ownerId: THE_HOST, state: { ...camera.state, lastStillAt: serverNow().toISO()! } }} />);
     expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
+  });
+
+  describe('of the phase and of the whole grow', () => {
+    const flowering = running.phases[1].startedAt;
+    const made = {
+      framesPerSecond: 24,
+      aspect: '9:16',
+      overlays: { dayCounter: true, climate: true, entries: false, watermark: false },
+      includeLightsOff: true,
+      secondCameraId: null,
+    };
+    const ofPhase = (over: object = {}) => ({
+      id: 'film-phase',
+      window: 'phase',
+      quality: 'hd',
+      capturedAt: flowering,
+      endsAt: '2026-09-15T12:00:00.000Z',
+      render: { ...made, status: 'ready' },
+      ...over,
+    });
+
+    beforeEach(() => {
+      state.grows = [running];
+    });
+
+    it('does not play the film of the phase before as this one´s', () => {
+      state.films = [ofPhase({ capturedAt: running.phases[0].startedAt, endsAt: flowering })];
+      drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+
+      expect(screen.queryByRole('button', { name: 'Play the film' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Make the film' })).toBeInTheDocument();
+    });
+
+    it('films on from where the phase´s film ends, put together as it was, and plays that one meanwhile', () => {
+      // A phase begun weeks ago stands behind weeks of day films, past the page of the list the screen has read.
+      state.older = [ofPhase()];
+      const drawn = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+
+      expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /^Film the rest from 15 Sep/ }));
+      expect(state.asked).toEqual([
+        {
+          window: 'phase',
+          startsAt: flowering,
+          endsAt: expect.any(String),
+          quality: 'hd',
+          framesPerSecond: 24,
+          aspect: '9:16',
+          overlays: made.overlays,
+          includeLightsOff: true,
+        },
+      ]);
+      drawn.unmount();
+
+      state.older = [ofPhase({ id: 'film-longer', render: { ...made, status: 'rendering' } }), ofPhase()];
+      drawPage(delivering);
+      expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
+    });
+
+    it('offers no rest where pictures of the film are gone, and says that it is kept', () => {
+      state.films = [ofPhase({ picturesGone: true })];
+      drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+
+      expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
+      // It claims nothing the server cannot know, and names the control that films the rest.
+      expect(screen.getByText(/may be missing by now.*make your own timelapse with the range “Custom”/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^Put together your own timelapse/ })).toBeInTheDocument();
+    });
+
+    it('plays the later made of two that stand, where a grow kept the older one', () => {
+      state.films = [ofPhase({ createdAt: '2026-09-15T12:00:00.000Z' }), ofPhase({ id: 'film-longer', createdAt: '2026-09-18T12:00:00.000Z' })];
+      const { container } = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
+
+      expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-longer');
+    });
+
+    it('asks once more for a film that was given up, from its row in the list, and offers it to nobody who may only look', () => {
+      const error = 'making this film was interrupted three times, so it is not tried again by itself';
+      state.films = [ofPhase({ window: 'custom', render: { ...made, status: 'failed', error } })];
+      const drawn = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'All films' }));
+      expect(screen.getAllByText(/interrupted three times/)[0]).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+      expect(state.asked).toEqual([
+        {
+          window: 'custom',
+          startsAt: flowering,
+          endsAt: '2026-09-15T12:00:00.000Z',
+          quality: 'hd',
+          framesPerSecond: 24,
+          aspect: '9:16',
+          overlays: made.overlays,
+          includeLightsOff: true,
+        },
+      ]);
+      drawn.unmount();
+
+      state.youMay = 'view';
+      drawPage({ ...delivering, ownerId: THE_HOST });
+      fireEvent.click(screen.getByRole('button', { name: 'All films' }));
+      expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    });
+
+    it('offers no rest of a grow that has ended and is filmed to its end', () => {
+      const ended = { ...running, endedAt: '2026-09-15T12:00:00.000Z' };
+      state.grows = [ended];
+      state.films = [ofPhase({ window: 'grow', capturedAt: running.startedAt }), ofPhase({ id: 'film-last-phase' })];
+      drawPage(delivering);
+
+      for (const name of [/^Whole grow/, 'Phase']) {
+        fireEvent.click(screen.getByRole('button', { name }));
+        expect(screen.getByRole('button', { name: 'Play the film' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /^Film the rest/ })).not.toBeInTheDocument();
+      }
+    });
   });
 
   /**
@@ -1714,7 +1856,7 @@ describe('the films', () => {
     expect(state.told).toEqual([]);
     const refused = screen.getByRole('alert');
     expect(refused).toHaveTextContent(
-      'Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.',
+      'Every picture in that span was taken with the light off. To film them, make your own timelapse with “Lights-off frames” on.',
     );
     expect(refused).not.toHaveClass(ui.problem);
     expect(refused.className).toMatch(/spanRefused/);
@@ -1766,6 +1908,148 @@ describe('the films', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
 
     expect(screen.getByRole('dialog', { name: 'Timelapse' })).toBeInTheDocument();
+  });
+
+  /** A film accepted late closed whatever sheet stood open by then, with what was typed in it. */
+  it('closes only the composer that asked once the film is accepted, not a sheet opened since', () => {
+    const film = { id: 'film-new', window: 'day', capturedAt: '2026-09-19T00:00:00.000Z', endsAt: '2026-09-19T12:00:00.000Z', quality: 'sd' };
+    state.accepted = { ...film, render: { status: 'queued', error: null } };
+    state.held = { answer: () => undefined };
+    drawPage(delivering);
+    fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Render · SD' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Camera settings/ }));
+    const typed = screen.getByRole('dialog').querySelector('input')!;
+    fireEvent.change(typed, { target: { value: 'By the door' } });
+    act(() => state.held!.answer());
+    expect(state.told).toHaveLength(1);
+    expect(screen.getByDisplayValue('By the door')).toBeInTheDocument();
+  });
+
+  it('leaves a composer opened anew as it was chosen, and closes the one that waited', () => {
+    const film = { id: 'film-new', window: 'day', capturedAt: '2026-09-19T00:00:00.000Z', endsAt: '2026-09-19T12:00:00.000Z', quality: 'sd' };
+    state.accepted = { ...film, render: { status: 'queued', error: null } };
+    state.held = { answer: () => undefined };
+    drawPage(delivering);
+    const open = () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
+      return screen.getByRole('dialog', { name: 'Timelapse' });
+    };
+    const first = open();
+    fireEvent.click(within(first).getByRole('button', { name: 'Render · SD' }));
+    fireEvent.click(within(first).getByRole('button', { name: 'Close' }));
+    const second = open();
+    fireEvent.click(within(second).getByRole('button', { name: 'Custom' }));
+    fireEvent.change(within(second).getByLabelText('From'), { target: { value: '2026-09-10' } });
+
+    act(() => state.held!.answer());
+    expect(screen.getByLabelText('From')).toHaveValue('2026-09-10');
+
+    fireEvent.click(within(second).getByRole('button', { name: 'Render · SD' }));
+    act(() => state.held!.answer());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  /** A film refused to the composer was said on the page under it, and the sheet stood there as if nothing had come. */
+  describe('refused to a sheet over the page', () => {
+    const refusal = (code: string, status = 422) => new ApiError({ status, code, title: 'Refused', detail: `The server says ${code}.`, errors: [] });
+    const TOO_FEW = 'That span holds too few pictures for a film.';
+    const openComposer = () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Put together your own timelapse/ }));
+      return screen.getByRole('dialog', { name: 'Timelapse' });
+    };
+    const press = (sheet: HTMLElement, name: string) => fireEvent.click(within(sheet).getByRole('button', { name }));
+
+    it.each([
+      ['too_few_pictures', 422, /^That span holds too few pictures/],
+      ['all_dark', 422, /^Every picture in that span was taken with the light off/],
+      ['pictures_gone', 422, /^Pictures from the beginning of this film may be missing/],
+      ['needs_entitlement', 400, /^The server says needs_entitlement/],
+    ])('says %s in the composer alone, keeps what was chosen, and says it nowhere once that is closed', (code, status, words) => {
+      state.askError = refusal(code, status);
+      drawPage(delivering);
+      const sheet = openComposer();
+      press(sheet, 'Custom');
+      fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: '2026-09-10' } });
+      press(sheet, 'Render · SD');
+
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(words);
+      expect(within(sheet).getByLabelText('From')).toHaveValue('2026-09-10');
+
+      // A day was typed, so the cross asks first.
+      press(sheet, 'Close');
+      press(sheet, 'Discard');
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(within(openComposer()).queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('takes it back with the next change of the span or of an option, and says the next one', () => {
+      state.askError = refusal('too_few_pictures');
+      drawPage(delivering);
+      const sheet = openComposer();
+      press(sheet, 'Custom');
+      const changes = [
+        () => press(sheet, 'Week'),
+        () => press(sheet, 'Custom'),
+        () => fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: '2026-09-10' } }),
+        () => press(sheet, '9 : 16 reel'),
+        () => fireEvent.click(within(sheet).getByRole('switch', { name: 'Day counter' })),
+      ];
+      for (const change of changes) {
+        state.askError = refusal('too_few_pictures');
+        press(sheet, 'Render · SD');
+        expect(within(sheet).getByRole('alert')).toHaveTextContent(TOO_FEW);
+        change();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      }
+    });
+
+    it('says on the page what comes only once the composer is closed', () => {
+      state.askError = refusal('too_few_pictures');
+      state.held = { answer: () => undefined };
+      drawPage(delivering);
+      const sheet = openComposer();
+      press(sheet, 'Render · SD');
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      act(() => state.held!.answer());
+
+      expect(screen.getByRole('alert')).toHaveTextContent(TOO_FEW);
+    });
+
+    it('says nothing of a span changed since the film was asked for', () => {
+      state.askError = refusal('too_few_pictures');
+      state.held = { answer: () => undefined };
+      drawPage(delivering);
+      const sheet = openComposer();
+      press(sheet, 'Render · SD');
+      press(sheet, 'Custom');
+
+      act(() => state.held!.answer());
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      press(sheet, 'Today');
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(TOO_FEW);
+    });
+
+    it('says in the list of films what another try from there was refused with', () => {
+      const failed = { status: 'failed', error: 'making this film was interrupted three times, so it is not tried again by itself' };
+      state.films = [
+        { id: 'film-own', window: 'custom', capturedAt: '2026-09-10T00:00:00.000Z', endsAt: '2026-09-12T00:00:00.000Z', render: failed },
+      ];
+      state.askError = refusal('too_few_pictures');
+      drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'All films' }));
+      const sheet = screen.getByRole('dialog', { name: 'All films' });
+      press(sheet, 'Try again');
+
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      expect(within(sheet).getByRole('alert')).toHaveTextContent(TOO_FEW);
+    });
   });
 });
 

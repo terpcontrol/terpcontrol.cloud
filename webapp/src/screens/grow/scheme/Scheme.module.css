@@ -62,15 +62,22 @@
   opacity: 0.6;
 }
 
-/* "tap · EC 0.4": what the water is, read off the figure beside it. */
+/* "tap · EC 0.4": what the water is, read off the figure beside it - or under it, where the words are too long for
+   both: "Leitungswasser · EC" left a phone's field room for "0,". The field asks for what "0,45" takes and no more, so
+   "nicht gemessen" keeps its "EC" beside it. */
 .waterRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-2);
+  column-gap: var(--space-2);
+}
+
+.waterRow .settingValue {
+  flex: 1 0 2.5em;
+  width: 0;
 }
 
 .waterKind {
-  flex: none;
   color: var(--muted);
   font-size: var(--text-sm);
 }

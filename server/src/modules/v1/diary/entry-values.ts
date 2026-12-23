@@ -1,5 +1,5 @@
 import type { EntryDose, EntryValues, EntryValuesDraft, HarvestEntryValues } from '@fg2/shared-types/v1';
-import { dosesFor, growOriginOf, growWeekAt, schemeWeekOf } from '@fg2/shared-types/v1-schemas';
+import { dosesFor, schemeWeekAt, schemeWeekOf } from '@fg2/shared-types/v1-schemas';
 import { badRequest } from '@common/v1/problem';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 
@@ -25,10 +25,10 @@ interface Planned {
  * Sunday is resolved at last Sunday's week and not at this one's. A grow with no
  * scheme plans nothing, which is a perfectly ordinary way to feed.
  */
-const plannedFeed = (grow: GrowDocument | null, litres: number | null, at: Date, zone: string | null): Planned => {
+const plannedFeed = (grow: GrowDocument | null, litres: number | null, at: Date, zone: string | null, plantIds: readonly string[]): Planned => {
   if (!grow?.scheme) return { week: null, doses: [] };
 
-  const week = growWeekAt(growOriginOf(grow), at, zone);
+  const week = schemeWeekAt(grow, at, zone, plantIds);
   return { week, doses: dosesFor(schemeWeekOf(grow.scheme.grid, week), litres, grow.scheme.strength) };
 };
 
@@ -36,12 +36,15 @@ const plannedFeed = (grow: GrowDocument | null, litres: number | null, at: Date,
  * What comes out is absolute and complete, and is never read through a grid
  * again: a scheme edited next month leaves every line already written alone. A
  * harvest's weights come only as a correction of its line, and stand as typed.
+ *
+ * `fedPlantIds` are the plants whose phases a feed's week is read from.
  */
 export const resolveEntryValues = (
   draft: EntryValuesDraft | HarvestEntryValues,
   grow: GrowDocument | null,
   occurredAt: Date,
   zone: string | null,
+  fedPlantIds: readonly string[],
 ): EntryValues => {
   switch (draft.kind) {
     case 'water':
@@ -49,7 +52,7 @@ export const resolveEntryValues = (
 
     case 'feed': {
       const litres = draft.litres ?? null;
-      const planned = plannedFeed(grow, litres, occurredAt, zone);
+      const planned = plannedFeed(grow, litres, occurredAt, zone, fedPlantIds);
 
       return {
         kind: 'feed',

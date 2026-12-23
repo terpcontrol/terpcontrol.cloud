@@ -1,6 +1,6 @@
 ---
 summary: The mechanics behind every time, date, figure and translated word in the web app - the server's clock, the account's time zone, the shared date formats, the age helpers, i18next setup, device-message keys, the figure writers, help topics - and the source-reading tests that enforce them
-updated: 2026-12-13
+updated: 2026-12-22
 source: a device's span in minutes said in hours and minutes (the first review round of the Terp Cam relay pause, 2026-12-13); browser translation turned off after a grower saw "Hölle" for the fan's "Hell" (2026-12-01); which language a browser shows, after the walk of Ich (the redesign session of 2026-11-13, not Chris); React rewrite sessions 2026-09..10 (clock, zone and figure passes 2026-09-23..10-04); Chris (help texts, 2026-09-24); codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; the light limit's own pause reason gone with its slider (the redesign session of 2026-11-12); one loader for a catalogue (the same session, 2026-11-12)
 paths:
   - webapp/src/**
@@ -40,8 +40,8 @@ date or a figure reads in each language, which words to use - are in [app-ux.md]
 - Public pages (`src/screens/public/`) use the reader's zone: the public API does not tell a stranger the owner's.
   `useZone()` reads no account for the demo or a signed-out reader.
 - Migrated accounts are on UTC (the old cloud knew no zone). `src/app/shell/ZoneAdoption.tsx` takes the browser's
-  zone once for an account whose `timezoneChosen` is not set and says so; a chosen zone, UTC included, is never
-  overridden. The zone picker adds UTC by hand: `Intl.supportedValuesOf('timeZone')` has none.
+  zone once for an account whose `timezoneChosen` is not set and says so - not to one made in the last day, which
+  has read no clock yet; a chosen zone, UTC included, is never overridden. The zone picker adds UTC by hand: `Intl.supportedValuesOf('timeZone')` has none.
 
 ## Date formats
 
@@ -83,8 +83,7 @@ It reads every file in `src/` and fails when
 - a `Date` calendar getter or setter (`getFullYear`, `setDate`, ...) is used anywhere.
 
 It also round-trips days across browser and account zones. Known offenders sit in `NOT_YET`
-(`screens/space/members/invites.ts`); the test fails once a listed file stops offending, so whoever fixes one deletes
-its line.
+(empty since 2026-12-22); the test fails once a listed file stops offending, so whoever fixes one deletes its line.
 
 ## Translations
 
@@ -97,7 +96,7 @@ its line.
   because the server writes some text itself - the day counter burnt into a film, exports -, and a browser in
   which nobody chose follows the account's language whenever `/me` is read, without making it its own choice. An
   account no browser has been signed in to yet (`timezoneChosen` not true) is told this browser's language
-  instead, as it takes its zone: a new account's `locale` is the server's default, not anybody's choice.
+  instead, in the write that takes its zone: a new account's `locale` is the server's default, not anybody's choice.
 - **No browser translates the app** (`translate="no"` on `<html>` and `<meta name="google" content="notranslate">`
   in `index.html`, held by `test/no-translation.test.ts`). `index.html` says `lang="en"` until i18next sets the
   real language, and a German grower's Chrome, set to translate English, ran its English-to-German translator
@@ -145,7 +144,8 @@ its line.
   the app language, grouping off), a reading by `figure(value, metric)` / `targetFigure` (`figureWithUnit`,
   `targetWithUnit` with the unit) in `src/ui/units.ts`, which holds each metric's decimals and unit; `asWritten()`
   rounds a reading the way it is printed, so a verdict agrees with the figure beside it. A figure a reader typed is
-  read back by `typedFigure` (`ui/figures.ts`), which takes either decimal mark.
+  read back by `typedFigure` (`ui/figures.ts`), which takes either decimal mark and nothing but digits, a sign and
+  that mark ("1e3" is no figure).
 - Machine output stays on `toFixed` and plain strings: CSV cells, SVG path coordinates, the `yyyy-MM-dd` a date
   field speaks, ids, firmware versions.
 - `test/figures.test.ts` allows `.toFixed(` only in `ui/units.ts`, `ui/figures.ts` and the machine files

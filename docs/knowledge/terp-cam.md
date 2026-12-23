@@ -322,7 +322,8 @@ way and what the code has to respect. Internal notes on the camera exist.
   up-to-date film, so a gap is a wall later passes never cross. A one-shot 30-day backfill after a start (Chris,
   2026-09-23) exists only on the hotfix branch `patch-2026-09-23`, not in this builder.
 - The open period is rebuilt only after 1 h (day), 4 h (week) or 12 h (month) of new stills past the film's end, a
-  closed one once. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg
+  closed one once - it counts as unfinished only while a still lies a whole frame interval past its film's end, since
+  that end is the last frame and stills come closer together than frames do. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg
   `-threads 1`, libx264; SD bounds the longer edge at 1280 (a portrait camera's film is 720x1280, not upscaled), HD as
   captured; cameras without Premium get SD and a mark.
 - **Encoded and packed for every browser** (`film-container.ts`, `PLAYABLE_EVERYWHERE`): `libx264 -crf 23 -pix_fmt
@@ -360,10 +361,42 @@ way and what the code has to respect. Internal notes on the camera exist.
 - The composer (`POST /v1/cameras/{id}/timelapses`) queues a render and answers 202 (200 when that film exists);
   overlays and the mark are SVG composited with sharp, because ffmpeg's text filter needs fonts and freetype. A film
   of a span still running ends at its last frame, so the hourly pass carries it on and a later tap films the rest:
-  where today's film stops more than 10 minutes short of the camera's newest still (the server's own
-  `STILL_FRESH_FILM_MS`), the camera page offers "Rest ab 08:55 filmen" under its buttons (`filmReachesTo`), which
-  asks for the same day again.
-  The climate overlay draws its curves and cursor below its row of readings (`timelapse-overlays.ts`), so a spike
+  where the film of today, of the phase or of the grow stops more than 10 minutes short of the newest still in its
+  span (the server's own `STILL_FRESH_FILM_MS`), the camera page offers "Rest ab 08:55 filmen" under its buttons
+  (`filmReachesTo`), which asks for the same span up to now, put together as the film there is (`restOf`).
+- **What a film is a film of** (`filmsOfSpan`): a day, week, month, phase or grow is known by where it begins, a
+  `custom` range by both ends, kept in `media.spanEndsAt` because `endsAt` moves to the last frame. Asked for again
+  while no newer still lies in its span, it is answered as it is. Otherwise a new version is queued beside it and
+  names it in `media.replaces`: a phase's, a grow's and a chosen range's film plays until the new one is made
+  (`takePlace`), and stays where that fails. Where a grow still names the old one after the new one is made - the new
+  one did not become that grow's film - the grow keeps it and both stand; the page plays the one made last. The bytes
+  and `ready` are one write, and a film that was made but had not taken its place when the server stopped takes it at
+  the next start (`filmsWithoutTheirPlace`). A rolling film goes at once, since the builder, the diary and the weekly
+  mail read one per period.
+- **A film whose pictures retention has deleted is never made again** (decided while building, 2026-12-22: filming
+  the rest must not replace a film by one that lost its beginning, whatever the retention switch says). `sweep`
+  writes, once and before the first still goes, `media.picturesGone` on the films of a phase, a grow or a chosen range that begin before what it deletes, also
+  those that show the camera as their second, so it holds once the switch is off again. Asked for as it is, such a
+  film is the answer; put together differently it is refused (422 `pictures_gone`); a version already waiting fails
+  rather than replace it. The page offers no rest; it says that pictures may be missing and names the way that is
+  left, a range of one's own ("Eigener"), which is another film. Films from before were marked by migration 043 where
+  the camera has no still left from before the end of the film's first day but those a diary holds; a camera that was
+  off on the first day it ever had is marked wrongly, hence the "may". The builder's open month is not held back: it is made of what is left.
+- **A render cut off by a stop** is queued again by the first drain after the start (`requeueRendering`), before this
+  process renders anything itself, and drops what bytes the first try left under its id. **After three starts it is
+  given up** (decided while building, 2026-12-22; `media.renderStarts`, `gaveUp`), since the render itself may be what
+  ends the process: it is failed, the builder leaves it alone, and only a tap tries it again - the button of its span, or
+  "Noch einmal versuchen" on its row under "Alle Filme". **A film that failed** is
+  never the answer to a request: the next tap makes it. The builder makes a failed rolling film again too, at most
+  once a day and after every start, so one that always fails does not cost an encode an hour.
+- **A film of a whole grow becomes the film of the grow that begins where it does** (`attachGrowFilm`), not of the
+  youngest one in the space; one no grow begins with belongs to none. A camera that hangs off no device has the
+  climate of the device that steers its place drawn in (`steeringOf`, as the place's curves), read only while that
+  device stood there. A frame is left out as dark only where a light value lies near it - within two steps of the
+  series, at least an hour (`lightReachMs`) - so a controller moved out at night does not darken every picture after.
+- **A reader with a time window sees a film only if all of it lies inside**, so a phase filmed on past the end of
+  a guest's stay or a link's window is no longer shown to them, where the shorter film was.
+- The climate overlay draws its curves and cursor below its row of readings (`timelapse-overlays.ts`), so a spike
   does not run through a figure. Type, plates and margins are sized by the frame's short side, so a portrait
   (9:16) film reads as a landscape one does; a frame's caption is the diary line nearest it within half an hour
   (`captionAt`; the first in that hour hid a line written ten minutes after another), and over the climate box it
@@ -381,10 +414,10 @@ way and what the code has to respect. Internal notes on the camera exist.
   of 2026-11-14): 422 `all_dark`, decided by the render's own frame choice (`framesFor`, `whyNoFilm`), so nothing
   is queued that would fail later; asked with the lights-off frames it is made. **A span with fewer than 13
   frames is refused the same way** (422 `too_few_pictures`, lights-off frames or not): a day film asked for early
-  was said to be on its way and failed 8 ms later. The camera page says either reason under its buttons, in the
-  warning's colour and in the app's own words, naming where the dark pictures are chosen ("Eigenen Zeitraffer
-  zusammenstellen" › "Bilder aus der Dunkelphase"). The button is still offered: no
-  route says beforehand whether a span is dark. While a film plays on a desktop it is as wide as the still beside
+  was said to be on its way and failed 8 ms later. The camera page says either reason where the film was asked for, in
+  the warning's colour and in the app's own words, naming what films them - a
+  timelapse of one's own with "Bilder aus der Dunkelphase" - in words that hold on the page and in the composer. The
+  button is still offered: no route says beforehand whether a span is dark. While a film plays on a desktop it is as wide as the still beside
   it.
 - A good pass logs nothing; check `media` rows of kind `timelapse` per `window` instead.
 
@@ -410,13 +443,13 @@ How it works:
   builder-made rolling film (`render: null`) as the plain film of its whole period with the dark frames kept, so the
   render path frames it (1500 frames, not the builder's spacing) until the builder refreshes an open period. A
   queued film is left alone: it renders from what is left. Fewer than 13 stills left in the span: no new film, and
-  a grow whose `filmMediaId` named it loses it (`MediaService.deleteFilm`).
+  a grow whose `filmMediaId` named it loses it, as with every film deleted (`MediaService.deleteMany`).
 - The renders are queued by the deletion because the builder's walk stops at the first up-to-date period
   (Timelapses, above) and would never reach an older film.
 - Races: `stillsErased` counts a camera's deletions, and a rolling film encoded from frames read before one is not
   stored - the period is encoded again. A render whose row was deleted while it ran keeps nothing: `MediaService.fill`
   drops the bytes when the row is gone, and no grow is told of it.
-- Backups, finished exports (gone after 7 days) and a browser's cache keep what they hold.
+- Backups, finished exports (gone after 24 hours) and a browser's cache keep what they hold.
 
 The page, as Chris agreed it before it was built: a row "Bilder löschen ›" on the camera page for `manage` only, opening `/cameras/:id/pictures` on the
 slider's day (`?date=`, else today). From/to with date and time; the strip newest first, one row per hour that

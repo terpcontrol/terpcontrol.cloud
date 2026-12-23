@@ -449,7 +449,7 @@
         "type": "integer",
         "minimum": -9007199254740991,
         "maximum": 9007199254740991,
-        "description": "1-based, counted from the start of the grow."
+        "description": "1-based, laid out from the first day of a grow that is flipped in the grid’s flip week."
       },
       "stage": {
         "anyOf": [
@@ -1288,6 +1288,18 @@
       "newPassword"
     ]
   },
+  "AccountDeletion": {
+    "type": "object",
+    "properties": {
+      "currentPassword": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "currentPassword"
+    ]
+  },
   "EmailChange": {
     "type": "object",
     "properties": {
@@ -1310,7 +1322,9 @@
     "type": "object",
     "properties": {
       "email": {
-        "type": "string"
+        "type": "string",
+        "format": "email",
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       },
       "handle": {
         "type": "string"
@@ -1526,6 +1540,17 @@
       "handle",
       "isAdmin",
       "isDemo"
+    ]
+  },
+  "DemoOffer": {
+    "type": "object",
+    "properties": {
+      "available": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "available"
     ]
   },
   "SessionResult": {
@@ -2476,7 +2501,7 @@
         ]
       },
       "endsOn": {
-        "description": "While germinating or drying: the climate ending the spell by itself (`mode: standard`, `drying: false`) puts the device on, its name and the place's alarm thresholds with it - the one it came from, or `seedling` for a germination where none had a name, whose figures it then writes. Null for a drying spell where none had a name: its figures come back and the stage's thresholds go until a climate is written. Absent outside a spell.",
+        "description": "While germinating or drying: the climate ending the spell by itself (`mode: standard`, `drying: false`) puts the device on, its name and the place's alarm thresholds with it - the one it came from, or `seedling` for a germination where none had a name, whose figures it then writes. Null where none had a name for a drying spell, and for a germination while control is off: the figures from before come back and the stage's thresholds go until a climate is written. Absent outside a spell.",
         "anyOf": [
           {
             "$ref": "#/components/schemas/AppliedClimate"
@@ -6945,7 +6970,7 @@
             "type": "null"
           }
         ],
-        "description": "The week the light is flipped; null for an autoflower."
+        "description": "The week of the grid its flowering begins in: the grow is fed from it from the day it enters `flowering`, sooner or later than the grid has it (`schemeDayOf`). Null, or an autoflower, is read by the weeks of the grow."
       },
       "edited": {
         "type": "boolean",
@@ -7577,7 +7602,7 @@
             "type": "null"
           }
         ],
-        "description": "Counted like `dayNumber`, so it lines up with the feeding scheme's grid."
+        "description": "Counted like `dayNumber`. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`)."
       },
       "zone": {
         "type": "string",
@@ -7607,6 +7632,13 @@
         },
         "description": "Empty while every plant shares the headline phase; otherwise every group, that one included."
       },
+      "headPlantIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "The plants that stand in the headline phase: those still standing, or all of them where none stands. A feed for the whole grow goes by the phases they went through. Empty where the counts are hidden."
+      },
       "locations": {
         "type": "array",
         "items": {
@@ -7624,6 +7656,7 @@
       "stageWeek",
       "isAuto",
       "groups",
+      "headPlantIds",
       "locations"
     ]
   },
@@ -9898,6 +9931,12 @@
       },
       "values": {
         "$ref": "#/components/schemas/EntryValuesDraft"
+      },
+      "sendId": {
+        "description": "An id the sender makes once per line and repeats when it sends the line again: a line already written under it is answered, not written twice.",
+        "type": "string",
+        "minLength": 16,
+        "maxLength": 64
       }
     },
     "required": [
@@ -10386,6 +10425,10 @@
             "type": "null"
           }
         ]
+      },
+      "picturesGone": {
+        "description": "True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.",
+        "type": "boolean"
       },
       "exportJob": {
         "anyOf": [
@@ -12665,7 +12708,7 @@
             "type": "null"
           }
         ],
-        "description": "Null where the owner hides counts."
+        "description": "On the card of a place the plants standing there. Null where the owner hides counts."
       },
       "standingCount": {
         "anyOf": [
@@ -12679,6 +12722,10 @@
           }
         ],
         "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
+      },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
       },
       "strains": {
         "type": "array",
@@ -12719,6 +12766,7 @@
       "isAuto",
       "plantCount",
       "standingCount",
+      "allCut",
       "strains",
       "coverMediaId",
       "stageGroups"
@@ -12908,7 +12956,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null while it is still on, or where the day ended first."
+            "description": "Null while it is still on; the end of the day where it ran on past a day that is over."
           }
         },
         "required": [
@@ -12941,7 +12989,7 @@
                 "type": "null"
               }
             ],
-            "description": "When it was switched on again; null while it is still off, or where the day ended first."
+            "description": "When it was switched on again; null while it is still off, and the end of the day where it ran on past a day that is over."
           }
         },
         "required": [
@@ -13673,7 +13721,7 @@
             "type": "null"
           }
         ],
-        "description": "Null where the owner hides counts."
+        "description": "On the card of a place the plants standing there. Null where the owner hides counts."
       },
       "standingCount": {
         "anyOf": [
@@ -13687,6 +13735,10 @@
           }
         ],
         "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
+      },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
       },
       "strains": {
         "type": "array",
@@ -13724,7 +13776,7 @@
             "type": "null"
           }
         ],
-        "description": "Counted like the day counter, so it lines up with the feeding scheme's grid."
+        "description": "Counted like the day counter. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`)."
       },
       "placedAt": {
         "type": "string",
@@ -13758,6 +13810,7 @@
       "isAuto",
       "plantCount",
       "standingCount",
+      "allCut",
       "strains",
       "coverMediaId",
       "stageGroups",
@@ -15932,6 +15985,30 @@
         ],
         "description": "Null where the owner hides counts."
       },
+      "standingCount": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
+      },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
+      },
+      "stageGroups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GrowCardStageGroup"
+        },
+        "description": "Each stage the plants still standing are in, with how many; every plant’s where none stands."
+      },
       "strains": {
         "type": "array",
         "items": {
@@ -15975,6 +16052,9 @@
       "places",
       "owner",
       "plantCount",
+      "standingCount",
+      "allCut",
+      "stageGroups",
       "strains",
       "coverMediaId",
       "harvest"
@@ -16255,6 +16335,17 @@
         ],
         "description": "Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today."
       },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
+      },
+      "stageGroups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GrowCardStageGroup"
+        },
+        "description": "Each stage the plants still standing are in, with how many; every plant’s where none stands."
+      },
       "plantCount": {
         "anyOf": [
           {
@@ -16355,6 +16446,8 @@
       "stage",
       "preset",
       "stageWeek",
+      "allCut",
+      "stageGroups",
       "plantCount",
       "strains",
       "coverMediaId",

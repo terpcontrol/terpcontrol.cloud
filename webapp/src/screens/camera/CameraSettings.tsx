@@ -103,7 +103,7 @@ export function CameraSettings({
   // The interval as it is typed, null until it is: a figure that cannot be kept stays in the field and is refused under it.
   const [typedInterval, setTypedInterval] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
-  const [asking, setAsking] = useState<'unpair' | 'leave' | null>(null);
+  const [asking, setAsking] = useState(false);
   const [readdressing, setReaddressing] = useState(false);
   const editing = camera.kind === 'rtsp' && mayManage && readdressing;
   // Leaving it out when the light goes off or the tent is worked in is a device's to decide: without one, neither switch does anything.
@@ -183,11 +183,10 @@ export function CameraSettings({
   return (
     <Sheet
       title={t(mayManage ? 'camera.settings' : 'camera.about')}
-      onClose={() => (changed ? setAsking('leave') : onClose())}
+      dirty={changed}
+      onClose={onClose}
       actions={
-        asking === 'leave' ? (
-          <Asking note={t('camera.leaveUnsaved')} yes={t('camera.discard')} danger busy={false} onYes={onClose} onCancel={() => setAsking(null)} />
-        ) : mayManage ? (
+        mayManage ? (
           <>
             <Refused error={update.error} fallback={t('camera.saveFailed')} />
             <button
@@ -407,18 +406,18 @@ export function CameraSettings({
         ) : null}
 
         {/* Taking the camera off the account is the owner's alone, asked where it stands, and cannot be taken back. */}
-        {!mayOwn ? null : asking === 'unpair' ? (
+        {!mayOwn ? null : asking ? (
           <Asking
             note={`${t('camera.unpairNote')} ${t('camera.unpairSure')}`}
             yes={t('camera.unpairYes')}
             danger
             busy={remove.isPending}
             onYes={unpair}
-            onCancel={() => setAsking(null)}
+            onCancel={() => setAsking(false)}
           />
         ) : (
           <span className={styles.unpair}>
-            <button type="button" className={`${ui.button} ${ui.dangerOutline}`} onClick={() => setAsking('unpair')}>
+            <button type="button" className={`${ui.button} ${ui.dangerOutline}`} onClick={() => setAsking(true)}>
               {t('camera.unpair')}
             </button>
             {camera.kind === 'terpcam_controller' ? <Help topic="unpair" /> : null}

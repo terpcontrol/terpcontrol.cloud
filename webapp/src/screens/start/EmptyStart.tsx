@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
+import { useDemoOffered } from '@/api/account';
 import { session, useSession } from '@/api/session';
 import { useLostSight } from '@/app/places';
 import { useLeave } from '@/ui/leave';
@@ -10,9 +11,9 @@ import styles from './Start.module.css';
 
 /**
  * Start before an account has anything: "Womit fängst du an?" and the three
- * ways in - a device, a grow without one, a look at the demo - with the way
- * for somebody who was invited under them. Nothing is asked about who the
- * person is.
+ * ways in - a device, a grow without one, a look at the demo where there is
+ * one - with the way for somebody who was invited under them. Nothing is asked
+ * about who the person is.
  *
  * The demo is a session of its own: opening it means leaving this one, so it
  * asks first. A demo nobody has filled lands here too and is told what it
@@ -25,6 +26,7 @@ export function EmptyStart() {
   const [demo, setDemo] = useState<'idle' | 'asking' | 'opening' | 'failed'>('idle');
   // Somebody whose last place was taken away a moment ago is not asked what to begin with.
   const lost = useLostSight();
+  const hasDemo = useDemoOffered();
 
   if (user?.isDemo === true) return <NothingInTheDemo />;
 
@@ -42,7 +44,7 @@ export function EmptyStart() {
     <section className={`${ui.stack3} ${styles.page} ${styles.empty}`} data-single>
       <h1>{t(lost ? 'start.empty.lost' : 'start.empty.title')}</h1>
       <PlaceDoors />
-      <Door title={t('start.empty.demo')} note={t('start.empty.demoNote')} onClick={() => setDemo('asking')} />
+      {hasDemo ? <Door title={t('start.empty.demo')} note={t('start.empty.demoNote')} onClick={() => setDemo('asking')} /> : null}
       {demo === 'asking' ? (
         <div className={styles.pair}>
           <button type="button" className={styles.go} onClick={() => void open()}>

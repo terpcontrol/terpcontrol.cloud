@@ -96,7 +96,7 @@ function PlaceSheet({ chosen, onChoose, onClose }: { chosen: string; onChoose: (
   const diary = useDiaryLayer();
   const places = (home.data?.spaces ?? []).filter(isPlace);
   const devices = useDevices(places.some(place => place.deviceIds.length > 0));
-  const groups = startOrder(places, spaces.data?.items ?? [], duePlaces(useDue(now).rows));
+  const groups = startOrder(places, spaces.data?.items ?? [], duePlaces(useDue(now).rows), devices.data?.items);
   const row = (card: PlaceCard, apart = false) => (
     <PlaceRow
       key={card.spaceId}

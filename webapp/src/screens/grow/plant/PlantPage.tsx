@@ -332,7 +332,10 @@ function Figures({ grow, plant, entries, definitions, series }: FiguresProps) {
   return (
     <dl className={ui.strip}>
       {newest && definition ? (
-        <Figure value={looseFigure(newest.value)} label={[definition.unit, movement(t, newest, before)].filter(Boolean).join(' · ')} />
+        <Figure
+          value={looseFigure(newest.value)}
+          label={[definition.name, definition.unit, movement(t, newest, before)].filter(Boolean).join(' · ')}
+        />
       ) : null}
       {training && trainedOn !== null ? <Figure value={t('grow.dayShort', { day: trainedOn })} label={t('grow.plant.lastTraining')} /> : null}
       {grow.summary.dayNumber !== null ? (
@@ -420,8 +423,9 @@ function Line({ entry, grow, plant, plants }: LineProps) {
 
   return (
     <li>
-      <button type="button" className={`${styles.line} ${styles.lineOpen}`} aria-label={t('grow.correctLine')} onClick={open}>
+      <button type="button" className={`${styles.line} ${styles.lineOpen}`} onClick={open}>
         {body}
+        <span className={ui.visuallyHidden}>{`, ${t('grow.correctLine')}`}</span>
       </button>
     </li>
   );
