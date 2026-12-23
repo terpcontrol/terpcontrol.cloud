@@ -179,6 +179,13 @@ beforeEach(() => {
  * is your own and `manage` when it is somebody else's, which is the rule the
  * server keeps in one place and this row has to agree with.
  */
+/** An action behind the plant's ⋯, which is opened for it where it is closed. */
+const behindMore = (name: string): HTMLElement => {
+  const more = screen.getByRole('button', { name: /^More for / });
+  if (more.getAttribute('aria-expanded') !== 'true') fireEvent.click(more);
+  return screen.getByRole('button', { name });
+};
+
 describe('a member who may only log', () => {
   beforeEach(() => {
     state.youMay = 'log';
@@ -208,7 +215,7 @@ describe('a member who may only log', () => {
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
     expect(within(own[0]).getByRole('button', { name: /, Correct this line$/ })).toBeInTheDocument();
     expect(within(own[1]).getByRole('button', { name: /, Correct this line$/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
+    expect(behindMore('Rename')).toBeInTheDocument();
   });
 });
 
@@ -288,7 +295,7 @@ describe('a plant of a grow', () => {
   it('renames the plant, sending what was typed and nothing else', async () => {
     await drawLoaded();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    fireEvent.click(behindMore('Rename'));
     const sheet = screen.getByRole('dialog');
     fireEvent.change(within(sheet).getByRole('textbox', { name: 'Label' }), { target: { value: 'Tall one' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
@@ -309,7 +316,7 @@ describe('a plant of a grow', () => {
   it('does not save a name another plant of the grow has', async () => {
     await drawLoaded();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    fireEvent.click(behindMore('Rename'));
     const sheet = screen.getByRole('dialog');
     fireEvent.change(within(sheet).getByRole('textbox', { name: 'Label' }), { target: { value: ' Amnesia 2 ' } });
     expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -326,7 +333,7 @@ describe('a plant of a grow', () => {
     );
     await drawLoaded();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+    fireEvent.click(behindMore('Rename'));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('The demo account cannot change anything.');
@@ -336,15 +343,15 @@ describe('a plant of a grow', () => {
     who.demo = true;
     await drawLoaded();
 
-    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Move this plant' })).toBeInTheDocument();
+    expect(behindMore('Rename')).toBeInTheDocument();
+    expect(behindMore('Move this plant')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Harvest this plant' })).toBeInTheDocument();
   });
 
   it('opens the grow´s own sheets on this plant rather than sending the grower back to pick it again', async () => {
     await drawLoaded();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Move this plant' }));
+    fireEvent.click(behindMore('Move this plant'));
     const move = await screen.findByRole('dialog');
     // The picker opens on this plant alone, and the rest of the grow is still there to widen it to.
     expect(within(move).getByRole('button', { name: 'Amnesia 1' })).toHaveAttribute('aria-pressed', 'true');
@@ -356,9 +363,37 @@ describe('a plant of a grow', () => {
   it('says its actions in one form, words without icons', async () => {
     await drawLoaded();
 
+    // What comes next is the page's one button; what is done now and then is behind the ⋯ beside the name.
     const actions = screen.getByRole('group', { name: 'What happens to this plant' });
-    expect(within(actions).getAllByRole('button')).toHaveLength(5);
+    expect(
+      within(actions)
+        .getAllByRole('button')
+        .map(button => button.textContent),
+    ).toEqual(['Harvest this plant']);
     expect(actions.querySelector('svg')).toBeNull();
+    behindMore('Rename');
+    expect(
+      ['Move this plant', 'Split off from the rest', 'Rename', 'Delete plant'].filter(name => screen.queryByRole('button', { name })),
+    ).toHaveLength(4);
+  });
+
+  /**
+   * A choice leaves the page with the menu's list, so a sheet it opened had nothing to give the focus back to, and the
+   * focus fell to the nearest control - the harvest button, one Enter from a harvest nobody asked for.
+   */
+  it('keeps the focus on the ⋯ a choice was made from, and returns it there when the delete question is cancelled', async () => {
+    await drawLoaded();
+    const more = screen.getByRole('button', { name: /^More for / });
+
+    // The sheet takes the focus while it is open and gives it back to where it came from.
+    fireEvent.click(behindMore('Rename'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(more).toHaveFocus());
+
+    fireEvent.click(behindMore('Delete plant'));
+    screen.getByRole('button', { name: 'Harvest this plant' }).focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(more).toHaveFocus();
   });
 
   it('will not offer a harvest for a plant that is already down', async () => {
@@ -366,7 +401,7 @@ describe('a plant of a grow', () => {
     await drawLoaded();
 
     expect(screen.queryByRole('button', { name: 'Harvest this plant' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Move this plant' })).toBeInTheDocument();
+    expect(behindMore('Move this plant')).toBeInTheDocument();
   });
 
   it('opens a line somebody wrote in the sheet it was written in, and takes it back from there', async () => {
@@ -489,7 +524,7 @@ describe('taking a plant out of its grow', () => {
     vi.mocked(api.delete).mockResolvedValue(undefined as never);
     await drawLoaded();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete plant' }));
+    fireEvent.click(behindMore('Delete plant'));
     expect(screen.getByText(/^Delete Amnesia 1\? The plant leaves the grow/)).toBeInTheDocument();
     expect(api.delete).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -511,7 +546,7 @@ describe('taking a plant out of its grow', () => {
     state.lines = [harvest(['plant-1'])];
     await drawLoaded();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete plant' }));
+    fireEvent.click(behindMore('Delete plant'));
     expect(await screen.findByText(/its harvest leaves the diary with its weight/)).toBeInTheDocument();
     expect(screen.queryByText(/What the diary says about it stays/)).not.toBeInTheDocument();
     cleanup();
@@ -519,7 +554,7 @@ describe('taking a plant out of its grow', () => {
     state.plants = [down, plants[1]];
     state.lines = [harvest(['plant-1', 'plant-2'])];
     await drawLoaded();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete plant' }));
+    fireEvent.click(behindMore('Delete plant'));
     expect(await screen.findByText(/Its harvest with Amnesia 2 stays in the diary as weighed and names only Amnesia 2/)).toBeInTheDocument();
   });
 });

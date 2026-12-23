@@ -1,3 +1,4 @@
+import { Link2 } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -159,7 +160,7 @@ function Links({ userId }: { userId: string | null }) {
       <SectionHead label={t('me.shareLinks.active')} count={active.length} />
       {/* "Noch keine Links vergeben" stood above the link just revoked: none is handed out only where none ever was. */}
       {active.length === 0 ? (
-        <NothingHere>{t(dead.length > 0 ? 'me.shareLinks.noneActive' : 'me.shareLinks.none')}</NothingHere>
+        <NothingHere icon={Link2}>{t(dead.length > 0 ? 'me.shareLinks.noneActive' : 'me.shareLinks.none')}</NothingHere>
       ) : (
         <ul className={ui.group} aria-label={t('me.shareLinks.active')}>
           {active.map(link => (
@@ -193,11 +194,12 @@ function Links({ userId }: { userId: string | null }) {
       ) : (
         <button
           type="button"
-          className={`${ui.cardDashed} ${styles.new}`}
+          className={`${ui.wide} ${styles.new}`}
+          aria-label={t('me.shareLinks.new')}
           disabled={!mayManage || !grows.data || !spaces.data}
           onClick={() => setDrafting(true)}
         >
-          {t('me.shareLinks.new')}
+          <NewWords words={t('me.shareLinks.new')} />
         </button>
       )}
 
@@ -432,3 +434,18 @@ const deadParts = (t: Translate, link: ShareLink, now: DateTime, locale: string,
   },
   ...opensOf(t, link, now),
 ];
+
+/**
+ * The words of the button that starts a link, in two weights: what it does, and under it what a link can be of. One
+ * sentence of the catalogue, cut at its first dot between words, and the button is named by the whole of it.
+ */
+function NewWords({ words }: { words: string }) {
+  const [does, ...of] = words.split(' · ');
+  if (of.length === 0) return <>{words}</>;
+  return (
+    <>
+      <span>{does}</span>
+      <span className={styles.newOf}>{of.join(' · ')}</span>
+    </>
+  );
+}

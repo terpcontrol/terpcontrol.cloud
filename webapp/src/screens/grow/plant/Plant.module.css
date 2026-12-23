@@ -7,10 +7,10 @@
    name into a narrow column. */
 .head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    '. corner'
-    'back titles';
+    '. corner corner'
+    'back titles more';
   column-gap: var(--space-2);
   row-gap: var(--space-1);
 }
@@ -21,13 +21,18 @@
 
 @media (min-width: 900px) {
   .head {
-    grid-template-columns: 0 minmax(0, 1fr);
+    grid-template-columns: 0 minmax(0, 1fr) auto;
     margin-left: calc(var(--space-2) * -1);
   }
 
   .head > .back {
     margin-left: -32px;
   }
+}
+
+.more {
+  grid-area: more;
+  align-self: start;
 }
 
 .titles {

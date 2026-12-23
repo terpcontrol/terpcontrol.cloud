@@ -461,8 +461,9 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
 - A plot is described as data (`Plot`, `src/charts/series.ts`) and turned into an option in one place,
   `plotOption`: each line against a scale of its own, so several units share a picture; the nights, the bands and
   an alarm's stretch as mark areas of the first line; and behind a line the stretch between its points' lowest
-  and highest as two stacked series (`stackStrategy: 'all'`, or a low below zero would not stack). From 130 points
-  down each point is a symbol.
+  and highest as two stacked series (`stackStrategy: 'all'`, or a low below zero would not stack). From 40 points
+  down each point is a symbol (`DOTS_UNTIL`; Chris, 2026-12-22 - it was 130), and a line alone on its plot has an
+  area under it that falls from the line's colour to nothing (`fillUnder`; app-ux.md §7).
 - ECharts' own axes are hidden; the figures app-ux.md §7 asks for are DOM around the plot (`screens/timeline/
   Panel.tsx`). The cursor is an HTML overlay with the gestures of `useScrub` (`src/charts/scrub.ts`): a chart is
   drawn once per answer and scrubbing costs no redraw. The overlay claims sideways gestures only

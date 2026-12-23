@@ -1167,8 +1167,10 @@ button does, a plan started for the place's lead grow, a nudged spell ending on 
 96. **A choice chip stays a pill** while every button is rectangular at 8 px, and its height is open; the critic found
     it the one place that still feels like Nebel.
 97. **Status pills differ between pages** in size and dot; making them one is a design pass across several pages.
+    *(Done: one pill with one dot on every page - Chris, 2026-12-22, app-ux §9.)*
 98. **On a phone, a place in alarm or offline puts its pill on a row of its own**, right-aligned under the sentence,
-    because the sentence takes the row; the re-walk found it reads as an afterthought.
+    because the sentence takes the row; the re-walk found it reads as an afterthought. *(Done: such a pill stands at
+    the left edge - Chris, 2026-12-22, app-ux §9.)*
 99. **Start's big figures keep Inter's own digits** by the digit rule (app-ux §9: a figure that stands alone), so
     their width moves as a reading changes; tabular digits would hold it still at the cost of a looser "1".
 
@@ -1211,7 +1213,8 @@ button does, a plan started for the place's lead grow, a nudged spell ending on 
      the tiles; the walk proposes the sentence say the value of now or none.
 111. **Fewer dotted words in a tile**: "im Ziel", "24 Std", "VPD", "PPFD 600" and the lamp's whole window
      "07:00–19:00 · 12 Std" each carry the help's dotted line, the last the heaviest thing in its tile after the
-     figure; the walk proposes dotting "12 Std" alone, or leaving that line plain on Start.
+     figure; the walk proposes dotting "12 Std" alone, or leaving that line plain on Start. *(Half done: the dotted
+     line is a hairline at 55 % of the label's colour - Chris, 2026-12-22, app-ux §9; fewer of them is still open.)*
 
 ### What the walks could not see
 

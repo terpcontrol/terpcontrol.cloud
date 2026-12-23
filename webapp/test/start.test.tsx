@@ -612,6 +612,29 @@ describe('Start of one place with a camera and a grow', () => {
     expect(bottom).toBeLessThan(40);
   });
 
+  /** The fall of the line's colour under it is decoration: it follows the line's own strokes and ends where the record does. */
+  it('lets the colour fall under each heard piece of a curve, and under no silence', () => {
+    // Two hours heard, four silent, two heard again, and one reading alone after another silence.
+    const minutes = [600, 570, 540, 510, 480, 240, 210, 180, 150, 120, 10];
+    const timeline = {
+      startsAt: ago(24 * 60),
+      endsAt: ago(0),
+      panels: [
+        { metric: 'temperature', points: minutes.map((before, index) => ({ measuredAt: ago(before), value: 24 + (index % 2) })), targets: [] },
+      ],
+      nights: [],
+      transitions: [],
+    } as unknown as SpaceTimeline;
+    const { container } = drawAt(<DayCurve timeline={timeline} targets={null} metric="temperature" label="Temperature" />);
+
+    const [fall, line] = [...container.querySelectorAll('svg g > path')].map(path => path.getAttribute('d')!);
+    // The line is three strokes; the fall is the two that have a length, each closed down to the floor of the plot.
+    expect(line.match(/M/g)).toHaveLength(3);
+    expect(fall.match(/M/g)).toHaveLength(2);
+    expect(fall.match(/,48 L[\d.]+,48 Z/g)).toHaveLength(2);
+    expect(fall.startsWith(line.slice(0, line.indexOf(' M')))).toBe(true);
+  });
+
   /** The offer stood at the foot of the other column, the tiles alone on the left (the design's walk of 2026-11-26). */
   it('offers the grow under the tiles, where the grow will stand once it is started', async () => {
     onePlace(overviewOf(), true);
@@ -2371,7 +2394,7 @@ describe('Start with several places', () => {
     // further down a phone's page.
     await waitFor(() =>
       expect(cards[0]).toHaveTextContent(
-        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂65 %LightHumidity 12 % too highLight on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
+        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂65 %LightHumidity 12 % too highLight on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedTemperature · 24 hHumidity · 24 hAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
       ),
     );
     // The figure off its target is drawn so.
@@ -2390,6 +2413,65 @@ describe('Start with several places', () => {
     expect(cards[1]).not.toHaveTextContent('due');
     // A place in no room that follows a room´s cards is set off from them by saying so.
     expect(screen.getByRole('region', { name: 'In no room' })).toContainElement(cards[1]);
+  });
+
+  /**
+   * From a desktop's width each card carries its place's last day as two small curves, which is one read per place that
+   * Start made for nothing before (Chris, 2026-12-22, taking the look as built): the read a place's own Start and
+   * Verlauf open on, and only where the curves are drawn.
+   */
+  it('draws the last day on a card from 1100 px, and reads it only there', async () => {
+    const asked = () => server.calls.filter(call => call.endsWith('/timeline'));
+    const windowOf = (width: number) =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1]),
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+
+    // A tablet beside the rail: one column of cards, as short as a phone's.
+    windowOf(1099);
+    const narrow = draw();
+    expect(await screen.findByText(/Dehumidifier running/)).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /over the last 24 hours/ })).not.toBeInTheDocument();
+    expect(asked()).toEqual([]);
+    narrow.unmount();
+
+    windowOf(1100);
+    draw();
+    const card = (await screen.findByText(/Dehumidifier running/)).closest('a')!;
+    await waitFor(() =>
+      expect(
+        within(card)
+          .getAllByRole('img')
+          .map(curve => curve.getAttribute('aria-label')),
+      ).toEqual([expect.stringMatching(/^Temperature over the last 24 hours/), expect.stringMatching(/^Humidity over the last 24 hours/)]),
+    );
+    expect(asked()).toEqual(['GET /spaces/space-2/timeline', 'GET /spaces/space-1/timeline']);
+  });
+
+  /** A record of two hours stood under "24 h": the curve begins where the record does, and its caption says since when, as its tile does. */
+  it('says since when under the curve of a record younger than a day', async () => {
+    const young = (from: number) => Array.from({ length: 12 }, (_, index) => ({ measuredAt: ago(120 - index * 10), value: from + (index % 2) }));
+    server.timeline = {
+      spaceId: 'space-2',
+      range: '24h',
+      startsAt: ago(24 * 60),
+      endsAt: ago(0),
+      panels: [
+        { metric: 'temperature', points: young(24), targets: [] },
+        { metric: 'humidity', points: young(60), targets: [] },
+      ],
+      nights: [],
+      transitions: [],
+    } as unknown as SpaceTimeline;
+    draw();
+
+    const card = (await screen.findByText(/Dehumidifier running/)).closest('a')!;
+    await waitFor(() => expect(card).toHaveTextContent(`Temperature · since ${hhmm(ago(120))}Humidity · since ${hhmm(ago(120))}`));
+    expect(card).not.toHaveTextContent('24 h');
+    // A reader who hears the curve is told the same reach as the one who sees its caption.
+    expect(within(card).getAllByRole('img')[0]).toHaveAccessibleName(new RegExp(`^Temperature since ${hhmm(ago(120))}, between `));
   });
 
   /** In the order every page leads with them: the card's answer carries the newer, the mothers have stood there longer. */

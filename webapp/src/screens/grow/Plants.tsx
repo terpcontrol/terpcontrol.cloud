@@ -1,3 +1,4 @@
+import { Sprout } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -98,7 +99,7 @@ function PlantList({ grow, page, spaces }: { grow: GrowListItem; page: PlantPage
     return location ? placeName(t, spaces, location.spaceId) : null;
   };
 
-  if (page.items.length === 0) return <NothingHere>{t('grow.noPlants')}</NothingHere>;
+  if (page.items.length === 0) return <NothingHere icon={Sprout}>{t('grow.noPlants')}</NothingHere>;
 
   return (
     <ul className={styles.rows} aria-label={t('grow.tabs.plants')}>

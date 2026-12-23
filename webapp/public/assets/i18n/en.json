@@ -1488,6 +1488,7 @@
       "readingsUnread": "The readings could not be read just now, so nothing is said about what was measured.",
       "rename": "Rename",
       "actionsLabel": "What happens to this plant",
+      "menuLabel": "More for {{name}}",
       "move": "Move this plant",
       "split": "Split off from the rest",
       "harvest": "Harvest this plant",
@@ -5224,6 +5225,7 @@
     "harvestIn_other": "Harvest in about {{count}} weeks",
     "allCut": "Every plant harvested",
     "curve": "{{metric}} over the last 24 hours, between {{low}} and {{high}}",
+    "curveSince": "{{metric}} since {{time}}, between {{low}} and {{high}}",
     "waiting": "Home is loading",
     "addPlace": "Add a place",
     "menu": {

@@ -1,3 +1,4 @@
+import { CalendarRange } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Device, Plan, PlanNotify } from '@fg2/shared-types/v1';
@@ -122,7 +123,9 @@ export function StartFromTemplateSheet({
         ) : null}
 
         {templates.isPending ? <Waiting lines={2} /> : null}
-        {!templates.isPending && items.length === 0 && !ready ? <NothingHere>{t('space.control.template.none')}</NothingHere> : null}
+        {!templates.isPending && items.length === 0 && !ready ? (
+          <NothingHere icon={CalendarRange}>{t('space.control.template.none')}</NothingHere>
+        ) : null}
         {ready && items.length > 0 ? <span className="label">{t('readyPlans.saved')}</span> : null}
 
         <ul className={ui.list}>

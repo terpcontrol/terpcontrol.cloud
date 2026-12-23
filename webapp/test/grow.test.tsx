@@ -1618,6 +1618,9 @@ describe('the diary', () => {
 
     expect(await screen.findByRole('article', { name: 'Today · Day 35' })).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Yesterday · Day 34' })).toBeInTheDocument();
+    // The grower's own page opens on today's card, whose picture a phone lays across its head; no day before it leads.
+    expect(screen.getByRole('article', { name: 'Today · Day 35' })).toHaveAttribute('data-lead', 'true');
+    expect(screen.getByRole('article', { name: 'Yesterday · Day 34' })).not.toHaveAttribute('data-lead');
     expect(wire.calls.filter(path => path === '/grows/grow-1/diary')).toHaveLength(2);
   });
 

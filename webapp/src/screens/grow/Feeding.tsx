@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, FlaskConical } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -163,7 +163,7 @@ export function Feeding({ grow, mayManage }: { grow: GrowListItem; mayManage: bo
   if (!draft) {
     return (
       <div className={styles.page}>
-        <NothingHere>{t('grow.noScheme')}</NothingHere>
+        <NothingHere icon={FlaskConical}>{t('grow.noScheme')}</NothingHere>
         {mayManage ? (
           <div className={ui.wrap}>
             <button type="button" className={ui.button} onClick={() => setChoosing(true)}>

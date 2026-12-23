@@ -109,7 +109,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   so its green button does not outshine where one is (Chris, 2026-12-01, approving the specification of issue
   #231). Colour alone did not do it: in dark mode the current item's blue and the others' grey stood at 1.16:1.
 - **Ich is one card of rows, each opening a page with one subject** (`screens/Me.tsx`; the prototype Chris
-  accepted on 2026-11-12, built by the redesign session of 2026-11-13): under the arrow back and "@handle" stand
+  accepted on 2026-11-12, built by the redesign session of 2026-11-13): under the arrow back and a card that says
+  who is signed in - "@handle" beside its first letter in the brand's round - stand
   Benachrichtigungen, Konto, Darstellung, Grow-Tagebuch, Privatsphäre und Profil, Premium (with a camera of
   one's own), Über and - for an administrator, tagged "nur Admin" - Verwaltung, then "Abmelden". A row says under
   its title what its page holds today, read from the server (`screens/me/doors.ts`). **Every setting of the
@@ -700,13 +701,22 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   the status sentence where the place asks for somebody - what stands open behind it in the alarm's red where one
   of it is critical, as on the place's Start; for a late device the values' age beside the pill's "veraltet", "vor 8
   Min", as the place's page says it -, the readings as big figures with their names - temperature, humidity, and
-  VPD and CO₂ where the place's climate device measures them, then each lamp's level ("65 %", "Aus"); no curves, and
-  no share of the day in band, which no read model gives a card -, under each climate figure's name the last hour's
+  VPD and CO₂ where the place's climate device measures them, then each lamp's level ("65 %", "Aus"); no share of
+  the day in band, which no read model gives a card -, under each climate figure's name the last hour's
   mean without its unit, which the figure above has ("Ø 1 Std 25,5"; Chris, 2026-11-26, as on master; VPD's too, from
   the same read; a lamp has none), in one line what goes with the lamps and what the hardware does ("Licht an bis
   19:00 · Heizung aus · Entfeuchter aus · CO₂-Ventil zu", the tiles' words; Chris, the same day) - the hardware's
   not for a place that is silent or still waiting, since a mean of old values and a state nobody reports would
   mislead -, and under a hairline what grows there - none straight under the name of a place that measures nothing.
+  **From 1100 px a card carries its place's last day** (`CARD_DAY_FROM`; the cards stand in one wide column there
+  and pair up once two of 420 px fit, a little under 1200 px): temperature and humidity as two
+  small curves, each named under it with "24 Std" or, for a record younger than a day, "seit 09:12" as its tile
+  says, and said so to a screen reader too ("Temperatur seit 09:12, zwischen …", `start.curveSince`, in the tiles
+  as well) (`CardDay`; Chris, 2026-12-22, taking the look as built). That is **one more read per place on a desktop
+  Start** - the 24-hour timeline the place's own Start and Verlauf open on, shared with them through the cache -
+  and none below that width: a phone's and a tablet's card stays as short as it was and asks for nothing more. A
+  silent place, one without a device and a day too young to draw have no curve. There the feet of a row of cards
+  stand on one line, the picture is larger, and a notice or "Heute" alone on its row spans the page.
   Each figure steps back by its own age: the climate device's last values - CO₂ among them - stay on the card of a
   silent place, dimmed, while a lamp still reporting keeps its level bright. Figures that do not fit one row share
   the rows evenly rather than leaving the last alone: four two by two below 360 px, five three and two below 430 px,
@@ -1310,8 +1320,12 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     shows (`targetsOf`, `log/targets.ts`). It offers nothing to tap until the list of grows is read,
     and holds the pill it opened on until somebody presses another: a start moved from its foot made the other
     grow the newer, and the line went there.
-  - *One secondary button*: "Früher", "Frühere Wochen", "+ Erinnerung", "+ Alarm" and a plant page's actions are
-    the app's ghost button, a plant page's in words alone, without icons; a load-more button is not disabled while it asks (the focus rescue ringed it). "Frühere Wochen" is one control for Tagebuch, Bilder and the public diary (`ui/EarlierButton.tsx`): while it asks it reads "lädt" beside a turning ring, is busy for a screen reader and takes no second click (issue #208: the words alone went unseen). A done
+  - *One secondary button*: "Früher", "Frühere Wochen", "+ Erinnerung", "+ Alarm" and a plant page's next step are
+    the app's ghost button, a plant page's in words alone, without icons. **A plant's page has one button, its next
+    step** - "Diese Pflanze ernten" while it stands, the weights once it is down - **and what is done to it now and
+    then is behind the menu beside its name** ("⋯", "Mehr" on a desktop, as a grow's): moving, splitting off,
+    renaming, deleting (`screens/grow/plant/PlantPage.tsx`; Chris, 2026-12-22, taking the look as built - six equal
+    buttons in a ragged wrap had delete beside rename); a load-more button is not disabled while it asks (the focus rescue ringed it). "Frühere Wochen" is one control for Tagebuch, Bilder and the public diary (`ui/EarlierButton.tsx`): while it asks it reads "lädt" beside a turning ring, is busy for a screen reader and takes no second click (issue #208: the words alone went unseen). A done
     task is marked in the soft green with a tick (`Check`, `screens/tasks/TaskCard.tsx`), the brand green stays the action's; "+ Neuer Grow" is a quiet pill beside
     Eintrag.
 - **Alle Grows** at `/grows` (`screens/grow/Grows.tsx`): the running grows as cards with their picture, day, phase
@@ -2034,8 +2048,14 @@ page the same day ("after the walk" below) - none of those is Chris's.
   scrubs no day - and it can play the window through its pictures.
 - **A point is the mean of its window with the lowest and highest sample around it**, drawn as a pale area behind
   the line: a door open for forty seconds moves a three-minute mean by a fraction of what it moved the air, and
-  was invisible in a day's picture. "Tief" and "Hoch" are those samples, not the means. Zoomed to 130 points or
-  fewer each point is a dot on its line, and a reading with a silence on either side is a dot at any zoom.
+  was invisible in a day's picture. "Tief" and "Hoch" are those samples, not the means. **Zoomed to 40 points or
+  fewer each point is a dot on its line** (`DOTS_UNTIL`, `charts/series.ts`; Chris, 2026-12-22, taking the look as
+  built - it was 130, and a day at half-hour means, about fifty points, read as a string of beads at a phone's
+  width), and a reading with a silence on either side is a dot at any zoom. Every dot is a point of the answer,
+  never drawing. A curve that has its plot to itself has a soft fall of its own colour under it, strongest at the
+  line and gone at the floor - decoration that follows the line's strokes and breaks where they break; two curves
+  on one plot, a run laid over and a row of single readings have none. The small curves of the tiles and of
+  Start's cards have the same fall (`DayCurve`).
 - **One figure for one thing** (after the walk). A reading is written here as every screen writes it
   (`figure()`), with one exception the second walk decided: **a humidity is read to a tenth on Verlauf** - the
   cursor's card, "Tief" and "Hoch", the table - as the picture has it and the sensor delivers it ("Hoch 75"
@@ -2379,6 +2399,38 @@ page the same day ("after the walk" below) - none of those is Chris's.
   there is ("letztes Bild von 13:29" where it said 13:28 beside Steuerung's 13:29).
 
 ## 9. Look, beyond ADR 0002
+- **The look's second pass** (Chris, 2026-12-22: the designer's variants A and B taken as built). What a later
+  change has to keep:
+  - *Every page-level card stands on the one low shadow* (`--shadow`): lists (`ui/Rows.module.css`), panels and
+    row cards, a diary's day, a report's chapter, the grows, a grow's plants - which stand on one card as every
+    other list - and an alert, whose severity edge is an inset stripe beside it. A choice tile inside a card or a
+    sheet stays flat: a card in a card needs no second shadow.
+  - *One status pill*: every pill opens with the same dot, drawn by the pill itself (`.live::before`,
+    `ui/ui.module.css`; Start's and Steuerung's `.pill` are pills of their own with the same dot, its size the
+    tokens `--pill-dot` and `--pill-dot-gap`). No page renders a dot element. On a phone a pill alone on its row
+    under a place's name or sentence stands at the left edge.
+  - *A dotted term is a hint, not a second line of ink*: a hairline of dots at 55 % of the label's colour. It is
+    the only sign that the word explains itself, so it must stay visible.
+  - *The wide "+ … hinzufügen" buttons and a device's "Wartung · 15 Min" and "Neu starten" take the ghost
+    button's brand-blue words* (`.wide`, `ui/ui.module.css`; `.controlStart`, `devices/Maintenance.module.css`).
+    Not every outlined control does: "Abmelden" keeps its ink, and so do a card's small actions such as
+    "Erstellen" on API-Tokens and "Kopieren" on a link.
+  - *An empty list says what is missing in the middle of its dashed shape, with air round it*, and the page's
+    main lists under a mark of their subject in a soft round (`NothingHere`'s `icon`, `ui/PageState.tsx`; the
+    shape is `.mark`, `ui/ui.module.css`, which Ich's rows carry before their titles). The mark is for the eye
+    and says nothing the sentence does not; the way on under it is the ghost button. **The dashed shape is for
+    "nothing here"**: a control that adds something is an outlined button - "+ Neuer Link" is one, what it does
+    over what a link can be of, cut from its one catalogue sentence at the first " · ".
+  - *A phone's grow opens on its name*: "Alle Grows" and "+ Neuer Grow" are unframed words over it, and today's
+    card carries the day's picture across its head with the day's name a size up; the days before keep the small
+    picture beside their name. Only the grower's own page does (`opensOnToday`, `Days`): a shared page opens on
+    its cover, which is that picture, and keeps today's small.
+  - *A grid of rows gives up the list's shadow with its ground* (`.rows[data-grid]`, `ui/Rows.module.css`): beside
+    the rail each row is a card of its own.
+  - *A menu keeps the focus on its ⋯ when a choice is made* (`ui/Menu.tsx`): the chosen item leaves the page with
+    the list, and a sheet it opened handed the focus to the nearest control - on a plant's page the harvest
+    button. A question asked from a menu returns the focus to the ⋯ when it is cancelled (`PlantPage`).
+  - The curves' dots, the fall under a curve and the day on Start's cards are in §7 and §2.
 - Admin's "+ Konto", the fleet's filter chips and search field and "Pausieren" are 36 px
   targets. The support view says a device's configuration in the app's words - also what the server writes into a
   fridge's document (`co2.sunsetOff`, the dehumidifier's tuning) and what the cloud keeps beside it (the leaf

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -449,6 +451,24 @@ describe('copying', () => {
  * step with a dead Create link - where the rule is that a control somebody
  * cannot use is absent rather than refused after the tap.
  */
+describe('the button that starts a link', () => {
+  it('says what it does and, smaller under it, what a link can be of - and is named by the whole sentence', async () => {
+    await drawLoaded();
+
+    const start = screen.getByRole('button', { name: '+ New link · grow or place · camera pictures · expiry' });
+    expect([...start.children].map(part => part.textContent)).toEqual(['+ New link', 'grow or place · camera pictures · expiry']);
+  });
+
+  it('has its two parts in every language', () => {
+    for (const language of ['de', 'en']) {
+      const catalogue = JSON.parse(readFileSync(resolve(__dirname, `../public/assets/i18n/${language}.json`), 'utf8')) as {
+        me: { shareLinks: { new: string } };
+      };
+      expect(catalogue.me.shareLinks.new.split(' · ').length).toBeGreaterThan(1);
+    }
+  });
+});
+
 describe('an account with nothing of its own', () => {
   it('is told why there is no new link to make, rather than offered one that refuses', async () => {
     server.owns = false;

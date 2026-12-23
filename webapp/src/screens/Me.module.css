@@ -3,12 +3,39 @@
   max-width: var(--column-width);
 }
 
+/* Who is signed in: a card of its own over the rows. */
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--card);
+  border: var(--rule-solid);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--brand-wash);
+  color: var(--brand);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heading);
+}
+
 /* A handle is one word of any length: it is cut, never wrapped letter by letter. */
 .handle {
+  min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-size: var(--text-sm);
-  color: var(--muted);
+  font-size: var(--text-name);
+  font-weight: var(--weight-heading);
+  color: var(--heading);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -327,7 +327,8 @@ type is a step lighter than the brand look's.
 **Shape.** The site's radii, a control a step rounder: 12 px for a card, 8 px for a control - every button,
 field, stepper and the native menus -, 20 px for a large panel, 6 px for the option inside a segmented track
 (whose track is 10). A chip that is a choice - a range, a place, a series -, a tag, the live pill, a status pill
-and a badge are pills, as the site keeps pills for badges and filters; a button never is. 1 px rules; under a card
+and a badge are pills, as the site keeps pills for badges and filters; a button never is. 1 px rules; under every
+page-level card - a list and a panel as much as a tile (Chris, 2026-12-22; app-ux.md §9) -
 in light mode the site's low two-layer shadow tinted with the dark blue (`0 1px 2px rgb(31 58 110 / 6%), 0 1px
 3px rgb(31 58 110 / 4%)`), raised things its larger one; in dark mode an inset top highlight and a deep drop
 shadow. A field is 44 px tall, a card's repeated action 36, a chip 30. The one primary action on a screen is
