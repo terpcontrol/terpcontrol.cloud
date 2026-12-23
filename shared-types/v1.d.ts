@@ -688,6 +688,10 @@ export interface PasswordChange {
   newPassword: string;
 }
 
+export interface AccountDeletion {
+  currentPassword: string;
+}
+
 export interface EmailChange {
   currentPassword: string;
   email: string;
@@ -761,6 +765,10 @@ export interface SessionUser {
   handle: string;
   isAdmin: boolean;
   isDemo: boolean;
+}
+
+export interface DemoOffer {
+  available: boolean;
 }
 
 export interface SessionResult {

@@ -4,7 +4,7 @@ import i18next from 'i18next';
 import { DateTime } from 'luxon';
 import { Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { EmailChange, ExportState, Me, MeUpdate, Media, PasswordChange, Session } from '@fg2/shared-types/v1';
+import type { AccountDeletion, EmailChange, ExportState, Me, MeUpdate, Media, PasswordChange, Session } from '@fg2/shared-types/v1';
 import { session as store } from '@/api/session';
 import type { Told } from '@/log/log-context';
 import { fileSize } from '@/ui/figures';
@@ -76,6 +76,14 @@ const exportRow = (status: 'queued' | 'ready'): Media =>
     exportJob: { status, scope: 'account', growId: null, startedAt: null, endedAt: status === 'ready' ? server.builtAt : null, error: null },
   }) as unknown as Media;
 
+const WRONG_PASSWORD = {
+  status: 401,
+  code: 'current_password_wrong',
+  title: 'Unauthorized',
+  detail: "That is not this account's current password.",
+  errors: [],
+};
+
 const server = {
   me: meWith(),
   sessions: SESSIONS,
@@ -88,7 +96,7 @@ const server = {
   emails: [] as EmailChange[],
   discarded: 0,
   patched: [] as MeUpdate[],
-  deleted: 0,
+  deletions: [] as AccountDeletion[],
   revoked: [] as string[],
   sweptOthers: 0,
   exportsAsked: 0,
@@ -111,16 +119,14 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return json(server.me);
   }
   if (pathname === '/v1/me' && method === 'DELETE') {
-    server.deleted += 1;
+    server.deletions.push(JSON.parse(String(init?.body)) as AccountDeletion);
+    if (server.wrongPassword) return json(WRONG_PASSWORD, 401);
     return new Response(null, { status: 204 });
   }
   if (pathname === '/v1/me/password' && method === 'PUT') {
     server.passwords.push(JSON.parse(String(init?.body)) as PasswordChange);
     if (server.wrongPassword) {
-      return json(
-        { status: 401, code: 'current_password_wrong', title: 'Unauthorized', detail: "That is not this account's current password.", errors: [] },
-        401,
-      );
+      return json(WRONG_PASSWORD, 401);
     }
     return new Response(null, { status: 204 });
   }
@@ -190,7 +196,7 @@ beforeEach(() => {
   server.emails = [];
   server.discarded = 0;
   server.patched = [];
-  server.deleted = 0;
+  server.deletions = [];
   server.revoked = [];
   server.sweptOthers = 0;
   server.exportsAsked = 0;
@@ -357,6 +363,18 @@ describe('the username', () => {
 
     await told[0].undo!();
     expect(server.patched[1]).toEqual({ handle: 'you' });
+  });
+
+  it('says what a username may be made of while the one typed is not, and does not send it', async () => {
+    await drawLoaded();
+    await rename('new grower/1');
+
+    expect(screen.getByLabelText('New username')).toHaveAccessibleDescription(/^A username is made of the letters a–\u2060z/);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('New username'), { target: { value: 'new_grower.1' } });
+    expect(screen.getByLabelText('New username')).toBeValid();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(server.patched).toEqual([]);
   });
 
   it('warns that links to the public profile end, and only while there is a public profile and the name moves', async () => {
@@ -601,7 +619,7 @@ describe('taking everything away', () => {
     await i18next.changeLanguage('en');
   });
 
-  it('will not delete anything until the handle has been typed', async () => {
+  it('will not delete anything until the username and the password have been typed', async () => {
     await drawLoaded();
 
     expect(screen.getByText(reading('really deleted, not hidden · devices can be added again'))).toBeInTheDocument();
@@ -615,14 +633,29 @@ describe('taking everything away', () => {
 
     fireEvent.change(screen.getByLabelText('Type you to confirm'), { target: { value: 'yo' } });
     expect(confirm).toBeDisabled();
-    expect(server.deleted).toBe(0);
+    expect(server.deletions).toEqual([]);
 
     fireEvent.change(screen.getByLabelText('Type you to confirm'), { target: { value: 'you' } });
-    // Armed by the handle, in the one danger style: filled in the alarm's red, never an outline.
+    expect(confirm).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'my secret' } });
+    // Armed by both, in the one danger style: filled in the alarm's red, never an outline.
     expect(confirm).toBeEnabled();
     expect(confirm.className).toMatch(/dangerFilled/);
     fireEvent.click(confirm);
-    await waitFor(() => expect(server.deleted).toBe(1));
+    await waitFor(() => expect(server.deletions).toEqual([{ currentPassword: 'my secret' }]));
+  });
+
+  it('says that the password was wrong, and keeps the question open', async () => {
+    server.wrongPassword = true;
+    await drawLoaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete my account …' }));
+    fireEvent.change(screen.getByLabelText('Type you to confirm'), { target: { value: 'you' } });
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'guessed' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete my account' }));
+
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('That is not this account');
+    expect(screen.getByLabelText('Current password')).toBeInvalid();
+    expect(screen.getByLabelText('Current password')).toHaveAccessibleDescription(/^That is not this account/);
   });
 
   it('ends on the sign-in page, told that the account is gone, and asks the server to end no session it has forgotten', async () => {
@@ -639,6 +672,7 @@ describe('taking everything away', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Delete my account …' }));
     fireEvent.change(screen.getByLabelText('Type you to confirm'), { target: { value: 'you' } });
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'my secret' } });
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete my account' }));
 
     expect(await screen.findByText('sign-in {"deleted":true}')).toBeInTheDocument();
@@ -659,16 +693,17 @@ describe('taking everything away', () => {
 
     const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete my account' });
     const field = screen.getByLabelText('Type you to confirm');
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'my secret' } });
     expect(field).toHaveAttribute('autocapitalize', 'none');
     expect(confirm).toBeDisabled();
 
     fireEvent.change(field, { target: { value: 'yo' } });
     expect(confirm).toBeDisabled();
-    expect(screen.getByText('That is not your handle.')).toBeInTheDocument();
+    expect(screen.getByText('That is not your username.')).toBeInTheDocument();
 
     fireEvent.change(field, { target: { value: 'YOU' } });
     expect(confirm).toBeEnabled();
-    expect(screen.queryByText('That is not your handle.')).not.toBeInTheDocument();
+    expect(screen.queryByText('That is not your username.')).not.toBeInTheDocument();
 
     fireEvent.change(field, { target: { value: ' @You ' } });
     expect(confirm).toBeEnabled();

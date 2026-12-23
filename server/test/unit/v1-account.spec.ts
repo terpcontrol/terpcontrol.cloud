@@ -10,7 +10,7 @@ import { ApiTokensService } from '@modules/v1/api-tokens/api-tokens.service';
 import { PasswordResetService } from '@modules/v1/account/password-reset.service';
 import { SessionsService } from '@modules/v1/sessions/sessions.service';
 import { ProblemException } from '@common/v1/problem';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { useV1TestDatabase } from './support/v1-database';
 
 /**
@@ -176,6 +176,53 @@ describe('signing up', () => {
 });
 
 describe('a new password', () => {
+  it('takes no address and no username another account has in another case', async () => {
+    await accounts.signUp('Case.One@test.invalid', 'CaseOne', PASSWORD);
+    const other = await accounts.signUp('case-two@test.invalid', 'casetwo', PASSWORD);
+
+    expect((await refusal(() => accounts.signUp('case.one@TEST.invalid', 'free', PASSWORD))).problem.code).toBe('email_taken');
+    expect((await refusal(() => accounts.signUp('free@test.invalid', 'caseone', PASSWORD))).problem.code).toBe('handle_taken');
+    expect((await refusal(() => accounts.updateAsAdmin(other.id, { email: 'CASE.ONE@test.invalid' }))).problem.code).toBe('email_taken');
+    expect((await refusal(() => accounts.updateOwn(other.id, { handle: 'CASEONE' }))).problem.code).toBe('handle_taken');
+    // The case of one's own name is one's own to change.
+    expect((await accounts.updateOwn(other.id, { handle: 'CaseTwo' })).handle).toBe('CaseTwo');
+  });
+
+  it('takes a new username of letters, digits and . _ - only, and leaves one from before the rule alone', async () => {
+    const user = await signUp('ruled');
+
+    for (const handle of ['a b', 'a/b?c#d', '<b>x</b>', '../me', '..', 'müller', ' ruled-2', 'x'.repeat(31)]) {
+      const refused = await refusal(() => accounts.updateOwn(user.id, { handle }));
+      expect([handle, refused.problem.code, refused.problem.errors[0]?.field]).toEqual([handle, 'handle_invalid', 'handle']);
+      expect((await refusal(() => accounts.signUp('unruled@test.invalid', handle, PASSWORD))).problem.code).toBe('handle_invalid');
+    }
+    for (const handle of ['Ruled.2', '_x_', 'x'.repeat(30)]) expect((await accounts.updateOwn(user.id, { handle })).handle).toBe(handle);
+
+    const old = 'Old Name / 1';
+    await database.users.updateOne({ id: user.id }, { $set: { handle: old, handleKey: 'old name / 1' } });
+    expect(await accounts.updateOwn(user.id, { handle: old, bio: 'Kept.' })).toMatchObject({ handle: old, bio: 'Kept.' });
+    expect(await accounts.updateAsAdmin(user.id, { handle: old, isActive: true })).toMatchObject({ handle: old });
+  });
+
+  it('answers the second of two that ask for one name at once as taken', async () => {
+    const outcomes = async (requests: Promise<unknown>[]) =>
+      (await Promise.allSettled(requests)).map(one => (one.status === 'fulfilled' ? 'made' : (one.reason as ProblemException).problem.code)).sort();
+
+    expect(
+      await outcomes([accounts.signUp('race@test.invalid', 'race-a', PASSWORD), accounts.signUp('Race@test.invalid', 'race-b', PASSWORD)]),
+    ).toEqual(['email_taken', 'made']);
+    expect(
+      await outcomes([accounts.signUp('race-c@test.invalid', 'race-c', PASSWORD), accounts.signUp('race-d@test.invalid', 'Race-C', PASSWORD)]),
+    ).toEqual(['handle_taken', 'made']);
+
+    const one = await accounts.signUp('race-e@test.invalid', 'race-e', PASSWORD);
+    const two = await accounts.signUp('race-f@test.invalid', 'race-f', PASSWORD);
+    expect(await outcomes([accounts.updateOwn(one.id, { handle: 'race-won' }), accounts.updateOwn(two.id, { handle: 'race-won' })])).toEqual([
+      'handle_taken',
+      'made',
+    ]);
+  });
+
   it('is refused under eight characters on sign-up, naming the field', async () => {
     const refused = await refusal(() => accounts.signUp('short@test.invalid', 'short', 'Sh0rt!x'));
 
@@ -818,6 +865,17 @@ describe('signing in', () => {
     expect(await accounts.verify('nobody@test.invalid', PASSWORD)).toBeNull();
   });
 
+  it('takes the address in any case, by an index', async () => {
+    const user = await accounts.signUp('Signs.In@test.invalid', 'signs-in', PASSWORD);
+
+    for (const typed of ['Signs.In@test.invalid', 'signs.in@test.invalid', 'SIGNS.IN@TEST.INVALID']) {
+      expect((await accounts.verify(typed, PASSWORD))?.id).toBe(user.id);
+    }
+    const plan = JSON.stringify(await database.users.find(namedLike('email', 'signs.in@test.invalid')).explain('queryPlanner'));
+    expect(plan).toContain('emailKey_1');
+    expect(plan).not.toContain('COLLSCAN');
+  });
+
   it('refuses an account that has not been activated, and says which it is', async () => {
     accounts = new AccountsService(
       database.users,
@@ -972,6 +1030,14 @@ describe('recovering a password', () => {
     expect(mailed[0].to).toBe(user.email);
     expect(mailed[0].text).toContain(`https://app.test.invalid/recover/${token}`);
     expect(mailed[0].text.split('\n')).toContain(token);
+  });
+
+  it('mails the address the account has, however the one asked for was typed', async () => {
+    await accounts.signUp('Reset.Me@test.invalid', 'reset-me', PASSWORD);
+    mailed.length = 0;
+
+    await resets.request('reset.me@test.invalid');
+    expect(mailed.map(mail => mail.to)).toEqual(['Reset.Me@test.invalid']);
   });
 
   it('mails nothing, and says nothing, for an address with no account here', async () => {
@@ -1270,6 +1336,32 @@ describe('the account the install seeds', () => {
     expect(await database.users.countDocuments({ email: auth.adminUsername })).toBe(1);
     expect(await accounts.verify(auth.adminUsername, NEW_PASSWORD)).not.toBeNull();
   });
+
+  it('is the same account when the environment spells its address in another case', async () => {
+    await accounts.onModuleInit();
+    const seeded = (await accounts.byEmail(auth.adminUsername))!;
+
+    accounts = new AccountsService(
+      database.users,
+      database.pushSubscriptions,
+      database.sessions,
+      database.emailChanges,
+      database.grows,
+      database.entries,
+      database.memberships,
+      database.spaces,
+      { ...auth, adminUsername: 'Admin@Test.invalid', adminPassword: NEW_PASSWORD },
+      { ...premium },
+      { ...notifications },
+      { ...retention },
+      database.media,
+    );
+    await accounts.onModuleInit();
+
+    expect(await database.users.countDocuments(namedLike('email', auth.adminUsername))).toBe(1);
+    expect((await accounts.verify('Admin@Test.invalid', NEW_PASSWORD))?.id).toBe(seeded.id);
+    expect(await accounts.addressKept(seeded)).toBe(true);
+  });
 });
 
 /**
@@ -1312,7 +1404,13 @@ describe('who a token still answers for', () => {
   it('shows a demo session the one account an administrator made the demo, from its next request on', async () => {
     const [first, second] = [await signUp('demo-first'), await signUp('demo-second')];
     const claims = claimsOf((await sessions.openDemo(null)).userToken.token);
-    const shown = async () => (await tokens.resolve(claims))?.demoOwnerId;
+    // What is offered before anybody opens it is the same answer, without whose it is.
+    const shown = async () => {
+      const owner = (await tokens.resolve(claims))?.demoOwnerId;
+      expect(await sessions.demoOffer()).toEqual({ available: owner !== null });
+      return owner;
+    };
+    expect(await shown()).toBeNull();
 
     await accounts.updateAsAdmin(first.id, { isDemo: true });
     expect(await shown()).toBe(first.id);

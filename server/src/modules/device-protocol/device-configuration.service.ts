@@ -3,7 +3,11 @@ import { ModuleRef } from '@nestjs/core';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AppliedClimate, DeviceConfiguration, GrowthStage } from '@fg2/shared-types/v1';
-import { germinationChoicesOf, type GerminationChoiceValues } from '@fg2/shared-types/v1-schemas/climate-presets.js';
+import {
+  GERMINATION_CHOICES as GERMINATION_DEFAULTS,
+  germinationChoicesOf,
+  type GerminationChoiceValues,
+} from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import {
   co2FanKey,
   co2FanOf,
@@ -612,6 +616,10 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
   public async awaitClimate(deviceIds: readonly string[], awaited: AwaitedClimate): Promise<void> {
     await this.devices.updateMany({ id: { $in: [...deviceIds] }, configuration: null }, { $set: { awaitedClimate: awaited } });
     if (deviceIds.length > 0) await this.bandsFollow(deviceIds[0], { stage: awaited.stage, preset: awaited.preset });
+  }
+
+  public async forgetGerminationChoices(deviceId: string): Promise<void> {
+    await this.store(deviceId, { kind: 'fields', choices: GERMINATION_DEFAULTS }, current => current);
   }
 
   /**

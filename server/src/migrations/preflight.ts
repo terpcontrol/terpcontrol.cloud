@@ -1,4 +1,5 @@
 import { mongo } from 'mongoose';
+import { nameKey } from '@fg2/shared-types/v1-schemas';
 import { CAMERA_FORMATS, loadDeviceFacts } from './device-facts';
 import { LEGACY, flagOf, fromTable, instantOf, numberOf, textOf } from './legacy';
 import { LEGACY_PREFIX, MigrationContext } from './migration';
@@ -324,14 +325,14 @@ const devicesPerOwner = async (context: MigrationContext): Promise<Map<string, n
   return perOwner;
 };
 
-/** What a decision between two accounts turns on: which address, how old, whether it was ever activated, how much it owns. */
+/** What a decision between two accounts turns on: how old, whether it was ever activated, how much it owns. Its address stays out of the log. */
 const accountRow = (row: RawRow, devices: number): PreflightRow => ({
   id: row.id,
-  facts: [asStored(row.email), created(row.id), flagOf(row.active) ? 'active' : 'not activated', `owns ${plural(devices, 'device')}`],
+  facts: [created(row.id), flagOf(row.active) ? 'active' : 'not activated', `owns ${plural(devices, 'device')}`],
 });
 
 const duplicateUserIds = async (context: MigrationContext, owned: Map<string, number>): Promise<PreflightProblem | null> => {
-  const { groups, capped } = await duplicates(await context.source(LEGACY.users), trimmed('user_id'), { email: '$username', active: '$is_active' });
+  const { groups, capped } = await duplicates(await context.source(LEGACY.users), trimmed('user_id'), { active: '$is_active' });
 
   return problemOf(
     'Two or more accounts share one user_id.',
@@ -341,34 +342,40 @@ const duplicateUserIds = async (context: MigrationContext, owned: Map<string, nu
   );
 };
 
-/**
- * Two accounts under one address, where "one address" is what a person calls one:
- * the migration trims, so two that differ only in spaces collide on the unique
- * index and one of them is not migrated at all - and two that differ only in case
- * pass that index and are still one address to everybody who types it.
- */
+/** The rows that carry one name, whatever its case and spacing: by the key the accounts are unique by (`nameKey`), so no two checks disagree. */
+export const sharingAName = <T>(rows: T[], nameOf: (row: T) => string): T[][] => {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) groups.set(nameKey(nameOf(row)), [...(groups.get(nameKey(nameOf(row))) ?? []), row]);
+
+  return [...groups.values()].filter(group => group.length > 1);
+};
+
+/** Two accounts under one address, where "one address" is what a person calls one: whatever its case and spacing. */
 const duplicateAddresses = async (context: MigrationContext, owned: Map<string, number>): Promise<PreflightProblem | null> => {
-  const { groups, capped } = await duplicates(
-    await context.source(LEGACY.users),
-    { $toLower: trimmed('username') },
-    {
-      email: '$username',
-      owner: '$user_id',
-      active: '$is_active',
-    },
+  const accounts = await (
+    await context.source(LEGACY.users)
+  )
+    .find({}, { projection: { username: 1, user_id: 1, is_active: 1 } })
+    .sort({ _id: 1 })
+    .toArray();
+  const address = (account: mongo.Document): string => named(account.username, '');
+  // An account without one is dropped by the transform, so two of them are not a pair.
+  const groups = sharingAName(
+    accounts.filter(account => address(account) !== ''),
+    address,
   );
 
   return problemOf(
     'Two or more accounts share one e-mail address.',
-    'The address is what an account signs in by and is unique in the new model, so at most one of these is migrated and whatever the others own is left pointing at an account that is not there.',
-    groups.map(group => ({
-      value: `e-mail ${group.value}`,
-      rows: group.rows.map(row => {
-        const account = accountRow(row, owned.get(named(row.owner, '')) ?? 0);
-        return { ...account, facts: [`user_id ${named(row.owner, 'none')}`, ...account.facts] };
+    'The address is what an account signs in by and is unique in the new model whatever its case and spacing, so at most one of these can be migrated and whatever the others own is left pointing at an account that is not there.',
+    groups.slice(0, GROUP_LIMIT).map(group => ({
+      value: 'one address',
+      rows: group.map(row => {
+        const account = accountRow({ id: String(row._id), active: row.is_active }, owned.get(named(row.user_id, '')) ?? 0);
+        return { ...account, facts: [`user_id ${named(row.user_id, 'none')}`, ...account.facts] };
       }),
     })),
-    capped,
+    groups.length > GROUP_LIMIT,
   );
 };
 

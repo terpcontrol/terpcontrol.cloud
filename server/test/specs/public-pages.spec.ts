@@ -705,6 +705,10 @@ describe('a public profile', () => {
 
     const card = await anonymous().get(`/v1/public/users/${handle}/card.png`).expect(200);
     expect(card.headers['content-type']).toBe('image/png');
+
+    // The address is the same in whatever case somebody types it.
+    const typed = await anonymous().get(`/v1/public/users/${handle.toUpperCase()}`).expect(200);
+    expect(typed.body).toEqual(page.body);
   });
 
   /** The page decides for itself which picture is its author's face. */

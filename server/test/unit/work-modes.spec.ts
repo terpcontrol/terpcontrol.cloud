@@ -9,6 +9,7 @@ import { DevicePublisherService } from '@modules/device-protocol/device-publishe
 import { controlOf, decideWorkmode } from '@modules/device-protocol/work-modes';
 import { presetConfiguration } from '@modules/v1/space/climate-presets';
 import { Published, deviceStackOn, documentsOf, recordingMqtt } from './support/device-stack';
+import { accessOn, devicesOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
 /**
@@ -875,6 +876,21 @@ describe('a humidifier while the device germinates', () => {
     await configuration.configure(DEVICE, { germinationHumidifier: true }, OWNER);
     expect(bandOf((await stored()).configuration)).toBe(5);
     expect(documentsOf(published).at(-1)).toMatchObject({ daynight: { targetHumidityDiff: 5 }, night: { temperature: 24, humidity: 55 } });
+  });
+
+  it('is put back on the defaults without a line where the device is given up, and so is the band it rested with', async () => {
+    await device({ configuration: fridgeDocument({ workmode: 'breed', night: { temperature: 24, humidity: 55 } }) });
+    await configuration.configure(DEVICE, { germinationHumidifier: false, germinationWarnTooHumid: true }, OWNER);
+    expect(bandOf((await stored()).configuration)).toBe(100);
+    await db.entries.deleteMany({});
+
+    await devicesOn(db, accessOn(db), null, configuration).releaseClaim(DEVICE);
+
+    const given = await stored();
+    expect(given).toMatchObject({ ownerId: null, germinationChoices: null, configuration: { workmode: 'breed' } });
+    expect(bandOf(given.configuration)).toBe(5);
+    expect(documentsOf(published).at(-1)).toMatchObject({ daynight: { targetHumidityDiff: 5 }, night: { humidity: 55 } });
+    expect(await db.entries.countDocuments({})).toBe(0);
   });
 
   it('writes the change of a choice into the diary, rather than the band it rests with', async () => {

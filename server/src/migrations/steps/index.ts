@@ -40,6 +40,7 @@ import { demoAccount } from './039-demo-account';
 import { buildsOfPastUpdates } from './040-builds-of-past-updates';
 import { endedAccess } from './041-ended-access';
 import { filmsByTheirSpan } from './043-films-by-their-span';
+import { accountNamesAndFormerOwners } from './045-account-names-and-former-owners';
 
 /**
  * In order, and the order matters in eleven places:
@@ -116,4 +117,5 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   buildsOfPastUpdates,
   endedAccess,
   filmsByTheirSpan,
+  accountNamesAndFormerOwners,
 ];

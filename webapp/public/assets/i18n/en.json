@@ -26,7 +26,12 @@
       "forInvitation": "An invitation is waiting: {{name}}. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "forInvitationUnnamed": "An invitation is waiting. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "handle": "Username",
-      "handleNote": "The only name anybody here ever sees.",
+      "handleNote": "The only name anybody here ever sees. Allowed: a–\u2060z, 0–\u20609 and . _ -",
+      "needed": {
+        "email": "Enter your e-mail address.",
+        "handle": "Choose a username.",
+        "password": "Choose a password."
+      },
       "passwordNote": "At least 8 characters.",
       "create": "Create the account",
       "creating": "Creating …",
@@ -1012,7 +1017,7 @@
         "what": "Everything this account owns goes: the places, the grows, the entries, the photos, the plans and the alarms. It is deleted rather than hidden, and there is no way back.",
         "grows": "Whoever sees your places loses them, and whoever follows your grows loses those too. Devices you added can be added again by whoever holds them.",
         "typeHandle": "Type {{handle}} to confirm",
-        "notHandle": "That is not your handle.",
+        "notHandle": "That is not your username.",
         "yes": "Delete my account"
       },
       "timezone": "Time zone",
@@ -2770,7 +2775,7 @@
     },
     "deadLink": {
       "title": "This address leads nowhere",
-      "body": "An address that is shared can be given an end, and one that has passed reads exactly like an address nobody ever made. If somebody sent you this one, ask them for a new one."
+      "body": "Shared links can expire. If somebody sent you this one, ask them for a new one."
     },
     "windowClimate": {
       "title": "Last day of this window · {{from}} – {{to}}",
@@ -3639,7 +3644,7 @@
       "camerasOwn": "cameras and the camera rows are the ones this account can see – the camera list answers an account, not the install, whose count is on the health card",
       "loadMore": "Load the rest",
       "noMatch": "No device matches these filters.",
-      "noMatchSearch": "No device matches “{{search}}”. The search reads a device’s id, its serial number, its name and its owner’s handle, not the place it is in.",
+      "noMatchSearch": "No device matches “{{search}}”. The search reads a device’s id, its serial number, its name and its owner’s username, not the place it is in.",
       "clearFilters": "Show everything",
       "empty": "No device has registered with this install yet.",
       "column": {
@@ -3771,7 +3776,7 @@
       "title": "Users",
       "search": "Search",
       "create": "+ Account",
-      "noMatch": "No account matches “{{search}}”. The search reads handles and addresses.",
+      "noMatch": "No account matches “{{search}}”. The search reads usernames and addresses.",
       "showing": "showing {{shown}} of {{loaded}} loaded",
       "active": "active",
       "notActivated": "not activated",
@@ -3807,7 +3812,7 @@
       "typeHandle": "Type {{handle}} to confirm",
       "deleteIt": "Delete the account",
       "column": {
-        "handle": "Handle",
+        "handle": "Username",
         "address": "Address",
         "state": "State",
         "created": "Created",
@@ -3911,6 +3916,7 @@
       "account_not_active": "An account nobody can sign in to cannot be the demo account.",
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
+      "handle_invalid": "A username is made of the letters a–\u2060z, digits and . _ - and has at most 30 characters.",
       "name_taken": "Another place or room already carries that name. Choose another.",
       "not_a_stream_address": "A stream address starts with rtsp:// or rtsps:// and names the camera, such as rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Every picture in that span was taken with the light off. To film them, make your own timelapse with “Lights-off frames” on.",
@@ -4445,7 +4451,7 @@
     },
     "publicGrow": {
       "title": "Public grows",
-      "text": "A public grow shows a stranger the diary from its first day: the phases, the days with their photos and the camera’s pictures, the climate averages, the strains, and your handle. Harvest weights and plant counts follow your privacy settings. It never shows the place’s current readings, its devices, its alarms or its tasks, and never your e-mail. Followers see the same page, and nobody can write."
+      "text": "A public grow shows a stranger the diary from its first day: the phases, the days with their photos and the camera’s pictures, the climate averages, the strains, and your username. Harvest weights and plant counts follow your privacy settings. It never shows the place’s current readings, its devices, its alarms or its tasks, and never your e-mail. Followers see the same page, and nobody can write."
     },
     "timezone": {
       "title": "Time zone",
@@ -5193,7 +5199,7 @@
       },
       "deleting": {
         "title": "Deleting:",
-        "text": "Under Me › Delete account you remove your account with everything that belongs to it."
+        "text": "Under Me › Account › Delete my account you remove your account with everything that belongs to it."
       }
     },
     "operator": "Whoever runs this installation is responsible for this data.",

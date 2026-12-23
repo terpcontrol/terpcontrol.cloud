@@ -1,5 +1,14 @@
 import { Schema } from 'mongoose';
-import type { AppliedClimate, Device, DeviceRelease, DeviceSettings, DeviceState, GerminationChoices, GrowthStage } from '@fg2/shared-types/v1';
+import type {
+  AppliedClimate,
+  Device,
+  DeviceRelease,
+  DeviceSettings,
+  DeviceState,
+  FirmwareChannel,
+  GerminationChoices,
+  GrowthStage,
+} from '@fg2/shared-types/v1';
 import { firmwareChannel } from '@fg2/shared-types/v1-schemas';
 
 /**
@@ -215,12 +224,14 @@ const scheduleClockSchema = new Schema<ScheduleClock>(
   { _id: false, versionKey: false },
 );
 
+/** The channel a device is on until somebody picks another: it takes released fixes by itself. */
+export const DEFAULT_FIRMWARE_CHANNEL: FirmwareChannel = 'stable';
+
 const firmwareTargetSchema = new Schema<Device['firmware']>(
   {
-    // A new device takes released fixes by itself until somebody switches that
-    // off. Every stored device carries a channel of its own, so a default never
+    // Every stored device carries a channel of its own, so a default never
     // moves an existing one.
-    channel: { type: String, enum: firmwareChannel.options, required: true, default: 'stable' },
+    channel: { type: String, enum: firmwareChannel.options, required: true, default: DEFAULT_FIRMWARE_CHANNEL },
     targetId: { type: String, default: null },
   },
   { _id: false, versionKey: false },

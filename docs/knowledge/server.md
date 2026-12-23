@@ -1,6 +1,6 @@
 ---
 summary: How the server is put together and what every route obeys - process and boot, configuration and env variables, the /v1 contract and status codes, sessions and accounts, demo mode, share links, the broker side of MQTT, security decisions
-updated: 2026-12-22
+updated: 2026-12-23
 source: API tokens and the sign-in flow (Chris, 2026-12-16); the docs page behind the /api prefix (2026-12-12); a demo account instead of demo devices (Chris, 2026-12-10); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/**
@@ -189,9 +189,13 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   it is taken, and falls back to the device's name, then to "Tent" / "Fridge" - never part of an id. The place is of
   the kind its name says: a fridge module's a fridge, anything else's a tent (a fan's "Zelt" was of the kind "Sonstiges"
   on its share page, the ninth whole-app walk).
+- **A device given up forgets what its owner had set about it** (Chris, 2026-12-22): the sensor factors, the choices of
+  its germination and the update channel go back to the defaults (`releaseClaim`), as the plan, the rules and the name
+  go. The device goes on running what it runs, so a humidifier the choices had rested gets its band back first
+  (`forgetGerminationChoices`).
 - **A device given up keeps its name for the places it stood in**: `releaseClaim` clears `name` and keeps who held it
-  and what they called it in `state.released` (`ownerId`, `name`; not served, and not kept where the account is being
-  deleted), so Verlauf, the overview and the diary
+  and what they called it in `state.released` (`ownerId`, `name`; not served, and not kept once the account is
+  deleted, whenever it had given the device up), so Verlauf, the overview and the diary
   page, which answer what the devices of their lines are called (`calledIn`, `common/v1/device-called.ts`), still
   name it to that place's owner while nobody holds it; one claimed by somebody else since is called by its type. A day
   of the diary says which devices stood where the grow stood that day (`GrowDiaryDay.deviceIds`, from
@@ -216,6 +220,10 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   somebody renames or moves one (`refuseTakenName`, `devices.service.ts`).
 - `GET /home` names in `people` the owner of every place on it that is not the reader's own, beside the authors and
   assignees its cards name, so a shared place can say whose it is.
+- **A reminder given to somebody who is no longer let in is everybody's again**: taking a member out, or their
+  leaving, clears them as `assigneeId` where they may not write any more (`MembersService.remove`), and the task
+  announcer tells everybody who keeps the place when the one named does not - the plants may have moved to a place
+  that person was never in.
 - A write is authorised on every subject it names (an entry's grow, space, device, plants, media), not on a primary
   one. A write that must happen once rests on a unique index, and a duplicate key (E11000, `isDuplicateKey()` in
   `database/duplicate-key.ts`) is answered as already done: a read followed by a write cannot stop a race, and there
@@ -250,8 +258,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
 - `DELETE /v1/sessions`, `PUT /v1/me/password` and a moved login address end every other session of the account.
 - `@RateLimited` (per address and route, in memory) guards only the doors without a session: sign-in, sign-up,
   activation, password reset, recovery and change, the demo and automation logins (each with its own budget, so demo visitors
-  cannot throttle sign-ins), invite lookups, the public and Open Graph routes. One door with a session has a budget
-  too: testing a stream's address (`POST /v1/cameras/test-captures`, ten a minute), because each start is an ffmpeg
+  cannot throttle sign-ins), invite lookups, the public and Open Graph routes. Few doors with a session have a budget
+  too: a new password, a new address and deleting the account, which ask for the current password, and
+  testing a stream's address (`POST /v1/cameras/test-captures`, ten a minute), because each start is an ffmpeg
   run at an address of the caller's choosing that writes nothing to look back at (Chris, 2026-11-14, gave the
   route; the budget is the redesign session's).
 - Sign-in, password reset, adding a member by handle and invite previews answer alike whether or not the account or
@@ -285,7 +294,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   move the old address is told in both languages (a failed send is only logged), every other session ends, recovery
   links are retired and the alarm address follows only where it was the old login address. The `ADMINUSER_*`
   account keeps its address (409 `admin_address_kept`, `Me.emailKept`): the next boot would create it again under
-  the configured one. Addresses are stored as typed; an administrator's change under Verwaltung stays as it was.
+  the configured one. An administrator's change under Verwaltung stays as it was.
 - **What an account names is checked to be its own** (2026-12-22). Its avatar is a picture it uploaded as
   `kind: avatar` (422 `avatar_not_own`); the public page and the export ask the same (`isAvatarOf`). What goes with a
   deleted account is decided by who uploaded a picture and where it hangs, never by a row that names it: a guest's
@@ -301,8 +310,28 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `manage` on a plan step's device. A line that is not about the reminder's grow or place, or names a task that is
   gone or already ticked off, is written without it, in `PATCH` too. A line closes a due reminder of the place, and
   quietens its devices, only where its author may log in that place.
+- **An address and a username are one whatever their case, and stored as typed** (Chris, 2026-12-22). `users.emailKey`
+  and `users.handleKey` hold `nameKey` of them, required and unique; `AccountsService.store` and `apply`, the only
+  writers, set them. Everything that finds an account by either name goes by `namedLike`: sign-in, sign-up, a reset -
+  whose mail goes to the stored address, not to the one typed -, adding a member, `/@name`, and the `ADMINUSER_*`
+  account at boot, so another case in the environment does not create a second administrator.
+- **Two accounts whose names differ only in case or spacing are not wanted** (Chris, 2026-12-23): the server does not
+  start on a database that holds such a pair, `migrate:check` says so beforehand, and a person sorts it out. One
+  address is one person, so the unwanted account goes; one username may be two people, so one of them gets another
+  (`AccountsSharingAName`, `migrations/account-names.ts`; the steps are in `server/src/migrations/README.md`). Nothing
+  else in the code knows such pairs. Every start asks, not only step `045-account-names-and-former-owners`, and fills
+  the keys that are missing or old: a version from before the keys, run for a while after a rollback, writes accounts
+  without them and moves names without moving their key. The indexes are sparse, so it can go on making accounts.
+- **A username is letters a-z, digits and `. _ -`, with at least one letter or digit, at most 30 characters** (Chris,
+  2026-12-22), because it is an address (`/@name`) and the only name others see: 422 `handle_invalid`, by
+  `usernameFits` (`shared-types/src/v1/usernames.ts`), which the forms ask too. It is asked of a name being taken, by
+  a sign-up, its owner or an administrator; a name from before the rule stays, and a write that repeats it is no
+  change. A sign-up's address must be one a mail can reach (400 `validation_failed` naming `email`); signing in and
+  an administrator's account take any text, for logins that never were an address (`ADMINUSER_USERNAME=admin`).
 - `DELETE /v1/me` and `DELETE /v1/admin/users/{id}` run one resumable cascade (`account-deletion.service.ts`). It
-  refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
+  refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway. Deleting
+  one's own needs the password (Chris, 2026-12-22), as moving the address and changing the password do: `DELETE
+  /v1/me {currentPassword}`, ten a minute, 401 `current_password_wrong`.
   Its grows go by the rule of a grow deleted on its own (`removeGrowRemains`): what a host's devices and plan
   recorded while one stood in their place stays in the host's diary, without the grow (Chris, 2026-12-22).
 
@@ -316,6 +345,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   account under Benutzer, asked first; on the wire it is `isDemo` in `PATCH /v1/admin/users/{id}`, which takes it off
   the account before. Deactivating or deleting the account ends it for good. `GET /v1/me` does not tell it. Without one the demo is empty, and step `039-demo-account` picks none: whoever
   put one device into the demo agreed to that device and not to the whole account.
+- `GET /v1/sessions/demo` says whether there is a demo (`{available}`), openly and never whose it is. The app offers
+  one, on the sign-in and on the Start of an empty account, only on a yes: a self-hosted install has none until an
+  administrator picks an account, and an administrator can end it at any time, so it is no build setting.
 - A demo session reads everything the account owns, ended and archived included, and a grow of somebody else's only
   while it runs in one of the account's places (Chris, 2026-10-17: that place's Start shows it, so its page and charts
   have to open). What others share with the account is not shown: a grow's time in a place of somebody else is left out

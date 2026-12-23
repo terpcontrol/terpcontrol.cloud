@@ -4,6 +4,7 @@ import { HardwareReportService } from '@modules/device-protocol/hardware-report.
 import { DevicesService } from '@modules/v1/device/devices.service';
 import { ClimatePresets } from '@modules/v1/grow/climate-presets.port';
 import { GrowsService } from '@modules/v1/grow/grows.service';
+import { DeviceConfigurationWriter } from '@modules/v1/plan/device-configuration.port';
 import { PhaseWriterService } from '@modules/v1/phase/phase-writer.service';
 import { SpacesService } from '@modules/v1/space/spaces.service';
 import { V1TestDatabase } from './v1-database';
@@ -17,8 +18,26 @@ import { V1TestDatabase } from './v1-database';
 export const accessOn = (db: V1TestDatabase): AccessService =>
   new AccessService(db.spaces, db.grows, db.plants, db.devices, db.cameras, db.entries, db.media, db.memberships, db.shareLinks);
 
-export const devicesOn = (db: V1TestDatabase, access: AccessService, hardware: HardwareReportService | null = null): DevicesService =>
-  new DevicesService(db.devices, db.claimCodes, db.spaces, db.memberships, db.cameras, db.plans, db.alarmRules, db.alerts, access, null, hardware);
+export const devicesOn = (
+  db: V1TestDatabase,
+  access: AccessService,
+  hardware: HardwareReportService | null = null,
+  configuration: DeviceConfigurationWriter | null = null,
+): DevicesService =>
+  new DevicesService(
+    db.devices,
+    db.claimCodes,
+    db.spaces,
+    db.memberships,
+    db.cameras,
+    db.plans,
+    db.alarmRules,
+    db.alerts,
+    access,
+    null,
+    hardware,
+    configuration,
+  );
 
 export const spacesOn = (db: V1TestDatabase, access: AccessService, devices = devicesOn(db, access)): SpacesService =>
   new SpacesService(db.spaces, db.memberships, db.invites, db.shareLinks, db.reminders, db.devices, db.cameras, db.grows, devices, access);

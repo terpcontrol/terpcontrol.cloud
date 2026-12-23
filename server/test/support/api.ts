@@ -89,7 +89,8 @@ export const createAccount = async (prefix = 'user'): Promise<Session> => {
 
   await anonymous()
     .post('/v1/users')
-    .send({ email: username, handle: unique(prefix), password })
+    // A username has at most 30 characters, 13 of which make it unique.
+    .send({ email: username, handle: unique(prefix.slice(0, 17)), password })
     .expect(201);
   return login(username, password);
 };

@@ -69,6 +69,7 @@ string exists in English and German, with no English left in the German catalogu
 | writing into the diary; what is written | log; entry | eintragen; Eintrag (never loggen) |
 | readings where the targets are | on target | im Ziel ("in band" / "im Zielband" only for the share of a day) |
 | the account | account | Konto, also in sign-in and activation |
+| the name others see | username | Benutzername (`handle` only in the code, never Handle on screen) |
 | the page of curves | Timeline | Verlauf; what it draws are Kurven, not Graphen, Charts or Diagramme |
 | what a device holds | targets | Zielwerte, not Sollwerte |
 | a stage's climate in one tap; a saved plan | climate preset; template | Klima-Preset; Vorlage |

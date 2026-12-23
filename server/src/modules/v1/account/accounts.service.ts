@@ -5,11 +5,12 @@ import { compare, hash } from 'bcrypt';
 import { Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import { AdminUserCreate, AdminUserUpdate, Me, MeUpdate, NotificationCategory, NotificationSettings, User } from '@fg2/shared-types/v1';
+import { nameKey, USERNAME_MAX_LENGTH, usernameFits } from '@fg2/shared-types/v1-schemas';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
 import { isAvatarOf } from '@common/v1/avatar';
 import { conflict, notFound, tooManyRequests, unprocessable } from '@common/v1/problem';
-import { isDuplicateKey } from '@database/duplicate-key';
+import { duplicateField, isDuplicateKey } from '@database/duplicate-key';
 import { MODEL_V1 } from '@database/models';
 import { StoredEmailChange } from '@database/schemas/v1/email-changes.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
@@ -19,7 +20,7 @@ import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { StoredPushSubscription } from '@database/schemas/v1/push-subscriptions.schema';
 import { StoredSession } from '@database/schemas/v1/sessions.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { StoredNotificationSettings, StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, SHOWN_AS_DEMO, StoredNotificationSettings, StoredUser } from '@database/schemas/v1/users.schema';
 import { authConfig, notificationsConfig, premiumConfig, pushAvailable, retentionConfig, telegramAvailable } from '@config/configuration';
 import { climateWindowOf } from '@modules/retention/climate-window';
 import { alertCategory } from '@fg2/shared-types/v1-schemas/alert-routing.js';
@@ -98,7 +99,7 @@ export class AccountsService implements OnModuleInit {
 
     try {
       const passwordHash = await hash(adminPassword, PASSWORD_ROUNDS);
-      const existing = await this.users.findOne({ email: adminUsername }, { id: 1 }).lean();
+      const existing = await this.byEmail(adminUsername);
 
       if (existing) {
         await this.users.updateOne({ id: existing.id }, { $set: { passwordHash, isAdmin: true, isActive: true, activationCode: null } });
@@ -124,7 +125,7 @@ export class AccountsService implements OnModuleInit {
 
   /** By the login identity. Never answers whether an address is registered to anyone but the caller of this. */
   public async byEmail(email: string): Promise<StoredUser | null> {
-    return this.users.findOne({ email }).lean();
+    return this.users.findOne(namedLike('email', email)).lean();
   }
 
   /** The same, as a demand: a route that names an account it cannot find has been given a wrong id. */
@@ -145,10 +146,18 @@ export class AccountsService implements OnModuleInit {
    * middle of one would write into the half that is still standing.
    */
   public async verify(email: string, password: string): Promise<StoredUser | null> {
-    const user = await this.users.findOne({ email, deletionStartedAt: null }).select(WITH_PASSWORD).lean();
+    const user = await this.users
+      .findOne({ ...namedLike('email', email), deletionStartedAt: null })
+      .select(WITH_PASSWORD)
+      .lean();
     if (!user) return null;
 
     return (await compare(password, user.passwordHash)) ? user : null;
+  }
+
+  /** Whether there is a demo to open; never whose account it is. */
+  public async hasDemo(): Promise<boolean> {
+    return (await this.users.exists(SHOWN_AS_DEMO)) !== null;
   }
 
   public async list(query: PageQuery): Promise<CursorPage<User>> {
@@ -225,9 +234,7 @@ export class AccountsService implements OnModuleInit {
    * for the password again reaches.
    */
   public async updateOwn(id: string, body: MeUpdate): Promise<StoredUser> {
-    if (body.handle !== undefined) await this.claimHandle(body.handle, id);
-
-    const { notifications, preferences, ...rest } = body;
+    const { notifications, preferences, ...rest } = await this.claimed(id, body);
     const changes: Record<string, unknown> = { ...rest };
     if (rest.avatarMediaId || notifications !== undefined) {
       const user = await this.require(id);
@@ -323,10 +330,7 @@ export class AccountsService implements OnModuleInit {
    * still waiting for its code goes too.
    */
   public async updateAsAdmin(id: string, body: AdminUserUpdate): Promise<StoredUser> {
-    const { password, ...rest } = body;
-
-    if (rest.email !== undefined) await this.claimEmail(rest.email, id);
-    if (rest.handle !== undefined) await this.claimHandle(rest.handle, id);
+    const { password, ...rest } = await this.claimed(id, body);
 
     const changes: Partial<StoredUser> = { ...rest };
     if (password !== undefined) changes.passwordHash = await hash(password, PASSWORD_ROUNDS);
@@ -350,7 +354,7 @@ export class AccountsService implements OnModuleInit {
       if (rest.isDemo && isDuplicateKey(error)) throw conflict('demo_account_taken', 'Another account has just been made the demo account.');
       throw error;
     });
-    if (rest.email !== undefined || password !== undefined) await this.discardEmailChange(id);
+    if (body.email !== undefined || password !== undefined) await this.discardEmailChange(id);
 
     return updated;
   }
@@ -361,8 +365,8 @@ export class AccountsService implements OnModuleInit {
    * create a second administrator under the configured one; the address is the
    * operator's to change, in the environment, and the account cannot move it.
    */
-  public addressKept(user: Pick<StoredUser, 'email'>): boolean {
-    return user.email === this.auth.adminUsername;
+  public async addressKept(user: Pick<StoredUser, 'id'>): Promise<boolean> {
+    return (await this.byEmail(this.auth.adminUsername))?.id === user.id;
   }
 
   /**
@@ -375,13 +379,7 @@ export class AccountsService implements OnModuleInit {
   public async moveEmail(id: string, email: string): Promise<StoredUser> {
     const user = await this.require(id);
     await this.claimEmail(email, id);
-
-    try {
-      await this.apply(id, { email });
-    } catch (error) {
-      if (isDuplicateKey(error)) throw conflict('email_taken', 'There is already an account with that address.');
-      throw error;
-    }
+    await this.apply(id, { email });
     await this.users.updateOne({ id, 'notifications.channels.email': user.email }, { $set: { 'notifications.channels.email': email } });
 
     return this.require(id);
@@ -575,7 +573,7 @@ export class AccountsService implements OnModuleInit {
       pushSubscribed,
       termsToAccept: this.termsToAccept(user),
       pendingEmail: (await this.emailChanges.findOne({ userId: user.id, expiresAt: { $gt: new Date() } }, { email: 1 }).lean())?.email ?? null,
-      emailKept: this.addressKept(user),
+      emailKept: await this.addressKept(user),
       layers: await layersOf(user.id, user.preferences.diary, {
         grows: this.grows,
         entries: this.entries,
@@ -614,7 +612,7 @@ export class AccountsService implements OnModuleInit {
 
   /** Everything not named here is the schema's default, which is where a new field's "none" is decided. */
   private async store(account: Partial<StoredUser> & { email: string; handle: string; passwordHash: string }): Promise<StoredUser> {
-    const created = await this.users.create({ ...account, id: randomUUID() });
+    const created = await this.users.create({ ...account, id: randomUUID() }).catch(nameTaken);
     return created.toObject<StoredUser>();
   }
 
@@ -623,20 +621,45 @@ export class AccountsService implements OnModuleInit {
     // answered as such: an empty `$set` is a write the database refuses.
     if (Object.keys(changes).length === 0) return this.require(id);
 
-    const updated = await this.users.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean();
+    // A new address or username takes its key along; every write of either goes through here or `store`.
+    const { email, handle } = changes;
+    const keys = {
+      ...(typeof email === 'string' ? { emailKey: nameKey(email) } : {}),
+      ...(typeof handle === 'string' ? { handleKey: nameKey(handle) } : {}),
+    };
+    const updated = await this.users
+      .findOneAndUpdate({ id }, { $set: { ...changes, ...keys } }, { returnDocument: 'after' })
+      .lean()
+      .catch(nameTaken);
     if (!updated) throw notFound('user_not_found', 'There is no account with that id.');
 
     return updated;
   }
 
   /**
+   * An update without the names it does not change, and with the ones it does
+   * checked. What an account already has stays its own whatever the rules have
+   * become since, so it is not claimed again.
+   */
+  private async claimed<T extends { email?: string; handle?: string }>(id: string, body: T): Promise<T> {
+    if (body.email === undefined && body.handle === undefined) return body;
+
+    const account = await this.require(id);
+    const changes = { ...body };
+    if (body.email === account.email) delete changes.email;
+    if (body.handle === account.handle) delete changes.handle;
+    if (changes.email !== undefined) await this.claimEmail(changes.email, id);
+    if (changes.handle !== undefined) await this.claimHandle(changes.handle, id);
+
+    return changes;
+  }
+
+  /**
    * The two unique names, checked before they are written. The indexes are what
-   * make them unique; this is what makes a collision a sentence naming the field
-   * rather than a driver error.
+   * make them unique, and `nameTaken` words what they refuse in a race.
    */
   public async claimEmail(email: string, ownedBy: string | null): Promise<void> {
-    const taken = await this.users.findOne({ email }, { id: 1 }).lean();
-    if (taken && taken.id !== ownedBy) throw conflict('email_taken', 'There is already an account with that address.');
+    if (await this.users.exists({ id: { $ne: ownedBy }, ...namedLike('email', email) })) throw emailTaken();
   }
 
   private async claimHandle(handle: string, ownedBy: string | null): Promise<void> {
@@ -644,8 +667,11 @@ export class AccountsService implements OnModuleInit {
       const detail = 'A username cannot be empty.';
       throw unprocessable('handle_required', detail, [{ field: 'handle', code: 'required', detail }]);
     }
-    const taken = await this.users.findOne({ handle }, { id: 1 }).lean();
-    if (taken && taken.id !== ownedBy) throw conflict('handle_taken', 'That handle is taken.');
+    if (!usernameFits(handle)) {
+      const detail = `A username is made of the letters a-z, digits and . _ - and has at most ${USERNAME_MAX_LENGTH} characters.`;
+      throw unprocessable('handle_invalid', detail, [{ field: 'handle', code: 'invalid_format', detail }]);
+    }
+    if (await this.users.exists({ id: { $ne: ownedBy }, ...namedLike('handle', handle) })) throw handleTaken();
   }
 
   /**
@@ -655,16 +681,29 @@ export class AccountsService implements OnModuleInit {
    * thing that fails.
    */
   private async freeHandle(email: string): Promise<string> {
-    const wanted =
-      email
-        .split('@')[0]
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]/g, '') || 'admin';
-    const taken = await this.users.findOne({ handle: wanted }, { id: 1 }).lean();
+    const local = email
+      .split('@')[0]
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      // With room for the suffix.
+      .slice(0, USERNAME_MAX_LENGTH - 9);
+    const wanted = usernameFits(local) ? local : 'admin';
+    const taken = await this.users.exists(namedLike('handle', wanted));
 
     return taken ? `${wanted}-${randomUUID().slice(0, 8)}` : wanted;
   }
 }
+
+const emailTaken = () => conflict('email_taken', 'There is already an account with that address.');
+const handleTaken = () => conflict('handle_taken', 'That username is taken.');
+
+/** Two requests at once can both find a name free; the index refuses the second write, and it is told what the first check would have said. */
+const nameTaken = (error: unknown): never => {
+  const field = duplicateField(error);
+  if (field === 'email' || field === 'emailKey') throw emailTaken();
+  if (field === 'handle' || field === 'handleKey') throw handleTaken();
+  throw error;
+};
 
 /**
  * The one difference between the notification settings on the wire and the ones

@@ -75,6 +75,39 @@ the two: a handful of steps count as applied, the rest transform freshly restore
 *succeeds* half-migrated. The collections no recorded step has reached yet are not asked about — that is
 precisely where a resumable run leaves them.
 
+## Two accounts with one address or username
+
+An e-mail address and a username are unique whatever their case and spacing. Where a database holds two accounts that
+share one, what becomes of them is a person's to say (Chris, 2026-12-23), so the server **refuses to start**, and
+`migrate:check` and a dry run refuse in the same words (`account-names.ts`, `AccountsSharingAName`). The report names
+each account by its id, the day it was made, whether it is active and how many devices it owns - never by its address
+or username. No account has been changed by then.
+
+This section is about a database already in the new shape, where an account carries `id`, `email` and `handle`. An
+install from before the rewrite hears of it from [the preflight](#the-preflight).
+
+- **One e-mail address:** one mailbox, so one person's two accounts. Decide which stays; the other goes.
+- **One username:** often two people who chose, or were given, the same word. Nobody's account goes: one of the two
+  needs another username, and is told, because it is part of the address of a public profile.
+
+Where `./migrate-check.sh` said it before the upgrade, do either under Verwaltung in the version that is still running:
+delete the account, or change its username. Where the server is down already, one write in the database is enough:
+
+```js
+// an unwanted account: out of the other's way first, deleted once the server runs
+db.users.updateOne({ id: "<id>" }, { $set: { email: "remove-<id>@example.invalid" } })
+// a username
+db.users.updateOne({ id: "<id>" }, { $set: { handle: "<another username>" } })
+```
+
+Then start again - a run that was stopped by this carries on with the steps that are left - and delete the unwanted
+account under Verwaltung. Do not delete its row in the database: only the deletion under Verwaltung takes along its
+places, grows and pictures and hands its devices back without its plan, alarm rules and camera password. Two accounts
+that share both need both writes. The `ADMINUSER_*` account cannot be deleted, so that one is the one to keep.
+
+It is asked on every start, not only while `045` is pending, and the keys of accounts an earlier version of the server
+wrote in the meantime are filled then too, so neither write has to touch `emailKey` or `handleKey`.
+
 ## A row it cannot take stops it
 
 A transform that meets a row it cannot carry records it with its reason and **stops the run there**. The steps
@@ -137,6 +170,7 @@ whatsoever about the transforms after it.
 | `039-demo-account` | Takes `isDemo` off every device, space, camera and grow and drops the two indexes on it: the demo shows one account, which an administrator picks, and no account is picked here - so the demo is empty until somebody does. Counts `<collection>.demoFlagRemoved`. `025-demo-places`, which kept those flags in step with the devices, is gone with them. Reads the new collections and moves nothing aside. |
 | `041-ended-access` | Closes a place for the guests who left it before a grow kept when that was: every stay of a grow in a place its owner neither owns nor is let into gets this run's time as `seenUntil`, up to which the grow tells them of the place. The real moment was never written down. And takes the activation code from accounts an administrator switched off: inactive ones that own, were let into or are signed in to anything, which one still waiting for its code never does. Counts `grows.staysClosed` and `users.codesDropped`. Reads the new collections and moves nothing aside. |
 | `043-films-by-their-span` | Gives every `custom` film the end of the span it was asked for (`spanEndsAt`, taken from its `endsAt`) and drops the unique `media` index that allowed one film per start, which would stand beside the schema's new one and go on refusing the second. Takes `filmMediaId` off a grow whose film is gone, and marks a film of a phase, a grow or a chosen range whose camera has no still left from before the end of the film's first day but those a diary holds (`picturesGone`), so that it is not made again without its beginning. Waits with the drop while an index of `media` is being built, which MongoDB up to 4.4 refuses. Counts `media.filmsGivenTheirSpan`, `media.filmsWithPicturesGone`, `grows.filmGone` and `media.startIndexDropped`. Reads the new collections and moves nothing aside. |
+| `045-account-names-and-former-owners` | Gives every account `emailKey` and `handleKey`, its address and username without regard to case, by which they are unique and looked up since. Refuses, before it writes anything and on a dry run too, where two accounts share an address or a username but for case or spacing ([below](#two-accounts-with-one-address-or-username)). Changes no name; counts `users.keyed`, and a second run writes nothing. Clears who held a device given up before, and what they called it, where that account no longer exists (`devices.formerOwnersForgotten`). Reads the new collections and moves nothing aside. |
 
 Each step declares the collections it reads as `moves` and the runner moves them aside before calling it; the move
 is skipped when it has already happened, so a step that shares a source with an earlier one finds it already moved,
@@ -208,8 +242,14 @@ at all** — the process ends non-zero with the whole list on stderr.
 It is there because a transform can reject a document and carry on, but cannot decide between two rows that both
 claim to be the same thing: two accounts under one `user_id` own one set of devices, and which of them owns them
 is not in the data. That is a question for a person, every such question is asked at once rather than one per
-attempt, and the report carries what the answer turns on — for each row its `_id`, and the address, the date, the
-state and the counts that tell it from the others.
+attempt, and the report carries what the answer turns on — for each row its `_id`, and the date, the state and the
+counts that tell it from the others. An account's address is not in it, because the report is in the boot log too.
+
+Two accounts under one e-mail address, whatever its case and spacing, are found here as long as the database has the
+old shape, in which an account is named by `user_id` and its address is `username`. Do not delete the unwanted one in
+the version from before the rewrite: that removes its row and leaves what it owns. Give it an address of its own,
+`db.users.updateOne({ user_id: "<id>" }, { $set: { username: "remove-<id>@example.invalid" } })`, migrate, and delete
+the account under Verwaltung afterwards. Usernames are made by `002-users` and cannot collide.
 
 **Every check counts what is in the collections.** None of them asks an index and none believes one: mongoose
 builds a model's indexes in the background and swallows a build that failed, so a unique index added to a

@@ -392,14 +392,18 @@ describe('announcing a task that is due', () => {
     await db.users.updateOne({ id: OWNER }, { $set: { 'notifications.routing.tasks': ['push'] } });
     await rhythm({ assigneeId: OWNER, createdAt: new Date(Date.now() - 9 * DAY_MS) });
     await rhythm({ id: 'reminder-2', assigneeId: MEMBER });
+    let unanswered: Promise<void> | undefined;
     const reached = new Promise<void>(resolve => {
       const answering = { name: 'email' as const, send: async (to: StoredUser) => (sent.push({ channel: 'email', userId: to.id }), resolve(), null) };
-      notifications = build([silent('push'), answering]);
+      // Both are waited for: a run still on its way to the first person would read the next test's accounts and write to its list.
+      unanswered = new Promise<void>(asked => {
+        notifications = build([{ name: 'push', send: () => (asked(), new Promise(() => undefined)) }, answering]);
+      });
     });
     const recipients = new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows);
 
     void new TaskAnnouncerService(db.reminders, db.entries, db.spaces, db.grows, notifications, recipients).run();
-    await Promise.race([reached, new Promise(resolve => setTimeout(resolve, 2000))]);
+    await Promise.race([Promise.all([reached, unanswered]), new Promise(resolve => setTimeout(resolve, 2000))]);
 
     expect(sent.map(one => one.userId)).toEqual([MEMBER]);
   });
@@ -410,6 +414,15 @@ describe('announcing a task that is due', () => {
     await announcer.run();
 
     expect(sent.map(one => one.userId)).toEqual([MEMBER]);
+  });
+
+  it('tells everybody who keeps the tent where the person it was given to does not any more', async () => {
+    await rhythm({ assigneeId: MEMBER });
+    await db.memberships.deleteOne({ spaceId: SPACE, userId: MEMBER });
+
+    await announcer.run();
+
+    expect(sent.map(one => one.userId)).toEqual([OWNER]);
   });
 
   it('says nothing about work that is not due yet', async () => {

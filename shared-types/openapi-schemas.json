@@ -1288,6 +1288,18 @@
       "newPassword"
     ]
   },
+  "AccountDeletion": {
+    "type": "object",
+    "properties": {
+      "currentPassword": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "currentPassword"
+    ]
+  },
   "EmailChange": {
     "type": "object",
     "properties": {
@@ -1310,7 +1322,9 @@
     "type": "object",
     "properties": {
       "email": {
-        "type": "string"
+        "type": "string",
+        "format": "email",
+        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
       },
       "handle": {
         "type": "string"
@@ -1526,6 +1540,17 @@
       "handle",
       "isAdmin",
       "isDemo"
+    ]
+  },
+  "DemoOffer": {
+    "type": "object",
+    "properties": {
+      "available": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "available"
     ]
   },
   "SessionResult": {

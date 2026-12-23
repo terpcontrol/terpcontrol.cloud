@@ -114,7 +114,6 @@ const build = (): void => {
     resets,
     devices,
     data as never,
-    { ...AUTH },
   );
 };
 
@@ -550,6 +549,19 @@ describe('the hardware', () => {
     expect(await db.alarmRules.countDocuments({})).toBe(0);
     expect(await db.alerts.countDocuments({})).toBe(0);
     expect(await db.entries.countDocuments({})).toBe(0);
+  });
+
+  it('that was given up before keeps neither whose it was nor what they called it', async () => {
+    const [leaving, staying] = [await signUp('leaving'), await signUp('staying')];
+    const givenUp = (id: string, ownerId: string) =>
+      db.devices.create({ id, type: 'fan', ownerId: null, state: { released: { at: new Date(), by: 'given_up', ownerId, name: 'A fan of mine' } } });
+    await givenUp('device-theirs', leaving.id);
+    await givenUp('device-other', staying.id);
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect((await db.devices.findOne({ id: 'device-theirs' }).lean())?.state.released).toMatchObject({ by: 'given_up', ownerId: null, name: null });
+    expect((await db.devices.findOne({ id: 'device-other' }).lean())?.state.released).toMatchObject({ ownerId: staying.id, name: 'A fan of mine' });
   });
 
   it('takes what the device measured for the account with it, back past its first stay', async () => {

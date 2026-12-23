@@ -30,7 +30,7 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { MediaService } from '../camera/media.service';
 import { readingNamesOf } from '../diary/diary-entries';
 import { GrowReportService } from '../diary/report.service';
@@ -202,7 +202,9 @@ export class PublicPagesService {
    * an empty page would still confirm that the handle is taken.
    */
   public async publicUser(handle: string): Promise<{ author: StoredUser; grows: GrowDocument[] }> {
-    const author = await this.users.findOne({ handle, publicProfile: true, isActive: true, deletionStartedAt: null }).lean<StoredUser>();
+    const author = await this.users
+      .findOne({ ...namedLike('handle', handle), publicProfile: true, isActive: true, deletionStartedAt: null })
+      .lean<StoredUser>();
     if (!author) throw notFound('user_not_found', 'There is no public profile at that address.');
 
     // Newest first: a profile opens on what its author is growing now.

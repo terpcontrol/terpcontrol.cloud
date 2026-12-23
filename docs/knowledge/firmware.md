@@ -354,7 +354,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   device stays inside or outside the share. A device that owes an update is told 30 s after it is seen, and again with
   the delay doubling up to 24 h.
 - Channels (`firmware.channel` of a device): a new device starts on `stable`, pinned to the build it registers with
-  (Chris, 2026-10-02); registering again re-pins the class's stable build and keeps the channel. A `manual` device
+  (Chris, 2026-10-02); registering again re-pins the class's stable build and keeps the channel; giving the device up
+  puts it back on `stable` (Chris, 2026-12-22). A `manual` device
   gets exactly the build it is pinned to: a grower may pick any build that was ever stable, anything newer than the
   newest of those, and the running and targeted builds (`GET /v1/devices/{id}/firmwares`, `PATCH /v1/devices/{id}`;
   Chris, 2026-10-06). The list offers an administrator the same (Chris, 2026-12-18); only `PATCH` lets one put a

@@ -133,7 +133,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     write °C, grams and litres, and the stored preference waits for views that convert.
   - *A refusal is said where it belongs*: a wrong current password under its field ("Das aktuelle Passwort
     stimmt nicht."), a taken, unchanged or malformed address under
-    the address field, and the session stays. Deleting the account says in its question that everybody who sees
+    the address field, and the session stays. Deleting the account asks for the username typed out and the current
+    password (Chris, 2026-12-22), says in its question that everybody who sees
     the account's places loses them, forgets the session without asking a server that has already ended it, and
     lands on the sign-in page under "Dein Konto ist gelöscht.".
   - *The login address is changed like the password* (`EmailRow`, `screens/me/account/Account.tsx`; issue #254):
@@ -515,7 +516,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   "Der Server meldet einen Fehler", which is not the reader's connection - says that the devices regulate on
   (to an account this browser last saw with one, §3) and when this browser last had an answer (`terp.loaded.<user>`), and its "Nochmal versuchen" says "Versuche es …"
   for as long as it is asking. An account with nothing is asked "Womit fängst du an?" - a device, a grow without
-  one, the demo, an invitation. A member let into somebody's place is told whose it is and what they may do ("von
+  one, the demo where the install has one, an invitation. A member let into somebody's place is told whose it is and what they may do ("von
   @… · du darfst eintragen"; a long room or handle is cut inside its own box and never runs under the pill) and reads the targets with who can change them; the demo says under a banner that
   it may try anything and nothing is saved, with the way to an account.
 - **A place is one climate on Start** (Chris, 2026-11-11): its readings, its sentence and its targets are those of

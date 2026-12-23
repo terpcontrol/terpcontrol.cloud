@@ -24,6 +24,7 @@ import { grows } from '@/migrations/steps/010-grows';
 import { newestRepeatedLines } from '@/migrations/steps/011-entries';
 import { MigrationContext } from '@/migrations/migration';
 import { MigrationRunner, RejectedRows, RunEvent, runProgress } from '@/migrations/migration-runner';
+import { AccountsSharingAName } from '@/migrations/account-names';
 import { StaleMigrationRecord, TwoGenerationsOfOldData } from '@/migrations/preflight';
 import { MIGRATION_STEPS } from '@/migrations/steps';
 import { warningsRouting } from '@/migrations/steps/015-warnings-routing';
@@ -52,6 +53,7 @@ import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
 import { buildsOfPastUpdates } from '@/migrations/steps/040-builds-of-past-updates';
 import { endedAccess } from '@/migrations/steps/041-ended-access';
 import { filmsByTheirSpan } from '@/migrations/steps/043-films-by-their-span';
+import { accountNamesAndFormerOwners } from '@/migrations/steps/045-account-names-and-former-owners';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
@@ -3457,5 +3459,194 @@ describe('the codes of accounts an administrator switched off', () => {
     const again = new MigrationContext(db(), false, new Date(AT + DAY));
     await endedAccess.run(again);
     expect(again.stats).toMatchObject({ 'users.codesDropped': 0 });
+  });
+});
+
+describe('the keys addresses and usernames are compared by', () => {
+  const account = (id: string, email: string, handle: string, more: Record<string, unknown> = {}) => ({
+    id,
+    email,
+    handle,
+    isActive: true,
+    createdAt: new Date(AT),
+    deletionStartedAt: null,
+    ...more,
+  });
+  const keysOf = async (id: string) => {
+    const row = await one<Record<string, any>>('users', { id });
+    return [row?.email, row?.emailKey, row?.handle, row?.handleKey];
+  };
+  const run = async (dryRun = false) => {
+    const context = new MigrationContext(db(), dryRun, new Date(AT));
+    await accountNamesAndFormerOwners.run(context);
+    return context.stats;
+  };
+
+  /** The runner over a database every step has run on, so that only what each start asks is left. */
+  const start = async () => {
+    const runner = new MigrationRunner(connection);
+    await runner.run({ dryRun: false, allowRejects: true });
+    await runner.finish();
+  };
+  const recordEveryStep = () => collection('migrations').insertMany(MIGRATION_STEPS.map(step => ({ name: step.name })));
+  /** An account in the new shape stands under `users`, so the fixture's old rows have to be gone. */
+  const emptied = async () => {
+    for (const existing of await db().collections()) await existing.drop();
+  };
+  const allUsers = () => collection('users').find().sort({ id: 1 }).toArray();
+
+  it('gives every account its own, whatever its spelling, changes no name and writes nothing the second time', async () => {
+    await emptied();
+    await collection('users').insertMany([
+      account('plain', 'plain@test.invalid', 'plain'),
+      account('capital', 'Capital@Test.invalid', 'Capital Name'),
+      // The old shape, which only a dry run can meet under this name.
+      { user_id: 'old', username: 'old@test.invalid' },
+    ]);
+
+    expect(await run(true)).toMatchObject({ 'users.keyed': 2, rejected: 0 });
+    expect(await keysOf('plain')).toEqual(['plain@test.invalid', undefined, 'plain', undefined]);
+
+    expect(await run()).toMatchObject({ 'users.keyed': 2 });
+    expect(await keysOf('plain')).toEqual(['plain@test.invalid', 'plain@test.invalid', 'plain', 'plain']);
+    expect(await keysOf('capital')).toEqual(['Capital@Test.invalid', 'capital@test.invalid', 'Capital Name', 'capital name']);
+    expect(await run()).toEqual({ 'users.keyed': 0, 'devices.formerOwnersForgotten': 0, rejected: 0 });
+  });
+
+  const HOW_LONG = `created ${new Date(AT).toISOString().slice(0, 10)}`;
+  it.each([
+    {
+      said: 'e-mail address',
+      rows: [account('one', 'Max@test.invalid', 'first'), account('two', 'max@test.invalid', 'second', { isActive: false })],
+      group: 'The same e-mail address. The unwanted account has to go:',
+      ways: [
+        '  db.users.updateOne({ id: "<unwanted id>" }, { $set: { email: "remove-<unwanted id>@example.invalid" } })',
+        '  Then start again and delete that account under Admin (Verwaltung): only that takes along everything it owns.',
+      ],
+      way: { email: 'remove-two@example.invalid' },
+    },
+    {
+      said: 'username',
+      // Spacing is folded as case is; nothing refused such a name before the rule.
+      rows: [account('one', 'first@test.invalid', 'Max M'), account('two', 'second@test.invalid', 'max  m', { isActive: false })],
+      group: 'The same username. These may well be two people, so one of them needs another username:',
+      ways: ['  db.users.updateOne({ id: "<id>" }, { $set: { handle: "<another username>" } })', '  Then start again.'],
+      way: { handle: 'max-2' },
+    },
+  ])('refuses two accounts whose $said is one but for case or spacing, writes nothing, and goes on after the write it advises', async one => {
+    await emptied();
+    await collection('users').insertMany([...one.rows.map(row => ({ ...row })), account('three', 'three@test.invalid', 'three')]);
+    await collection('devices').insertMany([
+      { id: 'theirs', ownerId: 'one' },
+      { id: 'given-up', ownerId: null, state: { released: { at: new Date(AT), by: 'given_up', ownerId: 'gone', name: 'My fan' } } },
+    ]);
+    const before = [await allUsers(), await collection('devices').find().sort({ id: 1 }).toArray()];
+    const refused = [
+      'Refusing to start: there are accounts whose e-mail address or username differs only in case or spacing.',
+      'Both are unique whatever their case and spacing. No account has been changed.',
+      '',
+      one.group,
+      `  account one: ${HOW_LONG}, active, owns 1 device`,
+      `  account two: ${HOW_LONG}, not activated, owns 0 devices`,
+      '',
+      'While the previous version still runs, do it there under Admin (Verwaltung): delete the account, or change the username.',
+      'Where it no longer runs, in the database:',
+      ...one.ways,
+      '',
+      'The steps are in server/src/migrations/README.md, "Two accounts with one address or username".',
+    ].join('\n');
+
+    const runner = new MigrationRunner(connection);
+    for (const attempt of [
+      () => run(),
+      () => run(true),
+      () => runner.check(),
+      () => runner.run({ dryRun: true }),
+      () => runner.run({ dryRun: false, allowRejects: true }),
+    ]) {
+      const error = await attempt().then(
+        () => null,
+        reason => reason as Error,
+      );
+      expect(error).toBeInstanceOf(AccountsSharingAName);
+      expect(error?.message).toBe(refused);
+    }
+    expect([await allUsers(), await collection('devices').find().sort({ id: 1 }).toArray()]).toEqual(before);
+    expect(await collection('migrations').countDocuments()).toBe(0);
+
+    await collection('users').updateOne({ id: 'two' }, { $set: one.way });
+    expect(await run()).toMatchObject({ 'users.keyed': 3, 'devices.formerOwnersForgotten': 1 });
+    await expect(runner.check()).resolves.toBeUndefined();
+  });
+
+  it('prints the refusal of the step itself as it is written, with nothing in front of it', async () => {
+    await emptied();
+    await recordEveryStep();
+    await collection('migrations').deleteOne({ name: '045-account-names-and-former-owners' });
+    // Let in after the run has asked, as an earlier step of the same run might.
+    const index = MIGRATION_STEPS.findIndex(step => step.name === '045-account-names-and-former-owners');
+    const original = MIGRATION_STEPS[index];
+    MIGRATION_STEPS[index] = {
+      name: original.name,
+      run: async context => {
+        await collection('users').insertMany([account('one', 'Max@test.invalid', 'first'), account('two', 'max@test.invalid', 'second')]);
+        await original.run(context);
+      },
+    };
+    try {
+      await expect(new MigrationRunner(connection).run({ dryRun: false })).rejects.toThrow(AccountsSharingAName);
+    } finally {
+      MIGRATION_STEPS[index] = original;
+    }
+    expect(await collection('migrations').countDocuments({ name: original.name })).toBe(0);
+  });
+
+  it('on every start, fills what an earlier version of the server left out and corrects what it moved, by unique indexes', async () => {
+    await emptied();
+    await recordEveryStep();
+    await collection('users').insertMany([
+      account('kept', 'kept@test.invalid', 'kept', { emailKey: 'kept@test.invalid', handleKey: 'kept' }),
+      account('swapped-1', 'B@test.invalid', 'b', { emailKey: 'a@test.invalid', handleKey: 'a' }),
+      account('swapped-2', 'A@test.invalid', 'a', { emailKey: 'b@test.invalid', handleKey: 'b' }),
+    ]);
+    for (const [fields, options] of usersSchema.indexes()) await collection('users').createIndex(fields as never, options as never);
+    // Made while an earlier version ran, which knows no keys: more than one of them stands under the indexes.
+    await collection('users').insertMany([
+      account('made-since', 'Since@test.invalid', 'Since'),
+      account('made-later', 'Later@test.invalid', 'Later'),
+    ]);
+
+    await start();
+    expect(await keysOf('made-since')).toEqual(['Since@test.invalid', 'since@test.invalid', 'Since', 'since']);
+    expect(await keysOf('made-later')).toEqual(['Later@test.invalid', 'later@test.invalid', 'Later', 'later']);
+    expect(await keysOf('swapped-1')).toEqual(['B@test.invalid', 'b@test.invalid', 'b', 'b']);
+    expect(await keysOf('swapped-2')).toEqual(['A@test.invalid', 'a@test.invalid', 'a', 'a']);
+    expect(await keysOf('kept')).toEqual(['kept@test.invalid', 'kept@test.invalid', 'kept', 'kept']);
+
+    // And one it let in although another had the name.
+    await collection('users').insertOne(account('twin', 'KEPT@test.invalid', 'twin'));
+    await expect(start()).rejects.toThrow(AccountsSharingAName);
+  });
+
+  it('takes an account that is gone off the devices it had given up, and leaves one that is there', async () => {
+    await collection('users').deleteMany({});
+    await collection('devices').deleteMany({});
+    await collection('users').insertOne(account('here', 'here@test.invalid', 'here'));
+    const released = (ownerId: string | null, name: string | null) => ({ state: { released: { at: new Date(AT), by: 'given_up', ownerId, name } } });
+    await collection('devices').insertMany([
+      { id: 'of-nobody', ownerId: null, ...released('gone', 'My fan') },
+      { id: 'of-somebody', ownerId: null, ...released('here', 'My lamp') },
+      { id: 'never-released', ownerId: 'here', state: { released: null } },
+    ]);
+    const releasedOf = async (id: string) => (await one<{ id: string; state: { released: unknown } }>('devices', { id }))?.state.released;
+
+    expect(await run(true)).toMatchObject({ 'devices.formerOwnersForgotten': 1 });
+    expect(await releasedOf('of-nobody')).toMatchObject({ ownerId: 'gone' });
+
+    expect(await run()).toMatchObject({ 'devices.formerOwnersForgotten': 1 });
+    expect(await releasedOf('of-nobody')).toEqual({ at: new Date(AT), by: 'given_up', ownerId: null, name: null });
+    expect(await releasedOf('of-somebody')).toMatchObject({ ownerId: 'here', name: 'My lamp' });
+    expect(await releasedOf('never-released')).toBeNull();
+    expect(await run()).toMatchObject({ 'devices.formerOwnersForgotten': 0 });
   });
 });

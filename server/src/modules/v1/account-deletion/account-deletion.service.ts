@@ -1,5 +1,4 @@
-import { Inject, Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
-import { ConfigType } from '@nestjs/config';
+import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model, UpdateQuery } from 'mongoose';
 import { BackgroundWork } from '@common/background-work';
@@ -27,7 +26,6 @@ import { SchemeDocument } from '@database/schemas/v1/schemes.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
-import { authConfig } from '@config/configuration';
 import { logger } from '@utils/logger';
 import { AccountsService } from '../account/accounts.service';
 import { PasswordResetService } from '../account/password-reset.service';
@@ -158,7 +156,6 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     private readonly resets: PasswordResetService,
     private readonly devices: DevicesService,
     private readonly data: DataService,
-    @Inject(authConfig.KEY) private readonly auth: ConfigType<typeof authConfig>,
   ) {}
 
   /**
@@ -224,7 +221,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     // The account the environment names is looked up by address and written back
     // on every boot, so deleting it either resurrects it in the middle of the run
     // or re-creates it under a new id and strands everything this one owned.
-    if (user.email === this.auth.adminUsername) {
+    if (await this.accounts.addressKept(user)) {
       throw conflict('admin_account_kept', 'That is the account this install is configured with, and it is not deleted from here.');
     }
 
@@ -239,6 +236,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     await this.eraseOwnRowsElsewhere(user, tally);
     await this.handOverWhatIsLeftElsewhere(userId);
     await this.forgetTheAuthor(userId);
+    await this.forgetFormerOwner(userId);
 
     await this.accounts.remove(userId);
 
@@ -356,6 +354,11 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
 
     for (const id of deviceIds) await this.devices.releaseClaim(id, 'account_deleted');
     tally.devices += deviceIds.length;
+  }
+
+  /** A device given up before keeps who held it and what they called it, for places that go with the account. */
+  private async forgetFormerOwner(userId: string): Promise<void> {
+    await this.deviceRows.updateMany({ 'state.released.ownerId': userId }, { $set: { 'state.released.ownerId': null, 'state.released.name': null } });
   }
 
   private async eraseGrows(userId: string, tally: Tally): Promise<void> {
