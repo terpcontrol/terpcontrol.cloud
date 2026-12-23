@@ -1213,7 +1213,7 @@ What the grow screens of a device's display show - the controller's, the fridge'
 | --- | --- |
 | `rev` | a counter per device (`state.growPush.rev`), raised with every push |
 | `off` | the device owner's UTC offset now, in minutes: the display's "Stand 14:20" |
-| `g` | the grow standing in the device's place with the most plants there: name (20 characters at most), grow day, stage as an index into germination, seedling, vegetative, flowering, drying, curing (`-1` for none yet), week of the stage; `null` without one |
+| `g` | the grow standing in the device's place with the most plants there: name (20 characters at most), grow day, stage as an index into germination, seedling, vegetative, flowering, drying, curing (`-1` for none yet), week of the stage, both of its plants standing there; `null` without one |
 | `t` | up to five open tasks of the place and the grows standing there, due by the end of the owner's day, soonest first: handle, kind (`w` water, `f` feed, `c` chore), label (18 characters at most), suggested litres (0 = none), days overdue |
 | `tn` | how many are open in all |
 

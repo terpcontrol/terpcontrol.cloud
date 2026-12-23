@@ -22,6 +22,7 @@ import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DEMO_WRITE_MESSAGE } from '@utils/demo';
 import { spacesNow } from '../grow/grow-places';
+import { GrowsService } from '../grow/grows.service';
 import { shareOut } from '../grow/harvest-shares';
 import { completionsOf, dueTasksOf, remindersAbout } from './due-tasks';
 import { parseTaskId } from './task-ids';
@@ -63,6 +64,7 @@ export class EntryWritesService {
     private readonly writer: EntryWriterService,
     @Inject(MAINTENANCE_STARTER) private readonly maintenance: MaintenancePort,
     @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
+    private readonly growing: GrowsService,
   ) {}
 
   /** The zone the week of a feed is counted in: the calendar of the grow's owner. */
@@ -208,6 +210,11 @@ export class EntryWritesService {
       ...(body.values ? { values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)) } : {}),
     };
 
+    if (entry.kind === 'harvest' && occurredAt.getTime() !== entry.occurredAt.getTime()) {
+      // The day of a harvest is the grow's: its plants come down on it and the grow may end with it.
+      if (entry.growId !== null) await this.access.require(ctx, subjectRef('grow', entry.growId), 'manage');
+      await this.growing.redateHarvest(entry, occurredAt);
+    }
     await this.entries.updateOne({ id }, { $set: changed }).catch(error => {
       if (!isDuplicateKey(error)) throw error;
       // Another line closed that task: this one is corrected without it, as a new line is written without it.
@@ -248,10 +255,39 @@ export class EntryWritesService {
     const entry = await this.require(id);
     await this.access.require(ctx, subjectRef('entry', id), this.needToRemove(ctx, entry, now));
 
+    if (await this.withdrawn(ctx, entry)) return;
+
     // The pictures are left where they are: the daily sweep removes what nothing
     // points at any more, which is also what makes a picture uploaded and then
     // never attached disappear.
     await this.entries.deleteOne({ id });
+  }
+
+  /**
+   * A phase, a move or a harvest and the line that announces it are one fact, whichever of the two is taken back: the
+   * line of one that still stands in its grow takes it along, and asks for what withdrawing it asks for. Left behind,
+   * the grow would be in a stage its diary does not know of.
+   */
+  private async withdrawn(ctx: AccessContext, entry: EntryDocument): Promise<boolean> {
+    const { values, growId } = entry;
+    if (growId !== null && values.kind === 'harvest') {
+      await this.access.require(ctx, subjectRef('grow', growId), 'manage');
+      await this.growing.takeHarvestBack(entry);
+      return false;
+    }
+    if (growId === null || (values.kind !== 'phase' && values.kind !== 'move')) return false;
+
+    const grow = await this.grows.findOne({ id: growId }, { 'phases.id': 1, 'placements.id': 1 }).lean<Pick<GrowDocument, 'phases' | 'placements'>>();
+    const stands =
+      values.kind === 'phase'
+        ? grow?.phases.some(phase => phase.id === values.phaseId)
+        : grow?.placements.some(placement => placement.id === values.placementId);
+    if (!stands) return false;
+
+    await this.access.require(ctx, subjectRef('grow', growId), 'manage');
+    if (values.kind === 'phase') await this.growing.removePhase(growId, values.phaseId);
+    else await this.growing.removePlacement(growId, values.placementId);
+    return true;
   }
 
   private needToRemove(ctx: AccessContext, entry: EntryDocument, now: Date): Need {

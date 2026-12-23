@@ -680,13 +680,13 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   not yet taken as "Regelung aus gespeichert, noch nicht am Gerät" under the targets that hold till then, and an offline fan's or lamp's card keeps its
   own title, its box saying it runs on its last settings. A place kept by hand whose grow ended offers "Was wächst
   hier?" again, and its last lines name their plants. A grow split into stages is said by the stage at its head with
-  how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head and Start's grow row (`splitWords`,
-  `screens/grow/progress.ts`), and the Bericht gives the split a chapter of its own, counting only the lines about
+  how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head, Start's grow row, a place's card, in Alle
+  Grows and, where the owner shows the counts, on the shared pages (`splitWords` and `insteadOfPhase`, `screens/grow/progress.ts`), and the Bericht gives the split a chapter of its own, counting only the lines about
   its plants and the whole grow's and taking its cover from them. A grow is in the stage of its plants still
   standing (`summary.stage`; Start's card counts its split by them, `standingCount`): with the drying plant cut, the
   one left in flower is what the head, "Alle Grows" and Eintrag's "jetzt" say. A running grow whose plants are all
   harvested - one reopened - says "Alle Pflanzen geerntet" on Start, in its head and in Alle Grows rather than a
-  phase it waits for ("Noch keine Phase"). A grow that
+  phase it waits for ("Noch keine Phase") or the one its plants were cut in. A grow that
   never entered a phase counts its days from its start like its diary. What was ticked off today stays under
   "Erledigt" when its grow ends. Where a place holds a second device measuring what an alarm watched, Start's
   sentence names the device the reading is of, "Zu feucht · 62 % Luftfeuchte · Lampe", as Meldungen does
@@ -1279,7 +1279,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     the plants up again and takes the harvest's line back (`useTakeHarvestBack`, `api/lifecycle.ts`); the harvest
     that ends the grow has none.
   - *Where a grow goes*: "+ Neuer Grow" proposes the place in view (the header's) where nothing grows there,
-    else the first place where nothing grows; "Grow hierher" chooses the only candidate; where the chosen place grows nothing, the bar's Grow
+    else the first place where nothing grows; "Grow ohne Gerät starten" opens on "Kein fester Ort"
+    (`/grows/new?space=none`; Chris, 2026-12-22), as it proposed the tent with the device in it; "Grow hierher" chooses the only candidate; where the chosen place grows nothing, the bar's Grow
     shows a grow standing in no place rather than "Hier wächst noch nichts".
   - *Two grows in one place* (the redesign session of 2026-11-14; one lead since the fix round after the eleventh
     whole-app walk, 2026-11-16): a place leads with one grow everywhere - the one Eintrag over it aims at, the grow
@@ -1394,7 +1395,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     unchanged leaves the line as it was (`test/log.test.tsx`).
   - *No moment before the grow began*: for a line about a grow the moment's pop-up says when the grow began and
     does not take an earlier one; whoever may manage the grow is offered to move its start there ("Start auf den
-    … vorverlegen", which writes the grow's `startedAt`).
+    … vorverlegen", which writes the grow's `startedAt`) - a round of measurements included. The day fields of the
+    lifecycle sheets offer no earlier day than can be meant (`since` of `WhenField`): a move and a split into another
+    place none before the plants came to where they stand, a harvest and a corrected stay none before the grow began.
   - *A phase set from its tile* goes to the plants the line names, as a split of them (`plantIds`), and to the
     whole grow where it names none or every plant standing - which the view then says ("Die Phase gilt für den ganzen
     Grow, beide Pflanzen", from three "alle 3 Pflanzen", a split rejoined named as such); the stage marked "jetzt" and the one picked first are

@@ -304,13 +304,21 @@ rule that names an output and a threshold nothing would read cannot be written d
   phase scoped to four plants. `seenUntil` (server-side only, *amended 2026-12-22*) is when the grow's owner lost
   their access to that place, see "Access".
 - **A lifecycle fact is one fact** (agreed with the sign-off, 2026-09-19). A phase or a placement is told twice,
-  as its row and as the diary line that announced it, so correcting it moves both and withdrawing it deletes both;
+  as its row and as the diary line that announced it, so correcting it moves both and withdrawing it deletes both -
+  whichever of the two is taken back: the line of a phase or a move that still stands takes it along, and asks for
+  `manage` on the grow as withdrawing it does (Chris, 2026-12-22); a harvest's line goes by the
+  same rule: dated anew it takes its plants' harvest and the end of the grow it ended with it (`redateHarvest`), and
+  taken back it stands its plants up again and runs a grow it ended on (`takeHarvestBack`), either with `manage`;
   who decided and which controller ran are never corrected. Withdrawing a move reopens the stay it closed, so the
   plants stand where they stood (`undoneMove`, `grows.service.ts`; the eighth whole-app walk, 2026-11-15). A grow
   always stands somewhere: withdrawing the stay it first stood in, with nothing before it and nothing else open, is
   refused (`grow_stands_nowhere`), and "nowhere" is a move to `spaceId: null`. A move of plants into the place they
   all stand in is refused too (`grow_already_there`, 409; the ninth whole-app walk, 2026-11-15): it would end their
-  stay and begin it again there, with a diary line saying they were put where they stood. A typed wet or
+  stay and begin it again there, with a diary line saying they were put where they stood. **No fact lies outside
+  what it is about** (Chris, 2026-12-22): a move or a split dated before the stay it ends began is refused
+  (`moved_before_it_stood_there`), a corrected stay and a harvest dated before the grow began too
+  (`before_the_grow_began`), and of two moves made at once the second (`grow_moved_meanwhile`, 409), which would
+  have left two open stays. A typed wet or
   dry harvest total is shared evenly over the plants named, the last plant taking the rounding remainder so the
   sum is what was typed, and the last harvest ends the grow. A split is a scoped phase and placement inside the
   same grow, not a second grow. Migrated grows have no plants, which every plant-scoped rule has to allow.

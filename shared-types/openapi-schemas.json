@@ -12662,7 +12662,7 @@
             "type": "null"
           }
         ],
-        "description": "Null where the owner hides counts."
+        "description": "On the card of a place the plants standing there. Null where the owner hides counts."
       },
       "standingCount": {
         "anyOf": [
@@ -12676,6 +12676,10 @@
           }
         ],
         "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
+      },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
       },
       "strains": {
         "type": "array",
@@ -12716,6 +12720,7 @@
       "isAuto",
       "plantCount",
       "standingCount",
+      "allCut",
       "strains",
       "coverMediaId",
       "stageGroups"
@@ -13670,7 +13675,7 @@
             "type": "null"
           }
         ],
-        "description": "Null where the owner hides counts."
+        "description": "On the card of a place the plants standing there. Null where the owner hides counts."
       },
       "standingCount": {
         "anyOf": [
@@ -13684,6 +13689,10 @@
           }
         ],
         "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
+      },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
       },
       "strains": {
         "type": "array",
@@ -13755,6 +13764,7 @@
       "isAuto",
       "plantCount",
       "standingCount",
+      "allCut",
       "strains",
       "coverMediaId",
       "stageGroups",
@@ -15929,6 +15939,30 @@
         ],
         "description": "Null where the owner hides counts."
       },
+      "standingCount": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts."
+      },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
+      },
+      "stageGroups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GrowCardStageGroup"
+        },
+        "description": "Each stage the plants still standing are in, with how many; every plant’s where none stands."
+      },
       "strains": {
         "type": "array",
         "items": {
@@ -15972,6 +16006,9 @@
       "places",
       "owner",
       "plantCount",
+      "standingCount",
+      "allCut",
+      "stageGroups",
       "strains",
       "coverMediaId",
       "harvest"
@@ -16252,6 +16289,17 @@
         ],
         "description": "Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today."
       },
+      "allCut": {
+        "type": "boolean",
+        "description": "Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too."
+      },
+      "stageGroups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GrowCardStageGroup"
+        },
+        "description": "Each stage the plants still standing are in, with how many; every plant’s where none stands."
+      },
       "plantCount": {
         "anyOf": [
           {
@@ -16352,6 +16400,8 @@
       "stage",
       "preset",
       "stageWeek",
+      "allCut",
+      "stageGroups",
       "plantCount",
       "strains",
       "coverMediaId",

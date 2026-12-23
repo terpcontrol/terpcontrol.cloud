@@ -37,6 +37,9 @@ const card = (growId: string, over: Partial<MyGrowCard> = {}): MyGrowCard => ({
   places: [{ spaceId: 'space-1', name: 'Fridge 1' }],
   owner: null,
   plantCount: 4,
+  standingCount: 4,
+  allCut: false,
+  stageGroups: [],
   strains: [
     { strain: 'Gelato', count: 2 },
     { strain: 'Amnesia Haze', count: 1 },
@@ -145,12 +148,41 @@ describe('the page', () => {
         name: 'Haze',
         stage: null,
         stageWeek: null,
+        standingCount: 0,
+        allCut: true,
         harvest: { harvestedAt: '2026-10-01T10:00:00.000Z', wetWeightG: null, dryWeightG: null, plantIds: [] },
       }),
     ];
     draw(<Grows />);
 
     expect(await screen.findByRole('link', { name: /Haze/ })).toHaveTextContent('Day 33 · Every plant harvested');
+  });
+
+  /** Cut on different days, the plants leave the grow the stage they were cut in: "Flower, week 3" of plants that hang. */
+  it('says so too where the grow still carries the stage its plants were cut in', async () => {
+    wire.grows = [card('reopened', { name: 'Haze', stage: 'flowering', stageWeek: 3, standingCount: 0, allCut: true })];
+    draw(<Grows />);
+
+    const haze = await screen.findByRole('link', { name: /Haze/ });
+    expect(haze).toHaveTextContent('Day 33 · Every plant harvested');
+    expect(haze).not.toHaveTextContent('Flower');
+  });
+
+  it('names a split by the plants in the stage at its head, as the grow´s own page does', async () => {
+    wire.grows = [
+      card('split', {
+        name: 'Haze',
+        stageGroups: [
+          { stage: 'flowering', plantCount: 1 },
+          { stage: 'vegetative', plantCount: 3 },
+        ],
+      }),
+    ];
+    draw(<Grows />);
+
+    const haze = await screen.findByRole('link', { name: /Haze/ });
+    expect(haze).toHaveTextContent('Day 33 · Flower · 1 of 4 plants');
+    expect(haze).not.toHaveTextContent('week 3');
   });
 
   it('says whose a grow is that somebody else runs in a place the grower was let into', async () => {

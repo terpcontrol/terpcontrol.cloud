@@ -303,6 +303,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   quietens its devices, only where its author may log in that place.
 - `DELETE /v1/me` and `DELETE /v1/admin/users/{id}` run one resumable cascade (`account-deletion.service.ts`). It
   refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
+  Its grows go by the rule of a grow deleted on its own (`removeGrowRemains`): what a host's devices and plan
+  recorded while one stood in their place stays in the host's diary, without the grow (Chris, 2026-12-22).
 
 ## Demo mode
 - `POST /v1/sessions/demo` opens a session without an account (user id `demo`, never admin, its own rate budget).

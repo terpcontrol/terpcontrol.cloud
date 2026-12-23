@@ -1300,11 +1300,24 @@ export const growCardStageGroup = named(
   }),
 );
 
+const standingCount = z
+  .number()
+  .int()
+  .nullable()
+  .describe(
+    'How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.',
+  );
+
+const allCut = z.boolean().describe('Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.');
+
+const stageGroups = z.array(growCardStageGroup).describe('Each stage the plants still standing are in, with how many; every plant’s where none stands.');
+
 /**
  * The grow as a card draws it: the day counter, the phase headline and the "auto"
  * tag, all computed from `phases[]` in the grow serialiser. `stageGroups` is
  * filled only when the plants are not all in the same phase, which is what a
- * split leaves behind.
+ * split leaves behind. On the card of a place all of it is about the plants
+ * standing in that place: the rest of a split grow stands somewhere else.
  */
 export const growCard = named(
   'GrowCard',
@@ -1329,17 +1342,12 @@ export const growCard = named(
       ),
     preset: z.string().nullable(),
     isAuto: z.boolean().describe('The phase was set by a preset or the plan rather than by a person.'),
-    plantCount: z.number().int().nullable().describe('Null where the owner hides counts.'),
-    standingCount: z
-      .number()
-      .int()
-      .nullable()
-      .describe(
-        'How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.',
-      ),
+    plantCount: z.number().int().nullable().describe('On the card of a place the plants standing there. Null where the owner hides counts.'),
+    standingCount,
+    allCut,
     strains: z.array(z.string()).describe('Each strain once, in the order it was planted.'),
     coverMediaId: id().nullable(),
-    stageGroups: z.array(growCardStageGroup).describe('Each stage the plants still standing are in, with how many; every plant’s where none stands.'),
+    stageGroups,
   }),
 );
 
@@ -2456,6 +2464,9 @@ export const myGrowCard = named(
       ),
     owner: person.nullable().describe('Whose grow it is, where it is not the reader’s own; null for the reader’s own grows.'),
     plantCount: z.number().int().nullable().describe('Null where the owner hides counts.'),
+    standingCount,
+    allCut,
+    stageGroups,
     strains: z.array(strainCount).describe('Each strain once, in the order it was sown.'),
     coverMediaId: id().nullable().describe('The picture the card is drawn over; null where the grow has none.'),
     harvest: growHarvest.nullable().describe('What came down, where a harvest was recorded.'),
@@ -2569,6 +2580,8 @@ export const publicGrowPage = named(
       .describe(
         'Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today.',
       ),
+    allCut,
+    stageGroups,
     plantCount: z.number().int().nullable(),
     strains: z.array(z.string()),
     coverMediaId: id().nullable(),

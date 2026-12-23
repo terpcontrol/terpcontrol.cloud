@@ -461,6 +461,23 @@ describe('what grows here', () => {
     expect(page.grows.map(grow => grow.growId)).toEqual([SECOND_GROW, GROW]);
   });
 
+  it('says of a split grow what its plants standing here are in, not the rest of it elsewhere', async () => {
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.1.plantIds': ['plant-1'] } });
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $push: {
+          placements: { id: 'placement-fridge', spaceId: 'tent-2', startedAt: PLACED_AT, endedAt: null, plantIds: ['plant-2', 'plant-3'] },
+          phases: { ...phase, id: 'phase-drying', stage: 'drying', preset: null, startedAt: PLACED_AT, plantIds: ['plant-2', 'plant-3'] },
+        },
+      },
+    );
+
+    const here = (await readAs(session(OWNER))).grows.find(grow => grow.growId === GROW);
+
+    expect(here).toMatchObject({ stage: phase.stage, plantCount: 1, standingCount: 1, strains: ['Amnesia'], stageGroups: [] });
+  });
+
   /**
    * The latest lines under the cards carry readings of these grows' own
    * measurements, and a key is not a name: the wording travels with the answer
@@ -709,6 +726,20 @@ describe('who may read it', () => {
 
   it('is read by a member of the tent', async () => {
     expect((await readAs(session(MEMBER))).spaceId).toBe(TENT);
+  });
+
+  /** The owner's own card says "Every plant harvested"; the link's reader was told a stage of plants long cut. */
+  it('tells a reader without the counts that every plant is cut, from the day it was within the window', async () => {
+    const token = await linkFor({});
+    const cutOn = (harvestedAt: Date) =>
+      db.plants.updateMany({ growId: GROW }, { $set: { status: 'harvested', harvest: { harvestedAt, wetWeightG: null, dryWeightG: null } } });
+    const card = async () => (await readAs(visitor(token))).grows.find(grow => grow.growId === GROW);
+
+    await cutOn(new Date('2026-06-07T00:00:00.000Z'));
+    expect(await card()).toMatchObject({ allCut: true, plantCount: null, standingCount: null });
+
+    await cutOn(new Date('2026-06-08T12:00:00.000Z'));
+    expect(await card()).toMatchObject({ allCut: false });
   });
 
   it('is not there at all for somebody with nothing to do with the tent', async () => {

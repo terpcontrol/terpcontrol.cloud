@@ -2,6 +2,7 @@ import { DateTime } from 'luxon';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GrowListItem, Placement, Plant, Space } from '@fg2/shared-types/v1';
+import { growOriginOf } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { serverNow } from '@/api/clock';
 import { placesFor } from '@/app/places';
 import { useLog } from '@/log/log-context';
@@ -14,7 +15,7 @@ import { Refused } from '@/ui/PageState';
 import { Block, Choice, Choices, WhenField } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { calendarDay, useZone } from '@/ui/zone';
-import { lastPlaceOf, placeName } from './placement';
+import { lastPlaceOf, placeName, standsSince } from './placement';
 import { RepairAnswer } from './RepairAnswer';
 import { PlantPicker } from './PlantPicker';
 import styles from './Lifecycle.module.css';
@@ -114,7 +115,7 @@ export function MoveSheet({
               label={t('grow.lifecycle.whichPlants')}
               onChange={setChosen}
             />
-            <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} />
+            <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} since={standsSince(grow, chosen)} />
 
             <p className={ui.note}>{t(spaceId === null ? 'grow.lifecycle.move.nowhereNote' : 'grow.lifecycle.move.note')}</p>
             <Refused error={move.error} />
@@ -228,7 +229,7 @@ function PlacementEditor({ grow, placement, spaces, onDone }: { grow: GrowListIt
     <div className={styles.editor}>
       <PlaceChoices label={t('grow.lifecycle.move.moveTo')} places={placesFor(spaces)} nowhere chosen={spaceId} onChoose={setSpaceId} />
 
-      <WhenField label={t('grow.lifecycle.move.from')} at={from} onChange={setFrom} until={endOf(grow)} />
+      <WhenField label={t('grow.lifecycle.move.from')} at={from} onChange={setFrom} since={growOriginOf(grow)} until={endOf(grow)} />
 
       <Choices label={t('grow.lifecycle.move.until')}>
         <Choice chosen={stillThere} onChoose={() => setStillThere(true)}>
@@ -238,7 +239,7 @@ function PlacementEditor({ grow, placement, spaces, onDone }: { grow: GrowListIt
           {t('grow.lifecycle.move.leftOn')}
         </Choice>
       </Choices>
-      {stillThere ? null : <WhenField label={t('grow.lifecycle.move.until')} at={until} onChange={setUntil} until={endOf(grow)} />}
+      {stillThere ? null : <WhenField label={t('grow.lifecycle.move.until')} at={until} onChange={setUntil} since={from} until={endOf(grow)} />}
 
       <p className={ui.note}>{t('grow.lifecycle.move.correctionNote')}</p>
       <Refused error={correct.error} />

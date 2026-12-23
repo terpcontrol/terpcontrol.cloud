@@ -25,7 +25,7 @@ import { setpointsOf } from '../device/setpoints';
 import { climateOf, newestAsHeld, recordOf, settlingsOf } from '../phase/target-record';
 import { diaryTail, readingNamesOf, serialiseDiaryEntry } from '../diary/diary-entries';
 import { standingIn } from '../grow/grow-places';
-import { Redaction, growCardOf, growUpTo, labelOf, redactionOf, summaryOf } from '../grow/grow-serialiser';
+import { Redaction, growCardOf, growUpTo, labelOf, plantsIn, plantsUpTo, redactionOf, summaryOf } from '../grow/grow-serialiser';
 import { ownerRedactions } from '../grow/redactions';
 import { alertsRaisedIn, openAlertReader } from '../home/open-alerts';
 import { climatesOf, mergeLive, setpointOf } from '../space/space-live';
@@ -215,7 +215,10 @@ export class OverviewService {
         growHere(
           growUpTo(grow, until),
           spaceId,
-          plants.filter(plant => plant.growId === grow.id),
+          plantsUpTo(
+            plants.filter(plant => plant.growId === grow.id),
+            until,
+          ),
           hide(grow.ownerId),
           zone(grow.ownerId),
           until,
@@ -366,7 +369,8 @@ const dayNumberOn = (grow: GrowDocument, at: Date, zone: string | null): number 
   grow.phases.length > 0 ? growDayAt(growOriginOf(grow), at, zone) : null;
 
 const growHere = (grow: GrowDocument, spaceId: string, plants: PlantDocument[], hide: Redaction, zone: string | null, now: Date): OverviewGrow => {
-  const summary = summaryOf(grow, plants, hide, zone, now);
+  const here = plantsIn(grow, plants, spaceId);
+  const summary = summaryOf(grow, here, hide, zone, now);
   // The placement that put these plants here, which is not where the grow began:
   // a grow moves between tents and its day counter carries on across the move.
   const placement = grow.placements
@@ -375,7 +379,7 @@ const growHere = (grow: GrowDocument, spaceId: string, plants: PlantDocument[], 
   const placedAt = placement?.startedAt ?? grow.startedAt;
 
   return {
-    ...growCardOf(grow, plants, hide, zone, now, summary),
+    ...growCardOf(grow, here, hide, zone, now, summary),
     weekNumber: summary.weekNumber,
     placedAt: placedAt.toISOString(),
     placedOnDay: dayNumberOn(grow, placedAt, zone),
