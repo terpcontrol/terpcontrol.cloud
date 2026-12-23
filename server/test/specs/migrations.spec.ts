@@ -327,13 +327,13 @@ describe('the migration command', () => {
 
     for (const refused of [await migrate('--check'), await migrate('--allow-rejects')]) {
       expect(refused.code).toBe(1);
-      expect(refused.output).toContain('The same e-mail address:');
+      expect(refused.output).toContain('The same e-mail address.');
       expect(refused.output).toContain(`  account ${rest.id}: `);
       expect(refused.output).toContain('  account the-twin: ');
       expect(refused.output.toLowerCase()).not.toContain(String(emailKey));
       expect(refused.output).not.toContain('    at ');
     }
-    expect(await boot()).toContain('The same e-mail address:');
+    expect(await boot()).toContain('The same e-mail address.');
 
     await database.collection('users').deleteOne({ id: 'the-twin' });
     expect((await migrate('--check')).output).toContain('Nothing stands in the way of a migration.');

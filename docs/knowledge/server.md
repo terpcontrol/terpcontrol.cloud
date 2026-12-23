@@ -299,9 +299,10 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   writers, set them. Everything that finds an account by either name goes by `namedLike`: sign-in, sign-up, a reset -
   whose mail goes to the stored address, not to the one typed -, adding a member, `/@name`, and the `ADMINUSER_*`
   account at boot, so another case in the environment does not create a second administrator.
-- **Two accounts that differ only in case are not wanted** (Chris, 2026-12-23): the server does not start on a database
-  that holds such a pair, `migrate:check` says so beforehand, and a person removes the unwanted one
-  (`AccountsSharingAName`, `migrations/account-names.ts`; what to do is in `server/src/migrations/README.md`). Nothing
+- **Two accounts whose names differ only in case or spacing are not wanted** (Chris, 2026-12-23): the server does not
+  start on a database that holds such a pair, `migrate:check` says so beforehand, and a person sorts it out. One
+  address is one person, so the unwanted account goes; one username may be two people, so one of them gets another
+  (`AccountsSharingAName`, `migrations/account-names.ts`; the steps are in `server/src/migrations/README.md`). Nothing
   else in the code knows such pairs. Every start asks, not only step `045-account-names-and-former-owners`, and fills
   the keys that are missing or old: a version from before the keys, run for a while after a rollback, writes accounts
   without them and moves names without moving their key. The indexes are sparse, so it can go on making accounts.

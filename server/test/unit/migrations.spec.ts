@@ -3329,27 +3329,47 @@ describe('the keys addresses and usernames are compared by', () => {
     expect(await run()).toEqual({ 'users.keyed': 0, 'devices.formerOwnersForgotten': 0, rejected: 0 });
   });
 
+  const HOW_LONG = `created ${new Date(AT).toISOString().slice(0, 10)}`;
   it.each([
-    ['e-mail address', account('one', 'Max@test.invalid', 'first'), account('two', 'max@test.invalid', 'second', { isActive: false })],
-    ['username', account('one', 'first@test.invalid', 'Max'), account('two', 'second@test.invalid', 'max', { isActive: false })],
-  ])('refuses two accounts whose %s differs only in case, writes nothing, and goes on once one is gone', async (said, one, two) => {
+    {
+      said: 'e-mail address',
+      rows: [account('one', 'Max@test.invalid', 'first'), account('two', 'max@test.invalid', 'second', { isActive: false })],
+      group: 'The same e-mail address. The unwanted account has to go:',
+      ways: [
+        '  db.users.updateOne({ id: "<unwanted id>" }, { $set: { email: "remove-<unwanted id>@example.invalid" } })',
+        '  Then start again and delete that account under Admin (Verwaltung): only that takes along everything it owns.',
+      ],
+      way: { email: 'remove-two@example.invalid' },
+    },
+    {
+      said: 'username',
+      // Spacing is folded as case is; nothing refused such a name before the rule.
+      rows: [account('one', 'first@test.invalid', 'Max M'), account('two', 'second@test.invalid', 'max  m', { isActive: false })],
+      group: 'The same username. These may well be two people, so one of them needs another username:',
+      ways: ['  db.users.updateOne({ id: "<id>" }, { $set: { handle: "<another username>" } })', '  Then start again.'],
+      way: { handle: 'max-2' },
+    },
+  ])('refuses two accounts whose $said is one but for case or spacing, writes nothing, and goes on after the write it advises', async one => {
     await emptied();
-    // The fixture row is shared between runs of the file, and the driver writes `_id` into what it inserts.
-    await collection('users').insertMany([{ ...one }, { ...two }, account('three', 'three@test.invalid', 'three')]);
+    await collection('users').insertMany([...one.rows.map(row => ({ ...row })), account('three', 'three@test.invalid', 'three')]);
     await collection('devices').insertMany([
       { id: 'theirs', ownerId: 'one' },
       { id: 'given-up', ownerId: null, state: { released: { at: new Date(AT), by: 'given_up', ownerId: 'gone', name: 'My fan' } } },
     ]);
     const before = [await allUsers(), await collection('devices').find().sort({ id: 1 }).toArray()];
     const refused = [
-      'Refusing to start: there are accounts whose e-mail address or username differs only in upper and lower case.',
-      'Both are unique whatever their case, so one account of each group has to go. No account has been changed.',
+      'Refusing to start: there are accounts whose e-mail address or username differs only in case or spacing.',
+      'Both are unique whatever their case and spacing. No account has been changed.',
       '',
-      `The same ${said}:`,
-      `  account one: created ${new Date(AT).toISOString().slice(0, 10)}, active, owns 1 device`,
-      `  account two: created ${new Date(AT).toISOString().slice(0, 10)}, not activated, owns 0 devices`,
+      one.group,
+      `  account one: ${HOW_LONG}, active, owns 1 device`,
+      `  account two: ${HOW_LONG}, not activated, owns 0 devices`,
       '',
-      'Decide which account of each group stays, remove the others from the database (collection `users`, by `id`), then start again.',
+      'While the previous version still runs, do it there under Admin (Verwaltung): delete the account, or change the username.',
+      'Where it no longer runs, in the database:',
+      ...one.ways,
+      '',
+      'The steps are in server/src/migrations/README.md, "Two accounts with one address or username".',
     ].join('\n');
 
     const runner = new MigrationRunner(connection);
@@ -3370,8 +3390,8 @@ describe('the keys addresses and usernames are compared by', () => {
     expect([await allUsers(), await collection('devices').find().sort({ id: 1 }).toArray()]).toEqual(before);
     expect(await collection('migrations').countDocuments()).toBe(0);
 
-    await collection('users').deleteOne({ id: 'two' });
-    expect(await run()).toMatchObject({ 'users.keyed': 2, 'devices.formerOwnersForgotten': 1 });
+    await collection('users').updateOne({ id: 'two' }, { $set: one.way });
+    expect(await run()).toMatchObject({ 'users.keyed': 3, 'devices.formerOwnersForgotten': 1 });
     await expect(runner.check()).resolves.toBeUndefined();
   });
 

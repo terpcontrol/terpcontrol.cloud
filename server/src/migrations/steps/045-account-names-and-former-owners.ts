@@ -8,13 +8,12 @@ interface Released {
 
 /**
  * Gives every account the keys its address and its username are compared by
- * from now on, whatever their case.
+ * from now on, whatever their case and spacing.
  *
  * They were compared exactly as typed until now, so there may be two accounts
  * that differ in nothing else. Those stop the step before it writes anything:
- * the unwanted one is removed by hand and the server started again
- * (`account-names.ts`). The run asks the same before it begins, and so does
- * `migrate:check`.
+ * a person sorts them out and starts the server again (`account-names.ts`). The
+ * run asks the same before it begins, and so does `migrate:check`.
  *
  * And takes an account that is gone off the devices it had given up before: the
  * deletion of an account does that itself since, and left its id and what it had
