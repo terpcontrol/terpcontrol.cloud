@@ -35,8 +35,12 @@ export function ControlOffSheet({ device, onClose }: { device: Device; onClose: 
   const planKnown = plan.data !== undefined || isMissing(plan.error);
 
   const switchOff = async () => {
+    let paused = false;
     try {
-      if (running) await move.mutateAsync({ kind: 'pause', reason: t('climateControl.pauseReason') });
+      if (running) {
+        await move.mutateAsync({ kind: 'pause', reason: t('climateControl.pauseReason') });
+        paused = true;
+      }
       await configure.mutateAsync({ control: false });
       const undo = async () => {
         await configure.mutateAsync({ control: true });
@@ -51,7 +55,8 @@ export function ControlOffSheet({ device, onClose }: { device: Device; onClose: 
       );
       onClose();
     } catch {
-      // Shown under the buttons, from the mutation that refused.
+      // Shown under the buttons, from the mutation that refused. A plan paused for it goes on.
+      if (paused) await move.mutateAsync({ kind: 'resume' }).catch(() => undefined);
     }
   };
 

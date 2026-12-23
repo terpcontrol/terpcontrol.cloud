@@ -86,6 +86,10 @@ exports.RENDER_FAILURE_TEXT = {
     // The camera was unpaired between the request and the render.
     cameraGone: 'the camera this was asked of is gone',
     encodeFailed: 'the pictures in that span could not be made into a film',
+    // The server stopped during every one of its tries, which may be the render's own doing.
+    gaveUp: 'making this film was interrupted three times, so it is not tried again by itself',
+    // Retention deleted pictures of the film it was to replace while it was waiting or being made.
+    picturesGone: 'some pictures of the film this was to replace are gone, so that one is kept',
 };
 /** What kind of failure the words a failed render left behind describe. */
 const renderFailureOf = (error) => Object.keys(exports.RENDER_FAILURE_TEXT).find(cause => error.includes(exports.RENDER_FAILURE_TEXT[cause])) ?? 'unknown';

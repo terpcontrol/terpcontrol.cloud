@@ -27,7 +27,11 @@ const waitForBrokerClient = (aedes: import('aedes').Aedes, timeoutMs: number): P
     });
   });
 
-export default async (): Promise<void> => {
+export default async ({ maxWorkers }: { maxWorkers: number }): Promise<void> => {
+  // The config says one worker, and `-w` on the command line would overrule it: a spec that ends takes down every
+  // camera, and one that drops the broker drops it for whichever runs beside it.
+  if (maxWorkers !== 1) throw new Error('The integration specs share one server and run one after another: leave out --maxWorkers (-w)');
+
   const influxStore = new InfluxStore();
   const mailStore = new MailStore();
 

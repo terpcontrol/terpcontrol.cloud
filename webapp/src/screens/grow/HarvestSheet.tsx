@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { GrowListItem, Plant } from '@fg2/shared-types/v1';
+import { growOriginOf } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { serverNow } from '@/api/clock';
 import { useUpdateGrow } from '@/api/grows';
 import { useHarvest, useHarvests, useTakeHarvestBack } from '@/api/lifecycle';
@@ -14,7 +15,7 @@ import { Help } from '@/ui/Help';
 import { Refused } from '@/ui/PageState';
 import { Block, WhenField } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
-import { calendarDay, DAY, useZone } from '@/ui/zone';
+import { calendarDay, DAY, useZone, zonedAt } from '@/ui/zone';
 import { namesOf, shareNote, weightLine, weightRefusal, weightsOf } from './harvest';
 import { PlantPicker } from './PlantPicker';
 import styles from './Lifecycle.module.css';
@@ -119,7 +120,7 @@ export function HarvestSheet({
               unavailable={alreadyDown.map(plant => plant.id)}
               onChange={setChosen}
             />
-            <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} />
+            <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} since={growOriginOf(grow)} />
           </Block>
         )}
 
@@ -141,7 +142,7 @@ export function HarvestSheet({
 
         {endsTheGrow ? (
           <p className={`${ui.cardDashed} ${styles.warning}`}>
-            {t('grow.lifecycle.harvest.endsTheGrow', { date: DateTime.fromJSDate(at).toFormat(DAY) })}
+            {t('grow.lifecycle.harvest.endsTheGrow', { date: zonedAt(at.getTime(), zone).toFormat(DAY) })}
             <Help topic="growEnds" />
           </p>
         ) : null}
@@ -232,7 +233,7 @@ function EndByHand({ grow, note, onClose }: { grow: GrowListItem; note: string; 
         <p className={ui.note}>{t('grow.lifecycle.harvest.alreadyEnded', { date: calendarDay(grow.endedAt, zone) })}</p>
       ) : (
         <Block label={t('grow.lifecycle.harvest.endInstead')} help="growEnds">
-          <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} />
+          <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} since={new Date(grow.startedAt)} />
           <Refused error={update.error} />
           <button
             type="button"

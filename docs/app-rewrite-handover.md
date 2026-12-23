@@ -409,7 +409,7 @@ Start +99, Steuerung +74, the claim +41, admin +40.
   socket's figures; the place a claim lands on says a heard device as heard, its first values coming (app-ux §1,
   §2; server-engines.md).
 - A line naming a deleted plant is corrected (the server takes plants a line already named as recorded); a release
-  keeps a half-written entry and opens it again (`log/draft.ts`); a new plant is numbered past the highest number in
+  waits for an open form (Chris, 2026-12-22; webapp.md); a new plant is numbered past the highest number in
   use; an open alarm ends during maintenance's hold, silently, its duration true; a silence's diary line starts when
   Meldungen says it began (app-ux §2, §5; server-engines.md; ADR 0001).
 - A grow counts its days from its start before it enters a phase, as its diary does; a split is named "Blüte · 1 von
@@ -891,7 +891,8 @@ otherwise - where it is described now in brackets)
   (migration step 031, ADR 0001).
 - The one-width "1" is cut narrower; every page is centred in the room beside the rail at wide widths, reading
   pages too; the lamp's straw at 2.4:1 in light mode stays (ADR 0002).
-- The first climate chip reads "Lassen, wie sie sind" in the phase, split and plan sheets alike (app-ux §5).
+- The first climate chip reads "Lassen, wie sie sind" in the phase and split sheets alike (app-ux §5); a plan step's
+  chips are climates that fill in its figures (Chris, 2026-12-22).
 - An editor with unsaved hand edits (the feeding scheme's cells) asks before it is left (app-ux §5).
 - **Not in this pull request**: "Erledigt" on an open alert, and what an alert delivered stored when it is raised
   - a small round of their own after the final fix round; a light output's hold reported by the firmware, as a
@@ -934,7 +935,7 @@ otherwise - where it is described now in brackets)
   keeps an offline line's silence raw (`silent=…`); a grow counts its days from its start before it enters a phase,
   as built. The builder's other questions of that round stand as built (a shared harvest corrected on its line is
   shared out again, `plants.csv` following; a grow reopened after its place was removed stands at "Kein fester Ort"
-  from its end; a release keeps an open entry's draft but not a new photo's pictures or a new measurement round).
+  from its end).
 - Asked after the sixth walk's fix round (2026-11-15): the device type `light` is called "Lampenmodul" / "Lamp
   module", the claim included; a one-plant watering or feed opens on that plant's own last can (empty if it had
   none); an open alarm's run in Verlauf stands at its newest firing with "seit", one that is over says "bis … ·
@@ -1072,8 +1073,8 @@ otherwise - where it is described now in brackets)
 50. **A grow's link for a stretch** reaches the curves and also the overview of each place the grow stood in,
     clamped to its stay there (the access a place's link has); a route of its own would reach the curves alone.
     Only a link whose window ends shows curves - a link onto a running grow stays its diary.
-52. **"Lassen, wie sie sind" in a plan step** stands for no closer climate than the stage, since a step's preset
-    writes nothing; the phase correction keeps the climates' own names ("Blüte" first), since it records how a
+52. **Answered: a plan step's "Klima-Preset" fills in the step's figures** (Chris, 2026-12-22; app-ux §5); the phase
+    correction keeps the climates' own names ("Blüte" first), since it records how a
     phase was entered and writes nothing.
 53. **A claim into a place where a grow runs** asks a diary-keeping account neither the stage nor what grows; the
     device keeps its own targets until a phase or preset is set.

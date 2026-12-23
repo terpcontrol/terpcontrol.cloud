@@ -18,7 +18,7 @@ export interface PlanAnnouncer {
    * person however often the plan is re-read.
    *
    * It answers whether the ask is settled - whether everybody who keeps the tent
-   * has now heard it, or wanted to hear nothing of the sort. False means only
+   * has been told or is being told, or wanted to hear nothing of the sort. False means only
    * that somebody is being kept quiet at this moment, and that asking again
    * later will reach them; the plan re-attempts on that answer, so a question
    * that fell into a person's night is put again once their night is over.

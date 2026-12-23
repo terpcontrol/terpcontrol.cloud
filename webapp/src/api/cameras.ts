@@ -7,6 +7,7 @@ import type {
   CameraCreate,
   CameraPage,
   CameraUpdate,
+  Media,
   MediaPage,
   StillDeletion,
   StillDeletionImpact,
@@ -18,7 +19,7 @@ import type {
 } from '@fg2/shared-types/v1';
 import { api } from './client';
 import { ApiError } from './problem';
-import { invalidate, useWrite } from './write';
+import { invalidate, placeChanged, useWrite } from './write';
 
 /**
  * The cameras of an account, one camera's page, and the films it is asked for.
@@ -109,9 +110,23 @@ export const useTimelapses = (cameraId: string) =>
     getNextPageParam: last => last.nextCursor,
   });
 
+/**
+ * The films that begin at given instants: a phase's or a whole grow's, which
+ * stand in the list where they begin and so weeks of day films further back
+ * than the page of it a screen has read.
+ */
+export const useFilmsBegun = (cameraId: string, instants: string[]): Media[] =>
+  useQueries({
+    queries: instants.map(at => ({
+      queryKey: ['camera', cameraId, 'timelapses', at],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        api.get<MediaPage>(`/cameras/${cameraId}/timelapses`, { startsAt: at, endsAt: at, limit: TIMELAPSES_PER_PAGE }, signal),
+    })),
+  }).flatMap(read => read.data?.items ?? []);
+
 const cameraSaved = (client: QueryClient, camera: Camera) => {
   client.setQueryData(['camera', camera.id], camera);
-  void invalidate(client, ['cameras']);
+  void placeChanged(client);
 };
 
 /**
@@ -130,11 +145,7 @@ export const useCreateCamera = () => useWrite((body: CameraCreate) => api.post<C
 export const useUpdateCamera = () =>
   useWrite(({ cameraId, body }: { cameraId: string; body: CameraUpdate }) => api.patch<Camera>(`/cameras/${cameraId}`, body), cameraSaved);
 
-export const useRemoveCamera = () =>
-  useWrite(
-    (cameraId: string) => api.delete(`/cameras/${cameraId}`),
-    client => invalidate(client, ['cameras']),
-  );
+export const useRemoveCamera = () => useWrite((cameraId: string) => api.delete(`/cameras/${cameraId}`), placeChanged);
 
 /**
  * Waits `ms`, or rejects as soon as the screen that is waiting goes away. A

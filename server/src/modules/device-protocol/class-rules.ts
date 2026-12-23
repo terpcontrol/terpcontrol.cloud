@@ -199,6 +199,12 @@ const withoutRestBand = (configuration: DeviceConfiguration): DeviceConfiguratio
   return { ...configuration, daynight: { ...sectionOf(configuration, 'daynight'), targetHumidityDiff: FIRMWARE_HUMIDITY_BAND } };
 };
 
+/** A document out of germination, its humidifier's band put back to the one it was rested over; the firmware's where none was kept, by `heldTo`. */
+export const withoutRest = (configuration: DeviceConfiguration, band: number | null): DeviceConfiguration =>
+  band === null || bandOf(configuration) !== HUMIDIFIER_REST_BAND
+    ? configuration
+    : { ...configuration, daynight: { ...sectionOf(configuration, 'daynight'), targetHumidityDiff: band } };
+
 const RULES: Readonly<Record<string, (configuration: DeviceConfiguration) => DeviceConfiguration>> = {
   fridge: configuration => fridge(withoutRestBand(withHeldWindow(configuration))),
   controller: configuration => controller(withoutRestBand(configuration)),

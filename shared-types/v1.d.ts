@@ -296,7 +296,7 @@ export type GrowDayEvent =
        */
       at: string;
       /**
-       * Null while it is still on, or where the day ended first.
+       * Null while it is still on; the end of the day where it ran on past a day that is over.
        */
       endedAt: string | null;
     }
@@ -307,7 +307,7 @@ export type GrowDayEvent =
        */
       at: string;
       /**
-       * When it was switched on again; null while it is still off, or where the day ended first.
+       * When it was switched on again; null while it is still off, and the end of the day where it ran on past a day that is over.
        */
       endedAt: string | null;
     }
@@ -430,7 +430,7 @@ export interface SchemeAmount {
 
 export interface SchemeWeek {
   /**
-   * 1-based, counted from the start of the grow.
+   * 1-based, laid out from the first day of a grow that is flipped in the grid’s flip week.
    */
   week: number;
   stage: GrowthStage | null;
@@ -688,6 +688,10 @@ export interface PasswordChange {
   newPassword: string;
 }
 
+export interface AccountDeletion {
+  currentPassword: string;
+}
+
 export interface EmailChange {
   currentPassword: string;
   email: string;
@@ -761,6 +765,10 @@ export interface SessionUser {
   handle: string;
   isAdmin: boolean;
   isDemo: boolean;
+}
+
+export interface DemoOffer {
+  available: boolean;
 }
 
 export interface SessionResult {
@@ -1070,7 +1078,7 @@ export interface DeviceControl {
    */
   preset?: AppliedClimate | null;
   /**
-   * While germinating or drying: the climate ending the spell by itself (`mode: standard`, `drying: false`) puts the device on, its name and the place's alarm thresholds with it - the one it came from, or `seedling` for a germination where none had a name, whose figures it then writes. Null for a drying spell where none had a name: its figures come back and the stage's thresholds go until a climate is written. Absent outside a spell.
+   * While germinating or drying: the climate ending the spell by itself (`mode: standard`, `drying: false`) puts the device on, its name and the place's alarm thresholds with it - the one it came from, or `seedling` for a germination where none had a name, whose figures it then writes. Null where none had a name for a drying spell, and for a germination while control is off: the figures from before come back and the stage's thresholds go until a climate is written. Absent outside a spell.
    */
   endsOn?: AppliedClimate | null;
 }
@@ -2476,7 +2484,7 @@ export interface GrowScheme {
    */
   plantType: string;
   /**
-   * The week the light is flipped; null for an autoflower.
+   * The week of the grid its flowering begins in: the grow is fed from it from the day it enters `flowering`, sooner or later than the grid has it (`schemeDayOf`). Null, or an autoflower, is read by the weeks of the grow.
    */
   flipWeek: number | null;
   /**
@@ -2645,7 +2653,7 @@ export interface GrowSummary {
   preset: string | null;
   phaseDay: number | null;
   /**
-   * Counted like `dayNumber`, so it lines up with the feeding scheme's grid.
+   * Counted like `dayNumber`. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).
    */
   weekNumber: number | null;
   /**
@@ -2664,6 +2672,10 @@ export interface GrowSummary {
    * Empty while every plant shares the headline phase; otherwise every group, that one included.
    */
   groups: PhaseGroup[];
+  /**
+   * The plants that stand in the headline phase: those still standing, or all of them where none stands. A feed for the whole grow goes by the phases they went through. Empty where the counts are hidden.
+   */
+  headPlantIds: string[];
   locations: GrowLocation[];
 }
 
@@ -3313,6 +3325,10 @@ export interface EntryCreate {
   mediaIds?: string[];
   kind: HumanEntryKind;
   values: EntryValuesDraft;
+  /**
+   * An id the sender makes once per line and repeats when it sends the line again: a line already written under it is answered, not written twice.
+   */
+  sendId?: string;
 }
 
 export interface EntryUpdate {
@@ -3427,6 +3443,10 @@ export interface Media {
    */
   orientation: CameraOrientation | null;
   render: MediaRender | null;
+  /**
+   * True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.
+   */
+  picturesGone?: boolean;
   /**
    * Set on an `export` row and on nothing else; it is what the export is polled by.
    */
@@ -4117,13 +4137,17 @@ export interface GrowCard {
    */
   isAuto: boolean;
   /**
-   * Null where the owner hides counts.
+   * On the card of a place the plants standing there. Null where the owner hides counts.
    */
   plantCount: number | null;
   /**
    * How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.
    */
   standingCount: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
   /**
    * Each strain once, in the order it was planted.
    */
@@ -4361,13 +4385,17 @@ export interface OverviewGrow {
    */
   isAuto: boolean;
   /**
-   * Null where the owner hides counts.
+   * On the card of a place the plants standing there. Null where the owner hides counts.
    */
   plantCount: number | null;
   /**
    * How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.
    */
   standingCount: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
   /**
    * Each strain once, in the order it was planted.
    */
@@ -4378,7 +4406,7 @@ export interface OverviewGrow {
    */
   stageGroups: GrowCardStageGroup[];
   /**
-   * Counted like the day counter, so it lines up with the feeding scheme's grid.
+   * Counted like the day counter. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).
    */
   weekNumber: number | null;
   placedAt: string;
@@ -5074,6 +5102,18 @@ export interface MyGrowCard {
    */
   plantCount: number | null;
   /**
+   * How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.
+   */
+  standingCount: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
+  /**
+   * Each stage the plants still standing are in, with how many; every plant’s where none stands.
+   */
+  stageGroups: GrowCardStageGroup[];
+  /**
    * Each strain once, in the order it was sown.
    */
   strains: StrainCount[];
@@ -5152,6 +5192,14 @@ export interface PublicGrowPage {
    * Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today.
    */
   stageWeek: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
+  /**
+   * Each stage the plants still standing are in, with how many; every plant’s where none stands.
+   */
+  stageGroups: GrowCardStageGroup[];
   plantCount: number | null;
   strains: string[];
   coverMediaId: string | null;

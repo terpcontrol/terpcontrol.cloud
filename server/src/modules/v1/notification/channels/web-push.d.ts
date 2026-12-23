@@ -6,6 +6,8 @@
  * of Web Push worth not writing by hand.
  */
 declare module 'web-push' {
+  import type { Agent } from 'node:https';
+
   export interface PushTarget {
     endpoint: string;
     keys: { p256dh: string; auth: string };
@@ -18,5 +20,9 @@ declare module 'web-push' {
   }
 
   /** Rejects with an error carrying `statusCode`, which is how a subscription that is over says so. */
-  export function sendNotification(subscription: PushTarget, payload: string, options: { vapidDetails: VapidDetails }): Promise<unknown>;
+  export function sendNotification(
+    subscription: PushTarget,
+    payload: string,
+    options: { vapidDetails: VapidDetails; agent: Agent },
+  ): Promise<unknown>;
 }

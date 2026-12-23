@@ -1,5 +1,6 @@
 #include "light.h"
 #include "dashboard.h"
+#include "devicetime.h"
 #include "grow.h"
 #include "growui.h"
 #include "wifi.h"
@@ -187,7 +188,7 @@ void LightController::saveAndUploadSettings() {
 }
 
   void LightController::controlLight() {
-    const int SECONDS_PER_DAY = 24 * 60 * 60;
+    const uint32_t SECONDS_PER_DAY = 24 * 60 * 60;
 
     if(state.is_day) {
 
@@ -202,14 +203,19 @@ void LightController::saveAndUploadSettings() {
         out = 1.0f - (state.temperature - settings.max_temperature) / LIGHT_TEMP_HYST;
       }
 
+      // The ramps go round the clock: a window may run past midnight UTC, and
+      // either ramp may cross it. Times past a day are a light that never goes
+      // out, which has none.
       float max_out = 1.0f;
-      if((state.timeofday + SECONDS_PER_DAY) < (settings.day + SECONDS_PER_DAY + settings.sunrise * 60)) {
-        //LOG("TON: %d\n", state.time - settings.daynight.day);
-        max_out = static_cast<float>(state.timeofday - settings.day) / (settings.sunrise * 60.0f);
-      }
-      if((state.timeofday + SECONDS_PER_DAY) > (settings.night + SECONDS_PER_DAY - settings.sunset * 60)) {
-        //LOG("TOFF: %d\n", state.time - settings.daynight.night);
-        max_out = static_cast<float>(settings.night - state.timeofday) / (settings.sunset * 60.0f);
+      if(settings.day < SECONDS_PER_DAY && settings.night <= SECONDS_PER_DAY) {
+        const uint32_t since_on = (state.timeofday + SECONDS_PER_DAY - settings.day) % SECONDS_PER_DAY;
+        const uint32_t until_off = (settings.night + SECONDS_PER_DAY - state.timeofday) % SECONDS_PER_DAY;
+        if(since_on < settings.sunrise * 60) {
+          max_out = since_on / (settings.sunrise * 60.0f);
+        }
+        if(until_off < settings.sunset * 60 && until_off / (settings.sunset * 60.0f) < max_out) {
+          max_out = until_off / (settings.sunset * 60.0f);
+        }
       }
 
       out = out > 1 ? 1 : out;
@@ -254,23 +260,7 @@ void LightController::saveAndUploadSettings() {
     addGrowRow(menu, ui);
 
     menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-      ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
-        // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
-        if(value / 60 == shown) {
-          ui->pop();
-          return;
-        }
-        struct timeval time_now;
-        time_now.tv_sec = value;
-        time_now.tv_usec = 0;
-        settimeofday(&time_now, NULL);
-
-        int hours = value / 3600;
-        int minutes = (value - hours * 3600) / 60;
-        DateTime now(2000, 1, 1, hours, minutes);
-        MCP7940.adjust(now);
-        ui->pop();
-      });
+      showClockEditor(ui, &state.timeofday, [](time_t changed) { MCP7940.adjust(DateTime((uint32_t)changed)); });
     });
 
     menu->addOption(tr(Text::DAYRISE), ICON8_SUN, [ui, this](){

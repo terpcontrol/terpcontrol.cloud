@@ -137,7 +137,7 @@ const main = async (): Promise<void> => {
     // Where a boot ends: the two collections that held the old shapes have been
     // separated by now, so their indexes are built last, exactly as `runAtBoot`
     // builds them.
-    if (!dryRun) await runner.buildSeparatedIndexes();
+    if (!dryRun) await runner.finish();
   } finally {
     await connection.close();
   }

@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Delete } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { EntryCreate, EntryReading, MeasurementDefinition, Plant } from '@fg2/shared-types/v1';
-import { diaryChanged, useRecentEntries, writeEntry } from '@/api/entries';
+import { diaryChanged, useRecentEntries, lineSender } from '@/api/entries';
 import { useGrow, useGrowPlants } from '@/api/grows';
 import type { Translate } from '@/i18n/i18n';
-import { dayAt } from '@/log/defaults';
+import { dayAt, useGrowBegins } from '@/log/defaults';
 import { about, lineLabel, occurredAt } from '@/log/lines';
 import { useLog, type LogTarget } from '@/log/log-context';
 import { Moment } from '@/log/Moment';
@@ -76,8 +76,11 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
+  const refusal = useId();
   /** When the round was taken, or null for now. */
   const [at, setAt] = useState<Date | null>(given);
+  const begins = useGrowBegins(grow, target);
+  const [refusedMoment, setRefusedMoment] = useState(false);
 
   const perPlant = definitions.some(one => one.perPlant);
   const plantId = chosenPlant === undefined ? (perPlant ? (standing[0]?.id ?? null) : null) : chosenPlant;
@@ -126,6 +129,11 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   }, [press, rub]);
 
   const readings = readingsOf(typed, definitions);
+  // Left out silently, a figure that is none was a reading lost.
+  const unread = definitions.find(one =>
+    Object.entries(typed).some(([slot, text]) => slot.split('|')[0] === one.key && text !== '' && typedFigure(text) === null),
+  );
+  const waits = saving || readings.length === 0 || unread !== undefined || refusedMoment;
   // Dated when it was written, so a line that only gets through later is still of this moment.
   const body = (): EntryCreate => ({
     kind: 'measurement',
@@ -139,7 +147,8 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   /** The line goes through the queue, so the sheet closes and the toast offers Undo, as every logged line does. */
   const save = () => {
     const written = body();
-    log({ label: lineLabel(t, 'measurement', filed), details: { kind: 'measurement', target }, send: () => writeEntry(written) });
+    const send = lineSender();
+    log({ label: lineLabel(t, 'measurement', filed), details: { kind: 'measurement', target }, send: () => send(written) });
   };
 
   /**
@@ -147,11 +156,19 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
    * rather than acknowledging: the next plant is typed over what was just
    * written, so a line that never landed has to be said here and now.
    */
+  const trying = useRef<{ said: string; send: () => Promise<unknown> } | null>(null);
   const saveAndNext = async () => {
     setSaving(true);
     setFailure(null);
     try {
-      await writeEntry(body());
+      // Tried again unchanged it is the same line, in case only the answer was lost; put right first, it is another.
+      const said = JSON.stringify([target, at, readings]);
+      if (trying.current?.said !== said) {
+        const [written, send] = [body(), lineSender()];
+        trying.current = { said, send: () => send(written) };
+      }
+      await trying.current.send();
+      trying.current = null;
       diaryChanged(client);
       setTyped({});
       setChosenPlant(nextPlant(standing, plantId));
@@ -168,7 +185,13 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   const roundOfPlants = plantId !== null && standing.length > 1 && definition?.perPlant === true;
 
   return (
-    <Sheet title={t('grow.measurements.measure.title')} corner={<Moment at={at} onChange={setAt} />} onBack={onBack} onClose={onClose}>
+    <Sheet
+      title={t('grow.measurements.measure.title')}
+      corner={<Moment at={at} onChange={setAt} begins={begins} onRefused={setRefusedMoment} />}
+      onBack={onBack}
+      dirty={Object.values(typed).some(Boolean)}
+      onClose={onClose}
+    >
       {standing.length > 0 && perPlant ? (
         <div className={styles.chips} role="group" aria-label={t('grow.measurements.measure.whichPlant')}>
           {standing.map(plant => (
@@ -233,14 +256,25 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
       ) : null}
 
       <Refused error={failure} />
+      {unread ? (
+        <p id={refusal} className={ui.problem} role="alert">
+          {t('log.readingNoNumber', { name: unread.name })}
+        </p>
+      ) : null}
 
       <div className={styles.actions}>
         {roundOfPlants ? (
-          <button type="button" className={ui.button} disabled={saving || readings.length === 0} onClick={() => void saveAndNext()}>
+          <button type="button" className={ui.button} disabled={waits} aria-describedby={unread && refusal} onClick={() => void saveAndNext()}>
             {saving ? t('grow.measurements.measure.saving') : t('grow.measurements.measure.saveAndNext')}
           </button>
         ) : null}
-        <button type="button" className={`${ui.button} ${ui.primary} ${styles.save}`} disabled={saving || readings.length === 0} onClick={save}>
+        <button
+          type="button"
+          className={`${ui.button} ${ui.primary} ${styles.save}`}
+          disabled={waits}
+          aria-describedby={unread && refusal}
+          onClick={save}
+        >
           {t('grow.measurements.measure.save')}
         </button>
       </div>

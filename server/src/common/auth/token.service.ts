@@ -14,7 +14,7 @@ import { routePath } from '@common/route-path';
 import { MODEL_V1 } from '@database/models';
 import { StoredApiToken } from '@database/schemas/v1/api-tokens.schema';
 import { StoredSession } from '@database/schemas/v1/sessions.schema';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { SHOWN_AS_DEMO, StoredUser } from '@database/schemas/v1/users.schema';
 import { authConfig } from '../../config/configuration';
 
 type TokenType = DataStoredInToken['token_type'];
@@ -247,7 +247,7 @@ export class TokenService {
     // Whose things it is shown is asked anew each time, so that another account
     // made the demo, or none, is what the sessions already open are shown too.
     if (token.is_demo) {
-      const demo = await this.users.findOne({ isDemo: true, isActive: true, deletionStartedAt: null }, { id: 1 }).lean();
+      const demo = await this.users.findOne(SHOWN_AS_DEMO, { id: 1 }).lean();
       return { userId: token.user_id, isAdmin: false, isDemo: true, demoOwnerId: demo?.id ?? null, sessionId: token.session_id };
     }
 

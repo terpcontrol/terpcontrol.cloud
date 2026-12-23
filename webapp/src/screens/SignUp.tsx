@@ -4,6 +4,7 @@ import i18next from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation } from 'react-router';
 import type { UserCreate } from '@fg2/shared-types/v1';
+import { usernameFits } from '@fg2/shared-types/v1-schemas/usernames.js';
 import { PASSWORD_MIN_LENGTH, useActivateAccount, useSignUp } from '@/api/account';
 import { CUSTOM_LINKS_HTML, PRIVACY_URL, TERMS_URL } from '@/api/config';
 import { ApiError } from '@/api/problem';
@@ -94,8 +95,10 @@ export function SignUp() {
     } catch (error) {
       if (error instanceof ApiError) {
         // A refusal about one field is said at that field, in the catalogue's words where it has them.
-        const coded = `problem.code.${error.problem.code}`;
-        const atField = error.problem.errors.length > 0 && i18next.exists(coded);
+        const { code, errors: named } = error.problem;
+        // The contract refuses this form for nothing but an address no mail can reach.
+        const coded = code === 'validation_failed' && named.every(one => one.field === 'email') ? 'me.account.email.invalid' : `problem.code.${code}`;
+        const atField = named.length > 0 && i18next.exists(coded);
         for (const [field, detail] of Object.entries(error.fieldErrors)) {
           form.setError(field as keyof UserCreate, { message: atField ? t(coded) : detail });
         }
@@ -165,9 +168,13 @@ export function SignUp() {
         autoComplete="email"
         inputMode="email"
         disabled={busy}
-        {...form.register('email', { required: true })}
+        {...pointing('email', errors.email)}
+        {...form.register('email', {
+          required: t('login.signUp.needed.email'),
+          pattern: { value: /^\S+@\S+\.\S+$/, message: t('me.account.email.invalid') },
+        })}
       />
-      <FieldProblem message={errors.email?.message} />
+      <FieldProblem of="email" message={errors.email?.message} />
 
       <label className={`label ${styles.fieldLabel}`} htmlFor="handle">
         {t('login.signUp.handle')}
@@ -179,10 +186,14 @@ export function SignUp() {
         autoCapitalize="none"
         spellCheck={false}
         disabled={busy}
-        {...form.register('handle', { required: true })}
+        {...pointing('handle', errors.handle)}
+        {...form.register('handle', {
+          required: t('login.signUp.needed.handle'),
+          validate: value => usernameFits(typedHandle(value)) || t('problem.code.handle_invalid'),
+        })}
       />
       <p className={`${ui.note} ${styles.fieldNote}`}>{t('login.signUp.handleNote')}</p>
-      <FieldProblem message={errors.handle?.message} />
+      <FieldProblem of="handle" message={errors.handle?.message} />
 
       <label className={`label ${styles.fieldLabel}`} htmlFor="password">
         {t('login.password')}
@@ -194,10 +205,11 @@ export function SignUp() {
         autoComplete="new-password"
         disabled={busy}
         minLength={PASSWORD_MIN_LENGTH}
-        {...form.register('password', { required: true })}
+        {...pointing('password', errors.password)}
+        {...form.register('password', { required: t('login.signUp.needed.password') })}
       />
       <p className={`${ui.note} ${styles.fieldNote}`}>{t('login.signUp.passwordNote')}</p>
-      <FieldProblem message={errors.password?.message} />
+      <FieldProblem of="password" message={errors.password?.message} />
 
       {TERMS_URL ? (
         <>
@@ -212,7 +224,7 @@ export function SignUp() {
               form.clearErrors('acceptTerms');
             }}
           />
-          <FieldProblem message={unaccepted && !accepted ? t('login.terms.needed') : errors.acceptTerms?.message} />
+          <FieldProblem of="terms" message={unaccepted && !accepted ? t('login.terms.needed') : errors.acceptTerms?.message} />
         </>
       ) : null}
 
@@ -252,9 +264,17 @@ export function SignUp() {
   );
 }
 
-/** What the server said about one field, under that field; a form's own `required` leaves no sentence and draws nothing. */
-function FieldProblem({ message }: { message: string | undefined }) {
+/** What is wrong with one field, under that field: what the form saw before sending, or what the server said. */
+function FieldProblem({ of, message }: { of: string; message: string | undefined }) {
   if (!message) return null;
 
-  return <p className={`${ui.problem} ${styles.fieldNote}`}>{message}</p>;
+  return (
+    <p id={`${of}-problem`} className={`${ui.problem} ${styles.fieldNote}`}>
+      {message}
+    </p>
+  );
 }
+
+/** Ties a refused field to its sentence, so it is read out with the field the form puts the focus in. */
+const pointing = (of: string, error: { message?: string } | undefined) =>
+  error?.message ? { 'aria-invalid': true, 'aria-describedby': `${of}-problem` } : {};

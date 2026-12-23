@@ -396,6 +396,10 @@ now calls `skipWaiting()` and `clients.claim()`, and the page reloads itself onc
 page also asks for an update whenever it comes back to the front. The price is accepted: a screen open in the
 middle of an entry reloads when a release lands, which happens seldom and costs that entry.
 
+*Amended 2026-12-22 (Chris):* that price is no longer paid. The new worker still takes over at once, but the page
+waits with its reload while a form is open and reloads as soon as none is (`src/ui/release-hold.ts`). Until then
+the old code runs against the new worker and the server, which is the state of any page open while a release lands.
+
 ### Types: only from `@fg2/shared-types/v1`
 
 Every shape on the wire is imported from the contract, and `verbatimModuleSyntax` plus a lint rule make those

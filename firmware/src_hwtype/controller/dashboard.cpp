@@ -55,7 +55,7 @@ namespace fg {
       // The targets in force now: the day's by day, else the night's - which
       // germination and drying hold all the time.
       const float temperature = state.is_day ? settings.day.temperature : settings.night.temperature;
-      formatCompact(value, sizeof(value), temperature, roundf(temperature) == temperature ? 0 : 1, L_deg "C");
+      formatCompact(value, sizeof(value), temperature, degreesPrecision(temperature), L_deg "C");
       snprintf(line, sizeof(line), tr(Text::TARGET_VALUE), value);
       display.setCursor(0, 32);
       display.write(line);

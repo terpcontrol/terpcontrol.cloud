@@ -210,9 +210,14 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   - *asking and answering*: an inline question is `ui/Asking.tsx` (it brings itself into view and takes
     Escape; with `danger` its yes is the one danger style, `.dangerFilled`; with `quiet` its yes is outlined,
     where the button that asked stays filled beside it), and every question's yes with "Abbrechen" beside it is
-    `Answer` there, which the asks that are not inline use too; edits by hand that must not be lost
-    unasked are guarded by `LeaveGuard` (`screens/grow/scheme/LeaveGuard.tsx`: the router's `useBlocker` and
-    `beforeunload`), a sheet opened from an admin table's row renders outside the row (`OutOfTheRow`,
+    `Answer` there, which the asks that are not inline use too. Typed input is not thrown away unasked
+    (`Unsaved` there): `ui/Sheet.tsx` asks it by itself on every way out that is not a button of the sheet's own -
+    cross, backdrop, handle, Escape, Back, the arrow to the step before, a link in it, a tapped push - once a field in it reads differently than
+    when it was entered (`ui/typed.ts`). A new sheet does nothing for it; it passes `dirty` only where its fields do
+    not tell (pictures picked, a keypad, a draft compared as a whole), and marks a field that is no draft - saved as
+    it is stepped, a handle typed to confirm - with `data-no-draft`. A form that goes on standing once it is saved says so with
+    `typingSaved(<its element>)`, or its fields hold a new release until the page is left. Edits on a page are guarded by `LeaveGuard`
+    (`screens/grow/scheme/LeaveGuard.tsx`: the router's `useBlocker` and `beforeunload`); a sheet opened from an admin table's row renders outside the row (`OutOfTheRow`,
     `screens/admin/parts.tsx` - the pinned actions cell is a stacking context, and a sheet inside it lay under the
     later rows' pinned cells), a name put right `ui/NameSheet.tsx` (a grow's, a plant's, a firmware build's; `refused` says under the
     fields why a name is not saved), a
@@ -360,7 +365,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
 
 - `src/api/client.ts` is the only way to call the API: it attaches the bearer token, retries a 401 once behind a
   fresh token, turns every failure into an `ApiError` carrying the problem document (`fieldErrors` for forms) and
-  aborts each attempt after 30 s - a server that accepted and never answered held screens in "refreshing". Only
+  aborts each attempt after 30 s - a server that accepted and never answered held screens in "refreshing" - with, on
+  top, the time what it carries needs at 128 kbit/s, so a photo on a slow uplink is not cut off. Only
   `src/api/` imports it, and every query key lives there: a read used in several places is a query factory
   (`devicesQuery`, `camerasQuery`, ...), so a second key cannot split the cache.
 - A list in a query goes out as its name repeated (`metrics=a&metrics=b`), as the series routes read it
@@ -370,6 +376,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   shape reads spread `FOLLOWED` (no beat) over the screens' query factories and so share their cache entries.
 - Writes are `useWrite` / `useWriteSettled` (`src/api/write.ts`): what `then` returns is what `mutateAsync` waits
   for, so return the `invalidate(...)` to finish only once the re-reads are back.
+  What changes a device or a camera returns `placeChanged` there: a place's Start draws both, under keys of its own.
 - Every read goes through `useRead` / `useReadPages` (`src/api/read.ts`): a read that failed once is no longer a
   first load (`hasFailed`, `isFirstLoad`, via `errorUpdateCount`, which survives the retry that clears the error),
   and the last error is kept to tell a 404 from a dropped connection. What a screen then says: app-ux.md §3.
@@ -549,7 +556,10 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   push handler. It precaches the shell (js, css, html, woff2 without the non-latin font subsets) and both
   catalogues, answers navigations with `index.html` - except `/v1/` and, where `VITE_API_URL` is on the app's own
   origin under a path (`/api` on the hosted cloud), everything below that path (`src/app/api-navigations.ts`) -, caches `/assets/` stale-while-revalidate once fetched, shows a
-  push and opens its target (`src/screens/notifications/push-route.ts`).
+  push and opens its target (`src/screens/notifications/push-route.ts`). A tap leads an open page on by its own router:
+  the worker asks it (`handOver`), the page answers and goes there (`src/app/push-taps.ts`), past the open sheet's
+  question (`ui/leave-sheet.ts`); only a page that does not answer within 5 s is loaded anew at the address, which
+  is one from before this.
 - **A page the API serves itself on the app's origin is invisible to a browser that has opened the app** unless the
   worker leaves its path to the network: until December 2026 `/api/api-docs` showed the sign-in screen there, and a
   fresh browser the docs - so check such a page in a browser that has the app installed. After a release changes
@@ -564,10 +574,11 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   release waited for every window of the app to close, so an installed app or a tab left open kept the old one
   until somebody emptied the browser's cache. `followReleases()` (`src/app/update.ts`, from `main.tsx`) reloads the
   page once when a new worker claims it - not when the very first one does - and asks for an update whenever the app
-  comes back to the front, since a page that never navigates never looks - which is when a half-written entry is
-  waiting, so before the reload it keeps the open entry view's draft for the tab (`keepDraft`, `log/draft.ts`:
-  `holdDraft` is what the view registers, `keptDraft` what `LogProvider` opens again, in `sessionStorage` under
-  `terp.draft`). An address the cached release does not know may be one a newer release brings - `/connect`, where
+  comes back to the front, since a page that never navigates never looks - which is when a half-filled form is
+  waiting, so the reload waits while one is open (`releaseHeld`, `ui/release-hold.ts`): an open sheet, a field
+  typed into on any page, a line still on its way, and a page form answered by taps that says so with
+  `useHoldsRelease`. After ten seconds the page and the open sheet say "Neue Version bereit" with a button that
+  reloads at once (`ui/ReleaseWaits.tsx`). An address the cached release does not know may be one a newer release brings - `/connect`, where
   the API page and the Garmin widget send people, met "Seite nicht gefunden" on the first visit after a release and
   worked on a reload (2026-12-16) - so `NotFound` first asks the worker for an update (`useLookingForRelease`, same
   file) and stays empty while a new one installs; `followReleases` then reloads onto it. No newer release, a failed
