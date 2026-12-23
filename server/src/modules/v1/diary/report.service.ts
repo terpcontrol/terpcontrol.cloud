@@ -6,7 +6,7 @@ import type { EntryKind, GrowReport, GrowReportPhase, GrowTotals, PhaseTargets }
 import { STAGES_WITH_CLIMATE, type StageSpan, growDayAt, growDayUpTo, growOriginOf, stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { everStoodIn, stillsSeen } from '@common/v1/camera-placements';
-import { peopleNamed } from '@common/v1/people';
+import { peopleNamed, peopleOf } from '@common/v1/people';
 import { clampRange, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -103,7 +103,7 @@ export class GrowReportService {
 
     const people = await peopleNamed(
       this.users,
-      told.flatMap(chapter => chapter.training.map(entry => entry.authorId)),
+      told.flatMap(chapter => chapter.training.flatMap(peopleOf)),
     );
 
     return {
@@ -254,12 +254,13 @@ export class GrowReportService {
     );
   }
 
-  private diaryOf(growId: string, grant: Grant): Promise<EntryDocument[]> {
-    return this.entries
+  private async diaryOf(growId: string, grant: Grant): Promise<EntryDocument[]> {
+    const lines = await this.entries
       .find({ $and: [{ growId, kind: { $in: DIARY_KINDS } }, withinRange('occurredAt', clampRange(grant)), writtenFor(grant)] })
       .sort({ occurredAt: 1, id: 1 })
       .limit(MAX_ENTRIES)
       .lean<EntryDocument[]>();
+    return this.grows.linesFor(lines, grant);
   }
 
   /**

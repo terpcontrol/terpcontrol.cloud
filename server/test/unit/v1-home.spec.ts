@@ -1,4 +1,6 @@
+import { jest } from '@jest/globals';
 import type { SeriesPoint } from '@fg2/shared-types/v1';
+import { AccessService } from '@common/v1/access.service';
 import { DataService, LiveReading } from '@modules/data/data.service';
 import { dueTasksOf } from '@modules/v1/diary/due-tasks';
 import { HomeService } from '@modules/v1/home/home.service';
@@ -87,6 +89,7 @@ const build = (): HomeService => {
     spaces,
     live,
     fakeData,
+    accessOn(db),
   );
 };
 
@@ -365,6 +368,17 @@ describe('the cards', () => {
       capturedAt: new Date(NOW.getTime() - 60_000).toISOString(),
       lightOff: true,
     });
+  });
+
+  it('works out what the lines of all cards may tell in one go, however many places there are', async () => {
+    const asked = jest.spyOn(AccessService.prototype, 'seenLines');
+    await db.entries.create([entry({ id: 'in-the-tent', growId: GROW }), entry({ id: 'on-the-balcony', growId: BALCONY_GROW })]);
+    const { spaces } = await home.read(session(OWNER), NOW);
+
+    expect(spaces.length).toBeGreaterThan(1);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(spaces.flatMap(card => card.entries.map(line => line.id))).toEqual(expect.arrayContaining(['in-the-tent', 'on-the-balcony']));
+    asked.mockRestore();
   });
 
   it('is empty for somebody with nothing, rather than a refusal', async () => {

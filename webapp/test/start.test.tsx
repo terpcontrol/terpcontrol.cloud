@@ -2521,6 +2521,20 @@ describe('Start with several places', () => {
     expect(card('space-1')).toHaveTextContent('Every plant harvested');
   });
 
+  it('says of a grow on a card whose it is where that is somebody else, beside its name where the place holds two', async () => {
+    const here = { endedAt: null, summary: { locations: [{ spaceId: 'space-2' }] } };
+    const theirs = standing('space-2', { id: 'grow-2', name: 'Autumn cuttings', owner: { id: 'user-guest', handle: 'lea' }, ...here });
+    server.grows = [theirs];
+    const { unmount } = draw();
+    const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-2');
+    await waitFor(() => expect(card()).toHaveTextContent('Autumn cuttings · Day 9 · Veg · by @lea'));
+
+    unmount();
+    server.grows = [theirs, standing('space-2', { id: 'grow-3', name: 'Mothers', owner: null, ...here })];
+    draw();
+    await waitFor(() => expect(card()).toHaveTextContent(/Autumn cuttings by @lea, Mothers(?! by)|Mothers, Autumn cuttings by @lea/));
+  });
+
   it('counts a step of the grow plan waiting for its word among what is due at a place', async () => {
     server.tasks.push({ ...due('step-1', 'custom', 'Late flower', { type: 'space', id: 'space-2' }, 10), source: 'plan_step' });
     draw();

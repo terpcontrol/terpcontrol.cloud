@@ -430,6 +430,26 @@ describe('a grow in a place its owner is a guest of', () => {
     expect(await staySeenBy(GUEST)).toEqual({ spaceId: null, endedAt: null });
   });
 
+  it('is run by the owner of the place, or of the room around it, who may do everything but own it', async () => {
+    await guestGrow(day(3));
+    await db.spaces.updateOne({ id: SPACE }, { $set: { ownerId: 'user-of-the-tent' } });
+    const may = async (userId: string) =>
+      Promise.all(NEEDS.map(async need => (await access.access(session(userId), { type: 'grow', id: 'grow-guest' }, need))?.asHost ?? null));
+    const expected = NEEDS.map(need => (need === 'own' ? null : true));
+
+    expect(await may('user-of-the-tent')).toEqual(expected);
+    expect(await may(OWNER)).toEqual(expected);
+    expect(await access.access(session(MANAGER), { type: 'grow', id: 'grow-guest' }, 'manage')).not.toHaveProperty('asHost');
+  });
+
+  it('stays readable to the owner of the place after it moved out, and is theirs to run no longer', async () => {
+    await guestGrow(day(3));
+    await db.grows.updateOne({ id: 'grow-guest' }, { $set: { 'placements.0.endedAt': day(5) } });
+
+    expect(await access.access(session(OWNER), { type: 'grow', id: 'grow-guest' }, 'view')).not.toBeNull();
+    expect(await access.access(session(OWNER), { type: 'grow', id: 'grow-guest' }, 'log')).toBeNull();
+  });
+
   it('shows them the camera´s pictures of those days, and none since', async () => {
     await guestGrow(day(3));
     await db.media.create([

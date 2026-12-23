@@ -25,14 +25,16 @@ import type {
   SplitResult,
 } from '@fg2/shared-types/v1';
 import { flipWeekOf, growOriginOf, nameKey, refusedMeasurement } from '@fg2/shared-types/v1-schemas';
-import { AccessService, subjectRef } from '@common/v1/access.service';
+import { AccessService, refuseTheHost, subjectRef, writtenByAnother } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { PlacedCamera, placeAt } from '@common/v1/camera-placements';
-import { eyesOf, shotDuring } from '@common/v1/grow-sight';
+import { EVERYWHERE, Eyes, eyesIn, eyesOf, isHidden, shotDuring } from '@common/v1/grow-sight';
+import { LineReader } from '@common/v1/line-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
+import { ownersNamed } from '@common/v1/people';
 import { badRequest, conflict, notFound, unprocessable } from '@common/v1/problem';
 import { refuseEndedId } from '@common/v1/rooms';
 import { PageQuery } from '@common/v1/validation';
@@ -134,9 +136,25 @@ export class GrowsService {
     return seen({ ...grow, placements: grow.placements.filter(placement => shown.has(placement.spaceId)) });
   }
 
-  /** Several grows as this caller reads them in a list of their own: the places in them as far as they, or each grow's owner, may see. */
+  /** Several grows as this caller reads them in a list of their own: the places in them as far as they may see. */
   public seenBy(ctx: AccessContext, grows: readonly GrowDocument[]): Promise<GrowDocument[]> {
-    return this.access.seen(grows, ctx.isDemo ? ctx.demoOwnerId : ctx.userId);
+    return this.access.seen(grows, eyesIn(ctx));
+  }
+
+  /** The lines of a grow as the reader of this grant may read them. */
+  public linesFor(lines: readonly EntryDocument[], grant: LineReader): Promise<EntryDocument[]> {
+    return this.access.seenLines(lines, grant);
+  }
+
+  /**
+   * The grows as they are answered themselves: whole to their owner, who knows where they stood, and to anybody else
+   * without the stays in places that are not open to them.
+   */
+  public async shownTo(eyes: Eyes, grows: readonly GrowDocument[]): Promise<GrowDocument[]> {
+    const seen = await this.access.seen(grows, eyes);
+    return grows.map((grow, index) =>
+      grow.ownerId === eyes ? grow : { ...seen[index], placements: seen[index].placements.filter(stay => !isHidden(stay)) },
+    );
   }
 
   /**
@@ -155,9 +173,14 @@ export class GrowsService {
   }
 
   /** The grow with its plants, which the summary is worked out from. */
-  public async read(id: string, hide: Redaction): Promise<GrowListItem> {
-    const grow = await this.require(id);
-    return serialiseGrow(grow, await this.plantsOf(id), hide, await this.zoneOf(grow));
+  public async read(ctx: AccessContext, id: string, hide: Redaction, eyes: Eyes = eyesIn(ctx)): Promise<GrowListItem> {
+    return this.told(ctx, await this.require(id), hide, eyes);
+  }
+
+  private async told(ctx: AccessContext, stored: GrowDocument, hide: Redaction, eyes: Eyes): Promise<GrowListItem> {
+    const [grow] = await this.shownTo(eyes, [stored]);
+    const owners = await ownersNamed(this.users, ctx, hide.authors ? [] : [grow.ownerId]);
+    return serialiseGrow(grow, await this.plantsOf(grow.id), hide, await this.zoneOf(grow), owners.get(grow.ownerId));
   }
 
   /** The zone a grow's days are dates of: its owner's. */
@@ -193,12 +216,21 @@ export class GrowsService {
       page.items.map(grow => grow.ownerId),
     );
 
+    const owners = await ownersNamed(
+      this.users,
+      ctx,
+      page.items.map(grow => grow.ownerId),
+    );
+
+    const shown = new Map((await this.shownTo(eyesIn(ctx), page.items)).map(grow => [grow.id, grow]));
+
     return mapPage(page, grow =>
       serialiseGrow(
-        grow,
+        shown.get(grow.id)!,
         plants.filter(plant => plant.growId === grow.id),
         hide(grow.ownerId),
         zone(grow.ownerId),
+        owners.get(grow.ownerId),
       ),
     );
   }
@@ -318,7 +350,7 @@ export class GrowsService {
     return plants;
   }
 
-  public async update(id: string, body: GrowUpdate, hide: Redaction): Promise<GrowListItem> {
+  public async update(ctx: AccessContext, id: string, body: GrowUpdate, hide: Redaction): Promise<GrowListItem> {
     if (body.measurements !== undefined) await this.checkMeasurements(id, body.measurements);
     if (body.coverMediaId) await this.requireCover(await this.require(id), body.coverMediaId);
     const span = body.startedAt !== undefined || body.endedAt !== undefined ? requireSpan(await this.require(id), body) : null;
@@ -339,7 +371,7 @@ export class GrowsService {
     if (!changed) throw notFound('grow_not_found', 'There is no grow with that id.');
     if (body.endedAt !== undefined) await this.restReminders(id, changed.endedAt);
 
-    return serialiseGrow(changed, await this.plantsOf(id), hide, await this.zoneOf(changed));
+    return this.told(ctx, changed, hide, ctx.isAdmin ? EVERYWHERE : eyesIn(ctx));
   }
 
   /**
@@ -736,6 +768,28 @@ export class GrowsService {
     return serialisePhase(corrected, hide);
   }
 
+  /**
+   * A phase or a move taken back takes its line with it, so the owner of the place takes back their own and what no
+   * person wrote, and none of a guest's: a wrong one they correct.
+   */
+  public async refuseTakingBack(ctx: AccessContext, grant: Grant, line: QueryFilter<EntryDocument>): Promise<void> {
+    if (!grant.asHost) return;
+
+    const written = await this.entryRows
+      .findOne(line, { authorId: 1, source: 1 })
+      .sort({ createdAt: -1 })
+      .lean<Pick<EntryDocument, 'authorId' | 'source'>>();
+    if (!written || writtenByAnother(ctx, written)) refuseTheHost(grant);
+  }
+
+  /** The same on the plant itself, where its harvest or its end can be taken back as well, or a weight emptied. */
+  public async refuseTakingHarvestBack(ctx: AccessContext, grant: Grant, plantId: string, body: PlantUpdate): Promise<void> {
+    if (!grant.asHost) return;
+
+    const plant = await this.plants.findOne({ id: plantId }).lean<PlantDocument>();
+    if (plant && takesHarvestBack(plant, body)) await this.refuseTakingBack(ctx, grant, { growId: plant.growId, kind: 'harvest', plantIds: plantId });
+  }
+
   public removePhase(growId: string, phaseId: string): Promise<void> {
     return this.phases.removePhase(growId, phaseId);
   }
@@ -1089,7 +1143,7 @@ export class GrowsService {
    * A harvest whose line is taken back: the plants cut with it stand again, and a grow that ended with it runs on, as
    * one reopened does. A plant corrected on its own since keeps its harvest.
    */
-  public async takeHarvestBack(line: Pick<EntryDocument, 'growId' | 'plantIds' | 'occurredAt'>): Promise<void> {
+  public async takeHarvestBack(ctx: AccessContext, line: Pick<EntryDocument, 'growId' | 'plantIds' | 'occurredAt'>): Promise<void> {
     const stood = await this.plants.updateMany(
       { growId: line.growId, id: { $in: line.plantIds }, 'harvest.harvestedAt': line.occurredAt },
       { $set: { status: 'active', harvest: null } },
@@ -1097,7 +1151,7 @@ export class GrowsService {
     if (stood.matchedCount === 0) return;
 
     const ended = await this.grows.exists({ id: line.growId, endedAt: line.occurredAt });
-    if (ended) await this.update(line.growId!, { endedAt: null }, NOTHING_HIDDEN);
+    if (ended) await this.update(ctx, line.growId!, { endedAt: null }, NOTHING_HIDDEN);
   }
 
   /**
@@ -1288,6 +1342,15 @@ const requireClearMeasurements = (wanted: readonly MeasurementDefinition[], stor
 
 const storedHarvestOf = (harvest: PlantUpdate['harvest']): PlantDocument['harvest'] =>
   harvest ? { ...harvest, harvestedAt: new Date(harvest.harvestedAt) } : null;
+
+/** Whether a plant is left with less of its end than it had: none, another one, or one without a weight it had. A corrected figure or day is no less. */
+const takesHarvestBack = ({ status, harvest }: PlantDocument, now: PlantUpdate): boolean =>
+  (now.status !== undefined && status !== 'active' && now.status !== status) ||
+  (now.harvest !== undefined &&
+    harvest !== null &&
+    (now.harvest === null ||
+      (harvest.wetWeightG !== null && now.harvest.wetWeightG === null) ||
+      (harvest.dryWeightG !== null && now.harvest.dryWeightG === null)));
 
 /**
  * What a plant added without a name is called: its strain with the number after the highest one in use. Counting

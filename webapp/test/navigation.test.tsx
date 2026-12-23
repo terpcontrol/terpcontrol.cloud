@@ -172,6 +172,7 @@ const grow: GrowListItem = {
   endedAt: null,
   createdAt: ago(34 * 24 * 60),
   updatedAt: ago(60),
+  owner: null,
   summary: {
     dayNumber: 35,
     stage: null,

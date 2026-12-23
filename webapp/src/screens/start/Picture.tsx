@@ -87,7 +87,7 @@ export function Picture({
 function PictureGrow({ grow, entries }: { grow: GrowCard; entries: Entry[] }) {
   const { t } = useTranslation();
   const now = useNow();
-  const { phase, left } = useGrowWords(grow);
+  const { phase, left, whose } = useGrowWords(grow);
   const done = entries.find(entry => entry.growId === grow.growId && byTheGrower(entry));
 
   return (
@@ -100,6 +100,7 @@ function PictureGrow({ grow, entries }: { grow: GrowCard; entries: Entry[] }) {
             grow.strains.length > 0 ? grow.strains.join(', ') : null,
             done ? t('start.grow.last', { what: t(`home.entryKind.${done.kind}`), ago: spokenAgo(done.occurredAt, now) }) : null,
             left,
+            whose,
           ]}
         />
       </span>

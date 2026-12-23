@@ -535,6 +535,8 @@
   },
   "home": {
     "entryRepeats": "{{count}}× since {{since}}",
+    "entryEditedBy": "changed by {{name}}",
+    "entryEditedByYou": "changed by you",
     "demoEmpty": {
       "title": "The demo is empty.",
       "text": "A demo is a grow somebody has left here to be looked at, and nothing has been left in this one. Your own account is missing nothing: the demo is a session of its own, and it holds only what this install has put in it.",
@@ -1187,6 +1189,7 @@
         "title": "Export",
         "note": "Everything about this grow in one zip: the diary, the readings and the climate – a row a minute, averaged – as CSV, and every photo of it.",
         "ask": "Export this grow",
+        "ownerOnly": "Only @{{handle}} can export this grow.",
         "cameras": "All pictures from its cameras are in it too, so the file can run to several gigabytes.",
         "noteNoClimate": "Everything about this grow in one zip: the diary and the readings as CSV, and every photo of it."
       },
@@ -1605,7 +1608,8 @@
     },
     "menu": {
       "label": "More about {{name}}",
-      "more": "More"
+      "more": "More",
+      "ownerOnly": "Only @{{handle}} can delete or share this grow."
     },
     "all": {
       "title": "Grows",
@@ -1995,14 +1999,18 @@
         "bodyKeepsRoom": "@{{name}} keeps this place through the room {{room}} and loses only their role here.",
         "yes": "Take them out",
         "alsoTheLink": "The link {{code}} that @{{name}} came in on stops working.",
-        "bodyRoom": "@{{name}} loses every place of this room; what they wrote there stays."
+        "bodyRoom": "@{{name}} loses every place of this room; what they wrote there stays.",
+        "grows_one": "The grow {{names}} stays here: you can go on running it, move it or end it.",
+        "grows_other": "The grows {{names}} stay here: you can go on running them, move them or end them."
       },
       "leave": {
         "title": "Leave {{place}}?",
         "body": "{{place}} disappears from Home and you can only come back in if you are let in again. What you wrote here stays here and goes on carrying your name.",
         "bodyKeepsRoom": "You keep this place through the room {{room}} and give up only the role you held here. What you wrote here stays here and goes on carrying your name.",
         "yes": "Leave",
-        "bodyRoom": "Every place of this room disappears from Home and you can only come back in if you are let in again. What you wrote there stays and goes on carrying your name."
+        "bodyRoom": "Every place of this room disappears from Home and you can only come back in if you are let in again. What you wrote there stays and goes on carrying your name.",
+        "grows_one": "Your grow {{names}} stays here: you keep its diary, and see the climate and the camera only up to now. If it is to come with you, move it first.",
+        "grows_other": "Your grows {{names}} stay here: you keep their diaries, and see the climate and the camera only up to now. If they are to come with you, move them first."
       },
       "join": {
         "label": "Invitation",
@@ -3919,6 +3927,7 @@
       "demo_is_read_only": "The demo saves nothing. Sign in with your own account to keep a change.",
       "no_account": "The demo has no account of its own. Sign in with your own account.",
       "insufficient_access": "You may read this but not change it.",
+      "not_yours_to_delete": "This belongs to somebody else’s grow. You can change it, but not delete it.",
       "claim_code_unknown": "No device is showing that code. Read it off the display again.",
       "device_already_yours": "You have already added this device. You find it under Control.",
       "device_claimed": "That device already belongs to somebody else. It has to be removed there first.",
@@ -4064,6 +4073,10 @@
     "autoTag": {
       "title": "automatic",
       "text": "This phase was set by a grow plan or a climate preset, which wrote the targets here along with it – it was not only recorded. It has nothing to do with autoflowers."
+    },
+    "guestGrow": {
+      "title": "Somebody else’s grow",
+      "text": "The grow belongs to the person named here. Whoever is in on its place logs here too; whoever the place belongs to, or can manage it, also changes the phase, harvests, moves it and ends it. Only whoever it belongs to can delete, publish, share and export it. In your own place you go on seeing it after they have left: they then keep their diary, and see the climate and the camera only up to that moment."
     },
     "phasePreset": {
       "title": "Targets with the phase",
@@ -4243,7 +4256,7 @@
     },
     "deleteAccount": {
       "title": "Deleting the account",
-      "text": "Lines you wrote in other people’s places stay, without your name, and the climate readings stay with the devices, which can then be added again. A single grow is deleted from the grow’s own page."
+      "text": "Lines you wrote in other people’s places stay, without your name, and the climate readings stay with the devices, which can then be added again. A single grow is deleted from the grow’s own page. A grow of yours in somebody else’s place is deleted too, with what others wrote about it there."
     },
     "passwordChange": {
       "title": "Changing the password",

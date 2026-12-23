@@ -43,14 +43,20 @@ export class RecipientsService {
     return [...new Set([space.ownerId, ...members.map(member => member.userId)])];
   }
 
-  /** A grow is kept by whoever keeps the places its plants are standing in, and by its owner. */
+  /**
+   * A grow is kept by whoever keeps the places its plants are standing in, and by its owner - unless every one of those
+   * places is closed to them: nobody is told to water plants they cannot get to.
+   */
   public async forGrow(growId: string): Promise<string[]> {
     const grow = await this.grows.findOne({ id: growId }, { ownerId: 1, placements: 1 }).lean<GrowDocument>();
     if (!grow) return [];
 
     const perSpace = await Promise.all(spacesNow(grow).map(spaceId => this.forSpace(spaceId)));
+    const loose =
+      grow.placements.every(stay => stay.endedAt !== null) || grow.placements.some(stay => stay.endedAt === null && stay.spaceId === null);
+    const reached = loose || perSpace.some(people => people.length === 0 || people.includes(grow.ownerId));
 
-    return [...new Set([grow.ownerId, ...perSpace.flat()])];
+    return [...new Set([...(reached ? [grow.ownerId] : []), ...perSpace.flat()])];
   }
 
   /** A device is told about through the tent it stands in; one standing nowhere has only its owner. */
