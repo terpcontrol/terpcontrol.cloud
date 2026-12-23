@@ -9,6 +9,7 @@ import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { SETTLE_SECONDS, cycleOf } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { horizonOf } from '../diary/grow-calendar';
+import { aimedAt } from '../device/held-targets';
 import { targetsOf } from '../phase/phase-targets';
 import { climatesOf } from '../space/space-live';
 import { TargetStretch } from './timeline-series';
@@ -258,7 +259,7 @@ export const stretchesOf = (
 ): TargetStretch[] => {
   const steering = steeringOf(devices);
   const moves = record.filter(row => row.deviceId === steering?.id).sort((one, other) => one.at.getTime() - other.at.getTime());
-  const borrowed = moves.length > 0 ? moves[0].targets : steering ? targetsOf(steering.configuration) : null;
+  const borrowed = moves.length > 0 ? moves[0].targets : steering ? aimedAt(steering.type, steering.configuration) : null;
   const borrowedCycle = moves.length > 0 ? (moves[0].cycle ?? null) : steering ? cycleOf(steering.type, steering.configuration) : null;
   const spine = grow ? spineOf(grow.phases, window.endsAt) : [];
   const running = grow !== null && grow.endedAt === null;

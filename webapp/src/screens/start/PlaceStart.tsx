@@ -39,6 +39,7 @@ import { ownStatusOf } from '@/screens/control/devices/own-summary';
 import { heldWords } from '@/screens/control/held-light';
 import { offNotTaken, onNotTaken } from '@/screens/control/rows';
 import { OWN_CLIMATE_TYPES } from '@fg2/shared-types/v1-schemas/socket-report.js';
+import { airlessPlugOf } from '@/ui/climate-hardware';
 import { MaintenanceControl } from '@/screens/devices/Maintenance';
 import { NotifyNotice } from '@/screens/notifications/NotifyNotice';
 import { EmptyPlace } from '@/screens/space/EmptyPlace';
@@ -50,8 +51,20 @@ import { DeviceOffer, GrowOffer } from './Offers';
 import { growPutOff } from './loaded';
 import { Picture } from './Picture';
 import { GrowRow } from './Rows';
-import { contradictedModeOf, controlOffOf, openWords, statusOf, statusText, toneOf, valueOf, type HumidifierHold, type Status } from './place';
+import {
+  contradictedModeOf,
+  controlOffOf,
+  failedLampOf,
+  openWords,
+  statusOf,
+  statusText,
+  toneOf,
+  valueOf,
+  type HumidifierHold,
+  type Status,
+} from './place';
 import { Menu, MenuLink } from '@/ui/Menu';
+import { asHeld, heldTargets } from './held';
 import { readingsOf } from './readings';
 import { useLastDay, usePlace, useHumidifierHold, useLamp, usePlaceAlerts } from './reads';
 import { DemoBanner, GuestLine, StartFailed, StartWaiting } from './states';
@@ -105,11 +118,17 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const placeDevices = usePlaceDevices(spaceId, overview.deviceIds ?? [], hasDevice);
   const here = placeDevices.items;
   // A place is one climate: its lead device's - the controller, heard or not - whose figures alone are the place's.
-  const device = leadOf(here, overview.climates);
-  const lamp = useLamp(device, here, now);
+  const stored = leadOf(here, overview.climates);
+  const reported = useLamp(stored, here, now);
+  // Not heard, it runs on what it was last handed, and that is what every part of the page shows of it.
+  const pending = pendingByPath(reported.live?.pending);
+  const device = stored && asHeld(stored, pending);
+  const lamp =
+    device === stored ? reported : { ...reported, lit: reported.lit.map(one => (one.device === stored ? { ...one, device: device! } : one)) };
+  const held = device && pending.size > 0 ? heldTargets(device, lamp.live, now) : null;
   const { climate, values, placeWide } = leadValuesOf(device, overview.climates, overview.values, lamp.live);
-  const setpoints = climate?.setpoints ?? (placeWide ? overview.setpoints : []);
-  const targets = climate?.targets ?? (placeWide ? overview.targets : null);
+  const setpoints = held?.setpoints ?? climate?.setpoints ?? (placeWide ? overview.setpoints : []);
+  const targets = held ? held.targets : (climate?.targets ?? (placeWide ? overview.targets : null));
   const mayManage = useMayManage(spaceId);
   const visiting = useVisiting(spaceId);
   const demo = user?.isDemo === true;
@@ -129,8 +148,13 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const also = diary ? overview.grows.filter(one => one !== grow) : [];
   // A refresh that fails ages the page, not the device: the place is judged as the last answer left it.
   const judged = judgedAt(now, failedAt);
+  // A lamp module without a working sensor stays dark, and where it leads its place there are no first values to come.
+  const failedLamp = failedLampOf(lamp.lit, device, here, judged);
+  // Nor are there where a socket leads it that measures nothing.
+  const airlessPlug = airlessPlugOf(device, lamp.live, judged);
+  const unmeasured = airlessPlug !== null || (device !== null && failedLamp?.device.id === device.id);
   // The place lives and falls silent with the device that holds its climate, whatever else of it still reports.
-  const judging = judgedBy(values, here, device, judged);
+  const judging = judgedBy(values, here, device, judged, unmeasured);
   // A lead heard whose first values have yet to reach the read - one just claimed - is as alive as it was heard.
   const coming = comingOf(judging, device, judged);
   const liveness = coming
@@ -142,14 +166,14 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const waiting = liveness === 'offline' && judging.values.length === 0 && silentSince === null;
   const offline = liveness === 'offline' && !waiting;
   // Either way the lead has no figures yet, and the place none of anything else's.
-  const unread = waiting || coming !== null;
+  const unread = waiting || (coming !== null && !unmeasured);
   const humidifierHold = useHumidifierHold(device);
   const openAlerts = usePlaceAlerts(overview.openAlerts, here, judged);
   const controlOff = controlOffOf(here);
   // A switch-off the device was not heard to take is a setting it has not been handed: said as Steuerung says it.
-  const offStored = device ? offNotTaken(device, pendingByPath(lamp.live?.pending)) : null;
+  const offStored = stored ? offNotTaken(stored, pending) : null;
   // And a switch-on stored the same way: the device still holds no targets, as it last reported.
-  const onStored = device ? onNotTaken(device, pendingByPath(lamp.live?.pending)) : null;
+  const onStored = stored ? onNotTaken(stored, pending) : null;
   const quiet = quietOf(here, now);
   const status = statusOf(
     {
@@ -164,6 +188,8 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
       humidifierHold,
       silentSince,
       mode: contradictedModeOf(device, grow?.stage),
+      failedLamp,
+      airlessPlug,
     },
     judged,
   );
@@ -175,9 +201,12 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
   const heldLamp = offline ? null : (lamp.lit.find(one => one.held) ?? null);
   // What only some places measure is the place's, whichever of its devices measures it; a lead with no figures yet
   // leaves the place without any: a socket's CO₂ is no reading of the place's.
-  const measured = unread
-    ? values
-    : [...values.filter(value => !SOME.includes(value.metric)), ...overview.values.filter(value => SOME.includes(value.metric))];
+  // A socket without a sensor has none either: what one left behind long ago is no reading of the place.
+  const measured = airlessPlug
+    ? []
+    : unread
+      ? values
+      : [...values.filter(value => !SOME.includes(value.metric)), ...overview.values.filter(value => SOME.includes(value.metric))];
   const readings = readingsOf(t, { values: measured, setpoints, device, lit: lamp.lit, hold: humidifierHold, now, zone });
   const measuredAt = measuredAtOf(judging.values) ?? silentSince ?? coming;
   // The day's curves are the lead's - CO₂, the leaf and the light whichever device here measures them, as the server
@@ -206,7 +235,17 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
     !declined &&
     !growPutOff(spaceId, now);
   const offerDevice = byHand && mayManage && me.data !== undefined && me.data.preferences.deviceOfferDeclined !== true;
-  const sentence = <StatusSentence status={status} overview={overview} camera={camera} mayManage={mayManage} device={device} parks={parks} />;
+  const sentence = (
+    <StatusSentence
+      status={status}
+      measures={airlessPlug === null}
+      overview={overview}
+      camera={camera}
+      mayManage={mayManage}
+      device={device}
+      parks={parks}
+    />
+  );
   // Somebody let in who may not manage the place has nothing behind the menu; who else is here is a tap on whose place it is.
   // The demo is shown it: its forms are there to be looked at, and only their save is refused.
   const menu = !visiting && mayManage;
@@ -243,7 +282,7 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
               explain
               waiting={waiting}
               awaited={waiting && device && here.length > 1 ? deviceName(device, t) : null}
-              coming={coming !== null}
+              coming={coming !== null && !unmeasured}
             />
           ) : null}
           {menu ? (
@@ -355,7 +394,9 @@ function Place({ overview, back, failedAt }: { overview: SpaceOverview; back: bo
               live={lamp.live}
               humidifierHold={humidifierHold}
               offline={offline}
-              offStored={offStored !== null}
+              stored={stored}
+              here={here}
+              pending={pending}
               mayManage={mayManage}
               guest={guest}
               now={now}
@@ -411,6 +452,7 @@ function StatusSentence({
   mayManage,
   device,
   parks,
+  measures,
 }: {
   status: Status;
   overview: SpaceOverview;
@@ -419,6 +461,8 @@ function StatusSentence({
   device: Device | null;
   /** Whether the page draws the control maintenance is ended at, which then says it alone. */
   parks: boolean;
+  /** Whether the place's device measures anything: one that does not has no readings arriving. */
+  measures: boolean;
 }) {
   const { t } = useTranslation();
   const now = useNow();
@@ -454,7 +498,7 @@ function StatusSentence({
         ? t('start.allGood')
         : said
           ? ''
-          : ((status.kind === 'noTargets' ? ownStatusOf(t, device, offsetOf(now, zone)) : null) ?? statusText(t, status, now, zone, false));
+          : ((status.kind === 'noTargets' ? ownStatusOf(t, device, offsetOf(now, zone), measures) : null) ?? statusText(t, status, now, zone, false));
     to =
       status.kind === 'alert'
         ? status.alert.kind === 'camera_stale' && camera && status.more === 0
@@ -464,9 +508,11 @@ function StatusSentence({
           ? '/alerts'
           : status.kind === 'off'
             ? timelinePath(overview.spaceId, status.metric)
-            : (status.kind === 'noTargets' || status.kind === 'controlOff' || status.kind === 'mode') && mayManage
-              ? controlPath(overview.spaceId)
-              : null;
+            : status.kind === 'sensorFailed' || status.kind === 'plugAirless'
+              ? devicePath(status.device.id)
+              : (status.kind === 'noTargets' || status.kind === 'controlOff' || status.kind === 'mode') && mayManage
+                ? controlPath(overview.spaceId)
+                : null;
   }
 
   // What stands open behind a status that is not an alert's own is said in words, in the alarm's colour where one of

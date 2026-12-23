@@ -129,4 +129,15 @@ describe('a sign-in the server refuses', () => {
     expect(alert).toHaveTextContent(/^This account is not activated yet\. The code has just been sent to you@example\.com again/);
     expect(within(alert).getByRole('link', { name: 'Enter the activation code' })).toHaveAttribute('href', '/activate');
   });
+
+  it('tells an account that is switched off so, and offers no code to enter', async () => {
+    refusal.body = problem(403, 'account_deactivated', 'This account is switched off, and only an administrator can switch it on again.');
+    draw();
+
+    signIn();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This account is switched off. Only whoever runs this server can switch it on again.');
+    expect(screen.queryByRole('link', { name: 'Enter the activation code' })).not.toBeInTheDocument();
+  });
 });

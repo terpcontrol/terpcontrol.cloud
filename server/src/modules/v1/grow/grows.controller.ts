@@ -224,6 +224,7 @@ export class GrowsController {
     @Param('id') id: string,
     @V1Body(phaseCreate) body: PhaseCreate,
   ): Promise<Phase> {
+    await this.grows.requireClimateFor(ctx, id, body);
     return this.grows.addPhase(id, body, ctx.userId, await this.grows.redaction(grant));
   }
 

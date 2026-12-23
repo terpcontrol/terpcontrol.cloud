@@ -1,7 +1,8 @@
 import type { AppliedClimate, DeviceConfiguration, DeviceControl, GrowthStage, OperatingMode } from '@fg2/shared-types/v1';
 import { workModesOf } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { germinationChoicesOf, type GerminationChoiceValues } from '@fg2/shared-types/v1-schemas/climate-presets.js';
-import { dryingReturnOf } from './drying-return';
+import { SCHEDULED_MODES } from '@fg2/shared-types/v1-schemas/day-night.js';
+import { dryingReturnOf, inDrying } from './dark-spells';
 
 /**
  * The work mode: the one key of a fridge's or a controller's document that says
@@ -32,6 +33,18 @@ const RUNNING_MODES: readonly string[] = [...BASE_MODES, 'dry'];
  * (`GerminationChoices`): a choice left out stands as the device keeps it.
  */
 export type ChoicesSaid = Partial<GerminationChoiceValues>;
+
+/** The settings a person changed one at a time, of which these are about the work mode and germination. */
+export interface FieldsIntent {
+  kind: 'fields';
+  control?: boolean;
+  drying?: boolean;
+  mode?: OperatingMode;
+  energySaving?: boolean;
+  choices?: ChoicesSaid;
+  /** Asked for at the device's own menu: what was there before comes back, and no climate nobody chose there is written. */
+  atMenu?: true;
+}
 
 /** What a write is, which is what decides the work mode it leaves the device in. */
 export type WriteIntent =
@@ -71,8 +84,7 @@ export type WriteIntent =
       choices?: ChoicesSaid;
       applied?: AppliedClimate | null;
     }
-  /** The settings a person changed one at a time, of which these are about the work mode and germination. */
-  | { kind: 'fields'; control?: boolean; drying?: boolean; mode?: OperatingMode; energySaving?: boolean; choices?: ChoicesSaid }
+  | FieldsIntent
   /** The times of day moved onto the owner's clock, which decides nothing else. */
   | { kind: 'clock' };
 
@@ -100,7 +112,7 @@ export const controlOf = (
   type: string,
   configuration: DeviceConfiguration | null,
   base: string | null | undefined,
-  /** What a drying spell put aside (`drying-return.ts`), which is told while it lasts. */
+  /** What a drying spell put aside (`dark-spells.ts`), which is told while it lasts. */
   beforeDrying: Record<string, number> | null = null,
   /** The night's figures germination put aside, told while the device germinates. */
   beforeGermination: Record<string, number> | null = null,
@@ -127,7 +139,8 @@ export const controlOf = (
 /** The first climate with light, which a germination ends on where no climate had a name before it (Chris, 2026-11-16). */
 export const SEEDLING: AppliedClimate = { stage: 'seedling', preset: null };
 
-const SPELL_STAGES: readonly GrowthStage[] = ['germination', 'drying'];
+/** The stages that keep a place dark. */
+export const SPELL_STAGES: readonly GrowthStage[] = ['germination', 'drying'];
 
 /**
  * The climate a device stood on before its spell: the one the spell kept, or - for a spell begun at the device's own
@@ -145,25 +158,31 @@ export const climateBefore = (device: {
 /**
  * What ending the spell that runs by its own button puts the device on (`DeviceControl.endsOn`): the climate it came
  * from, "Sämling · mit Licht" for a germination begun where none had a name, and none - the figures from before, no
- * stage's thresholds - for such a drying spell; nothing told outside a spell.
+ * stage's thresholds - for such a drying spell, and for such a germination while the device is switched off; nothing
+ * told outside a spell.
  */
 export const spellEndsOn = (
   control: DeviceControl | null,
   device: { appliedClimate?: AppliedClimate | null; climateBeforeSpell?: AppliedClimate | null },
 ): { endsOn?: AppliedClimate | null } =>
   control?.mode === 'germination'
-    ? { endsOn: device.climateBeforeSpell === null ? SEEDLING : climateBefore(device) }
+    ? { endsOn: control.running && device.climateBeforeSpell === null ? SEEDLING : climateBefore(device) }
     : control?.drying
       ? { endsOn: climateBefore(device) }
       : {};
 
 /**
- * Whether a climate device keeps its place dark: germinating - in the dark mode, or switched off from it, which goes
- * back to it - or drying.
+ * Whether a climate device keeps its place dark: germinating or drying, or switched off from either with the way back
+ * still open - the buds hang there all the same.
  */
-export const darkIn = (type: string, configuration: DeviceConfiguration | null, base: string | null | undefined): boolean => {
+export const darkIn = (
+  type: string,
+  configuration: DeviceConfiguration | null,
+  base: string | null | undefined,
+  beforeDrying: Record<string, number> | null | undefined = null,
+): boolean => {
   const control = controlOf(type, configuration, base);
-  return control?.mode === 'germination' || control?.drying === true;
+  return control !== null && (control.mode === 'germination' || inDrying(configuration, beforeDrying));
 };
 
 /** The standard mode a device comes back to from another: the one it last ran, energy saving included, which is a fridge's alone. */
@@ -238,3 +257,34 @@ export const baseFromUpload = (type: string, configuration: DeviceConfiguration)
 
 /** The standard mode a base is, where it is one: what is kept to come back to when another mode ends. */
 export const standardOf = (base: string | null | undefined): 'small' | 'full' | null => (base === 'small' || base === 'full' ? base : null);
+
+/** In a spell: germinating or drying, or switched off from either with the way back still open. */
+export const inSpell = (
+  configuration: DeviceConfiguration | null,
+  base: string | null | undefined,
+  beforeDrying: Record<string, number> | null | undefined,
+): boolean => configuration?.workmode === 'breed' || (configuration?.workmode === 'off' && base === 'breed') || inDrying(configuration, beforeDrying);
+
+/**
+ * What a document sent from a device's own menu asks for where it ends a spell there: a drying spell by any other mode
+ * that regulates, a germination by one with a day and a night - straight away or after an "off" in between. Null where
+ * it ends none.
+ */
+export const endedAtMenu = (
+  type: string,
+  stored: DeviceConfiguration | null,
+  reported: DeviceConfiguration,
+  device: { baseWorkmode?: string | null; beforeDrying?: Record<string, number> | null },
+): FieldsIntent | null => {
+  const { workmode } = reported;
+  if (!hasWorkModes(type) || !isBase(workmode)) return null;
+
+  const germinated = stored?.workmode === 'breed' || (stored?.workmode === 'off' && device.baseWorkmode === 'breed');
+  if (!inDrying(stored, device.beforeDrying) && !(germinated && SCHEDULED_MODES.includes(workmode))) return null;
+
+  return { kind: 'fields', control: true, drying: false, mode: modeOf(workmode), energySaving: workmode === 'full', atMenu: true };
+};
+
+/** Whether a write switched a device's regulation off or on. */
+export const regulationSwitched = (before: DeviceConfiguration | null, after: DeviceConfiguration): boolean =>
+  typeof before?.workmode === 'string' && typeof after.workmode === 'string' && (before.workmode === 'off') !== (after.workmode === 'off');

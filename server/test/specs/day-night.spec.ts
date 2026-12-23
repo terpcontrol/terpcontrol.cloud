@@ -182,6 +182,34 @@ describe('the targets a mode leaves alone', () => {
   });
 });
 
+describe('drying started with 24 hours of light', () => {
+  it('holds the climate asked for, on the device as in the answer, and gives the night back when it ends', async () => {
+    const fridge = await provisionDevice(owner, 'fridge');
+    const simulator = await startSimulator(fridge);
+    try {
+      await settle();
+      const always = fridgeDocument({ daynight: { day: 6 * HOUR, night: 6 * HOUR - 1 } });
+      await write(fridge, always);
+      simulator.clear();
+
+      const asked = { temperature: 18, humidity: 58 };
+      const drying = await write(fridge, { ...always, day: asked, night: asked }, true);
+      expect(drying).toMatchObject({ workmode: 'dry', night: asked });
+      expect(JSON.parse((await simulator.waitFor('configuration')).payload)).toMatchObject({ workmode: 'dry', night: asked });
+      expect((await live(fridge)).setpoints).toMatchObject({ active: 'night', cycle: 'drying', night: asked });
+
+      await owner.client
+        .patch(`/v1/devices/${fridge.deviceId}/configuration`)
+        .send({ set: { drying: false } })
+        .expect(200);
+      const after = (await owner.client.get(`/v1/devices/${fridge.deviceId}/configuration`).expect(200)).body.configuration;
+      expect(after).toMatchObject({ workmode: 'small', day: { temperature: 25, humidity: 60 }, night: { temperature: 21, humidity: 55 } });
+    } finally {
+      await simulator.close();
+    }
+  });
+});
+
 describe('what a plan step sends', () => {
   /** Long enough for the engine's twenty-second pass and the send that follows it. */
   const A_PASS_MS = 30_000;

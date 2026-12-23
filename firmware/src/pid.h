@@ -30,6 +30,8 @@ namespace fg {
       }
     }
 
+    bool empty() const { return filled == 0; }
+
     void clear() {
       position = 0;
       filled = 0;

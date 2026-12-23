@@ -165,11 +165,12 @@ beforeEach(async () => {
     followClimate: async () => undefined,
     dropStage: async () => undefined,
     leaveClimate: async () => undefined,
+    leaveSpell: async () => undefined,
     climateHere: async () => null,
     stageOf: async () => null,
   };
   const mail = { send: async () => undefined } as unknown as MailService;
-  const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, alarms);
+  const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, alarms);
   plans = new PlanService(
     db.plans,
     db.devices,
@@ -552,6 +553,77 @@ describe('ticking a task off', () => {
     expect(back.taskId).toBe(watered.taskId);
   });
 
+  /** Naming a task on a line of one's own ticks it off, so it asks what ticking it off asks. */
+  it('is not closed by a line of somebody who may not tick it off, written or corrected', async () => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null });
+    const line = { kind: 'water' as const, growId: OTHER_GROW, values: { kind: 'water' as const } };
+
+    expect(await problem(entries.create(session(STRANGER), { ...line, taskId: 'reminder-1:1' }))).toEqual({ status: 404, code: 'grow_not_found' });
+    expect(await problem(entries.create(session(STRANGER), { ...line, taskId: planTaskId(DEVICE, 0, null) }))).toEqual({
+      status: 404,
+      code: 'device_not_found',
+    });
+
+    const own = await entries.create(session(STRANGER), line);
+    expect(await problem(entries.update(session(STRANGER), own.id, { taskId: 'reminder-1:1' }))).toEqual({ status: 404, code: 'grow_not_found' });
+    expect(await db.entries.countDocuments({ taskId: { $ne: null } })).toBe(0);
+  });
+
+  it('leaves a corrected line without the task where another line closed it already', async () => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null, createdAt: new Date() });
+    const water = { kind: 'water' as const, growId: GROW, values: { kind: 'water' as const } };
+    await entries.create(session(OWNER), { ...water, taskId: 'reminder-1:1' });
+    const second = await entries.create(session(OWNER), water);
+
+    expect(await entries.update(session(OWNER), second.id, { taskId: 'reminder-1:1', text: 'Twice today' })).toMatchObject({
+      taskId: null,
+      text: 'Twice today',
+    });
+    expect(await db.entries.findOne({ id: second.id }).lean()).toMatchObject({ taskId: null, text: 'Twice today' });
+  });
+
+  it('is not closed by a line about something else, nor by one naming a task nobody derives', async () => {
+    await db.grows.create({ id: 'grow-second', ownerId: OWNER, name: 'Second', type: 'photoperiod', slug: 'second', startedAt: STARTED_AT });
+    await aReminder({ kind: 'water', label: 'Water', defaults: null });
+    const water = { kind: 'water' as const, values: { kind: 'water' as const } };
+
+    expect((await entries.create(session(OWNER), { ...water, growId: 'grow-second', taskId: 'reminder-1:1' })).taskId).toBeNull();
+    expect((await entries.create(session(OWNER), { ...water, growId: GROW, taskId: 'anything-at-all' })).taskId).toBeNull();
+  });
+
+  it.each([SPACE, ROOM])('is closed by a line on the grow standing in the place or room it is about (%s)', async about => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null, subject: { type: 'space', id: about } });
+
+    const line = { kind: 'water' as const, growId: GROW, taskId: 'reminder-1:1', values: { kind: 'water' as const } };
+    expect((await entries.create(session(OWNER), line)).taskId).toBe('reminder-1:1');
+  });
+
+  it('is a plan step´s only for somebody who may manage the device', async () => {
+    const line = { kind: 'note' as const, growId: GROW, taskId: planTaskId(DEVICE, 0, null), values: { kind: 'note' as const }, text: 'Done' };
+
+    expect((await problem(entries.create(session(LOGGER), line))).status).toBe(403);
+    expect((await entries.create(session(MANAGER), line)).taskId).toBe(line.taskId);
+  });
+
+  it('stays on a line whose reminder is gone, which can still be corrected', async () => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null });
+    const line = await entries.create(session(OWNER), { kind: 'water', growId: GROW, taskId: 'reminder-1:1', values: { kind: 'water' } });
+    await db.reminders.deleteMany({});
+
+    expect(await entries.update(session(OWNER), line.id, { taskId: 'reminder-1:1', text: 'Evening' })).toMatchObject({ taskId: 'reminder-1:1' });
+  });
+
+  it('is not closed, nor a device quietened, by a line on a grow in a place its keeper has left', async () => {
+    await db.grows.updateOne({ id: OTHER_GROW }, { $set: { 'placements.0.spaceId': SPACE, 'placements.0.seenUntil': new Date() } });
+    await aReminder({ subject: { type: 'space', id: SPACE }, kind: 'water', defaults: null, createdAt: new Date(Date.now() - 4 * 24 * 3600 * 1000) });
+
+    const watered = await entries.create(session(STRANGER), { kind: 'water', growId: OTHER_GROW, values: { kind: 'water' } });
+    await entries.create(session(STRANGER), { kind: 'visit', growId: OTHER_GROW, values: { kind: 'visit' } });
+
+    expect(watered.taskId).toBeNull();
+    expect(quietened).toEqual([]);
+  });
+
   /** A task's "Eintragen" names the task its line closes; ticked by somebody else meanwhile, the watering still stands. */
   it('closes the task a line names, and writes the line though the task was closed meanwhile', async () => {
     await aReminder({ kind: 'water', label: 'Water', defaults: null });
@@ -622,6 +694,20 @@ describe('ticking a plan step off', () => {
 
     expect((await plans.forDevice(DEVICE))!.state.activeStepIndex).toBe(0);
     expect(await db.entries.countDocuments({ taskId: planTaskId(DEVICE, 0, null) })).toBe(0);
+  });
+
+  it('leaves the plan on its step when the line would be refused', async () => {
+    await aWaitingPlan();
+
+    for (const body of [
+      { values: { kind: 'nonsense' } },
+      { occurredAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString() },
+      { plantIds: ['no-such-plant'] },
+    ]) {
+      expect((await problem(completions.complete(session(OWNER), planTaskId(DEVICE, 0, null), body))).status).toBeGreaterThanOrEqual(400);
+      expect((await plans.forDevice(DEVICE))!.state.activeStepIndex).toBe(0);
+    }
+    expect(await db.entries.countDocuments()).toBe(0);
   });
 
   it('moves nobody else´s plan on, and is refused before it would have', async () => {

@@ -15,6 +15,8 @@
 #include <esp_system.h>
 #include <esp_timer.h>
 
+#define SCD4X_I2C_ADDRESS 0x62
+
 const uint8_t  SPRINTF_BUFFER_SIZE{32};
 MCP7940_Class MCP7940;
 char          inputBuffer[32];
@@ -111,6 +113,25 @@ namespace fg {
   }
 
 
+  void FridgeController::startCo2Sensor() {
+    co2_started_at = xTaskGetTickCount();
+
+    unsigned error = scd4x.stopPeriodicMeasurement();
+    if (error) {
+        Serial.print("Error trying to execute stopPeriodicMeasurement(): ");
+    }
+
+    error = scd4x.setAutomaticSelfCalibration(0);
+    if (error) {
+        Serial.print("Error trying to execute setAutomaticSelfCalibration(): ");
+    }
+
+    error = scd4x.startPeriodicMeasurement();
+    if (error) {
+        Serial.print("Error trying to execute startPeriodicMeasurement(): ");
+    }
+  }
+
   void FridgeController::updateSensors() {
 
     float temperature_sht, humidity_sht, temperature_scd, humidity_scd;
@@ -122,7 +143,6 @@ namespace fg {
     bool scd_valid = false;
     static unsigned sht_fails = 0;
     static unsigned co2_fails = 0;
-    static TickType_t last_co2_sample;
 
     Wire.flush();
 
@@ -169,16 +189,32 @@ namespace fg {
             co2_avg.push(co2);
             state.co2 = co2_avg.avg();
             co2_fails = 0;
-            last_co2_sample = xTaskGetTickCount();
+            co2_sampled_at = xTaskGetTickCount();
             scd_valid = true;
           break;
         }
       }
     }
 
-    if(xTaskGetTickCount() - last_co2_sample > 10000) {
+    if(xTaskGetTickCount() - co2_sampled_at > CO2_SAMPLE_MAX_AGE) {
       Serial.println("CO2 sensor timeout!");
       co2_fails++;
+      // The average is what the valve is opened on: none is left of a sensor
+      // that has gone quiet.
+      co2_avg.clear();
+      // Nor do its temperature and humidity stand in for the SHT's any longer.
+      scd_climate = false;
+      sensors_deviate = false;
+
+      // A sensor that lost its supply for a moment answers again but measures
+      // only once it is told to. Not while the valve is open: the start blocks
+      // the loop that closes it.
+      if(!out_co2.get() && xTaskGetTickCount() - co2_started_at > CO2_RESTART_INTERVAL) {
+        Wire.beginTransmission(SCD4X_I2C_ADDRESS);
+        if(Wire.endTransmission() == 0) {
+          startCo2Sensor();
+        }
+      }
     }
 
     auto ntc1 = analogRead(PIN_NTC1);
@@ -195,28 +231,43 @@ namespace fg {
     heater_temp = ntcToTemp(ntc4) > heater_temp ? ntcToTemp(ntc4) : heater_temp;
 
     if(sht_valid) {
-      state.humidity = humidity_sht;
-      state.temperature = temperature_sht;
+      sht_temperature = temperature_sht;
+      sht_humidity = humidity_sht;
     }
 
     bool sht_failed = sht_fails >= MAX_SENSOR_FAILS;
 
-    if(scd_valid && sht_failed) {
-      state.humidity = humidity_scd;
-      state.temperature = temperature_scd;
-    }
-    else if(scd_valid) {
-      if(temperature_scd > state.temperature + MAX_SENSOR_DEVIATION || temperature_scd < state.temperature - MAX_SENSOR_DEVIATION) {
+    if(scd_valid) {
+      sensors_deviate = !sht_failed && fabsf(temperature_scd - sht_temperature) > (sensors_deviate ? SENSOR_DEVIATION_OVER : MAX_SENSOR_DEVIATION);
+      scd_climate = sht_failed || sensors_deviate || isnan(sht_temperature);
+      if(scd_climate) {
         state.humidity = humidity_scd;
         state.temperature = temperature_scd;
+      }
+      if(sensors_deviate) {
         if(!sensor_deviation_seen) {
           sensor_deviation_seen = logSensorFault(cloud, "message-ext-sensor-deviate", sensorFaultStamps().deviate_logged);
         }
       }
-      else {
+      else if(!sht_failed) {
         sensor_deviation_seen = false;
       }
     }
+
+    // The SCD4x has a sample only every fifth pass: on the ones between, the
+    // SHT's readings must not take over from it.
+    if(sht_valid && !scd_climate) {
+      state.humidity = humidity_sht;
+      state.temperature = temperature_sht;
+    }
+
+    // Too far apart, one of the two is wrong, and which one cannot be told: what
+    // heats, cools, dries or humidifies then needs both to ask for it, and the
+    // lamp dims by the warmer one.
+    state.warmest = sensors_deviate ? fmaxf(state.temperature, sht_temperature) : state.temperature;
+    state.coldest = sensors_deviate ? fminf(state.temperature, sht_temperature) : state.temperature;
+    state.dampest = sensors_deviate ? fmaxf(state.humidity, sht_humidity) : state.humidity;
+    state.driest = sensors_deviate ? fminf(state.humidity, sht_humidity) : state.humidity;
 
     // The fault is reported when it appears and not again until it has cleared
     // and returned. The flag is cleared by a working sensor and by nothing
@@ -303,17 +354,34 @@ namespace fg {
     }
   }
 
+  void FridgeController::stopCo2() {
+    co2_valve_close = 0;
+    out_co2.set(0);
+    co2_socket_on = false;
+  }
+
   void FridgeController::controlCo2() {
     if (out_co2.get()) {
       state.out_co2 += xTaskGetTickCount() - co2_inject_start;
     }
     co2_inject_start = xTaskGetTickCount();
 
+    // Without a reading of the CO2 the valve stays shut.
+    if(co2_avg.empty()) {
+      stopCo2();
+      return;
+    }
+
     if(state.is_day || settings.co2.night > 0) {
       if(tickPassed(co2_inject_end)) {
         if((co2_avg.avg() < settings.co2.target && !isPaused()) && (!state.is_day || settings.co2.sunsetOff <= 0 || state.sunset_factor >= 1)) {
           out_co2.set(1);
-          co2_valve_close = co2_inject_start + co2_inject_count * CO2_INJECT_DURATION;
+          const TickType_t pulse = co2_inject_count * CO2_INJECT_DURATION;
+          co2_valve_close = co2_inject_start + pulse;
+          co2_socket_on = true;
+          // Half a second early, so that a pass a little late or early does not
+          // change the number of passes.
+          co2_socket_close = co2_inject_start + (pulse / CO2_SOCKET_STEP + 1) * CO2_SOCKET_STEP - configTICK_RATE_HZ / 2;
           co2_inject_count = co2_inject_count < CO2_INJECT_MAX_COUNT ? co2_inject_count * 2 : co2_inject_count;
         }
         else {
@@ -324,13 +392,11 @@ namespace fg {
     }
     else {
       co2_inject_end = xTaskGetTickCount();
-      co2_valve_close = 0;
-      out_co2.set(0);
+      stopCo2();
     }
 
     if(co2_avg.avg() > settings.co2.target + CO2_OVERSWING_ABORT) {
-      co2_valve_close = 0;
-      out_co2.set(0);
+      stopCo2();
     }
   }
 
@@ -345,11 +411,11 @@ namespace fg {
       float t_max = t_min + LIGHT_TEMP_HYST;
 
       float out;
-      if (state.temperature > t_max + LIGHT_TEMP_OFF_OFFSET) {
+      if (state.warmest > t_max + LIGHT_TEMP_OFF_OFFSET) {
         out = 0.0f;
       }
       else {
-        out = 1.0f - (state.temperature - t_min) / (t_max - t_min) * (1.0f - LIGHT_MIN_DIM);
+        out = 1.0f - (state.warmest - t_min) / (t_max - t_min) * (1.0f - LIGHT_MIN_DIM);
         if (out < LIGHT_MIN_DIM) out = LIGHT_MIN_DIM;
       }
 
@@ -395,62 +461,46 @@ namespace fg {
     }
   }
 
-  // Seconds since boot, from the 64-bit microsecond timer: it neither wraps
-  // (uint32 seconds last 136 years) nor jumps with SNTP or a time set on the
-  // device, and it has no midnight. The compressor's rest is kept on it, not on
-  // state.timeofday: a stop at 23:59 UTC let the compressor start again at
-  // 00:00, when the subtraction wrapped.
-  uint32_t FridgeController::uptimeSeconds() {
-    return (uint32_t)(esp_timer_get_time() / 1000000LL);
-  }
-
-  // Notes when the compressor's pin went off, whoever switched it: the
-  // regulation, maintenance, mode off, the sensor failsafe, test mode, direct
-  // control or switchLoadsOff() for pairing. Called at the start and the end of
-  // every pass, so the next start of any mode keeps the rest.
+  // The pin, so that every stop counts: the regulation, maintenance, mode off,
+  // the sensor failsafe, test mode, direct control or switchLoadsOff() for
+  // pairing.
   void FridgeController::trackCompressor() {
-    const bool on = out_dehumidifier.get() != 0;
-    if(compressor_was_on && !on) {
-      compressor_off_since = uptimeSeconds();
-    }
-    compressor_was_on = on;
+    compressor_rest.track(out_dehumidifier.get() != 0);
   }
 
-  // A running compressor may go on running; a resting one starts only after
-  // minimalDehumidifierOffTime. compressor_off_since starts at 0, so after a
-  // boot the full rest runs from the boot: the controller cannot tell how long
-  // the power was gone, and a reset from a supply dip (POWERON) under a running
-  // compressor must not be followed by the same inrush at once.
   bool FridgeController::compressorMayRun() {
-    return out_dehumidifier.get() != 0 ||
-           uptimeSeconds() - compressor_off_since > settings.daynight.minimalDehumidifierOffTime;
+    return compressor_rest.mayRun(out_dehumidifier.get() != 0, settings.daynight.minimalDehumidifierOffTime);
   }
 
   void FridgeController::controlDehumidifier() {
-    humidity_avg_short.push(state.humidity);
-    humidity_avg_long.push(state.humidity);
+    humidity_avg_short.push(state.driest);
+    humidity_avg_long.push(state.driest);
 
     float temp_limit = state.target_temperature - 1;
     float humidity_avg = settings.daynight.useLongHumidityAvg > 0 ? humidity_avg_long.avg() : humidity_avg_short.avg();
 
     static uint8_t dehumidify = 0;
     static uint8_t temperature_override = 1;
+    // When the run began that maxDehumidifySeconds ends: the compressor's
+    // start, not the wish for it, or the rest it waits out first would come off
+    // the run.
     static uint32_t dehumidify_start_time = 0;
+    const bool running = out_dehumidifier.get() != 0;
 
-    if(state.temperature < temp_limit) {
+    if(state.coldest < temp_limit) {
       temperature_override = 0;
     }
-    if(state.temperature > temp_limit + 1) {
+    if(state.coldest > temp_limit + 1) {
       temperature_override = 1;
     }
 
     if(dehumidify) {
-      if((humidity_avg < state.target_humidity) || (settings.daynight.maxDehumidifySeconds > 0 && (uptimeSeconds() - dehumidify_start_time) > settings.daynight.maxDehumidifySeconds)) {
+      if((humidity_avg < state.target_humidity) || (running && settings.daynight.maxDehumidifySeconds > 0 && (uptimeSeconds() - dehumidify_start_time) > settings.daynight.maxDehumidifySeconds)) {
         dehumidify = 0;
       }
     }
     else {
-      if(state.humidity > (state.target_humidity + settings.daynight.targetHumidityDiff)) {
+      if(state.driest > (state.target_humidity + settings.daynight.targetHumidityDiff)) {
         dehumidify = 1;
         dehumidify_start_time = uptimeSeconds();
         humidity_avg_short.clear();
@@ -459,6 +509,9 @@ namespace fg {
     }
 
     state.out_dehumidifier = !isPaused() && dehumidify && temperature_override && compressorMayRun();
+    if(state.out_dehumidifier && !running) {
+      dehumidify_start_time = uptimeSeconds();
+    }
 
     if(state.out_dehumidifier) {
       out_dehumidifier.set(1);
@@ -474,10 +527,10 @@ namespace fg {
 
     static uint8_t cool = 0;
 
-    if(state.temperature > state.target_temperature + 0.8) {
+    if(state.coldest > state.target_temperature + 0.8) {
       cool = 1;
     }
-    if(state.temperature < state.target_temperature + 0.3) {
+    if(state.coldest < state.target_temperature + 0.3) {
       cool = 0;
     }
 
@@ -513,7 +566,7 @@ namespace fg {
     heater_turn_off = xTaskGetTickCount();
     out_heater.set(0);
     out_dehumidifier.set(0);
-    out_co2.set(0);
+    stopCo2();
     out_light.set(0);
     // The status reports what the pins do. In test mode and direct control
     // compressor and light stay off until the next command, so they must not
@@ -542,10 +595,10 @@ namespace fg {
     if(isPaused()) {
       state.out_humidifier = 0;
     }
-    else if(state.humidity < state.target_humidity - settings.daynight.targetHumidityDiff) {
+    else if(state.dampest < state.target_humidity - settings.daynight.targetHumidityDiff) {
       state.out_humidifier = 1;
     }
-    else if(state.humidity >= state.target_humidity) {
+    else if(state.dampest >= state.target_humidity) {
       state.out_humidifier = 0;
     }
   }
@@ -556,13 +609,13 @@ namespace fg {
       state.out_heater = 0;
     }
     else if(state.is_day) {
-      state.out_heater = heater_day_pid.tick(state.temperature, state.target_temperature);
+      state.out_heater = heater_day_pid.tick(state.warmest, state.target_temperature);
     }
     else {
-      state.out_heater = heater_night_pid.tick(state.temperature, state.target_temperature);
+      state.out_heater = heater_night_pid.tick(state.warmest, state.target_temperature);
     }
 
-    if(state.temperature > state.target_temperature + HEATER_OVERTEMP_MARGIN) {
+    if(state.warmest > state.target_temperature + HEATER_OVERTEMP_MARGIN) {
       state.out_heater = 0;
     }
 
@@ -941,27 +994,8 @@ namespace fg {
 
     scd4x.begin(Wire);
 
-    unsigned  error = scd4x.stopPeriodicMeasurement();
-    if (error) {
-        Serial.print("Error trying to execute stopPeriodicMeasurement(): ");
-        // errorToString(error, errorMessage, 256);
-        // Serial.println(errorMessage);
-    }
-
-    error = scd4x.setAutomaticSelfCalibration(0);
-    if (error) {
-        Serial.print("Error trying to execute setAutomaticSelfCalibration(): ");
-        // errorToString(error, errorMessage, 256);
-        // Serial.println(errorMessage);
-    }
-
-    // Start Measurement
-    error = scd4x.startPeriodicMeasurement();
-    if (error) {
-        Serial.print("Error trying to execute startPeriodicMeasurement(): ");
-        // errorToString(error, errorMessage, 256);
-        // Serial.println(errorMessage);
-    }
+    startCo2Sensor();
+    co2_sampled_at = xTaskGetTickCount();
 
     Serial.println("Waiting for first measurement... (5 sec)");
 
@@ -987,6 +1021,16 @@ namespace fg {
     trackCompressor();
     updateSensors();
     checkDayCycle();
+    if(co2_socket_on && tickPassed(co2_socket_close)) {
+      co2_socket_on = false;
+    }
+    // Test mode and direct control report no socket targets, so a socket keeps
+    // the last one. A CO2 socket caught in its pulse would stay on.
+    if(socket_states.co2_on && (testmode_duration > 0 || settings.mqttcontrol)) {
+      co2_socket_on = false;
+      socket_states.co2_on = false;
+      wifiReportSmartSocketOutputs(socket_states);
+    }
 
     if(testmode_duration > 0) {
       testmode_duration--;
@@ -1017,13 +1061,14 @@ namespace fg {
       out_dehumidifier.set(0);
       state.out_dehumidifier = 0;
       state.out_humidifier = 0;
-      out_co2.set(0);
+      stopCo2();
       out_light.set(0);
       state.out_light = 0;
       // A socket keeps the last target it was given, resent every minute, so
       // without this a heater socket that was on when the sensor failed would
       // go on heating with nothing measuring the air.
-      wifiReportSmartSocketOutputs(SmartSocketOutputStates());
+      socket_states = SmartSocketOutputStates();
+      wifiReportSmartSocketOutputs(socket_states);
     }
     else {
       if(settings.workmode == FridgeControllerSettings::MODE_FULL) {
@@ -1073,7 +1118,7 @@ namespace fg {
         controlDehumidifier();
         controlHeater();
         state.out_humidifier = 0;
-        out_co2.set(0);
+        stopCo2();
         out_light.set(0);
         state.out_light = 0;
         out_fan_external.set(settings.fans.external * 2.55);
@@ -1083,7 +1128,7 @@ namespace fg {
         controlHeater();
         controlCooling();
         controlHumidifier();
-        out_co2.set(0);
+        stopCo2();
         out_light.set(0);
         state.out_light = 0;
         out_fan_external.set(settings.fans.external * 2.55);
@@ -1095,7 +1140,7 @@ namespace fg {
         out_dehumidifier.set(0);
         state.out_dehumidifier = 0;
         state.out_humidifier = 0;
-        out_co2.set(0);
+        stopCo2();
         out_light.set(0);
         state.out_light = 0;
 
@@ -1121,7 +1166,6 @@ namespace fg {
 
       const bool controlling = settings.workmode != FridgeControllerSettings::MODE_OFF && !isPaused();
 
-      SmartSocketOutputStates socket_states;
       socket_states.dehumidifier_on = state.out_dehumidifier > 0;
       socket_states.heater_on = state.out_heater > 0;
       socket_states.light_on = state.out_light > 0;
@@ -1132,12 +1176,12 @@ namespace fg {
       socket_states.secondary_light_on = light_overridden
           ? light_forced_on
           : state.out_light > 0 && !isPaused() && state.sunrise_factor >= 0.5f && state.sunset_factor >= 0.5f;
-      socket_states.co2_on = state.out_co2 > 0;
+      socket_states.co2_on = co2_socket_on;
       socket_states.humidifier_on = state.out_humidifier > 0;
       socket_states.running = controlling;
       // The same cut controlHeater applies to the heater, for the heater
       // sockets that something other than the heater output could hold on.
-      socket_states.heater_too_warm = state.temperature > state.target_temperature + HEATER_OVERTEMP_MARGIN;
+      socket_states.heater_too_warm = state.warmest > state.target_temperature + HEATER_OVERTEMP_MARGIN;
       wifiReportSmartSocketOutputs(socket_states);
 
       if(state.co2 < CO2_LEVEL_CRITICAL) {
@@ -1214,13 +1258,10 @@ namespace fg {
     Text::MODE_OFF, Text::GERMINATION, Text::GREENHOUSE, Text::SMALL_PLANT, Text::BIG_PLANT, Text::DRYING,
   };
 
+  // Germination and drying keep no day: checkDayCycle() holds them at night,
+  // so only the night's targets are in force there.
   bool FridgeController::modeUsesLight() const {
     return settings.workmode == FridgeControllerSettings::MODE_TEMP || settings.workmode == FridgeControllerSettings::MODE_FULL || settings.workmode == FridgeControllerSettings::MODE_SMALL;
-  }
-
-  // Day and night targets of their own: every mode with a light, and drying.
-  bool FridgeController::modeHasDayNight() const {
-    return modeUsesLight() || settings.workmode == FridgeControllerSettings::MODE_DRY;
   }
 
   bool FridgeController::modeUsesHumidity() const {
@@ -1302,24 +1343,8 @@ namespace fg {
 
     // "Modus" rather than "Betriebsart" here: the short label leaves room for the mode beside it.
     menu->addOption(tr(Text::MODE), [ui, this]() {
-      uint32_t current = 0;
-      bool known = false;
-      std::vector<std::string> names;
-      for(size_t i = 0; i < modes.size(); i++) {
-        if(settings.workmode == modes[i]) {
-          current = i;
-          known = true;
-        }
-        names.push_back(tr(MODE_NAMES[i]));
-      }
-      ui->push<SelectInput>(tr(Text::CONTROL_MODE), current, names, [ui, this, current, known](uint32_t selected) {
-        // A mode this firmware does not know opens on the first one, "aus":
-        // pressed through, it would switch the fridge off.
-        if(!known && selected == current) {
-          ui->pop();
-          return;
-        }
-        settings.workmode = modes[selected];
+      editWorkMode(ui, settings.workmode, modes.data(), MODE_NAMES.data(), modes.size(), [ui, this](const char* selected) {
+        settings.workmode = selected;
         saveAndUploadSettings();
         // Which settings there are depends on the mode: the list is built anew.
         ui->pop();
@@ -1332,6 +1357,7 @@ namespace fg {
       }
     });
 
+    // Germination and drying hold the night's targets the whole time.
     if(mode == FridgeControllerSettings::MODE_BREED || mode == FridgeControllerSettings::MODE_DRY) {
       menu->addOption(tr(Text::TEMPERATURE), [ui, this]() {
         ui->push<FloatInput>(tr(Text::TEMPERATURE), settings.night.temperature, "C", 0, 40, 1, 0, [ui, this](float value) {
@@ -1342,15 +1368,23 @@ namespace fg {
       }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.night.temperature, 0, "C"); });
     }
 
-    if(modeHasDayNight()) {
+    if(mode == FridgeControllerSettings::MODE_DRY) {
+      menu->addOption(tr(Text::HUMIDITY), [ui, this]() {
+        ui->push<FloatInput>(tr(Text::HUMIDITY), settings.night.humidity, "%", 0, 100, 1, 0, [ui, this](float value) {
+          settings.night.humidity = value;
+          saveAndUploadSettings();
+          ui->pop();
+        });
+      }, [this](char* buf, size_t size) { formatWithUnit(buf, size, settings.night.humidity, 0, "%"); });
+    }
+
+    if(modeUsesLight()) {
       for(const bool day : {true, false}) {
         menu->addOption(tr(day ? Text::DAY : Text::NIGHT), [ui, this, day]() {
           editDayNight(ui, day);
         }, [this, day](char* buf, size_t size) { formatDayNight(day, buf, size); });
       }
-    }
 
-    if(modeUsesLight()) {
       menu->addOption("CO2", [ui, this]() {
         ui->push<FloatInput>("CO2", settings.co2.target, "PPM", 100, 2000, 50, 0, [ui, this](float value) {
           settings.co2.target = value;
@@ -1408,7 +1442,7 @@ namespace fg {
 
   void FridgeController::formatDayNight(bool day, char* buf, size_t size) {
     formatDayNightTargets(buf, size, modeUsesLight() ? &targetTemperature(day) : nullptr,
-                          modeUsesHumidity() ? &targetHumidity(day) : nullptr);
+                          modeUsesLight() && modeUsesHumidity() ? &targetHumidity(day) : nullptr);
   }
 
   void FridgeController::formatLightTimes(char* buf, size_t size) {
@@ -1417,7 +1451,8 @@ namespace fg {
 
   void FridgeController::editDayNight(UserInterface* ui, bool day) {
     editDayNightTargets(ui, day, modeUsesLight() ? &targetTemperature(day) : nullptr,
-                        modeUsesHumidity() ? &targetHumidity(day) : nullptr, [this]() { saveAndUploadSettings(); });
+                        modeUsesLight() && modeUsesHumidity() ? &targetHumidity(day) : nullptr,
+                        [this]() { saveAndUploadSettings(); });
   }
 
   void FridgeController::editLightTimes(UserInterface* ui) {

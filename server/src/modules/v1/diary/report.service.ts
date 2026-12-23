@@ -16,6 +16,7 @@ import { StoredUser } from '@database/schemas/v1/users.schema';
 import { spacesDuring } from '../grow/grow-places';
 import { Redaction, growUpTo, harvestOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
+import { stillsSeen, viewsOf } from './diary-pictures';
 import { DIARY_KINDS, serialiseDiaryEntry, writtenFor } from './diary-entries';
 import { horizonOf, linesOf } from './grow-calendar';
 import { GrowClimateService } from './grow-climate.service';
@@ -155,7 +156,7 @@ export class GrowReportService {
     const controllers = await this.climate.controllersIn(spaceIds, seen);
     const [climate, coverMediaId] = await Promise.all([
       this.climate.summarise(controllers, stood.placements, seen, bandOf(chapter)),
-      this.coverOf(spaceIds, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant, world.range).then(
+      this.coverOf(stood, spaceIds, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant, world.range).then(
         cover => cover ?? photoOf(entries, new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2), world.grant),
       ),
     ]);
@@ -213,7 +214,13 @@ export class GrowReportService {
    * different pictures: the one a reader is shown a fortnight of should be
    * headed by a picture from that fortnight.
    */
-  private async coverOf(spaceIds: readonly (string | null)[], middle: Date, grant: Grant, range: AccessRange): Promise<string | null> {
+  private async coverOf(
+    grow: GrowDocument,
+    spaceIds: readonly (string | null)[],
+    middle: Date,
+    grant: Grant,
+    range: AccessRange,
+  ): Promise<string | null> {
     if (!grant.includeCameras) return null;
 
     const named = spaceIds.filter((id): id is string => id !== null);
@@ -221,8 +228,9 @@ export class GrowReportService {
 
     // A camera that has since been removed is a tombstone and its pictures keep
     // their link, so a chapter that is over still has the cover it was taken with.
-    const cameras = await this.cameras.find({ spaceId: { $in: named } }, { id: 1 }).lean<CameraDocument[]>();
-    if (cameras.length === 0) return null;
+    const cameras = await this.cameras.find({ spaceId: { $in: named } }, { id: 1, spaceId: 1 }).lean<CameraDocument[]>();
+    const views = viewsOf(grow.placements, cameras, isOutsider(grant));
+    if (views.length === 0) return null;
 
     const searched = seenOf({ startsAt: new Date(middle.getTime() - COVER_WINDOW_MS), endsAt: new Date(middle.getTime() + COVER_WINDOW_MS) }, range);
     if (searched.startsAt > searched.endsAt) return null;
@@ -230,11 +238,11 @@ export class GrowReportService {
     const stills = await this.media
       .find(
         {
-          cameraId: { $in: cameras.map(camera => camera.id) },
           kind: 'still',
           // A chapter is told under a picture of the tent lit, never of it dark.
           lit: { $ne: false },
           capturedAt: { $gte: searched.startsAt, $lte: searched.endsAt },
+          $and: [stillsSeen(views)],
         },
         { id: 1, capturedAt: 1 },
       )

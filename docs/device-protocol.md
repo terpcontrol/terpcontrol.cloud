@@ -103,9 +103,13 @@ The device subscribes to `configuration`, `firmware`, `command`, `control/#` and
 (`fridgecloud.cpp:186-362`) and publishes on the rest. The server subscribes to `/devices/#`
 (`device-ingest.service.ts`) and therefore also sees its own outbound messages echoed back; it ignores the echoes of
 `tunnel_write`, `command` and `firmware`, drops `image` (nothing asks for a still that way any more, see
-[9](#9-the-still-cycle)) and logs anything else as unhandled. The echo of its own `configuration` cannot be told from
-an upload and is read as one; that is harmless because it is the document just stored, already held to every rule, so
-it is stored again as it is and not sent back. Messages from one device are handled one at a time in the order they
+[9](#9-the-still-cycle)) and logs anything else as unhandled. **Its own `configuration` it ends with a line break, and
+that is how it knows it** (`sentByTheCloud`, `device-publisher.service.ts`): read as an upload, an older send heard after
+the device was put into drying said `small` and ended the drying, whenever two sends followed closely - always for a
+fridge claimed into a place waiting to dry or germinate. White space after the document is nothing to any firmware's
+parser, no firmware ends its compact upload with any, and the mark holds across a restart and a second server. A send
+heard that is not what is stored, with nothing newer on its way, means the device was changed at its menu while the
+send was under way and has now taken the older settings: what is stored is sent again (`heardOwn`). Messages from one device are handled one at a time in the order they
 arrived, because a report depends on the one before it (`sockets_n` before its chunks, `webcam_pwd` before
 `webcam_did`).
 
@@ -350,7 +354,8 @@ is silently ignored, which is the safe way to add a sensor before the server kno
 
 The firmware's "there is nothing here" figures ([5.4](#54-which-keys-each-hardware-type-reports)) are not
 readings and are dropped at ingest: a `co2` at or below zero, and an `out_co2` below zero or at `4294967295`
-(`server/src/common/v1/sentinels.ts`, which also drops them again where older points are read).
+(`server/src/common/v1/sentinels.ts`, which also drops them again where older points are read). What a plug sends
+without a reading goes too (‡ in 5.4).
 
 ### 5.2 `status` in custom-MQTT mode
 
@@ -396,7 +401,8 @@ Server side (`device-ingest.service.ts`, `fetch`):
 2. If `devices.configuration` is not null, the server **replies** by publishing it on `configuration`, with every
    figure the firmware would misread put right first ([7](#7-the-configuration-document)). The document is stored
    as the object it is and serialised again for the reply, so a key may come back in another order than the
-   device sent it in; the device parses key by key and never compares the string. The settings the device sent
+   device sent it in; the device parses key by key and never compares the string. It is read and sent in the device's
+   turn among the writes (`DeviceConfigurationService.inTurn`), so an answer read before a save is not sent after it. The settings the device sent
    along are ignored: **a configuration the cloud holds always wins**, because the device's copy may be older
    than a change made while it was offline, and a reconnect after a dropped connection must never take back what
    the owner set (Chris, 2026-10-06).
@@ -418,7 +424,7 @@ A payload that is not JSON carries no `firmware_id` and is dropped rather than r
   `leaf_temperature`\*, `lux`\*; outputs `dehumidifier`, `heater`, `light`, `co2`.
 - **fridge** (`fridge.cpp:1126-1150`) — sensors `temperature`, `humidity`, `co2`; outputs `co2`, `dehumidifier`,
   `heater`, `light`, `fan-internal`, `fan-external`, `fan-backwall`.
-- **plug** (`plug.cpp:825-841`) — sensors `temperature`, `humidity`, `co2`, `sensor_type`; output `relais`.
+- **plug** (`plug.cpp:825-841`) — sensors `temperature`‡, `humidity`‡, `co2`‡, `sensor_type`; output `relais`.
 - **fan** (`fan.cpp:190-209`) — sensors `temperature`†, `humidity`†, `rpm`, `day`; output `fan`.
 - **light** (`light.cpp:122-142`) — sensors `temperature`†, `humidity`†; output `light`.
 - **cam** — nothing; it never calls `updateStatus` (`cam.cpp:64-66`).
@@ -434,6 +440,13 @@ and sends no reading again until one succeeds (`light.cpp:39-57,104-110`). Light
 2026-10-08 send `20` and `20` in place of a reading, which the server stores like any other: no rule tells them
 from air.
 
+‡ sent only while the plug has a valid reading, its own or one from the plug it is wired to; without one `sensors`
+holds `sensor_type` alone. Builds from before 2026-12-22 always send all three: `0` and `0` until the first
+reading, and the last values with `sensor_type` `0` once the sensor failed. From a plug the server therefore keeps
+only `sensor_type` and the outputs of a message whose `sensor_type` is `0`, or whose temperature and humidity are
+both `0` (`socketSensors` in `device-ingest.service.ts`). Of no other type: a controller whose sensor failed also
+repeats its last values with `sensor_type` `0`, and its alarms go on judging them.
+
 Units and conventions:
 
 - `sensor_type` is an enumeration, not a measurement: `0` none, `1` SHT, `2` SCD, `3` a daisy-chained slave
@@ -441,7 +454,7 @@ Units and conventions:
   sets only the first three (`controller.cpp:180,681,720`).
 - When no SCD sensor is fitted, the controller reports the `co2` sensor as `-1` and the `co2` output as `4294967295`:
   the conditional that sends the output converts its `-1` to the `uint32_t` of `state.out_co2`
-  (`controller.cpp:1063,1080`). A plug without one reports `co2` as `0` (`plug.cpp:84`). None of these is a reading,
+  (`controller.cpp:1063,1080`). A plug with an SHT reports `co2` as `0` (`plug.cpp:84`). None of these is a reading,
   and the server drops them ([5.1](#51-bulk--the-normal-path)).
 - The `co2` **output** is not a level: it is the number of ticks the valve was open since the last sample, reset
   to zero after a successful publish (`controller.cpp:1083-1086`, `fridge.cpp:1148-1150`).
@@ -778,8 +791,10 @@ with 400 `validation_failed` naming each place - except a figure sent exactly as
 sends the whole document back never touched and so is not refused for. Anything else that would carry a bad
 figure to a device - a step stored before steps were checked, a document the device itself sent, the reply to a
 `fetch` - has digits turned into the number they spell, and anything else replaced by the figure the device ran
-or left out so the firmware keeps its default (`withFiguresHeld`, `document-figures.ts`). Every other key is kept
-as it came.
+or left out so the firmware keeps its default (`withFiguresHeld`, `document-figures.ts`). A range is not asked
+there, except of a figure the firmware divides by - a CO2 period below one minute (`co2.period`,
+`co2inject.period`), which restarts a plug and a fan with firmware from before 2026-12-22 on every boot. Every
+other key is kept as it came.
 
 `shared-types/src/v1/configuration-fields.ts` reads a document two ways, on purpose. `nestedAt` reads only the
 nested place the firmware reads, and whatever holds a document to its firmware uses it (`document-figures.ts`,
@@ -814,13 +829,17 @@ When a setting is changed on the device itself, the device publishes its whole d
 (`saveAndUploadSettings` over `serializeSettings`, e.g. `controller.cpp:521-553`). The device subscribes to that
 topic too (`fridgecloud.cpp:186`, publish `:580`), so it receives its own upload back and loads it as a new
 configuration - a key its upload leaves out takes the compile-time default on the device itself, not only in the
-cloud. The server likewise hears its own sends on this topic and handles them as uploads. The server overwrites
+cloud. The server likewise hears its own sends on this topic and tells them by the line break they end with
+([2](#2-the-topics-at-a-glance)). The server overwrites
 `devices.configuration` with it (`device-ingest.service.ts`, `configuration`) - a menu change on the device is the
 one write from the device that beats the cloud's copy - holding it to the type's rules (`class-rules.ts`) and
-reading the night humidity of a rested humidifier back to the one it keeps (`offTheWire`). A device that left
-germination from its own menu gets back what germination kept - the night from before it, the humidifier's band -
-and the server lets that memory and the grower's germination choices go, as it does when germination ends from
-the cloud. Times of day set on the device were set by today's clock, so the clock the old ones were kept on is let
+reading the night humidity of a rested humidifier back to the one it keeps (`offTheWire`). The menu changes the work
+mode alone, so a device that left germination or drying there arrives with that spell's figures, and gets back what
+the spell wrote over: germination's night and the humidifier's band, or what drying put aside, also where one followed
+the other (`spellTurn`, `dark-spells.ts`). The server lets that memory and the grower's germination choices go, as it does when the spell
+ends from the cloud. `off` leaves drying paused with its memory kept, until a mode that regulates ends it or `dry`
+goes on with it; a figure the same upload moved is left as the device sent it. No firmware takes part in this: a
+device of any age is served the same. Times of day set on the device were set by today's clock, so the clock the old ones were kept on is let
 go ([7.3](#73-times-of-day)). A device upload is not passed on to a coupled AIR fan: only a write the server makes
 to a plug writes the fan's `co2inject` ([7.1](#71-keys-per-hardware-type)). Where any of this changed the document,
 the server sends it back; otherwise it answers nothing.
@@ -847,7 +866,7 @@ does not parse at all resets every setting to its defaults (`controller.cpp:463-
 | `daynight.targetHumidityDiff` | float | 5.0 |
 | `daynight.useLongHumidityAvg` | float, `> 0` = long average | 1.0 |
 | `daynight.minimalDehumidifierOffTime` | uint32, seconds | 240 |
-| `co2.target` | float ppm; forced to 0 without an SCD sensor | 300 |
+| `co2.target` | float ppm; kept without an SCD sensor, where nothing doses | 300 |
 | `co2.night` | float, `> 0` = dose in the dark period too | 0 |
 | `day.temperature` / `day.humidity` | float | 25.0 / 60.0 |
 | `night.temperature` / `night.humidity` | float | 25.0 / 60.0 |
@@ -872,7 +891,8 @@ from a client, because it regulates nothing. The server writes a fridge's `dayni
 included, and keeps `minimalDehumidifierOffTime` at 240 s or more (`class-rules.ts`).
 
 **plug** (`plug.cpp:409-455`, echo `:502-560`): `mqttcontrol`; `workmode` ∈ `off`, `heater`, `cooler`,
-`humidify`, `dehumidify`, `co2`, `timer`, `watering` (`plug.h:23-30`); `usedaynight`; `daynight.day` /
+`humidify`, `dehumidify`, `co2`, `timer`, `watering` (`plug.h:23-30`; `watering` regulates nothing and is `off`,
+builds from before 2026-12-22 left the relay as it was); `usedaynight`; `daynight.day` /
 `daynight.night`; `timer.timeframes[]` of `{ ontime (seconds UTC), duration (minutes) }`;
 `<heater|cooler|humidify|dehumidify>.<day|night>.<on|off>` thresholds; `co2.mode` (`const` or `periodic`),
 `co2.period`, `co2.duration`, `co2.on`, `co2.off`; `limits.overtemperature.{enabled,limit,hysteresis}`,
@@ -948,8 +968,10 @@ right in every controller and fridge document it stores, the device's own upload
 - **0 hours** is `day == night`.
 
 A controller's window across midnight UTC also comes on without its morning ramp, because the evening-ramp branch
-overwrites it (`controller.cpp:289-291`); a fridge works the two ramps out separately. A stored legacy pair is
-rewritten on the next write: `night = day - 1` becomes the 24-hour form, `night = 0` becomes `86399`.
+overwrites it (`controller.cpp:289-291`); a fridge works the two ramps out separately. A light counts both ramps
+round the clock and takes the lower one, so they hold across midnight UTC and with `night = 0`
+(`LightController::controlLight`; Chris, 2026-12-22); older builds came on at once like the controller. A stored
+legacy pair is rewritten on the next write: `night = day - 1` becomes the 24-hour form, `night = 0` becomes `86399`.
 
 The grower sets these times on a wall clock that moves twice a year, so the server moves every time of day in the
 document by the change of the owner's UTC offset (summer time, another zone chosen) and sends it again; the
@@ -1306,8 +1328,9 @@ carries it, with three slots (`TUNNEL_COUNT`, `fridgecloud.h:102`).
   slot that is not connected connects to `host:port`, then the decoded payload is written. `disconnected: true`
   closes the slot; one for an id no slot holds is ignored.
 - The server sends at most 128 raw bytes per message, drops the connection rather than send JSON over 1000
-  characters, runs one connection per device at a time (`PARALLEL_TUNNEL_CONNECTIONS = 1`), closes a connection
-  after 30 s without traffic, and stops accepting on a proxy after 300 s.
+  characters, runs one connection per device at a time (`PARALLEL_TUNNEL_CONNECTIONS = 1`), closes a connection after
+  30 s without traffic, and stops accepting on a proxy after 300 s. A connection that has waited 300 s for its turn, or
+  that finds 30 at the device already, is closed; the device never hears of one that had no turn.
 - `udp: true` makes the slot a UDP relay: each message sends one datagram to `host:port` from an ephemeral port, and
   only `disconnected` ends it. The server has no code for it any more and answers a datagram on `tunnel_read` with
   `disconnected`, as for any connection it does not know; the Terp Cam went to the relay ([9.1](#91-the-relay)).
@@ -1474,7 +1497,7 @@ A build compiled without `FIRMWARE_VERSION` defines `NO_FIRMWARE_UPDATE` and ign
 | Tunnel TCP frame | ≤ 127 raw bytes, base64-encoded | `fridgecloud.h:21`, `.cpp:821-838` |
 | Tunnel messages per loop | ≤ 6 TCP and ≤ 41 UDP, shared across slots | `fridgecloud.h:22,27`, `.cpp:782,794,824` |
 | Tunnel activity | only while the display is idle (30 s after the last input) | `fridgecloud.cpp:749-751,778-780` |
-| Tunnel frame / connection idle / proxy (cloud side) | 128 raw bytes / 30 s / 300 s | `tunnel.service.ts` |
+| Tunnel frame / connection idle / wait for a turn and proxy (cloud side) | 128 raw bytes / 30 s / 300 s | `tunnel.service.ts` |
 | Relay dial-in / header / close (cloud side) | 45 s / 20 s / 10 s | `terpcam-direct.service.ts` |
 | Login / transfer per attempt (cloud side) | 15 s / 60 s | `terpcam-direct.service.ts` |
 | One read of a camera, every attempt included (cloud side) | 3 min | `shared-types/src/v1/capture.ts` |
