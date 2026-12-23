@@ -444,6 +444,19 @@ describe('the log sheet', () => {
     expect(await screen.findByText(reading('Watered · Spring run · Day 34'))).toBeInTheDocument();
   });
 
+  /** At half strength "4,5 ml/L" stood beside 4,5 ml of a two-litre can: the printed rate over the reduced dose. */
+  it('says the rate of a scheme fed at half strength as it is dosed', async () => {
+    const half = { ...grow, scheme: { ...grow.scheme!, strength: 0.5 } };
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(path === '/grows/grow-1' ? half : answers(path)));
+    await openSheet();
+    fireEvent.click(screen.getByRole('button', { name: /^Feed/ }));
+
+    const details = await screen.findByRole('dialog', { name: 'Feed' });
+    expect(await within(details).findByText('1 ml/L')).toBeInTheDocument();
+    expect(within(details).getByText('0.5 ml/L')).toBeInTheDocument();
+    expect(within(details).getByText('4 ml')).toBeInTheDocument();
+  });
+
   it('opens a feed on a tap, where the doses follow the water and the line is logged as planned', async () => {
     await openSheet();
     fireEvent.click(screen.getByRole('button', { name: /^Feed/ }));
@@ -747,6 +760,9 @@ describe('the log sheet', () => {
 
     const entry = await screen.findByRole('dialog', { name: 'Photo entry' });
     expect(within(entry).queryByText(/cam still/i)).not.toBeInTheDocument();
+    // Watering and feeding are entries of their own: said on a picture they counted as neither.
+    const tags = within(entry).getAllByRole('button', { pressed: false });
+    expect(tags.map(tag => tag.textContent)).toEqual(['Topped', 'Defoliated', 'Transplanted', 'Pest check']);
     const input = entry.querySelector('input[type="file"]') as HTMLInputElement;
     expect(input).toHaveAttribute('multiple');
     const picture = (name: string) => new File(['x'], name, { type: 'image/jpeg' });
@@ -859,11 +875,11 @@ describe('the log sheet', () => {
     expect(within(entry).queryByText('Taken from the first picture')).not.toBeInTheDocument();
 
     fireEvent.change(entry.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'c.jpg', { type: 'image/jpeg' })] } });
-    fireEvent.click(within(entry).getByRole('button', { name: 'Watered' }));
+    fireEvent.click(within(entry).getByRole('button', { name: 'Topped' }));
     fireEvent.change(within(entry).getByPlaceholderText('+ own'), { target: { value: ' trellis ' } });
     vi.mocked(api.post).mockImplementation((path: string) => Promise.resolve((path === '/media' ? { id: 'media-a' } : written) as never));
     fireEvent.click(within(entry).getByRole('button', { name: /^Save/ }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/entries', expect.objectContaining({ text: 'Watered · trellis' })));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/entries', expect.objectContaining({ text: 'Topped · trellis' })));
   });
 
   /**
@@ -1212,6 +1228,24 @@ describe('the log sheet', () => {
     // By the id it was sent with the server knows it for one line, should only the answer have been lost.
     expect((first as { sendId: string }).sendId).toMatch(/^[0-9a-f]{32}$/);
     expect((first as { occurredAt: string }).occurredAt).toBe(NOW.toISOString());
+    await waitFor(() => expect(screen.queryByText(/No connection/)).not.toBeInTheDocument());
+  });
+
+  /** The connection may be back in the very moment the page says it is gone: that one event is all there is. */
+  it('sends the line where the connection returns as soon as the page says there is none', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const said = new MutationObserver(() => {
+      if (!screen.queryByText('No connection · it is sent as soon as there is one')) return;
+      said.disconnect();
+      window.dispatchEvent(new Event('online'));
+    });
+    await openSheet();
+    fireEvent.click(screen.getByRole('button', { name: /^Water/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Water' });
+    said.observe(document.body, { childList: true, subtree: true, characterData: true });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Save/ }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText(/No connection/)).not.toBeInTheDocument());
   });
 
@@ -1737,7 +1771,7 @@ describe('correcting a line that was recorded', () => {
       new ApiError({ status: 404, code: 'plant_not_found', title: 'Not found', detail: 'There is no plant with that id.', errors: [] }),
     );
     sheet = await opened(watered);
-    expect(await within(sheet).findByText('And one deleted plant: the line still names it, as written.')).toBeInTheDocument();
+    expect(await within(sheet).findByText('And one deleted plant, which is also how the line names it.')).toBeInTheDocument();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Save the correction' }));
     expect(await within(sheet).findByRole('alert')).toHaveTextContent('There is no plant with that id.');
   });

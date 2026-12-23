@@ -503,8 +503,14 @@ describe('the harvest sheet', () => {
     expect(dry).toHaveAttribute('aria-invalid', 'true');
     expect(wet).not.toHaveAttribute('aria-invalid');
 
-    fireEvent.change(dry, { target: { value: '' } });
+    fireEvent.change(dry, { target: { value: '500' } });
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    // Dry over wet is asked about and held back by nothing.
+    expect(screen.getByText('Dry weighs more than wet here. Are the fields swapped?')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Harvest/ })).toBeEnabled();
+
+    fireEvent.change(dry, { target: { value: '' } });
+    expect(screen.queryByText(/Dry weighs more/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Harvest/ })).toBeEnabled();
   });
 

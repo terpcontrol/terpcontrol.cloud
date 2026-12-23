@@ -259,7 +259,7 @@ from 42,771 to 43,599.
   route; a plant page's actions are words; a page's tab row fits from 320 px without a veil; a help term is a
   37 px box that does not grow its line (app-ux §2, §5, §9; app-wording; ADR 0001; ADR 0002).
 - A page that cannot be read says so in the one failed state under its own title - Meldungen, Aufgaben, Ich's
-  pages, Benachrichtigungen, Düngepläne, admin, the pages behind Steuerung's rows, a device's Erweitert and
+  pages, Benachrichtigungen, Düngeschemas, admin, the pages behind Steuerung's rows, a device's Erweitert and
   Technische Details - and keeps its title while it waits (Verlauf, Grow); an account without a device is not
   told that its devices regulate on (app-ux §3).
 - Behind a status that outranks an alert's sentence, Start counts the place's open alerts as Meldungen, the bell
@@ -677,7 +677,7 @@ fix round after it built all of it (where it is described now in brackets).
 - The public page and a share link draw the day cards; a reader from outside gets no device lines, no alarm
   lines (a rule's name is the owner's own words) and no share of the day inside its targets. A member let into
   a place still sees device lines and alarms.
-- The doors Düngepläne, Freigabelinks and Abonniert live under `/grows/`; the row "Gerät hinzufügen" under Ich
+- The doors Düngeschemas, Freigabelinks and Abonniert live under `/grows/`; the row "Gerät hinzufügen" under Ich
   went - the way is Start ("+ Ort hinzufügen") and a place's ⋯.
 - "Wartung · 15 Min" starts with one tap, from Start and a device's card and from nowhere else - not from an
   alert's card.

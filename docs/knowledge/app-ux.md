@@ -342,7 +342,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
 - **A sheet** (`ui/Sheet.tsx`) covers the bar, and the page behind it neither scrolls nor takes the focus - until
   the last sheet is closed, however it is closed, when it scrolls again where it was (#210). It closes
   on Escape, its cross (a finger wide), a tap beside it, and on a phone by pulling its handle down; the focus then
-  goes back to what opened it. **The browser's Back closes the sheet on top and leaves the page** (`ui/sheet-back.ts`;
+  goes back to what opened it. The second tap of a double tap on "Speichern" is dropped (`ui/second-tap.ts`): it
+  landed on the page the sheet had covered and opened an empty Eintrag. Only a tap at that very spot within 400 ms
+  is, so the toast's "Widerrufen" answers at once - by when the finger came down (`timeStamp`), since a slow phone
+  hands the second one on late. **The browser's Back closes the sheet on top and leaves the page** (`ui/sheet-back.ts`;
   the redesign session of 2026-11-12): on a phone Back is how anything opened is put away, and from Start it took the
   reader out of the app. An open sheet stands on a history entry of its own; closed any other way it leaves that entry
   spent rather than stepping back itself - a step back races the navigation a sheet's own button may have started -
@@ -1196,7 +1199,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     `server/src/modules/v1/diary/grow-calendar.ts`; the Bericht's chapters alike). An alarm that fired again and again says it is over once its newest
     line is the clearing. A line about some plants of a grow of several names them ("Du hast gegossen · B2 ·
     1,5 L"; `EntryWords`' `plants`) - in the diary, on Start's "Zuletzt" and on a share link, whatever the owner's
-    counts switch says (Chris, 2026-11-13: it hides how many, not which). The report's training lines are these rows too, under the chapter's cover and story
+    counts switch says (Chris, 2026-11-13: it hides how many, not which); a plant deleted since is named too, as
+    "gelöschte Pflanze", or the line read as one about the whole grow. The report's training lines are these rows too, under the chapter's cover and story
     across the card. A line
     somebody may correct opens its sheet - a photo's line like any other; its words and its moment are corrected
     and the line taken back, the pictures stay and are shown in it, each opening the viewer. **A line's pictures
@@ -1294,8 +1298,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     the plants up again and takes the harvest's line back (`useTakeHarvestBack`, `api/lifecycle.ts`); the harvest
     that ends the grow has none.
   - *Where a grow goes*: "+ Neuer Grow" proposes the place in view (the header's) where nothing grows there,
-    else the first place where nothing grows; "Grow ohne Gerät starten" opens on "Kein fester Ort"
-    (`/grows/new?space=none`; Chris, 2026-12-22), as it proposed the tent with the device in it; "Grow hierher" chooses the only candidate; where the chosen place grows nothing, the bar's Grow
+    else the first place where nothing grows - and is left out where the page's own card offers "Grow starten";
+    "Grow ohne Gerät starten" opens on "Kein fester Ort" (`/grows/new?space=none`; Chris, 2026-12-22), as it proposed the
+    tent with the device in it; "Grow hierher" chooses the only candidate; where the chosen place grows nothing, the bar's Grow
     shows a grow standing in no place rather than "Hier wächst noch nichts".
   - *Two grows in one place* (the redesign session of 2026-11-14; one lead since the fix round after the eleventh
     whole-app walk, 2026-11-16): a place leads with one grow everywhere - the one Eintrag over it aims at, the grow
@@ -1331,7 +1336,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
 - **Alle Grows** at `/grows` (`screens/grow/Grows.tsx`): the running grows as cards with their picture, day, phase
   and place (also placeless ones and those in shared places, "von @owner"), the finished ones as rows that lead to
   their report, a new grow from the button beside the title, and under "Dazu" the doors to what belongs to
-  growing: Düngepläne, Freigabelinks, Abonniert, whose pages stand under `/grows/` and keep Grow lit. It lists
+  growing: Düngeschemas, Freigabelinks, Abonniert, whose pages stand under `/grows/` and keep Grow lit. It lists
   every grow the session can open - a guest's shared one with whose it is, and on the tour the grow standing in
   the demo's place. Opened by its address its arrow leads up to Grow. Starting a grow switches the
   diary on for an account that had switched it off.
@@ -1361,13 +1366,14 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   joins them: at 390x600 they stood behind the foot. Nothing is explained in it. The kind of
   plant, the strains and the scheme are the grow page's: "Name und Art" in the grow's menu, Pflanzen, Düngung.
 - **Where nothing grows** in the chosen place, Grow offers to start a grow, and to move one there only where one
-  runs somewhere else. After a harvest it says that the grow has ended and leads to its report.
+  runs somewhere else. After a harvest it says "Hier wächst gerade nichts", that the grow has ended, and leads to its
+  report.
 - **A release waits for a form, and a line survives its plant**: a new release reloads the page only once no sheet is
   open and no field holds something typed (Chris, 2026-12-22; webapp.md, PWA). Where that takes longer than ten
   seconds it says "Neue Version bereit. Sie lädt nach dem Speichern oder Schließen." with "Ohne Speichern neu
   laden", so a sheet left open on a tablet does not keep the old release without a word. A line naming a plant
-  deleted since is corrected as any other: the sheet calls that plant "gelöschte Pflanze", the diary its reading
-  "pH 5,9 · gelöschte Pflanze", and a refusal is said in its own words. A new line refused because a plant it names
+  deleted since is corrected as any other: the sheet and the diary call that plant "gelöschte Pflanze", at the
+  head of the line and beside its reading ("pH 5,9 · gelöschte Pflanze"), and a refusal is said in its own words. A new line refused because a plant it names
   was deleted while its sheet stood open is not offered again as it was: the sheet opens again on what was typed,
   without the plants that are gone - a line about one of them is about its grow -, and the toast says "Diese Pflanze
   gibt es nicht mehr. Der Eintrag ist nicht gespeichert und steht ohne sie wieder offen." with no "Noch einmal
@@ -1393,6 +1399,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     in it. One tent whose grow has no plants recorded is nothing to choose: no pills (`log/targets.ts`).
   - *A kind's view leads back to the tiles* (‹), beside the cross that closes it. "Speichern" stands on the
     sheet's bottom edge and stays in view with the keyboard up. A note that says nothing is not written.
+  - *A photo is tagged with what has no entry of its own*: Getoppt, Entlaubt, Umgetopft, Schädlingskontrolle, or a
+    word typed. "Gegossen" and "Gedüngt" are gone from there (Chris, 2026-12-22): said on a picture they counted
+    neither in the report nor for a rhythm, and each has its own tile. A photo tagged with them before keeps the words.
   - *The litres can be typed* as well as stepped, and under them stands what the field opened on: "Zuletzt vor
     2 Tagen · 4,5 L" - the last can of that kind poured for the same plants, none being the whole grow, and none
     at all for a plant never poured for on its own (`lastCan`, `log/defaults.ts`; half a litre for one plant opened
@@ -1401,7 +1410,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     more than 100 L, which no tent takes at once ("Höchstens 100 L."; `MAX_LITRES`, `shared-types/src/v1/feeding.ts`,
     which the route holds a watering and a feed to as well, 400 `validation_failed`). The keypad for a reading carries the decimal mark of the reader's language.
   - *A view's title is its kind* ("Düngen"), so it fits beside the moment; which week of which scheme the doses
-    are read from stands with what the line is about. A grow fed by no scheme lists no doses and says nothing
+    are read from stands with what the line is about. The rate beside a dose is the scheme's at the grow's strength,
+    so rate times water is the dose. A grow fed by no scheme lists no doses and says nothing
     in their place. The week follows the flip (Chris, 2026-12-22; [ADR 0001](../adr/0001-app-rewrite-data-model.md),
     `scheme`): the flowering weeks begin with the phase Blüte, and the last week before them holds until then. Düngung
     says so under the grid where the scheme's week is not the grow's: "Schema-Woche 4 ist diese Woche: Blüte, Woche
@@ -1456,7 +1466,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   Freigabelinks say "etwas") -, what the page still knows (Start: when it last loaded)
   and one retry, "Noch einmal versuchen" / "Versucht es …" - the one wording for a retry everywhere. A part of a page
   passes no title and is one line. **Every page fails into it under its own title, and waits under it** (the
-  redesign session of 2026-11-14): Meldungen, Aufgaben, every page under Ich, Benachrichtigungen, Düngepläne and
+  redesign session of 2026-11-14): Meldungen, Aufgaben, every page under Ich, Benachrichtigungen, Düngeschemas and
   the admin screens; the pages behind Steuerung's rows (Alarme, Grow-Plan, Ausgänge) and a device's
   Erweitert and Technische Details keep their title and arrow back while they load and when they fail
   (`screens/place/ControlTab.tsx`, `DevicePage.tsx`), every read of Steuerung failing into `LoadFailed read=`; a
@@ -2156,7 +2166,13 @@ page the same day ("after the walk" below) - none of those is Chris's.
   be filtered by (people's lines and the devices' are two ticks). A grow's hand measurements have their curve
   on its page **Messwerte**, with or without a place (after the walk): one small curve per measurement switched
   on, over the grow, from the read that page already has, drawn by Verlauf's plot (`measurementCurve`,
-  `plotOption`); the words there no longer promise "Graphen", and neither does any other screen.
+  `plotOption`), and there as on Verlauf a line for each plant where it is read per plant - one line through all was a
+  zig-zag nobody measured. Under it "zuletzt" says each plant's own; of more than five plants the lines are thin and
+  without dots and only how many they are is said. Verlauf's head and cursor still read all plants as one curve. A
+  target from its higher end down and a name another measurement of the grow has are refused under their field and by
+  the server, by one rule (`shared-types/src/v1/measurement-rules.ts`): only what a change brings, so a list stored
+  before that holds back nothing else, and "Widerrufen" is not offered where it would bring such a list back. The
+  words there no longer promise "Graphen", and neither does any other screen.
 - **The page is met in the order it is seen** (the redesign session of 2026-11-13): in one column "Anpassen"
   beside the title and the cursor card before the plots; from 1200 px, two columns, the ranges and the window
   before "Anpassen", then the plots, then the card - the markup follows the layout (`useTwoColumns`,

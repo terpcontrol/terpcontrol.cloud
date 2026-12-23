@@ -477,6 +477,7 @@
     },
     "loadFailed": "Could not load.",
     "unreachable": "Could not reach the server. Try again.",
+    "restoring": "Checking your sign-in …",
     "cannotReach": {
       "title": "Could not reach the server",
       "why": "You are still signed in. The app asks the server to confirm that each time it starts, and this time the server did not answer – a restart at the other end, or a connection that dropped. Nothing has been lost and nothing has to be typed again; trying again in a moment is usually all it takes.",
@@ -647,6 +648,7 @@
     },
     "invite": {
       "noGrow": "Nothing growing here yet",
+      "noGrowNow": "Nothing is growing here right now",
       "startGrow": "Start a grow",
       "moveGrow": "Move a grow here",
       "noSensor": "No sensor"
@@ -1324,6 +1326,7 @@
         "alreadyDown": "Already down",
         "noWeight": "no weight",
         "belowZero": "{{name}}: a weight is 0 g or more.",
+        "dryOverWet": "Dry weighs more than wet here. Are the fields swapped?",
         "ended": "{{name}} has ended · this is its report",
         "told": "{{plants}} harvested",
         "standingAgain_one": "{{plants}} is standing again",
@@ -1397,6 +1400,7 @@
       "note": "A measurement is a Measure tile on the Log sheet, a line in the diary, a curve here and in the Timeline and a column in the export. Per plant or per grow is chosen once.",
       "readingsUnread": "What has been measured could not be read just now, so this list says nothing about it.",
       "template": {
+        "ph": "pH",
         "water_temp": "Water temperature",
         "ppfd": "PPFD",
         "pot_size": "Pot size",
@@ -1422,6 +1426,8 @@
         "targetLabel": "Target",
         "from": "from",
         "to": "to",
+        "nameTaken": "Another measurement of this grow is already called “{{name}}”.",
+        "targetInverted": "“from” is above “to”. A target runs from the lower value to the higher.",
         "targetNote": "Both ends empty is a measurement nobody aims at; one end alone is a limit.",
         "save": "Save",
         "saving": "Saving …",
@@ -1456,7 +1462,9 @@
       "curve": {
         "alt": "{{name}} over the grow: {{count}} readings between {{low}} and {{high}} {{unit}}",
         "span": "{{low}} to {{high}} · last {{last}}",
+        "spanMany": "{{low}} to {{high}} · {{count}} plants",
         "one": "One reading so far: {{last}}",
+        "ofPlant": "{{plant}}: {{value}}",
         "alt_one": "{{name}} over the grow: one reading, {{low}} {{unit}}"
       },
       "noteNoPlace": "A measurement is a Measure tile on the Log sheet, a line in the diary, a curve here and a column in the export. Per plant or per grow is chosen once.",
@@ -2135,8 +2143,6 @@
     "removePicture": "Remove picture {{n}}",
     "tagWhatYouDid": "Tag what you did",
     "tags": {
-      "watered": "Watered",
-      "fed": "Fed",
       "topped": "Topped",
       "defoliated": "Defoliated",
       "transplanted": "Transplanted",
@@ -2175,10 +2181,11 @@
     "waterLitres": "Water in litres",
     "lastTime": "Last time {{ago}} · {{litres}} L",
     "plantLabel": "Which plant",
-    "plantGone": "deleted plant",
+    "plantGone_one": "deleted plant",
+    "plantGone_other": "{{count}} deleted plants",
     "plantRefused": "That plant no longer exists. The entry is not saved and stands open again without it.",
-    "plantsGone_one": "And one deleted plant: the line still names it, as written.",
-    "plantsGone_other": "And {{count}} deleted plants: the line still names them, as written.",
+    "plantsGone_one": "And one deleted plant, which is also how the line names it.",
+    "plantsGone_other": "And {{count}} deleted plants, which is also how the line names them.",
     "linePlants": "Which plants",
     "alongGone_one": "the entry before it no longer in the diary",
     "alongGone_other": "the {{count}} entries before it no longer in the diary",
@@ -3934,6 +3941,8 @@
       "grow_moved_meanwhile": "The places of the grow have just changed. See where it stands now, then try again.",
       "moved_before_it_stood_there": "The plants were not in their present place yet on that day. Pick a later day, or correct since when they have been there.",
       "before_the_grow_began": "The grow had not begun yet on that day. Pick a later day, or change when the grow started.",
+      "measurement_target_inverted": "A target runs from the lower value to the higher.",
+      "measurement_name_taken": "Two measurements of a grow cannot share a name. Choose another.",
       "password_too_short": "A new password needs at least 8 characters.",
       "terms_not_accepted": "Please confirm that you are at least 18 and accept the terms of use.",
       "terms_changed": "The terms of use have just changed again. Read them once more before you accept them.",

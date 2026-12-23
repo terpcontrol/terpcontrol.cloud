@@ -24,7 +24,7 @@ import type {
   SplitCreate,
   SplitResult,
 } from '@fg2/shared-types/v1';
-import { flipWeekOf, growOriginOf, nameKey } from '@fg2/shared-types/v1-schemas';
+import { flipWeekOf, growOriginOf, nameKey, refusedMeasurement } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { eyesOf, shotDuring } from '@common/v1/grow-sight';
@@ -257,6 +257,7 @@ export class GrowsService {
 
     await this.requireSpaceFor(ctx, body.spaceId);
     requireDistinctKeys(body.measurements ?? []);
+    requireClearMeasurements(body.measurements ?? [], []);
 
     const startedAt = body.startedAt ? notInTheFuture(new Date(body.startedAt), 'startedAt') : new Date();
     const id = uuidv4();
@@ -410,6 +411,7 @@ export class GrowsService {
     requireDistinctKeys(wanted);
 
     const grow = await this.require(growId);
+    requireClearMeasurements(wanted, grow.measurements);
     const kept = new Map(wanted.map(definition => [definition.key, definition]));
     const gone = grow.measurements.filter(was => !kept.has(was.key)).map(was => was.key);
     const rescoped = grow.measurements.filter(was => kept.get(was.key)?.perPlant === !was.perPlant).map(was => was.key);
@@ -1267,6 +1269,20 @@ const requireDistinctKeys = (definitions: MeasurementDefinition[]): void => {
  */
 const flipRegained = (grow: GrowDocument): Record<string, unknown> =>
   grow.type === 'autoflower' && grow.scheme && grow.scheme.flipWeek === null ? { 'scheme.flipWeek': flipWeekOf(grow.scheme.grid) } : {};
+
+/**
+ * Refuses a target that runs downwards and a name another measurement has, as the app does before it sends them: only
+ * where this write brings it.
+ */
+const requireClearMeasurements = (wanted: readonly MeasurementDefinition[], stored: readonly MeasurementDefinition[]): void => {
+  const refused = refusedMeasurement(wanted, stored);
+  if (!refused) return;
+  const { code, measurement } = refused;
+  const inverted = code === 'measurement_target_inverted';
+  throw unprocessable(code, inverted ? 'A target runs from the lower value to the higher.' : 'Two measurements of a grow cannot share a name.', [
+    { field: 'measurements', code: inverted ? 'inverted' : 'duplicate', detail: measurement.name },
+  ]);
+};
 
 const storedHarvestOf = (harvest: PlantUpdate['harvest']): PlantDocument['harvest'] =>
   harvest ? { ...harvest, harvestedAt: new Date(harvest.harvestedAt) } : null;

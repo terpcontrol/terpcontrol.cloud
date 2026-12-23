@@ -8,6 +8,7 @@ import { useLeftBy } from '@/ui/leave-sheet';
 import { useModalFocus } from '@/ui/modal-focus';
 import { useHoldsRelease } from '@/ui/release-hold';
 import { ReleaseWaits } from '@/ui/ReleaseWaits';
+import { useSecondTapDropped } from '@/ui/second-tap';
 import { useBackCloses } from '@/ui/sheet-back';
 import { typedIn } from '@/ui/typed';
 import styles from './Sheet.module.css';
@@ -103,6 +104,7 @@ export function Sheet({
   useBackCloses(close, !noEntry);
   useHeldPage();
   useHoldsRelease();
+  useSecondTapDropped();
   // A tap on the backdrop closes on its release, once the browser has taken the
   // focus off the sheet: closed on the press, the focus handed back to what
   // opened the sheet was lost to the page again. A press that began inside the

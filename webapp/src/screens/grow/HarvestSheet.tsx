@@ -16,7 +16,7 @@ import { Refused } from '@/ui/PageState';
 import { Block, WhenField } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { calendarDay, DAY, useZone, zonedAt } from '@/ui/zone';
-import { namesOf, shareNote, weightLine, weightRefusal, weightsOf } from './harvest';
+import { namesOf, shareNote, weightDoubt, weightLine, weightRefusal, weightsOf } from './harvest';
 import { PlantPicker } from './PlantPicker';
 import styles from './Lifecycle.module.css';
 
@@ -92,6 +92,7 @@ export function HarvestSheet({
   };
 
   const share = shareNote(t, cut.length, body.wetWeightG, body.dryWeightG);
+  const doubt = weightDoubt(t, body);
   // A weight the sheet cannot read is said by its field's name and holds the harvest back: sent as nothing, "abc" was a
   // weight lost without a word.
   const refusals = [
@@ -133,6 +134,11 @@ export function HarvestSheet({
             {refused ? (
               <p id={refusal} className={ui.problem} role="alert">
                 {t(refused.why === 'number' ? 'log.readingNoNumber' : 'grow.lifecycle.harvest.belowZero', { name: refused.label })}
+              </p>
+            ) : null}
+            {doubt && !refused ? (
+              <p className={ui.note} role="status">
+                {doubt}
               </p>
             ) : null}
             {/* What a typed weight comes to per plant; that both may stay empty is behind the help. */}

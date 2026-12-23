@@ -477,6 +477,7 @@
     },
     "loadFailed": "Laden fehlgeschlagen.",
     "unreachable": "Server nicht erreichbar. Bitte erneut versuchen.",
+    "restoring": "Deine Anmeldung wird geprüft …",
     "cannotReach": {
       "title": "Server nicht erreichbar",
       "why": "Du bist noch angemeldet. Bei jedem Start fragt die App beim Server nach, und diesmal kam keine Antwort – vielleicht startet der Server gerade neu, oder die Verbindung ist abgerissen. Es ist nichts verloren, und du musst nichts neu eintippen; meist reicht es, es gleich noch einmal zu versuchen.",
@@ -659,6 +660,7 @@
     },
     "invite": {
       "noGrow": "Hier wächst noch nichts",
+      "noGrowNow": "Hier wächst gerade nichts",
       "startGrow": "Grow starten",
       "moveGrow": "Grow hierher",
       "noSensor": "Kein Sensor"
@@ -939,7 +941,7 @@
       "get": "Premium holen"
     },
     "schemes": {
-      "title": "Düngepläne",
+      "title": "Düngeschemas",
       "shipped": "Mit der App geliefert",
       "mine": "Meine",
       "weeks_one": "{{count}} Woche",
@@ -1334,6 +1336,7 @@
         "alreadyDown": "Bereits geerntet",
         "noWeight": "kein Gewicht",
         "belowZero": "{{name}}: Ein Gewicht ist 0 g oder mehr.",
+        "dryOverWet": "Trocken wiegt hier mehr als nass. Sind die Felder vertauscht?",
         "ended": "{{name}} ist beendet · hier ist sein Bericht",
         "told": "{{plants}} geerntet",
         "standingAgain_one": "{{plants}} steht wieder",
@@ -1407,6 +1410,7 @@
       "note": "Jeder Messwert erscheint als Kachel beim Messen im Eintrag, als Zeile im Tagebuch, als Kurve hier und im Verlauf und als Spalte im Export. Ob pro Pflanze oder pro Grow, legst du einmal fest.",
       "readingsUnread": "Die Messwerte ließen sich gerade nicht laden, deshalb fehlen sie in dieser Liste.",
       "template": {
+        "ph": "pH",
         "water_temp": "Wassertemperatur",
         "ppfd": "PPFD",
         "pot_size": "Topfgröße",
@@ -1432,6 +1436,8 @@
         "targetLabel": "Ziel",
         "from": "von",
         "to": "bis",
+        "nameTaken": "Ein anderer Messwert dieses Grows heißt schon „{{name}}“.",
+        "targetInverted": "„von“ liegt über „bis“. Das Ziel läuft vom kleineren zum größeren Wert.",
         "targetNote": "Bleiben beide Felder leer, gibt es kein Ziel; ist nur eines gefüllt, ist es eine Grenze.",
         "save": "Speichern",
         "saving": "Speichert …",
@@ -1466,7 +1472,9 @@
       "curve": {
         "alt": "{{name}} über den Grow: {{count}} Messwerte zwischen {{low}} und {{high}} {{unit}}",
         "span": "{{low}} bis {{high}} · zuletzt {{last}}",
+        "spanMany": "{{low}} bis {{high}} · {{count}} Pflanzen",
         "one": "Erst ein Messwert: {{last}}",
+        "ofPlant": "{{plant}}: {{value}}",
         "alt_one": "{{name}} über den Grow: ein Messwert, {{low}} {{unit}}"
       },
       "noteNoPlace": "Jeder Messwert erscheint als Kachel beim Messen im Eintrag, als Zeile im Tagebuch, als Kurve hier und als Spalte im Export. Ob pro Pflanze oder pro Grow, legst du einmal fest.",
@@ -2145,8 +2153,6 @@
     "removePicture": "Bild {{n}} entfernen",
     "tagWhatYouDid": "Was hast du gemacht?",
     "tags": {
-      "watered": "Gegossen",
-      "fed": "Gedüngt",
       "topped": "Getoppt",
       "defoliated": "Entlaubt",
       "transplanted": "Umgetopft",
@@ -2185,10 +2191,11 @@
     "waterLitres": "Wasser in Litern",
     "lastTime": "Zuletzt {{ago}} · {{litres}} L",
     "plantLabel": "Welche Pflanze",
-    "plantGone": "gelöschte Pflanze",
+    "plantGone_one": "gelöschte Pflanze",
+    "plantGone_other": "{{count}} gelöschte Pflanzen",
     "plantRefused": "Diese Pflanze gibt es nicht mehr. Der Eintrag wurde nicht gespeichert und ist jetzt ohne sie wieder offen.",
-    "plantsGone_one": "Dazu eine gelöschte Pflanze: Die Zeile nennt sie weiter so, wie sie eingetragen wurde.",
-    "plantsGone_other": "Dazu {{count}} gelöschte Pflanzen: Die Zeile nennt sie weiter so, wie sie eingetragen wurden.",
+    "plantsGone_one": "Dazu eine gelöschte Pflanze: So steht sie auch in der Zeile.",
+    "plantsGone_other": "Dazu {{count}} gelöschte Pflanzen: So stehen sie auch in der Zeile.",
     "linePlants": "Welche Pflanzen",
     "alongGone_one": "der Eintrag davor nicht mehr im Tagebuch",
     "alongGone_other": "die {{count}} Einträge davor nicht mehr im Tagebuch",
@@ -3944,6 +3951,8 @@
       "grow_moved_meanwhile": "Die Orte des Grows haben sich gerade geändert. Sieh nach, wo er jetzt steht, und versuch es dann noch einmal.",
       "moved_before_it_stood_there": "Da standen die Pflanzen noch nicht an ihrem jetzigen Ort. Wähle einen späteren Tag oder korrigiere, seit wann sie dort stehen.",
       "before_the_grow_began": "Da hatte der Grow noch nicht begonnen. Wähle einen späteren Tag oder ändere den Start des Grows.",
+      "measurement_target_inverted": "Ein Ziel läuft vom kleineren zum größeren Wert.",
+      "measurement_name_taken": "Zwei Messwerte eines Grows können nicht gleich heißen. Wähle einen anderen Namen.",
       "password_too_short": "Ein neues Passwort braucht mindestens 8 Zeichen.",
       "terms_not_accepted": "Bestätige bitte, dass du mindestens 18 bist, und akzeptiere die Nutzungsbedingungen.",
       "terms_changed": "Die Nutzungsbedingungen haben sich eben noch einmal geändert. Lies sie bitte erneut, bevor du sie akzeptierst.",

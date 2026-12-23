@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AccessNeed, Entry, GrowListItem, MeasurementDefinition, Plant } from '@fg2/shared-types/v1';
@@ -57,8 +57,19 @@ const runoff: MeasurementDefinition = {
   chart: false,
 };
 
+const plant = (id: string, label: string): Plant =>
+  ({ id, growId: 'grow-1', strain: 'Amnesia', label, status: 'active', harvest: null, createdAt: at(35) }) as Plant;
+
+const plants = [plant('plant-1', 'Amnesia 1'), plant('plant-2', 'Amnesia 2')];
+
+const heights = [
+  { measuredAt: at(6), value: 52, plantId: 'plant-1' as string | null, entryId: 'e-1' },
+  { measuredAt: at(3), value: 58, plantId: 'plant-1', entryId: 'e-2' },
+  { measuredAt: at(3), value: 54, plantId: 'plant-2', entryId: 'e-3' },
+];
+
 /** What the reader may do in the tent the grow stands in, which is what decides the form. */
-const state = { measurements: [] as MeasurementDefinition[], seriesFails: false, youMay: 'own' as AccessNeed };
+const state = { measurements: [] as MeasurementDefinition[], plants, heights, seriesFails: false, youMay: 'own' as AccessNeed };
 
 const grow = (measurements: MeasurementDefinition[]): GrowListItem =>
   ({
@@ -72,11 +83,6 @@ const grow = (measurements: MeasurementDefinition[]): GrowListItem =>
     summary: { dayNumber: 35, stage: 'flowering', groups: [], locations: [] },
   }) as unknown as GrowListItem;
 
-const plant = (id: string, label: string): Plant =>
-  ({ id, growId: 'grow-1', strain: 'Amnesia', label, status: 'active', harvest: null, createdAt: at(35) }) as Plant;
-
-const plants = [plant('plant-1', 'Amnesia 1'), plant('plant-2', 'Amnesia 2')];
-
 /** Height has been measured on both plants; the EC of the input never has been. */
 const series = {
   growId: 'grow-1',
@@ -86,16 +92,6 @@ const series = {
   originAt: at(35),
   dayFrom: 1,
   dayTo: 35,
-  measurements: [
-    {
-      key: 'height',
-      points: [
-        { measuredAt: at(6), value: 52, plantId: 'plant-1', entryId: 'e-1' },
-        { measuredAt: at(3), value: 58, plantId: 'plant-1', entryId: 'e-2' },
-        { measuredAt: at(3), value: 54, plantId: 'plant-2', entryId: 'e-3' },
-      ],
-    },
-  ],
 };
 
 const measured: Entry = {
@@ -131,9 +127,9 @@ const measured: Entry = {
 const answers = (path: string) => {
   if (path.startsWith('/grows/grow-1/series')) {
     if (state.seriesFails) throw new ApiError({ status: 500, code: 'boom', title: 'Server error', detail: 'Something broke.', errors: [] });
-    return series;
+    return { ...series, measurements: [{ key: 'height', points: state.heights }] };
   }
-  if (path === '/grows/grow-1/plants') return { items: plants, nextCursor: null };
+  if (path === '/grows/grow-1/plants') return { items: state.plants, nextCursor: null };
   if (path === '/grows/grow-1') return grow(state.measurements);
   if (path === '/entries') return { items: [measured], nextCursor: null };
   if (path === '/spaces') return { items: [spaceWhere(state.youMay)], nextCursor: null };
@@ -168,6 +164,8 @@ beforeAll(() => translate());
 beforeEach(() => {
   who.demo = false;
   state.measurements = [height, ec, runoff];
+  state.plants = plants;
+  state.heights = heights;
   state.seriesFails = false;
   state.youMay = 'own';
   vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(answers(path)) as never);
@@ -206,10 +204,32 @@ describe('what a grow measures', () => {
     const rows = within(screen.getByRole('list', { name: 'Yours' })).getAllByRole('listitem');
     // Height is switched on and was measured three times: its curve stands on this page, place or no place.
     expect(await within(rows[0]).findByRole('img', { name: 'Height over the grow: 3 readings between 52 and 58 cm' })).toBeInTheDocument();
-    expect(rows[0]).toHaveTextContent('52 to 58 · last 54 cm');
+    // What was read last is each plant's own: one figure for both said "last 54" of nobody.
+    expect(rows[0]).toHaveTextContent('52 to 58 · last Amnesia 1: 58 cm · Amnesia 2: 54 cm');
     // Switched on and never measured, and switched off: no curve to draw.
     expect(within(rows[1]).queryByRole('img')).not.toBeInTheDocument();
     expect(within(rows[2]).queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('names a reading of the whole grow beside those of its plants, after a plant deleted since', async () => {
+    state.heights = [
+      { measuredAt: at(1), value: 60, plantId: null, entryId: 'e-4' },
+      { measuredAt: at(2), value: 40, plantId: 'plant-gone', entryId: 'e-5' },
+      ...heights,
+    ];
+    await drawScreen();
+
+    expect(
+      await screen.findByText(reading(/last Amnesia 1: 58 cm · Amnesia 2: 54 cm · deleted plant: 40 cm · Whole grow: 60 cm$/)),
+    ).toBeInTheDocument();
+  });
+
+  it('says how many plants a curve is of where they are too many to name', async () => {
+    state.plants = Array.from({ length: 6 }, (_, index) => plant(`plant-${index}`, `Amnesia ${index}`));
+    state.heights = state.plants.map(({ id }, index) => ({ measuredAt: at(2), value: 50 + index, plantId: id, entryId: `e-${index}` }));
+    await drawScreen();
+
+    expect(await screen.findByText('50 to 55 · 6 plants')).toBeInTheDocument();
   });
 
   it('adds a template in one tap, sending the list it already had with the new row on the end', async () => {
@@ -241,6 +261,16 @@ describe('what a grow measures', () => {
     await drawScreen();
 
     expect(templates().getByRole('button', { name: /Water temp/ })).toBeDisabled();
+  });
+
+  it('offers pH, but not where a measurement made by hand is called that', async () => {
+    await drawScreen();
+    expect(templates().getByRole('button', { name: 'pH' })).toBeEnabled();
+    cleanup();
+
+    state.measurements = [{ ...ec, key: 'measurement_2', name: 'PH' }];
+    await drawScreen();
+    expect(templates().getByRole('button', { name: 'pH' })).toBeDisabled();
   });
 
   it('takes a measurement off the chart with the switch, and changes nothing else about it', async () => {
@@ -371,6 +401,83 @@ describe('changing one measurement', () => {
     expect(await screen.findByText('Measurement “EC in” saved')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByText(reading('Undone · Measurement “EC · input” as before the change'))).toBeInTheDocument();
+  });
+
+  it('refuses a target that runs downwards and a name another measurement has, each under its field', async () => {
+    await openSheet('EC · input');
+    const sheet = within(screen.getByRole('dialog'));
+    const save = sheet.getByRole('button', { name: 'Save' });
+
+    const from = sheet.getByRole('textbox', { name: 'from' });
+    fireEvent.change(from, { target: { value: '50' } });
+    expect(from).toHaveAccessibleDescription('“from” is above “to”. A target runs from the lower value to the higher.');
+    expect(save).toBeDisabled();
+    fireEvent.change(from, { target: { value: '1,8' } });
+    expect(save).toBeEnabled();
+
+    const name = sheet.getByRole('textbox', { name: 'Name' });
+    fireEvent.change(name, { target: { value: ' runoff ec' } });
+    expect(name).toHaveAccessibleDescription('Another measurement of this grow is already called “runoff ec”.');
+    expect(save).toBeDisabled();
+    // Its own name is no other's.
+    fireEvent.change(name, { target: { value: 'ec · input' } });
+    expect(save).toBeEnabled();
+  });
+
+  it('refuses a new measurement under the name of one the grow has, whose key it would share', async () => {
+    await drawScreen();
+    fireEvent.click(templates().getByRole('button', { name: /own/ }));
+    const sheet = within(screen.getByRole('dialog'));
+
+    const name = sheet.getByRole('textbox', { name: 'Name' });
+    fireEvent.change(name, { target: { value: 'height' } });
+    expect(name).toHaveAccessibleDescription('Another measurement of this grow is already called “height”.');
+    expect(sheet.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  it('says that an end is no number under the field, and keeps it from being dropped', async () => {
+    await openSheet('EC · input');
+    const sheet = within(screen.getByRole('dialog'));
+
+    const to = sheet.getByRole('textbox', { name: 'to' });
+    fireEvent.change(to, { target: { value: 'abc' } });
+    expect(to).toHaveAccessibleDescription('to: that is not a number.');
+    expect(sheet.getByRole('textbox', { name: 'from' })).not.toHaveAttribute('aria-invalid');
+    expect(sheet.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+
+  /** Stored before either was refused: the server takes every change beside it, and so does the sheet. */
+  it('leaves a target stored upside down and a name stored twice alone while something else is changed', async () => {
+    const odd = { ...ec, name: 'runoff ec', targetMin: 50.12345, targetMax: 10 };
+    state.measurements = [odd, runoff];
+    await openSheet('runoff ec');
+    const sheet = within(screen.getByRole('dialog'));
+
+    expect(sheet.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.change(sheet.getByRole('textbox', { name: 'Unit' }), { target: { value: 'mS' } });
+    fireEvent.click(sheet.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalled());
+    expect(sent()[1]).toEqual({ measurements: [{ ...odd, unit: 'mS' }, runoff] });
+    expect(await screen.findByRole('button', { name: 'Undo' })).toBeInTheDocument();
+  });
+
+  it('offers no way back to a list the server would refuse now', async () => {
+    state.measurements = [
+      { ...ec, targetMin: 50, targetMax: 10 },
+      { ...runoff, name: 'pH' },
+      { ...runoff, key: 'measurement', name: 'PH' },
+    ];
+    await openSheet('EC · input');
+    fireEvent.change(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'from' }), { target: { value: '5' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(reading('Measurement “EC · input” saved'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /, Edit PH$/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete it' }));
+    expect(await screen.findByText('PH is no longer measured')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 });
 

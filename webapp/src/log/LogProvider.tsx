@@ -195,8 +195,9 @@ export function LogProvider({ children }: { children: ReactNode }) {
     [change, client, t, undo, without],
   );
 
-  // A line written without a connection is sent by itself when the connection returns while the app is open.
-  useEffect(() => {
+  // A line written without a connection is sent by itself when the connection returns while the app is open - listened
+  // for from the moment the line says so, before the browser paints it: that one event is all there is.
+  useLayoutEffect(() => {
     const resend = () => {
       for (const line of lines) {
         if (line.state !== 'failed' || !line.waiting) continue;

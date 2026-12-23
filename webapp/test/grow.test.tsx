@@ -329,6 +329,11 @@ describe('the report tab', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Flower · 1 of 2 plants' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Veg' })).toBeInTheDocument();
+    // A chapter of one day is that day: "Day 1 to 1" named it twice.
+    cleanup();
+    wire.report = { ...REPORT, phases: [{ ...chapterOf('veg', 'vegetative'), endedAt: at(9), dayFrom: 1, dayTo: 1, dayCount: 1 }] };
+    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" />);
+    expect(await screen.findByText(reading('Day 1 · 1 day'))).toBeInTheDocument();
   });
 
   it('says how long a grow ran that ended without a phase, rather than waiting for its first', async () => {
