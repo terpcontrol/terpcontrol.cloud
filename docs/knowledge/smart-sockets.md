@@ -1,7 +1,7 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
 updated: 2026-12-22
-source: socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
+source: the network task and a hardware walk of it (2026-12-17); socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
   - firmware/src/lanscan.*
@@ -101,13 +101,17 @@ for `Status 5` with up to four credential sets, and moves the row to the address
 (`message-smart-socket-readdressed`). The sweep starts only while the display is idle, the setup portal is closed
 and free heap is above `HTTP_MIN_FREE_HEAP`, and stops when the display wakes, the Wi-Fi drops or heap runs short; a
 finished sweep is followed by 900 s of rest. *find sockets* runs it at once, blocking, and shows how many it found.
-A socket outside the module's /24 is never found.
+A socket outside the module's /24 is never found. Each host gets a 200 ms connect: on a weak link (RSSI around
+-77 dBm on the development fridge, 2026-12-17) one of three *find sockets* runs missed a socket that answered
+from the network at the same time, so a single "0 of 1 found" does not prove the socket gone - run it again.
 
 ## Driving them
 
-- The hardware type hands `wifiReportSmartSocketOutputs()` its states every control pass; `wifiTick()` turns them
-  into commands. One pass spends at most 2 s on sockets: changed targets first, so the CO2 valve's pulse is not
-  stretched, then the resends round-robin, so unreachable sockets cannot starve the control loop.
+- The hardware type hands `wifiReportSmartSocketOutputs()` its states every control pass; `wifiNetTick()` turns them
+  into commands on the network task, every 50 ms ([firmware.md](firmware.md#connection-and-recovery)). One pass spends
+  at most 2 s on sockets: changed targets first, so the CO2 valve's pulse is not stretched, then the resends
+  round-robin, so unreachable sockets cannot hold up the cloud connection for long. A menu flow that holds the lock
+  (pairing) stops the commands while it runs.
 - What a socket is told, first match wins (`socketTarget()`): a heater socket is off while the air is more than
   5 °C above its target (`HEATER_OVERTEMP_MARGIN`); else a cloud override; else the row's timer (`pump`,
   `custom_timer`); else its role's target. A socket with no role and no override is not commanded at all, so its

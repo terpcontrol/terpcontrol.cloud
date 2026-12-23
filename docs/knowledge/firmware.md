@@ -1,7 +1,7 @@
 ---
-summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
+summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, the network task, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
 updated: 2026-12-22
-source: a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -27,7 +27,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `rebootwatchdog.cpp`. `src_hwtype/<type>/` holds a type's regulation, menu and settings.
 - `lib/EspMQTTClient` is vendored with local fixes - `subscribe()` with a topic callback finds its slot by topic
   instead of overwriting the last one, which after a reconnect sent messages to the wrong handler; TLS; connection
-  attempts in a task of their own with backoff ([Connection and recovery](#connection-and-recovery)). So is
+  attempts in a task of their own with backoff, and `resetReconnectBackoff()` for a new Wi-Fi link
+  ([Connection and recovery](#connection-and-recovery)). The publish hook the display keeper used is gone again: no
+  publish runs on the loop task since the network task. So is
   `lib/PubSubClient`, whose wait for CONNACK sleeps between polls instead of spinning. Keep them.
 - Released types: `controller`, `fridge`, `plug`, `fan` (AIR), `light`. `light` and `fan` stay in every build and
   release, because devices in the field keep getting updates (Chris, 2026-08-23). `cam` (board `esp32cam`) and `dummy`
@@ -134,8 +136,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   largest-free-block check that skips the job with a log line. A 64 KB static buffer did not even link; a 48 KB one
   took most of the spare heap.
 - Opening and closing UDP sockets repeatedly fragments the heap for good (largest block 94,196 to 77,812 bytes).
-- `setup()` releases the Bluetooth controller's memory (~60 KB). `httpGet()` reuses one static `HTTPClient` without
-  keep-alive (socket commands alternate between hosts) and skips requests below `HTTP_MIN_FREE_HEAP` (`wifi.h`). The
+- `setup()` releases the Bluetooth controller's memory (~60 KB). The network task's 6 KB stack comes out of the heap
+  (`net_stack_free` in the serial `[health]` line is what it left untouched). `httpGet()` reuses one static
+  `HTTPClient` per task that sends requests, without keep-alive (socket commands alternate between hosts) and skips requests below `HTTP_MIN_FREE_HEAP` (`wifi.h`). The
   health check in `main.cpp` counts each minute below that, or with the largest block under 25,000 bytes, and
   reboots after three in a row - the same threshold, so skipped socket commands end in a reboot rather than in
   uncontrolled outputs. LWIP holds closed sockets in TIME_WAIT for ~120 s, out of the firmware's reach.
@@ -170,8 +173,37 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 
 ## Connection and recovery
 
-- Task watchdog 60 s (`main.cpp`): one MQTT publish can block ~10 s in `WiFiClient` retries. Feed it between
-  blocking calls.
+- Two tasks (since 2026-12-17). The **network task** (`net`, `netTask()` in `main.cpp`) runs `Fridgecloud::netLoop()`
+  - the MQTT client, every publish, the tunnels - and every 50 ms the smart-socket sync (`wifiNetTick()`). The **loop
+  task** keeps regulation, the UI, the Wi-Fi housekeeping, the camera and socket searches, and runs the handlers for
+  what arrived (`Fridgecloud::dispatch()`): configuration, control, commands, the OTA download. Between them:
+  - `Fridgecloud`'s queues under its own mutex (`box`) - the inbox, the log queue, the reading buffer, the pending
+    configuration and fetch message. Nothing that waits on the network runs under it. The fetch message is built by
+    the loop task, because the settings it carries are that task's; one per connection. The inbox can wait minutes
+    for the loop task (a menu flow, a download) while the connection stays up, so the latest configuration and
+    firmware id are kept in slots of their own and never dropped; commands and control values queue (6 and 8 KB at
+    most, the oldest goes - `cam_relay` repeats every 30 s). A remote reboot is taken on arrival, not queued: it is
+    what helps when the loop task is stuck.
+  - the `busyui` lock for everything else - screens, controller, settings, the socket table. The loop task holds it
+    except inside a marked call outside `ui.loop()` and once a pass when the network task waits (`letNetRun()`). The
+    network task takes it for a socket pass (`fg::busyui::Hold`) and lets go inside each of its own marked calls; it
+    waits at most 200 ms for it, also to get it back after a request, so a menu flow or a download that holds the
+    lock for minutes stops the socket sync but not the MQTT client. After a request the sync writes a row only if it
+    holds the lock again and `smart_sockets_epoch` has not moved: the loop task bumps it for every change it makes
+    to the table (rows added, removed, re-addressed, commanded by hand, overridden), and a running socket test
+    makes it drop its result too. From the start of an OTA (`wifiForceAllSmartSocketsOff()`) every socket's target
+    is off, timers and overrides included, until the hardware type reports outputs again - otherwise the sync, let
+    in by the flush's own requests, switched back on what the flush switched off. A request the sync already had
+    out when the flush began may land after the flush's OFF, so the flush waits for it and sends that row OFF again.
+    A socket pass that cannot get the lock tries again after a second, not every 50 ms, so that a long hold of the
+    loop task does not leave the MQTT client a few passes a second.
+  - Radio work (`Fridgecloud::beginRadioWork()`: a pairing flow from `switchLoadsOffForRadioWork()` on, and the
+    firmware download) stops new MQTT connection attempts and new tunnels until the loop task's next `dispatch()`:
+    a second TLS handshake beside it does not fit the heap. A connection that is up stays up. Leaving the Wi-Fi it
+    was on resets the MQTT backoff, so the reconnect at home is not delayed by what failed on a setup network.
+  - The `EspMQTTClient` belongs to the network task alone; nothing on the loop task may publish directly.
+- Task watchdog 60 s (`main.cpp`), both tasks subscribed: one MQTT publish can block ~10 s in `WiFiClient` retries.
+  Feed it between blocking calls.
 - Feeding it inside a wait loop is only safe when the loop ends by itself: `scanWifiNetworks` fed it while waiting
   for `n > 0`, so a scan that failed to start (`WIFI_SCAN_FAILED`), found nothing or timed out spun for good - no
   reboot, but a frozen display and no control loop, which a grower power-cycles and reports as "restarts" (found
@@ -350,7 +382,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   part of a loop pass and logged passes over 200 ms): the encoder was **sampled once per pass of `loop()`**, so every
   pass that blocked froze it, the quadrature states it missed were steps lost, and `UserInterface` kept one action per
   100 ms tick, so even a quick turn on a free loop moved one entry per tick.
-- What blocked the loop task, measured: a `tunnel_write` to a host that does not answer - `WiFiClient::connect()`
+- What blocked the loop task, measured (before the network task took the MQTT client and the socket HTTP over): a `tunnel_write` to a host that does not answer - `WiFiClient::connect()`
   inside the MQTT callback, 3 s each, every few minutes on the development fridge; smart-socket HTTP, 0.2-0.7 s per
   command to a healthy Tasmota, up to 3 s connect plus 3 s read for one that does not answer, the sockets one after
   another until the 2 s budget is spent; the camera stream check (`terpCamTickStream`), 0.35-1 s per pass for about
@@ -365,14 +397,19 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   more per pass in case an edge interrupt is missed. `UserInterface` counts steps (`step()`, capped at 20) and applies
   all of them on its tick, then draws, so the screen shows what the knob just did. And `busyui`
   (`src/busyui.h`): while the loop task is inside a call marked `fg::busyui::Blocking` - `httpGet()`,
-  `delayWithWatchdog()`, the tunnel connect, every MQTT publish (`EspMQTTClient::setBlockingHook`), the camera's and
-  the sockets' LAN probes - a task of its own applies the counted steps to the screen on top and redraws it, after
-  100 ms and then every 100 ms. Presses wait for `loop()`: opening or closing a screen from another task is not safe.
-  A mutex the loop task holds everywhere else keeps the two apart.
-- **Rules for loop-task code:** mark a new call that can wait on the network with `fg::busyui::Blocking`; a marked
-  call must not push, pop or change screens (the keeper may be drawing the one on top); a call made from a screen's
-  own action, inside `ui.loop()`, is left unmarked by itself. `draw()` and the knob's `next()`/`prev()` must stay
-  free of side effects beyond the screen's own state - the keeper calls them from its task.
+  `delayWithWatchdog()`, the camera's and the sockets' LAN probes - a task of its own applies the counted steps to the
+  screen on top and redraws it, after 100 ms and then every 100 ms. Presses wait for `loop()`: opening or closing a
+  screen from another task is not safe. The lock the loop task holds everywhere else keeps the two apart.
+- Since the network task (see [Connection and recovery](#connection-and-recovery)) the MQTT publishes, the tunnel
+  connect and the socket commands of a control pass no longer run on the loop task; what the keeper still covers
+  there is the camera stream check, the LAN searches, the Wi-Fi reconnect and the cloud commands that talk to a
+  socket or a camera.
+- **Rules for code that waits on the network:** mark it with `fg::busyui::Blocking` - on the loop task the keeper
+  draws meanwhile, on the network task the lock goes to the loop task. A marked call touches none of the shared
+  state and must not push, pop or change screens; code that holds a reference into the shared state across one has
+  to expect it changed (the socket sync checks `smart_sockets_epoch`). A call made from a screen's own action, inside
+  `ui.loop()`, gives nothing up. `draw()` and the knob's `next()`/`prev()` must stay free of side effects beyond the
+  screen's own state - the keeper calls them from its task.
 - **The keeper's stack is 6 KB** (`busyui.cpp`), and everything a screen draws runs on it: `draw()`, the row values
   of a `SelectMenu`, the header's status. No `printf("%f")` there - newlib's float formatting alone takes about
   1.5 KB; numbers go through `fg::formatNumber()` (integer arithmetic, decimal comma in German). A stack overflow
@@ -384,8 +421,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `push<Dashboard>(*this, ui)` copied the whole `FridgeController`, and the copy's destructor freed the SHT driver the
   real one still used - a boot loop on the development fridge (2026-12-16). `AutomationController` is non-copyable
   since, so the compiler refuses that mistake.
-- What is not covered: blocking that is not marked - an I2C sensor read (~20 ms), a publish made from inside
-  `ui.loop()`, anything new nobody marked - still freezes the display for as long, but loses no step.
+- What is not covered: blocking that is not marked - an I2C sensor read (~20 ms), anything new nobody marked - still
+  freezes the display for as long, but loses no step.
 - To measure again: time each part of `loop()` with `esp_timer_get_time()` and log the passes over a threshold with
   their parts. That instrumentation costs ~1 KB of flash and is not kept in the firmware; build it into a measurement
   build only.

@@ -1,8 +1,12 @@
 #pragma once
 
+#include <atomic>
 #include <memory>
 #include <queue>
 #include <deque>
+#include <vector>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 #include <EspMQTTClient.h>
 #include <HTTPClient.h>
 #include <WiFiUdp.h>
@@ -28,19 +32,60 @@
 
 namespace fg {
 
+  // The cloud connection. It runs on two tasks: netLoop() on a task of its own
+  // does everything that waits on the network - the MQTT client, the tunnels,
+  // every publish - and dispatch() on the loop task hands what arrived to the
+  // hardware type. Between them there are only queues, under `box`, so a
+  // broker that does not answer never holds up regulation or the display.
   class Fridgecloud {
 
     static constexpr unsigned int MAX_BUFFER_LEN = 120;
     static constexpr unsigned int SAMPLE_INTERVAL = 5;
-    static constexpr unsigned int UPLOAD_INTERVAL = 1;
 
     static constexpr unsigned int MAX_LOG_QUEUE_LEN = 32;
+    static constexpr unsigned int MAX_INBOX_LEN = 6;
+    static constexpr size_t MAX_INBOX_BYTES = 8192;
+    // How long readings and log lines wait after a connect for the fetch the
+    // loop task builds, so that the fetch goes out first.
+    static constexpr uint32_t FETCH_FIRST_MS = 5000;
 
     static constexpr unsigned int MAX_PACKET_SIZE = 4096;
     static constexpr unsigned int FETCH_DOCUMENT_SIZE = 4096;
 
     std::unique_ptr<EspMQTTClient> client;
+
+    // Guards the queues below, never anything that waits on the network.
+    SemaphoreHandle_t box;
     std::queue<std::pair<std::string, unsigned int>> log_queue;
+
+    // What arrived for the hardware type, until the loop task takes it. That
+    // can take minutes - a menu flow, a firmware download - while the
+    // connection stays up. A configuration and a firmware id are kept, the
+    // latest of each; commands and control values queue, and the oldest go
+    // when there are too many (cam_relay repeats every 30 s).
+    struct Inbound {
+      enum Kind : uint8_t { CONFIG, FIRMWARE, COMMAND, CONTROL } kind;
+      std::string output;   // the control topic's output
+      String payload;
+    };
+    std::deque<Inbound> inbox;
+    size_t inbox_bytes = 0;
+    String inbound_config;
+    String inbound_firmware;
+    bool inbound_config_set = false;
+    bool inbound_firmware_set = false;
+
+    // Waiting for the network task: latest wins.
+    std::string pending_fetch;
+    std::string pending_config;
+    std::vector<std::pair<String, String>> pending_direct;
+    // The network task's own: whether this connection's fetch went out yet.
+    bool fetch_sent = false;
+    uint32_t connected_since = 0;
+    // A menu flow that takes the radio to a setup network, or a firmware
+    // download, is running: no connection attempts and no tunnels meanwhile -
+    // a second TLS handshake beside it does not fit the heap.
+    static std::atomic<bool> radio_work;
 
     String topic_configuration;
     String topic_fetch;
@@ -79,17 +124,24 @@ namespace fg {
 
     // std::deque so the drain path in uploadStatus() can pop the head in O(1)
     // instead of std::vector::erase(begin()) shifting up to MAX_BUFFER_LEN
-    // strings every iteration.
+    // strings every iteration. Only the network task removes entries, and
+    // adding one leaves the others where they are, so it publishes the head
+    // without holding the lock.
     std::deque<std::string> status_buffer;
 
     UserInterface& ui;
 
-    bool connected = false;
+    std::atomic<bool> connected{false};
+    bool wifi_connected = false;
     unsigned int current_sample = 0;
 
-    // Set when a remote reboot command arrives. The restart is deferred to
-    // loop() so any pending log messages are flushed before the device resets.
-    bool reboot_requested = false;
+    // Set on (re)connecting: the loop task builds the fetch message, because the
+    // settings it carries belong to that task.
+    std::atomic<bool> fetch_due{false};
+
+    // Set when a remote reboot command arrives. The restart waits for the
+    // network task to flush the pending log messages.
+    std::atomic<bool> reboot_requested{false};
 
     // Count of consecutive failed client->publish() calls. When the socket
     // is stuck (LWIP send buffer full, errno 11) every publish blocks ~10s
@@ -118,8 +170,20 @@ namespace fg {
       return t.client.connected() || (t.isUdp && t.openedAt > 0);
     }
 
+    void receive(Inbound::Kind kind, const String& payload, std::string output = "");
+    void handle(Inbound& message);
+    std::string fetchMessage();
+    bool publishPending(std::string& pending, const String& topic);
+    void publishLogs();
+    void publishDirectStatus();
+    void uploadStatus();
+    void resetConnection();
+    void handleTunnelCloses();
+    void handleTunnelReads();
+    void notePublishFailure();
+
   public:
-    Fridgecloud(UserInterface& ui) : ui(ui) {}
+    Fridgecloud(UserInterface& ui) : box(xSemaphoreCreateMutex()), ui(ui) {}
 
     template<class F> void onConfig(F&& callback) {
       config_subject.subscribe(callback);
@@ -141,28 +205,34 @@ namespace fg {
       control_subject.subscribe(callback);
     }
 
+    // Set by the loop task when radio work starts; its next dispatch() ends it.
+    static void beginRadioWork() { radio_work = true; }
+
     std::string requestPairingCode();
     void init();
     void connect();
     bool updateStatus(JsonDocument &status);
-    void uploadStatus();
     void updateConfig(const char* data);
     void log(std::string message, unsigned int severity = 0);
-    void loop();
-    void resetConnection();
+
+    // On the network task, over and over.
+    void netLoop();
+    // On the loop task, every pass: runs the hardware type's handlers for what
+    // arrived.
+    void dispatch();
+    // Both in turn, for a firmware that runs everything on one task.
+    void loop() { netLoop(); dispatch(); }
+
     void updateFirmware(std::string fw_id);
     void updateFirmwareFromUrl(std::string update_url);
     enum class RegistrationGate { PASSWORD, OPEN, CLOSED };
     RegistrationGate registrationGate(std::string url);
     bool registerWithCloud(std::string url, std::string password);
-    void handleTunnelCloses();
-    void handleTunnelReads();
-    void publishFetchMessage();
-    void notePublishFailure();
     inline bool directMode() { return custom_mqtt; }
     inline bool isConnected() const { return connected; }
-    /** Lines waiting to be published; the queue drops what comes past MAX_LOG_QUEUE_LEN. */
-    inline size_t logQueueSize() const { return log_queue.size(); }
+    /** Lines waiting to be published; the queue drops what comes past MAX_LOG_QUEUE_LEN.
+     *  Under `box`: the network task pops while the loop task asks. */
+    size_t logQueueSize();
     static constexpr size_t logQueueCapacity() { return MAX_LOG_QUEUE_LEN; }
   };
 
