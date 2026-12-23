@@ -259,9 +259,6 @@ static bool socketRoleRunsOnTimer(const std::string& role);
 boolean createConfigurationAP();
 bool connectToWifi(std::string ssid, std::string password);
 static void switchLoadsOffForRadioWork();
-static void pairingTxPowerLow();
-static void pairingTxPowerFull();
-static bool pairingTxPowerIsLow();
 static void beforeSetupApVanishes();
 static void afterSetupApVanished();
 
@@ -1612,9 +1609,6 @@ bool provisionTerpCam(const std::string& home_ssid, const std::string& home_pass
   auto reconnect_home = [&]() {
     if(reconnected_to_home) return true;
     emit_status(tr(Text::RECONNECT_WIFI));
-    // The router may be far away; only the camera next to the module is
-    // reached with the pairing's low transmit power.
-    pairingTxPowerFull();
     if(!connectToWifi(home_ssid_clean, home_password_clean)) return false;
     reconnected_to_home = true;
     return true;
@@ -1798,24 +1792,16 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
     }
 
     switchLoadsOffForRadioWork();
-    // Scanned and joined with low transmit power: every exit of this callback
-    // goes back to full power, and the home Wi-Fi is always rejoined at full.
-    struct TxPowerRestore { ~TxPowerRestore() { pairingTxPowerFull(); } } tx_power_restore;
-    pairingTxPowerLow();
     ui_handle->push<TextDisplay>(tr(Text::SCANNING));
     ui_handle->loop();
 
-    auto find_cam_ssid = []() {
-      for(const auto& network_ssid : scanWifiNetworks()) {
-        if(isOkamCamSsid(network_ssid) || isTerpCamSsid(network_ssid)) return network_ssid;
+    std::vector<std::string> all_ssids = scanWifiNetworks();
+    std::string cam_ssid;
+    for(const auto& network_ssid : all_ssids) {
+      if(isOkamCamSsid(network_ssid) || isTerpCamSsid(network_ssid)) {
+        cam_ssid = network_ssid;
+        break;
       }
-      return std::string();
-    };
-    std::string cam_ssid = find_cam_ssid();
-    if(cam_ssid.empty()) {
-      // A camera farther away than the low power reaches: once more at full.
-      pairingTxPowerFull();
-      cam_ssid = find_cam_ssid();
     }
 
     ui_handle->pop();
@@ -1833,17 +1819,10 @@ void showTerpCamUi(fg::UserInterface* ui, fg::Fridgecloud* cloud) {
     const std::string home_password = primary_password;
 
     // Join the camera's open AP, provision it onto the home wifi, remember the DID.
-    // A join that fails at low power is tried once more at full power.
-    bool joined = connectToWifi(cam_ssid, "");
-    if(!joined && pairingTxPowerIsLow()) {
-      pairingTxPowerFull();
-      joined = connectToWifi(cam_ssid, "");
-    }
-    if(!joined) {
+    if(!connectToWifi(cam_ssid, "")) {
       // The failed join left the station set to the camera's open AP, and the
       // reconnect in wifiTick would join exactly that one: the device stayed
       // on it, offline, until it was power-cycled.
-      pairingTxPowerFull();
       connectToWifi(home_ssid, home_password);
       ui_handle->pop();
       ui_handle->push<TextDisplay>(tr(Text::CONN_FAILED), 1, []() { ui_handle->pop(); });
@@ -3352,36 +3331,6 @@ void wifiSetLoadsOffHook(std::function<void()> hook) {
 static void switchLoadsOffForRadioWork() {
   fg::Fridgecloud::beginRadioWork();
   if(loads_off_hook) loads_off_hook();
-}
-
-// A Terp Cam is paired with the radio's transmit power lowered from the
-// default 19.5 dBm to 8.5 dBm: a fridge reset with POWERON seconds into every
-// pairing, also with every load off (hosted data, 2026-12-23), and a lower
-// power draws less current in the transmit bursts of the scan and the join.
-// The camera's setup AP is next to the module; a scan that does not find it,
-// or a join that fails, is tried once more at full power, and the home Wi-Fi
-// is always joined at full power. The setting holds while the radio runs, so
-// it is set again on the way back rather than left to a restart.
-static constexpr wifi_power_t PAIRING_TX_POWER = WIFI_POWER_8_5dBm;
-static wifi_power_t pairing_saved_tx_power = WIFI_POWER_19_5dBm;
-static bool pairing_tx_low = false;
-
-static bool pairingTxPowerIsLow() { return pairing_tx_low; }
-
-static void pairingTxPowerLow() {
-  if(!pairing_tx_low) {
-    pairing_saved_tx_power = WiFi.getTxPower();
-    pairing_tx_low = true;
-  }
-  WiFi.setTxPower(PAIRING_TX_POWER);
-  Serial.printf("[pairing] tx power %d (quarter dBm)\n", (int)WiFi.getTxPower());
-}
-
-static void pairingTxPowerFull() {
-  if(!pairing_tx_low) return;
-  WiFi.setTxPower(pairing_saved_tx_power);
-  pairing_tx_low = false;
-  Serial.printf("[pairing] tx power %d (quarter dBm)\n", (int)WiFi.getTxPower());
 }
 
 // A camera told to join the home Wi-Fi, a socket told to switch its AP off and
