@@ -26,15 +26,18 @@ import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService, type LiveReading } from '@modules/data/data.service';
 import {
   DIARY_KINDS,
+  EDGE_LINES,
   MACHINE_KINDS,
   TOLD_AS_STRETCHES,
   readingNamesOf,
   serialiseDiaryEntry,
   stretchEvent,
+  switchedOnAgain,
   toldOfRecord,
   writtenFor,
 } from '../diary/diary-entries';
 import { grantRedaction } from '../grow/redactions';
+import { newestAsHeld } from '../phase/target-record';
 import { SpaceLiveService } from '../space/space-live.service';
 import { SpacesService } from '../space/spaces.service';
 import { framesOf, shownCameras } from './frames';
@@ -115,13 +118,6 @@ const MAX_EVENTS = 500;
  * line by line, and because lines this close together share one mark anyway.
  */
 const MAX_MACHINE_EVENTS = 200;
-
-/**
- * How many of the lines that begin and end a maintenance or regulation off are read before the window: enough for the
- * last switching of every device of a place and a maintenance renewed a few times over, which is what a stretch cut
- * by the window's start is told from.
- */
-const EDGE_LINES = 50;
 
 @Injectable()
 export class TimelineService {
@@ -208,7 +204,10 @@ export class TimelineService {
         .lean<StoredAlert[]>(),
       this.eventsOf(grant, spaceId, growIds, window, now),
       shownCameras(this.cameras, [spaceId], grant.includeCameras).then(all => camerasOfDevice(all, asked.deviceId)),
-      recordAcross(this.targetRecord, present.find(one => one.device.id === steering?.id) ?? null, before, window),
+      recordAcross(this.targetRecord, present.find(one => one.device.id === steering?.id) ?? null, before, window).then(rows =>
+        // A minute's grace: the window of a page that shows now ends where the request pointed.
+        steering && window.endsAt.getTime() >= now.getTime() - 60_000 ? newestAsHeld(rows, steering) : rows,
+      ),
     ]);
 
     const [watched, frames, hide, ends, raised] = await Promise.all([
@@ -364,8 +363,9 @@ export class TimelineService {
     // Maintenance and regulation off are told as the stretches they were, as Start and the grow's diary tell them -
     // whole where the window cuts one: a maintenance begun before it was lost, and one that ended after it read as
     // still running. Each is told from its true start to its true end; only one that has not ended by now runs on.
-    const told = toldOfRecord(machine);
-    const runs = toldOfRecord([...before, ...since]);
+    const told = toldOfRecord(machine, new Map());
+    const switches = [...before, ...since];
+    const runs = toldOfRecord(switches, await switchedOnAgain(this.targetRecord, switches, grant.range));
     const across = (run: Span) => run.startsAt <= window.endsAt && run.endsAt >= window.startsAt;
 
     return {

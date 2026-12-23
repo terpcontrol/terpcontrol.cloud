@@ -430,6 +430,131 @@ describe('every other way a document is written', () => {
     expect((await stored()).beforeDrying).toBeNull();
   });
 
+  describe('a drying spell ended at the device´s own menu', () => {
+    const BEFORE = {
+      day: { temperature: 25, humidity: 60 },
+      night: { temperature: 20, humidity: 55 },
+      co2: { target: 900 },
+      lights: { limit: 80 },
+    };
+    const DRYING = { day: { temperature: 18, humidity: 58 }, night: { temperature: 18, humidity: 58 }, co2: { target: 400 }, lights: { limit: 0 } };
+    /** The menu changes one setting and sends everything it runs. */
+    const atMenu = async (change: Record<string, unknown>) =>
+      ingest.handle(`/devices/${DEVICE}/configuration`, JSON.stringify({ ...(await stored()).configuration, ...change }));
+    const dry = () => configuration.replace(DEVICE, fridgeDocument(DRYING), OWNER, true);
+
+    it('brings back the figures from before it, and sends them to the device', async () => {
+      await device();
+      await dry();
+      published.length = 0;
+
+      await atMenu({ workmode: 'small' });
+
+      expect((await stored()).configuration).toMatchObject({ workmode: 'small', ...BEFORE });
+      expect((await stored()).beforeDrying).toBeNull();
+      expect(documentsOf(published)).toHaveLength(1);
+      expect(documentsOf(published)[0]).toMatchObject({ workmode: 'small', ...BEFORE });
+
+      // What is set there afterwards is the grower's.
+      await atMenu({ day: { temperature: 23, humidity: 60 } });
+      expect((await stored()).configuration).toMatchObject({ workmode: 'small', day: { temperature: 23, humidity: 60 } });
+    });
+
+    it('keeps them through "off" and gives them back when it regulates again, at the menu or from the app', async () => {
+      await device({ configuration: fridgeDocument({ workmode: 'full' }) });
+      for (const on of [() => atMenu({ workmode: 'full' }), () => configuration.configure(DEVICE, { control: true }, OWNER)]) {
+        await dry();
+        await atMenu({ workmode: 'off' });
+        expect((await stored()).configuration).toMatchObject({ workmode: 'off', ...DRYING });
+        await configuration.keepOnClock(DEVICE);
+
+        await on();
+        expect((await stored()).configuration).toMatchObject({ workmode: 'full', ...BEFORE });
+        expect((await stored()).beforeDrying).toBeNull();
+      }
+    });
+
+    it('goes on drying at the drying figures after an "off" in between, and still knows the way back', async () => {
+      await device();
+      await dry();
+      await atMenu({ workmode: 'off' });
+      await atMenu({ workmode: 'dry' });
+      expect((await stored()).configuration).toMatchObject({ workmode: 'dry', ...DRYING });
+
+      await configuration.configure(DEVICE, { drying: false }, OWNER);
+      expect((await stored()).configuration).toMatchObject({ workmode: 'small', ...BEFORE });
+    });
+
+    it('leaves a figure the same document moved, and a CO2 target the firmware zeroes without a sensor', async () => {
+      await device({ type: 'controller' });
+      await dry();
+
+      await atMenu({ workmode: 'small', co2: { target: 0 }, night: { temperature: 17, humidity: 58.0000001 } });
+
+      expect((await stored()).configuration).toMatchObject({
+        ...BEFORE,
+        co2: { target: 0 },
+        night: { temperature: 17, humidity: BEFORE.night.humidity },
+      });
+    });
+
+    it('germinates at the night from before the drying, not at the drying room´s', async () => {
+      await device();
+      await dry();
+      await atMenu({ workmode: 'breed' });
+
+      expect((await stored()).configuration).toMatchObject({ workmode: 'breed', day: BEFORE.day, night: { temperature: 20 }, lights: BEFORE.lights });
+      expect((await stored()).beforeGermination).toEqual({ 'night.temperature': 20, 'night.humidity': 55 });
+    });
+
+    it('ends one begun there on what held before it, not on an older climate of the record', async () => {
+      await device();
+      await configuration.replace(DEVICE, fridgeDocument({ day: { temperature: 26, humidity: 62 } }), OWNER);
+      await atMenu({ workmode: 'dry' });
+      await atMenu({ night: { temperature: 17, humidity: 58 } });
+
+      await configuration.configure(DEVICE, { drying: false }, OWNER);
+      expect((await stored()).configuration).toMatchObject({ workmode: 'small', day: { temperature: 26, humidity: 62 }, night: BEFORE.night });
+    });
+
+    it('gives nothing back to a device that has left the spell long since', async () => {
+      // As it stood before the menu's ending was heard: the standard mode at figures set by hand, the old ones still kept.
+      await device({ beforeDrying: { 'day.temperature': 30 }, climateBeforeSpell: { stage: 'flowering', preset: null } });
+      await atMenu({ workmode: 'off' });
+      await atMenu({ workmode: 'small' });
+
+      expect((await stored()).configuration).toMatchObject({ workmode: 'small', ...BEFORE });
+      expect(await stored()).not.toHaveProperty('climateBeforeSpell');
+    });
+  });
+
+  it('keeps both of two settings written at the same moment', async () => {
+    await device();
+    await Promise.all([
+      configuration.configure(DEVICE, { sunrise: 20 }, OWNER),
+      configuration.configure(DEVICE, { sunset: 25 }, OWNER),
+      configuration.applyConfiguration(DEVICE, { day: { temperature: 27 } }, null),
+    ]);
+    expect((await stored()).configuration).toMatchObject({ lights: { limit: 80, sunrise: 20, sunset: 25 }, day: { temperature: 27, humidity: 60 } });
+  });
+
+  it('says in the diary that regulation went off or came on, whoever switched it', async () => {
+    await device();
+    const lines = async () => (await db.entries.find({}).sort({ _id: 1 }).lean()).map(entry => entry.message?.params[0]);
+    const upload = async (workmode: string) =>
+      ingest.handle(`/devices/${DEVICE}/configuration`, JSON.stringify({ ...(await stored()).configuration, workmode }));
+
+    await configuration.configure(DEVICE, { control: false }, OWNER);
+    await upload('small');
+    await upload('off');
+    await configuration.applyConfiguration(DEVICE, { day: { temperature: 26 } }, 'vegetative');
+    // A step sent again, and a mode among those that regulate, say nothing.
+    await configuration.applyConfiguration(DEVICE, { day: { temperature: 26 } }, 'vegetative');
+    await upload('temp');
+
+    expect(await lines()).toEqual(['workmode: small → off', 'workmode: off → small', 'workmode: small → off', 'workmode: off → small']);
+  });
+
   it('brings back what the record holds from before a spell nothing was kept for, and lights a lamp it left dark', async () => {
     const drying = { day: { temperature: 18, humidity: 58 }, night: { temperature: 18, humidity: 58 }, co2: { target: 400 }, lights: { limit: 0 } };
     await device({ configuration: fridgeDocument({ ...drying, workmode: 'dry' }), baseWorkmode: 'small' });

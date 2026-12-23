@@ -50,6 +50,8 @@ let mailed: { to: string; subject: string; text: string }[];
 /** What the mail server does with a mail it has taken: it answers, unless a test says otherwise. */
 let mailAnswers: () => Promise<void>;
 let stages: { deviceId: string; stage: string; preset: string | null }[];
+/** What somebody does while the pass writes a line of the diary. */
+let whileTelling: () => Promise<void>;
 
 const step = (partial: Partial<PlanStep> & Pick<PlanStep, 'id' | 'name'>): PlanStep => ({
   stage: null,
@@ -135,6 +137,7 @@ beforeEach(async () => {
   mailed = [];
   mailAnswers = async () => undefined;
   stages = [];
+  whileTelling = async () => undefined;
 
   const configuration: DeviceConfigurationWriter = {
     applyConfiguration: async (deviceId, settings, stage, choices, preset) => {
@@ -154,14 +157,22 @@ beforeEach(async () => {
     followClimate: async () => undefined,
     dropStage: async () => undefined,
     leaveClimate: async () => undefined,
+    leaveSpell: async () => undefined,
     climateHere: async () => null,
     stageOf: async () => null,
   };
   const mail = { send: (message: (typeof mailed)[number]) => (mailed.push(message), mailAnswers()) } as unknown as MailService;
+  const lines = new EntryWriterService(db.entries);
+  const diary = {
+    write: async (line: Parameters<EntryWriterService['write']>[0]) => {
+      const written = await lines.write(line);
+      await whileTelling();
+      return written;
+    },
+  } as unknown as EntryWriterService;
 
   const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, alarms);
-  const progressWith = (announcer: PlanAnnouncer | null) =>
-    new PlanProgressService(db.plans, db.devices, db.users, new EntryWriterService(db.entries), phases, mail, announcer);
+  const progressWith = (announcer: PlanAnnouncer | null) => new PlanProgressService(db.plans, db.devices, db.users, diary, phases, mail, announcer);
   const progress = progressWith(null);
 
   engine = new PlanEngineService(db.plans, db.devices, configuration, progress);
@@ -235,6 +246,50 @@ describe('the pass over the running plans', () => {
 
     expect((await stored()).state.activeStepIndex).toBe(0);
     expect(await entries()).toHaveLength(0);
+  });
+
+  /** A pass writes its lines as it goes, and a preset pauses the plan it is about to undo. */
+  it('leaves a plan alone that somebody paused while the pass was with the one before it', async () => {
+    await aDevice(at(24 * HOUR));
+    const steps = [step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', settings: { workmode: 'small' } })];
+    await db.devices.create({ id: 'device-0', type: 'controller', ownerId: OWNER, serialNumber: 2 });
+    await aPlan(steps, { id: 'plan-0', deviceId: 'device-0' });
+    await aPlan(steps);
+    whileTelling = async () => void (await transitions.transition(DEVICE, { kind: 'pause', reason: 'preset' }));
+
+    await engine.run(at(24 * HOUR));
+
+    expect(await entries()).toHaveLength(1);
+    expect((await stored()).state).toMatchObject({ status: 'paused', pauseReason: 'preset', activeStepIndex: 0, lastAppliedAt: null });
+    expect(applied).toEqual([]);
+  });
+
+  it('sends nothing of a step whose own announcement the plan was paused in', async () => {
+    await aDevice(at(24 * HOUR));
+    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', settings: { workmode: 'small' } })]);
+    whileTelling = async () => void (await transitions.transition(DEVICE, { kind: 'pause', reason: 'preset' }));
+
+    await engine.run(at(24 * HOUR));
+
+    expect((await stored()).state).toMatchObject({ status: 'paused', pauseReason: 'preset', activeStepIndex: 1, lastAppliedAt: null });
+    expect(applied).toEqual([]);
+  });
+
+  /** No later step puts the device right again, so the last one is left with it for when it is back. */
+  it('stores the last step for a device that was offline over the plan´s end, once, whether or not it waits', async () => {
+    await aDevice(at(-HOUR));
+    for (const waitForConfirmation of [false, true]) {
+      applied = [];
+      await db.plans.deleteMany({});
+      await aPlan([step({ id: 'a', name: 'Dry', stage: 'drying', settings: { day: { temperature: 18 } }, waitForConfirmation })]);
+
+      await engine.run(at(HOUR));
+      expect(applied).toEqual([]);
+      for (const minutes of [0, 1, 2]) await engine.run(at(24 * HOUR + minutes * MINUTE));
+
+      expect(applied).toEqual([{ deviceId: DEVICE, settings: { day: { temperature: 18 } } }]);
+      expect((await stored()).state.status).toBe(waitForConfirmation ? 'running' : 'completed');
+    }
   });
 
   it('writes the step change down before it sends anything', async () => {

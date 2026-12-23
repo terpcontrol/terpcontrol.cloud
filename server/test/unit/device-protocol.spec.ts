@@ -192,7 +192,7 @@ describe('what a device reports', () => {
     await db.devices.updateOne({ id: DEVICE }, { $set: { configuration: { day: { temperature: 27 } } } });
     await messageOn('fetch', { firmware_id: 'build-1' });
 
-    expect(published).toEqual([{ topic: `/devices/${DEVICE}/configuration`, message: '{"day":{"temperature":27}}' }]);
+    expect(published).toEqual([{ topic: `/devices/${DEVICE}/configuration`, message: '{"day":{"temperature":27}}\n' }]);
   });
 
   /**
@@ -216,7 +216,7 @@ describe('what a device reports', () => {
     await messageOn('fetch', { firmware_id: 'build-1', configuration: { day: { temperature: 22 }, workmode: 'off' } });
 
     expect((await stored())?.configuration).toEqual({ day: { temperature: 27 }, workmode: 'small' });
-    expect(published).toEqual([{ topic: `/devices/${DEVICE}/configuration`, message: '{"day":{"temperature":27},"workmode":"small"}' }]);
+    expect(published).toEqual([{ topic: `/devices/${DEVICE}/configuration`, message: '{"day":{"temperature":27},"workmode":"small"}\n' }]);
   });
 
   it('keeps a configuration saved between reading the device and taking the settings its fetch carries', async () => {

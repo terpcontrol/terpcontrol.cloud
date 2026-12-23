@@ -197,14 +197,40 @@ describe('a step’s figure', () => {
 });
 
 describe('a step’s climate chips', () => {
-  it('begin with “Leave as they are”, as beside a phase and a split, which keeps no preset', () => {
+  it('begin with “Leave as they are”, chosen while the step sets no figure, which takes back what a climate filled in', () => {
     drawAt(<PlanEditor device={device()} plan={null} draft={draft({ stage: 'flowering', preset: 'late_flowering' })} onClose={() => {}} />);
     const chips = within(screen.getByRole('group', { name: 'Climate preset' }));
+    const chosen = () =>
+      chips
+        .getAllByRole('button')
+        .filter(chip => chip.getAttribute('aria-pressed') === 'true')
+        .map(chip => chip.textContent);
+    const saved = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save the plan' }));
+      return state.saved.at(-1)!.steps[0];
+    };
 
-    expect(chips.getAllByRole('button').map(chip => chip.textContent)[0]).not.toBe('Flower');
+    expect(chips.getAllByRole('button').map(chip => chip.textContent)[0]).toBe('Leave as they are');
+    expect(chosen()).toEqual(['Leave as they are']);
+
+    fireEvent.click(chips.getByRole('button', { name: 'Flower' }));
+    expect(chosen()).toEqual(['Flower']);
+    expect(saved()).toMatchObject({ stage: 'flowering', preset: null, lightHours: 12 });
+
     fireEvent.click(chips.getByRole('button', { name: 'Leave as they are' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save the plan' }));
-    expect(state.saved[0].steps[0]).toMatchObject({ stage: 'flowering', preset: null });
+    expect(chosen()).toEqual(['Leave as they are']);
+    expect(saved()).toMatchObject({ stage: 'flowering', preset: null, lightHours: null, settings: {} });
+    expect(screen.getByText('This step changes nothing: the device keeps what it has.')).toBeInTheDocument();
+  });
+
+  it('have none that leaves things alone in a drying step, which dries by its phase', () => {
+    drawAt(<PlanEditor device={device()} plan={null} draft={draft({ stage: 'drying' })} onClose={() => {}} />);
+
+    expect(
+      within(screen.getByRole('group', { name: 'Climate preset' }))
+        .getAllByRole('button')
+        .map(chip => chip.textContent),
+    ).toEqual(['Drying']);
   });
 });
 

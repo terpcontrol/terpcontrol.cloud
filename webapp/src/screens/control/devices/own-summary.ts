@@ -120,11 +120,12 @@ export const fanFactsOf = (t: Translate, device: Device): string[] => {
 /**
  * What a place's status sentence says where nothing here holds targets but a
  * stand-alone module is set to something of its own: "no targets yet" would
- * send a socket's owner looking for a setting they have already made.
+ * send a socket's owner looking for a setting they have already made. One that `measures` nothing has no readings
+ * arriving.
  */
-export const ownStatusOf = (t: Translate, device: Device | null, offset: number): string | null => {
+export const ownStatusOf = (t: Translate, device: Device | null, offset: number, measures = true): string | null => {
   const mode = plugModeOf(device);
-  if (mode) return t('ownPanel.status', { mode: t(`plugSettings.mode.${mode}`) });
+  if (mode) return t(measures ? 'ownPanel.status' : 'ownPanel.statusAirless', { mode: t(`plugSettings.mode.${mode}`) });
 
   if (device?.type === 'fan' && fieldValue(device, 'fanMode') === 'fixed') return t('ownPanel.statusFan', { mode: t('fanSettings.mode.fixed') });
 
