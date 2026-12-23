@@ -83,8 +83,7 @@ It reads every file in `src/` and fails when
 - a `Date` calendar getter or setter (`getFullYear`, `setDate`, ...) is used anywhere.
 
 It also round-trips days across browser and account zones. Known offenders sit in `NOT_YET`
-(`screens/space/members/invites.ts`); the test fails once a listed file stops offending, so whoever fixes one deletes
-its line.
+(empty since 2026-12-22); the test fails once a listed file stops offending, so whoever fixes one deletes its line.
 
 ## Translations
 
@@ -145,7 +144,8 @@ its line.
   the app language, grouping off), a reading by `figure(value, metric)` / `targetFigure` (`figureWithUnit`,
   `targetWithUnit` with the unit) in `src/ui/units.ts`, which holds each metric's decimals and unit; `asWritten()`
   rounds a reading the way it is printed, so a verdict agrees with the figure beside it. A figure a reader typed is
-  read back by `typedFigure` (`ui/figures.ts`), which takes either decimal mark.
+  read back by `typedFigure` (`ui/figures.ts`), which takes either decimal mark and nothing but digits, a sign and
+  that mark ("1e3" is no figure).
 - Machine output stays on `toFixed` and plain strings: CSV cells, SVG path coordinates, the `yyyy-MM-dd` a date
   field speaks, ids, firmware versions.
 - `test/figures.test.ts` allows `.toFixed(` only in `ui/units.ts`, `ui/figures.ts` and the machine files

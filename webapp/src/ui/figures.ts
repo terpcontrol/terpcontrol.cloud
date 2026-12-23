@@ -38,10 +38,10 @@ export const decimalMark = (language: string | undefined = readerLanguage()): st
  * is null.
  */
 export const typedFigure = (typed: string): number | null => {
-  const trimmed = typed.trim();
-  const value = Number(trimmed.replace(',', '.'));
+  const written = typed.trim().replace(',', '.');
 
-  return trimmed !== '' && Number.isFinite(value) ? value : null;
+  // Digits, a sign and one mark: `Number` alone also reads "1e3" and "0x10", which nobody means by them.
+  return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(written) ? Number(written) : null;
 };
 
 /** A figure to fixed decimals, or a dash where there is none. */

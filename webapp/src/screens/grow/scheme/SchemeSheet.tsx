@@ -55,11 +55,15 @@ export function SchemeSheet({ grow, shipped, own, grid, onSwitch, onClose }: Sch
   };
 
   const saveOwn = () =>
-    create.mutate({
-      name: name.trim(),
-      origin: scheme?.origin.type === 'asset' ? { assetId: scheme.origin.assetId, version: scheme.origin.version } : { assetId: null, version: null },
-      grid,
-    });
+    create.mutate(
+      {
+        name: name.trim(),
+        origin:
+          scheme?.origin.type === 'asset' ? { assetId: scheme.origin.assetId, version: scheme.origin.version } : { assetId: null, version: null },
+        grid,
+      },
+      { onSuccess: () => setName('') },
+    );
 
   return (
     <Sheet title={t('grow.scheme.sheet.title')} onClose={onClose}>

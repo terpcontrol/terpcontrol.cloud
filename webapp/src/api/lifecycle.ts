@@ -48,7 +48,7 @@ import { invalidate, useWrite, useWriteSettled } from './write';
  * those, so the devices are read again with the rest.
  */
 export const growChanged = (client: QueryClient): void =>
-  void invalidate(client, ['grow'], ['grows'], ['home'], ['space'], ['spaces'], ['entries'], ['devices']);
+  void invalidate(client, ['grow'], ['grows'], ['home'], ['space'], ['spaces'], ['entries'], ['tasks'], ['devices']);
 
 /**
  * The stage picker, and the stage a new grow starts in: the grow moves on, and

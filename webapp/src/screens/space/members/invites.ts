@@ -2,6 +2,7 @@ import { DateTime } from 'luxon';
 import type { Invite, MemberRole } from '@fg2/shared-types/v1';
 import { appUrl } from '@/ui/clipboard';
 import { instantOf } from '@/ui/age';
+import { zoned, zonedAt } from '@/ui/zone';
 
 /**
  * What the invite block and the invite sheet work out from a code, kept out
@@ -46,9 +47,9 @@ export const shownAddress = (code: string): string => inviteAddress(code).replac
 /** Where a typed code goes, said without the scheme for the same reason. */
 export const codeEntryAddress = (): string => appUrl('/join').replace(/^https?:\/\//, '');
 
-/** "29 Sep", and the year only where it is not this one. */
-export const dayLabel = (at: string, now: DateTime, locale: string): string => {
-  const day = DateTime.fromISO(at).setLocale(locale);
+/** "29 Sep" where the account is, and the year only where it is not this one. */
+export const dayLabel = (at: string, now: DateTime, locale: string, zone: string | null): string => {
+  const day = zoned(at, zone).setLocale(locale);
 
-  return day.toFormat(day.year === now.year ? 'd LLL' : 'd LLL yyyy');
+  return day.toFormat(day.year === zonedAt(now.toMillis(), zone).year ? 'd LLL' : 'd LLL yyyy');
 };

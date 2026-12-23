@@ -3,7 +3,7 @@ import { createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { StaleWhileRevalidate } from 'workbox-strategies';
 import { apiNavigations } from './app/api-navigations';
-import { pathOf, payloadOf } from './screens/notifications/push-route';
+import { handOver, pathOf, payloadOf } from './screens/notifications/push-route';
 
 /**
  * The service worker: what is kept for offline, and what a push says when it
@@ -53,14 +53,16 @@ self.addEventListener('push', event => {
 
 self.addEventListener('notificationclick', event => {
   event.notification.close();
-  const url = new URL((event.notification.data as { url?: string } | undefined)?.url ?? '/', self.location.origin).href;
+  const path = (event.notification.data as { url?: string } | undefined)?.url ?? '/';
+  const url = new URL(path, self.location.origin).href;
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async clients => {
       const open = clients.find(client => client.url.startsWith(self.location.origin));
       if (open) {
         await open.focus();
-        await open.navigate(url);
+        // Loaded anew, the page would throw away what is typed into it.
+        if (!(await handOver(open, path))) await open.navigate(url);
         return;
       }
       await self.clients.openWindow(url);

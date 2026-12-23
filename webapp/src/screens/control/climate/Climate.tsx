@@ -35,7 +35,7 @@ import { ControlOff, ModeCard } from '../ModeCard';
 import { hasModeCard } from '../rows';
 import { offNotTaken } from '../rows';
 import { scheduleTitle } from '../targets/schedule-words';
-import { draftOf, leafOffset, vpdOf, withDraft, type LightSchedule, type TargetsDraft } from '../targets/targets-draft';
+import { draftOf, leafOffset, prefilled, presetOf, vpdOf, withDraft, type LightSchedule, type TargetsDraft } from '../targets/targets-draft';
 import { FIGURES, figureName, figureText, pendingByPath, pendingFigure, spellChangeOf, type FigureField } from './figures';
 import { LightCard } from './LightCard';
 import { PlanMark } from './PlanMark';
@@ -133,7 +133,9 @@ export function Climate({
   const step = runningStep(plan.data);
   const owned = ownedBy(step);
   const planName = plan.data?.name ?? '';
-  const busy = save.isPending || move.isPending || configure.isPending;
+  /** From the tap to the answer: the device is read before anything is written, and that is work too. */
+  const [saving, setSaving] = useState(false);
+  const busy = saving || save.isPending || move.isPending || configure.isPending;
   const refused = save.error ?? move.error ?? configure.error;
 
   /** Whether writing `next` puts back by hand what the running plan's step writes, so the plan has to pause first. */
@@ -163,14 +165,25 @@ export function Climate({
         ? { now: t('control.saved.controlOn'), back: t('control.saved.controlOff') }
         : undefined;
 
+    let paused = false;
+    setSaving(true);
     try {
+      // Built on the document as it stands at the tap: what somebody else, or the device's menu, set since the page
+      // read it stays as it is. A read that fails is said by the write that follows it.
+      const current = (await readConfiguration(device.id).catch(() => null)) ?? stored;
+      const held = draftOf(current);
+      // A preset sets its figures as they are named; what germination does about the humidity, changed alone, sets none.
+      const preset = chip && (moved.length > 0 || choices === undefined) ? presetOf(chip) : null;
+      const set = { ...(preset ? prefilled(held, preset) : held), ...Object.fromEntries(moved.map(field => [field, next[field]])) };
       // The reason the plan's card gives says what was done by hand.
-      if (pauses)
+      if (pauses) {
         await move.mutateAsync({ kind: 'pause', reason: t(moved.length > 0 || chip ? 'targets.pauseReason' : 'targets.pauseReasonGermination') });
+        paused = true;
+      }
       const answer = await save.mutateAsync({
         deviceId: device.id,
         // A spell begun here stores what it holds in both halves; once a fridge is drying the server keeps its stored day.
-        configuration: withDraft(stored, next, climateOnly, dryingChange === 'starts' ? heldOf(after.regime) : 'both'),
+        configuration: withDraft(current, set, climateOnly, dryingChange === 'starts' ? heldOf(after.regime) : 'both'),
         drying,
         germination,
         preset: chip ? { stage: chip.stage, preset: chip.preset } : undefined,
@@ -230,19 +243,27 @@ export function Climate({
       saved.say(says(next), undo && { undo, undone }, chip ? 'preset' : moved.join(' '), also);
       return true;
     } catch {
-      // Said under the control that asked, from the write that was refused.
+      // Said under the control that asked, from the write that was refused. A plan paused for it goes on.
+      if (paused) await move.mutateAsync({ kind: 'resume' }).catch(() => undefined);
       return false;
+    } finally {
+      setSaving(false);
     }
   };
 
   /** Ends a drying spell or a germination with no new climate: the server puts back what the spell wrote over, and a running plan would begin it again. */
   const endSpell = async (spell: 'drying' | 'germination'): Promise<boolean> => {
+    let paused = false;
     try {
-      if (status === 'running') await move.mutateAsync({ kind: 'pause', reason: t('targets.pauseReason') });
+      if (status === 'running') {
+        await move.mutateAsync({ kind: 'pause', reason: t('targets.pauseReason') });
+        paused = true;
+      }
       await configure.mutateAsync(spell === 'drying' ? { drying: false } : { mode: 'standard' });
       saved.say(t(`control.preset.ended.${spell}`), null, 'preset', undefined, true);
       return true;
     } catch {
+      if (paused) await move.mutateAsync({ kind: 'resume' }).catch(() => undefined);
       return false;
     }
   };

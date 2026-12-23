@@ -4,7 +4,9 @@
     "off": "Aus"
   },
   "asking": {
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "discard": "Verwerfen",
+    "unsaved": "Was du hier eingegeben hast, ist noch nicht gespeichert."
   },
   "demo": {
     "opening": "Demo wird geöffnet …"
@@ -145,7 +147,6 @@
       "holdWaits": "Offline: Das Licht lässt sich erst wieder von Hand halten, wenn das Gerät online ist."
     },
     "via": "über {{name}}",
-    "noStill": "noch kein Bild",
     "ago": "vor {{age}}",
     "buildUnread": "ließ sich nicht lesen",
     "update": {
@@ -453,8 +454,12 @@
     "alerts": "Meldungen",
     "account": "Ich",
     "feedback": "Feedback",
-    "feedbackHint": "Feedback senden - es wird ein öffentliches Issue auf GitHub",
+    "feedbackHint": "Feedback senden – es wird ein öffentliches Issue auf GitHub",
     "feedbackContext": "Debug-Infos für die Entwickler. Sie stehen auch im öffentlichen Issue: lösche, was du nicht teilen willst.",
+    "release": {
+      "ready": "Neue Version bereit. Sie lädt nach dem Speichern oder Schließen.",
+      "reload": "Ohne Speichern neu laden"
+    },
     "signInFailed": "Anmeldung nicht möglich. Bitte E-Mail und Passwort prüfen.",
     "signInTooMany": "Zu viele Anmeldeversuche. Bitte einen Moment warten und es erneut versuchen.",
     "tabs": {
@@ -1590,8 +1595,7 @@
         "back": "Düngeschema wie vor der Änderung",
         "none": "Grow ohne Düngeschema",
         "switched": "Düngeschema: {{name}}"
-      },
-      "leaveUnsaved": "Was du am Schema geändert hast, ist noch nicht gespeichert."
+      }
     },
     "menu": {
       "label": "Mehr zu {{name}}",
@@ -1797,7 +1801,6 @@
         "stepCount_other": "{{count}} Schritte",
         "noSteps": "Noch keine Schritte. Ohne Schritte kann ein Plan nicht laufen.",
         "save": "Plan speichern",
-        "leave": "Was du an diesem Plan geändert hast, verwerfen?",
         "refusedIn": "{{step}} – {{refusal}}"
       },
       "step": {
@@ -2129,7 +2132,6 @@
     "takeBackYes": "Löschen",
     "logAsPlanned": "Wie geplant eintragen",
     "saveFailed": "Der Eintrag konnte nicht gespeichert werden",
-    "draftKept": "Die App wurde gerade aktualisiert. Was du hier geschrieben hattest, ist noch da.",
     "photoTitle": "Fotoeintrag",
     "pictureAlt": "Bild {{n}} zu diesem Eintrag",
     "choosePicture": "Foto machen oder auswählen",
@@ -2610,8 +2612,6 @@
     "about": "Über diese Kamera",
     "saved": "Kamera gespeichert · {{what}}",
     "unpaired": "{{name}} entkoppelt",
-    "leaveUnsaved": "Was du geändert hast, ist noch nicht gespeichert.",
-    "discard": "Verwerfen",
     "kind": {
       "terpcam_controller": "Terp Cam",
       "terpcam_standalone": "eigenständig · WLAN",
@@ -3081,6 +3081,8 @@
       "missing": {
         "label": "Zum Speichern fehlt noch, was zu tun ist.",
         "subject": "Zum Speichern fehlt noch, worum es geht: ein Grow oder ein Ort.",
+        "days": "Zum Speichern fehlt noch, alle wie viele Tage: eine ganze Zahl ab 1.",
+        "litres": "Zum Speichern fehlt noch eine Litermenge über 0. Du kannst das Feld auch leer lassen.",
         "day": "Zum Speichern fehlt noch der Tag."
       },
       "kind": "Art",
@@ -3154,7 +3156,6 @@
     "pauseReasonGermination": "Keimung von Hand anders gewählt",
     "save": "Speichern",
     "saving": "Wird gespeichert …",
-    "discard": "Verwerfen",
     "readOnly": "Hier kannst du nur schauen, aber nichts einstellen.",
     "endsOn": "Danach gilt das Klima {{name}} mit seinen Zielwerten, und die Alarme richten sich nach ihm.",
     "endsOnNothing": "Danach gelten wieder die Zielwerte von vorher. Die Alarme des Klimas fallen weg, bis wieder ein Klima eingestellt ist.",

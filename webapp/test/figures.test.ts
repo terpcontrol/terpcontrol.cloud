@@ -50,6 +50,11 @@ describe('a figure in the reader´s language', () => {
     expect(typedFigure('0')).toBe(0);
     expect(typedFigure('  ')).toBeNull();
     expect(typedFigure('abc')).toBeNull();
+    // `Number` reads these too, as 1000 and 16.
+    expect(typedFigure('1e3')).toBeNull();
+    expect(typedFigure('0x10')).toBeNull();
+    expect(typedFigure('-2,5')).toBe(-2.5);
+    expect(typedFigure('.5')).toBe(0.5);
   });
 });
 

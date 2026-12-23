@@ -409,7 +409,7 @@ Start +99, Steuerung +74, the claim +41, admin +40.
   socket's figures; the place a claim lands on says a heard device as heard, its first values coming (app-ux §1,
   §2; server-engines.md).
 - A line naming a deleted plant is corrected (the server takes plants a line already named as recorded); a release
-  keeps a half-written entry and opens it again (`log/draft.ts`); a new plant is numbered past the highest number in
+  waits for an open form (Chris, 2026-12-22; webapp.md); a new plant is numbered past the highest number in
   use; an open alarm ends during maintenance's hold, silently, its duration true; a silence's diary line starts when
   Meldungen says it began (app-ux §2, §5; server-engines.md; ADR 0001).
 - A grow counts its days from its start before it enters a phase, as its diary does; a split is named "Blüte · 1 von
@@ -935,7 +935,7 @@ otherwise - where it is described now in brackets)
   keeps an offline line's silence raw (`silent=…`); a grow counts its days from its start before it enters a phase,
   as built. The builder's other questions of that round stand as built (a shared harvest corrected on its line is
   shared out again, `plants.csv` following; a grow reopened after its place was removed stands at "Kein fester Ort"
-  from its end; a release keeps an open entry's draft but not a new photo's pictures or a new measurement round).
+  from its end).
 - Asked after the sixth walk's fix round (2026-11-15): the device type `light` is called "Lampenmodul" / "Lamp
   module", the claim included; a one-plant watering or feed opens on that plant's own last can (empty if it had
   none); an open alarm's run in Verlauf stands at its newest firing with "seit", one that is over says "bis … ·

@@ -169,7 +169,7 @@ function Pictures({ camera }: { camera: Camera }) {
 /** One end of the span: a day and a time of day, where the account is. */
 function When({ label, at, onChange }: { label: string; at: { day: string; time: string }; onChange: (at: { day: string; time: string }) => void }) {
   return (
-    <fieldset className={styles.when}>
+    <fieldset className={styles.when} data-no-draft>
       <legend className="label">{label}</legend>
       <input className={ui.input} type="date" aria-label={label} value={at.day} onChange={event => onChange({ ...at, day: event.target.value })} />
       <input className={ui.input} type="time" aria-label={label} value={at.time} onChange={event => onChange({ ...at, time: event.target.value })} />

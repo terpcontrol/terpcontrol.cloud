@@ -196,8 +196,8 @@ describe('a member who may only log', () => {
     await drawLoaded();
 
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
-    expect(within(own[0]).getByRole('button', { name: 'Correct this line' })).toBeInTheDocument();
-    expect(within(own[1]).queryByRole('button', { name: 'Correct this line' })).not.toBeInTheDocument();
+    expect(within(own[0]).getByRole('button', { name: /, Correct this line$/ })).toBeInTheDocument();
+    expect(within(own[1]).queryByRole('button', { name: /, Correct this line$/ })).not.toBeInTheDocument();
   });
 
   it('is what the owner is not: the owner opens both lines and keeps the moves', async () => {
@@ -206,8 +206,8 @@ describe('a member who may only log', () => {
     await drawLoaded();
 
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
-    expect(within(own[0]).getByRole('button', { name: 'Correct this line' })).toBeInTheDocument();
-    expect(within(own[1]).getByRole('button', { name: 'Correct this line' })).toBeInTheDocument();
+    expect(within(own[0]).getByRole('button', { name: /, Correct this line$/ })).toBeInTheDocument();
+    expect(within(own[1]).getByRole('button', { name: /, Correct this line$/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
   });
 });
@@ -373,7 +373,7 @@ describe('a plant of a grow', () => {
     await drawLoaded();
 
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
-    fireEvent.click(within(own[0]).getByRole('button', { name: 'Correct this line' }));
+    fireEvent.click(within(own[0]).getByRole('button', { name: /, Correct this line$/ }));
 
     const sheet = await screen.findByRole('dialog', { name: 'Measure' });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Delete this entry' }));
@@ -443,7 +443,7 @@ describe('a harvest´s weights, later', () => {
     await drawLoaded();
 
     const own = within(screen.getByRole('list', { name: 'Own entries' })).getAllByRole('listitem');
-    fireEvent.click(within(own[0]).getByRole('button', { name: 'Correct this line' }));
+    fireEvent.click(within(own[0]).getByRole('button', { name: /, Correct this line$/ }));
     expect(await screen.findByRole('dialog', { name: 'Harvest weight' })).toBeInTheDocument();
   });
 

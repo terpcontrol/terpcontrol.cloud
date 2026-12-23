@@ -1,7 +1,6 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
 import { announce } from '@/ui/live-region';
-import { Asking } from '@/ui/Asking';
 import { useTranslation } from 'react-i18next';
 import type { Device, DeviceConfiguration, GrowthStage, Plan, PlanNotifyMode, StepDuration } from '@fg2/shared-types/v1';
 import { GERMINATION_HUMIDITY } from '@fg2/shared-types/v1-schemas/climate-presets.js';
@@ -102,9 +101,6 @@ export function PlanEditor({ device, plan, draft: opened, onClose }: { device: D
   /** One step is open at a time: two editors would be two answers to what is being written. */
   const [open, setOpen] = useState<string | null>(opened.steps.length === 1 ? opened.steps[0].key : null);
   const [first] = useState(() => JSON.stringify(asWritableBy(opened, device)));
-  const [leaving, setLeaving] = useState(false);
-  // Escape, the backdrop and × all close the sheet; with edits in it they ask first, since Escape is pressed out of habit.
-  const close = () => (JSON.stringify(draft) === first ? onClose() : setLeaving(true));
   // The field still being typed in ("<step>:<figure>", "<step>:lightHours", "<step>:duration") is refused once it is
   // left or the plan saved, not on the "2" of a "26".
   const [typing, setTyping] = useState<string | null>(null);
@@ -148,18 +144,8 @@ export function PlanEditor({ device, plan, draft: opened, onClose }: { device: D
   };
 
   return (
-    <Sheet title={t(plan ? 'space.control.editor.title' : 'space.control.editor.newTitle')} onClose={close}>
+    <Sheet title={t(plan ? 'space.control.editor.title' : 'space.control.editor.newTitle')} dirty={JSON.stringify(draft) !== first} onClose={onClose}>
       <div className={ui.sheetBody}>
-        {leaving ? (
-          <Asking
-            note={t('space.control.editor.leave')}
-            yes={t('targets.discard')}
-            danger
-            busy={false}
-            onYes={onClose}
-            onCancel={() => setLeaving(false)}
-          />
-        ) : null}
         <Block label={t('space.control.editor.plan')}>
           <label className="label" htmlFor="plan-name">
             {t('space.control.editor.name')}

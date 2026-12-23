@@ -310,7 +310,7 @@ describe('a member who may only log', () => {
     const rows = within(screen.getByRole('list', { name: 'Yours' })).getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('Height · cm');
     expect(screen.queryByRole('group', { name: 'Templates' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit Height' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /, Edit Height$/ })).toBeDisabled();
     expect(within(rows[2]).getByRole('switch')).toBeDisabled();
   });
 
@@ -318,7 +318,7 @@ describe('a member who may only log', () => {
     await drawScreen();
 
     expect(screen.getByRole('group', { name: 'Templates' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Edit Height' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /, Edit Height$/ })).toBeEnabled();
   });
 });
 
@@ -333,7 +333,7 @@ describe('changing one measurement', () => {
         expect.anything(),
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`, Edit ${name}$`) }));
   };
 
   it('holds the scope and does not offer a delete once anything has been measured under it', async () => {
@@ -399,6 +399,7 @@ describe('the Measure sheet', () => {
       growId: 'grow-1',
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
+      sendId: expect.any(String),
       values: { kind: 'measurement', readings: [{ key: 'height', value: 62, plantId: 'plant-1' }] },
     });
   });
@@ -446,6 +447,25 @@ describe('the Measure sheet', () => {
     expect(screen.queryByRole('button', { name: 'Save and next plant' })).not.toBeInTheDocument();
   });
 
+  it('tries a round´s line again as the same line, and as another once it was put right', async () => {
+    await openMeasure();
+    const next = () => fireEvent.click(screen.getByRole('button', { name: 'Save and next plant' }));
+    const ids = () => vi.mocked(api.post).mock.calls.map(([, body]) => (body as { sendId: string }).sendId);
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('lost')).mockRejectedValueOnce(new Error('lost'));
+
+    fireEvent.click(screen.getByRole('button', { name: '6' }));
+    next();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save and next plant' })).toBeEnabled());
+    next();
+    await waitFor(() => expect(ids()).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save and next plant' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
+    next();
+    await waitFor(() => expect(ids()).toHaveLength(3));
+    expect(ids()[1]).toBe(ids()[0]);
+    expect(ids()[2]).not.toBe(ids()[0]);
+  });
+
   it('sends nothing at all until something has been typed', async () => {
     await openMeasure();
 
@@ -461,6 +481,18 @@ describe('the Measure sheet', () => {
 
     fireEvent.keyDown(document, { key: 'Backspace' });
     expect(screen.getByRole('status')).toHaveTextContent('82.');
+  });
+
+  /** A figure that is none was left out without a word, and the rest saved: the reading was lost. */
+  it('names a figure it cannot read, and saves nothing until it is put right', async () => {
+    await openMeasure();
+    fireEvent.keyDown(document, { key: '.' });
+    expect(screen.getByRole('alert')).toHaveTextContent(/Height/);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+    fireEvent.keyDown(document, { key: '5' });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   /** The key said "," and the figure said "1.85": a German reader sees the comma the key carries, in the field and on its chip. */

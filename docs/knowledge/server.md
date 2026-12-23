@@ -166,6 +166,13 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   back; and the task of a reminder on a put-away place can no longer be ticked, since the tick writes a line
   about the place. Redeeming a code cut for an ended room stays the 404 `invite_not_found` every dead code gets,
   because that route is reachable by anybody with an account.
+- `POST /entries` answers a line sent a second time with the one already written, told by `sendId` alone: an id the
+  app makes once per line and repeats on every attempt (`lineSender`, `webapp/src/api/entries.ts`). The app sends a
+  line again when the connection broke before the answer, and the diary held it twice. Never told by content: two
+  cans of the same size, both dated to the same minute by hand, are two. A line without one (an app from before, a
+  script) is always written. Unique per author by an index partial by
+  `$exists` - MongoDB does not look an id up through one partial by `$type: 'string'` -, which also settles attempts
+  that arrive together; the CO₂ refill and a task ticked off send none.
 - **A grow's reminders rest while it is ended** (Chris, 2026-11-14): the harvest of its last plant or an `endedAt`
   set gives them `restingSince` (`GrowsService.restReminders`), which every list, task read and announcement leaves
   out (`AWAKE`, `due-tasks.ts`); `PATCH /reminders/{id}` refuses one of an ended grow (409 `grow_ended`), as

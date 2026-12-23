@@ -24,6 +24,7 @@ import { stageChoiceName } from '@/ui/presets';
 import { Sheet } from '@/ui/Sheet';
 import ui from '@/ui/ui.module.css';
 import { deviceName } from '@/ui/naming';
+import { useHoldsRelease } from '@/ui/release-hold';
 import { useZone } from '@/ui/zone';
 import { usePlaceClimate } from '../phase-climate';
 import { growBody, growIn, recordsOnly, START_STAGES, suggestedName } from './new-grow';
@@ -101,6 +102,7 @@ export function WhatGrows({
   const { start, busy, refused } = useStartGrow();
   const chosen = useChosenPlace();
   const { tell } = useLog();
+  useHoldsRelease();
   const [name, setName] = useState('');
   const [since, setSince] = useState<Since>('today');
   const [date, setDate] = useState(() => serverNow().toJSDate());

@@ -1372,7 +1372,7 @@ describe('what the camera is set to', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'off in the dark' }));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(closed).not.toHaveBeenCalled();
-    expect(screen.getByText('What you changed is not saved yet.')).toBeInTheDocument();
+    expect(screen.getByText('What you entered here is not saved yet.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(closed).toHaveBeenCalledTimes(1);
@@ -1925,7 +1925,9 @@ describe('the films', () => {
       expect(within(sheet).getByRole('alert')).toHaveTextContent(words);
       expect(within(sheet).getByLabelText('From')).toHaveValue('2026-09-10');
 
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+      // A day was typed, so the cross asks first.
+      press(sheet, 'Close');
+      press(sheet, 'Discard');
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(within(openComposer()).queryByRole('alert')).not.toBeInTheDocument();

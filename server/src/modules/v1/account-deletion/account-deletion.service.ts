@@ -565,7 +565,8 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
   private async forgetTheAuthor(userId: string): Promise<void> {
     await this.entries.updateMany(
       { authorId: userId, ...aboutSomething(['growId', 'spaceId', 'deviceId', 'cameraId']) },
-      { $set: { authorId: null } },
+      // The id a line was sent with is unique per author: without one, two that left could meet on the same.
+      { $set: { authorId: null }, $unset: { sendId: '' } },
     );
     await this.media.updateMany({ uploadedBy: userId, ...aboutSomething(['cameraId', 'growId', 'spaceId']) }, { $set: { uploadedBy: null } });
     await this.memberships.updateMany({ invitedBy: userId }, { $set: { invitedBy: null } });

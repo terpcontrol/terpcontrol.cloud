@@ -11,7 +11,6 @@ import type {
   DevicePage,
   Firmware,
   FirmwarePage,
-  FirmwareUpdate,
   Fleet,
   User,
 } from '@fg2/shared-types/v1';
@@ -161,13 +160,6 @@ export const useUpdateDeviceClass = () =>
 
 // The fleet answer names each build by its version too, so a rename or a delete is taken again there as well.
 const firmwaresChanged = (client: QueryClient): void => void invalidate(client, ['admin', 'firmwares'], fleetKey);
-
-/** Changing one build. Its `name` is the class it was built for; `version` is what a person calls the release. */
-export const useUpdateFirmware = () =>
-  useWriteSettled(
-    ({ firmwareId, body }: { firmwareId: string; body: FirmwareUpdate }) => api.patch<Firmware>(`/admin/firmwares/${firmwareId}`, body),
-    firmwaresChanged,
-  );
 
 /**
  * Renaming a release: the version of every build listed, one write each, as the

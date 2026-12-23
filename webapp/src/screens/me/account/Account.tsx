@@ -402,7 +402,11 @@ function PasswordRow({ held }: { held: boolean }) {
                 {key === 'current' && wrong ? <Refused error={change.error} /> : null}
               </Fragment>
             ))}
-            {mismatch ? <p className={ui.problem}>{t('me.account.password.mismatch')}</p> : null}
+            {mismatch ? (
+              <p className={ui.problem} role="alert">
+                {t('me.account.password.mismatch')}
+              </p>
+            ) : null}
             <div className={ui.wrap}>
               <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!ready}>
                 {change.isPending ? t('me.account.password.saving') : t('me.account.password.save')}

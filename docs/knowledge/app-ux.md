@@ -1132,7 +1132,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   the grow has is refused under the field (`refused` of `ui/NameSheet.tsx`). On Düngung and in the scheme
   editor a dose is written in the language's format ("2,5") and typed with either sign, and **a scheme that is
   not saved says so in view**: the bar "nicht gespeichert · Verwerfen · Speichern" stands at the window's foot
-  above the tab bar; no editor has a leave guard, and a reload loses the draft. Bericht's "Einträge" are the
+  above the tab bar. Bericht's "Einträge" are the
   grower's own, as a share link counts them - an alarm's line is told by the diary and is no entry; every
   chapter's "% im Zielband" carries its help, not the first alone. Düngung's head names the water and its unit
   ("Leitungswasser · EC 0,4").
@@ -1347,10 +1347,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   plant, the strains and the scheme are the grow page's: "Name und Art" in the grow's menu, Pflanzen, Düngung.
 - **Where nothing grows** in the chosen place, Grow offers to start a grow, and to move one there only where one
   runs somewhere else. After a harvest it says that the grow has ended and leads to its report.
-- **A half-written entry survives a release, and a line survives its plant** (the fifth whole-app walk): before a
-  release reloads the page, an open entry view's draft - kind, target, text, figures, time - is kept for the tab
-  and the view opens on it again with "Die App wurde gerade aktualisiert. Was du hier geschrieben hattest, ist noch
-  da." (`log/draft.ts`; a new photo's pictures and a new measurement round are not kept). A line naming a plant
+- **A release waits for a form, and a line survives its plant**: a new release reloads the page only once no sheet is
+  open and no field holds something typed (Chris, 2026-12-22; webapp.md, PWA). Where that takes longer than ten
+  seconds it says "Neue Version bereit. Sie lädt nach dem Speichern oder Schließen." with "Ohne Speichern neu
+  laden", so a sheet left open on a tablet does not keep the old release without a word. A line naming a plant
   deleted since is corrected as any other: the sheet calls that plant "gelöschte Pflanze", the diary its reading
   "pH 5,9 · gelöschte Pflanze", and a refusal is said in its own words. A new line refused because a plant it names
   was deleted while its sheet stood open is not offered again as it was: the sheet opens again on what was typed,
@@ -1793,8 +1793,12 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
 - **Edits by hand ask before they are left** (Chris, 2026-11-13): a feeding scheme's cells changed and not saved
   ask in the unsaved bar before another page of the app, a reload, a closed tab or a typed address takes them
   ("Verwerfen" in the danger style; `LeaveGuard`, `screens/grow/scheme/LeaveGuard.tsx` - the router's blocker and
-  `beforeunload`); the grow's own tabs keep the cells and ask nothing, and the scheme shelf's sheet asks on close.
-  The plan editor asks as it did.
+  `beforeunload`); the grow's own tabs keep the cells and ask nothing.
+- **A sheet asks before it throws away what was typed** (Chris, 2026-12-22), every sheet with the one sentence "Was du
+  hier eingegeben hast, ist noch nicht gespeichert." and "Verwerfen" / "Abbrechen" in the place of its buttons, and
+  only where something was typed: opened and closed, or typed and put back, it goes at once. The slips ask - a tap
+  beside it, Escape, Back, the cross, the pull at its handle, a link in it, a tapped push; a button of the sheet's own ("Abbrechen", "Fertig")
+  is an answer and asks nothing (`ui/Sheet.tsx`; webapp.md, "asking and answering").
 - **A phase without its climate writes no device, whatever the stage** (the redesign session of 2026-11-13, after
   the whole-app walk's blocker: Trocknung under "Lassen, wie sie sind" put the tent into drying and its light off):
   "Lassen, wie sie sind" is a record, on the route as in the sheet, and drying, like germination, starts and ends
@@ -2569,6 +2573,12 @@ The app has to be usable by somebody who cannot see it, above all the place's cu
   the harvest's weights, a grid cell, which keeps what it had and says so; a moment the pop-up refuses keeps Save
   disabled. A disabled Save says beside it what it still waits for (the reminder sheet, whose Save stands in the
   sheet's foot).
+- **A number field keeps what is typed, an empty field included**, and Save waits for a figure it can take. Put
+  right on every key, "every 3 days" could not be cleared: backspace and 7 made 17.
+- **A form closes when its save is stored, not when it is sent**: closed before, a refused save takes what was typed
+  with it (the webhook and the e-mail address, `done` in `screens/notifications/write.ts`).
+- **A button that shows a value has the value in its name.** An `aria-label` that says only what the tap does hides
+  what stands on the button; the deed follows as hidden words after the content (`, Correct this line`).
 - A stepper or a slider moved step by step is sent once it rests (1.5 s), not on every step: the first step would
   already pause a running plan (the light limit, `useResting` in `screens/control/climate/LightCard.tsx`). The
   camera's slider is local and its address follows it. Closing the plan editor with edits asks first, since screen

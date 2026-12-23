@@ -77,22 +77,37 @@ export class EntryWritesService {
    * something else before the line and must not have changed it for a line nobody gets.
    */
   public async requireWritable(ctx: AccessContext, body: EntryCreate): Promise<{ authorId: string; occurredAt: Date; grow: GrowDocument | null }> {
+    const { authorId, occurredAt } = await this.requireAllowed(ctx, body);
+
+    return { authorId, occurredAt, grow: await this.requireStanding(body) };
+  }
+
+  private async requireAllowed(ctx: AccessContext, body: EntryCreate): Promise<{ authorId: string; occurredAt: Date }> {
     requireMatchingKind(body.kind, body.values);
 
     const authorId = authorOf(ctx);
     const occurredAt = momentOf(body.occurredAt);
     await requireLogOn(this.access, ctx, body);
+
+    return { authorId, occurredAt };
+  }
+
+  private async requireStanding(body: EntryCreate): Promise<GrowDocument | null> {
     // A line somebody writes about a place that has ended would be read on no
     // screen. What a machine writes - an alarm, a device's message, a plan -
     // goes through the writer itself and is not asked: it records what
     // happened, and a refusal there would be thrown at nobody.
     if (body.spaceId) await refuseEndedId(this.spaces, body.spaceId);
 
-    return { authorId, occurredAt, grow: await this.growOf(body.growId ?? null, body.plantIds ?? []) };
+    return this.growOf(body.growId ?? null, body.plantIds ?? []);
   }
 
   public async create(ctx: AccessContext, body: EntryCreate): Promise<Entry> {
-    const { authorId, occurredAt, grow } = await this.requireWritable(ctx, body);
+    const { authorId, occurredAt } = await this.requireAllowed(ctx, body);
+    const sent = await this.sentAlready(authorId, body.sendId);
+    if (sent) return serialiseEntry(sent);
+
+    const grow = await this.requireStanding(body);
     const line = {
       source: 'human' as const,
       authorId,
@@ -105,22 +120,37 @@ export class EntryWritesService {
       text: body.text ?? null,
       mediaIds: body.mediaIds ?? [],
       values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)),
+      sendId: body.sendId,
     };
     const closes =
       body.taskId === undefined
         ? await this.dueTaskOf(body.kind, grow, occurredAt, await this.openPlaces(ctx, grow))
         : await this.taskClosedBy(ctx, body.taskId, line.spaceId, grow);
 
-    const entry = await this.writer.write({ ...line, taskId: closes }).catch(error => {
-      // Ticked off by somebody else in the same moment - the task the sheet was opened from too: the watering is
-      // still written.
-      if (closes !== null && isDuplicateKey(error)) return this.writer.write({ ...line, taskId: null });
-      throw error;
-    });
+    const write = (taskId: string | null): Promise<EntryDocument> =>
+      this.writer.write({ ...line, taskId }).catch(async error => {
+        if (!isDuplicateKey(error)) throw error;
+        const same = await this.sentAlready(authorId, body.sendId);
+        if (same) return same;
+        // Ticked off by somebody else in the same moment - the task the sheet was opened from too: the watering is
+        // still written.
+        if (taskId === null) throw error;
+        return write(null);
+      });
+    const entry = await write(closes);
 
     if (entry.kind === 'visit') await this.quietenTheTent(entry, await this.openPlaces(ctx, grow));
 
     return serialiseEntry(entry);
+  }
+
+  /**
+   * The line as it stands where it was written before. An app whose connection broke before the answer sends the line
+   * again under the same id, and cannot know that it had arrived. Told by the id alone: two cans of the same size in
+   * the same minute are two lines.
+   */
+  private async sentAlready(authorId: string, sendId: string | undefined): Promise<EntryDocument | null> {
+    return sendId ? this.entries.findOne({ authorId, sendId }).lean<EntryDocument | null>() : null;
   }
 
   /**

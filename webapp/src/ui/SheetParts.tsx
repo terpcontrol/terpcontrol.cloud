@@ -156,6 +156,7 @@ export function HandleField({
       <span className={`label ${styles.asWritten}`}>{label}</span>
       <input
         className={ui.input}
+        data-no-draft
         value={value}
         autoComplete="off"
         autoCapitalize="none"

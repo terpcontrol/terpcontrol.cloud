@@ -19,6 +19,7 @@ import { NotifyStep } from '@/screens/notifications/NotifyNotice';
 import type { HelpTopic } from '@/ui/explain';
 import { deviceName, placeKindOf } from '@/ui/naming';
 import { LoadFailed, RefreshFailed, Waiting } from '@/ui/PageState';
+import { useHoldsRelease } from '@/ui/release-hold';
 import { useMayManage } from '@/ui/session-access';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
@@ -84,6 +85,7 @@ const addressOf = (device: string, plan: readonly Asked[], at = '', made: string
  * goes on from there, and coming back to it leaves for the place it hangs in.
  */
 export function Claim() {
+  useHoldsRelease();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const client = useQueryClient();
