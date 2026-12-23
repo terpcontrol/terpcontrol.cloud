@@ -4292,7 +4292,7 @@
     "advanced": {
       "operatingMode": {
         "title": "Operating mode",
-        "text": "What the device does as a whole. Off switches the whole control off: the device keeps measuring but holds no targets. Standard holds temperature, humidity, light and CO₂ by day and night. Greenhouse holds the temperature only: light and CO₂ keep running by the light plan, the compressor only cools and does not dehumidify on purpose. Germination · dark and Drying belong to the phase: here they open the climate preset they start and end with – they also come and go with the climate of a phase of the grow or with a plan step. Energy saving applies to standard only."
+        "text": "What the device does as a whole. Off switches the whole control off: the device keeps measuring but holds no targets. Standard holds temperature, humidity, light and CO₂ by day and night. Greenhouse holds the temperature only: light and CO₂ keep running by the light plan, and it only cools, it does not dehumidify – a fridge with its compressor, a tent with the dehumidifier and exhaust sockets. Germination · dark and Drying belong to the phase: here they open the climate preset they start and end with – they also come and go with the climate of a phase of the grow or with a plan step. Energy saving applies to standard only."
       },
       "cameraTunnel": {
         "title": "Pull through the device",
@@ -4733,6 +4733,7 @@
     "standardNote": "Holds temperature, humidity, light and CO₂ to the targets.",
     "greenhouse": "Greenhouse",
     "greenhouseNote": "Temperature only: light and CO₂ run, the compressor only cools, humidity is not controlled.",
+    "greenhouseNoteController": "Temperature only: light and CO₂ run, the dehumidifier and exhaust sockets only cool, only a humidifier socket holds the humidity.",
     "germination": "Germination · dark",
     "germinationNote": "Dark and humid, without light: the night’s temperature round the clock until the seedlings are up.",
     "drying": "Drying",

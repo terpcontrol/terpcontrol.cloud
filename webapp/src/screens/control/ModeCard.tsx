@@ -47,8 +47,13 @@ type Spell = 'germination' | 'drying';
 const isSpell = (mode: WorkMode | 'off'): mode is Spell => mode === 'germination' || mode === 'drying';
 const kindOf = (device: Device) => (device.type === 'fridge' || device.type === 'controller' ? device.type : 'other');
 
+/** What a mode does, said for the hardware: a fridge's compressor cools in the greenhouse mode, a controller's sockets. */
 const noteOf = (t: Translate, device: Device, mode: WorkMode | 'off'): string =>
-  mode === 'off' ? t(`climateControl.offLine.${kindOf(device)}`) : t(`operatingMode.${mode}Note`);
+  mode === 'off'
+    ? t(`climateControl.offLine.${kindOf(device)}`)
+    : mode === 'greenhouse' && device.type === 'controller'
+      ? t('operatingMode.greenhouseNoteController')
+      : t(`operatingMode.${mode}Note`);
 
 export function ModeCard({
   device,
