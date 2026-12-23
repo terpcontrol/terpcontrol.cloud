@@ -1231,6 +1231,24 @@ describe('the log sheet', () => {
     await waitFor(() => expect(screen.queryByText(/No connection/)).not.toBeInTheDocument());
   });
 
+  /** The connection may be back in the very moment the page says it is gone: that one event is all there is. */
+  it('sends the line where the connection returns as soon as the page says there is none', async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const said = new MutationObserver(() => {
+      if (!screen.queryByText('No connection · it is sent as soon as there is one')) return;
+      said.disconnect();
+      window.dispatchEvent(new Event('online'));
+    });
+    await openSheet();
+    fireEvent.click(screen.getByRole('button', { name: /^Water/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Water' });
+    said.observe(document.body, { childList: true, subtree: true, characterData: true });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Save/ }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/No connection/)).not.toBeInTheDocument());
+  });
+
   /** Two cans of the same size, both dated to the same minute by hand, were one line. */
   it('gives two lines that say the same an id each', async () => {
     for (const nth of [1, 2]) {
