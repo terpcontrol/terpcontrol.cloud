@@ -41,14 +41,15 @@ exports.OPERATING_MODES = ['standard', 'greenhouse', 'germination'];
 exports.WORK_MODES = [...exports.OPERATING_MODES, 'drying'];
 /**
  * The work modes each type of device is offered, in the order they are shown.
- * A tent controller's firmware runs the greenhouse mode too, but there the
- * dehumidifier and exhaust sockets become the tent's cooling - wiring no tent
- * is set up for - so it keeps the standard, dark germination and drying, the
- * ones every grow passes through. A type not named here has no work mode.
+ * A tent controller is offered every one its display offers: the greenhouse
+ * mode cools with the dehumidifier and exhaust sockets, as dark germination
+ * does there. It was left out once for that reason, while the display went on
+ * offering it, so a controller set to it at the display showed a mode the app
+ * would not offer back. A type not named here has no work mode.
  */
 exports.WORK_MODES_BY_TYPE = {
     fridge: exports.WORK_MODES,
-    controller: ['standard', 'germination', 'drying'],
+    controller: exports.WORK_MODES,
 };
 const workModesOf = (type) => exports.WORK_MODES_BY_TYPE[type] ?? [];
 exports.workModesOf = workModesOf;

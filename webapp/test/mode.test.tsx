@@ -97,7 +97,7 @@ describe('the mode card', () => {
   });
 
   /** Off was a row of the device's page that growers did not find: it is a tile beside the other modes now. */
-  it('offers a fridge every mode with off first, and a tent controller all but greenhouse', () => {
+  it('offers a fridge and a tent controller every mode with off first', () => {
     const view = draw(device());
     expect(card()).toHaveTextContent('Operating modeStandardHolds temperature, humidity, light and CO₂ to the targets.Change');
     fireEvent.click(screen.getByRole('button', { name: 'Change, Standard' }));
@@ -115,7 +115,11 @@ describe('the mode card', () => {
       within(sheet())
         .getAllByRole('radio')
         .map(one => one.querySelector('span span')?.textContent),
-    ).toEqual(['Off', 'Standard', 'Germination · dark', 'Drying']);
+    ).toEqual(['Off', 'Standard', 'Greenhouse', 'Germination · dark', 'Drying']);
+    // A controller cools with its sockets, not with a compressor.
+    expect(tile(/^Greenhouse/)).toHaveTextContent(
+      'Temperature only: light and CO₂ run, the dehumidifier and exhaust sockets only cool, only a humidifier socket holds the humidity.',
+    );
   });
 
   it('writes greenhouse on the tap and answers with the way back', async () => {

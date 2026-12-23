@@ -331,10 +331,12 @@ describe('a setting changed by name', () => {
     expect(after.beforeGermination).toBeNull();
   });
 
-  it('offers a tent controller germination in the dark and drying beside the standard, and not the greenhouse mode', () => {
+  /** The display offers a tent controller the greenhouse mode, so the app does too (a report from the field, 2026-12-22). */
+  it('offers a tent controller every work mode a fridge has', () => {
     expect(fieldChangesOf('controller', { mode: 'germination' }).intent).toEqual({ kind: 'fields', mode: 'germination', drying: false });
     expect(fieldChangesOf('controller', { mode: 'drying' }).intent).toEqual({ kind: 'fields', drying: true });
-    expect(refusal('controller', { mode: 'greenhouse' })?.errors).toEqual([expect.objectContaining({ field: 'set.mode', code: 'out_of_range' })]);
+    expect(fieldChangesOf('controller', { mode: 'greenhouse' }).intent).toEqual({ kind: 'fields', mode: 'greenhouse', drying: false });
+    expect(refusal('controller', { mode: 'greenhouse' })).toBeNull();
   });
 
   it('dries as a work mode picked by name, and goes back to the mode picked after it with the targets from before', async () => {
