@@ -630,6 +630,8 @@ again and the ones left without enough pictures, from a preview of exactly that 
     less current in the transmit bursts. A scan that finds no camera AP, and a join that fails, are tried once more at
     full power; the home Wi-Fi is always rejoined at full power, and every exit of the menu action restores it. Not
     yet confirmed on the module that reset, and the screens it reset on (above) make it unlikely to be the fix there.
+    Held unmerged (Chris, 2026-12-23) until a pairing with the camera on a supply of its own has been tried on that
+    module.
 - **A pairing whose join of the setup AP failed left the device on the camera's AP** (code reading, 2026-12-12): the
   menu callback returned "connection failed" without rejoining the home Wi-Fi, and `wifiTick`'s `WiFi.reconnect()`
   joins the last SSID given to `WiFi.begin()` - the camera's open AP. The device then showed as offline until it was
