@@ -142,6 +142,7 @@ export const growOf = (over: Partial<SpaceOverview['grows'][number]> = {}): Spac
     isAuto: false,
     plantCount: 3,
     standingCount: 3,
+    allCut: false,
     strains: ['Blue Dream'],
     coverMediaId: null,
     stageGroups: [],

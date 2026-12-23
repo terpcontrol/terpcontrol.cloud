@@ -15,7 +15,7 @@ import { Block, Choice, Choices, WhenField } from '@/ui/SheetParts';
 import { STAGES } from '@/ui/stages';
 import ui from '@/ui/ui.module.css';
 import { StageClimates } from './ClimatePick';
-import { placeName } from './placement';
+import { placeName, standsSince } from './placement';
 import { PlantPicker } from './PlantPicker';
 import styles from './Lifecycle.module.css';
 
@@ -133,7 +133,8 @@ export function SplitSheet({
           />
         </Block>
 
-        <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} />
+        {/* A phase alone may be dated to any day; a place of their own ends the stay they are in. */}
+        <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} since={spaceId === undefined ? null : standsSince(grow, chosen)} />
 
         <p className={ui.note}>{t(ready ? 'grow.lifecycle.split.note' : 'grow.lifecycle.split.needsOne')}</p>
         <Refused error={split.error} />

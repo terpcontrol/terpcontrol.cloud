@@ -18,6 +18,7 @@ import { RecipientsService } from '@modules/v1/notification/recipients.service';
 import { TaskAnnouncerService } from '@modules/v1/notification/task-announcer.service';
 import { TelegramBotService } from '@modules/v1/notification/telegram-bot.service';
 import { TelegramUpdatesService } from '@modules/v1/notification/telegram-updates.service';
+import { OutgoingMessagesService } from '@common/outgoing-messages';
 import { AccessService } from '@common/v1/access.service';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { LINK_VALID_MS, mintTelegramLink, readTelegramLink } from '@modules/v1/notification/telegram-link';
@@ -47,7 +48,7 @@ const DEVICE = 'device-1';
 const db = useV1TestDatabase();
 let notifications: NotificationService;
 let log: NotificationLogService;
-let mailed: { to: string; subject: string }[];
+let mailed: { to: string; subject: string; text: string }[];
 let sent: { channel: NotificationChannel; userId: string }[];
 let said: Announcement[];
 
@@ -187,10 +188,37 @@ describe('what keeps a person undisturbed', () => {
  * configured. These are the real senders rather than the spies, because what is
  * being asserted is exactly what they do when nobody has set them up.
  */
+/** A channel whose receiver takes the message and never answers. */
+const silent = (name: NotificationChannel): NotificationChannelSender => ({ name, send: () => new Promise(() => undefined) });
+
+describe('a receiver that does not answer', () => {
+  /** Whom the log says it reached, once it says so of that many: it is written after the message has gone. */
+  const reached = async (count: number) => {
+    let rows = await db.notificationLog.find({}).lean();
+    for (let look = 0; look < 200 && rows.length < count; look += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+      rows = await db.notificationLog.find({}).lean();
+    }
+    return rows.map(one => `${one.userId} ${one.channel}`).sort();
+  };
+
+  it('holds up neither the other channels of its person nor anybody else', async () => {
+    await account(OWNER, routed(['push', 'email']));
+    await account(MEMBER, routed(['email']));
+    await db.spaces.create({ id: SPACE, name: 'Tent', kind: 'tent', ownerId: OWNER });
+    await db.memberships.create({ id: 'membership-1', spaceId: SPACE, userId: MEMBER, role: 'can_log', invitedBy: OWNER, inviteId: null });
+    notifications = build([silent('push'), spyChannel('email')]);
+
+    void notifications.deliver('triggered', { id: 'alert-1', kind: 'offline', severity: 'critical', spaceId: SPACE } as StoredAlert, null);
+
+    expect(await reached(2)).toEqual([`${MEMBER} email`, `${OWNER} email`]);
+  });
+});
+
 describe('a channel nobody has configured', () => {
   beforeEach(() => {
     const mail = {
-      send: async (message: { to: string; subject: string }) => void mailed.push(message),
+      send: async (message: { to: string; subject: string; text: string }) => void mailed.push(message),
     } as unknown as MailService;
     const bot = new TelegramBotService(nothingConfigured, { secretKey: SECRET } as ConfigType<typeof authConfig>);
 
@@ -219,6 +247,19 @@ describe('a channel nobody has configured', () => {
     await notifications.tell(OWNER, alarm());
 
     expect(mailed).toEqual([expect.objectContaining({ to: 'alarms@test.invalid', subject: '[TERP CONTROL] Too warm' })]);
+  });
+
+  /** Whoever reads that mailbox is told whose alarms these are. */
+  it('says whose account a mail comes from where the address is not their login, and only there', async () => {
+    const to = (email: string) => ({ notifications: { routing: { alerts: ['email'] }, channels: { email } } });
+    await account(OWNER, to('alarms@test.invalid'));
+    await account(MEMBER, to(`${MEMBER}@test.invalid`));
+
+    await notifications.tell(OWNER, alarm());
+    await notifications.tell(MEMBER, alarm());
+
+    expect(mailed[0].text).toContain(`@${OWNER}`);
+    expect(mailed[1].text).not.toContain(`@${MEMBER}`);
   });
 
   it('pushes to nobody while this install has no key pair, however many browsers subscribed', async () => {
@@ -347,6 +388,22 @@ describe('announcing a task that is due', () => {
     expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
   });
 
+  it('tells the next person though the one before cannot be reached', async () => {
+    await db.users.updateOne({ id: OWNER }, { $set: { 'notifications.routing.tasks': ['push'] } });
+    await rhythm({ assigneeId: OWNER, createdAt: new Date(Date.now() - 9 * DAY_MS) });
+    await rhythm({ id: 'reminder-2', assigneeId: MEMBER });
+    const reached = new Promise<void>(resolve => {
+      const answering = { name: 'email' as const, send: async (to: StoredUser) => (sent.push({ channel: 'email', userId: to.id }), resolve(), null) };
+      notifications = build([silent('push'), answering]);
+    });
+    const recipients = new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows);
+
+    void new TaskAnnouncerService(db.reminders, db.entries, db.spaces, db.grows, notifications, recipients).run();
+    await Promise.race([reached, new Promise(resolve => setTimeout(resolve, 2000))]);
+
+    expect(sent.map(one => one.userId)).toEqual([MEMBER]);
+  });
+
   it('tells the person it was given to and nobody else', async () => {
     await rhythm({ assigneeId: MEMBER });
 
@@ -444,8 +501,34 @@ describe('asking somebody to confirm a plan step', () => {
     );
   });
 
+  /** Asked, and what is sent for it out: the asking itself does not wait for that. */
+  const ask = async (plan: StoredPlan, tells = 0): Promise<boolean> => {
+    const before = await db.notificationLog.countDocuments({});
+    const settled = await announcer.askedToConfirm(plan, step);
+    for (let look = 0; look < 200 && (await db.notificationLog.countDocuments({})) < before + tells; look += 1)
+      await new Promise(resolve => setTimeout(resolve, 10));
+    return settled;
+  };
+
+  it('does not wait for a receiver that does not answer: the pass asking walks every account´s plans', async () => {
+    const recipients = new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows);
+    let answer: () => void = () => undefined;
+    const answered = new Promise<null>(resolve => (answer = () => resolve(null)));
+    const slow: NotificationChannelSender = { name: 'email', send: () => answered };
+    announcer = new PlanAnnouncerService(db.devices, db.spaces, build([slow]), recipients);
+
+    const waited = new Promise(resolve => setTimeout(() => resolve('still waiting'), 2000).unref());
+    expect(await Promise.race([announcer.askedToConfirm(waiting(), step), waited])).toBe(true);
+
+    // A server that stops does wait: they count as asked, so no later pass would ask them.
+    const stopping = new OutgoingMessagesService().onModuleDestroy().then(() => 'stopped');
+    expect(await Promise.race([stopping, new Promise(resolve => setTimeout(() => resolve('waits'), 50))])).toBe('waits');
+    answer();
+    expect(await stopping).toBe('stopped');
+  });
+
   it('tells everybody who keeps the tent, and nobody else', async () => {
-    await announcer.askedToConfirm(waiting(), step);
+    await ask(waiting(), 2);
 
     expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
     expect(said[0]).toMatchObject({ category: 'plan', severity: 'info' });
@@ -456,39 +539,39 @@ describe('asking somebody to confirm a plan step', () => {
   it('asks once, however often the step is read again while it waits', async () => {
     const plan = waiting();
 
-    await announcer.askedToConfirm(plan, step);
-    await announcer.askedToConfirm(plan, step);
-    await announcer.askedToConfirm(plan, step);
+    await ask(plan, 2);
+    await ask(plan);
+    await ask(plan);
 
     expect(sent).toHaveLength(2);
   });
 
   it('asks again when the plan comes round to the same step a second time', async () => {
-    await announcer.askedToConfirm(waiting(), step);
-    await announcer.askedToConfirm(waiting({ stepStartedAt: new Date('2026-09-29T08:00:00.000Z') }), step);
+    await ask(waiting(), 2);
+    await ask(waiting({ stepStartedAt: new Date('2026-09-29T08:00:00.000Z') }), 2);
 
     expect(sent).toHaveLength(4);
   });
 
   it('is settled once everybody has heard it, and once for somebody who wanted to hear nothing', async () => {
-    expect(await announcer.askedToConfirm(waiting(), step)).toBe(true);
+    expect(await ask(waiting(), 2)).toBe(true);
 
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.routing.plan': [] } });
     await db.notificationLog.deleteMany({});
 
-    expect(await announcer.askedToConfirm(waiting(), step)).toBe(true);
+    expect(await ask(waiting(), 1)).toBe(true);
   });
 
   it('stays outstanding while somebody´s night holds it back, and reaches them once the night is over', async () => {
     const allDay = { fromMinute: 0, toMinute: 1439 };
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.quietHours': allDay } });
 
-    expect(await announcer.askedToConfirm(waiting(), step)).toBe(false);
+    expect(await ask(waiting(), 1)).toBe(false);
     expect(sent.map(one => one.userId)).toEqual([OWNER]);
 
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.quietHours': null } });
 
-    expect(await announcer.askedToConfirm(waiting(), step)).toBe(true);
+    expect(await ask(waiting(), 1)).toBe(true);
     expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
   });
 });

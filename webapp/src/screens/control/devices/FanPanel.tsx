@@ -8,7 +8,8 @@ import { Refused } from '@/ui/PageState';
 import ui from '@/ui/ui.module.css';
 import { useSettings, type Settings } from '../climate/saved';
 import { ChoiceSetting, NumberSetting, SettingsBlock } from './Settings';
-import { figureSaid, pendingOf } from './setting-words';
+import { fanSettings, fanSpeeds } from './said-settings';
+import { pendingOf } from './setting-words';
 import climate from '../climate/Climate.module.css';
 import styles from './Own.module.css';
 
@@ -29,25 +30,14 @@ export function FanPanel({ device, mayManage }: { device: Device; mayManage: boo
     return typeof value === 'number' ? value : 100;
   };
   const tooLow = (most: number, least: number) => (most < least ? t('fanSettings.mostBelowLeast') : null);
-  const speeds =
-    fieldValue(device, 'fanMode') === 'fixed'
-      ? [{ name: 'fixedDay' }, { name: 'fixedNight' }]
-      : [
-          { name: 'mostDay', invalid: (value: number) => tooLow(value, speed('least')) },
-          { name: 'mostNight', invalid: (value: number) => tooLow(value, speed('least')) },
-          { name: 'least', invalid: (value: number) => tooLow(Math.min(speed('mostDay'), speed('mostNight')), value) },
-        ];
-  const lines = speeds.map(one => ({ ...one, label: t(`fanSettings.aria.${one.name}`), say: figureSaid(unit) }));
+  const invalid: Readonly<Record<string, (value: number) => string | null>> = {
+    mostDay: value => tooLow(value, speed('least')),
+    mostNight: value => tooLow(value, speed('least')),
+    least: value => tooLow(Math.min(speed('mostDay'), speed('mostNight')), value),
+  };
 
   return (
-    <SettingsBlock
-      title={t('fanSettings.title')}
-      error={settings.error}
-      pending={pendingOf(device, settings, [
-        { name: 'fanMode', label: t('fanSettings.mode.label'), say: value => options.find(option => option.value === value)?.label ?? '' },
-        ...lines,
-      ])}
-    >
+    <SettingsBlock title={t('fanSettings.title')} error={settings.error} pending={pendingOf(device, settings, fanSettings(t, device))}>
       <ChoiceSetting
         device={device}
         settings={settings}
@@ -57,18 +47,18 @@ export function FanPanel({ device, mayManage }: { device: Device; mayManage: boo
         help="fanMode"
         options={options}
       />
-      {lines.map((line, index) => (
+      {fanSpeeds(device).map((name, index) => (
         <NumberSetting
-          key={line.name}
+          key={name}
           device={device}
           settings={settings}
           mayManage={mayManage}
-          name={line.name}
-          label={line.label}
+          name={name}
+          label={t(`fanSettings.aria.${name}`)}
           help={index === 0 ? 'fanSpeeds' : undefined}
           unit={unit}
           step={5}
-          invalid={'invalid' in line ? line.invalid : undefined}
+          invalid={invalid[name]}
         />
       ))}
       <Slowed fan={device} settings={settings} mayManage={mayManage} />

@@ -3,11 +3,14 @@
 namespace fg {
 
   void formatWithUnit(char* buf, size_t size, float value, int precision, const char* unit) {
-    formatNumber(buf, size, value, precision);
     const char* shown = unit;
-    if(!strcmp(unit, "C")) shown = L_deg "C";
+    if(!strcmp(unit, "C")) {
+      shown = L_deg "C";
+      if(precision == 0) precision = degreesPrecision(value);
+    }
     else if(!strcmp(unit, "PPM")) shown = "ppm";
     else if(!strcmp(unit, "min")) shown = tr(Text::UNIT_MIN);
+    formatNumber(buf, size, value, precision);
     if(*shown) {
       size_t length = strlen(buf);
       snprintf(buf + length, size - length, " %s", shown);

@@ -173,7 +173,7 @@ export class AccountMailService {
    */
   private async deliver(to: string, mail: AccountMail): Promise<void> {
     try {
-      await this.mail.send({ to, ...mail });
+      await this.mail.send({ to, ...mail }, 'account');
     } catch (error) {
       logger.error(`Could not send "${mail.subject}" to ${to}: ${String(error)}`);
     }

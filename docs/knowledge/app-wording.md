@@ -241,7 +241,7 @@ string exists in English and German, with no English left in the German catalogu
   A line of a card carries its hour and no day. Weeks of the diary are seven of those dates: "Tag 22 bis 26 ·
   Blüte, Woche 2".
 - **A grow whose plants went their own ways is named by the stage at its head with how many stand in it**: "Blüte ·
-  1 von 2 Pflanzen", on its head, Start's phase line and its chapter of the Bericht - not "Blüte, Woche 1 · 1 Blüte,
+  1 von 2 Pflanzen", on its head, Start's phase line, a place's card, Alle Grows, the shared pages (where the owner shows the counts) and its chapter of the Bericht - not "Blüte, Woche 1 · 1 Blüte,
   1 Veg", which read as if the whole grow flowered (`splitWords`; the fifth whole-app walk).
 - **A stage is counted in weeks from its own start** (Chris, 2026-11-13): days 1 to 7 of the stage are "Blüte,
   Woche 1", day 8 begins week 2 - the server counts it (`stageWeek`, from `stageWeekOf` in

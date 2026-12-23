@@ -51,6 +51,7 @@
     "emailConfirmed": "Your new address is confirmed. Sign in with it from now on.",
     "activated": "Your account is active. Sign in now.",
     "notActivated": "This account is not activated yet. The code has just been sent to {{email}} again – open the link in the mail or enter the code.",
+    "deactivated": "This account is switched off. Only whoever runs this server can switch it on again.",
     "deleted": "Your account is deleted.",
     "privacyNoteBefore": "How we handle your data is described in the",
     "privacyNoteLink": "privacy policy",
@@ -320,7 +321,7 @@
   "message-device-firmware-update-title": "Update asked for",
   "message-device-firmware-update-text": "Your device was told to install new software. Whether it did is a separate line.",
   "message-ext-sensor-deviate-title": "External and internal sensor deviation",
-  "message-ext-sensor-deviate-text": "External and internal sensor differ! Check sensor placement!",
+  "message-ext-sensor-deviate-text": "The external and internal sensors read far apart, so one of them is wrong. Until that is fixed, your device may not heat, cool or dehumidify properly, and the light may stay dark. Check where the sensors sit, and replace the one that reads wrong.",
   "message-ext-sensor-fail-title": "External sensor has failed!",
   "message-ext-sensor-fail-text": "The external sensor has failed!",
   "message-maintenance-mode-activated:0-title": "Maintenance ended",
@@ -1795,14 +1796,15 @@
         "stage": "Phase",
         "stageNote": "The step puts the grow here into this phase; with none it stays in its own.",
         "preset": "Climate preset",
+        "presetApart": "The figures below differ from “{{name}}”. Tap “{{name}}” to take its figures over.",
         "duration": "How long",
         "durationValue": "How long, as a number",
         "durationUnit": "How long, the unit",
         "openEndedNote": "A step of no length runs until somebody moves it on by hand.",
         "settings": "What the device holds",
-        "writesNothing": "This step writes nothing: the device keeps what it has.",
+        "writesNothing": "This step changes nothing: the device keeps what it has.",
         "endsGermination": "This step only ends the germination before it: the device goes back to the climate from before, or to “Seedling · with light” where none was set. The alarms follow it.",
-        "writesNothingShort": "writes nothing",
+        "writesNothingShort": "changes nothing",
         "endsGerminationShort": "ends germination",
         "warnsTooHumid": "“Too humid” warns",
         "humidifierRests": "humidifier rests",
@@ -2503,10 +2505,12 @@
       "queuedNote": "Waiting its turn. You can leave the page – the film appears here when it is done.",
       "whatItSaid": "Technical message",
       "failure": {
-        "allDark": "Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.",
+        "allDark": "Every picture in that span was taken with the light off. To film them, make your own timelapse with “Lights-off frames” on.",
         "tooFew": "When it was to be made, there were not yet enough pictures in that span for a film.",
         "cameraGone": "The camera this film was requested from is no longer there.",
         "encodeFailed": "No film could be made from the pictures of that span.",
+        "gaveUp": "Making it was interrupted three times, for example by a restart of the server. It is not tried again by itself.",
+        "picturesGone": "Some pictures of the film you had are no longer there, so that one is kept as it is.",
         "unknown": "The film could not be made."
       },
       "kind": {
@@ -3097,7 +3101,7 @@
     "confirm": {
       "ask": "This confirms the step and starts {{name}}; it cannot be taken back.",
       "askEnds": "This confirms the last step and completes the plan; it cannot be taken back.",
-      "askUnnamed": "This confirms the step and starts the next one; it cannot be taken back.",
+      "askUnnamed": "This confirms the step; it cannot be taken back.",
       "yes": "Confirm the step"
     },
     "stepIsManaged": "Confirming a step moves the plan on and sends the next step’s targets to the device. Only whoever manages the place can do that.",
@@ -3898,6 +3902,7 @@
       "task_done_already": "That task has been ticked off already.",
       "occurred_in_the_future": "A line records something that has happened. It can be dated back but not forward.",
       "too_many_requests": "Too many attempts in a short time. Wait a minute and try again.",
+      "too_many_addresses": "That is too many new addresses for one day. Try again tomorrow.",
       "space_in_use": "This place cannot be removed yet.",
       "device_here": "A device is still here.",
       "camera_here": "A camera still looks in here.",
@@ -3914,11 +3919,15 @@
       "handle_invalid": "A username is made of the letters a–\u2060z, digits and . _ - and has at most 30 characters.",
       "name_taken": "Another place or room already carries that name. Choose another.",
       "not_a_stream_address": "A stream address starts with rtsp:// or rtsps:// and names the camera, such as rtsp://192.168.1.40:554/stream1.",
-      "all_dark": "Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.",
+      "all_dark": "Every picture in that span was taken with the light off. To film them, make your own timelapse with “Lights-off frames” on.",
       "too_few_pictures": "That span holds too few pictures for a film.",
+      "pictures_gone": "Pictures from the beginning of this film may be missing by now, so it is kept as it is. To film newer pictures, make your own timelapse with the range “Custom”.",
       "place_holds_a_climate": "A place has one climate, and a controller or fridge module already holds that one. Give this device a place of its own.",
       "grow_stands_nowhere": "This is where the grow first stood – there is no place before it for it to stand in again.",
       "grow_already_there": "The grow already stands there. Pick another place.",
+      "grow_moved_meanwhile": "The places of the grow have just changed. See where it stands now, then try again.",
+      "moved_before_it_stood_there": "The plants were not in their present place yet on that day. Pick a later day, or correct since when they have been there.",
+      "before_the_grow_began": "The grow had not begun yet on that day. Pick a later day, or change when the grow started.",
       "password_too_short": "A new password needs at least 8 characters.",
       "terms_not_accepted": "Please confirm that you are at least 18 and accept the terms of use.",
       "terms_changed": "The terms of use have just changed again. Read them once more before you accept them.",
@@ -3984,7 +3993,7 @@
     },
     "stepPreset": {
       "title": "A preset in a step",
-      "text": "Here a preset only names the phase more closely – “Auto” for an autoflower, “Late flower” for the last weeks. It sends no targets: the step writes the figures below and nothing else."
+      "text": "A preset fills in the figures below, with light hours, light limit and CO₂. You can change each of them afterwards: the step writes what stands below. “Leave as they are” empties the figures, and the step then changes the phase alone. “Auto” and “Late flower” name the phase more closely as well."
     },
     "plan": {
       "title": "Grow plan",
@@ -4945,6 +4954,7 @@
     "waiting": "{{device}} has not sent its settings yet, so there is nothing to change here.",
     "unheard": "{{device}} has not been heard from yet. As soon as it is online it sends its settings, and they can be changed here.",
     "status": "Readings arriving · Plantalytix Socket: {{mode}}",
+    "statusAirless": "Plantalytix Socket: {{mode}}",
     "statusLight": "Readings arriving · light {{on}}–{{off}}",
     "statusFan": "Readings arriving · fan: {{mode}}"
   },
@@ -4992,6 +5002,7 @@
       "one": "Time window {{number}}",
       "removed": "Time window {{window}} removed"
     },
+    "airless": "The sensor measures nothing, and that is what the Plantalytix Socket switches by here. Check that the sensor is plugged in properly. The timer works without one.",
     "summary": {
       "rising": "on below {{on}} · off above {{off}}",
       "falling": "on above {{on}} · off below {{off}}",
@@ -5225,6 +5236,7 @@
         "drying": "off · drying",
         "germination": "off · germination"
       },
+      "sensorFailed": "sensor failed",
       "darkWhy": {
         "off": "control off",
         "drying": "drying",
@@ -5277,8 +5289,6 @@
       "germination": "Germination",
       "light": "Light",
       "none": "No targets yet.",
-      "awaiting": "Waiting for the device’s settings.",
-      "awaitingClimate": "{{climate}} is set as soon as the device sends its settings.",
       "roundTheClock": "Round the clock",
       "now": "now",
       "bySchedule": {
@@ -5357,6 +5367,11 @@
       "maintenanceUntil": "until {{until}} · control and alarms paused",
       "settling": "Maintenance over · alarms held until {{until}}",
       "stale": "Last readings from {{time}} · the device is reporting late",
+      "sensorFailed": "Sensor failed · light stays off",
+      "plugAirless": {
+        "off": "No sensor reading · Plantalytix Socket stays off",
+        "on": "No sensor reading · Plantalytix Socket is on all the same"
+      },
       "noTargets": "Readings arriving · no targets yet",
       "waiting": "Waiting for the first readings",
       "controlOff": "Control off: the device holds no targets",
@@ -5545,6 +5560,7 @@
         "germination": "dark while the place germinates",
         "drying": "dark while the place dries"
       },
+      "sensorFailed": "The sensor measures nothing. Without it the lamp module cannot tell when it gets too hot under the light, so the light stays off until it measures again. Check that it is plugged in properly.",
       "darkenedBack": "then {{level}} again"
     },
     "preset": {

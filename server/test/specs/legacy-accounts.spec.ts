@@ -46,9 +46,10 @@ const ACCOUNTS: Account[] = [
 
   // Refused before the migration and refused after it, in words that say which
   // of the two it is - rather than signed in and then refused every request.
-  { key: 'never activated', username: 'erin@example.test', is_active: false, expect: { status: 403, code: 'account_not_activated' } },
-  { key: 'no flag at all', username: 'finn@example.test', expect: { status: 403, code: 'account_not_activated' } },
-  { key: 'activated as no', username: 'gina@example.test', is_active: 'no', expect: { status: 403, code: 'account_not_activated' } },
+  // None of them was ever sent a code, so none is told to enter one.
+  { key: 'never activated', username: 'erin@example.test', is_active: false, expect: { status: 403, code: 'account_deactivated' } },
+  { key: 'no flag at all', username: 'finn@example.test', expect: { status: 403, code: 'account_deactivated' } },
+  { key: 'activated as no', username: 'gina@example.test', is_active: 'no', expect: { status: 403, code: 'account_deactivated' } },
 
   { key: 'an administrator', username: 'root-bool@example.test', is_active: true, is_admin: true, expect: { status: 201, isAdmin: true } },
   { key: 'an administrator by number', username: 'root-num@example.test', is_active: true, is_admin: 1, expect: { status: 201, isAdmin: true } },
