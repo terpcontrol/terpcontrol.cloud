@@ -7,7 +7,7 @@ import type { EntryCreate, EntryReading, MeasurementDefinition, Plant } from '@f
 import { diaryChanged, useRecentEntries, lineSender } from '@/api/entries';
 import { useGrow, useGrowPlants } from '@/api/grows';
 import type { Translate } from '@/i18n/i18n';
-import { dayAt } from '@/log/defaults';
+import { dayAt, useGrowBegins } from '@/log/defaults';
 import { about, lineLabel, occurredAt } from '@/log/lines';
 import { useLog, type LogTarget } from '@/log/log-context';
 import { Moment } from '@/log/Moment';
@@ -79,6 +79,8 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   const refusal = useId();
   /** When the round was taken, or null for now. */
   const [at, setAt] = useState<Date | null>(given);
+  const begins = useGrowBegins(grow, target);
+  const [refusedMoment, setRefusedMoment] = useState(false);
 
   const perPlant = definitions.some(one => one.perPlant);
   const plantId = chosenPlant === undefined ? (perPlant ? (standing[0]?.id ?? null) : null) : chosenPlant;
@@ -131,7 +133,7 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   const unread = definitions.find(one =>
     Object.entries(typed).some(([slot, text]) => slot.split('|')[0] === one.key && text !== '' && typedFigure(text) === null),
   );
-  const waits = saving || readings.length === 0 || unread !== undefined;
+  const waits = saving || readings.length === 0 || unread !== undefined || refusedMoment;
   // Dated when it was written, so a line that only gets through later is still of this moment.
   const body = (): EntryCreate => ({
     kind: 'measurement',
@@ -185,7 +187,7 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   return (
     <Sheet
       title={t('grow.measurements.measure.title')}
-      corner={<Moment at={at} onChange={setAt} />}
+      corner={<Moment at={at} onChange={setAt} begins={begins} onRefused={setRefusedMoment} />}
       onBack={onBack}
       dirty={Object.values(typed).some(Boolean)}
       onClose={onClose}

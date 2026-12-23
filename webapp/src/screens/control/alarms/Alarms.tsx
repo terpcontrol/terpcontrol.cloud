@@ -139,7 +139,7 @@ interface DeviceRulesProps {
   /** The rule an alert linked to, which is scrolled to and marked. */
   highlighted: string | null;
   restEnds: RestEnds | null;
-  /** The climate preset the device holding the place's climate is named by; undefined where no device there holds one. */
+  /** The climate preset the device holding the place's climate is named by; undefined where no device there holds one or none is told. */
   runs: AppliedClimate | null | undefined;
   now: DateTime;
 }
@@ -148,7 +148,8 @@ interface DeviceRulesProps {
 const climateHeld = (device: Device, devices: readonly Device[]): AppliedClimate | null | undefined => {
   const holds = (one: Device) => one.configuration !== null && statesTargets(one.configuration);
   const holder = holds(device) ? device : devices.find(holds);
-  return holder ? (holder.control?.preset ?? null) : undefined;
+  // An AIR fan holds targets and has no `control`, so what climate it was put on is not told.
+  return holder?.control ? holder.control.preset : undefined;
 };
 
 /** Where a stage's rule resting in germination can end, and what the way there says. */

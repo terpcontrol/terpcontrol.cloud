@@ -133,5 +133,5 @@ export const api = {
   /** A `PUT` that states a fact - a link is revoked, a grow is followed - carries nothing, so the body is optional. */
   put: <T>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'PUT', body }),
   /** Most deletions answer nothing; the ones that hand a device a command answer its receipt. */
-  delete: <T = void>(path: string) => apiRequest<T>(path, { method: 'DELETE' }),
+  delete: <T = void>(path: string, body?: unknown) => apiRequest<T>(path, { method: 'DELETE', body }),
 };

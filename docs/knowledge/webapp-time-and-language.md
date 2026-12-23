@@ -40,8 +40,8 @@ date or a figure reads in each language, which words to use - are in [app-ux.md]
 - Public pages (`src/screens/public/`) use the reader's zone: the public API does not tell a stranger the owner's.
   `useZone()` reads no account for the demo or a signed-out reader.
 - Migrated accounts are on UTC (the old cloud knew no zone). `src/app/shell/ZoneAdoption.tsx` takes the browser's
-  zone once for an account whose `timezoneChosen` is not set and says so; a chosen zone, UTC included, is never
-  overridden. The zone picker adds UTC by hand: `Intl.supportedValuesOf('timeZone')` has none.
+  zone once for an account whose `timezoneChosen` is not set and says so - not to one made in the last day, which
+  has read no clock yet; a chosen zone, UTC included, is never overridden. The zone picker adds UTC by hand: `Intl.supportedValuesOf('timeZone')` has none.
 
 ## Date formats
 
@@ -96,7 +96,7 @@ It also round-trips days across browser and account zones. Known offenders sit i
   because the server writes some text itself - the day counter burnt into a film, exports -, and a browser in
   which nobody chose follows the account's language whenever `/me` is read, without making it its own choice. An
   account no browser has been signed in to yet (`timezoneChosen` not true) is told this browser's language
-  instead, as it takes its zone: a new account's `locale` is the server's default, not anybody's choice.
+  instead, in the write that takes its zone: a new account's `locale` is the server's default, not anybody's choice.
 - **No browser translates the app** (`translate="no"` on `<html>` and `<meta name="google" content="notranslate">`
   in `index.html`, held by `test/no-translation.test.ts`). `index.html` says `lang="en"` until i18next sets the
   real language, and a German grower's Chrome, set to translate English, ran its English-to-German translator

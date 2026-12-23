@@ -166,6 +166,10 @@ export const growUpTo = (grow: GrowDocument, at: Date): GrowDocument => ({
   endedAt: grow.endedAt !== null && grow.endedAt <= at ? grow.endedAt : null,
 });
 
+/** Its plants at that instant: one cut later stood then. */
+export const plantsUpTo = (plants: PlantDocument[], at: Date): PlantDocument[] =>
+  plants.map(plant => (plant.harvest && plant.harvest.harvestedAt > at ? { ...plant, status: 'active', harvest: null } : plant));
+
 /**
  * The stages the grow as a whole has been through, oldest first, with the one
  * it stands in now. It is what a phase bar fills, and the grow page's bar and
@@ -221,7 +225,40 @@ export const summaryOf = (grow: GrowDocument, plants: PlantDocument[], hide: Red
   };
 };
 
-/** A grow as a card draws it: Home's card of a place, and every grow on a tent's overview. */
+/**
+ * The plants of a grow that stand in one place, which is what a place says of the grow: a tent with two plants in
+ * flower is in flower, whatever the four of the same grow drying in the fridge do.
+ */
+export const plantsIn = (grow: Pick<GrowDocument, 'placements'>, plants: PlantDocument[], spaceId: string): PlantDocument[] => {
+  const ids = plants.map(plant => plant.id);
+  const here = locationsOf(grow.placements, ids, NOTHING_HIDDEN).find(location => location.spaceId === spaceId)?.plantIds ?? [];
+
+  return plants.filter(plant => here.includes(plant.id));
+};
+
+/**
+ * How many plants a card counts, and in which stages: those still standing, as the grow's head counts them - a group
+ * cut down is no stage of the grow. That none stands any more is no count, and said to everybody.
+ */
+export const standingOf = (
+  summary: GrowSummary,
+  plants: PlantDocument[],
+  hide: Redaction,
+): Pick<GrowCard, 'standingCount' | 'allCut' | 'stageGroups'> => {
+  const standing = new Set(plants.filter(plant => plant.status === 'active').map(plant => plant.id));
+  const counted = (plantIds: string[]): number => (standing.size === 0 ? plantIds.length : plantIds.filter(id => standing.has(id)).length);
+
+  return {
+    standingCount: hide.counts ? null : standing.size,
+    allCut: plants.length > 0 && standing.size === 0,
+    stageGroups: summary.groups.map(group => ({ stage: group.stage, plantCount: hide.counts ? null : counted(group.plantIds) })),
+  };
+};
+
+/**
+ * A grow as a card draws it: Home's card of a place, and every grow on a tent's overview. A place's card is given
+ * the plants standing there (`plantsIn`), and is about them.
+ */
 export const growCardOf = (
   grow: GrowDocument,
   plants: PlantDocument[],
@@ -229,29 +266,22 @@ export const growCardOf = (
   zone: string | null,
   now: Date,
   summary: GrowSummary = summaryOf(grow, plants, hide, zone, now),
-): GrowCard => {
-  // A card counts a split by the plants still standing, as the grow's head does: a group cut down is no stage of it.
-  const standing = new Set(plants.filter(plant => plant.status === 'active').map(plant => plant.id));
-  const counted = (plantIds: string[]): number => (standing.size === 0 ? plantIds.length : plantIds.filter(id => standing.has(id)).length);
-
-  return {
-    growId: grow.id,
-    name: grow.name,
-    type: grow.type,
-    dayNumber: summary.dayNumber,
-    phaseDay: summary.phaseDay,
-    stageWeek: summary.stageWeek,
-    stage: summary.stage,
-    stagesReached: stagesReachedOf(grow, summary.stage, now),
-    preset: summary.preset,
-    isAuto: summary.isAuto,
-    plantCount: hide.counts ? null : plants.length,
-    standingCount: hide.counts ? null : standing.size,
-    strains: [...new Set(plants.map(plant => plant.strain))],
-    coverMediaId: grow.coverMediaId,
-    stageGroups: summary.groups.map(group => ({ stage: group.stage, plantCount: hide.counts ? null : counted(group.plantIds) })),
-  };
-};
+): GrowCard => ({
+  growId: grow.id,
+  name: grow.name,
+  type: grow.type,
+  dayNumber: summary.dayNumber,
+  phaseDay: summary.phaseDay,
+  stageWeek: summary.stageWeek,
+  stage: summary.stage,
+  stagesReached: stagesReachedOf(grow, summary.stage, now),
+  preset: summary.preset,
+  isAuto: summary.isAuto,
+  plantCount: hide.counts ? null : plants.length,
+  strains: [...new Set(plants.map(plant => plant.strain))],
+  coverMediaId: grow.coverMediaId,
+  ...standingOf(summary, plants, hide),
+});
 
 /**
  * A public grow as it is named rather than opened: among the grows somebody

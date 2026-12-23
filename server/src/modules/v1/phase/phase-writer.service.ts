@@ -4,11 +4,14 @@ import { Model, ProjectionType } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import type { GrowthStage, PhaseSource, PhaseTargets } from '@fg2/shared-types/v1';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { isCut, seenGrows } from '@common/v1/grow-sight';
 import { notFound } from '@common/v1/problem';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument, PhaseDocument } from '@database/schemas/v1/grows.schema';
+import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
+import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { hasWorkModes } from '@modules/device-protocol/work-modes';
 import { logger } from '@utils/logger';
 import { DevicePlacement } from '../device/placement.port';
@@ -78,6 +81,9 @@ export class PhaseWriterService implements DevicePlacement {
     // the phase's plants do, and the phase names only the controller whose
     // climate it snapshots.
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
+    // Whether the grow's owner still has access to the place it stands in.
+    @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
+    @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
     @Optional() @Inject(STAGE_ALARMS) private readonly alarms: StageAlarms | null = null,
   ) {}
 
@@ -86,6 +92,11 @@ export class PhaseWriterService implements DevicePlacement {
    * grow is not there or already stands in that phase: the same stage twice in a
    * row - two flowering steps, a re-saved plan, a preset applied again - is not
    * a phase change and leaves no second entry in the diary.
+   *
+   * What a controller runs is the place's. A grow standing where its owner has no
+   * access any more keeps the stage alone, whoever or whatever set it: no targets
+   * and no controller. The place loses nothing by it - its devices run the
+   * climate, and its curves draw their bands from the devices' own record.
    */
   public async setPhase(request: PhaseRequest): Promise<PhaseDocument | null> {
     const grow = await this.grows.findOne({ id: request.growId }).lean<GrowDocument>().exec();
@@ -94,6 +105,7 @@ export class PhaseWriterService implements DevicePlacement {
     const standing = currentPhase(grow, request.plantIds);
     if (standing && standing.stage === request.stage && standing.preset === request.preset) return null;
 
+    const told = await this.tellsOf(grow, request.spaceId);
     const phase: PhaseDocument = {
       id: uuidv4(),
       stage: request.stage,
@@ -101,8 +113,8 @@ export class PhaseWriterService implements DevicePlacement {
       startedAt: request.startedAt ?? new Date(),
       source: request.source,
       plantIds: request.plantIds,
-      deviceId: request.deviceId,
-      targets: request.targets,
+      deviceId: told ? request.deviceId : null,
+      targets: told ? request.targets : null,
       setBy: request.setBy,
     };
 
@@ -116,14 +128,26 @@ export class PhaseWriterService implements DevicePlacement {
       authorId: request.setBy,
       growId: grow.id,
       spaceId: request.spaceId,
-      deviceId: request.deviceId,
+      deviceId: phase.deviceId,
       plantIds: request.plantIds ?? [],
       occurredAt: phase.startedAt,
       values: { kind: 'phase', phaseId: phase.id, stage: phase.stage, preset: phase.preset },
     });
 
-    if (request.climateWritten === false && (await this.runsItsMode(grow, phase))) await this.rereadThresholds(grow, phase);
+    if (request.climateWritten === false) {
+      // The bands of a place move only for somebody with access to it.
+      const [theirs] = await seenGrows({ spaces: this.spaces, memberships: this.memberships }, [grow], request.setBy);
+      if (await this.runsItsMode(theirs, phase)) await this.rereadThresholds(theirs, phase);
+    }
     return phase;
+  }
+
+  /** Whether the grow may keep what runs in this place: its owner has access to it now. */
+  private async tellsOf(grow: GrowDocument, spaceId: string | null): Promise<boolean> {
+    if (spaceId === null) return true;
+
+    const [seen] = await seenGrows({ spaces: this.spaces, memberships: this.memberships }, [grow], null);
+    return seen.placements.some(stay => stay.spaceId === spaceId && !isCut(stay));
   }
 
   /**

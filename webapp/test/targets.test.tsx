@@ -142,6 +142,8 @@ const wire = {
   grow: null as { stage: string; preset: string | null } | null,
   /** The grows the account reads, by name, stage and the place they stand in. */
   grows: [] as { id: string; name: string; endedAt: null; summary: { stage: string; locations: { spaceId: string }[] } }[],
+  /** What the place's overview says of the grows whose plants stand there. */
+  cards: [] as { growId: string; stage: string; allCut: boolean }[],
   /** The climate the place's alarm thresholds followed before a save that moved them, where the save is to answer one. */
   bandsBefore: undefined as { stage: string; preset: string | null } | null | undefined,
   /** The document the server holds, which every save replaces. */
@@ -194,7 +196,7 @@ vi.stubGlobal(
     }
     if (method === 'GET' && path === '/grows') return json({ items: wire.grows, nextCursor: null });
     if (method === 'GET' && path === '/spaces/space-1/overview') {
-      return json({ spaceId: 'space-1', name: 'Tent', grows: wire.grow ? [{ growId: 'grow-1', ...wire.grow }] : [], climates: [] });
+      return json({ spaceId: 'space-1', name: 'Tent', grows: wire.grow ? [{ growId: 'grow-1', ...wire.grow }] : wire.cards, climates: [] });
     }
     if (method === 'GET' && path === '/devices/device-1/plan') {
       return wire.plan ? json(wire.plan) : problem(404, 'plan_not_found', 'This device is not being run by a plan.');
@@ -284,6 +286,7 @@ beforeEach(() => {
   wire.stored = CONFIGURATION;
   wire.bandsBefore = undefined;
   wire.grows = [];
+  wire.cards = [];
   wire.calls = [];
   told.length = 0;
 });
@@ -314,6 +317,38 @@ describe('the climate under Steuerung', () => {
     // Nothing on the page is a draft: no save bar, and the one figure stepped in place is the light limit.
     expect(screen.getAllByRole('spinbutton')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+
+  /** "CO₂ auch nachts" was read by its own switch and by nothing else: the night's column went on saying "kein CO₂". */
+  it('states the CO₂ target at night too where the device doses then, and as the one figure in the dark', async () => {
+    const dosing = (over: Record<string, unknown> = {}) =>
+      device({ configuration: { ...CONFIGURATION, co2: { ...CONFIGURATION.co2, night: 1 }, ...over } as Device['configuration'] });
+    const { unmount } = draw(dosing());
+    await screen.findByRole('table', { name: 'Targets' });
+    expect(screen.queryByText('no CO₂')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /CO₂ target/ })).toHaveLength(2);
+    unmount();
+
+    await drawn(dosing({ daynight: { day: 21600, night: 21600 } }));
+    expect(figure('CO₂ target')).toHaveTextContent('800 ppm');
+    // What holds is not said to wait for a day.
+    expect(screen.getByText(/^Day figures/).textContent).not.toContain('CO₂');
+  });
+
+  /** A fan cannot make it dark, and neither the end of a germination nor its choices were offered for one it was put into. */
+  it('offers a fan every climate but germination', async () => {
+    await drawn(
+      device({
+        type: 'fan',
+        control: null,
+        configuration: { mode: 1, day: { temperature: 25, humidity: 60 }, night: { temperature: 21, humidity: 55 } },
+      }),
+    );
+
+    tap('Climate preset');
+    const sheet = screen.getByRole('dialog');
+    expect(within(sheet).getByRole('button', { name: 'Flower' })).toBeInTheDocument();
+    expect(within(sheet).queryByRole('button', { name: /^Germination/ })).not.toBeInTheDocument();
   });
 
   it('marks the half that holds now on the device’s word', async () => {
@@ -838,6 +873,27 @@ describe('the climate under Steuerung', () => {
       ).toBeInTheDocument();
     });
 
+    /** A split grow was named by the stage most of it is in, wherever that part of it stands. */
+    it('names the stage of the plants standing here, and none of a grow whose plants here are all cut', async () => {
+      const standing = (id: string, name: string) => ({
+        id,
+        name,
+        endedAt: null,
+        summary: { stage: 'flowering', locations: [{ spaceId: 'space-1' }] },
+      });
+      wire.grows = [standing('grow-1', 'First'), standing('grow-2', 'Second')];
+      wire.cards = [
+        { growId: 'grow-1', stage: 'drying', allCut: false },
+        { growId: 'grow-2', stage: 'flowering', allCut: true },
+      ];
+      await drawn();
+      tap('Climate preset');
+      const sheet = screen.getByRole('dialog', { name: 'Apply a climate preset' });
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Flower' }));
+
+      expect(await within(sheet).findByText(/^This changes the targets only: First stays in the Drying phase\./)).toBeInTheDocument();
+    });
+
     /** "Undo" puts back the alarm thresholds the save moved, or none where none were: the save answered which. */
     it('takes a preset back with the alarm thresholds from before it', async () => {
       for (const before of [{ stage: 'vegetative', preset: null }, null]) {
@@ -1037,6 +1093,8 @@ describe('the climate under Steuerung', () => {
       ).toBeInTheDocument();
       const back = within(screen.getByRole('dialog')).getByRole('list', { name: 'What applies again afterwards' });
       expect(within(back).getByText('Day humidity').parentElement).toHaveTextContent('60 % → 70 %');
+      // That climate brings its light hours with it, which ending wrote without a word.
+      expect(within(back).getByText('Light on for').parentElement).toHaveTextContent('12 → 18 h');
       germinating.unmount();
 
       await drawn(device({ type: 'fridge', control: { ...CONTROL, drying: true, endsOn: null } }));
@@ -1044,6 +1102,38 @@ describe('the climate under Steuerung', () => {
       fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'End drying' }));
       expect(within(screen.getByRole('dialog')).getByText(/The climate’s alarms go until a climate is set again\.$/)).toBeInTheDocument();
     });
+
+    /** Switched off, a germination no named climate came before ends on the figures from before, never on a climate's. */
+    it.each([
+      [
+        'en',
+        /^Climate preset/,
+        'End germination',
+        'What applies again afterwards',
+        /After that the targets from before hold again\./,
+        /Seedling · with light/,
+      ],
+      ['de', /^Klima-Preset/, 'Keimung beenden', 'Was danach wieder gilt', /Danach gelten wieder die Zielwerte von vorher\./, /Sämling · mit Licht/],
+    ])(
+      'says that a germination ended while control is off gives the targets from before back (%s)',
+      async (language, preset, end, returns, before, seedling) => {
+        await i18next.changeLanguage(language);
+        const afterGermination = { dayTemperature: null, dayHumidity: null, nightTemperature: 18, nightHumidity: 50, co2: null, lightLimit: null };
+        draw(device({ type: 'fridge', control: { ...CONTROL, running: false, mode: 'germination', afterGermination, endsOn: null } }));
+        fireEvent.click(await screen.findByRole('button', { name: preset }));
+        const sheet = screen.getByRole('dialog');
+        fireEvent.click(within(sheet).getByRole('button', { name: end }));
+
+        const note = within(sheet).getByText(before);
+        expect(note).not.toHaveTextContent(seedling);
+        const back = within(sheet).getByRole('list', { name: returns });
+        expect(
+          within(back)
+            .getAllByRole('listitem')
+            .map(item => item.textContent),
+        ).toEqual([expect.stringMatching(/18[.,]0\s°C$/), expect.stringMatching(/50\s%$/)]);
+      },
+    );
 
     it('offers to end nothing while no spell runs', async () => {
       await drawn(device({ type: 'fridge', control: CONTROL }));

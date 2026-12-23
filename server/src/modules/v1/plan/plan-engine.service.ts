@@ -2,7 +2,7 @@ import { Inject, Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { AppliedClimate, GrowthStage, PlanStep } from '@fg2/shared-types/v1';
-import { activeStep, isOver } from '@fg2/shared-types/v1-schemas/plan-clock.js';
+import { activeStep, isOver, nextStepIndex } from '@fg2/shared-types/v1-schemas/plan-clock.js';
 import { BackgroundWork } from '@common/background-work';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
@@ -66,17 +66,24 @@ export class PlanEngineService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private async runPlan(plan: StoredPlan, now: Date): Promise<void> {
-    const step = activeStep(plan);
+  /**
+   * One plan's turn, read again as it comes: the plans before it send mail, and one paused in that time is not run.
+   *
+   * A last step that ran out before the device could be sent it is stored for the device first, which fetches it when
+   * it is back: with no step after it to send, a tent offline over the plan's end stayed on the step before for good.
+   */
+  private async runPlan(listed: StoredPlan, now: Date): Promise<void> {
+    const plan = await this.plans.findOne({ id: listed.id, 'state.status': 'running' }).lean<StoredPlan>().exec();
+    const step = plan && activeStep(plan);
     if (!step) return;
+    if (!isOver(plan, now.getTime())) return void (await this.applyStep(plan, now));
 
-    const current = !isOver(plan, now.getTime())
-      ? plan
-      : step.waitForConfirmation
-        ? await this.progress.awaitConfirmation(plan, now)
-        : await this.progress.moveOn(plan, now, null);
+    const unsent = nextStepIndex(plan) === null && plan.state.lastAppliedAt === null;
+    const served = unsent ? await this.applyStep(plan, now, { answering: false }) : plan;
+    if (!served) return;
 
-    await this.applyStep(current, now);
+    const current = step.waitForConfirmation ? await this.progress.awaitConfirmation(served, now) : await this.progress.moveOn(served, now, null);
+    if (current) await this.applyStep(current, now);
   }
 
   /**
@@ -98,16 +105,20 @@ export class PlanEngineService implements OnModuleInit, OnApplicationShutdown {
    * screen says it, in the sentence the manual targets page says it in - and
    * `lastAppliedAt` is left alone, as it is for a device that is not answering,
    * so the step goes out on the pass after the document finally arrives.
+   *
+   * Answers the plan as it stands after, and null where somebody moved it
+   * meanwhile: a preset pauses the plan and writes its climate, and the step
+   * sent after it wrote over the climate just chosen.
    */
-  private async applyStep(plan: StoredPlan, now: Date): Promise<void> {
+  private async applyStep(plan: StoredPlan, now: Date, { answering = true } = {}): Promise<StoredPlan | null> {
     const step = activeStep(plan);
-    if (!step || plan.state.status !== 'running') return;
+    if (!step || plan.state.status !== 'running') return plan;
 
     const { lastAppliedAt } = plan.state;
-    if (lastAppliedAt && lastAppliedAt.getTime() > now.getTime() - REAPPLY_INTERVAL_MS) return;
+    if (lastAppliedAt && lastAppliedAt.getTime() > now.getTime() - REAPPLY_INTERVAL_MS) return plan;
 
     const device = await this.deviceFor(plan.deviceId);
-    if (!this.isAnswering(device, now)) return;
+    if (answering && !this.isAnswering(device, now)) return plan;
     // A step that names a stage writes even with no figures of its own: the
     // stage decides the work mode, and a drying step dries. A step that names
     // nothing at all still brings a device it finds germinating back into the
@@ -118,7 +129,8 @@ export class PlanEngineService implements OnModuleInit, OnApplicationShutdown {
     // plan's end. Its hourly re-send writes nothing, as it says.
     const endsGermination = !stepWrites(step) && plan.state.lastAppliedAt === null && device?.configuration?.workmode === 'breed';
     const writes = stepWrites(step) || endsGermination;
-    if (writes && Object.keys(device?.configuration ?? {}).length === 0) return;
+    if (writes && Object.keys(device?.configuration ?? {}).length === 0) return plan;
+    if (!(await this.progress.stands(plan))) return null;
 
     try {
       // A step that writes nothing is sent nothing: an empty document is not an
@@ -138,9 +150,10 @@ export class PlanEngineService implements OnModuleInit, OnApplicationShutdown {
       // That it was applied is written down only once it has been, so a send
       // that failed is tried again on the next pass rather than being marked
       // done for the hour the check covers.
-      await this.progress.store(plan, { ...plan.state, lastAppliedAt: now });
+      return await this.progress.storeWhereItStood(plan, { ...plan.state, lastAppliedAt: now });
     } catch (error) {
       logger.error(`Could not apply recipe step ${plan.state.activeStepIndex} to device ${plan.deviceId}: ${error}`);
+      return plan;
     }
   }
 

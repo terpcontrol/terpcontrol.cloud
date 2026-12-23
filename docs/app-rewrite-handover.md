@@ -891,7 +891,8 @@ otherwise - where it is described now in brackets)
   (migration step 031, ADR 0001).
 - The one-width "1" is cut narrower; every page is centred in the room beside the rail at wide widths, reading
   pages too; the lamp's straw at 2.4:1 in light mode stays (ADR 0002).
-- The first climate chip reads "Lassen, wie sie sind" in the phase, split and plan sheets alike (app-ux §5).
+- The first climate chip reads "Lassen, wie sie sind" in the phase and split sheets alike (app-ux §5); a plan step's
+  chips are climates that fill in its figures (Chris, 2026-12-22).
 - An editor with unsaved hand edits (the feeding scheme's cells) asks before it is left (app-ux §5).
 - **Not in this pull request**: "Erledigt" on an open alert, and what an alert delivered stored when it is raised
   - a small round of their own after the final fix round; a light output's hold reported by the firmware, as a
@@ -1072,8 +1073,8 @@ otherwise - where it is described now in brackets)
 50. **A grow's link for a stretch** reaches the curves and also the overview of each place the grow stood in,
     clamped to its stay there (the access a place's link has); a route of its own would reach the curves alone.
     Only a link whose window ends shows curves - a link onto a running grow stays its diary.
-52. **"Lassen, wie sie sind" in a plan step** stands for no closer climate than the stage, since a step's preset
-    writes nothing; the phase correction keeps the climates' own names ("Blüte" first), since it records how a
+52. **Answered: a plan step's "Klima-Preset" fills in the step's figures** (Chris, 2026-12-22; app-ux §5); the phase
+    correction keeps the climates' own names ("Blüte" first), since it records how a
     phase was entered and writes nothing.
 53. **A claim into a place where a grow runs** asks a diary-keeping account neither the stage nor what grows; the
     device keeps its own targets until a phase or preset is set.

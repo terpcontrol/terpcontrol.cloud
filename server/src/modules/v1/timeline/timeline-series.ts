@@ -15,7 +15,7 @@ import type {
   TimelineTarget,
   TimelineTargets,
 } from '@fg2/shared-types/v1';
-import { DAY_ONLY, METRIC_DECIMALS, VALUE_AGE } from '@fg2/shared-types/v1-schemas';
+import { METRIC_DECIMALS, VALUE_AGE } from '@fg2/shared-types/v1-schemas';
 import { leastSilence, quietLimits, SILENT_AFTER } from '@fg2/shared-types/v1-schemas/cadence.js';
 import { cycleKindOf, nightsIn, transitionsIn, type Cycle, type Span } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { OUTPUT_LEVEL } from '@common/v1/metrics';
@@ -190,9 +190,9 @@ const rowsOf = (metric: Metric, stretches: readonly TargetStretch[]): TimelineTa
   stretches.flatMap(stretch => {
     const kind = stretch.cycle ? cycleKindOf(stretch.cycle) : null;
     if (kind === 'off') return [];
-    const halves = halvesHeld(stretch.targets, stretch.cycle?.workmode ?? null);
+    const halves = halvesHeld(stretch.targets, stretch.cycle ?? null);
     let day = kind === 'always_night' ? null : halfOf(metric, halves.day[metric] ?? null);
-    let night = kind === 'always_day' || DAY_ONLY.includes(metric) ? null : halfOf(metric, halves.night[metric] ?? null);
+    let night = kind === 'always_day' ? null : halfOf(metric, halves.night[metric] ?? null);
     if (day === null && night === null) return [];
 
     let settling = false;

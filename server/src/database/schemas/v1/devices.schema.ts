@@ -1,5 +1,14 @@
 import { Schema } from 'mongoose';
-import type { AppliedClimate, Device, DeviceRelease, DeviceSettings, DeviceState, GerminationChoices, GrowthStage } from '@fg2/shared-types/v1';
+import type {
+  AppliedClimate,
+  Device,
+  DeviceRelease,
+  DeviceSettings,
+  DeviceState,
+  FirmwareChannel,
+  GerminationChoices,
+  GrowthStage,
+} from '@fg2/shared-types/v1';
 import { firmwareChannel } from '@fg2/shared-types/v1-schemas';
 
 /**
@@ -124,7 +133,9 @@ export interface StoredDevice extends Omit<Device, 'createdAt' | 'state' | 'cont
    * The targets a drying spell put aside, by their paths in the document, kept
    * from the write that began it until the write that ends it: ending a spell
    * by itself brings them back rather than leaving the device in the dark at
-   * the drying room's 18 °C. Null while not drying.
+   * the drying room's 18 °C. Null while not drying. On an AIR fan, which has no
+   * work mode, the climate it held before its place's drying or germination was
+   * written into it.
    */
   beforeDrying: Record<string, number> | null;
   /**
@@ -159,7 +170,7 @@ export interface StoredDevice extends Omit<Device, 'createdAt' | 'state' | 'cont
   /**
    * The climate preset the device was named by when a germination or a drying spell began, kept until the spell ends:
    * ended by its own button the device comes back to it with its figures, and its place's thresholds follow it. Null
-   * where it had none; absent while no spell runs, and for one begun at the device's own menu.
+   * where it had none; absent while no spell runs, and for one begun at the device's own menu where none had a name.
    */
   climateBeforeSpell?: AppliedClimate | null;
   /**
@@ -213,12 +224,14 @@ const scheduleClockSchema = new Schema<ScheduleClock>(
   { _id: false, versionKey: false },
 );
 
+/** The channel a device is on until somebody picks another: it takes released fixes by itself. */
+export const DEFAULT_FIRMWARE_CHANNEL: FirmwareChannel = 'stable';
+
 const firmwareTargetSchema = new Schema<Device['firmware']>(
   {
-    // A new device takes released fixes by itself until somebody switches that
-    // off. Every stored device carries a channel of its own, so a default never
+    // Every stored device carries a channel of its own, so a default never
     // moves an existing one.
-    channel: { type: String, enum: firmwareChannel.options, required: true, default: 'stable' },
+    channel: { type: String, enum: firmwareChannel.options, required: true, default: DEFAULT_FIRMWARE_CHANNEL },
     targetId: { type: String, default: null },
   },
   { _id: false, versionKey: false },

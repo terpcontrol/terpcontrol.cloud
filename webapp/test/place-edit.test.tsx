@@ -952,8 +952,8 @@ describe('removing a place', () => {
       const sent: string[] = [];
       for (const method of ['post', 'patch', 'delete'] as const) {
         const write = vi.mocked(api[method]).getMockImplementation()!;
-        vi.mocked(api[method]).mockImplementation((path: string, body?: object) => {
-          sent.push(`${method} ${path}${body ? ` ${JSON.stringify({ ...body, startedAt: undefined })}` : ''}`);
+        vi.mocked(api[method]).mockImplementation((path: string, body?: unknown) => {
+          sent.push(`${method} ${path}${body ? ` ${JSON.stringify({ ...(body as object), startedAt: undefined })}` : ''}`);
           if (sent.length === nth) return Promise.reject(refused());
           // What was given up, taken off, moved away or taken away again is in no list of the place read after it.
           if (method !== 'patch')

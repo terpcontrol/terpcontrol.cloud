@@ -161,6 +161,8 @@ export interface Cycle {
   sunset: number;
   /** Whether the targets glide between the halves while the lamp ramps: a fridge with `daynight.linearChange`. */
   glides: boolean;
+  /** Set where the CO2 target holds in the night as well (`co2.night`); without it a night has none. */
+  co2AtNight?: true;
 }
 
 /**
@@ -192,6 +194,7 @@ export const cycleOf = (type: string, configuration: Record<string, unknown> | n
     sunset: numberAt(configuration, 'lights.sunset') ?? FIRMWARE_RAMP_MINUTES,
     // A controller's firmware reads no such key and switches with the clock.
     glides: type === 'fridge' && (numberAt(configuration, 'daynight.linearChange') ?? 0) > 0,
+    ...((numberAt(configuration, 'co2.night') ?? 0) > 0 ? { co2AtNight: true as const } : {}),
   };
 };
 

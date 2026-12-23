@@ -819,6 +819,8 @@ describe('linking Telegram', () => {
     await waitFor(() => expect(server.patched).toHaveLength(1));
     expect(lastPatch().channels.telegram).toBeNull();
     await waitFor(() => expect(toasts()).toEqual(['Telegram unlinked']));
+    // Only the link the bot sends connects a chat, so there is nothing to take back here.
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 });
 

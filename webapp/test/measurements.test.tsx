@@ -405,10 +405,11 @@ describe('the Measure sheet', () => {
   });
 
   it('dates the round to the moment chosen in its corner', async () => {
+    const day = at(10).slice(0, 10);
     await openMeasure();
 
     fireEvent.click(screen.getByRole('button', { name: /^Change when/ }));
-    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-01-10' } });
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: day } });
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '07:45' } });
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
@@ -417,7 +418,22 @@ describe('the Measure sheet', () => {
 
     await waitFor(() => expect(api.post).toHaveBeenCalled());
     const body = vi.mocked(api.post).mock.calls[0][1] as { occurredAt: string };
-    expect(body.occurredAt).toMatch(/^2026-01-(09|10|11)T/);
+    // The day is the reader´s, and the stamp may name the one beside it.
+    expect(Math.abs(Date.parse(body.occurredAt) - Date.parse(`${day}T07:45:00Z`))).toBeLessThan(86_400_000);
+  });
+
+  /** As for every other line: the round was sent, and came back refused with all that was typed. */
+  it('takes no moment before the grow began, and saves nothing while one is asked for', async () => {
+    await openMeasure();
+    fireEvent.click(screen.getByRole('button', { name: '6' }));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Change when/ }));
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: at(60).slice(0, 10) } });
+
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save and next plant' })).toBeDisabled();
   });
 
   it('offers only what is measured of the grow while the whole grow is chosen', async () => {

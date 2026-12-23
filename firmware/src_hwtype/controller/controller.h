@@ -99,6 +99,8 @@ namespace fg {
     static constexpr float CO2_OVERSWING_ABORT = 300.0;
 
     static constexpr float MAX_SENSOR_DEVIATION = 15.0;
+    // The SCD gives a sample every 5 s. One this old is no reading any more.
+    static constexpr TickType_t CO2_SAMPLE_MAX_AGE = configTICK_RATE_HZ * 10;
 
     Fridgecloud& cloud;
     SensirionI2CScd4x scd4x;
@@ -128,7 +130,14 @@ namespace fg {
     ControllerControllerSettings settings;
 
     bool is_legacy_board = false;
+    // False until the sensor in use has given its first reading, and again
+    // once it failed.
     bool sensors_valid = false;
+    // The sensor has failed since its last reading. At boot not yet: until the
+    // first reading nothing is known either way.
+    bool sensor_failsafe = false;
+    TickType_t co2_sampled_at = 0;
+    CompressorRest dehumidifier_rest;
     bool co2_warning_triggered = false;
     bool sensor_deviation_logged = false;
     bool sensor_fail_logged = false;
@@ -173,6 +182,8 @@ namespace fg {
     void controlCo2();
     void controlLight();
     void controlDehumidifier();
+    void trackDehumidifier();
+    bool dehumidifierMayRun();
     void controlCooling();
     void controlHumidifier();
     void controlHeater();
