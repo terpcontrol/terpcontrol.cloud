@@ -24,7 +24,7 @@ import type {
   SplitCreate,
   SplitResult,
 } from '@fg2/shared-types/v1';
-import { growOriginOf, nameKey } from '@fg2/shared-types/v1-schemas';
+import { flipWeekOf, growOriginOf, nameKey } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { eyesOf, shotDuring } from '@common/v1/grow-sight';
@@ -325,6 +325,7 @@ export class GrowsService {
     for (const [field, value] of Object.entries(body)) {
       if (value !== undefined && field !== 'startedAt' && field !== 'endedAt') changes[field] = value;
     }
+    if (body.type === 'photoperiod' && body.scheme === undefined) Object.assign(changes, flipRegained(await this.require(id)));
     if (span && body.startedAt !== undefined) Object.assign(changes, await this.moveStart(span.grow, span.startedAt));
     if (span && body.endedAt !== undefined) changes.endedAt = span.endedAt;
     if (span && span.endedAt === null && span.grow.endedAt !== null) {
@@ -1259,6 +1260,13 @@ const requireDistinctKeys = (definitions: MeasurementDefinition[]): void => {
     { field: 'measurements', code: 'duplicate', detail: twice },
   ]);
 };
+
+/**
+ * A grow that turns out to be photoperiodic takes the flip of its grid: it had none only as an autoflower, and without
+ * one its scheme would not follow it into flower. One that was photoperiodic already keeps what its grower set.
+ */
+const flipRegained = (grow: GrowDocument): Record<string, unknown> =>
+  grow.type === 'autoflower' && grow.scheme && grow.scheme.flipWeek === null ? { 'scheme.flipWeek': flipWeekOf(grow.scheme.grid) } : {};
 
 const storedHarvestOf = (harvest: PlantUpdate['harvest']): PlantDocument['harvest'] =>
   harvest ? { ...harvest, harvestedAt: new Date(harvest.harvestedAt) } : null;

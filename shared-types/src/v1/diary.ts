@@ -1670,7 +1670,7 @@ export const overviewCamera = named(
 export const overviewGrow = named(
   'OverviewGrow',
   growCard.extend({
-    weekNumber: z.number().int().nullable().describe("Counted like the day counter, so it lines up with the feeding scheme's grid."),
+    weekNumber: z.number().int().nullable().describe('Counted like the day counter. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).'),
     placedAt: instant(),
     placedOnDay: z
       .number()

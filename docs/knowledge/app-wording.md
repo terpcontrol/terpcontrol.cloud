@@ -251,7 +251,7 @@ string exists in English and German, with no English left in the German catalogu
   still running. **A row of folded days carries the stage most of its days lay in**, with that stage's week at
   their middle, read from each day's own stage (the redesign session of 2026-11-14, after "Tag 11 bis 8 · Veg,
   Woche 1" for days that were Sämling; `GrowDiaryDay.phase`, `stageOfDays` in `screens/grow/diary/days.ts`). A
-  feeding scheme's own week is always "Schema-Woche".
+  feeding scheme's own week is always "Schema-Woche": it follows the flip and is often not the grow's week.
 - What a device or the plan did without a person is marked "von allein" (English "automatic" as a tag; "by
   itself" read translated there and stays only inside a sentence - the redesign session of 2026-11-13) - not what somebody
   switched, such as maintenance ("Wartung · 2 Min"), nor a line a device wrote of somebody's doing: maintenance

@@ -1,4 +1,4 @@
-import type { PlanStep } from '@fg2/shared-types/v1';
+import type { GrowthStage, PlanStep } from '@fg2/shared-types/v1';
 import { MAINTENANCE_VISIT_SECONDS, dosesFor } from '@fg2/shared-types/v1-schemas';
 import { EntryWriterService, UNDO_WINDOW_SECONDS } from '@common/v1/entry-writer.service';
 import { ProblemException } from '@common/v1/problem';
@@ -81,6 +81,16 @@ const problem = async (act: Promise<unknown>): Promise<{ status: number; code: s
   throw new Error('That was allowed, and should not have been.');
 };
 
+const phase = (id: string, stage: GrowthStage, day: number, plantIds: string[] | null = null) => ({
+  id,
+  stage,
+  startedAt: new Date(STARTED_AT.getTime() + (day - 1) * DAY_MS),
+  source: 'human' as const,
+  plantIds,
+  deviceId: DEVICE,
+  setBy: OWNER,
+});
+
 const seed = async (): Promise<void> => {
   await db.spaces.create([
     { id: ROOM, ownerId: OWNER, kind: 'room', name: 'The room', roomId: null },
@@ -96,7 +106,7 @@ const seed = async (): Promise<void> => {
       type: 'photoperiod',
       slug: 'spring-run',
       startedAt: STARTED_AT,
-      phases: [{ id: 'phase-1', stage: 'vegetative', startedAt: STARTED_AT, source: 'human', plantIds: null, deviceId: DEVICE, setBy: OWNER }],
+      phases: [phase('phase-1', 'vegetative', 1), phase('phase-2', 'flowering', 22)],
       placements: [{ id: 'placement-1', spaceId: SPACE, startedAt: STARTED_AT, endedAt: null, plantIds: null }],
       scheme: {
         origin: { type: 'asset', assetId: 'biobizz', version: '2026-01' },
@@ -530,6 +540,81 @@ describe('a feed, which is the one with arithmetic in it', () => {
     });
 
     expect(entry.values).toMatchObject({ schemeWeek: 3, doses: [{ productKey: 'bio_grow', amount: 6, unit: 'ml' }] });
+  });
+
+  /** The grid flips in week 4; the grow is in its fifth week and has not. */
+  it('holds the last week before the flip while the grow does not flower', async () => {
+    await db.grows.updateOne({ id: GROW }, { $set: { phases: [phase('phase-1', 'vegetative', 1)] } });
+    const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+
+    expect(entry.values).toMatchObject({ schemeWeek: 3, doses: [{ productKey: 'bio_grow', amount: 6, unit: 'ml' }] });
+  });
+
+  it('leaves a feed as it was written when the flip is entered afterwards for a day before it', async () => {
+    await db.grows.updateOne({ id: GROW }, { $set: { phases: [phase('phase-1', 'vegetative', 1)] } });
+    const before = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+    await db.grows.updateOne({ id: GROW }, { $push: { phases: phase('phase-2', 'flowering', 22) } });
+    const after = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+
+    expect((await db.entries.findOne({ id: before.id }).lean())!.values).toEqual(before.values);
+    expect(after.values).toMatchObject({ schemeWeek: 5 });
+  });
+
+  it('goes by the plants a feed names, and in a split grow by those it is headed by', async () => {
+    await db.plants.create([
+      { id: 'plant-2', growId: GROW, strain: 'Gelato', label: 'Gelato 1' },
+      { id: 'plant-3', growId: GROW, strain: 'Gelato', label: 'Gelato 2' },
+    ]);
+    await db.grows.updateOne(
+      { id: GROW },
+      { $set: { phases: [phase('phase-1', 'vegetative', 1), phase('phase-2', 'flowering', 22, ['plant-2', 'plant-3'])] } },
+    );
+    const weekFor = async (plantIds: string[]) => {
+      const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, plantIds, values: { kind: 'feed', litres: 3 } });
+      return entry.values.kind === 'feed' && entry.values.schemeWeek;
+    };
+
+    expect(await weekFor([PLANT])).toBe(3);
+    expect(await weekFor(['plant-2'])).toBe(5);
+    expect(await weekFor([])).toBe(5);
+  });
+
+  /** Two of three flipped on day 22; the grow stays in flower when the third is gone, however it went. */
+  it.each([
+    ['taken out of the grow', () => db.plants.deleteOne({ id: PLANT })],
+    ['cut', () => db.plants.updateOne({ id: PLANT }, { $set: { status: 'harvested' } })],
+    [
+      'moved away',
+      () =>
+        db.grows.updateOne(
+          { id: GROW },
+          { $push: { placements: { id: 'placement-3', spaceId: null, startedAt: new Date(), endedAt: null, plantIds: [PLANT] } } },
+        ),
+    ],
+  ])('goes on feeding a split grow in flower once the plant left in veg is %s', async (_, leaves) => {
+    await db.plants.create([
+      { id: 'plant-2', growId: GROW, strain: 'Gelato', label: 'Gelato 1' },
+      { id: 'plant-3', growId: GROW, strain: 'Gelato', label: 'Gelato 2' },
+    ]);
+    await db.grows.updateOne(
+      { id: GROW },
+      { $set: { phases: [phase('phase-1', 'vegetative', 1), phase('phase-2', 'flowering', 22, ['plant-2', 'plant-3'])] } },
+    );
+    await leaves();
+    const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+
+    expect(entry.values).toMatchObject({ schemeWeek: 5 });
+  });
+
+  it('writes the week and the doses the sheet showed where it says them', async () => {
+    const doses = [{ productKey: 'bio_grow', name: 'Bio·Grow', amount: 8, unit: 'ml' }];
+    const entry = await entries.create(session(OWNER), {
+      kind: 'feed',
+      growId: GROW,
+      values: { kind: 'feed', litres: 4, schemeWeek: 3, doses },
+    });
+
+    expect(entry.values).toMatchObject({ schemeWeek: 3, doses });
   });
 
   it('stores what was actually given when the doses were edited', async () => {

@@ -1,5 +1,5 @@
 import { ExecutionContext } from '@nestjs/common';
-import type { EntryKind, EntrySource, MediaKind } from '@fg2/shared-types/v1';
+import type { EntryKind, EntrySource, GrowUpdate, MediaKind } from '@fg2/shared-types/v1';
 import { stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { growthStage } from '@fg2/shared-types/v1-schemas/common.js';
 import { Reflector } from '@nestjs/core';
@@ -286,6 +286,19 @@ describe('what a grow´s phases and placements mean', () => {
       { stage: 'vegetative', preset: null, phaseDay: 11, plantIds: ['a', 'b'] },
       { stage: 'drying', preset: null, phaseDay: 1, plantIds: ['c'] },
     ]);
+  });
+
+  it('names the plants at its head, whose phases a feed for the whole grow goes by, also where one group is all that is left', () => {
+    const flowering = phase({ id: 'phase-flower', stage: 'flowering', startedAt: new Date('2026-05-06T08:00:00.000Z'), plantIds: ['a', 'b'] });
+    const grow = grown({ phases: [phase({ id: 'phase-veg' }), flowering] });
+    const head = (plants: PlantDocument[], hide = NOTHING_HIDDEN) => summaryOf(grow, plants, hide, null, TEN_DAYS_LATER).headPlantIds;
+    const cut = (id: string) => ({ id, status: 'harvested' }) as PlantDocument;
+    const standing = (id: string) => ({ id, status: 'active' }) as PlantDocument;
+
+    expect(head(planted('a', 'b', 'c'))).toEqual(['a', 'b']);
+    expect(head(planted('a', 'b'))).toEqual(['a', 'b']);
+    expect(head([cut('a'), cut('b'), standing('c')])).toEqual(['c']);
+    expect(head(planted('a', 'b'), { ...NOTHING_HIDDEN, counts: true })).toEqual([]);
   });
 
   it('says where each plant stands, from the open placements', () => {
@@ -739,6 +752,32 @@ describe('correcting a phase', () => {
   it('says there is no such phase rather than inventing one', async () => {
     const grow = await started();
     await expect(grows.updatePhase(grow.id, 'no-such-phase', { stage: 'drying' }, NOTHING_HIDDEN)).rejects.toThrow(ProblemException);
+  });
+});
+
+describe('an autoflower that turns out to be photoperiodic', () => {
+  const grid = [3, 4].map(week => ({ week, stage: week < 4 ? ('vegetative' as const) : ('flowering' as const), amounts: [] }));
+  const scheme = {
+    origin: { type: 'asset' as const, assetId: 'x', version: '1' },
+    strength: 1,
+    waterEc: null,
+    plantType: 'soil',
+    edited: false,
+    grid,
+  };
+  const flipAfter = async (from: 'autoflower' | 'photoperiod', body: GrowUpdate) => {
+    const grow = await started();
+    await grows.update(grow.id, { type: from, scheme: { ...scheme, flipWeek: null } }, NOTHING_HIDDEN);
+    return (await grows.update(grow.id, body, NOTHING_HIDDEN)).scheme?.flipWeek;
+  };
+
+  it('takes the flip of its grid, so that its scheme follows it into flower', async () => {
+    expect(await flipAfter('autoflower', { type: 'photoperiod' })).toBe(4);
+  });
+
+  it('keeps "none" where it was photoperiodic already, and what a scheme sent along says', async () => {
+    expect(await flipAfter('photoperiod', { type: 'photoperiod', name: 'Renamed' })).toBeNull();
+    expect(await flipAfter('autoflower', { type: 'photoperiod', scheme: { ...scheme, flipWeek: 3 } })).toBe(3);
   });
 });
 

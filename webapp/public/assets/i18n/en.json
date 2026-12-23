@@ -1532,7 +1532,7 @@
       "plantType": "Type",
       "plantTypePlaceholder": "medium",
       "flip": "Flip",
-      "noFlip": "none · auto",
+      "noFlip": "none",
       "weekShort": "w{{week}}",
       "perLitre": "per L",
       "refused": {
@@ -1540,7 +1540,11 @@
         "negative": "{{cell}}: a dose is 0 or more. The cell stays as it was."
       },
       "cellLabel": "{{product}}, week {{week}}",
-      "thisWeekLine": "Week {{week}} is this week.",
+      "thisWeekLine": "Scheme week {{week}} is this week.",
+      "flowerWeekLine": "Scheme week {{week}} is this week: flower, week {{flower}}.",
+      "heldWeekLine": "Scheme week {{week}} holds until the grow goes into flower.",
+      "heldPlantsWeekLine": "Scheme week {{week}} holds until these plants go into flower.",
+      "flipMovedLine": "The scheme begins flower in w{{week}}; it is set to w{{set}}.",
       "howLine": "Tap a cell to edit; a row is a product, and “+ product” adds one of your own.",
       "addProduct": "+ product",
       "productName": "Product",
@@ -3990,7 +3994,7 @@
     },
     "stage": {
       "title": "Phase",
-      "text": "The phase is where the plants are, from germination to curing. Germination means the same everywhere: seeds sprouting in the dark, and with its climate the device goes dark; seedling is the first phase with light. Entering one writes it on the grow: the date it began and a diary line – and with its climate its alarm rules on the devices the plants are with too (curing has none). Only recorded, it leaves the climate and the alarms as they are: a place’s alarms follow the climate set there, also where a second grow stands. The phase counts the grow’s days and weeks – the feeding plan and the curves go by it. On a grow that is over, a phase added afterwards repairs what it went through and moves nothing else."
+      "text": "The phase is where the plants are, from germination to curing. Germination means the same everywhere: seeds sprouting in the dark, and with its climate the device goes dark; seedling is the first phase with light. Entering one writes it on the grow: the date it began and a diary line – and with its climate its alarm rules on the devices the plants are with too (curing has none). Only recorded, it leaves the climate and the alarms as they are: a place’s alarms follow the climate set there, also where a second grow stands. The phase counts the grow’s days and weeks – the curves go by it. With flower, the feeding scheme goes into flower too. On a grow that is over, a phase added afterwards repairs what it went through and moves nothing else."
     },
     "stepPreset": {
       "title": "A preset in a step",
@@ -4038,7 +4042,7 @@
     },
     "phaseCorrection": {
       "title": "Correct or withdraw",
-      "text": "Both change the record only: the phase’s date, the day count it starts and its diary line. Neither puts back the targets or the light the devices were given at the time."
+      "text": "Both change the record only: the phase’s date, the day count it starts, its diary line and, where it is flower, the week of the feeding scheme. Neither puts back the targets or the light the devices were given at the time."
     },
     "autoflower": {
       "title": "Photoperiod or autoflower",
@@ -4062,7 +4066,7 @@
     },
     "feedFlip": {
       "title": "Flip week",
-      "text": "The scheme is read by the grow’s own week, counted from day 1. The flip week says when the grow went to 12/12 and marks the scheme’s weeks from then on as flowering; it does not switch the light or enter a phase."
+      "text": "The week in which the scheme’s flowering begins. As soon as the grow enters the phase Flower, this week applies – also when that is earlier or later than the scheme has it: if flower comes earlier, the weeks up to it are skipped; if it comes later, the last week before flower goes on. With “none”, only the grow’s weeks from day 1 count. Feedings already logged stay as they are. The flip week here does not switch the light or enter a phase."
     },
     "muteAll": {
       "title": "Mute all",
@@ -4412,7 +4416,7 @@
     },
     "feedGrid": {
       "title": "The grid",
-      "text": "Tap a cell to change it; a row is a product, and “+ Product” adds one of your own. The flower columns begin in the week of the flip. EC figures are what your meter should read with this water (chart value + water EC). The manufacturer’s chart is a starting point, not a rule. Changes to this grid only affect what these plants get. A scheme on your own shelf is a copy: edited later, every running grow stays fed exactly as before."
+      "text": "Tap a cell to change it; a row is a product, and “+ Product” adds one of your own. The columns from the flip week on are flower: they apply from the day the grow enters the phase Flower. EC figures are what your meter should read with this water (chart value + water EC). The manufacturer’s chart is a starting point, not a rule. Changes to this grid only affect what these plants get. A scheme on your own shelf is a copy: edited later, every running grow stays fed exactly as before."
     },
     "harvestWeights": {
       "title": "Weight",

@@ -1542,7 +1542,7 @@
       "plantType": "Art",
       "plantTypePlaceholder": "Medium",
       "flip": "Umstellung",
-      "noFlip": "keine · Auto",
+      "noFlip": "keine",
       "weekShort": "W{{week}}",
       "perLitre": "pro L",
       "refused": {
@@ -1550,7 +1550,11 @@
         "negative": "{{cell}}: Eine Dosis ist 0 oder mehr. Die Zelle bleibt, wie sie war."
       },
       "cellLabel": "{{product}}, Woche {{week}}",
-      "thisWeekLine": "Woche {{week}} ist diese Woche.",
+      "thisWeekLine": "Schema-Woche {{week}} ist diese Woche.",
+      "flowerWeekLine": "Schema-Woche {{week}} ist diese Woche: Blüte, Woche {{flower}}.",
+      "heldWeekLine": "Schema-Woche {{week}} gilt, bis der Grow in die Blüte geht.",
+      "heldPlantsWeekLine": "Schema-Woche {{week}} gilt, bis diese Pflanzen in die Blüte gehen.",
+      "flipMovedLine": "Das Schema beginnt die Blüte in W{{week}}, eingestellt ist W{{set}}.",
       "howLine": "Tipp auf eine Zelle, um sie zu ändern. Jede Zeile ist ein Produkt; mit „+ Produkt“ fügst du ein eigenes hinzu.",
       "addProduct": "+ Produkt",
       "productName": "Produkt",
@@ -4000,7 +4004,7 @@
     },
     "stage": {
       "title": "Phase",
-      "text": "Die Phase sagt, wie weit die Pflanzen sind, von der Keimung bis zur Reifung. Keimung heißt überall dasselbe: Samen keimen im Dunkeln, und mit ihrem Klima schaltet das Gerät das Licht aus; der Sämling ist die erste Phase mit Licht. Beginnst du eine Phase, kommt sie mit Startdatum und einer Tagebuchzeile in den Grow – und mit ihrem Klima auch ihre Alarmregeln für die Geräte, bei denen die Pflanzen stehen (die Reifung hat keine). Trägst du sie nur ein, bleiben Klima und Alarme, wie sie sind: Die Alarme eines Orts richten sich nach dem Klima, das dort eingestellt ist – auch wenn dort ein zweiter Grow steht. Die Phase zählt die Tage und Wochen des Grows – danach richten sich Düngeplan und Kurven. Bei einem beendeten Grow berichtigt eine nachgetragene Phase nur, was er durchlaufen hat, und ändert sonst nichts."
+      "text": "Die Phase sagt, wie weit die Pflanzen sind, von der Keimung bis zur Reifung. Keimung heißt überall dasselbe: Samen keimen im Dunkeln, und mit ihrem Klima schaltet das Gerät das Licht aus; der Sämling ist die erste Phase mit Licht. Beginnst du eine Phase, kommt sie mit Startdatum und einer Tagebuchzeile in den Grow – und mit ihrem Klima auch ihre Alarmregeln für die Geräte, bei denen die Pflanzen stehen (die Reifung hat keine). Trägst du sie nur ein, bleiben Klima und Alarme, wie sie sind: Die Alarme eines Orts richten sich nach dem Klima, das dort eingestellt ist – auch wenn dort ein zweiter Grow steht. Die Phase zählt die Tage und Wochen des Grows – danach richten sich die Kurven. Mit der Blüte beginnt auch im Düngeschema die Blüte. Bei einem beendeten Grow berichtigt eine nachgetragene Phase nur, was er durchlaufen hat, und ändert sonst nichts."
     },
     "stepPreset": {
       "title": "Ein Preset im Schritt",
@@ -4048,7 +4052,7 @@
     },
     "phaseCorrection": {
       "title": "Korrigieren oder zurückziehen",
-      "text": "Beides ändert nur die Aufzeichnung: das Datum der Phase, die Tageszählung, die mit ihr beginnt, und ihre Tagebuchzeile. Keins von beiden nimmt Zielwerte oder Licht zurück, die die Geräte damals bekommen haben."
+      "text": "Beides ändert nur die Aufzeichnung: das Datum der Phase, die Tageszählung, die mit ihr beginnt, ihre Tagebuchzeile und, wenn es die Blüte ist, die Woche im Düngeschema. Keins von beiden nimmt Zielwerte oder Licht zurück, die die Geräte damals bekommen haben."
     },
     "autoflower": {
       "title": "Photoperiodisch oder Autoflower",
@@ -4072,7 +4076,7 @@
     },
     "feedFlip": {
       "title": "Umstellung",
-      "text": "Das Schema wird nach der Grow-Woche gelesen, gezählt ab Tag 1. Die Umstellung sagt, wann der Grow auf 12/12 ging, und kennzeichnet die Wochen des Schemas ab dann als Blüte; sie schaltet kein Licht um und beginnt keine Phase."
+      "text": "Die Woche, in der im Schema die Blüte beginnt. Sobald der Grow in die Phase Blüte geht, gilt diese Woche – auch wenn das früher oder später ist, als das Schema es vorsieht: Kommt die Blüte früher, fallen die Wochen bis dahin weg; kommt sie später, gilt die letzte Woche vor der Blüte weiter. Mit „keine“ zählen allein die Wochen des Grows ab Tag 1. Schon eingetragene Düngungen bleiben, wie sie sind. Die Umstellung hier schaltet kein Licht um und beginnt keine Phase."
     },
     "muteAll": {
       "title": "Alles stumm",
@@ -4422,7 +4426,7 @@
     },
     "feedGrid": {
       "title": "Das Raster",
-      "text": "Tipp auf eine Zelle, um sie zu ändern. Jede Zeile ist ein Produkt; mit „+ Produkt“ fügst du ein eigenes hinzu. Die Blüte-Spalten beginnen in der Woche der Umstellung. EC-Werte sind das, was dein Messgerät mit diesem Wasser anzeigen sollte (Tabellenwert + Wasser-EC). Die Tabelle des Herstellers ist ein Ausgangspunkt, keine Vorschrift. Änderungen an diesem Raster betreffen nur, was diese Pflanzen bekommen. Ein Schema im eigenen Regal ist eine Kopie: Bearbeitest du es später, bleibt jeder laufende Grow genau so gedüngt wie bisher."
+      "text": "Tipp auf eine Zelle, um sie zu ändern. Jede Zeile ist ein Produkt; mit „+ Produkt“ fügst du ein eigenes hinzu. Die Spalten ab der Woche der Umstellung sind die Blüte: Sie gelten ab dem Tag, an dem der Grow in die Phase Blüte geht. EC-Werte sind das, was dein Messgerät mit diesem Wasser anzeigen sollte (Tabellenwert + Wasser-EC). Die Tabelle des Herstellers ist ein Ausgangspunkt, keine Vorschrift. Änderungen an diesem Raster betreffen nur, was diese Pflanzen bekommen. Ein Schema im eigenen Regal ist eine Kopie: Bearbeitest du es später, bleibt jeder laufende Grow genau so gedüngt wie bisher."
     },
     "harvestWeights": {
       "title": "Gewicht",

@@ -394,6 +394,16 @@ describe('Start of a silent device that has not been handed what was stored', ()
   });
 });
 
+/** The grow of the place as its own read answers it, fed by a scheme of twelve weeks and with no phase to shift it. */
+const fedGrow = {
+  id: 'grow-1',
+  type: 'photoperiod',
+  startedAt: '2026-01-01T09:00:00.000Z',
+  phases: [],
+  scheme: { flipWeek: 4, grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) },
+  summary: { zone: 'UTC', groups: [] },
+};
+
 describe('Start of one place with a camera and a grow', () => {
   beforeEach(() => onePlace(overviewOf({ cameras: [camera()], grows: [growOf()] }), true));
 
@@ -639,7 +649,7 @@ describe('Start of one place with a camera and a grow', () => {
   });
 
   it('says what is left where a feeding scheme states how long the grow runs', async () => {
-    server.grow.set('grow-1', { id: 'grow-1', scheme: { grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) } });
+    server.grow.set('grow-1', fedGrow);
     draw();
 
     // Day 29 is week 5 of 12.
@@ -648,7 +658,7 @@ describe('Start of one place with a camera and a grow', () => {
 
   /** A grow reopened after its last plant came down read "Noch keine Phase", as if it waited for one. */
   it('says of a running grow whose plants are all harvested that they are, and no stage or harvest to come', async () => {
-    server.grow.set('grow-1', { id: 'grow-1', scheme: { grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) } });
+    server.grow.set('grow-1', fedGrow);
     onePlace(overviewOf({ grows: [growOf({ stage: null, stageWeek: null, standingCount: 0, allCut: true })] }), true);
     draw();
 

@@ -26,9 +26,8 @@ import type { Moved } from './grow-moved';
  * What a grow's `phases[]` and `placements[]` mean, worked out here and nowhere
  * else.
  *
- * The day counter, the phase a plant stands in, the week the feeding grid is
- * read at, the groups a split leaves behind and where each plant is are all
- * implied by the same two lists. Every screen shows some of them, so a client
+ * The day counter, the phase a plant stands in, the groups a split leaves
+ * behind and where each plant is are all implied by the same two lists. Every screen shows some of them, so a client
  * that worked them out itself would work them out again per screen and per
  * client - and the first of them to count a day differently would be a bug
  * nobody could see in the data. They ride on every answer that carries a grow
@@ -193,7 +192,8 @@ export const summaryOf = (grow: GrowDocument, plants: PlantDocument[], hide: Red
   // The grow is in the stage of the plants still standing: one cut in its own drying is in no stage of the grow's,
   // and a grow headed by it read "Trocknung" over a plant in flower, offering Reifung next.
   const standing = plants.filter(plant => plant.status === 'active');
-  const headline = (standing.length > 0 ? groupsOf(grow.phases, standing) : groups)[0]?.phase ?? latestPhase(grow.phases);
+  const head = (standing.length > 0 ? groupsOf(grow.phases, standing) : groups)[0];
+  const headline = head?.phase ?? latestPhase(grow.phases);
   // Counted from the grow's start whether a phase was entered or not, as its diary counts: one count everywhere.
   const dayNumber = growDayUpTo(origin, asOf, zone);
 
@@ -217,6 +217,7 @@ export const summaryOf = (grow: GrowDocument, plants: PlantDocument[], hide: Red
     isAuto: headline !== null && headline.source !== 'human',
     // One group is every plant in the same phase, which the headline already says.
     groups: told.length > 1 ? told : [],
+    headPlantIds: hide.counts ? [] : (head?.plantIds ?? []),
     locations: locationsOf(
       grow.placements,
       plants.map(plant => plant.id),

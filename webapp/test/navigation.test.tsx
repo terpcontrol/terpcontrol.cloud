@@ -182,6 +182,7 @@ const grow: GrowListItem = {
     stageWeek: null,
     isAuto: false,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: [] }],
   },
 };

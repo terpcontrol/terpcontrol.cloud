@@ -1242,7 +1242,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   two seconds is not offered.
 - **A grow's page after the whole-app walk** (the redesign session of 2026-11-13, not Chris):
   - *A grow's bar means one thing* (`GrowBar`, `screens/grow/GrowBar.tsx`; Start draws none since 2026-11-26): with a scheme
-    one track of the days gone of the days planned; without one the six stages as segments, the reached ones
+    one track of the days gone of the days planned, which are the days gone and what is left of the scheme from the
+    week the grow is on in it; without one the six stages as segments, the reached ones
     filled - never a fill by stage (67 % on the first day of Blüte).
   - *The head*: on a phone "Alle Grows" and ⋯ are a row of their own above the name, so a name has its line; a
     harvested plant is counted as harvested, not among the stages ("2 Veg, 1 geerntet").
@@ -1387,7 +1388,12 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     which the route holds a watering and a feed to as well, 400 `validation_failed`). The keypad for a reading carries the decimal mark of the reader's language.
   - *A view's title is its kind* ("Düngen"), so it fits beside the moment; which week of which scheme the doses
     are read from stands with what the line is about. A grow fed by no scheme lists no doses and says nothing
-    in their place.
+    in their place. The week follows the flip (Chris, 2026-12-22; [ADR 0001](../adr/0001-app-rewrite-data-model.md),
+    `scheme`): the flowering weeks begin with the phase Blüte, and the last week before them holds until then. Düngung
+    says so under the grid where the scheme's week is not the grow's: "Schema-Woche 4 ist diese Woche: Blüte, Woche
+    1.", "Schema-Woche 3 gilt, bis der Grow in die Blüte geht." The sheet says the second as well, since that is where the dose is
+    read - for a line about some plants "…, bis diese Pflanzen in die Blüte gehen." An "Umstellung" that is not the
+    scheme's own is said, on a grid not edited otherwise, under the grid ("Das Schema beginnt die Blüte in W7, eingestellt ist W4.") beside the way back.
   - *The moment's pop-up stays inside the window*, also with what it says about the grow's start in it.
   - *A correction and a line taken back are answered by a toast*: the sheet is gone, and the line may be days up
     the page.

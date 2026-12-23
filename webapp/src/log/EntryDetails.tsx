@@ -46,7 +46,7 @@ import { Facts } from '@/ui/Facts';
 import { factsOf, unbroken } from '@/ui/fact-text';
 import { Asking } from '@/ui/Asking';
 import { looseFigure, typedFigure, unitShown } from '@/ui/figures';
-import { Help } from '@/ui/Help';
+import { Help, Term } from '@/ui/Help';
 import { PictureStrip, PictureViewer } from '@/ui/PictureViewer';
 import { refusalText } from '@/ui/refusal';
 import { useMayManage } from '@/ui/session-access';
@@ -61,6 +61,7 @@ import {
   litresOf,
   nextStage,
   readingsOf,
+  schemeStand,
   schemeStep,
   stageOfPlants,
   startsAfter,
@@ -81,8 +82,9 @@ import { byTheGrower } from '@/ui/grower-entry';
  *
  * It is the same view for every kind that has any, because they differ in which
  * of those four they show and in nothing else. The doses are worked out with
- * the contract's own function, so what is drawn here is what the server will
- * store; nothing is sent with them, and the server reads the grid again.
+ * the contract's own function and sent as they were drawn, with the week they
+ * were read from: a page that has not heard of a flip or an edited grid yet
+ * would otherwise show one dose and have the server write another.
  *
  * A line written here goes through the queue like a tap does - sheet closed,
  * toast up, Undo for five seconds. Correcting a line that already exists does
@@ -225,7 +227,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   // A feed that was recorded is corrected from what it recorded - the week its doses were read from and the doses -,
   // never from the week its date falls in now: the grid or the grow's start may have moved since.
   const recorded = entry?.values.kind === 'feed' ? entry.values : null;
-  const step = recorded ? null : schemeStep(grow, at);
+  const stand = recorded || kind !== 'feed' ? null : schemeStand(grow, at, plantIds);
+  const step = recorded ? null : schemeStep(grow, at, plantIds);
   const week = recorded ? recorded.schemeWeek : (step?.week ?? null);
   // What the line will say it is: the day it is dated to, not the day it is being written on.
   const filed = said ? { ...aimed, dayNumber: dayAt(grow, aimed, said) } : aimed;
@@ -234,7 +237,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   const showsText = kind === 'note' || kind === 'training' || kind === 'photo';
   // A note is its words: one without any says nothing and is not written.
   const nothingSaid = kind === 'note' && text.trim() === '';
-  const doses = recorded ? keptDoses(recorded, litres) : dosesOf(grow, litres, at);
+  const doses = recorded ? keptDoses(recorded, litres) : dosesOf(grow, litres, at, plantIds);
   // A reading that was typed and is no number is said to be none, by its name: left out silently it was a figure lost.
   const unread = showsReadings ? shown.find(slot => (readings[slot] ?? '').trim() !== '' && typedFigure(readings[slot]) === null) : undefined;
   const fieldName = (slot: string): string => {
@@ -264,7 +267,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       case 'feed':
         return recorded
           ? { kind: 'feed', litres, schemeWeek: recorded.schemeWeek, doses, readings: taken }
-          : { kind: 'feed', litres, readings: taken };
+          : // What the page did not know yet - the grow has not arrived, or has no scheme - is left to the server.
+            { kind: 'feed', litres, ...(stand ? { schemeWeek: stand.week, doses } : {}), readings: taken };
       case 'measurement':
         return { kind: 'measurement', readings: taken };
       case 'training':
@@ -422,6 +426,12 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         />
         {kind === 'feed' && week !== null ? <Help topic="mixing" /> : null}
       </p>
+      {/* A plant in flower whose phase was never entered is dosed for veg: said where the doses are read. */}
+      {stand?.held ? (
+        <p className={styles.lastTime}>
+          <Term topic="feedFlip">{t(plantIds.length > 0 ? 'grow.scheme.heldPlantsWeekLine' : 'grow.scheme.heldWeekLine', { week: stand.week })}</Term>
+        </p>
+      ) : null}
 
       {choosesPlants ? (
         <div className={`${ui.wrap} ${styles.targets}`} role="group" aria-label={t('log.linePlants')}>

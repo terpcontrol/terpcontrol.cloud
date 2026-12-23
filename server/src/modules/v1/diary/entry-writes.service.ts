@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import type { Entry, EntryCreate, EntryUpdate, HarvestEntryValues } from '@fg2/shared-types/v1';
+import type { Entry, EntryCreate, EntryUpdate, EntryValues, HarvestEntryValues } from '@fg2/shared-types/v1';
 import { MAINTENANCE_VISIT_SECONDS } from '@fg2/shared-types/v1-schemas';
 import { AccessService, needToEditEntry, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Need } from '@common/v1/access.types';
@@ -22,6 +22,7 @@ import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DEMO_WRITE_MESSAGE } from '@utils/demo';
 import { spacesNow } from '../grow/grow-places';
+import { NOTHING_HIDDEN, summaryOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { shareOut } from '../grow/harvest-shares';
 import { completionsOf, dueTasksOf, remindersAbout } from './due-tasks';
@@ -67,9 +68,26 @@ export class EntryWritesService {
     private readonly growing: GrowsService,
   ) {}
 
-  /** The zone the week of a feed is counted in: the calendar of the grow's owner. */
-  private zoneOf(grow: GrowDocument | null): Promise<string | null> {
-    return grow ? zoneOfOwner(this.users, grow.ownerId) : Promise.resolve(null);
+  /**
+   * What is stored of what was typed. A feed's week is counted on the calendar of the grow's owner, by the phases of
+   * the plants it names; one for the whole of a split grow goes by the plants the grow is headed by, as its pages do
+   * (`summary.headPlantIds`).
+   */
+  private async resolved(
+    values: Parameters<typeof resolveEntryValues>[0],
+    grow: GrowDocument | null,
+    occurredAt: Date,
+    plantIds: string[],
+  ): Promise<EntryValues> {
+    if (values.kind !== 'feed' || !grow?.scheme) return resolveEntryValues(values, grow, occurredAt, null, plantIds);
+
+    const zone = await zoneOfOwner(this.users, grow.ownerId);
+    const split = plantIds.length === 0 && grow.phases.some(phase => phase.plantIds !== null);
+    const fed = split
+      ? summaryOf(grow, await this.plants.find({ growId: grow.id }).lean<PlantDocument[]>(), NOTHING_HIDDEN, zone).headPlantIds
+      : plantIds;
+
+    return resolveEntryValues(values, grow, occurredAt, zone, fed);
   }
 
   /**
@@ -119,7 +137,7 @@ export class EntryWritesService {
       plantIds: body.plantIds ?? [],
       text: body.text ?? null,
       mediaIds: body.mediaIds ?? [],
-      values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)),
+      values: await this.resolved(body.values, grow, occurredAt, body.plantIds ?? []),
       sendId: body.sendId,
     };
     const closes =
@@ -183,7 +201,7 @@ export class EntryWritesService {
       plantIds: [],
       text: body.text ?? null,
       mediaIds: [],
-      values: resolveEntryValues(body.values, grow, body.occurredAt, await this.zoneOf(grow)),
+      values: await this.resolved(body.values, grow, body.occurredAt, []),
     };
     const closes = body.taskId !== undefined ? body.taskId : await this.dueTaskOf(body.kind, grow, body.occurredAt, grow ? spacesNow(grow) : []);
 
@@ -237,7 +255,7 @@ export class EntryWritesService {
       ...(body.text !== undefined ? { text: body.text } : {}),
       ...(body.mediaIds !== undefined ? { mediaIds: body.mediaIds ?? [] } : {}),
       ...(body.occurredAt !== undefined ? { occurredAt } : {}),
-      ...(body.values ? { values: resolveEntryValues(body.values, grow, occurredAt, await this.zoneOf(grow)) } : {}),
+      ...(body.values ? { values: await this.resolved(body.values, grow, occurredAt, targets.plantIds ?? []) } : {}),
     };
 
     if (entry.kind === 'harvest' && occurredAt.getTime() !== entry.occurredAt.getTime()) {
