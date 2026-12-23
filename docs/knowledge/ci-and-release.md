@@ -116,8 +116,10 @@ document holds what those comments cannot: the rules behind them, the settings t
   machine visible, had jest start a worker - each with its own in-memory MongoDB - per CPU; MongoDB timed out and
   workers were killed for memory. The same run filled the disk Docker Desktop shares between every stack of the
   machine. So the container is pinned to 4 CPUs (a cpuset, which is what `availableParallelism()` sees) and 8 GB,
-  and a hook before and after every job throws the runner's images and cache away when that disk has under 20 GB
-  free.
+  and a hook before and after every job, and every 10 minutes in between, throws the runner's images and cache away
+  when that disk has under 20 GB free. The timer came after the disk ran full under an idle runner holding 18 GB
+  (2026-12-23): the other stacks fill it too, and every job of the next run then failed before its first step with
+  `No space left on device`.
 - **ARM64, where hosted runners are x86.** Every job builds there: `build-fw.sh` built all variants in the runner
   (17 minutes with an empty cache, PlatformIO's downloads most of it) and the Garmin build container builds on ARM64
   (2026-12-18). A failure that only the self-hosted runner shows may be the architecture.
