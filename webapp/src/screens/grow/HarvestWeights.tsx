@@ -9,7 +9,7 @@ import { Sheet } from '@/ui/Sheet';
 import { Block } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { calendarDay, useZone } from '@/ui/zone';
-import { namesOf, shareNote, weightLine, weightRefusal, weightsOf, type Weights } from './harvest';
+import { namesOf, shareNote, weightDoubt, weightLine, weightRefusal, weightsOf, type Weights } from './harvest';
 import { Weight } from './HarvestSheet';
 import styles from './Lifecycle.module.css';
 
@@ -45,6 +45,7 @@ export function HarvestWeights({ about, onClose }: { about: Weighed; onClose: ()
   const refused = refusals.find(one => one.why !== null) ?? null;
   const refusal = useId();
   const share = count > 1 ? shareNote(t, count, after.wetWeightG, after.dryWeightG) : '';
+  const doubt = weightDoubt(t, after);
   const unchanged = after.wetWeightG === before.wetWeightG && after.dryWeightG === before.dryWeightG;
   const said = (weights: Weights) => t('grow.lifecycle.weigh.said', { plants: named, weights: weightLine(t, weights) });
 
@@ -77,6 +78,11 @@ export function HarvestWeights({ about, onClose }: { about: Weighed; onClose: ()
           {refused ? (
             <p id={refusal} className={ui.problem} role="alert">
               {t(refused.why === 'number' ? 'log.readingNoNumber' : 'grow.lifecycle.harvest.belowZero', { name: refused.label })}
+            </p>
+          ) : null}
+          {doubt && !refused ? (
+            <p className={ui.note} role="status">
+              {doubt}
             </p>
           ) : null}
           {share ? <p className={ui.note}>{share}</p> : null}

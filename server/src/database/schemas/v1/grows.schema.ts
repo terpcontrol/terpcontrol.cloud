@@ -13,7 +13,12 @@ import type {
 } from '@fg2/shared-types/v1';
 
 export type PhaseDocument = Omit<Phase, 'startedAt'> & { startedAt: Date };
-export type PlacementDocument = Omit<Placement, 'startedAt' | 'endedAt'> & { startedAt: Date; endedAt: Date | null };
+export type PlacementDocument = Omit<Placement, 'startedAt' | 'endedAt'> & {
+  startedAt: Date;
+  endedAt: Date | null;
+  /** When the grow's owner lost their access to the place, whose guest they were. The server's own, in no answer (`grow-sight.ts`). */
+  seenUntil?: Date | null;
+};
 
 /**
  * The whole story of a set of plants. `phases[]` and `placements[]` are embedded
@@ -73,6 +78,7 @@ const placementSchema = new Schema<PlacementDocument>(
     startedAt: { type: Date, required: true },
     endedAt: { type: Date, default: null },
     plantIds: { type: [String], default: null },
+    seenUntil: { type: Date, default: null },
   },
   embedded,
 );

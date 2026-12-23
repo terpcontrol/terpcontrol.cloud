@@ -13,8 +13,9 @@ import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { AccessContext, AccessRange, Grant, Grantee, Need, ResolvedSubject, SubjectRef, SubjectType } from './access.types';
-import { PlacedCamera, placesShownBy, staysIn, staysOf } from './camera-placements';
+import { PlacedCamera, placesShownBy, shotsOf, staysOf } from './camera-placements';
 import { readsFromOf } from './device-placements';
+import { Eyes, livedStays, seenGrows, showsGrow } from './grow-sight';
 import { forbidden, notFound } from './problem';
 import { overlapsRange, stillValid } from './range';
 
@@ -41,6 +42,11 @@ const REFUSED: Readonly<Record<Need, string>> = { own: 'owned', manage: 'managed
 export const needToEditEntry = (ctx: AccessContext, authorId: string | null): Need =>
   !ctx.isDemo && ctx.userId !== null && ctx.userId === authorId ? 'log' : 'manage';
 
+/** What a read asks for beyond the ordinary: `throughGrow` is a place's read that can tell one grow's part of it, so that a link on the grow may reach it. */
+export interface Reach {
+  throughGrow?: boolean;
+}
+
 @Injectable()
 export class AccessService {
   constructor(
@@ -56,9 +62,9 @@ export class AccessService {
   ) {}
 
   /** The decision itself. `null` is a refusal, and so is a subject that does not exist. */
-  public async access(ctx: AccessContext, ref: SubjectRef, need: Need): Promise<Grant | null> {
+  public async access(ctx: AccessContext, ref: SubjectRef, need: Need, { throughGrow = false }: Reach = {}): Promise<Grant | null> {
     const subject = await this.resolve(ref, need);
-    return subject ? this.decide(ctx, subject, need) : null;
+    return subject ? this.decide(ctx, subject, need, throughGrow) : null;
   }
 
   /**
@@ -66,8 +72,8 @@ export class AccessService {
    * is told it is not there, so that a refusal never reports whether something
    * exists to somebody who is not allowed to know.
    */
-  public async require(ctx: AccessContext, ref: SubjectRef, need: Need): Promise<Grant> {
-    const grant = await this.access(ctx, ref, need);
+  public async require(ctx: AccessContext, ref: SubjectRef, need: Need, reach: Reach = {}): Promise<Grant> {
+    const grant = await this.access(ctx, ref, need, reach);
     if (grant) return grant;
 
     const visible = need === 'view' ? null : await this.access(ctx, ref, 'view');
@@ -76,37 +82,54 @@ export class AccessService {
       : notFound(`${ref.type}_not_found`, `There is no ${ref.type} with that id.`);
   }
 
+  /**
+   * The grows with their stays narrowed to what these eyes may see of the places (`grow-sight.ts`): the other half of
+   * the decision for a grow, which says which grow is read and not how much of somebody else's place comes with it.
+   */
+  public seen<T extends Pick<GrowDocument, 'ownerId' | 'placements'>>(grows: readonly T[], eyes: Eyes): Promise<T[]> {
+    return seenGrows({ spaces: this.spaces, memberships: this.memberships }, grows, eyes);
+  }
+
   // -------------------------------------------------------------------------
   // The decision
   // -------------------------------------------------------------------------
 
-  private async decide(ctx: AccessContext, subject: ResolvedSubject, need: Need): Promise<Grant | null> {
+  private async decide(ctx: AccessContext, subject: ResolvedSubject, need: Need, throughGrow: boolean): Promise<Grant | null> {
     if (ctx.isAdmin) return this.grant(subject, need, 'admin');
 
     if (ctx.isDemo) {
-      if (need === 'view' && (await this.inTheDemo(ctx, subject))) return { ...this.grant(subject, need, 'demo'), tourOf: ctx.demoOwnerId! };
+      if (need === 'view' && (await this.inTheDemo(ctx, subject)))
+        return { ...this.grant(subject, need, 'demo'), tourOf: ctx.demoOwnerId!, seesAs: ctx.demoOwnerId };
       // A demo session is a tour and not an account, so it is nobody's owner and
       // nobody's member - but it may still open a public page or a link.
     }
 
     const userId = ctx.isDemo ? null : ctx.userId;
 
-    if (userId !== null && subject.ownerId === userId) return this.grant(subject, need, 'owner');
+    if (userId !== null && subject.ownerId === userId) return { ...this.grant(subject, need, 'owner'), seesAs: userId };
 
     if (userId !== null && subject.spaceIds.length > 0) {
       const roles = await this.rolesIn(userId, [...subject.spaceIds, ...(subject.stood ?? []).flatMap(one => one.spaceIds)]);
       const role = roleOver(roles, placesShown(subject));
       // A member logs and reads; managing takes the second role, and owning is
       // never a membership.
-      if (role !== null) return allows(role, need) ? this.grant(subject, need, 'member', spaceId => allows(roles.get(spaceId), need)) : null;
+      if (role !== null) {
+        return allows(role, need) ? { ...this.grant(subject, need, 'member', spaceId => allows(roles.get(spaceId), need)), seesAs: userId } : null;
+      }
     }
 
     if (need !== 'view') return null;
 
+    // Somebody whose access to the place ended keeps the pictures of what their grow saw there until then.
+    if (userId !== null && subject.witnesses.includes(userId)) return { ...this.grant(subject, need, 'member'), seesAs: userId };
+
     if (subject.isPublic) return this.grant(subject, need, 'public');
 
-    const covered = await this.coveringLink(ctx, subject);
-    return covered ? this.grant(subject, need, 'share', spaceId => spaceId === covered.link.subject.id, covered.link, covered.range) : null;
+    const covered = await this.coveringLink(ctx, subject, throughGrow);
+    if (!covered) return null;
+
+    const { link, range } = covered;
+    return { ...this.grant(subject, need, 'share', spaceId => spaceId === link.subject.id, link, range), ...(await this.reachOf(link, subject)) };
   }
 
   /**
@@ -149,6 +172,18 @@ export class AccessService {
     };
   }
 
+  /**
+   * What a link reaches besides its window. One on a grow is the grow's owner's, and a place it reaches is told as
+   * that grow's alone; one on a place is the place's owner's, who sees every grow standing there.
+   */
+  private async reachOf(link: ShareLinkDocument, subject: ResolvedSubject): Promise<Pick<Grant, 'onlyGrow' | 'seesAs'>> {
+    if (link.subject.type === 'grow') return subject.ref.type === 'space' ? { onlyGrow: link.subject.id } : {};
+    if (subject.growIds.length === 0) return {};
+
+    const place = await this.spaces.findOne({ id: link.subject.id }, { ownerId: 1 }).lean<Pick<SpaceDocument, 'ownerId'>>();
+    return { seesAs: place?.ownerId ?? null };
+  }
+
   /** A public grow is readable for as long as it ran, and no further. */
   private rangeOf(subject: ResolvedSubject, grantee: Grantee): AccessRange | null {
     return grantee === 'public' ? subject.publicRange : null;
@@ -162,20 +197,27 @@ export class AccessService {
   /**
    * The link the request came in on, when it is still valid and reaches this
    * subject, with the window it reaches it over. A link on a grow covers the
-   * grow and everything that names it, and - for a stretch of days - the places
-   * it stood in then (`stayInside`); a link on a space covers whatever stands in
+   * grow and everything that names it, and never the place around it (Chris,
+   * 2026-12-22) - only the read that asks for it, a place's Verlauf, is answered
+   * for a stretch of days the grow stood there (`stayInside`), and tells that
+   * grow's part alone (`onlyGrow`); a link on a space covers whatever stands in
    * that space.
    */
-  private async coveringLink(ctx: AccessContext, subject: ResolvedSubject): Promise<{ link: ShareLinkDocument; range: AccessRange } | null> {
+  private async coveringLink(
+    ctx: AccessContext,
+    subject: ResolvedSubject,
+    throughGrow: boolean,
+  ): Promise<{ link: ShareLinkDocument; range: AccessRange } | null> {
     if (!ctx.shareToken) return null;
 
     const link = await this.shareLinks.findOne({ token: ctx.shareToken }).lean();
     if (!link || !stillValid(link)) return null;
 
     if (link.subject.type === 'grow' && subject.ref.type === 'space') {
-      if (link.kind !== 'view') return null;
-      const grow = await this.grows.findOne({ id: link.subject.id }, { placements: 1 }).lean();
-      const stay = grow ? stayInside(grow.placements, subject.ref.id, link.range) : null;
+      if (!throughGrow || link.kind !== 'view') return null;
+      const grow = await this.grows.findOne({ id: link.subject.id }, { ownerId: 1, placements: 1, endedAt: 1 }).lean<StayedGrow>();
+      const [seen] = grow ? await this.seen([grow], null) : [];
+      const stay = seen ? stayInside(livedStays(seen), subject.ref.id, link.range) : null;
       return stay ? { link, range: stay } : null;
     }
 
@@ -241,6 +283,8 @@ export class AccessService {
         // for it owns it, and to everybody else - a member, a link, a public
         // reader - it is not there at all.
         if (picture.kind === 'export') return { ...this.blank(ref), ownerId: picture.uploadedBy, personal: true };
+        // An avatar hangs on nothing either; where it is shown beside a handle, the public page decides that for itself.
+        if (picture.kind === 'avatar') return { ...this.blank(ref), ownerId: picture.uploadedBy };
 
         const subject = await this.ofAttachment(ref, need, picture.growId, picture.spaceId, null, picture);
         return { ...subject, ofACamera: picture.cameraId !== null };
@@ -318,16 +362,12 @@ export class AccessService {
    * A picture belongs to the place its camera stood in when the shutter closed, wherever the camera went since; a film
    * to every place it shows.
    */
-  private async ofCameraPicture(
-    ref: SubjectRef,
-    cameraId: string,
-    picture: Pick<MediaDocument, 'kind' | 'capturedAt' | 'endsAt' | 'filmedIn'>,
-  ): Promise<ResolvedSubject | null> {
+  private async ofCameraPicture(ref: SubjectRef, cameraId: string, picture: Taken): Promise<ResolvedSubject | null> {
     const camera = await this.cameras.findOne({ id: cameraId }, { ownerId: 1, spaceId: 1, placements: 1 }).lean();
     if (!camera) return null;
 
     const places = placesShownBy(camera, picture);
-    const shows = await Promise.all(places.map(spaceId => this.widen([spaceId])));
+    const [shows, shown] = await Promise.all([Promise.all(places.map(spaceId => this.widen([spaceId]))), this.growsShown(camera, picture)]);
 
     return {
       ...this.blank(ref),
@@ -343,7 +383,8 @@ export class AccessService {
       // public: a grow read through its own address is granted `view` by
       // being public, and a camera never is, so a still is still refused to
       // anybody who does not hold a link that carries cameras.
-      growIds: await this.growsShown(places, firstThere(camera, places, picture)),
+      growIds: shown.map(grow => grow.id),
+      witnesses: shown.map(grow => grow.ownerId),
     };
   }
 
@@ -384,7 +425,7 @@ export class AccessService {
       growIds: [grow.id],
       // An ended grow keeps its last placement open, as the record of where it stood.
       standsIn: grow.endedAt === null ? placements.flatMap(placement => (placement.endedAt === null ? [placement.spaceId] : [])) : [],
-      stays: placements.map(placement => ({
+      stays: livedStays({ endedAt: grow.endedAt, placements }).map(placement => ({
         spaceIds: rooms.get(placement.spaceId) ?? [placement.spaceId],
         startedAt: placement.startedAt,
         endedAt: placement.endedAt,
@@ -397,22 +438,25 @@ export class AccessService {
   /**
    * The grows that stood in a space at one instant. A tent holds one most of the
    * time and two while a grow is being handed over, and a picture taken then is
-   * a picture of both. A film of several places is of a grow that stood in all.
+   * a picture of both. A film is of the grows that stood where its camera did for
+   * the whole of it - and of the one whose own film it is, wherever that grow
+   * stood later -, and nothing is of a grow that had ended, or whose owner no
+   * longer saw the place.
    */
-  private async growsShown([spaceId, ...others]: (string | null)[], at: Date): Promise<string[]> {
-    if (!spaceId) return [];
+  private async growsShown(camera: PlacedCamera, picture: Taken): Promise<Pick<GrowDocument, 'id' | 'ownerId'>[]> {
+    const shots = shotsOf(camera, picture);
+    if (shots.length === 0 || shots.some(shot => shot.spaceId === null)) return [];
 
     const rows = await this.grows
       .find(
-        {
-          placements: { $elemMatch: { spaceId, startedAt: { $lte: at }, $or: [{ endedAt: null }, { endedAt: { $gt: at } }] } },
-          $and: others.map(other => ({ 'placements.spaceId': other ?? { $in: [] } })),
-        },
-        { id: 1 },
+        { 'placements.spaceId': { $all: [...new Set(shots.map(shot => shot.spaceId))] } },
+        { id: 1, ownerId: 1, placements: 1, endedAt: 1, filmMediaId: 1 },
       )
-      .lean();
+      .lean<(StayedGrow & Pick<GrowDocument, 'id' | 'filmMediaId'>)[]>();
 
-    return rows.map(grow => grow.id);
+    return (await this.seen(rows, null)).filter(grow =>
+      showsGrow(livedStays(grow), grow.filmMediaId === picture.id ? [{ ...shots[0], endsAt: null }] : shots),
+    );
   }
 
   /** Each space with the room it stands in, where it stands in one. */
@@ -449,6 +493,7 @@ export class AccessService {
       stays: null,
       standsIn: [],
       ofACamera: false,
+      witnesses: [],
       personal: false,
       authorId: null,
     };
@@ -473,9 +518,11 @@ const roleOver = (roles: ReadonlyMap<string, MemberRole>, places: readonly strin
   return held.every(of => of.includes('can_manage')) ? 'can_manage' : 'can_log';
 };
 
-/** When a picture begins to show the first of its places: a film asked for from before the camera came begins later. */
-const firstThere = (camera: PlacedCamera, places: (string | null)[], picture: Pick<MediaDocument, 'capturedAt' | 'endsAt'>): Date =>
-  staysIn(camera, places.slice(0, 1), { startsAt: picture.capturedAt, endsAt: picture.endsAt ?? new Date() })[0]?.startsAt ?? picture.capturedAt;
+/** A camera's picture as far as it is decided whose it is: when its shutter closed, and of a film its last frame and its places. */
+type Taken = Pick<MediaDocument, 'id' | 'kind' | 'capturedAt' | 'endsAt' | 'filmedIn'>;
+
+/** A grow as far as its stays are decided by. */
+type StayedGrow = Pick<GrowDocument, 'ownerId' | 'placements' | 'endedAt'>;
 
 /**
  * Where a link onto a grow reaches a place the grow stood in: over the stretch it

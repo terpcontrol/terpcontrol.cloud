@@ -9,6 +9,7 @@ import { AccessContext } from '@common/v1/access.types';
 import { findPage, mapPage } from '@common/v1/pages';
 import { conflict, notFound } from '@common/v1/problem';
 import { stillValid } from '@common/v1/range';
+import { withSpacesInside } from '@common/v1/rooms';
 import { PageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -147,7 +148,7 @@ export class InvitesService {
 
     const [inviter, camera] = await Promise.all([
       this.users.findOne({ id: invite.createdBy }, { handle: 1 }).lean<Pick<StoredUser, 'handle'>>(),
-      this.cameras.exists({ spaceId: invite.spaceId, removedAt: null }),
+      this.cameras.exists({ spaceId: { $in: await this.placesOpenedBy(invite.spaceId) }, removedAt: null }),
     ]);
 
     return {
@@ -159,6 +160,11 @@ export class InvitesService {
       expiresAt: invite.expiresAt?.toISOString() ?? null,
       hasCamera: camera !== null,
     };
+  }
+
+  /** The place an invite is onto, and where that is a room, the places in it that have not ended. */
+  private async placesOpenedBy(spaceId: string): Promise<string[]> {
+    return this.spaces.distinct('id', { id: { $in: await withSpacesInside(this.spaces, [spaceId]) }, archivedAt: null });
   }
 
   /**
@@ -187,7 +193,7 @@ export class InvitesService {
     const membership = await this.members.join(invite.spaceId, userId, invite.role, { invitedBy: invite.createdBy, inviteId: invite.id });
     await this.invites.updateOne({ id: invite.id }, { $inc: { 'state.useCount': 1 }, $set: { 'state.lastUsedAt': now } });
 
-    return { membership, space: this.spacesService.serialise(space) };
+    return { membership, space: this.spacesService.serialise(space, await this.spacesService.mayIn1(ctx, space)) };
   }
 
   /**

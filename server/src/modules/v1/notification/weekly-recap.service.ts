@@ -77,8 +77,8 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
       const message = weeklyTimelapseAnnouncement(film, camera, this.linkTo(camera.id, film.id), zone);
       // The film of a place the camera has since left opens on its page for its owner alone.
       const stillThere = isDeepStrictEqual(film.filmedIn, [camera.spaceId]);
-      for (const userId of stillThere ? await this.recipients.forCamera(camera.id) : [camera.ownerId])
-        await this.notifications.tellOnce(userId, message);
+      const readers = stillThere ? await this.recipients.forCamera(camera.id) : [camera.ownerId];
+      await Promise.all(readers.map(userId => this.notifications.tellOnce(userId, message)));
     }
   }
 

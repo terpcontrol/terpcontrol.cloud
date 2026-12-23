@@ -44,6 +44,12 @@ export interface DeviceConfigurationWriter {
    * place's thresholds on it now: a climate waiting for a device is a climate written there.
    */
   awaitClimate(deviceIds: readonly string[], awaited: AwaitedClimate): Promise<void>;
+
+  /**
+   * Puts a device's germination back on the default choices (`GERMINATION_CHOICES`), its humidifier's band with them,
+   * and writes no line: the device is being given up, and the choices were its owner's.
+   */
+  forgetGerminationChoices(deviceId: string): Promise<void>;
 }
 
 export const DEVICE_CONFIGURATION_WRITER = Symbol('DeviceConfigurationWriter');

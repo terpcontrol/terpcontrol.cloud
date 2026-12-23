@@ -116,6 +116,7 @@ const grow: GrowListItem = {
     zone: 'UTC',
     isAuto: true,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: ['plant-1'] }],
   },
 };
@@ -328,6 +329,11 @@ describe('the report tab', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Flower · 1 of 2 plants' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Veg' })).toBeInTheDocument();
+    // A chapter of one day is that day: "Day 1 to 1" named it twice.
+    cleanup();
+    wire.report = { ...REPORT, phases: [{ ...chapterOf('veg', 'vegetative'), endedAt: at(9), dayFrom: 1, dayTo: 1, dayCount: 1 }] };
+    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" />);
+    expect(await screen.findByText(reading('Day 1 · 1 day'))).toBeInTheDocument();
   });
 
   it('says how long a grow ran that ended without a phase, rather than waiting for its first', async () => {
@@ -600,6 +606,14 @@ describe('the head of a grow´s page', () => {
 
     expect(screen.getAllByText(/Every plant harvested/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/No phase yet/)).not.toBeInTheDocument();
+  });
+
+  it('says so too where the grow still carries the stage its plants were cut in', () => {
+    const plant = (id: string) => ({ id, growId: 'grow-1', strain: 'X', label: id, status: 'harvested', harvest: null, createdAt: at(3) }) as Plant;
+    draw(<GrowHead grow={grow} plants={[plant('a'), plant('b')]} spaces={tent} />);
+
+    expect(screen.getAllByText(/Every plant harvested/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('week 2')).not.toBeInTheDocument();
   });
 
   /** "Blüte, Woche 1 · 1 Blüte, 1 Veg" read as if the whole grow flowered: a split is named by the plants in its stage. */
@@ -1622,6 +1636,9 @@ describe('the diary', () => {
 
     expect(await screen.findByRole('article', { name: 'Today · Day 35' })).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Yesterday · Day 34' })).toBeInTheDocument();
+    // The grower's own page opens on today's card, whose picture a phone lays across its head; no day before it leads.
+    expect(screen.getByRole('article', { name: 'Today · Day 35' })).toHaveAttribute('data-lead', 'true');
+    expect(screen.getByRole('article', { name: 'Yesterday · Day 34' })).not.toHaveAttribute('data-lead');
     expect(wire.calls.filter(path => path === '/grows/grow-1/diary')).toHaveLength(2);
   });
 

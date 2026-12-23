@@ -1,3 +1,4 @@
+import { Images } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -90,7 +91,9 @@ export function Pictures({ grow, now }: { grow: GrowListItem; now: DateTime }) {
       {film && which !== 'photos' && byWeek.length > 0 ? <FilmCard week={film} picture={mediaUrl} /> : null}
 
       {/* Weeks without a picture are not the whole grow without one, while earlier weeks are still to be asked for. */}
-      {byWeek.length === 0 ? <NothingHere>{t(read.hasNextPage ? 'grow.pictures.noneInWeeks' : `grow.pictures.none.${which}`)}</NothingHere> : null}
+      {byWeek.length === 0 ? (
+        <NothingHere icon={Images}>{t(read.hasNextPage ? 'grow.pictures.noneInWeeks' : `grow.pictures.none.${which}`)}</NothingHere>
+      ) : null}
       {byWeek.map(({ week, pictures: inWeek }) => (
         <section key={week.weekNumber} className={`${ui.stack3} ${styles.week}`} aria-labelledby={`grow-pictures-${week.weekNumber}`}>
           <h2 id={`grow-pictures-${week.weekNumber}`}>{heading(week)}</h2>

@@ -666,6 +666,29 @@ describe('a reminder', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/reminders', expect.objectContaining({ kind: 'water', label: 'Water' })));
   });
 
+  /** The field put a 1 back as soon as it was cleared: 3, backspace, 7 made 17 days. */
+  it('lets the days be cleared and typed anew, and says what Save waits for meanwhile', async () => {
+    await drawLoaded();
+    fireEvent.click(screen.getByRole('button', { name: '+ Reminder' }));
+    const sheet = screen.getByRole('dialog', { name: 'New reminder' });
+    const save = within(sheet).getByRole('button', { name: 'Save' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Tent 1' }));
+    const [litres, days] = within(sheet).getAllByRole('spinbutton');
+
+    fireEvent.change(days, { target: { value: '' } });
+    expect(days).toHaveValue(null);
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription('To save, say every how many days: a whole number from 1.');
+    fireEvent.change(days, { target: { value: '7' } });
+
+    // A can of nothing was dropped without a word.
+    fireEvent.change(litres, { target: { value: '0' } });
+    expect(save).toHaveAccessibleDescription('To save, give litres above 0. You can also leave the field empty.');
+    fireEvent.change(litres, { target: { value: '' } });
+    fireEvent.click(save);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/reminders', expect.objectContaining({ everyDays: 7, defaults: null })));
+  });
+
   it('answers a new one with a toast that names it, and Undo deletes it again', async () => {
     vi.mocked(api.post).mockResolvedValueOnce(reminder({ id: 'rem-new', label: 'Flush' }) as never);
     await drawLoaded();

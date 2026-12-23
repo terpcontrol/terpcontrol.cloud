@@ -4,7 +4,7 @@ import type { DeviceClaimCreate, DeviceClaimResult } from '@fg2/shared-types/v1'
 import { api } from './client';
 import { deviceQuery } from './devices';
 import { ApiError } from './problem';
-import { invalidate, useWrite } from './write';
+import { placeChanged, useWrite } from './write';
 
 /**
  * Claiming a device with the code on its display, in one write: the claim
@@ -17,7 +17,7 @@ import { invalidate, useWrite } from './write';
  * once, and all are read again rather than patched: the answer is the device as
  * it stood at that instant, and what it made is not in the answer at all.
  */
-const claimChanged = (client: QueryClient): void => void invalidate(client, ['devices'], ['spaces'], ['home'], ['cameras']);
+const claimChanged = (client: QueryClient): void => void placeChanged(client);
 
 export const useClaimDevice = () =>
   useWrite(

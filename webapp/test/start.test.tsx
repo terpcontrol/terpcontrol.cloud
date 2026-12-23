@@ -5,9 +5,10 @@ import i18next from 'i18next';
 import { DateTime } from 'luxon';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Route, Routes } from 'react-router';
-import type { SpaceOverview, SpaceTimeline } from '@fg2/shared-types/v1';
+import type { Device, SpaceOverview, SpaceTimeline } from '@fg2/shared-types/v1';
 import { session } from '@/api/session';
 import { DayCurve } from '@/screens/start/DayCurve';
+import { failedLampOf, statusOf, statusText } from '@/screens/start/place';
 import { readingsOf } from '@/screens/start/readings';
 import { Start, StartOfPlace } from '@/screens/start/Start';
 import { drawAt, reading } from './harness';
@@ -105,7 +106,7 @@ const draw = (at = '/') =>
 /** A reading's tile, found by the one link it is: its name. */
 const tileOf = async (name: string | RegExp) => (await screen.findByRole('link', { name })).closest('article')!;
 
-beforeAll(() => translate());
+beforeAll(() => translate(['en', 'de']));
 
 beforeEach(() => {
   // Midday in Europe/Berlin, so that no reading, stamp or light window of a fixture straddles a day.
@@ -245,10 +246,163 @@ describe('Start of a place whose controller was never heard beside a socket that
     onePlace(overviewOf({ values: [], setpoints: [], targets: null as never }));
     draw('/spaces/space-1');
 
-    expect(await screen.findByText('Veg is set as soon as the device sends its settings.')).toBeInTheDocument();
-    expect(screen.queryByText('Waiting for the device’s settings.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Tent controller has not been heard from yet. Veg is set as soon as it sends its settings.')).toBeInTheDocument();
+  });
+
+  /** Steuerung has nothing to set there yet, while the card said "Works now too" and offered "Change". */
+  it.each([
+    ['controller', 0.2, 'en', /has not sent its settings yet, so there is nothing to write a climate into/],
+    ['controller', 42, 'de', /hat seine Einstellungen noch nicht geschickt\. Bis sie da sind, lässt sich hier kein Klima setzen/],
+    ['controller', null, 'en', /has not been heard from yet\. .* a climate can be set here/],
+    ['fridge', 0.2, 'de', /hat seine Einstellungen noch nicht geschickt\. Bis sie da sind/],
+    ['fridge', 42, 'en', /has not sent its settings yet, so there is nothing to write a climate into/],
+    ['plug', 0.2, 'en', /has not sent its settings yet, so there is nothing to change here/],
+    ['plug', 42, 'de', /hat seine Einstellungen noch nicht geschickt, darum lässt sich hier noch nichts ändern/],
+  ] as const)('says of a %s without settings, last heard %s min ago, that nothing can be set yet (%s)', async (type, heard, language, said) => {
+    await i18next.changeLanguage(language);
+    try {
+      server.devices = [
+        fridge({
+          type,
+          name: 'Tent device',
+          configuration: null,
+          control: null,
+          state: { lastSeenAt: heard === null ? null : ago(heard), hardware: {}, maintenanceUntil: null },
+        } as never),
+      ];
+      onePlace(overviewOf({ values: heard === null ? [] : values(heard), setpoints: [], targets: null as never }));
+      draw('/spaces/space-1');
+
+      const card = (await screen.findByText(said)).closest('section')!;
+      expect(card).not.toHaveTextContent(/Works now too|Geht auch jetzt|No targets yet|Noch keine Zielwerte/);
+      expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+    } finally {
+      await i18next.changeLanguage('en');
+    }
   });
 });
+
+/**
+ * Changed on Steuerung while the device was silent, the page named the new target as the one it goes on holding: the
+ * tile and the table read 25 °C of a tent still kept at 24.
+ */
+describe('Start of a silent device that has not been handed what was stored', () => {
+  const pendingOf = (settings: { field: string; held: unknown }[]) => ({
+    since: ago(42),
+    settings: settings.map(one => ({ ...one, savedAt: ago(20) })),
+  });
+  const quiet = { lastSeenAt: ago(42), hardware: { co2: 'on' }, maintenanceUntil: null };
+  const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('section')!;
+
+  const silent = (device: Partial<Record<keyof Device, unknown>>, settings: { field: string; held: unknown }[] | null, over = {}) => {
+    server.devices = [fridge({ state: quiet, ...device } as never)];
+    server.live = { ...server.live, ...(settings ? { pending: pendingOf(settings) } : {}) } as never;
+    onePlace(overviewOf({ values: values(42), ...over }));
+    draw('/spaces/space-1');
+  };
+
+  it.each(['controller', 'fridge'] as const)('shows the target a %s still holds, and says the stored one as Steuerung does', async type => {
+    silent({ type, name: 'Tent device' }, [{ field: 'day.temperature', held: 24 }]);
+
+    const targets = await card('Targets');
+    await waitFor(() =>
+      expect(targets).toHaveTextContent(
+        new RegExp(`Day temperature: 25\\.0\\s°C saved at ${hhmm(ago(20))}\\. The device still holds 24\\.0\\s°C until it is back online\\.`),
+      ),
+    );
+    const day = within(targets).getByRole('row', { name: /^Day/ });
+    expect(day).toHaveTextContent(/24/);
+    expect(day).not.toHaveTextContent(/25/);
+    expect(targets).not.toHaveTextContent('Works now too');
+    const tile = await tileOf('Temperature');
+    expect(tile).toHaveTextContent(/24/);
+    expect(tile).not.toHaveTextContent(/25\s?°C/);
+  });
+
+  it('says it in German as well', async () => {
+    await i18next.changeLanguage('de');
+    try {
+      silent({}, [{ field: 'day.temperature', held: 24 }]);
+      const targets = await card('Zielwerte');
+      await waitFor(() =>
+        expect(targets).toHaveTextContent(/25,0\s°C gespeichert um .*\. Am Gerät gelten noch 24,0\s°C, bis es wieder online ist\./),
+      );
+      expect(within(targets).getByRole('row', { name: /^Tag/ })).not.toHaveTextContent(/25/);
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+
+  it('shows the day and the night a tent still holds while drying is stored for it', async () => {
+    silent(
+      {
+        control: { running: true, drying: true, mode: 'standard', energySaving: false },
+        configuration: {
+          ...fridge().configuration,
+          workmode: 'dry',
+          day: { temperature: 18, humidity: 58 },
+          night: { temperature: 18, humidity: 58 },
+        },
+      },
+      [
+        { field: 'workmode', held: 'small' },
+        { field: 'day.temperature', held: 25 },
+        { field: 'day.humidity', held: 60 },
+        { field: 'night.temperature', held: 21 },
+        { field: 'night.humidity', held: 55 },
+      ],
+      { setpoints: [{ metric: 'temperature', value: 18, band: 1 }], targets: { day: [], night: [{ metric: 'temperature', value: 18, band: 1 }] } },
+    );
+
+    const targets = await card('Targets');
+    await waitFor(() => expect(within(targets).getByRole('row', { name: /^Day/ })).toHaveTextContent(/25.*60/));
+    expect(within(targets).getByRole('row', { name: /^Night/ })).toHaveTextContent(/21.*55/);
+    expect(targets).toHaveTextContent(/saved .*, not with the device yet/);
+    expect(await tileOf('Temperature')).toHaveTextContent(/Day target by the schedule 25\s°C/);
+  });
+
+  it('keeps the targets of a tent whose switch-off is stored, which still holds them', async () => {
+    silent({ control: { running: false, drying: false, mode: 'standard', energySaving: false } }, [{ field: 'workmode', held: 'small' }], {
+      setpoints: [],
+      targets: null,
+    });
+
+    const targets = await card('Targets');
+    await waitFor(() => expect(targets).toHaveTextContent('Control off saved, not with the device yet'));
+    expect(within(targets).getByRole('row', { name: /^Day/ })).toHaveTextContent(/25/);
+  });
+
+  it('shows the mode and the points a socket still switches by', async () => {
+    silent(
+      { type: 'plug', name: 'Heater socket', control: null, configuration: { workmode: 'heater', heater: { day: { on: 20, off: 23 } } } },
+      [{ field: 'heater.day.off', held: 22 }],
+      { setpoints: [], targets: null },
+    );
+
+    const settings = await card('Settings');
+    await waitFor(() => expect(settings).toHaveTextContent(/23(\.0)?\s°C saved at .*\. The device still holds 22(\.0)?\s°C/));
+    // Its own line names the point that holds; the stored one stands in the note alone.
+    expect(settings).toHaveTextContent(/on below 20\s°C · off above 22\s°COff above: 23/);
+  });
+
+  it('shows what is stored of one that was handed everything, silent or not', async () => {
+    silent({}, null);
+    const targets = await card('Targets');
+    expect(within(targets).getByRole('row', { name: /^Day/ })).toHaveTextContent(/25/);
+    expect(targets).toHaveTextContent('Works now too');
+    expect(targets).not.toHaveTextContent('still holds');
+  });
+});
+
+/** The grow of the place as its own read answers it, fed by a scheme of twelve weeks and with no phase to shift it. */
+const fedGrow = {
+  id: 'grow-1',
+  type: 'photoperiod',
+  startedAt: '2026-01-01T09:00:00.000Z',
+  phases: [],
+  scheme: { flipWeek: 4, grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) },
+  summary: { zone: 'UTC', groups: [] },
+};
 
 describe('Start of one place with a camera and a grow', () => {
   beforeEach(() => onePlace(overviewOf({ cameras: [camera()], grows: [growOf()] }), true));
@@ -466,6 +620,29 @@ describe('Start of one place with a camera and a grow', () => {
     expect(bottom).toBeLessThan(40);
   });
 
+  /** The fall of the line's colour under it is decoration: it follows the line's own strokes and ends where the record does. */
+  it('lets the colour fall under each heard piece of a curve, and under no silence', () => {
+    // Two hours heard, four silent, two heard again, and one reading alone after another silence.
+    const minutes = [600, 570, 540, 510, 480, 240, 210, 180, 150, 120, 10];
+    const timeline = {
+      startsAt: ago(24 * 60),
+      endsAt: ago(0),
+      panels: [
+        { metric: 'temperature', points: minutes.map((before, index) => ({ measuredAt: ago(before), value: 24 + (index % 2) })), targets: [] },
+      ],
+      nights: [],
+      transitions: [],
+    } as unknown as SpaceTimeline;
+    const { container } = drawAt(<DayCurve timeline={timeline} targets={null} metric="temperature" label="Temperature" />);
+
+    const [fall, line] = [...container.querySelectorAll('svg g > path')].map(path => path.getAttribute('d')!);
+    // The line is three strokes; the fall is the two that have a length, each closed down to the floor of the plot.
+    expect(line.match(/M/g)).toHaveLength(3);
+    expect(fall.match(/M/g)).toHaveLength(2);
+    expect(fall.match(/,48 L[\d.]+,48 Z/g)).toHaveLength(2);
+    expect(fall.startsWith(line.slice(0, line.indexOf(' M')))).toBe(true);
+  });
+
   /** The offer stood at the foot of the other column, the tiles alone on the left (the design's walk of 2026-11-26). */
   it('offers the grow under the tiles, where the grow will stand once it is started', async () => {
     onePlace(overviewOf(), true);
@@ -503,7 +680,7 @@ describe('Start of one place with a camera and a grow', () => {
   });
 
   it('says what is left where a feeding scheme states how long the grow runs', async () => {
-    server.grow.set('grow-1', { id: 'grow-1', scheme: { grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) } });
+    server.grow.set('grow-1', fedGrow);
     draw();
 
     // Day 29 is week 5 of 12.
@@ -512,8 +689,8 @@ describe('Start of one place with a camera and a grow', () => {
 
   /** A grow reopened after its last plant came down read "Noch keine Phase", as if it waited for one. */
   it('says of a running grow whose plants are all harvested that they are, and no stage or harvest to come', async () => {
-    server.grow.set('grow-1', { id: 'grow-1', scheme: { grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) } });
-    onePlace(overviewOf({ grows: [growOf({ stage: null, stageWeek: null, standingCount: 0 })] }), true);
+    server.grow.set('grow-1', fedGrow);
+    onePlace(overviewOf({ grows: [growOf({ stage: null, stageWeek: null, standingCount: 0, allCut: true })] }), true);
     draw();
 
     expect((await screen.findByText('Every plant harvested')).closest('a')).toHaveAttribute('href', '/grow');
@@ -568,6 +745,8 @@ describe('Start of one place with a camera and a grow', () => {
     expect(button.closest('li')).toHaveTextContent(`Late flowergrow plan · due since ${hhmm(ago(10))}Confirm`);
     fireEvent.click(button);
     expect(log.complete).not.toHaveBeenCalled();
+    // Whether a step follows is not read here, so none is promised: the last one was said to start the next.
+    expect(screen.getByText('This confirms the step; it cannot be taken back.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm the step' }));
     // What it moves - the plan and the device's targets - is read again once it has landed.
     expect(log.complete).toHaveBeenCalledWith('step-1', 'Step confirmed · Late flower', { undoable: false, changed: expect.any(Function) });
@@ -1373,7 +1552,7 @@ describe('Start of a place that only regulates', () => {
       within(sheet)
         .getAllByRole('link')
         .map(link => link.getAttribute('href')),
-    ).toEqual(['/claim', '/grows/new', '/cameras/add']);
+    ).toEqual(['/claim', '/grows/new?space=none', '/cameras/add']);
   });
 
   it('offers the owner two things behind the ⋯ beside the name: the page that edits the place, and adding a device to it', async () => {
@@ -1487,9 +1666,19 @@ describe('the states of Start', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'What do you start with?' })).toBeInTheDocument();
     expect(screen.getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Add a devicewith the code on its display', '/claim'],
-      ['Start a grow without a deviceA diary with photos, watering and feeding', '/grows/new'],
+      ['Start a grow without a deviceA diary with photos, watering and feeding', '/grows/new?space=none'],
       ['I have an invitation ›', '/join'],
     ]);
+  });
+
+  it('offers no demo where the server has none', async () => {
+    server.demo = false;
+    server.home = homeOf([]);
+    const { client } = draw();
+
+    expect(await screen.findByRole('link', { name: /^Add a device/ })).toBeInTheDocument();
+    await waitFor(() => expect(client.getQueryData(['demo-offer'])).toEqual({ available: false }));
+    expect(screen.queryByRole('button', { name: /^Look at the demo/ })).not.toBeInTheDocument();
   });
 
   it('says what the demo costs, and asks before it takes it', async () => {
@@ -1610,6 +1799,136 @@ describe('the states of Start', () => {
     expect(pill).toHaveTextContent(/ · first values coming$/);
     expect(screen.queryByText('waiting for first values')).not.toBeInTheDocument();
     expect(screen.queryByText(/has not reported since/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * A lamp module whose sensor delivers nothing keeps its lamp off by design, and reports that once a minute: Start said
+   * it was online with "first values coming", and "off · on at 08:00" in the middle of its light hours.
+   */
+  describe('with a lamp module whose sensor failed', () => {
+    const lamp = (over: Partial<Device> = {}) =>
+      fridge({ id: 'lamp-1', type: 'light', name: null, control: null, configuration: { day: 0, night: 86_399, limit: 100 } as never, ...over });
+    const dark = { light: { value: 0, measuredAt: ago(0.2), state: 'live' as const } };
+
+    it('says that it is online and stays dark for its sensor, where it stands alone', async () => {
+      server.devices = [lamp()];
+      server.live = { deviceId: 'lamp-1', pending: null, metrics: {}, outputs: dark, setpoints: null } as never;
+      onePlace(overviewOf({ deviceIds: ['lamp-1'], values: [], setpoints: [], targets: null }));
+      draw();
+
+      const sentence = await screen.findByRole('link', { name: /^Sensor failed.*light.stays.off$/ });
+      expect(sentence).toHaveAttribute('data-tone', 'warn');
+      expect(sentence).toHaveAttribute('href', '/devices/lamp-1');
+      const pill = document.querySelector('[data-liveness]');
+      expect(pill).toHaveAttribute('data-liveness', 'live');
+      expect(pill).not.toHaveTextContent('first values coming');
+      const tile = await tileOf('Light');
+      expect(tile).toHaveTextContent('sensor failed');
+      expect(tile).not.toHaveTextContent(/on at/);
+    });
+
+    it('is not called silent for the values its sensor left behind', async () => {
+      server.devices = [lamp()];
+      server.live = {
+        deviceId: 'lamp-1',
+        pending: null,
+        metrics: { temperature: { value: 24, measuredAt: ago(42), state: 'offline' } },
+        outputs: dark,
+        setpoints: null,
+      } as never;
+      onePlace(overviewOf({ deviceIds: ['lamp-1'], values: values(42), setpoints: [], targets: null }));
+      draw();
+
+      expect(await screen.findByRole('link', { name: /^Sensor failed.*light.stays.off$/ })).toBeInTheDocument();
+      expect(document.querySelector('[data-liveness]')).toHaveAttribute('data-liveness', 'live');
+      expect(screen.queryByText(/has not reported since/)).not.toBeInTheDocument();
+    });
+
+    it('is named beside a controller, and says nothing where the place is dark for germination', () => {
+      const t = i18next.t.bind(i18next);
+      const now = DateTime.now();
+      const unmeasured = { percent: 0, measuredAt: ago(0.2), state: 'live' as const, unmeasured: true as const };
+      const here = [fridge(), lamp()];
+      const lit = [{ device: lamp(), level: unmeasured }];
+      const place = { values: values(), setpoints, deviceIds: ['device-1', 'lamp-1'], openAlerts: [], leadId: 'device-1', quiet: null };
+
+      const status = statusOf({ ...place, failedLamp: failedLampOf(lit, fridge(), here, now) }, now);
+      expect(statusText(t, status, now, null)).toBe('Lamp module · Sensor failed · light stays off');
+      const germinating = fridge({ control: { running: true, drying: false, mode: 'germination', energySaving: false } as never });
+      expect(failedLampOf(lit, germinating, here, now)).toBeNull();
+      // One that measures and is off by its schedule has not failed.
+      expect(failedLampOf([{ device: lamp(), level: { percent: 0, measuredAt: ago(0.2), state: 'live' } }], fridge(), here, now)).toBeNull();
+    });
+  });
+
+  /**
+   * A Plantalytix Socket without a sensor sends 0 °C and 0 %, which the server drops as no reading. On its timer it needs
+   * none: no fault is claimed, and no first values are promised that never come.
+   */
+  describe('with a Plantalytix Socket that measures nothing', () => {
+    const socket = (workmode: string): Device =>
+      fridge({
+        id: 'plug-1',
+        type: 'plug',
+        name: null,
+        control: null,
+        configuration: { workmode, usedaynight: false, timer: { timeframes: [] } } as never,
+      });
+    const sends = (relay: number, metrics: Record<string, unknown> = {}, minutes = 0.2) => {
+      server.live = {
+        deviceId: 'plug-1',
+        pending: null,
+        metrics,
+        outputs: { relais: { value: relay, measuredAt: ago(minutes), state: minutes < 2 ? 'live' : 'stale' } },
+        setpoints: null,
+      } as never;
+    };
+    const drawn = (workmode: string, read: ReturnType<typeof values> = []) => {
+      server.devices = [socket(workmode)];
+      onePlace(overviewOf({ deviceIds: ['plug-1'], values: read, setpoints: [], targets: null }));
+      draw();
+    };
+    const pill = () => document.querySelector('[data-liveness]');
+
+    it('is online and set to its timer, with nothing wrong and nothing to wait for', async () => {
+      sends(1);
+      drawn('timer');
+
+      const sentence = await screen.findByText('Plantalytix Socket: Timer');
+      expect(sentence.closest('[data-tone="warn"]')).toBeNull();
+      expect(pill()).toHaveAttribute('data-liveness', 'live');
+      expect(pill()).not.toHaveTextContent('first values coming');
+      expect(screen.queryByText(/Readings arriving|No sensor reading|Waiting for/)).not.toBeInTheDocument();
+    });
+
+    it('promises no first values either once its last word is a few minutes old', async () => {
+      sends(0, {}, 5);
+      drawn('timer');
+
+      await screen.findByText('Plantalytix Socket: Timer');
+      expect(pill()).not.toHaveTextContent('first values coming');
+    });
+
+    it.each([
+      [0, /^No sensor reading.*stays.off$/],
+      [1, /^No sensor reading.*all.the.same$/],
+    ])('says that it switches without its reading, and what its relay does (%i)', async (relay, said) => {
+      sends(relay);
+      drawn('heater');
+
+      const sentence = await screen.findByRole('link', { name: said });
+      expect(sentence).toHaveAttribute('data-tone', 'warn');
+      expect(sentence).toHaveAttribute('href', '/devices/plug-1');
+    });
+
+    it('reads a server that still passes on its 0 °C and 0 %, and one that measures, as it did', async () => {
+      const at = { measuredAt: ago(0.2), state: 'live' as const };
+      sends(1, { temperature: { ...at, value: 0 }, humidity: { ...at, value: 0 } });
+      drawn('timer', values());
+
+      expect(await screen.findByText(/^Readings arriving/)).toBeInTheDocument();
+      expect(screen.queryByText(/No sensor reading/)).not.toBeInTheDocument();
+    });
   });
 
   /** Regulation switched off is said once as a sentence, over the readings; the card of targets under it names the state and does not repeat it. */
@@ -2083,7 +2402,7 @@ describe('Start with several places', () => {
     // further down a phone's page.
     await waitFor(() =>
       expect(cards[0]).toHaveTextContent(
-        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂65 %LightHumidity 12 % too highLight on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
+        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂65 %LightHumidity 12 % too highLight on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedTemperature · 24 hHumidity · 24 hAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
       ),
     );
     // The figure off its target is drawn so.
@@ -2104,6 +2423,65 @@ describe('Start with several places', () => {
     expect(screen.getByRole('region', { name: 'In no room' })).toContainElement(cards[1]);
   });
 
+  /**
+   * From a desktop's width each card carries its place's last day as two small curves, which is one read per place that
+   * Start made for nothing before (Chris, 2026-12-22, taking the look as built): the read a place's own Start and
+   * Verlauf open on, and only where the curves are drawn.
+   */
+  it('draws the last day on a card from 1100 px, and reads it only there', async () => {
+    const asked = () => server.calls.filter(call => call.endsWith('/timeline'));
+    const windowOf = (width: number) =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1]),
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+
+    // A tablet beside the rail: one column of cards, as short as a phone's.
+    windowOf(1099);
+    const narrow = draw();
+    expect(await screen.findByText(/Dehumidifier running/)).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /over the last 24 hours/ })).not.toBeInTheDocument();
+    expect(asked()).toEqual([]);
+    narrow.unmount();
+
+    windowOf(1100);
+    draw();
+    const card = (await screen.findByText(/Dehumidifier running/)).closest('a')!;
+    await waitFor(() =>
+      expect(
+        within(card)
+          .getAllByRole('img')
+          .map(curve => curve.getAttribute('aria-label')),
+      ).toEqual([expect.stringMatching(/^Temperature over the last 24 hours/), expect.stringMatching(/^Humidity over the last 24 hours/)]),
+    );
+    expect(asked()).toEqual(['GET /spaces/space-2/timeline', 'GET /spaces/space-1/timeline']);
+  });
+
+  /** A record of two hours stood under "24 h": the curve begins where the record does, and its caption says since when, as its tile does. */
+  it('says since when under the curve of a record younger than a day', async () => {
+    const young = (from: number) => Array.from({ length: 12 }, (_, index) => ({ measuredAt: ago(120 - index * 10), value: from + (index % 2) }));
+    server.timeline = {
+      spaceId: 'space-2',
+      range: '24h',
+      startsAt: ago(24 * 60),
+      endsAt: ago(0),
+      panels: [
+        { metric: 'temperature', points: young(24), targets: [] },
+        { metric: 'humidity', points: young(60), targets: [] },
+      ],
+      nights: [],
+      transitions: [],
+    } as unknown as SpaceTimeline;
+    draw();
+
+    const card = (await screen.findByText(/Dehumidifier running/)).closest('a')!;
+    await waitFor(() => expect(card).toHaveTextContent(`Temperature · since ${hhmm(ago(120))}Humidity · since ${hhmm(ago(120))}`));
+    expect(card).not.toHaveTextContent('24 h');
+    // A reader who hears the curve is told the same reach as the one who sees its caption.
+    expect(within(card).getAllByRole('img')[0]).toHaveAccessibleName(new RegExp(`^Temperature since ${hhmm(ago(120))}, between `));
+  });
+
   /** In the order every page leads with them: the card's answer carries the newer, the mothers have stood there longer. */
   it('names both grows on the card of a place that holds two, the one standing there longest first', async () => {
     const here = (hoursAgo: number) => ({
@@ -2119,6 +2497,28 @@ describe('Start with several places', () => {
 
     const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-2');
     await waitFor(() => expect(card()).toHaveTextContent('Mothers, Autumn cuttings'));
+  });
+
+  /** As the grow's own row and page say it: "Flower" alone read as if every plant here flowered. */
+  it('names a split by the plants in the stage at its head, and says of plants all cut that they are', async () => {
+    const split = growOf({
+      growId: 'grow-2',
+      name: 'Autumn cuttings',
+      dayNumber: 9,
+      plantCount: 3,
+      standingCount: 3,
+      allCut: false,
+      stageGroups: [
+        { stage: 'flowering', plantCount: 1 },
+        { stage: 'vegetative', plantCount: 2 },
+      ],
+    });
+    server.home = homeOf([cardOf({ grow: growOf({ plantCount: 2, standingCount: 0, allCut: true }) }), { ...tent(), grow: split }], true);
+    draw();
+
+    const card = (spaceId: string) => screen.getAllByRole('link').find(link => link.getAttribute('href') === `/spaces/${spaceId}`);
+    await waitFor(() => expect(card('space-2')).toHaveTextContent('Autumn cuttings · Day 9 · Flower · 1 of 3 plants'));
+    expect(card('space-1')).toHaveTextContent('Every plant harvested');
   });
 
   it('counts a step of the grow plan waiting for its word among what is due at a place', async () => {

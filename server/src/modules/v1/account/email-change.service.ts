@@ -5,6 +5,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { createHash, randomUUID } from 'node:crypto';
 import { EmailChange } from '@fg2/shared-types/v1';
+import { nameKey } from '@fg2/shared-types/v1-schemas';
 import { conflict, notFound, unauthenticated, unprocessable } from '@common/v1/problem';
 import { authConfig } from '@config/configuration';
 import { MODEL_V1 } from '@database/models';
@@ -45,13 +46,13 @@ export class EmailChangeService {
   /** The account as it stands afterwards: with the new address, or with it pending. */
   public async request(userId: string, sessionId: string | null, body: EmailChange): Promise<StoredUser> {
     const user = await this.accounts.require(userId);
-    if (this.accounts.addressKept(user)) {
+    if (await this.accounts.addressKept(user)) {
       throw conflict('admin_address_kept', "The installation's own administrator account keeps the address it is configured with.");
     }
     if (!(await this.accounts.verify(user.email, body.currentPassword))) {
       throw unauthenticated('current_password_wrong', "That is not this account's current password.");
     }
-    if (body.email.toLowerCase() === user.email.trim().toLowerCase()) {
+    if (nameKey(body.email) === nameKey(user.email)) {
       const detail = 'That is already the address of this account.';
       throw unprocessable('email_unchanged', detail, [{ field: 'email', code: 'unchanged', detail }]);
     }

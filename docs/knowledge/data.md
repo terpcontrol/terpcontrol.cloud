@@ -149,8 +149,12 @@ Pitfalls, each met at least once:
 - **Written, not served:** the controller diagnostics `avg`, `p`, `i`, `d`, `rpm`, `day`, `sensor_type`.
 - **Reads** (`DataService`): a series is `aggregateWindow(mean)` over `status` and `status_daily`, empty windows kept -
   at most 1,000 windows unasked, an asked step honoured down to 5 s up to 5,000 windows, at most 50,000 points.
-  `/live` is one `last()` over 30 days. `history()` adds each output's switchings, because a mean turns a lamp
-  into a duty cycle: at a grain of five minutes at the most, and at the window's own step where that is finer
+  `/live` is one `last()` over 30 days, so an empty answer is no proof that a device never measured: where Verlauf has
+  nothing to draw and the month holds nothing either, it asks once more for the panels' fields alone, back to where
+  the device's readings in the place begin, in `status` and then in `status_daily` (`lastMeasuredAt`). `state.lastSeenAt` cannot stand in: a device can be seen
+  without measuring, and on migrated devices the note is older than their last samples. `history()` adds each
+  output's switchings, because a mean turns a lamp into a duty cycle: at a grain of five minutes at the most, and at the
+  window's own step where that is finer
   (`switchingGrainFor`), so a zoom shows the second a dehumidifier came on and a compressor's four-minute rest.
   Within eight days (`LAMP_SAMPLED_SECONDS`: a week and the ten minutes before it, what a grow's diary reads in one
   call) the lamp and an AIR's `day` are a read of their own at the device's rhythm, so a lamp's stretch is its
@@ -284,6 +288,9 @@ one at a time and re-queues a build left in `rendering`.
   running grow of four months; a finished one is thinned with its stills. The account zip leaves them out, where
   every grow's would come together. A camera moved since is in it for the days it stood where the grow did
   ([terp-cam.md](terp-cam.md), "A camera that moves").
+- **Words in a CSV are never a formula**: a text that begins with `=`, `+`, `-` or `@` and is no figure is written
+  behind an apostrophe (`cell`, `export-csv.ts`; `quoted`, `webapp/src/charts/series.ts` for Verlauf's table), since a
+  spreadsheet would otherwise run a name or a note somebody else may have written.
 - **A zip of gigabytes** is why the browser downloads it by itself (a fetch of the app's is cut off at
   `REQUEST_TIMEOUT_MS`, 30 s, body included, and holds the file in memory), and why S3 takes files
   past 1 GiB in parts (one PUT ends at 5 GB). While it is built it lies in the server's

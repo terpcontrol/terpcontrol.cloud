@@ -67,7 +67,7 @@ const camerasOn = (): CamerasService =>
 /** A server just started: it knows of nothing the one before it was at. */
 const start = (): Builder => {
   const cameras = camerasOn();
-  const context = new TimelapseContextService(db.grows, db.entries, db.devices, series);
+  const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, series);
   const started = new TimelapseService(cameras, media, new EntitlementService(premium), context) as unknown as Builder;
   started.renderQueued = () => undefined;
   started.writeFilm = async (_directory, path) => writeFile(path, `film ${++encoded}`);
@@ -106,6 +106,8 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.reset();
   await db.media.createIndexes();
+  // A grow's stay is told by who may see its place, so the places have to be there.
+  await db.spaces.create([TENT, 'another-tent', 'a-third'].map(id => ({ id, ownerId: 'an-owner', kind: 'tent' as const, name: id })));
   encoded = 0;
   premium = PREMIUM;
   series = null;
@@ -595,7 +597,7 @@ describe('the climate in a film of a camera that hangs off no device', () => {
         return { metrics: [], outputs: [] };
       },
     } as unknown as SeriesReader;
-    await new TimelapseContextService(db.grows, db.entries, db.devices, series).contextFor(
+    await new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, series).contextFor(
       { deviceId: hangingOff },
       [{ spaceId: TENT, ...span }],
       span,

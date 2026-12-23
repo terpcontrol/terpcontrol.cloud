@@ -1,7 +1,10 @@
 import { Model, QueryFilter } from 'mongoose';
 import { AccessRange } from '@common/v1/access.types';
-import { CameraView, filmedOnlyIn, stillsSeen } from '@common/v1/camera-placements';
+import { CameraView, EVER, PlacedCamera, filmedOnlyIn, staysIn, stillsSeen } from '@common/v1/camera-placements';
+import { isCut } from '@common/v1/grow-sight';
 import { Span, picturesWithinRange } from '@common/v1/range';
+import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { PlacementDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 
 /**
@@ -26,6 +29,44 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
  * of rows and only the newest answers many.
  */
 const STILL_WINDOW_MS = 90 * 60 * 1000;
+
+/** A camera's time in front of a grow during one of its stays. */
+export interface GrowView extends CameraView {
+  /** The stay all of a film has to be taken in to count: for a reader whom the place is not open to. Null for everybody else. */
+  within: Span | null;
+}
+
+/**
+ * What the cameras of the places showed of a grow, stay by stay, each while it stood there itself: a picture taken there
+ * before the grow came or after it left is another's. A grow's first stay speaks for the hours before it, as a device's does.
+ */
+export const viewsOf = (
+  placements: readonly PlacementDocument[],
+  cameras: readonly (PlacedCamera & Pick<CameraDocument, 'id'>)[],
+  outsider: boolean,
+): GrowView[] =>
+  placements.flatMap((stay, index) => {
+    const wholeFilms = outsider || isCut(stay);
+    const during = { startsAt: index === 0 && !wholeFilms ? EVER.startsAt : stay.startedAt, endsAt: stay.endedAt ?? EVER.endsAt };
+    if (stay.spaceId === null || during.endsAt <= during.startsAt) return [];
+
+    const place = stay.spaceId;
+    return cameras.flatMap(camera => {
+      const stays = staysIn(camera, [place], during);
+      return stays.length > 0 ? [{ id: camera.id, stays, within: wholeFilms ? during : null }] : [];
+    });
+  });
+
+/** The films these views reach into, and only the ones wholly inside a stay where the view says so. */
+const filmsSeen = (views: readonly GrowView[]): QueryFilter<MediaDocument> => ({
+  $or: views.flatMap(({ id, stays, within }) =>
+    stays.map(stay => ({
+      cameraId: id,
+      capturedAt: { $lt: stay.endsAt, ...(within ? { $gte: within.startsAt } : {}) },
+      $and: [reaches(stay), ...(within ? [{ $or: [{ endsAt: null }, { endsAt: { $lte: within.endsAt } }] }] : [])],
+    })),
+  ),
+});
 
 /** A day to find the picture of. `key` is whatever the caller tells its days apart by. */
 interface PicturedDay {
@@ -54,22 +95,22 @@ const PROJECTION = { id: 1, cameraId: 1, capturedAt: 1 };
  */
 export const stillsOfDays = async (
   media: Model<MediaDocument>,
-  cameras: readonly CameraView[],
+  views: readonly CameraView[],
   days: readonly PicturedDay[],
   seen: Span,
 ): Promise<Map<number, DayStill>> => {
-  if (cameras.length === 0 || days.length === 0) return new Map();
+  if (views.length === 0 || days.length === 0) return new Map();
 
   const around = await media
-    .find({ lit: { $ne: false }, ...stillsSeen(cameras, ...days.map(day => aroundNearest(day, seen))) }, PROJECTION)
+    .find({ lit: { $ne: false }, ...stillsSeen(views, ...days.map(day => aroundNearest(day, seen))) }, PROJECTION)
     .lean<DayStill[]>();
 
   const found = await Promise.all(
     days.map(async day => {
       const still =
         nearestTo(around, day) ??
-        (await nearestInDay(media, cameras, day, seen, true)) ??
-        (day.darkToo === false ? null : await nearestInDay(media, cameras, day, seen, false));
+        (await nearestInDay(media, views, day, seen, true)) ??
+        (day.darkToo === false ? null : await nearestInDay(media, views, day, seen, false));
       return still ? ([[day.key, still]] as const) : [];
     }),
   );
@@ -95,7 +136,7 @@ const nearestTo = (rows: readonly DayStill[], day: PicturedDay): DayStill | null
 /** The still nearest the day's instant from anywhere inside the day and the window, or nothing where the day holds none. */
 const nearestInDay = async (
   media: Model<MediaDocument>,
-  cameras: readonly CameraView[],
+  views: readonly CameraView[],
   day: PicturedDay,
   seen: Span,
   lit: boolean,
@@ -109,11 +150,11 @@ const nearestInDay = async (
   const light = lit ? { lit: { $ne: false } } : {};
   const [before, after] = await Promise.all([
     media
-      .findOne({ ...light, ...stillsSeen(cameras, { startsAt: from, endsAt: upTo }) }, PROJECTION)
+      .findOne({ ...light, ...stillsSeen(views, { startsAt: from, endsAt: upTo }) }, PROJECTION)
       .sort({ capturedAt: -1 })
       .lean<DayStill>(),
     media
-      .findOne({ ...light, capturedAt: { $gt: day.nearest, $lt: until }, ...stillsSeen(cameras, { startsAt: from }) }, PROJECTION)
+      .findOne({ ...light, capturedAt: { $gt: day.nearest, $lt: until }, ...stillsSeen(views, { startsAt: from }) }, PROJECTION)
       .sort({ capturedAt: 1 })
       .lean<DayStill>(),
   ]);
@@ -140,12 +181,12 @@ export type WeekFilm = Pick<MediaDocument, 'id' | 'capturedAt' | 'endsAt' | 'len
  */
 export const weekFilmsOf = (
   media: Model<MediaDocument>,
-  cameras: readonly CameraView[],
+  views: readonly GrowView[],
   spaceIds: readonly string[],
   span: Span,
   range: AccessRange,
 ): Promise<WeekFilm[]> => {
-  if (cameras.length === 0) return Promise.resolve([]);
+  if (views.length === 0) return Promise.resolve([]);
   const held = picturesWithinRange(range);
 
   return media
@@ -154,8 +195,7 @@ export const weekFilmsOf = (
         kind: 'timelapse',
         window: 'week',
         capturedAt: { $lt: span.endsAt },
-        $or: cameras.flatMap(({ id, stays }) => stays.map(stay => ({ cameraId: id, capturedAt: { $lt: stay.endsAt }, ...reaches(stay) }))),
-        $and: [reaches(span), filmedOnlyIn(spaceIds), ...held],
+        $and: [reaches(span), filmsSeen(views), filmedOnlyIn(spaceIds), ...held],
       },
       { id: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1 },
     )

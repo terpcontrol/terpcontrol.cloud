@@ -53,7 +53,8 @@ export class PasswordResetService {
       expiresAt: new Date(Date.now() + RECOVERY_VALID_MINUTES * 60 * 1000),
     });
 
-    await this.mails.recovery(email, token);
+    // To the address the account has, not to the spelling it was asked for with: only the first is known to be its owner's.
+    await this.mails.recovery(user.email, token);
   }
 
   /**

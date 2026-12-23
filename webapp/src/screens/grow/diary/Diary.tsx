@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, NotebookPen } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -116,6 +116,7 @@ export function Diary({ grow, now, picturesTo }: { grow: GrowListItem; now: Date
           now={now}
           named={named}
           running={grow.endedAt === null}
+          opensOnToday
           calendar={grow.summary.zone}
           more={diary.hasNextPage ? { load: () => void diary.fetchNextPage(), pending: diary.isFetchingNextPage } : null}
           onPicture={setViewing}
@@ -178,6 +179,7 @@ export function Days({
   now,
   named = null,
   running,
+  opensOnToday = false,
   calendar = null,
   more,
   onPicture,
@@ -191,6 +193,8 @@ export function Days({
   named?: number | null;
   /** Whether the newest day is today - the grow runs and the reader's window is open - or the last one there is to read. */
   running: boolean;
+  /** Whether the page opens on today's card - the grower's own - so its picture may lead it; a page with a cover above has shown that picture. */
+  opensOnToday?: boolean;
   /** The zone of the grow's calendar where the reader knows it; without one, today is the newest day the diary holds. */
   calendar?: string | null;
   /** The weeks before these, where there are any to ask for. */
@@ -232,6 +236,7 @@ export function Days({
       today={today}
       now={now}
       live={live(day)}
+      lead={opensOnToday && live(day)}
       explain={day === teacher}
       into={day.dayNumber === named ? arrive : undefined}
       onPicture={onPicture}
@@ -240,7 +245,7 @@ export function Days({
 
   return (
     <>
-      {days.length === 0 && earlier.length === 0 ? <NothingHere>{t('grow.diary.empty')}</NothingHere> : null}
+      {days.length === 0 && earlier.length === 0 ? <NothingHere icon={NotebookPen}>{t('grow.diary.empty')}</NothingHere> : null}
       {open.map(card)}
       {folded.map(({ week, covered, days: inWeek }) => (
         <WeekRow

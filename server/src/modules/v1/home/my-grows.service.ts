@@ -16,7 +16,7 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
-import { Redaction, harvestLinesOf, harvestOf, summaryOf } from '../grow/grow-serialiser';
+import { Redaction, harvestLinesOf, harvestOf, standingOf, summaryOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { ownerRedactions } from '../grow/redactions';
 
@@ -89,7 +89,8 @@ export class MyGrowsService {
         grows.map(grow => grow.ownerId),
       ),
     ]);
-    const stills = new Map(await Promise.all(grows.map(async grow => [grow.id, await this.newestLitStill(grow, cameras, now)] as const)));
+    const seen = await this.growing.seenBy(ctx, grows);
+    const stills = new Map(await Promise.all(seen.map(async grow => [grow.id, await this.newestLitStill(grow, cameras, now)] as const)));
 
     const cards = grows.map((grow): MyGrowCard => {
       const own = plants.filter(plant => plant.growId === grow.id);
@@ -108,6 +109,7 @@ export class MyGrowsService {
         places: placesOf(grow, summary.locations, spaces),
         owner: owners.get(grow.ownerId) ?? null,
         plantCount: hidden.counts ? null : own.length,
+        ...standingOf(summary, own, hidden),
         strains: strainsOf(own, hidden),
         coverMediaId: grow.coverMediaId ?? stills.get(grow.id) ?? photos.get(grow.id) ?? null,
         harvest: harvestOf(

@@ -39,6 +39,9 @@ const MAY = new Date('2026-05-01T00:00:00.000Z');
 const JUNE = new Date('2026-06-01T00:00:00.000Z');
 const JULY = new Date('2026-07-01T00:00:00.000Z');
 
+/** A camera that never moved. */
+const standing = (spaceId: string | null) => ({ spaceId, placements: [{ spaceId, startedAt: MAY, endedAt: null }] });
+
 /** A grow that stood in the tent through May and moved to the fridge in June. */
 const grow = (over: Partial<GrowDocument> = {}): GrowDocument =>
   ({
@@ -85,42 +88,42 @@ describe('which pictures a public diary lets out', () => {
   it('lets out what the page itself draws: the cover, the film, a photo of the grow and the author´s face', () => {
     const open = grant();
 
-    expect(belongsToGrow(grow(), open, picture({ id: 'media-cover', cameraId: null }), null, [])).toBe(true);
-    expect(belongsToGrow(grow(), open, picture({ id: 'media-film', cameraId: null }), null, [])).toBe(true);
-    expect(belongsToGrow(grow(), open, picture({ id: 'media-photo', cameraId: null, growId: 'grow-1' }), null, [])).toBe(true);
-    expect(belongsToGrow(grow(), open, picture({ id: 'media-avatar', cameraId: null }), 'media-avatar', [])).toBe(true);
+    expect(belongsToGrow(grow(), open, picture({ id: 'media-cover', cameraId: null }), null, null)).toBe(true);
+    expect(belongsToGrow(grow(), open, picture({ id: 'media-film', cameraId: null }), null, null)).toBe(true);
+    expect(belongsToGrow(grow(), open, picture({ id: 'media-photo', cameraId: null, growId: 'grow-1' }), null, null)).toBe(true);
+    expect(belongsToGrow(grow(), open, picture({ id: 'media-avatar', cameraId: null }), 'media-avatar', null)).toBe(true);
   });
 
   it('lets out a still of the camera that was watching where the plants stood', () => {
-    expect(belongsToGrow(grow(), grant(), picture({ capturedAt: new Date('2026-05-15T12:00:00.000Z') }), null, [TENT])).toBe(true);
-    expect(belongsToGrow(grow(), grant(), picture({ capturedAt: new Date('2026-06-15T12:00:00.000Z') }), null, [FRIDGE])).toBe(true);
+    expect(belongsToGrow(grow(), grant(), picture({ capturedAt: new Date('2026-05-15T12:00:00.000Z') }), null, standing(TENT))).toBe(true);
+    expect(belongsToGrow(grow(), grant(), picture({ capturedAt: new Date('2026-06-15T12:00:00.000Z') }), null, standing(FRIDGE))).toBe(true);
   });
 
   it('keeps back a still of the same camera from before the plants arrived or after they left', () => {
     // The tent held this grow in May and somebody else's in June; the camera did
     // not move, and neither did its pictures.
-    expect(belongsToGrow(grow(), grant(), picture({ capturedAt: new Date('2026-06-15T12:00:00.000Z') }), null, [TENT])).toBe(false);
-    expect(belongsToGrow(grow(), grant(), picture({ capturedAt: new Date('2026-05-15T12:00:00.000Z') }), null, [FRIDGE])).toBe(false);
+    expect(belongsToGrow(grow(), grant(), picture({ capturedAt: new Date('2026-06-15T12:00:00.000Z') }), null, standing(TENT))).toBe(false);
+    expect(belongsToGrow(grow(), grant(), picture({ capturedAt: new Date('2026-05-15T12:00:00.000Z') }), null, standing(FRIDGE))).toBe(false);
   });
 
   it('keeps back a still of a place the grow never stood in, and one of a camera that stands nowhere', () => {
-    expect(belongsToGrow(grow(), grant(), picture(), null, ['space-somewhere-else'])).toBe(false);
-    expect(belongsToGrow(grow(), grant(), picture(), null, [null])).toBe(false);
+    expect(belongsToGrow(grow(), grant(), picture(), null, standing('space-somewhere-else'))).toBe(false);
+    expect(belongsToGrow(grow(), grant(), picture(), null, standing(null))).toBe(false);
   });
 
   it('keeps back every still where the link was not made to carry them', () => {
     const closed = grant({ includeCameras: false });
 
-    expect(belongsToGrow(grow(), closed, picture(), null, [TENT])).toBe(false);
+    expect(belongsToGrow(grow(), closed, picture(), null, standing(TENT))).toBe(false);
     // The page's own pictures are not the camera's and still come through.
-    expect(belongsToGrow(grow(), closed, picture({ id: 'media-cover', cameraId: null }), null, [])).toBe(true);
+    expect(belongsToGrow(grow(), closed, picture({ id: 'media-cover', cameraId: null }), null, null)).toBe(true);
   });
 
   it('keeps back a still taken outside the window the reader was given', () => {
     const narrow = grant({ range: { startsAt: MAY, endsAt: new Date('2026-05-10T00:00:00.000Z') } });
 
-    expect(belongsToGrow(grow(), narrow, picture({ capturedAt: new Date('2026-05-05T12:00:00.000Z') }), null, [TENT])).toBe(true);
-    expect(belongsToGrow(grow(), narrow, picture({ capturedAt: new Date('2026-05-15T12:00:00.000Z') }), null, [TENT])).toBe(false);
+    expect(belongsToGrow(grow(), narrow, picture({ capturedAt: new Date('2026-05-05T12:00:00.000Z') }), null, standing(TENT))).toBe(true);
+    expect(belongsToGrow(grow(), narrow, picture({ capturedAt: new Date('2026-05-15T12:00:00.000Z') }), null, standing(TENT))).toBe(false);
   });
 
   /**
@@ -132,15 +135,15 @@ describe('which pictures a public diary lets out', () => {
   it('keeps back a film that begins inside the window and runs on past it', () => {
     const narrow = grant({ range: { startsAt: MAY, endsAt: new Date('2026-05-10T00:00:00.000Z') } });
     const film = (capturedAt: string, endsAt: string): MediaDocument =>
-      picture({ kind: 'timelapse', capturedAt: new Date(capturedAt), endsAt: new Date(endsAt) });
+      picture({ kind: 'timelapse', filmedIn: [TENT], capturedAt: new Date(capturedAt), endsAt: new Date(endsAt) });
 
-    expect(belongsToGrow(grow(), narrow, film('2026-05-03T00:00:00.000Z', '2026-05-09T23:59:00.000Z'), null, [TENT])).toBe(true);
-    expect(belongsToGrow(grow(), narrow, film('2026-05-08T00:00:00.000Z', '2026-05-14T23:59:00.000Z'), null, [TENT])).toBe(false);
-    expect(belongsToGrow(grow(), narrow, film('2026-05-10T00:00:00.000Z', '2026-05-10T23:59:00.000Z'), null, [TENT])).toBe(false);
+    expect(belongsToGrow(grow(), narrow, film('2026-05-03T00:00:00.000Z', '2026-05-09T23:59:00.000Z'), null, standing(TENT))).toBe(true);
+    expect(belongsToGrow(grow(), narrow, film('2026-05-08T00:00:00.000Z', '2026-05-14T23:59:00.000Z'), null, standing(TENT))).toBe(false);
+    expect(belongsToGrow(grow(), narrow, film('2026-05-10T00:00:00.000Z', '2026-05-10T23:59:00.000Z'), null, standing(TENT))).toBe(false);
   });
 
   it('keeps back a photo somebody logged against another grow', () => {
-    expect(belongsToGrow(grow(), grant(), picture({ cameraId: null, growId: 'grow-somebody-else' }), null, [])).toBe(false);
+    expect(belongsToGrow(grow(), grant(), picture({ cameraId: null, growId: 'grow-somebody-else' }), null, null)).toBe(false);
   });
 
   /**
@@ -153,8 +156,8 @@ describe('which pictures a public diary lets out', () => {
     const narrow = grant({ range: { startsAt: MAY, endsAt: new Date('2026-05-10T00:00:00.000Z') } });
     const photo = (capturedAt: Date): MediaDocument => picture({ id: 'media-photo', kind: 'photo', cameraId: null, growId: 'grow-1', capturedAt });
 
-    expect(belongsToGrow(grow(), narrow, photo(new Date('2026-05-05T12:00:00.000Z')), null, [])).toBe(true);
-    expect(belongsToGrow(grow(), narrow, photo(new Date('2026-05-15T12:00:00.000Z')), null, [])).toBe(false);
+    expect(belongsToGrow(grow(), narrow, photo(new Date('2026-05-05T12:00:00.000Z')), null, null)).toBe(true);
+    expect(belongsToGrow(grow(), narrow, photo(new Date('2026-05-15T12:00:00.000Z')), null, null)).toBe(false);
   });
 
   /**
@@ -166,11 +169,11 @@ describe('which pictures a public diary lets out', () => {
     const narrow = grant({ range: { startsAt: MAY, endsAt: new Date('2026-05-10T00:00:00.000Z') } });
     const late = new Date('2026-06-15T12:00:00.000Z');
 
-    expect(belongsToGrow(grow(), narrow, picture({ id: 'media-cover', kind: 'photo', cameraId: null, capturedAt: late }), null, [])).toBe(true);
-    expect(belongsToGrow(grow(), narrow, picture({ id: 'media-film', cameraId: null, capturedAt: late }), null, [])).toBe(true);
-    expect(belongsToGrow(grow(), narrow, picture({ id: 'media-avatar', kind: 'avatar', cameraId: null, capturedAt: late }), 'media-avatar', [])).toBe(
-      true,
-    );
+    expect(belongsToGrow(grow(), narrow, picture({ id: 'media-cover', kind: 'photo', cameraId: null, capturedAt: late }), null, null)).toBe(true);
+    expect(belongsToGrow(grow(), narrow, picture({ id: 'media-film', cameraId: null, capturedAt: late }), null, null)).toBe(true);
+    expect(
+      belongsToGrow(grow(), narrow, picture({ id: 'media-avatar', kind: 'avatar', cameraId: null, capturedAt: late }), 'media-avatar', null),
+    ).toBe(true);
   });
 });
 

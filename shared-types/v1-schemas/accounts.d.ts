@@ -558,6 +558,13 @@ export declare const passwordChange: z.ZodObject<{
     newPassword: z.ZodString;
 }, z.core.$strip>;
 /**
+ * `DELETE /me`. The current password, for the same reason as at `PUT /me/password`: an open browser is not its owner,
+ * and nothing here can be undone less than this.
+ */
+export declare const accountDeletion: z.ZodObject<{
+    currentPassword: z.ZodString;
+}, z.core.$strip>;
+/**
  * `PUT /me/email`: the login address this account should move to. The current
  * password is asked for again, for the same reason as at `PUT /me/password`: a
  * session somebody else is holding must not be able to take the account by
@@ -582,9 +589,9 @@ export declare const emailChange: z.ZodObject<{
  * `terms_not_accepted`, and the acceptance is recorded with the account.
  */
 export declare const userCreate: z.ZodObject<{
-    email: z.ZodString;
     handle: z.ZodString;
     password: z.ZodString;
+    email: z.ZodPipe<z.ZodString, z.ZodEmail>;
     acceptTerms: z.ZodOptional<z.ZodLiteral<true>>;
 }, z.core.$strip>;
 /**
@@ -690,6 +697,10 @@ export declare const sessionUser: z.ZodObject<{
     handle: z.ZodString;
     isAdmin: z.ZodBoolean;
     isDemo: z.ZodBoolean;
+}, z.core.$strip>;
+/** `GET /sessions/demo`: whether the install has a demo to open. An app offers it only then; opened without one it is empty. */
+export declare const demoOffer: z.ZodObject<{
+    available: z.ZodBoolean;
 }, z.core.$strip>;
 /** What `POST /sessions` and `POST /sessions/demo` answer. The id is how this session revokes itself. */
 export declare const sessionResult: z.ZodObject<{

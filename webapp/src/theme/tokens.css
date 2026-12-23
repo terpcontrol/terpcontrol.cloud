@@ -233,6 +233,9 @@
   --radius-xs: 6px;
   --radius-lg: 20px;
   --radius-pill: 999px;
+  /* The dot a status pill opens with, and its distance from the words: one size on every page. */
+  --pill-dot: 7px;
+  --pill-dot-gap: 6px;
   --rule-width: 1px;
   --rule-solid: var(--rule-width) solid var(--rule);
   --rule-dashed: var(--rule-width) dashed var(--rule-strong);

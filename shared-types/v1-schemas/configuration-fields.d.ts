@@ -118,6 +118,23 @@ export declare const switchPointName: (mode: PlugSwitching, when: "day" | "night
 export declare const CO2_DOSINGS: readonly ["const", "periodic"];
 /** How many windows a smart socket's timer holds at most. */
 export declare const MOST_TIMER_WINDOWS = 8;
+/** Why settings that each fit their range cannot stand together. Both are the code of a refusal and a key of the catalogue. */
+export type SettingConflict = 'co2_never_pauses' | 'protections_never_release';
+/**
+ * The settings of a smart socket that only mean something together, checked as
+ * they would stand after a change: `changed` names what is written and `at`
+ * answers what holds then. Asked of a change to one of them only, so a
+ * contradiction that already stands keeps nobody from changing something else.
+ *
+ * - A window as long as its period is no window: the socket doses throughout,
+ *   which is a choice of its own.
+ * - Too warm keeps the socket off until it is `overheatBack` cooler, too cold
+ *   until it is `coldBack` warmer, each for itself (`checkLimits`, `plug.cpp`).
+ *   One lets go for good unless the other has set by then, so a socket once
+ *   off stays off only where that is so both ways: where neither gap fits
+ *   between the two limits. One gap that fits is enough.
+ */
+export declare const settingConflict: (changed: readonly string[], at: (name: string) => unknown) => SettingConflict | null;
 /**
  * What an AIR fan's speed follows: nothing (a fixed speed by day and by
  * night), the temperature, the humidity, or whichever of the two is further

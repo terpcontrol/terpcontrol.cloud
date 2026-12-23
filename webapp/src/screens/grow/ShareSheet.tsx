@@ -1,21 +1,20 @@
 import { DateTime } from 'luxon';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { GrowListItem, ShareLink, TimeRange } from '@fg2/shared-types/v1';
+import type { GrowListItem, ShareLink } from '@fg2/shared-types/v1';
 import { useUpdateGrow } from '@/api/grows';
 import { useShape } from '@/app/shell/shape';
-import { useCreateShareLink, useDeleteShareLink, useRevokeShareLink, useShareLinks, useUpdateShareLink } from '@/api/sharing';
+import { useCreateShareLink, useDeleteShareLink, useRevokeShareLink, useShareLinks } from '@/api/sharing';
 import type { Translate } from '@/i18n/i18n';
 import { useLog } from '@/log/log-context';
 import { Asking } from '@/ui/Asking';
 import { Sheet } from '@/ui/Sheet';
-import { isDead, linkAddress } from '@/screens/me/sharing/links';
+import { ChangeLink, LinkEditor } from '@/screens/me/sharing/LinkEditor';
+import { isDead, linkAddress, opensOf, rangeOf } from '@/screens/me/sharing/links';
 import { LinkAddress } from '@/screens/space/members/InviteTerms';
-import { ageLabel } from '@/ui/age';
 import { appUrl } from '@/ui/clipboard';
 import { CopyButton } from '@/ui/CopyButton';
-import { dayEdgeInstant, dayOf, endOfDayOn, startOfDayOn } from '@/ui/days';
-import type { HelpTopic } from '@/ui/explain';
+import { dayEdgeInstant, endOfDayOn } from '@/ui/days';
 import { Help } from '@/ui/Help';
 import { Refused } from '@/ui/PageState';
 import { Switch } from '@/ui/Switch';
@@ -54,7 +53,10 @@ export function ShareSheet({ grow, onClose }: { grow: GrowListItem; onClose: () 
   const isPublic = grow.visibility === 'public';
   // The camera's pictures are part of what is shared only where there is a camera: without one, the sentences and the switch about them speak of nothing.
   const cameras = useShape().cameras > 0;
-  const mine = (links.data?.items ?? []).filter(link => link.subject.type === 'grow' && link.subject.id === grow.id);
+  // The working ones first: a revoked link stood above the one that opens.
+  const mine = (links.data?.items ?? [])
+    .filter(link => link.subject.type === 'grow' && link.subject.id === grow.id)
+    .sort((one, other) => Number(isDead(one, now)) - Number(isDead(other, now)));
 
   return (
     <Sheet title={t('sharing.title', { name: grow.name })} onClose={onClose}>
@@ -121,7 +123,7 @@ export function ShareSheet({ grow, onClose }: { grow: GrowListItem; onClose: () 
           </div>
 
           {drafting ? (
-            <Editor
+            <LinkEditor
               cameras={cameras}
               busy={create.isPending}
               error={create.error}
@@ -170,7 +172,6 @@ function LinkRow({ link, name, now }: { link: ShareLink; name: string; now: Date
   const [changing, setChanging] = useState(false);
   // Revoking is asked first: nothing starts a link again (Chris, 2026-11-14).
   const [revoking, setRevoking] = useState(false);
-  const update = useUpdateShareLink();
   const revoke = useRevokeShareLink();
   const remove = useDeleteShareLink();
 
@@ -187,31 +188,7 @@ function LinkRow({ link, name, now }: { link: ShareLink; name: string; now: Date
       <p className={styles.linkMeta}>{describe(t, link, now, zone)}</p>
 
       {changing ? (
-        <Editor
-          busy={update.isPending}
-          error={update.error}
-          initial={{
-            from: fieldDay(link.range.startsAt, zone),
-            to: fieldDay(link.range.endsAt, zone),
-            expires: fieldDay(link.expiresAt, zone),
-            includeCameras: link.includeCameras,
-          }}
-          submitLabel={t('sharing.save')}
-          onCancel={() => setChanging(false)}
-          onSubmit={draft =>
-            update.mutate(
-              {
-                id: link.id,
-                body: {
-                  range: rangeOf(draft, zone),
-                  includeCameras: draft.includeCameras,
-                  expiresAt: dayEdgeInstant(draft.expires, endOfDayOn, zone),
-                },
-              },
-              { onSuccess: () => setChanging(false) },
-            )
-          }
-        />
+        <ChangeLink link={link} onDone={() => setChanging(false)} />
       ) : revoking ? (
         <Asking
           note={t('sharing.revokeAsk')}
@@ -257,111 +234,6 @@ function LinkRow({ link, name, now }: { link: ShareLink; name: string; now: Date
   );
 }
 
-interface Draft {
-  from: string;
-  to: string;
-  expires: string;
-  includeCameras: boolean;
-}
-
-const EMPTY: Draft = { from: '', to: '', expires: '', includeCameras: false };
-
-/**
- * The four things a link carries, used both to make one and to change one that
- * is already out. What it points at is not among them on purpose: the address
- * is in somebody else's hands, and repointing it would show them something they
- * were never sent.
- */
-function Editor({
-  initial = EMPTY,
-  cameras = true,
-  submitLabel,
-  busy,
-  error,
-  onSubmit,
-  onCancel,
-}: {
-  initial?: Draft;
-  /** Whether the account has a camera whose pictures the link could carry. */
-  cameras?: boolean;
-  submitLabel: string;
-  busy: boolean;
-  error: unknown;
-  onSubmit: (draft: Draft) => void;
-  onCancel: () => void;
-}) {
-  const { t } = useTranslation();
-  const [draft, setDraft] = useState(initial);
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(current => ({ ...current, [key]: value }));
-
-  return (
-    <div className={lifecycle.editor}>
-      <div className={styles.fields}>
-        <Field label={t('sharing.from')} value={draft.from} hint={t('sharing.fromStart')} help="shareWindow" onChange={value => set('from', value)} />
-        <Field label={t('sharing.to')} value={draft.to} hint={t('sharing.toOpen')} onChange={value => set('to', value)} />
-        <Field label={t('sharing.expires')} value={draft.expires} hint={t('sharing.never')} onChange={value => set('expires', value)} />
-      </div>
-
-      {cameras ? (
-        <div className={ui.rowTop}>
-          <div className={ui.textColumn}>
-            <span>{t('sharing.cameras')}</span>
-            <span className={ui.note}>{t('sharing.camerasNote')}</span>
-          </div>
-          <Switch label={t('sharing.cameras')} on={draft.includeCameras} onChange={on => set('includeCameras', on)} />
-        </div>
-      ) : null}
-
-      {error ? <Refused error={error} /> : null}
-
-      <div className={ui.wrap}>
-        <button type="button" className={`${ui.button} ${ui.primary}`} disabled={busy} onClick={() => onSubmit(draft)}>
-          {busy ? t('sharing.saving') : submitLabel}
-        </button>
-        <button type="button" className={ui.button} onClick={onCancel}>
-          {t('sharing.cancel')}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  hint,
-  help,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  help?: HelpTopic;
-  onChange: (value: string) => void;
-}) {
-  // Pointed at by id, because a label names the first control inside it and the (i) would come first.
-  const id = useId();
-
-  return (
-    <label className={`${ui.stack1} ${styles.field}`} htmlFor={id}>
-      <span className="label">
-        {label}
-        {help ? <Help topic={help} /> : null}
-      </span>
-      <input
-        id={id}
-        className={`${ui.input} ${styles.date}`}
-        type="date"
-        value={value}
-        placeholder={hint}
-        aria-label={help ? label : undefined}
-        onChange={event => onChange(event.target.value)}
-      />
-      <span className={styles.hint}>{value ? '' : hint}</span>
-    </label>
-  );
-}
-
 /** "1 Sep → open end · with pictures · opened 3× · last 2 h ago", and what stopped it where something did. */
 const describe = (t: Translate, link: ShareLink, now: DateTime, zone: string | null): string => {
   const day = (at: string) => calendarDay(at, zone);
@@ -374,22 +246,12 @@ const describe = (t: Translate, link: ShareLink, now: DateTime, zone: string | n
         ? t('sharing.window.since', { from: day(link.range.startsAt) })
         : t('sharing.window.between', { from: day(link.range.startsAt), to: day(link.range.endsAt) }),
     t(link.includeCameras ? 'sharing.withPictures' : 'sharing.withoutPictures'),
-    t('sharing.opened', { count: link.state.openCount }),
+    ...opensOf(t, link, now),
   ];
 
-  if (link.state.lastOpenedAt) parts.push(t('sharing.lastOpened', { age: ageLabel(link.state.lastOpenedAt, now) }));
   if (link.revokedAt) parts.push(t('sharing.revokedOn', { date: day(link.revokedAt) }));
   else if (link.expiresAt)
     parts.push(t(DateTime.fromISO(link.expiresAt) <= now ? 'sharing.expiredOn' : 'sharing.expiresOn', { date: day(link.expiresAt) }));
 
   return parts.join(' · ');
 };
-
-/** A link's stored instant as the day its date field holds, or nothing for an open end. */
-const fieldDay = (at: string | null, zone: string | null): string => (at ? dayOf(new Date(at), zone) : '');
-
-/** An open end is a link that keeps up with the diary as it goes on, which is what sharing a running grow means. */
-const rangeOf = (draft: Draft, zone: string | null): TimeRange => ({
-  startsAt: dayEdgeInstant(draft.from, startOfDayOn, zone),
-  endsAt: dayEdgeInstant(draft.to, endOfDayOn, zone),
-});

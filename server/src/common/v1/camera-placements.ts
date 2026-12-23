@@ -27,7 +27,7 @@ export interface CameraStay extends Span {
   spaceId: string | null;
 }
 
-const EVER: Span = { startsAt: new Date(-8.64e15), endsAt: new Date(8.64e15) };
+export const EVER: Span = { startsAt: new Date(-8.64e15), endsAt: new Date(8.64e15) };
 
 const recordOf = (camera: PlacedCamera): readonly CameraPlacement[] =>
   camera.placements?.length ? camera.placements : [{ spaceId: camera.spaceId ?? null, startedAt: EVER.startsAt, endedAt: null }];
@@ -82,6 +82,25 @@ export const placesShownBy = (
   if (picture.kind !== 'timelapse') return [placeAt(camera, picture.capturedAt)];
 
   return picture.filmedIn?.length ? picture.filmedIn : [null];
+};
+
+/**
+ * The stretches a picture was taken in, each in its one place: a still's instant, and of a film the time its camera
+ * stood where it shows. A film nothing says it of was taken in no place.
+ */
+export const shotsOf = (
+  camera: PlacedCamera,
+  picture: Pick<MediaDocument, 'kind' | 'capturedAt'> & Partial<Pick<MediaDocument, 'endsAt' | 'filmedIn'>>,
+): { spaceId: string | null; capturedAt: Date; endsAt: Date | null }[] => {
+  const { capturedAt, endsAt } = picture;
+  const places = placesShownBy(camera, picture);
+  if (picture.kind !== 'timelapse' || places.includes(null)) return [{ spaceId: places[0], capturedAt, endsAt: endsAt ?? null }];
+
+  return staysIn(camera, places, { startsAt: capturedAt, endsAt: endsAt ?? EVER.endsAt }).map(stay => ({
+    spaceId: stay.spaceId,
+    capturedAt: stay.startsAt,
+    endsAt: endsAt ? stay.endsAt : null,
+  }));
 };
 
 /** The places of some stays, each once, in the order the camera came to them. */

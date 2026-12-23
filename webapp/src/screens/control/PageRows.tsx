@@ -8,14 +8,14 @@ import { useDeviceLive, useLiveReads, useSocketTables } from '@/api/devices';
 import { useDevicePlans } from '@/api/plans';
 import { controlPath, type ControlPage } from '@/app/places';
 import { useLightHolds } from '@/screens/devices/lights';
-import { Facts } from '@/ui/Facts';
 import { Row, Rows } from '@/ui/Rows';
 import { useMayManage } from '@/ui/session-access';
 import { useZone } from '@/ui/zone';
 import { watchable } from './alarms/rules';
 import { pendingByPath } from './climate/figures';
+import { LineFacts } from './LineFacts';
 import { usePlanWords } from './plan-labels';
-import { alarmsLine, followsPlan, hasOutputs, lineFacts, outputsLine, outputsOf, planLine, standOf, type RowLine } from './rows';
+import { alarmsLine, followsPlan, hasOutputs, outputsLine, outputsOf, planLine, standOf, type RowLine } from './rows';
 
 /**
  * The rows that open the pages behind Steuerung - alarm rules, grow plan,
@@ -62,8 +62,7 @@ export function PageRows({
         key={page}
         to={controlPath(spaceId, page, alone && first ? { device: first.id } : {})}
         title={t(`control.page.${page}`)}
-        line={line ? <Facts facts={lineFacts(line)} /> : null}
-        warn={line?.warn}
+        line={line ? <LineFacts line={line} /> : null}
       />
     ) : null;
 

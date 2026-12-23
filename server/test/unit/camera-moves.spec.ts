@@ -191,6 +191,26 @@ describe('the pictures of a camera that moved', () => {
     expect(await seen(visitor('l3'), ...ALL)).toEqual(['before', 'film-before']);
   });
 
+  it('are, for somebody whose access to the place has ended, those of their grow there until then, and none the camera took elsewhere', async () => {
+    const GUEST = 'user-guest';
+    await db.grows.create({
+      id: 'grow-1',
+      ownerId: GUEST,
+      name: 'Grow',
+      type: 'photoperiod',
+      slug: 'grow',
+      placements: [{ id: 'p1', spaceId: FIRST, startedAt: at(3), endedAt: null, plantIds: null, seenUntil: at(8) }],
+      startedAt: at(3),
+    });
+    await still('before-the-grow', 2);
+    await still('after-the-access', 9);
+    await film('film-seen', 4, 7, [FIRST]);
+    await film('film-past-the-access', 4, 9, [FIRST]);
+
+    const all = [...ALL, 'before-the-grow', 'after-the-access', 'film-seen', 'film-past-the-access'];
+    expect(await seen(session(GUEST), ...all)).toEqual(['before', 'film-seen']);
+  });
+
   it('are listed on the camera to those who may see them, and the camera opens for the people where it stands', async () => {
     const page = { limit: 50 } as never;
     const controller = new CamerasController(null as never, media, null as never, null as never, access, null as never, null as never, db.spaces);

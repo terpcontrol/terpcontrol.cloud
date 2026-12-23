@@ -5,12 +5,15 @@ import { SeriesPoint } from '@fg2/shared-types/v1';
 import { growOriginOf } from '@fg2/shared-types/v1-schemas';
 import { CameraStay, placesOf } from '@common/v1/camera-placements';
 import { stoodIn } from '@common/v1/device-placements';
+import { isCut, seenGrows } from '@common/v1/grow-sight';
 import { Span } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
+import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { logger } from '@utils/logger';
 import { spacesDuring } from '../grow/grow-places';
 import { steeringOf } from '../timeline/timeline-window';
@@ -63,6 +66,8 @@ export class TimelapseContextService {
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
     @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
+    @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
+    @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
     @Optional() @Inject(SERIES_READER) private readonly series: SeriesReader | null,
   ) {}
 
@@ -98,9 +103,19 @@ export class TimelapseContextService {
    * grower who rendered one in HD found it only on the camera page. Whose film
    * it is, is said by where it begins: two grows may have shared the place.
    */
-  public async attachGrowFilm(places: readonly (string | null)[], span: Span, mediaId: string): Promise<void> {
-    const grow = (await this.growsIn(places, span)).find(one => beginsAt(one, span.startsAt));
-    if (grow) await this.grows.updateOne({ id: grow.id }, { $set: { filmMediaId: mediaId } });
+  public async attachGrowFilm(stays: readonly CameraStay[], span: Span, mediaId: string): Promise<void> {
+    const grow = (await this.growsIn(placesOf(stays), span)).find(one => beginsAt(one, span.startsAt));
+    if (!grow) return;
+
+    // A film that runs on past what the grow's owner may see of a place it shows is the place's and not the grow's.
+    // The place is asked of the stored stay: one nothing is seen of names none.
+    const [seen] = await seenGrows({ spaces: this.spaces, memberships: this.memberships }, [grow], null);
+    const pastSight = seen.placements.some(
+      (stay, index) => isCut(stay) && stays.some(filmed => filmed.spaceId === grow.placements[index].spaceId && filmed.endsAt > stay.seenUntil!),
+    );
+    if (pastSight) return;
+
+    await this.grows.updateOne({ id: grow.id }, { $set: { filmMediaId: mediaId } });
   }
 
   /** Of the places a camera stood in over a grow's or a phase's span, those that grow stood in; all where none begins there. */

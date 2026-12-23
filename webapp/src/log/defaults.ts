@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import { useTranslation } from 'react-i18next';
 import { useLog, type LogTarget } from './log-context';
 import type { MomentBegins } from './Moment';
-import { dosesFor, growDayAt, growOriginOf, growWeekAt, schemeWeekOf } from '@fg2/shared-types/v1-schemas/feeding.js';
+import { dosesFor, growDayAt, growOriginOf, growWeekOfDay, schemePlaceOf, schemeWeekOf } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { useUpdateGrow } from '@/api/grows';
 import { instantOf } from '@/ui/age';
 import { enough, growStanding, useMayWith } from '@/ui/session-access';
@@ -47,21 +47,32 @@ export const lastCan = (entries: Entry[], kind: HumanEntryKind, plantIds: readon
 export const readingsOf = (entry: Entry | null): EntryReading[] => (entry && 'readings' in entry.values ? entry.values.readings : []);
 
 /**
- * The row of the grid the grow was standing on at that moment - which is the
+ * The week of its scheme the grow was standing on at that moment - which is the
  * moment the line is dated to, not this one, so a feed written down for last
- * Sunday is dosed the way last Sunday was. Null without a scheme, null before
- * the grow's first phase, and null past the end of a grid.
+ * Sunday is dosed the way last Sunday was -, and whether the scheme waits there
+ * for the flip. It goes by the phases of the plants the line names, and of those
+ * the grow is headed by where it names none. Null without a scheme.
  */
-export const schemeStep = (grow: GrowListItem | undefined, at: Date): SchemeWeek | null =>
-  grow?.scheme && grow.summary.weekNumber !== null ? schemeWeekOf(grow.scheme.grid, growWeekAt(growOriginOf(grow), at, grow.summary.zone)) : null;
+export const schemeStand = (grow: GrowListItem | undefined, at: Date, plantIds: readonly string[]): { week: number; held: boolean } | null => {
+  if (!grow?.scheme) return null;
+  const { zone, headPlantIds } = grow.summary;
+  const { day, held } = schemePlaceOf(grow, growDayAt(growOriginOf(grow), at, zone), zone, plantIds.length > 0 ? plantIds : headPlantIds);
+
+  return { week: growWeekOfDay(day), held };
+};
+
+/** The row of the grid that week is dosed from; null past the end of a grid, as without a scheme. */
+export const schemeStep = (grow: GrowListItem | undefined, at: Date, plantIds: readonly string[]): SchemeWeek | null => {
+  const stand = schemeStand(grow, at, plantIds);
+  return stand && grow?.scheme ? schemeWeekOf(grow.scheme.grid, stand.week) : null;
+};
 
 /**
  * The doses one can of water takes, worked out with the very function the
- * server resolves a logged feed with - so the sheet promises what the entry
- * records, down to the rounding.
+ * server resolves a feed with that was logged without any.
  */
-export const dosesOf = (grow: GrowListItem | undefined, litres: number | null, at: Date): EntryDose[] =>
-  dosesFor(schemeStep(grow, at), litres, grow?.scheme?.strength ?? 1);
+export const dosesOf = (grow: GrowListItem | undefined, litres: number | null, at: Date, plantIds: readonly string[]): EntryDose[] =>
+  dosesFor(schemeStep(grow, at, plantIds), litres, grow?.scheme?.strength ?? 1);
 
 /**
  * The doses a recorded feed is corrected with: what it recorded, and for another can of water the same doses per

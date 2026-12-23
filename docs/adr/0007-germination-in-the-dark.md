@@ -1,12 +1,12 @@
 ---
 summary: The owner's decisions on germination (Keimung) - two stages, germination in the dark and the seedling stage with light, 24 °C and 75 % for the seeds, and the grower's two humidity choices - with their reasons and what they mean for work modes, alarms and stored plans - read before touching the germination stage, the breed work mode, a humidifier socket's behaviour in the dark or the "too humid" alarm
-updated: 2026-12-01
+updated: 2026-12-22
 source: Ives on germination cooling with the dehumidifier and exhaust sockets (2026-12-01); the ninth whole-app walk's lists built - the lamps follow a germination or drying begun at the device's menu (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - the place's germination for every sensor and lamp, a darkened lamp said, step 035 (the redesign session's fix round of 2026-11-15); a lamp module dark while its place dries too (Chris, 2026-11-15); every lamp of a germinating place kept dark, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); Chris (owner's decisions of 2026-10-03 and 10-04), rewrite commits merged with PR #104; checked against shared-types/, server/ and firmware/ on 2026-10-08
 paths:
   - shared-types/src/v1/climate-presets.ts
   - shared-types/src/v1/configuration-fields.ts
   - server/src/modules/device-protocol/work-modes.ts
-  - server/src/modules/device-protocol/germination-memory.ts
+  - server/src/modules/device-protocol/dark-spells.ts
   - server/src/modules/device-protocol/device-ingest.service.ts
   - server/src/modules/alarm/germination-alarms.service.ts
   - server/src/migrations/steps/022-dark-germination.ts

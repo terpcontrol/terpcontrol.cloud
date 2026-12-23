@@ -77,14 +77,30 @@
   line-height: var(--line-body);
 }
 
-/* The dashed row that starts a link: the lesser option beside bordered cards,
-   as a button, in the size the board sets its caption in. */
+.privacy {
+  color: var(--brand);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+
+/* The button that starts a link: outlined like a card and as wide, as every "add one" of the app is, what it does
+   in the button's own words and under it, smaller, what a link can be of. It was a dashed box, the shape the app
+   says "nothing here" in, and read as a note. */
 .new {
   display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 2px;
   width: 100%;
+  min-height: 56px;
+  padding-block: var(--space-2);
+}
+
+.newOf {
   color: var(--muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
 }
 
 .new:disabled {

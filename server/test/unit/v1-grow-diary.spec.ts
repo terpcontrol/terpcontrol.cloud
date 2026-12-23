@@ -5,6 +5,7 @@ import { AccessContext, Grant } from '@common/v1/access.types';
 import { DataService, DeviceHistory } from '@modules/data/data.service';
 import { diaryWeeksOf } from '@modules/v1/diary/grow-calendar';
 import { GrowClimateService } from '@modules/v1/diary/grow-climate.service';
+import { switchedOnAgain } from '@modules/v1/diary/diary-entries';
 import { GrowDiaryService } from '@modules/v1/diary/grow-diary.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { anonymous, session, visitor } from './support/callers';
@@ -341,6 +342,7 @@ beforeEach(async () => {
     db.cameras,
     db.media,
     db.users,
+    db.targetChanges,
     growsOn(db, access),
     new GrowClimateService(db.devices, db.targetChanges, fakeData),
   );
@@ -923,6 +925,90 @@ describe('regulation switched off', () => {
     ]);
 
     expect(offOf(dayOf(await read(), 11))).toEqual([{ kind: 'controlOff', at: berlin(12, '09:30').toISOString(), endedAt: null }]);
+  });
+
+  /** Two pages of the diary: off before either of them began, on again on the newer one. */
+  it('is told on every day it ran over, whichever page the switching stands on, and is "on" only of the day still running', async () => {
+    await db.entries.create([
+      switched('off-early', berlin(4, '12:00'), 'workmode: small → off'),
+      switched('on-late', berlin(11, '08:00'), 'workmode: off → small'),
+      switched('off-today', berlin(12, '08:00'), 'workmode: small → off'),
+    ]);
+    const newer = await read(session(OWNER), { limit: 1 });
+    const older = await read(session(OWNER), { limit: 1, cursor: newer.nextCursor! });
+    const whole = (day: number) => [{ kind: 'controlOff', at: berlin(day, '00:00').toISOString(), endedAt: berlin(day + 1, '00:00').toISOString() }];
+
+    expect(offOf(dayOf(older, 3))).toEqual([{ kind: 'controlOff', at: berlin(4, '12:00').toISOString(), endedAt: berlin(5, '00:00').toISOString() }]);
+    expect(offOf(dayOf(older, 5))).toEqual(whole(6));
+    expect(offOf(dayOf(newer, 9))).toEqual(whole(10));
+    expect(offOf(dayOf(newer, 10))).toEqual([
+      { kind: 'controlOff', at: berlin(11, '00:00').toISOString(), endedAt: berlin(11, '08:00').toISOString() },
+    ]);
+    expect(offOf(dayOf(newer, 11))).toEqual([{ kind: 'controlOff', at: berlin(12, '08:00').toISOString(), endedAt: null }]);
+  });
+
+  it('is told for the time the grow stood there', async () => {
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'placement-1', spaceId: TENT, startedAt: ORIGIN, endedAt: berlin(11, '12:00'), plantIds: null },
+            { id: 'placement-2', spaceId: SPARE_TENT, startedAt: berlin(11, '12:00'), endedAt: null, plantIds: null },
+          ],
+        },
+      },
+    );
+    await db.entries.create([
+      switched('off-here', berlin(11, '10:00'), 'workmode: small → off'),
+      // Off in the other tent long before the grow came, and on again while it stood there.
+      switched('off-there', berlin(3, '10:00'), 'workmode: small → off', { spaceId: SPARE_TENT, deviceId: SPARE_CONTROLLER }),
+      switched('on-there', berlin(11, '15:00'), 'workmode: off → small', { spaceId: SPARE_TENT, deviceId: SPARE_CONTROLLER }),
+    ]);
+    const page = await read();
+
+    expect(offOf(dayOf(page, 9))).toEqual([]);
+    expect(offOf(dayOf(page, 10))).toEqual([
+      { kind: 'controlOff', at: berlin(11, '10:00').toISOString(), endedAt: berlin(11, '15:00').toISOString() },
+    ]);
+    expect(offOf(dayOf(page, 11))).toEqual([]);
+  });
+
+  /** A phase, a plan step or the device's menu switched it on without a line; the record of its targets says when. */
+  it('ends where the device´s record says it regulated again, where no line says so', async () => {
+    const cycle = { day: 21600, night: 64800, sunrise: 15, sunset: 15, glides: false };
+    await db.targetChanges.create([
+      { id: 'cycle-off', deviceId: CONTROLLER, at: berlin(12, '08:00'), targets: TARGETS, cycle: { ...cycle, workmode: 'off' } },
+      { id: 'cycle-moved', deviceId: CONTROLLER, at: berlin(12, '08:10'), targets: TARGETS, cycle: { ...cycle, day: 25200, workmode: 'off' } },
+      { id: 'cycle-on', deviceId: CONTROLLER, at: berlin(12, '08:20'), targets: TARGETS, cycle: { ...cycle, workmode: 'small' } },
+    ]);
+    await db.entries.create([
+      switched('off-unended', berlin(12, '08:00'), 'workmode: small → off'),
+      switched('off-again', berlin(12, '09:00'), 'workmode: small → off'),
+    ]);
+
+    expect(offOf(dayOf(await read(), 11))).toEqual([
+      { kind: 'controlOff', at: berlin(12, '08:00').toISOString(), endedAt: berlin(12, '08:20').toISOString() },
+      { kind: 'controlOff', at: berlin(12, '09:00').toISOString(), endedAt: null },
+    ]);
+  });
+
+  it('is not told to a reader whose time ends before it was switched on again', async () => {
+    const cycle = { day: 21600, night: 64800, sunrise: 15, sunset: 15, glides: false };
+    await db.targetChanges.create({
+      id: 'cycle-on',
+      deviceId: CONTROLLER,
+      at: berlin(12, '08:20'),
+      targets: TARGETS,
+      cycle: { ...cycle, workmode: 'small' },
+    });
+    await db.entries.create(switched('off-unended', berlin(12, '08:00'), 'workmode: small → off'));
+    const lines = await db.entries.find({ id: 'off-unended' }).lean();
+    const until = async (endsAt: Date | null) => [...(await switchedOnAgain(db.targetChanges, lines, { startsAt: null, endsAt })).values()];
+
+    expect(await until(null)).toEqual([berlin(12, '08:20')]);
+    expect(await until(berlin(12, '08:20'))).toEqual([berlin(12, '08:20')]);
+    expect(await until(berlin(12, '08:10'))).toEqual([]);
   });
 });
 

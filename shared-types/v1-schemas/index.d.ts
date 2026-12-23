@@ -26,6 +26,8 @@ export * from './day-night.js';
 export * from './capture.js';
 export * from './plan-clock.js';
 export * from './place-names.js';
+export * from './usernames.js';
+export * from './measurement-rules.js';
 export * from './value-age.js';
 export * from './cadence.js';
 export * from './steering.js';

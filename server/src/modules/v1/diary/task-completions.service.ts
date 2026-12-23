@@ -94,6 +94,8 @@ export class TaskCompletionsService {
    * comes before the confirmation and the confirmation before the line: a
    * stranger must not move somebody's plan on and only then be refused, and a
    * task nothing is waiting for should say so rather than leave a line behind.
+   * A line that would be refused is refused before the confirmation too, or the
+   * tap that was answered with an error had moved the plan on all the same.
    *
    * The decision is `manage` and not the `log` every other tick asks for,
    * because what this tap does is not write a line: it confirms the step, which
@@ -115,9 +117,7 @@ export class TaskCompletionsService {
     if (!plan) throw notFound('task_not_found', 'There is no task with that id.');
     requireStandingOn(plan, ref.stepIndex);
 
-    await this.plans.transition(ref.deviceId, { kind: 'confirm' }, ctx.userId);
-
-    return this.writeOnce(ctx, {
+    const line: EntryCreate = {
       kind: 'note',
       taskId,
       occurredAt: body.occurredAt,
@@ -125,7 +125,11 @@ export class TaskCompletionsService {
       plantIds: body.plantIds ?? undefined,
       text: body.text !== undefined ? body.text : (plan.steps[ref.stepIndex]?.name ?? null),
       values: valuesFor('note', body.values),
-    });
+    };
+    await this.writes.requireWritable(ctx, line);
+    await this.plans.transition(ref.deviceId, { kind: 'confirm' }, ctx.userId);
+
+    return this.writeOnce(ctx, line);
   }
 
   /**

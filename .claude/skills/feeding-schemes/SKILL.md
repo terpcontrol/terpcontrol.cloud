@@ -50,7 +50,8 @@ so the grid has to suit it:
 
 - **Weeks are the grow's own weeks**, counted from day 1, contiguous and starting at 1. A chart
   numbered from the flip has to be laid out against a vegetative period first, and `flipWeek` then
-  says where its own week 1 begins.
+  says where its own week 1 begins. The app moves the flowering weeks to the day the grow really
+  flips and holds the last week before them until then.
 - **A week's `stage`** is the botanical stage that week is in: `seedling` while it roots,
   `vegetative`, then `flowering` from the flip. It is what the sheet groups the grid by, and
   `flipWeek` is therefore the first week the grid calls `flowering` - a scheme whose flip falls

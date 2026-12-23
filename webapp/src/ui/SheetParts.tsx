@@ -52,12 +52,31 @@ export function Choice({ chosen, onChoose, disabled, children }: { chosen: boole
  *
  * `until` is an earlier last day, for a record that stops before today: a grow
  * that has ended takes nothing dated after the day it ended, so the field does
- * not offer those days either.
+ * not offer those days either. `since` is the first one, for something that
+ * cannot have happened before - a move out of a place the plants had not come
+ * to yet. It is a moment rather than a day, and the server holds the record to
+ * the moment: that very day picked at an earlier hour is taken as that moment.
  */
-export function WhenField({ label, at, onChange, until }: { label: string; at: Date; onChange: (at: Date) => void; until?: Date | null }) {
+export function WhenField({
+  label,
+  at,
+  onChange,
+  since,
+  until,
+}: {
+  label: string;
+  at: Date;
+  onChange: (at: Date) => void;
+  since?: Date | null;
+  until?: Date | null;
+}) {
   const zone = useZone();
   const today = serverNow().toJSDate();
   const last = until && until < today ? until : today;
+  const pick = (day: string) => {
+    const picked = momentOn(day, at, zone);
+    onChange(since && picked < since && day === dayOf(since, zone) ? since : picked);
+  };
 
   return (
     <label className={`${ui.card} ${styles.when}`}>
@@ -65,9 +84,10 @@ export function WhenField({ label, at, onChange, until }: { label: string; at: D
       <input
         className={styles.whenInput}
         type="date"
+        min={since ? dayOf(since, zone) : undefined}
         max={dayOf(last, zone)}
         value={dayOf(at, zone)}
-        onChange={event => event.target.value && onChange(momentOn(event.target.value, at, zone))}
+        onChange={event => event.target.value && pick(event.target.value)}
       />
     </label>
   );
@@ -136,6 +156,7 @@ export function HandleField({
       <span className={`label ${styles.asWritten}`}>{label}</span>
       <input
         className={ui.input}
+        data-no-draft
         value={value}
         autoComplete="off"
         autoCapitalize="none"

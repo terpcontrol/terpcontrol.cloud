@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Device, GerminationChoices as ChoiceValues, GrowListItem } from '@fg2/shared-types/v1';
+import type { Device, GerminationChoices as ChoiceValues } from '@fg2/shared-types/v1';
 import { GERMINATION_HUMIDITY } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import { serverNow } from '@/api/clock';
 import { useGrows } from '@/api/grows';
 import { useDiaryLayer } from '@/api/layers';
+import { useSpaceOverview } from '@/api/spaces';
 import { darkStage } from '@/ui/climate-hardware';
 import { Help } from '@/ui/Help';
 import { Refused } from '@/ui/PageState';
@@ -14,6 +15,7 @@ import { Choice, Choices } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
 import { targetFigure } from '@/ui/units';
 import { useZone } from '@/ui/zone';
+import { stageThere } from '@/screens/grow/progress';
 import { alsoIn } from '@/screens/space/movable-grows';
 import { GerminationChoices } from '../germination/GerminationChoices';
 import { choicesOf } from '../germination/germination-choices';
@@ -23,6 +25,13 @@ import { shapeOf, type Shape } from '../targets/day-night';
 import { prefilled, presetOf, type TargetsDraft } from '../targets/targets-draft';
 import { FIGURES, figureName, figureText, movedFields, spellChangeOf, type FigureField } from './figures';
 import styles from './Climate.module.css';
+
+/**
+ * The climates offered for a device: every one, and for an AIR fan every one but germination. That is the dark, which
+ * a fan cannot make, and what goes with it - its mode, its end, what is done about the humidity - is a controller's.
+ */
+const choicesFor = (device: Device): readonly ClimateChoice[] =>
+  device.type === 'fan' ? CLIMATE_CHOICES.filter(chip => chip.stage !== 'germination') : CLIMATE_CHOICES;
 
 /**
  * A stage's climate, taken over: the chips, what the one picked would set -
@@ -90,9 +99,12 @@ export function PresetSheet({
   const [asked, setAsked] = useState(false);
   const running = shape.regime === 'drying' || shape.regime === 'germination' ? shape.regime : null;
   const diary = useDiaryLayer();
+  const place = useSpaceOverview(device.spaceId ?? '', diary).data;
   // Every grow standing in the place keeps its phase: a preset moves the targets alone.
-  const grows = alsoIn(useGrows(diary).data?.items, device.spaceId, undefined).filter(grow => grow.summary.stage !== null);
-  const stays = (grow: GrowListItem) => ({ name: grow.name, stage: t(`home.stage.${grow.summary.stage}`) });
+  const stays = alsoIn(useGrows(diary).data?.items, device.spaceId, undefined).flatMap(grow => {
+    const stage = stageThere(grow, place);
+    return stage ? [{ name: grow.name, stage: t(`home.stage.${stage}`) }] : [];
+  });
 
   const preset = picked ? presetOf(picked) : null;
   const next = preset ? prefilled(baseline, preset) : baseline;
@@ -112,7 +124,6 @@ export function PresetSheet({
       (device.type !== 'fan' || (field !== 'co2' && field !== 'lightLimit')) &&
       !(spell && FIGURES[field].half === 'day' && field !== 'co2'),
   );
-  const hours = next.lightHours !== baseline.lightHours && device.type !== 'fan';
   // Ending a spell by itself puts back what it wrote over, figure by figure where the server kept it - and a germination
   // ends on the climate the server names (`endsOn`), "Sämling · mit Licht" where none had a name, whose figures it writes.
   const endsOn = running ? device.control?.endsOn : undefined;
@@ -120,6 +131,9 @@ export function PresetSheet({
   const kept: Partial<Record<FigureField, number | null>> = endsOnPreset
     ? prefilled(baseline, endsOnPreset)
     : ((running === 'drying' ? device.control?.afterDrying : device.control?.afterGermination) ?? {});
+  // The climate a germination ends on brings its light hours with it, as a preset picked does.
+  const lightHours = ending && endsOnPreset ? (endsOnPreset.lightHours ?? baseline.lightHours) : next.lightHours;
+  const hours = lightHours !== baseline.lightHours && device.type !== 'fan';
   const figures = ending
     ? (Object.keys(FIGURES) as FigureField[]).flatMap(field => {
         const to = kept[field] ?? null;
@@ -161,7 +175,7 @@ export function PresetSheet({
     >
       <div className={ui.stack3}>
         <Choices label={t('targets.presets')}>
-          {CLIMATE_CHOICES.map(chip => (
+          {choicesFor(device).map(chip => (
             <Choice
               key={`${chip.stage}:${chip.preset ?? ''}`}
               chosen={!ending && (picked ? chip === picked : chip === chosen)}
@@ -204,7 +218,7 @@ export function PresetSheet({
               <li>
                 <span>{t('targets.aria.lightHours')}</span>
                 <span>
-                  {hoursWritten(baseline.lightHours)} → {hoursWritten(next.lightHours)}&nbsp;{t('targets.unit.hours')}
+                  {hoursWritten(baseline.lightHours)} → {hoursWritten(lightHours)}&nbsp;{t('targets.unit.hours')}
                 </span>
               </li>
             ) : null}
@@ -234,12 +248,12 @@ export function PresetSheet({
         {lampsWords && (ending || hours || moved.includes('lightLimit') || darkStage(picked?.stage) || (running && picked)) ? (
           <p className={styles.note}>{lampsWords}</p>
         ) : null}
-        {(sets || ending) && grows.length > 0 ? (
+        {(sets || ending) && stays.length > 0 ? (
           <p className={styles.note}>
-            {grows.length === 1
-              ? t('targets.growStays', stays(grows[0]))
+            {stays.length === 1
+              ? t('targets.growStays', stays[0])
               : t('targets.growsStay', {
-                  grows: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(grows.map(grow => t('targets.growIn', stays(grow)))),
+                  grows: new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(stays.map(one => t('targets.growIn', one))),
                 })}
           </p>
         ) : null}

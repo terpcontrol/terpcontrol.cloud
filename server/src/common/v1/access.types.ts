@@ -86,6 +86,17 @@ export interface Grant {
    * people's of that place. Absent where everything it ever took may be read, and for every subject that is no camera.
    */
   stays?: CameraStay[];
+  /**
+   * The one grow a link is on, where it reaches a place through it: the place is then told as that grow's, and no other
+   * grow standing there is part of the answer. Absent for every other grant.
+   */
+  onlyGrow?: string;
+  /**
+   * Whose access the places of a grow are read with: the caller's own, the demo account's for its tour, the place's
+   * owner's for a link on a place. Null where the reader has none of their own and sees what the grow's owner does
+   * (`grow-sight.ts`).
+   */
+  seesAs?: string | null;
   /** The account a `demo` grant shows: of a grow, only its time in that account's places. Absent for every other grant. */
   tourOf?: string;
 }
@@ -143,6 +154,11 @@ export interface ResolvedSubject {
   standsIn: string[];
   /** A camera, or a picture one took. */
   ofACamera: boolean;
+  /**
+   * Whose grows a picture of a camera shows, with the moment inside what they saw of the place: they may look at it
+   * after their access to the place has ended, because their diary points at it. Empty for everything else.
+   */
+  witnesses: string[];
   /** A file that is one person's alone, whatever else they let anybody see: an export of the account. */
   personal: boolean;
   /** An entry's author, who may edit their own with `log` where anyone else needs `manage`. */

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Device, SocketPage } from '@fg2/shared-types/v1';
 import ui from '@/ui/ui.module.css';
-import { camCoupled, cameraSaid } from './steps';
+import { camCoupled } from './steps';
 import styles from './Claim.module.css';
 
 /**
@@ -44,13 +44,13 @@ export function HardwareStep({ device, sockets, camOnly = false }: { device: Dev
         )}
         <li>
           <span className="label">{t('claim.hardware.cam')}</span>
-          <span className={styles.reportedValue}>{cameraSaid(device, t)}</span>
+          <span className={styles.reportedValue}>{t(camCoupled(device) ? 'claim.hardware.camCoupled' : 'claim.hardware.noCam')}</span>
         </li>
       </ul>
 
       {/* A device carries one camera: once one answers through it, there is nothing left to couple. */}
       {camCoupled(device) ? null : (
-        <Link className={`${ui.button} ${styles.aside}`} to="/cameras/add">
+        <Link className={`${ui.button} ${styles.aside}`} to={`/cameras/add${device?.spaceId ? `?space=${encodeURIComponent(device.spaceId)}` : ''}`}>
           {t('claim.hardware.pairTheCam')}
           <ChevronRight size={16} strokeWidth={1.75} aria-hidden />
         </Link>

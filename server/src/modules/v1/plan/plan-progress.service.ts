@@ -1,8 +1,9 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import type { PlanStep, PlanTransitionKind } from '@fg2/shared-types/v1';
+import { Model, QueryFilter } from 'mongoose';
+import type { PhaseTargets, PlanStep, PlanTransitionKind } from '@fg2/shared-types/v1';
 import { activeStep, nextStepIndex } from '@fg2/shared-types/v1-schemas/plan-clock.js';
+import { sendOut } from '@common/outgoing-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
@@ -10,7 +11,7 @@ import { StoredPlan, StoredPlanState } from '@database/schemas/v1/plans.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { logger } from '@utils/logger';
 import { MailService } from '@modules/mail/mail.service';
-import { targetsOf } from '../phase/phase-targets';
+import { aimedAt } from '../device/held-targets';
 import { PhaseWriterService } from '../phase/phase-writer.service';
 import { PLAN_ANNOUNCER, PlanAnnouncer } from './plan-announcer.port';
 import { completed, running } from './plan-steps';
@@ -36,7 +37,8 @@ interface DevicePlace {
   spaceId: string | null;
   growId: string | null;
   ownerId: string | null;
-  configuration: Record<string, unknown> | null;
+  /** What the device aims at, which a phase takes down. */
+  targets: PhaseTargets | null;
 }
 
 @Injectable()
@@ -62,19 +64,25 @@ export class PlanProgressService {
    * not asked for it to run again by passing over a step. The step's stage is
    * still the grow's, as it would be on a running plan, because resuming a
    * paused plan writes no phase of its own.
+   *
+   * What a person asks for is done to the plan as it is; the engine's own move
+   * is made only while the plan stands where it read it (`storeWhereItStood`),
+   * and null says it does not.
    */
-  public async moveOn(plan: StoredPlan, now: Date, transition: PlanTransitionKind | null, by: string | null = null): Promise<StoredPlan> {
+  public moveOn(plan: StoredPlan, now: Date, transition: PlanTransitionKind, by?: string | null): Promise<StoredPlan>;
+  public moveOn(plan: StoredPlan, now: Date, transition: null): Promise<StoredPlan | null>;
+  public async moveOn(plan: StoredPlan, now: Date, transition: PlanTransitionKind | null, by: string | null = null): Promise<StoredPlan | null> {
     const next = nextStepIndex(plan);
     const looped = next !== null && next !== plan.state.activeStepIndex + 1;
     const paused = plan.state.status === 'paused';
-    const moved = await this.store(
-      plan,
+    const state: StoredPlanState =
       next === null
         ? completed()
         : paused
           ? { ...running(next, now), status: 'paused', stepStartedAt: null, pauseReason: plan.state.pauseReason }
-          : running(next, now),
-    );
+          : running(next, now);
+    const moved = transition === null ? await this.storeWhereItStood(plan, state) : await this.store(plan, state);
+    if (!moved) return null;
     const step = activeStep(moved);
 
     logger.info(
@@ -109,7 +117,7 @@ export class PlanProgressService {
             };
 
     await this.announce(moved, place, transition, by, news.key, news.params);
-    await this.notify(moved, place, 'on_step', news.subject, news.text);
+    this.notify(moved, place, 'on_step', news.subject, news.text);
     if (next !== null && step) await this.setPhase(moved, place, step);
 
     return moved;
@@ -120,22 +128,24 @@ export class PlanProgressService {
    * person answers, and the engine comes past every twenty seconds, so both
    * halves of the asking are written down: the plan's own mail and diary line go
    * out on the first pass and never again, and the ask that goes to the people
-   * who keep the tent is kept up until it has reached them.
+   * who keep the tent is kept up until it has reached them. Null where somebody
+   * moved the plan meanwhile.
    */
-  public async awaitConfirmation(plan: StoredPlan, now: Date): Promise<StoredPlan> {
+  public async awaitConfirmation(plan: StoredPlan, now: Date): Promise<StoredPlan | null> {
     const step = activeStep(plan);
     if (!step) return plan;
 
     const current = await this.askToConfirm(plan, step, now);
-    if (current.state.confirmationNotifiedAt) return current;
+    if (!current || current.state.confirmationNotifiedAt) return current;
 
-    const asked = await this.store(current, { ...current.state, confirmationNotifiedAt: now });
+    const asked = await this.storeWhereItStood(current, { ...current.state, confirmationNotifiedAt: now });
+    if (!asked) return null;
     const place = await this.place(asked);
     const number = asked.state.activeStepIndex + 1;
     const message = step.confirmationMessage || 'No additional information provided.';
 
     await this.announce(asked, place, null, null, 'message-recipe-step-awaiting-confirmation', [`${number} (${step.name}) - ${message}`]);
-    await this.notify(
+    this.notify(
       asked,
       place,
       'any',
@@ -164,7 +174,7 @@ export class PlanProgressService {
    * Nobody being told must never stop the plan. The step has been worked out as
    * waiting and would not be worked out again.
    */
-  private async askToConfirm(plan: StoredPlan, step: PlanStep, now: Date): Promise<StoredPlan> {
+  private async askToConfirm(plan: StoredPlan, step: PlanStep, now: Date): Promise<StoredPlan | null> {
     const { confirmationAskedAt, confirmationAskTriedAt } = plan.state;
     if (confirmationAskedAt) return plan;
     if (confirmationAskTriedAt && confirmationAskTriedAt.getTime() > now.getTime() - ASK_RETRY_MS) return plan;
@@ -178,7 +188,7 @@ export class PlanProgressService {
       logger.error(`Failed announcing the confirmation of recipe step ${plan.state.activeStepIndex} on device ${plan.deviceId}: ${error}`);
     }
 
-    return this.store(plan, { ...plan.state, confirmationAskedAt: settled ? now : null, confirmationAskTriedAt: now });
+    return this.storeWhereItStood(plan, { ...plan.state, confirmationAskedAt: settled ? now : null, confirmationAskTriedAt: now });
   }
 
   /**
@@ -212,7 +222,22 @@ export class PlanProgressService {
     return started;
   }
 
-  /** The plan as it stands after a state of its own - a pause, a resumed clock, a step that was applied. */
+  /**
+   * What the engine writes about a plan it read a moment ago: its state, only where the plan still stands where it did
+   * then, and null where somebody paused, moved, extended or edited it meanwhile. A pass walks every plan and
+   * tells of each in between, and written unasked its state put a plan paused in that time back to running.
+   */
+  public async storeWhereItStood(plan: StoredPlan, state: StoredPlanState): Promise<StoredPlan | null> {
+    const written = await this.plans.updateOne(standingWhere(plan), { $set: { state } }).exec();
+    return written.matchedCount > 0 ? { ...plan, state } : null;
+  }
+
+  /** Whether the plan still stands where it was read. */
+  public async stands(plan: StoredPlan): Promise<boolean> {
+    return (await this.plans.exists(standingWhere(plan))) !== null;
+  }
+
+  /** The plan as it stands after a state a person gave it - a pause, a resumed clock, more time. */
   public async store(plan: StoredPlan, state: StoredPlanState): Promise<StoredPlan> {
     await this.plans.updateOne({ id: plan.id }, { $set: { state } }).exec();
     return { ...plan, state };
@@ -232,7 +257,7 @@ export class PlanProgressService {
       plantIds: null,
       deviceId: plan.deviceId,
       spaceId: place.spaceId,
-      targets: targetsOf(place.configuration),
+      targets: place.targets,
     });
   }
 
@@ -262,19 +287,19 @@ export class PlanProgressService {
   /**
    * The mail the plan sends. `on_step` goes only to a plan that asked for every
    * step; `any` is the confirmation, which any setting but `off` is asked about.
+   * It is not waited for: the pass sending it walks the plans of every account.
    */
-  private async notify(plan: StoredPlan, place: DevicePlace, when: 'on_step' | 'any', subject: string, text: string): Promise<void> {
+  private notify(plan: StoredPlan, place: DevicePlace, when: 'on_step' | 'any', subject: string, text: string): void {
     if (plan.notify.mode === 'off' || (when === 'on_step' && plan.notify.mode !== 'on_step')) return;
 
+    sendOut(`The plan mail for device ${plan.deviceId}`, this.sendMail(plan, place, subject, text));
+  }
+
+  private async sendMail(plan: StoredPlan, place: DevicePlace, subject: string, text: string): Promise<void> {
     const to = plan.notify.email ?? (await this.ownerAddress(place.ownerId));
     if (!to) return;
 
-    // A mail that could not be sent must not repeat the step change it announces.
-    try {
-      await this.mail.send({ to, subject: `[TERP CONTROL] ${subject}`, text });
-    } catch (error) {
-      logger.error(`Failed to send recipe step notification email for device ${plan.deviceId}: ${error}`);
-    }
+    await this.mail.send({ to, subject: `[TERP CONTROL] ${subject}`, text });
   }
 
   private async ownerAddress(ownerId: string | null): Promise<string | null> {
@@ -292,14 +317,24 @@ export class PlanProgressService {
    */
   private async place(plan: StoredPlan): Promise<DevicePlace> {
     const device = await this.devices
-      .findOne({ id: plan.deviceId }, { spaceId: 1, ownerId: 1, configuration: 1 })
-      .lean<Pick<StoredDevice, 'spaceId' | 'ownerId' | 'configuration'>>()
+      .findOne({ id: plan.deviceId }, { type: 1, spaceId: 1, ownerId: 1, configuration: 1 })
+      .lean<Pick<StoredDevice, 'type' | 'spaceId' | 'ownerId' | 'configuration'>>()
       .exec();
     const spaceId = device?.spaceId ?? null;
     const kept = plan.growId ?? null;
     const growId = kept && (await this.phases.standsIn(kept, spaceId)) ? kept : await this.phases.leadGrowIn(spaceId);
     if (growId !== kept) await this.plans.updateOne({ id: plan.id }, { $set: { growId } }).exec();
 
-    return { spaceId, growId, ownerId: device?.ownerId ?? null, configuration: device?.configuration ?? null };
+    return { spaceId, growId, ownerId: device?.ownerId ?? null, targets: device ? aimedAt(device.type, device.configuration) : null };
   }
 }
+
+/** The plan in the state it was read in: everything of it a person's own move changes. */
+const standingWhere = ({ id, state }: StoredPlan): QueryFilter<StoredPlan> => ({
+  id,
+  'state.status': state.status,
+  'state.activeStepIndex': state.activeStepIndex,
+  'state.stepStartedAt': state.stepStartedAt ?? null,
+  'state.pausedElapsedMs': state.pausedElapsedMs,
+  'state.lastAppliedAt': state.lastAppliedAt ?? null,
+});

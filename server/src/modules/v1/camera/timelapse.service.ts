@@ -186,7 +186,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       }
 
       // A camera that is gone keeps its pictures, so they are still thinned
-      // and still swept: what stops is only the making of new films.
+      // and still swept: what stops is only the rolling films.
       await this.sweep(camera, held);
       if (shouldThin) await this.thin(camera, held);
     }
@@ -524,7 +524,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
   /** The grow is told of its new film before the old one goes, so its page never names one that is not there. */
   private async takePlace(film: MediaDocument, camera: CameraDocument, span: Span): Promise<void> {
-    if (film.window === 'grow') await this.context.attachGrowFilm(placesOf(filmedDuring(camera, film, span)), span, film.id);
+    if (film.window === 'grow') await this.context.attachGrowFilm(filmedDuring(camera, film, span), span, film.id);
     await this.media.takePlace(film);
   }
 

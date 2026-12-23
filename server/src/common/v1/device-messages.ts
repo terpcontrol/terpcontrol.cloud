@@ -46,9 +46,11 @@ const OF_THE_CAMERA: DeviceMessageFact = { kind: 'system', aboutCamera: true };
  */
 const DEVICE_MESSAGES: Readonly<Record<string, DeviceMessageFact>> = {
   'message-device-booted': OF_THE_DEVICE,
-  // Emitted the moment the device is *told* to install a build, from inside the
-  // firmware's subscribe handler and before the download runs - not when one
-  // finishes. The rollout republishes the owed build on a doubling backoff until
+  // Written for an attempt to install a build that returned without the reboot
+  // a finished download ends in: older firmwares queued it before the download
+  // but could only publish it after, and since 2026-12-17 the firmware logs it
+  // after the download (docs/device-protocol.md, 10). Never when one succeeds.
+  // The rollout republishes the owed build on a doubling backoff until
   // the device comes back, so a device that cannot take the update writes one of
   // these per attempt. A finished update is a different key entirely
   // (`message-firmware-update-complete-with-ids`, written by the server once the

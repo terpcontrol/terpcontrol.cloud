@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from 'lucide-react';
+import { ChartLine, ChevronLeft, ChevronRight, Maximize2, Minus, Plus } from 'lucide-react';
 import { hashKey, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -25,6 +25,7 @@ import { useSpaces } from '@/api/spaces';
 import { timelineKey, useTimeline } from '@/api/timeline';
 import { isPlace, SHARE_LINKS, timelinePath } from '@/app/places';
 import { useScrub, type Selection } from '@/charts/scrub';
+import type { PlotPoint } from '@/charts/series';
 import type { Translate } from '@/i18n/i18n';
 import { useCorrecting } from '@/log/corrections';
 import { useLog } from '@/log/log-context';
@@ -38,7 +39,7 @@ import { saveFile } from '@/ui/download';
 import { DAY_MS, startOfDayOn } from '@/ui/days';
 import { decimalMark } from '@/ui/figures';
 import { type Called, deviceTitle } from '@/ui/naming';
-import { RefreshFailed, Waiting } from '@/ui/PageState';
+import { NothingHere, RefreshFailed, Waiting } from '@/ui/PageState';
 import { standsIn, useMayLogIn, useMayManage, useVisiting } from '@/ui/session-access';
 import { Sheet } from '@/ui/Sheet';
 import { useModalFocus } from '@/ui/modal-focus';
@@ -60,6 +61,7 @@ import {
   nearestPoint,
   offeredOf,
   panelsOf,
+  PLANTS_NAMED,
   reachOf,
   readAt,
   restOf,
@@ -72,6 +74,7 @@ import {
   type Compared,
   type Curve,
   type OutputFigure,
+  type PlantPoints,
   type Strip,
 } from './model';
 import { Axis, Panel } from './Panel';
@@ -140,6 +143,8 @@ interface Own {
   plants: readonly Plant[];
   /** Whether two grows stand here, so the window's days say whose they are. */
   twoGrows: boolean;
+  /** What the grow the page is of is called; null where there is none. */
+  growName: string | null;
 }
 
 interface TimelineProps {
@@ -315,6 +320,7 @@ function OwnTimeline({ spaceId, title, place: placeName, ended = false }: Timeli
     byline: user?.isDemo !== true,
     plants: plants ?? [],
     twoGrows: here.filter(one => one.growId !== null).length > 1,
+    growName: data?.grows.find(one => one.growId === growId)?.name ?? grow.data?.name ?? null,
   };
 
   return <Screen page={page} spaceId={spaceId} title={title} place={placeName} own={own} />;
@@ -520,6 +526,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   );
 
   const measured = own?.measured;
+  const plants = own?.plants;
   const lamps = own?.lamps;
   const model = useMemo(() => {
     if (!data) return null;
@@ -535,12 +542,13 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
         one: view.one,
         vpdHalf: view.vpdHalf,
         measured: measured ?? [],
+        plants,
         compared,
         now: reads,
         restUnderLast: wide,
       }),
     };
-  }, [data, measured, lamps, view.show, view.focus, view.one, view.vpdHalf, compared, reads, wide, t, zone, live]);
+  }, [data, measured, plants, lamps, view.show, view.focus, view.one, view.vpdHalf, compared, reads, wide, t, zone, live]);
 
   // Once per focus, when what it names is drawn: scrolling again on every refresh would take the page from under a thumb.
   useEffect(() => {
@@ -624,10 +632,12 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
         ? t('timeline.dayN', { day: data.dayTo })
         : t('timeline.dayRange', { from: data.dayFrom, to: data.dayTo })
       : null;
+  // A page of a grow - one the address names, or a grow's own stretch - says which, here and in the window's title.
+  const aboutGrow = view.growId !== null || chip === 'grow' || chip === 'phase' ? (own?.growName ?? null) : null;
   const beneath = [
     growDays,
     // Where two grow here, the days say whose they are.
-    growDays && own?.twoGrows ? data?.grows.find(one => one.growId === data.growId)?.name : null,
+    aboutGrow ?? (growDays && own?.twoGrows ? own.growName : null),
     // How far apart the points are, said once and quietly: a point of a day is three minutes, not a sample.
     stepDrawn !== null && !timeline.isPlaceholderData ? stepWords(t, stepDrawn) : null,
   ]
@@ -642,6 +652,8 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
         ? windowLabel(t, named, named.live, now, zone, confined !== null)
         : '…';
 
+  // Read through a link the head stands in a narrower column than the page's own, so it keeps its rows at any width.
+  const oneRow = columns && own !== null;
   const adjustButton = nothingToRead ? null : (
     <button type="button" className={styles.adjustButton} disabled={!model} onClick={() => setAdjusting(true)}>
       {t('timeline.adjust.title')}
@@ -650,12 +662,12 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   // What is read first is reached first: "Anpassen" beside the title where the head is three rows, and last where it
   // is one - after the ranges and the window, as it stands at that row's end.
   const head = (
-    <header className={styles.head} hidden={full}>
-      <div className={styles.title}>
+    <header className={styles.head} data-rows={own === null || undefined} hidden={full}>
+      <div className={styles.title} data-title={aboutGrow ? `${t('shell.tabs.timeline')} · ${aboutGrow}` : undefined}>
         {title}
         {place ? <span className={styles.place}>{place}</span> : null}
       </div>
-      {columns ? null : adjustButton}
+      {oneRow ? null : adjustButton}
       {/* A place with several climates draws one of them - its own, unless another is chosen here. */}
       {own && own.devices.length > 1 ? (
         <label className={styles.device}>
@@ -716,7 +728,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
           </button>
         ) : null}
       </div>
-      {columns ? adjustButton : null}
+      {oneRow ? adjustButton : null}
     </header>
   );
   const pickSheet = picking ? (
@@ -787,13 +799,35 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   const timed = (time: number) => cursorStamp(time, window, 60, zone);
   // One point under a cursor, for the card and every head (`readAt`): a value from an older instant says when, and
   // on the reading each output is what the reading says - else what that point's samples came to.
+  const figureOf = (curve: Curve, value: number) => `${curve.written(value)}\u00a0${curve.unit}`.trim();
+  // A label often ends on a number ("Amnesia 1"), so the figure stands behind a colon. Of many plants one line says how
+  // many were read and what they lie between: twenty names were most of a phone. The table has every plant's.
+  const ofPlants = (curve: Curve, read: readonly (Pick<PlantPoints, 'id' | 'name'> & { point: PlotPoint })[]) => {
+    const each = (some: typeof read) => some.map(({ name, point }) => (name === null ? '' : `${name}: `) + figureOf(curve, point[1] as number));
+    const values = read.flatMap(one => (one.id === null ? [] : [one.point[1] as number]));
+    if ((curve.plants ?? []).length <= PLANTS_NAMED || values.length === 0) return each(read);
+    const [low, high] = [Math.min(...values), Math.max(...values)];
+    const figures = low === high ? figureOf(curve, low) : t('timeline.plantsBetween', { low: curve.written(low), high: figureOf(curve, high) });
+    return [t('timeline.plantsRead', { count: values.length, figures }), ...each(read.filter(one => one.id === null))];
+  };
+  // A dash is never without its name, nor is a value with its own time, one of a shared unit or one of a plant - and
+  // where one figure is named, every figure is: a card that named some of its curves left the reader to guess the rest.
+  const readingsOf = (read: readonly { curve: Curve; value: number | null; saidAt: number | null; each: string[]; written: string }[]) =>
+    read.some(one => shared.has(one.curve.unit) || one.value === null || one.saidAt !== null || one.each.length > 0)
+      ? read.flatMap(one => {
+          const [first = one.written, ...others] = one.each;
+          return [`${one.curve.name} ${first}`, ...others];
+        })
+      : read.map(one => one.written);
   const cardAt = (time: number) => {
     // In a silence the answer names nothing is read: the cursor snaps to no neighbour's mean. Rest on the reading is none.
     const quiet = time === heardAs?.at ? null : silenceAt(data, time);
     const { at: stood, onReading, points } = readAt(curves, time, curve => (quiet ? 0 : reachOf(data, curve)), heardAs);
     const read = points.map(one => {
-      const figure = one.value === null ? '—' : `${one.curve.written(one.value)}\u00a0${one.curve.unit}`.trim();
-      return { ...one, written: one.saidAt === null ? figure : `${figure} · ${timed(one.saidAt)}` };
+      // Of each plant its own figure, under its name: "B1: 6,1 · B2: 7,4".
+      const each = ofPlants(one.curve, one.plants ?? []);
+      const figure = each.length > 0 ? each.join(' · ') : one.value === null ? '—' : figureOf(one.curve, one.value);
+      return { ...one, each, written: one.saidAt === null ? figure : `${figure} · ${timed(one.saidAt)}` };
     });
     // The silence is the reading's device's: another lamp of the place, heard through it, is read off its own strip.
     const figures = ticked.map(strip =>
@@ -804,11 +838,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       stood,
       onReading,
       read,
-      // A dash is never without its name, nor is a value with its own time or one of a shared unit - and where one
-      // figure is named, every figure is: a card that named some of its curves left the reader to guess the rest.
-      readings: read.some(one => shared.has(one.curve.unit) || one.value === null || one.saidAt !== null)
-        ? read.map(one => `${one.curve.name} ${one.written}`)
-        : read.map(one => one.written),
+      readings: readingsOf(read),
       outputs: ticked.map((strip, index) => outputWords(t, strip, figures[index])),
       // Silent where the reading's device is; a lamp of the place heard meanwhile is said beside the silence.
       silent: !onReading && read.every(one => one.value === null) && ticked.every((strip, index) => !strip.reads || figures[index] === null),
@@ -819,7 +849,15 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
   const { stood, onReading } = under;
   // What the card and the heads say at rest holds their room, whatever the cursor reads.
   const calm = resting ? under : cardAt(rest);
-  const read = under.read.map((one, index) => ({ ...one, rest: calm.read[index].written }));
+  // A reading taken plant by plant holds the room of what is said of all its plants, though at rest it mostly has none.
+  const held = calm.read.map(one => {
+    const each = ofPlants(
+      one.curve,
+      (one.curve.plants ?? []).map(plant => ({ ...plant, point: plant.points[plant.points.length - 1] })),
+    );
+    return each.length > 0 ? { ...one, each, written: each.join(' · ') } : one;
+  });
+  const read = under.read.map((one, index) => ({ ...one, rest: held[index].written }));
   // A silence is said once, with the ends its samples have, and not as a row of dashes: in the card's two rows, or in its one.
   const [since, until] = (under.quiet ?? []).map(time => time && cursorStamp(time, window, data.stepSeconds, zone));
   const quiet = since || until ? [t(`timeline.silence.${since ? (until ? 'between' : 'since') : 'until'}`, { from: since, to: until })] : [];
@@ -858,7 +896,7 @@ function Screen(props: TimelineProps & { page: ReturnType<typeof usePage>; own: 
       stamp={stamp}
       readings={rows.readings}
       outputs={rows.outputs}
-      held={calm}
+      held={{ readings: readingsOf(held), outputs: calm.outputs }}
       zoom={zoomButtons}
       cameras={data.cameras.filter(camera => camera.frames.length > 0)}
       cursor={cursor}
@@ -1090,29 +1128,34 @@ function Nothing({
   const last = across ? across.startsAt : data.lastReadingAt;
   const [since, until] = across ? [across.startsAt, across.endsAt].map(time => time && cursorStamp(at(time), window, 60, zone)) : [];
 
-  return (
-    <div className={`${ui.cardDashed} ${styles.nothing}`}>
-      <p className={ui.note}>
-        {last !== null
-          ? live
-            ? t(partly ? 'timeline.quietClimate' : 'timeline.quietWindow', { age: ageLabel(last, now) })
-            : across
-              ? t(partly ? 'timeline.quietClimateSpan' : 'timeline.quietWindowSpan', {
-                  span: t(`timeline.silence.${until ? 'between' : 'since'}`, { from: since, to: until }),
-                })
-              : t(partly ? 'timeline.quietClimateAt' : 'timeline.quietWindowAt', { time: cursorStamp(at(last), window, 60, zone) })
-          : (data.deviceIds ?? []).length > 0
+  if (last === null)
+    return (
+      <div className={styles.nothing}>
+        <NothingHere icon={ChartLine}>
+          {(data.deviceIds ?? []).length > 0
             ? // A device that came from another place has reported there: it waits for its first value here.
               t(data.arrivals.length > 0 ? 'timeline.waitingHere' : 'timeline.waiting')
             : // An ended place has no device left; whether one stood here at another time this window cannot say.
               t(ended ? 'timeline.noDeviceThen' : 'timeline.noDevice')}
+        </NothingHere>
+      </div>
+    );
+
+  return (
+    <div className={`${ui.cardDashed} ${styles.nothing}`}>
+      <p className={ui.note}>
+        {live
+          ? t(partly ? 'timeline.quietClimate' : 'timeline.quietWindow', { age: ageLabel(last, now) })
+          : across
+            ? t(partly ? 'timeline.quietClimateSpan' : 'timeline.quietWindowSpan', {
+                span: t(`timeline.silence.${until ? 'between' : 'since'}`, { from: since, to: until }),
+              })
+            : t(partly ? 'timeline.quietClimateAt' : 'timeline.quietWindowAt', { time: cursorStamp(at(last), window, 60, zone) })}
       </p>
-      {last !== null ? (
-        <button type="button" className={styles.more} onClick={() => toLast(at(last))}>
-          {t('timeline.toLast')}
-          {'\u00a0›'}
-        </button>
-      ) : null}
+      <button type="button" className={styles.more} onClick={() => toLast(at(last))}>
+        {t('timeline.toLast')}
+        {'\u00a0›'}
+      </button>
     </div>
   );
 }

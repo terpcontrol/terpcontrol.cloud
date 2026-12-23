@@ -152,17 +152,11 @@ describe('every clock time and every date the app writes', () => {
   const EXEMPT = ['src/ui/zone.ts', 'src/screens/public/', 'src/api/clock.ts'];
 
   /**
-   * A file that writes a date in the browser's zone and is not fixed here.
-   *
-   * It is the plain bypass this sweep exists to catch - `members/invites` dates
-   * an invitation's expiry with `DateTime.fromISO(...).toFormat(...)` and no
-   * zone - and it is open in front of another pass over the same defect, where
-   * two passes editing one file is a conflict rather than a fix. This is a debt
-   * and not a reason, which is why the check below insists each entry is still
-   * an offender: the entry has to be deleted by whoever fixes the file, or the
-   * suite fails asking why it is still here.
+   * Files that still write a moment without the account's zone: a debt, not a
+   * reason. The check below insists each entry is still an offender, so whoever
+   * fixes the file deletes its entry.
    */
-  const NOT_YET = ['src/screens/space/members/invites.ts'];
+  const NOT_YET: string[] = [];
 
   /** Every single-quoted literal in a file that could be a Luxon format. */
   const formatsIn = (source: string): string[] =>

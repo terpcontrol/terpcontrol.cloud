@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.renderFailureOf = exports.RENDER_FAILURE_TEXT = exports.readsThroughDevice = exports.captureFailureOf = exports.CAPTURE_FAILURES = exports.CAPTURE_BUDGET_SECONDS = void 0;
+exports.renderFailureOf = exports.RENDER_FAILURE_TEXT = exports.readsThroughDevice = exports.captureFailureOf = exports.CAPTURE_FAILURES = exports.STILL_INTERVAL_SECONDS = exports.CAPTURE_BUDGET_SECONDS = void 0;
 /**
  * Reading one picture from a camera: how long it may take, what a failed one
  * is called and when it goes through the camera's device - and the sentences a
@@ -27,6 +27,13 @@ exports.renderFailureOf = exports.RENDER_FAILURE_TEXT = exports.readsThroughDevi
  * contract into its bundle.
  */
 exports.CAPTURE_BUDGET_SECONDS = 3 * 60;
+/**
+ * How often a camera may be asked for a picture: not more often than the
+ * pipeline gets round to it, and not less often than once an hour, beyond
+ * which a day makes no film and a camera that fell silent is noticed only the
+ * next day (`CAMERA_STILLS` counts in intervals).
+ */
+exports.STILL_INTERVAL_SECONDS = { min: 30, max: 3600 };
 /**
  * Which words give each failure away. The order matters, because one failure
  * prints the wording of several: a stream that dies halfway through a frame

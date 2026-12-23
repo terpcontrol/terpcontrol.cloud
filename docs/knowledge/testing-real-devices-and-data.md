@@ -1,7 +1,7 @@
 ---
 summary: When a test needs real hardware or real data - /firmware-check beyond its skill and getting builds onto devices, connection-loss tests, taking over and driving the development devices, reading a device's screen and turning its knob over USB, the real Terp Cam, restoring and testing on a copy of production data without anything leaving it, verification passes
-updated: 2026-12-17
-source: recovering the development fridge from a crash-looping test build over USB (the menu redesign, 2026-12-16); a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-12-12, dated inline); the serial console for screen and knob (2026-12-12), used while a menu action blocks (2026-12-13); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
+updated: 2026-12-22
+source: the build lock directory (the app audit session, 2026-12-22); recovering the development fridge from a crash-looping test build over USB (the menu redesign, 2026-12-16); a maintenance ended on the device's menu closing the cloud's window too (2026-12-12); Chris (instructions 2026-08-25..2026-12-12, dated inline); the serial console for screen and knob (2026-12-12), used while a menu action blocks (2026-12-13); agents' findings in sessions and PRs 2026-08..2026-10 (#79-#141); connection-loss tests (2026-10-12); codebase cleanup and its run on the development devices (2026-10-08); checked against the code 2026-10-08
 paths:
   - .claude/skills/firmware-check/**
   - build-fw.sh
@@ -44,7 +44,9 @@ Everyday testing - suites, simulator, own stacks, browser checks - is in [testin
     (`firmwareId` `simulated-firmware`, they never update); the same rule holds for them. Chris left both out again
     for #302 (2026-12-17): three `demo-*` devices and that fridge, all silent for weeks. `verify.py` has no switch
     for it, so a copy that skips their ids ran.
-  - **One check or firmware build at a time per machine.** `build-fw.sh` copies the tree into the shared Docker
+  - **One check or firmware build at a time per machine**, held by a lock directory every session takes around
+    its builds: `until mkdir /tmp/fw-build.lock 2>/dev/null; do sleep 10; done` before `build-fw.sh`, `rmdir
+    /tmp/fw-build.lock` after (the app audit session, 2026-12-22). Why: `build-fw.sh` copies the tree into the shared Docker
     volume `fg2_firmware` and every build reads it from there, so a second session's build swaps the sources under a
     running cycle; and two rollouts to one class fight over the same devices. Chris had a check running in another
     session and said to wait 30 minutes (2026-11-27). Before starting, check that no `plantalytix-buildcontainer` or

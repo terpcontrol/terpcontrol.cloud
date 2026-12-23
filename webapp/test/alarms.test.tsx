@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { ruleTitle } from '@/i18n/alarm-line';
 import { DateTime } from 'luxon';
@@ -286,6 +286,13 @@ describe('the alarm rules page', () => {
     draw([holding(null), lamp]);
     expect(await screen.findByText('targets changed since')).toBeInTheDocument();
     expect(screen.queryByText('thresholds follow the climate')).not.toBeInTheDocument();
+
+    cleanup();
+
+    // A fan holds targets and nothing tells which climate it was put on: that they were changed since is not claimed.
+    draw([device({ type: 'fan', control: null, configuration: { mode: 1, day: { temperature: 25 }, night: { temperature: 20 } } })]);
+    expect(await screen.findByText('From the Flower climate')).toBeInTheDocument();
+    expect(screen.queryByText('targets changed since')).not.toBeInTheDocument();
 
     // At 320 the aside takes the next line from the left, under its heading, not pushed to the right edge.
     const css = readFileSync(resolve(__dirname, '../src/screens/control/alarms/Alarms.module.css'), 'utf8');
@@ -1050,6 +1057,7 @@ describe('the rule sheet', () => {
     };
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/devices/device-1/alarm-rules', body));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(told.map(one => one.label)).toEqual([expect.stringMatching(/^Alarm “.*” added$/)]);
   });
 
   it('repeats a critical rule every half hour, and keeps the repeat of a quieter one under Advanced', async () => {

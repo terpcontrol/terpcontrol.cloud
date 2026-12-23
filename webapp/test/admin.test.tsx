@@ -16,6 +16,7 @@ import { filteredRows, flatten, fleetRows, NO_FILTER } from '@/screens/admin/fle
 import { staged } from '@/screens/admin/rollout';
 import { Users } from '@/screens/admin/Users';
 import { ThemeProvider } from '@/theme/ThemeProvider';
+import { releaseHeld } from '@/ui/release-hold';
 import { deviceWith } from './fixtures';
 import { drawAt, json, NOT_FOUND } from './harness';
 import { translate } from './translations';
@@ -929,6 +930,23 @@ describe('the staged rollout, on the screen that has the builds in front of it',
     // `DeviceClassUpdate` is partial, and a class is one document: the rollout,
     // the pace and the failure limit were not touched, so they are not sent.
     expect(server.wrote[0].body).toEqual({ firmwareIds: { stable: 'build-1', beta: 'build-1', alpha: null } });
+  });
+
+  it('is no draft any more once it is applied, so a new release need not wait for the page to be left', async () => {
+    wrapped(
+      <AdminOnly>
+        <FirmwareScreen />
+      </AdminOnly>,
+    );
+    await screen.findByText('Device classes');
+    const failures = screen.getAllByRole('spinbutton')[1];
+    failures.focus();
+    fireEvent.change(failures, { target: { value: '7' } });
+    expect(releaseHeld()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply the change' }));
+    await waitFor(() => expect(server.wrote).toHaveLength(1));
+    await waitFor(() => expect(releaseHeld()).toBe(false));
   });
 
   /** The classes were headed by their keys ("controller", "plug"), the channels in two cases, the switch a chip's height. */
