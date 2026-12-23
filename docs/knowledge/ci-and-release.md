@@ -1,6 +1,6 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-18
+updated: 2026-12-23
 source: Chris on the self-hosted runner and its setup (2026-12-18); the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
@@ -125,8 +125,9 @@ document holds what those comments cannot: the rules behind them, the settings t
   repository: only the runners API tells whether the runner is online, and `GITHUB_TOKEN` cannot read it. Missing,
   expired or refused, the run goes to hosted runners and the `runner` job prints a warning saying so. The job never
   fails: a required check behind a failed `needs` counts as skipped, and skipped counts as passed.
-- **One runner, one job at a time.** A run that `detect` sends everything to takes longer there than on hosted
-  runners in parallel. The pick is made once per run: a runner that goes offline afterwards leaves the run's jobs
+- **One runner, one job at a time** (Chris, 2026-12-18, also after seeing the cost). A run that `detect` sends
+  everything to takes longer there than on hosted runners in parallel: 38 minutes with an empty cache against 11
+  1/2 hosted. Several runners in the one container were offered and declined. The pick is made once per run: a runner that goes offline afterwards leaves the run's jobs
   queued until it is back - cancel and re-run, and the new run goes hosted.
 - **Re-creating it**: the script stops the container (SIGTERM ends the runner's session with GitHub) before removing
   it. Killed instead, the new container's session is refused with `Conflict` for two to three minutes, then connects
