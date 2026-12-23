@@ -304,8 +304,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   (`AccountsSharingAName`, `migrations/account-names.ts`; what to do is in `server/src/migrations/README.md`). Nothing
   else in the code knows such pairs. Every start asks, not only step `045-account-names-and-former-owners`, and fills
   the keys that are missing or old: a version from before the keys, run for a while after a rollback, writes accounts
-  without them and moves names without moving their key. While it runs, the unique index takes one account without a
-  key and refuses the next, so after a rollback past this step only one more account can be made.
+  without them and moves names without moving their key. The indexes are sparse, so it can go on making accounts.
 - **A username is letters a-z, digits and `. _ -`, with at least one letter or digit, at most 30 characters** (Chris,
   2026-12-22), because it is an address (`/@name`) and the only name others see: 422 `handle_invalid`, by
   `usernameFits` (`shared-types/src/v1/usernames.ts`), which the forms ask too. It is asked of a name being taken, by

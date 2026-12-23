@@ -3406,11 +3406,15 @@ describe('the keys addresses and usernames are compared by', () => {
       account('swapped-2', 'A@test.invalid', 'a', { emailKey: 'b@test.invalid', handleKey: 'b' }),
     ]);
     for (const [fields, options] of usersSchema.indexes()) await collection('users').createIndex(fields as never, options as never);
-    // Made while an earlier version ran.
-    await collection('users').insertOne(account('made-since', 'Since@test.invalid', 'Since'));
+    // Made while an earlier version ran, which knows no keys: more than one of them stands under the indexes.
+    await collection('users').insertMany([
+      account('made-since', 'Since@test.invalid', 'Since'),
+      account('made-later', 'Later@test.invalid', 'Later'),
+    ]);
 
     await start();
     expect(await keysOf('made-since')).toEqual(['Since@test.invalid', 'since@test.invalid', 'Since', 'since']);
+    expect(await keysOf('made-later')).toEqual(['Later@test.invalid', 'later@test.invalid', 'Later', 'later']);
     expect(await keysOf('swapped-1')).toEqual(['B@test.invalid', 'b@test.invalid', 'b', 'b']);
     expect(await keysOf('swapped-2')).toEqual(['A@test.invalid', 'a@test.invalid', 'a', 'a']);
     expect(await keysOf('kept')).toEqual(['kept@test.invalid', 'kept@test.invalid', 'kept', 'kept']);

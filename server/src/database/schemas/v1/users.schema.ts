@@ -119,11 +119,13 @@ export const usersSchema = new Schema<StoredUser>(
     email: { type: String, required: true, unique: true },
     // The address and the username without regard to case, which is what they
     // are unique by; the fields themselves keep the spelling, for display and
-    // for mail.
+    // for mail. Sparse, because a version of the server from before the keys, run
+    // after a rollback, writes accounts without; the next start fills them.
     emailKey: {
       type: String,
       required: true,
       unique: true,
+      sparse: true,
       default(this: StoredUser) {
         return nameKey(this.email);
       },
@@ -132,6 +134,7 @@ export const usersSchema = new Schema<StoredUser>(
       type: String,
       required: true,
       unique: true,
+      sparse: true,
       default(this: StoredUser) {
         return nameKey(this.handle);
       },
