@@ -1,7 +1,7 @@
 ---
 area: firmware
 devices: all
-type: changed
+type: fixed
 important: false
 ---
-Pairing a Terp Cam now looks for the camera and connects to it with less Wi-Fi transmit power, which some modules need to pair without restarting. A camera the device does not reach that way is tried again at full power.
+A device could restart while pairing a Terp Cam, as the camera moved to your Wi-Fi: it kept searching for the camera's vanished network at full power. It now waits quietly for your Wi-Fi, also when pairing a smart socket, and looks for the camera with less transmit power.
