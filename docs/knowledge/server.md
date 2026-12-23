@@ -393,8 +393,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   report had none, which handed a fortnight's link the whole grow. Every route a link reaches clamps with it, applies
   the grant's `redacted` and `includeCameras`, and is tested outside the window. A film is served only when it lies
   wholly inside the window (refused, not cut); a grow's cover and film are exempt. So a cover is checked when it is
-  set (422 `cover_not_of_grow`): a picture of the grow, one its uploader put into a line of its diary, or a still of a camera standing
-  where the grow stood when it was taken - never another account's picture, an avatar or an export - and no public
+  set (422 `cover_not_of_grow`): a picture of the grow, one its uploader put into a line of its diary, or a still a
+  camera took where the grow stood at the time - never another account's picture, an avatar or an export - and no public
   page serves an export whatever names it (`belongsToGrow`; review of 2026-12-16).
 - Redacted readers get pictures re-encoded without metadata (migrated photos carried GPS), `null` device ids and
   camera owner, and only the diary kinds on the timeline. The share card is cached `public, max-age=300`, the Open

@@ -27,6 +27,7 @@ import type {
 import { flipWeekOf, growOriginOf, nameKey, refusedMeasurement } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { PlacedCamera, placeAt } from '@common/v1/camera-placements';
 import { eyesOf, shotDuring } from '@common/v1/grow-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
@@ -972,8 +973,9 @@ export class GrowsService {
   private async showsTheGrow(grow: GrowDocument, picture: MediaDocument): Promise<boolean> {
     if (picture.growId === grow.id) return true;
     if (picture.cameraId !== null && picture.kind === 'still') {
-      const camera = await this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<{ spaceId: string | null } | null>();
-      if (camera?.spaceId && shotDuring(grow.placements, camera.spaceId, picture)) return true;
+      const camera = await this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1, placements: 1 }).lean<PlacedCamera | null>();
+      const place = camera ? placeAt(camera, new Date(picture.capturedAt)) : null;
+      if (place && shotDuring(grow.placements, place, picture)) return true;
     }
     // One a line shows counts where the line's writer uploaded it.
     if (picture.cameraId !== null || picture.uploadedBy === null) return false;

@@ -879,7 +879,7 @@ describe('the picture', () => {
   });
 
   it('offers nothing to open where there is no picture', () => {
-    drawPage({ state: { ...camera.state, lastStillAt: null } });
+    drawPage({ state: { ...camera.state, firstStillAt: null, lastStillAt: null } });
 
     expect(screen.queryByRole('button', { name: 'Show the picture large' })).not.toBeInTheDocument();
   });
@@ -898,11 +898,18 @@ describe('the picture', () => {
   });
 
   it('says a camera has never delivered a picture rather than drawing an empty frame for today', () => {
-    drawPage({ state: { ...camera.state, lastStillAt: null } });
+    drawPage({ state: { ...camera.state, firstStillAt: null, lastStillAt: null } });
 
     expect(screen.queryByRole('img')).not.toBeInTheDocument();
     expect(screen.getByText('This camera has not delivered a picture yet.')).toBeInTheDocument();
     expect(pill()).toHaveTextContent('no picture yet');
+  });
+
+  it('says it of the place alone where the camera has delivered before, somewhere else', () => {
+    drawPage({ state: { ...camera.state, firstStillAt: '2026-03-01T12:00:00.000Z', lastStillAt: null } });
+
+    expect(screen.getByText('This camera has not delivered a picture here yet.')).toBeInTheDocument();
+    expect(pill()).toHaveTextContent('no picture here yet');
   });
 
   it('says a camera running late is late, with the age of its last picture', () => {

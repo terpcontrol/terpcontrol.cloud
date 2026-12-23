@@ -1171,7 +1171,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     before its grow was reopened ended on the day it had ended, and said "Heute" over yesterday's lines. Ending or
     reopening a grow reads its diary and report again (`useUpdateGrow`; the sixth whole-app walk).
   - *The picture* is the camera's of that day, taken in the light nearest midday; today's is the newest lit one
-    and leads to the camera, a past day's opens large. Without a camera the first photo written that day stands
+    and leads to the camera, a past day's opens large - and today's too where the camera is not among the reader's own,
+    because it was carried to a place that is not theirs. Without a camera the first photo written that day stands
     there. A day without any has no picture and no frame for one, and today has none until its lamp has come on.
   - *The climate* is the day's means in one line, and the share of the day inside the targets only where the
     server states one: it judges each window by what the device aimed at then, and says nothing of a day before

@@ -203,7 +203,7 @@ export class TimelineService {
         .sort({ startedAt: 1 })
         .lean<StoredAlert[]>(),
       this.eventsOf(grant, spaceId, growIds, window, now),
-      shownCameras(this.cameras, [spaceId], grant.includeCameras).then(all => camerasOfDevice(all, asked.deviceId)),
+      shownCameras(this.cameras, [spaceId], grant.includeCameras, window).then(all => camerasOfDevice(all, asked.deviceId)),
       recordAcross(this.targetRecord, present.find(one => one.device.id === steering?.id) ?? null, before, window).then(rows =>
         // A minute's grace: the window of a page that shows now ends where the request pointed.
         steering && window.endsAt.getTime() >= now.getTime() - 60_000 ? newestAsHeld(rows, steering) : rows,

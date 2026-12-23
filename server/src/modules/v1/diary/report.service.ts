@@ -5,6 +5,7 @@ import { Model } from 'mongoose';
 import type { EntryKind, GrowReport, GrowReportPhase, GrowTotals, PhaseTargets } from '@fg2/shared-types/v1';
 import { STAGES_WITH_CLIMATE, type StageSpan, growDayAt, growDayUpTo, growOriginOf, stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { everStoodIn, stillsSeen } from '@common/v1/camera-placements';
 import { peopleNamed } from '@common/v1/people';
 import { clampRange, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
@@ -16,7 +17,7 @@ import { StoredUser } from '@database/schemas/v1/users.schema';
 import { spacesDuring } from '../grow/grow-places';
 import { Redaction, growUpTo, harvestOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
-import { stillsSeen, viewsOf } from './diary-pictures';
+import { viewsOf } from './diary-pictures';
 import { DIARY_KINDS, serialiseDiaryEntry, writtenFor } from './diary-entries';
 import { dateStartOf, horizonOf } from './grow-calendar';
 import { GrowClimateService } from './grow-climate.service';
@@ -224,7 +225,7 @@ export class GrowReportService {
 
     // A camera that has since been removed is a tombstone and its pictures keep
     // their link, so a chapter that is over still has the cover it was taken with.
-    const cameras = await this.cameras.find({ spaceId: { $in: named } }, { id: 1, spaceId: 1 }).lean<CameraDocument[]>();
+    const cameras = await this.cameras.find(everStoodIn(named), { id: 1, spaceId: 1, placements: 1 }).lean<CameraDocument[]>();
     const views = viewsOf(grow.placements, cameras, isOutsider(grant));
     if (views.length === 0) return null;
 
@@ -234,11 +235,9 @@ export class GrowReportService {
     const stills = await this.media
       .find(
         {
-          kind: 'still',
+          ...stillsSeen(views, searched),
           // A chapter is told under a picture of the tent lit, never of it dark.
           lit: { $ne: false },
-          capturedAt: { $gte: searched.startsAt, $lte: searched.endsAt },
-          $and: [stillsSeen(views)],
         },
         { id: 1, capturedAt: 1 },
       )

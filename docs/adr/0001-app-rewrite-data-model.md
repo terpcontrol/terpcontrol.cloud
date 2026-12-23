@@ -498,7 +498,10 @@ like a place.
      the devices.
    - *Lines* are not joined through the history: a line a device writes has carried the place it was written in
      since the rewrite, so it already stays where it was written.
-   - *Pictures* are a camera's and are untouched: a camera follows the device it is paired at, as before.
+   - *Pictures* belong to the place the camera stood in when it took them (Chris, 2026-12-22; until then they all
+     went with the camera to wherever it stands). A camera keeps its stays as a device does (`cameras.placements`,
+     `common/v1/camera-placements.ts`), its own because a stream camera moves without a device; it still follows
+     the device it is paired at.
 3. **Names are unique per owner** - among the places an account owns that have not ended, and among its rooms that
    have not ended; a place may be called what a room is called. Compared as a person reads them: surrounding blanks
    and upper or lower case make no second name. `POST /spaces` and `PATCH /spaces/{id}` refuse a second one with
@@ -594,8 +597,8 @@ test stack, a self-hosted one on master - are what the second and third are for)
 | --- | --- |
 | `entries` | `kind: water · feed · photo · note · measurement · training · phase · move · harvest · visit · alarm · plan · system`, `occurredAt`, `source: human · device · plan · preset · alarm`, `authorId`, `growId`, `spaceId`, `deviceId`, `plantIds[]`, `cameraId`, `taskId`, `alertId`, `severity`, `text`, `message { key, params[] }`, `values` (typed per kind), `mediaIds[]`, `undoUntil` |
 | `reminders` | `subject { type: grow · space, id }`, `kind: water · feed · chore · custom`, `label`, `everyDays`, `onceAt`, `assigneeId`, `defaults`, `createdBy`; server-side only: `restingSince`, `resumedAt` (amended 2026-11-14, a grow's reminders resting while it is ended) |
-| `cameras` | `ownerId`, `kind: terpcam_controller · terpcam_standalone · rtsp`, `deviceId`, `spaceId`, `name`, `looksAt`, `plantIds[]`, `did`, `uid`, `ip`, `secret` (server only), `url`, `transport`, `tunnel`, `model`, `stillIntervalSeconds`, `nightOff`, `maintenanceOff`, `logErrors`, `staleWarning` (amended 2026-09-19, see "The alarm engine"), `entitlement { validUntil, grant }`, `removedAt`, `state { firstStillAt (amended 2026-12-01), lastStillAt, lastError, firmwareVersion }` |
-| `media` | `kind: still · timelapse · photo · avatar · export` (`export` amended 2026-09-22, see "Exports"), `mime`, `bytes`, `cameraId`, `growId`, `spaceId`, `uploadedBy`, `capturedAt`, `endsAt`, `window: day · week · month · custom`, `quality`, `lengthSeconds`, `render` (composer options and status), `exportJob` (an export's scope and status), `lit` (whether a still was taken with the light on), `monochrome` (whether a still came out grey, a camera's night mode; server-side only, amended 2026-10-08, ADR 0006). `spanEndsAt` (the end a `custom` film was asked for) and `replaces` (the film a new version takes the place of once it is made; both server-side only, amended 2026-12-22), `picturesGone` (a film retention has deleted pictures of, which is not made again) and `renderStarts` (how often its render was begun; server-side only), both amended 2026-12-22. Unique on `{cameraId, kind, window, capturedAt, spanEndsAt, replaces}` for camera media (amended 2026-12-22) |
+| `cameras` | `ownerId`, `kind: terpcam_controller · terpcam_standalone · rtsp`, `deviceId`, `spaceId`, `name`, `looksAt`, `plantIds[]`, `did`, `uid`, `ip`, `secret` (server only), `url`, `transport`, `tunnel`, `model`, `stillIntervalSeconds`, `nightOff`, `maintenanceOff`, `logErrors`, `staleWarning` (amended 2026-09-19, see "The alarm engine"), `entitlement { validUntil, grant }`, `removedAt`, `placements[] { spaceId, startedAt, endedAt }` (where it stood, no place included; server-side only, amended 2026-12-22), `state { firstStillAt (amended 2026-12-01), lastStillAt, lastError, firmwareVersion }` |
+| `media` | `kind: still · timelapse · photo · avatar · export` (`export` amended 2026-09-22, see "Exports"), `mime`, `bytes`, `cameraId`, `growId`, `spaceId`, `uploadedBy`, `capturedAt`, `endsAt`, `window: day · week · month · custom`, `quality`, `lengthSeconds`, `render` (composer options and status), `exportJob` (an export's scope and status), `lit` (whether a still was taken with the light on), `monochrome` (whether a still came out grey, a camera's night mode; server-side only, amended 2026-10-08, ADR 0006). `spanEndsAt` (the end a `custom` film was asked for) and `replaces` (the film a new version takes the place of once it is made; both server-side only, amended 2026-12-22), `picturesGone` (a film retention has deleted pictures of, which is not made again) and `renderStarts` (how often its render was begun; server-side only), both amended 2026-12-22. `filmedIn` (the places a film shows, null among them for a camera that stood in none; server-side only, amended 2026-12-22). Unique on `{cameraId, kind, window, capturedAt, spanEndsAt, replaces}` for camera media (amended 2026-12-22) |
 | `schemes` | `ownerId`, `name`, `origin { assetId, version }`, `grid` (a user's own feeding schemes) |
 | `chartViews` | `ownerId`, `name`, `definition` (structured, not a query string) |
 | `shareLinks` | `token` (unique, separate from `id`), `kind: view · public_page`, `subject { type: grow · space, id }`, `range { startsAt, endsAt }`, `includeCameras`, `createdBy`, `expiresAt`, `revokedAt`, `state { openCount, lastOpenedAt }` |
@@ -645,7 +648,8 @@ test stack, a self-hosted one on master - are what the second and third are for)
   the newest diary line, else its start; `growsMoved`, `server/src/modules/v1/grow/grow-moved.ts`), never by the
   grow row's `updatedAt`, which a grow nothing edits keeps for weeks.
 - **Pictures belong to a camera, a grow or a space, never to a device.** The bytes stay where they are, in the
-  GridFS bucket, whose file id is the media id.
+  GridFS bucket, whose file id is the media id. A camera's picture is seen by the people of the place the camera
+  stood in when it was taken, a film by those who may see every place it shows (Chris, 2026-12-22).
 - **Time series** stay in InfluxDB, measurement `status`, tagged by `device_id`. The `user_id` tag, which
   records whoever owned the device when a sample arrived and is never read, is no longer written. The API names
   metrics with one enum in `shared-types`, which the server maps to the device's field names

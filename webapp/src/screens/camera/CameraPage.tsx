@@ -295,7 +295,9 @@ function Watch({
           {picture ? (
             <img src={src} onLoad={onStill} alt={frameAlt} />
           ) : (
-            <p className={ui.matNote}>{t(camera.state.lastStillAt ? 'home.waiting' : 'camera.noPicture')}</p>
+            <p className={ui.matNote}>
+              {t(camera.state.lastStillAt ? 'home.waiting' : movedHere(camera) ? 'camera.noPictureHere' : 'camera.noPicture')}
+            </p>
           )}
           {picture ? <StillStamp at={picture.capturedAt} ratio={ratio} /> : null}
           {picture ? (
@@ -448,6 +450,9 @@ function Watch({
   );
 }
 
+/** Whether a camera without a picture has delivered before, somewhere else: its pictures from there are not this reader's. */
+const movedHere = (camera: Camera): boolean => camera.state.lastStillAt === null && camera.state.firstStillAt !== null;
+
 /**
  * How old the camera's read is, as the pill in the head says it: online with
  * the age of its newest picture, the device it waits for where that is not
@@ -458,7 +463,7 @@ function Watch({
 const pillOf = (t: Translate, camera: Camera, freshness: string, waitsFor: string | null, now: DateTime, zone: string | null): string => {
   const last = camera.state.lastStillAt;
   if (camera.removedAt) return t('camera.pill.unpaired', { time: sinceLabel(camera.removedAt, now, zone) });
-  if (!last) return t('camera.pill.never');
+  if (!last) return t(movedHere(camera) ? 'camera.pill.neverHere' : 'camera.pill.never');
   if (waitsFor) return t('camera.pill.waits', { device: waitsFor });
   if (freshness === 'live') return t('camera.pill.live', { age: ageLabel(last, now) });
   if (freshness === 'stale') return t('camera.pill.late', { age: ageLabel(last, now) });

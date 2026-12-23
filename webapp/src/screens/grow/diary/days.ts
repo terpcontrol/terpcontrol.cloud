@@ -30,8 +30,8 @@ export interface DiaryReader {
   readingNames: ReadingName[];
   /** Where a picture is fetched from; null where this reader has no way to it. */
   picture: (mediaId: string, width?: number) => string | null;
-  /** Whether the day still running leads to its camera. */
-  cameras: boolean;
+  /** The cameras whose page this reader can open: the day still running leads to one of these, not to one that is theirs no longer. */
+  cameras: readonly string[];
   /** Whether a line says who wrote it: not where the reader is answered no authors - a page anybody may open, the demo. */
   byline: boolean;
   /** The grow's plants by name, where the reader is answered them: a line about some of them names those. */

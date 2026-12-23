@@ -11,3 +11,16 @@ export const standingIn = (
   spaceId,
   placements: [{ spaceId, startedAt: since, endedAt: null }],
 });
+
+/** The same for a row that moved once: it stood in the first place until `at`, and stands in the second since. */
+export const movedOn = (
+  from: string,
+  at: Date,
+  to: string,
+): { spaceId: string; placements: { spaceId: string; startedAt: Date; endedAt: Date | null }[] } => ({
+  spaceId: to,
+  placements: [
+    { spaceId: from, startedAt: new Date(0), endedAt: at },
+    { spaceId: to, startedAt: at, endedAt: null },
+  ],
+});

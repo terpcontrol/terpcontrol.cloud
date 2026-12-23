@@ -38,6 +38,7 @@ import { V1Body } from '@common/zod-validation.pipe';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant, Grantee } from '@common/v1/access.types';
+import { placesOf } from '@common/v1/camera-placements';
 import { badRequest, notFound, unprocessable } from '@common/v1/problem';
 import { clampRange } from '@common/v1/range';
 import { refuseEndedId } from '@common/v1/rooms';
@@ -357,7 +358,7 @@ export class CamerasController {
   @ApiOperation({ summary: 'The stills of one camera, newest first', ...SHARED_READ_OPERATION })
   @V1Answer(mediaPage)
   public frames(@Param('id') id: string, @V1Query(spanQuery) query: SpanQuery, @CurrentGrant() grant: Grant | undefined): Promise<MediaPage> {
-    return this.media.page({ cameraId: id, kind: 'still', range: clampRange(grant, query) }, query);
+    return this.media.page({ cameraId: id, kind: 'still', range: clampRange(grant, query), stays: grant?.stays }, query);
   }
 
   @Get(':id/timelapses')
@@ -366,7 +367,8 @@ export class CamerasController {
   @ApiOperation({ summary: 'The films of one camera, newest first', ...SHARED_READ_OPERATION })
   @V1Answer(mediaPage)
   public timelapses(@Param('id') id: string, @V1Query(spanQuery) query: SpanQuery, @CurrentGrant() grant: Grant | undefined): Promise<MediaPage> {
-    return this.media.page({ cameraId: id, kind: 'timelapse', range: clampRange(grant, query), granted: clampRange(grant) }, query);
+    const filmedIn = grant?.stays && placesOf(grant.stays).filter(place => place !== null);
+    return this.media.page({ cameraId: id, kind: 'timelapse', range: clampRange(grant, query), granted: clampRange(grant), filmedIn }, query);
   }
 
   /**
@@ -394,12 +396,13 @@ export class CamerasController {
   @V1Answer(timelapseAccepted, { status: HttpStatus.OK, description: 'The film already exists, and `queued` is false.' })
   public async requestTimelapse(
     @Caller() ctx: AccessContext,
+    @CurrentGrant() grant: Grant,
     @Param('id') id: string,
     @V1Body(timelapseCreate) body: TimelapseCreate,
     @Res({ passthrough: true }) reply: FastifyReply,
   ): Promise<TimelapseAccepted> {
     const camera = await this.require(id);
-    const { film, queued } = await this.builder.request(camera, body, () => this.besideId(ctx, camera, body.secondCameraId));
+    const { film, queued } = await this.builder.request(camera, body, () => this.besideId(ctx, camera, body.secondCameraId), grant.stays);
 
     void reply.status(queued ? HttpStatus.ACCEPTED : HttpStatus.OK);
     return { media: this.media.serialise(film), queued };
@@ -417,8 +420,12 @@ export class CamerasController {
   @Requires('manage', 'camera')
   @ApiOperation({ summary: 'What deleting stills would do' })
   @V1Answer(stillDeletionImpact)
-  public async previewStillDeletion(@Param('id') id: string, @V1Body(stillDeletion) body: StillDeletion): Promise<StillDeletionImpact> {
-    return this.deletion.preview(await this.require(id), body);
+  public async previewStillDeletion(
+    @CurrentGrant() grant: Grant,
+    @Param('id') id: string,
+    @V1Body(stillDeletion) body: StillDeletion,
+  ): Promise<StillDeletionImpact> {
+    return this.deletion.preview(await this.require(id), body, grant.stays);
   }
 
   /**
@@ -433,8 +440,12 @@ export class CamerasController {
   @Requires('manage', 'camera')
   @ApiOperation({ summary: 'Delete stills, and make the films holding them again without them' })
   @V1Answer(stillDeletionImpact)
-  public async deleteStills(@Param('id') id: string, @V1Body(stillDeletion) body: StillDeletion): Promise<StillDeletionImpact> {
-    return this.deletion.delete(await this.require(id), body);
+  public async deleteStills(
+    @CurrentGrant() grant: Grant,
+    @Param('id') id: string,
+    @V1Body(stillDeletion) body: StillDeletion,
+  ): Promise<StillDeletionImpact> {
+    return this.deletion.delete(await this.require(id), body, grant.stays);
   }
 
   /**

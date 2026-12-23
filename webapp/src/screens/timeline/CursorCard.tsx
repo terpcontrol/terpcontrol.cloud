@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { SpaceTimeline } from '@fg2/shared-types/v1';
 import { cameraPath } from '@/app/places';
+import { useCamerasToOpen } from '@/api/cameras';
 import { mediaUrl, THUMBNAIL_WIDTH } from '@/api/session';
 import { useCameraCalled } from '@/ui/camera-name';
 import { Facts } from '@/ui/Facts';
@@ -26,7 +27,7 @@ interface CursorCardProps {
   cursor: number;
   resting: boolean;
   onCursor: (time: number) => void;
-  /** Where a picture comes from - a link's for somebody reading through one - and whether its camera's page can be opened. */
+  /** Where a picture comes from - a link's for somebody reading through one - and whether it leads to its camera, where the reader has that one. */
   picture?: (mediaId: string, width?: number) => string | null;
   linked: boolean;
   /** Zooming in and out: it stands with the card, which stays in sight while the page scrolls under a thumb. */
@@ -41,6 +42,7 @@ export function CursorCard(props: CursorCardProps) {
   const { stamp, readings, outputs, held, cameras, cursor, resting, onCursor, picture = mediaUrl, linked, zoom } = props;
   const { t } = useTranslation();
   const called = useCameraCalled();
+  const opens = useCamerasToOpen(linked);
   const [chosen, setChosen] = useState(0);
   const camera = cameras[Math.min(chosen, cameras.length - 1)];
   const frame = frameNear(camera, cursor);
@@ -56,7 +58,7 @@ export function CursorCard(props: CursorCardProps) {
     <section className={styles.cursorCard} aria-label={t('timeline.cursor')}>
       {camera ? (
         <div className={styles.frame}>
-          {linked ? (
+          {linked && opens.includes(camera.cameraId) ? (
             <Link to={cameraPath(camera.cameraId)} aria-label={called(camera.name)}>
               {image}
             </Link>

@@ -2585,6 +2585,7 @@
     "rtspTunnelled": "RTSP via the device",
     "pill": {
       "never": "no picture yet",
+      "neverHere": "no picture here yet",
       "live": "online · {{age}} ago",
       "late": "last picture {{age}} ago",
       "waits": "waiting for {{device}}",
@@ -2595,6 +2596,7 @@
       "last": "last picture from {{time}}"
     },
     "noPicture": "This camera has not delivered a picture yet.",
+    "noPictureHere": "This camera has not delivered a picture here yet.",
     "days": {
       "at": "Day {{day}} of {{days}}",
       "note": "one picture a day, from midday",
@@ -3952,6 +3954,7 @@
       "not_a_stream_address": "A stream address starts with rtsp:// or rtsps:// and names the camera, such as rtsp://192.168.1.40:554/stream1.",
       "all_dark": "Every picture in that span was taken with the light off. To film them, make your own timelapse with “Lights-off frames” on.",
       "too_few_pictures": "That span holds too few pictures for a film.",
+      "film_of_other_places": "There is a film of that span already, and it also shows places you don’t see.",
       "pictures_gone": "Pictures from the beginning of this film may be missing by now, so it is kept as it is. To film newer pictures, make your own timelapse with the range “Custom”.",
       "place_holds_a_climate": "A place has one climate, and a controller or fridge module already holds that one. Give this device a place of its own.",
       "grow_stands_nowhere": "This is where the grow first stood – there is no place before it for it to stand in again.",
@@ -5470,10 +5473,10 @@
       "same": "as warm as the air"
     },
     "camera": {
-      "none": "No picture yet",
+      "none": "No picture here yet",
       "delivers": "{{name}} is delivering · picture {{age}} ago",
       "quietSince": "{{name}} not delivering · since {{time}}",
-      "nothingYet": "{{name}} has not delivered a picture yet"
+      "nothingYet": "{{name}} has not delivered a picture here yet"
     },
     "visiting": "Support view of a customer’s place: read only. Times are in your time zone.",
     "noRoom": "In no room",
@@ -5708,7 +5711,7 @@
       "all": "Everything about {{name}}"
     },
     "camera": {
-      "none": "no picture yet"
+      "none": "no picture here yet"
     },
     "add": {
       "title": "Add a device or a camera",

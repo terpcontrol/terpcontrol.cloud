@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import type { Entry, GrowDiaryDay, GrowDiaryWeek, GrowListItem, Person } from '@fg2/shared-types/v1';
+import { useCamerasToOpen } from '@/api/cameras';
 import { useGrowDiary, useGrowPlants } from '@/api/grows';
 import { itemsOf } from '@/api/pages';
 import { THUMBNAIL_WIDTH, mediaUrl, useSession } from '@/api/session';
@@ -59,6 +60,7 @@ export function Diary({ grow, now, picturesTo }: { grow: GrowListItem; now: Date
   const plants = useGrowPlants(grow.id);
   const { user } = useSession();
   const correcting = useCorrecting();
+  const cameras = useCamerasToOpen();
   const [viewing, setViewing] = useState<GrowPicture | null>(null);
   const named = dayNamed(useSearchParams()[0]);
   useReadBackTo(diary, named);
@@ -79,7 +81,7 @@ export function Diary({ grow, now, picturesTo }: { grow: GrowListItem; now: Date
     zone,
     readingNames: grow.measurements,
     picture: mediaUrl,
-    cameras: true,
+    cameras,
     // The demo is answered no authors, so its lines say what was done and name nobody.
     byline: user?.isDemo !== true,
     plants: plants.data?.items ?? [],

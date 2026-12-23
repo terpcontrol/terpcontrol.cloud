@@ -20,7 +20,7 @@ import { demo, session, visitor } from './support/callers';
 import { seriesOf } from './support/fake-data';
 import { accessOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
-import { standingIn } from './support/placed';
+import { movedOn, standingIn } from './support/placed';
 
 /**
  * Exporting: the job, the zip it leaves behind, and the fact that the zip is
@@ -550,6 +550,21 @@ describe('what is in the zip', () => {
       'cameras/Tent cam/2026-06-08_15-00-10+0200.jpg',
     ]);
     expect(files.get('cameras/Tent cam/2026-06-08_15-00-10+0200.jpg')!.toString('utf8')).toBe('2026-06-08T13:00:10.000Z');
+  });
+
+  it('carries the pictures of a camera that moved on from its time where the grow stood', async () => {
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn(TENT, new Date('2026-06-08T18:00:00.000Z'), 'somewhere-else') });
+    const taken = (at: string) =>
+      media.storeBytes({ kind: 'still', mime: 'image/jpeg', cameraId: CAMERA, capturedAt: new Date(at) }, Buffer.from(at));
+    await taken('2026-06-08T17:00:00.000Z');
+    await taken('2026-06-08T19:00:00.000Z');
+
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+
+    const names = [...(await archiveOf(asked.media.id)).keys()].filter(name => name.startsWith('cameras/'));
+    expect(names).toContain('cameras/Tent cam/2026-06-08_17-00-00+0000.jpg');
+    expect(names).not.toContain('cameras/Tent cam/2026-06-08_19-00-00+0000.jpg');
   });
 
   /** The grow stays in its host's place after its keeper has lost their access to it, and the file ends where that did. */

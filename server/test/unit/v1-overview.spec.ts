@@ -9,6 +9,7 @@ import { SpaceLiveService } from '@modules/v1/space/space-live.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { PhaseDocument } from '@database/schemas/v1/grows.schema';
 import { demo, session, visitor } from './support/callers';
+import { movedOn } from './support/placed';
 import { accessOn, spacesOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
@@ -549,6 +550,18 @@ describe('the day´s pictures', () => {
     const cam = page.cameras.find(camera => camera.cameraId === CAMERA);
 
     expect(cam?.stills.at(-1)).toEqual({ mediaId: 'still-13b', capturedAt: '2026-06-10T11:45:00.000Z' });
+  });
+
+  it('shows of a camera that came here today what it took since, and nothing of one that has left', async () => {
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn('tent-before', new Date('2026-06-10T10:00:00.000Z'), TENT) });
+    await db.cameras.updateOne({ id: QUIET_CAMERA }, { $set: movedOn('tent-before', new Date('2026-06-10T10:00:00.000Z'), TENT) });
+    const page = await readAs(session(OWNER));
+
+    expect(page.cameras.find(camera => camera.cameraId === CAMERA)?.stills.map(one => one.mediaId)).toEqual(['still-13']);
+    expect(page.cameras.find(camera => camera.cameraId === QUIET_CAMERA)).toMatchObject({ lastStillAt: null, stills: [] });
+
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn(TENT, new Date('2026-06-10T10:00:00.000Z'), 'tent-after') });
+    expect((await readAs(session(OWNER))).cameras.map(camera => camera.cameraId)).toEqual([QUIET_CAMERA]);
   });
 
   it('says when a camera that took nothing today last delivered', async () => {

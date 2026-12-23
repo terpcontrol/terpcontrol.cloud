@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { SpaceLive, SpaceLiveDevice, TimelineDevice } from '@fg2/shared-types/v1';
 import { fromTheNight } from '@fg2/shared-types/v1-schemas';
+import { lastStillSeen, seenIn } from '@common/v1/camera-placements';
 import { CALLED_FIELDS, devicesCalledIn } from '@common/v1/device-called';
 import { Stood, stoodIn } from '@common/v1/device-placements';
 import { Span } from '@common/v1/range';
@@ -105,14 +106,14 @@ export class SpaceLiveService {
   public async liveOf(spaceId: string): Promise<SpaceLive> {
     const [devices, cameras] = await Promise.all([
       this.devicesIn([spaceId]).then(rows => this.readingsOf(rows)),
-      this.cameras.find({ spaceId, removedAt: null }, { id: 1, 'state.lastStillAt': 1 }).lean<CameraDocument[]>(),
+      this.cameras.find({ spaceId, removedAt: null }, { id: 1, spaceId: 1, placements: 1, 'state.lastStillAt': 1 }).lean<CameraDocument[]>(),
     ]);
 
     return {
       spaceId,
       ...mergeLive(devices),
       devices,
-      cameras: cameras.map(camera => ({ cameraId: camera.id, lastStillAt: camera.state.lastStillAt?.toISOString() ?? null })),
+      cameras: seenIn(cameras, [spaceId]).map(camera => ({ cameraId: camera.id, lastStillAt: lastStillSeen(camera)?.toISOString() ?? null })),
     };
   }
 }

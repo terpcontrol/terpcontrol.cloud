@@ -112,6 +112,12 @@ export const shotDuring = (
       (stay.endedAt === null || (stay.endedAt > picture.capturedAt && (!picture.endsAt || picture.endsAt <= stay.endedAt))),
   );
 
+/** Whether a camera's picture shows the grow: every stretch it is of (`shotsOf`) was taken where the grow stood then. */
+export const showsGrow = (
+  stays: Parameters<typeof shotDuring>[0],
+  shots: readonly { spaceId: string | null; capturedAt: Date; endsAt: Date | null }[],
+): boolean => shots.length > 0 && shots.every(shot => shot.spaceId !== null && shotDuring(stays, shot.spaceId, shot));
+
 /**
  * Keeps the moment these people's access to these places ends, on every stay
  * their grows have there. Written before the membership goes, so that there is

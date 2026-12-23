@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model } from 'mongoose';
 import type { AccountLayers, CardTrend, FollowedGrowCard, HomeAnswer, HomeSpaceCard, LatestStill, SeriesPoint } from '@fg2/shared-types/v1';
 import { AccessContext } from '@common/v1/access.types';
+import { CameraView, seenIn, stillsSeen } from '@common/v1/camera-placements';
 import { seenGrows } from '@common/v1/grow-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { clampRange } from '@common/v1/range';
@@ -150,7 +151,7 @@ export class HomeService {
         .find({ growId: { $in: growIds } })
         .sort({ createdAt: 1, _id: 1 })
         .lean<PlantDocument[]>(),
-      this.cameras.find({ spaceId: { $in: spaceIds }, removedAt: null }, { id: 1, spaceId: 1 }).lean<CameraDocument[]>(),
+      this.cameras.find({ spaceId: { $in: spaceIds }, removedAt: null }, { id: 1, spaceId: 1, placements: 1 }).lean<CameraDocument[]>(),
       this.alerts
         .find({
           resolvedAt: null,
@@ -178,7 +179,12 @@ export class HomeService {
     const answers = await Promise.all(
       cards.map(async ({ space, grow }): Promise<HomeSpaceCard> => {
         const here = space ? devices.filter(device => device.spaceId === space.id).map(device => device.id) : [];
-        const eyes = space ? cameras.filter(camera => camera.spaceId === space.id).map(camera => camera.id) : [];
+        const eyes = space
+          ? seenIn(
+              cameras.filter(camera => camera.spaceId === space.id),
+              [space.id],
+            )
+          : [];
         const [tail, still] = await Promise.all([
           // The grow's diary where there is a grow; the place's own lines - an alarm's, the plan's - where there is none.
           diaryTail(
@@ -256,11 +262,11 @@ export class HomeService {
    * drying - on a picture from before, which read as a camera that had stopped
    * (Chris, 2026-11-30).
    */
-  private async latestStill(cameraIds: string[]): Promise<LatestStill | null> {
-    if (cameraIds.length === 0) return null;
+  private async latestStill(eyes: CameraView[]): Promise<LatestStill | null> {
+    if (eyes.length === 0) return null;
 
     const newest = await this.media
-      .findOne({ cameraId: { $in: cameraIds }, kind: 'still' }, { id: 1, cameraId: 1, capturedAt: 1, lit: 1 })
+      .findOne(stillsSeen(eyes), { id: 1, cameraId: 1, capturedAt: 1, lit: 1 })
       .sort({ capturedAt: -1 })
       .lean<Pick<MediaDocument, 'id' | 'cameraId' | 'capturedAt' | 'lit'> | null>();
     return newest?.cameraId

@@ -61,7 +61,7 @@ export function Diary({ page, picture, now, banner, aside, curves, earlier }: Di
     zone: null,
     readingNames: page.readingNames,
     picture,
-    cameras: false,
+    cameras: [],
     byline: false,
     // By name whatever the counts switch says: a line about some of them says which.
     plants: page.plants,

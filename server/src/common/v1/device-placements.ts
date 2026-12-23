@@ -22,11 +22,17 @@ import type { EntryDocument } from '@database/schemas/v1/entries.schema';
 export const BRIEF_STAY_MS = 5 * 60 * 1000;
 
 /**
- * The placements after a device is put in a place, or taken out of every place
- * (`null`), at an instant. Nothing changes where it already stands there.
+ * The placements after a device or a camera is put in a place, or taken out of
+ * every place (`null`), at an instant. Nothing changes where it already stands
+ * there. A camera's record alone may hold a stay in no place
+ * (`camera-placements.ts`); none is ever added here.
  */
-export const movedTo = (placements: readonly DevicePlacement[], spaceId: string | null, at: Date): DevicePlacement[] => {
-  const kept = [...placements];
+export const movedTo = <T extends { spaceId: string | null; startedAt: Date; endedAt: Date | null }>(
+  placements: readonly T[],
+  spaceId: string | null,
+  at: Date,
+): (T | DevicePlacement)[] => {
+  const kept: (T | DevicePlacement)[] = [...placements];
   const open = kept.findIndex(placement => placement.endedAt === null);
 
   if (open >= 0) {

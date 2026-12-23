@@ -63,6 +63,9 @@ export const useCameras = (spaceId?: string) => useRead({ ...camerasQuery(spaceI
 /** Every camera, followed rather than polled: how many there are and what they are called, for the navigation and a camera's name. */
 export const useCamerasShape = (enabled = true) => useQuery({ ...camerasQuery(), ...FOLLOWED, enabled });
 
+/** The cameras whose page this account can open. A picture stays with the place it was taken in, so a reader may see one of a camera that is gone for them. */
+export const useCamerasToOpen = (enabled = true): readonly string[] => (useCamerasShape(enabled).data?.items ?? []).map(camera => camera.id);
+
 /**
  * The cameras this account had at the moment this was first read, and never
  * again: a screen watching for a camera to be paired has to know which ones

@@ -83,7 +83,7 @@ export function DayCard({
   return (
     <article className={styles.day} aria-label={title} ref={into} data-lead={lead || undefined}>
       {picture && src ? (
-        live && picture.cameraId && picture.entry === null && reader.cameras ? (
+        live && picture.cameraId && picture.entry === null && reader.cameras.includes(picture.cameraId) ? (
           <Link to={`/cameras/${picture.cameraId}`} className={styles.dayPicture}>
             <img className={ui.cover} src={src} alt={alt} loading="lazy" />
             <span className={ui.visuallyHidden}>{`, ${t('grow.diary.openCamera')}`}</span>

@@ -11,7 +11,7 @@ import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { anonymous, session, visitor } from './support/callers';
 import { accessOn, growsOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
-import { standingIn } from './support/placed';
+import { movedOn, standingIn } from './support/placed';
 
 /**
  * A grow's diary, day by day.
@@ -324,6 +324,7 @@ const world = async (): Promise<void> => {
       capturedAt: berlin(9, '00:00'),
       endsAt: berlin(16, '00:00'),
       lengthSeconds: 20,
+      filmedIn: [TENT],
     },
   ]);
 };
@@ -1018,6 +1019,21 @@ describe('the pictures of a diary', () => {
     expect(dayOf(page, 10).still).toEqual({ mediaId: 'still-11-midday', cameraId: CAMERA, capturedAt: berlin(11, '13:10').toISOString() });
     expect(dayOf(page, 11).still?.mediaId).toBe('still-12-newest-lit');
     expect(dayOf(page, 9).still).toBeNull();
+  });
+
+  it('stay in the diary of the place a camera has left since, and what it took elsewhere is none of its days', async () => {
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn(TENT, berlin(12, '00:00'), 'somewhere-else') });
+    const page = await read();
+
+    expect(dayOf(page, 10).still?.mediaId).toBe('still-11-midday');
+    expect(dayOf(page, 11).still).toBeNull();
+    expect(page.items[0].film?.mediaId).toBe('film-week');
+
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn('somewhere-else', berlin(12, '00:00'), TENT) });
+    await db.media.updateOne({ id: 'film-week' }, { $set: { filmedIn: ['somewhere-else'] } });
+    const since = await read();
+
+    expect([dayOf(since, 10).still, dayOf(since, 11).still?.mediaId, since.items[0].film]).toEqual([null, 'still-12-newest-lit', null]);
   });
 
   it('show a day the camera never saw lit by a dark picture once it is over, and the day still running by none yet', async () => {

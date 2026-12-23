@@ -286,8 +286,8 @@ one at a time and re-queues a build left in `rendering`.
   the size): of every camera in a space the grow stood in, a removed one included, each still from its time there,
   named by the owner's clock, as wide as the camera's tier serves it. Some 25,000 files and 3 GB a camera for a
   running grow of four months; a finished one is thinned with its stills. The account zip leaves them out, where
-  every grow's would come together. A camera row has no history of its places, so a camera moved since is exported
-  for where it stands now, as the diary shows it.
+  every grow's would come together. A camera moved since is in it for the days it stood where the grow did
+  ([terp-cam.md](terp-cam.md), "A camera that moves").
 - **Words in a CSV are never a formula**: a text that begins with `=`, `+`, `-` or `@` and is no figure is written
   behind an apostrophe (`cell`, `export-csv.ts`; `quoted`, `webapp/src/charts/series.ts` for Verlauf's table), since a
   spreadsheet would otherwise run a name or a note somebody else may have written.

@@ -2,6 +2,7 @@ import { Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs/common'
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model, UpdateQuery } from 'mongoose';
 import { BackgroundWork } from '@common/background-work';
+import { placeCameras } from '@common/v1/camera-placements';
 import { endSightWith } from '@common/v1/grow-sight';
 import { conflict } from '@common/v1/problem';
 import { deleteStoredImages } from '@database/image-store';
@@ -441,7 +442,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
       // a device with nothing on its record would be read back, by its next place, to before it left this one.
       const theirs: string[] = await this.deviceRows.distinct('id', { spaceId: { $in: spaceIds } });
       for (const id of theirs) await this.devices.place(id, null);
-      await this.cameras.updateMany({ spaceId: { $in: spaceIds } }, { $set: { spaceId: null } });
+      await placeCameras(this.cameras, { spaceId: { $in: spaceIds } }, null);
       // A placement is ended rather than emptied: `endedAt` is already what the
       // model means by "no longer standing there", while a placement with no
       // space and no end reads as standing in nothing right now, which is false.

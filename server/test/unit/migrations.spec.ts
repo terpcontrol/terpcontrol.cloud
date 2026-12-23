@@ -53,6 +53,7 @@ import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
 import { buildsOfPastUpdates } from '@/migrations/steps/040-builds-of-past-updates';
 import { endedAccess } from '@/migrations/steps/041-ended-access';
 import { filmsByTheirSpan } from '@/migrations/steps/043-films-by-their-span';
+import { cameraPlacements } from '@/migrations/steps/044-camera-placements';
 import { accountNamesAndFormerOwners } from '@/migrations/steps/045-account-names-and-former-owners';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
@@ -3264,6 +3265,167 @@ describe('the date a camera first delivered', () => {
     const again = new MigrationContext(db(), false, new Date(AT + DAY));
     await firstStill.run(again);
     expect(again.stats).toEqual({ 'cameras.neverDelivered': 1, rejected: 0 });
+  });
+});
+
+describe('where the cameras stood', () => {
+  const at = (days: number) => new Date(AT + days * DAY);
+  const stay = (spaceId: string | null, from: number, to: number | null) => ({
+    spaceId,
+    startedAt: at(from),
+    endedAt: to === null ? null : at(to),
+  });
+  const camera = (id: string, spaceId: string | null, more: object = {}) => ({
+    id,
+    createdAt: at(0),
+    deviceId: null,
+    spaceId,
+    removedAt: null,
+    ...more,
+  });
+  const film = (id: string, cameraId: string, from: number, to: number | null) => ({
+    id,
+    cameraId,
+    kind: 'timelapse',
+    capturedAt: at(from),
+    endsAt: to === null ? null : at(to),
+  });
+  const still = (id: string, cameraId: string, days: number) => ({ id, cameraId, kind: 'still', capturedAt: at(days) });
+  const stood = async (id: string) => (await one<Record<string, any>>('cameras', { id }))?.placements ?? null;
+  const shows = async (id: string) => (await one<Record<string, any>>('media', { id }))?.filmedIn;
+
+  it('is read off the device a camera went along with, else taken as where it stands, and says what each film shows', async () => {
+    await collection('devices').insertMany([
+      { id: 'moved', spaceId: 'new', placements: [stay('old', -5, 4), stay('new', 4, null)] },
+      { id: 'left', spaceId: null, placements: [stay('old', -5, 4)] },
+      { id: 'came-later', spaceId: 'new', placements: [stay('older', -9, -6), stay('new', 2, null)] },
+    ]);
+    await collection('cameras').insertMany([
+      camera('along', 'new', { deviceId: 'moved' }),
+      camera('nowhere-now', null, { deviceId: 'left' }),
+      camera('before-its-device', 'new', { deviceId: 'came-later' }),
+      camera('taken-away-before', 'old', { deviceId: 'moved', removedAt: at(3) }),
+      camera('put-elsewhere', 'other', { deviceId: 'moved' }),
+      camera('by-itself', 'tent'),
+      camera('never-placed', null),
+      camera('has-one', 'tent', { placements: [stay('tent', 1, null)] }),
+    ]);
+    await collection('media').insertMany([
+      film('f-old', 'along', 1, 2),
+      film('f-across', 'along', 3, 5),
+      film('f-new', 'along', 5, null),
+      film('f-alone', 'by-itself', 1, 2),
+      film('f-nowhere', 'never-placed', 1, 2),
+      still('a-still', 'along', 1),
+      still('across-old', 'along', 3.5),
+      still('across-new', 'along', 4.5),
+    ]);
+
+    const rehearsal = new MigrationContext(db(), true, at(9));
+    await cameraPlacements.run(rehearsal);
+    expect(await stood('along')).toBeNull();
+
+    const context = new MigrationContext(db(), false, at(9));
+    await cameraPlacements.run(context);
+    expect(rehearsal.stats).toEqual(context.stats);
+    expect(context.stats).toEqual({
+      'cameras.movedWithTheirDevice': 2,
+      'cameras.whereTheirDeviceStood': 2,
+      'cameras.takenAsNeverMoved': 2,
+      'cameras.standingNowhere': 1,
+      'media.filmsPlaced': 5,
+      'media.filmsAcrossAMove': 1,
+      rejected: 0,
+    });
+
+    expect(await stood('along')).toEqual([stay('old', -5, 4), stay('new', 4, null)]);
+    expect(await stood('nowhere-now')).toEqual([stay('old', -5, 4)]);
+    expect(await stood('before-its-device')).toEqual([stay(null, 0, 2), stay('new', 2, null)]);
+    expect(await stood('taken-away-before')).toEqual([stay('old', -5, null)]);
+    expect(await stood('put-elsewhere')).toEqual([stay('other', 0, null)]);
+    expect(await stood('by-itself')).toEqual([stay('tent', 0, null)]);
+    expect(await stood('never-placed')).toEqual([stay(null, 0, null)]);
+    expect(await stood('has-one')).toEqual([stay('tent', 1, null)]);
+
+    expect([await shows('f-old'), await shows('f-across'), await shows('f-new')]).toEqual([['old'], ['old', 'new'], ['new']]);
+    expect([await shows('f-alone'), await shows('f-nowhere')]).toEqual([['tent'], [null]]);
+    expect(await shows('a-still')).toBeUndefined();
+
+    const again = new MigrationContext(db(), false, at(10));
+    await cameraPlacements.run(again);
+    expect(Object.values(again.stats).filter(count => count !== 0)).toEqual([]);
+  });
+
+  it('counts a time nothing was taken in as no place of a film, unless its film is known to have lost pictures', async () => {
+    const away = { placements: [stay('tent', 0, 4), stay(null, 4, 5), stay('tent', 5, null)] };
+    await collection('cameras').insertMany([
+      camera('given-up', 'tent', away),
+      camera('used-outside', 'tent', away),
+      camera('unplaced-at-first', 'tent', { placements: [stay(null, 0, 2), stay('tent', 2, null)] }),
+    ]);
+    await collection('media').insertMany([
+      film('f-given-up', 'given-up', 3, 6),
+      still('g1', 'given-up', 3.5),
+      still('g2', 'given-up', 5.5),
+      film('f-used-outside', 'used-outside', 3, 6),
+      still('u1', 'used-outside', 3.5),
+      still('u2', 'used-outside', 4.5),
+      still('u3', 'used-outside', 5.5),
+      { ...film('f-marked', 'given-up', 2, 6), picturesGone: true },
+      film('f-first', 'unplaced-at-first', 1, 6),
+      still('f1', 'unplaced-at-first', 3),
+    ]);
+
+    await cameraPlacements.run(new MigrationContext(db(), false, at(9)));
+
+    expect([await shows('f-given-up'), await shows('f-first')]).toEqual([['tent'], ['tent']]);
+    expect([await shows('f-used-outside'), await shows('f-marked')]).toEqual([
+      ['tent', null],
+      ['tent', null],
+    ]);
+  });
+
+  describe('where a free camera´s stills go after thirty days', () => {
+    const setting = { PREMIUM_ENFORCED: 'true', PREMIUM_FREE_RETENTION: 'true', PREMIUM_FREE_STILL_DAYS: '30' };
+    const before = { ...process.env };
+    beforeEach(() => void Object.assign(process.env, setting));
+    afterEach(() => {
+      for (const name of Object.keys(setting)) {
+        if (before[name] === undefined) delete process.env[name];
+        else process.env[name] = before[name];
+      }
+    });
+
+    /** On the sixtieth day everything before the thirtieth is gone; the film reaches from before it to after. */
+    const filmOf = async (moved: number, ...stills: number[]) => {
+      await collection('cameras').insertOne(camera('moved', 'tent', { placements: [stay('host', 0, moved), stay('tent', moved, null)] }));
+      await collection('media').insertMany([
+        { ...film('f-week', 'moved', 26, 33), window: 'week' },
+        ...stills.map(day => still(`still-${day}`, 'moved', day)),
+      ]);
+      for (const step of [firstStill, filmsByTheirSpan, cameraPlacements]) await step.run(new MigrationContext(db(), false, at(60)));
+      return shows('f-week');
+    };
+
+    it('keeps the place of a stay from before that, though the camera is dated by a still from after it', async () => {
+      expect(await filmOf(28, 31)).toEqual(['host', 'tent']);
+    });
+
+    it('keeps it though an older still is left, which a diary holds', async () => {
+      await collection('entries').insertOne({ id: 'line', mediaIds: ['still-20'] });
+      expect(await filmOf(28, 20, 31)).toEqual(['host', 'tent']);
+    });
+
+    it('keeps it where only the end of the stay is younger, and leaves out one that is younger as a whole', async () => {
+      expect(await filmOf(31, 32)).toEqual(['host', 'tent']);
+
+      await collection('cameras').insertOne(
+        camera('away', 'tent', { placements: [stay('tent', 0, 31), stay(null, 31, 32), stay('tent', 32, null)] }),
+      );
+      await collection('media').insertMany([film('f-away', 'away', 30.5, 33), still('a1', 'away', 30.6), still('a2', 'away', 32.5)]);
+      await cameraPlacements.run(new MigrationContext(db(), false, at(60)));
+      expect(await shows('f-away')).toEqual(['tent']);
+    });
   });
 });
 

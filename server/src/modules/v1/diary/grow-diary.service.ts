@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { Entry, GrowDayEvent, GrowDiaryDay, GrowDiaryPage, GrowDiaryWeek, GrowPicturesPage } from '@fg2/shared-types/v1';
 import { growDayAt, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { everStoodIn } from '@common/v1/camera-placements';
 import { pageOf } from '@common/v1/pages';
 import { peopleNamed } from '@common/v1/people';
 import { Span, clampRange, overlapsRange, seenOf, withinRange } from '@common/v1/range';
@@ -257,7 +258,7 @@ export class GrowDiaryService {
     const [hide, { lines, maintenance, controlOff }, films, stills] = await Promise.all([
       this.grows.redaction(grant),
       this.linesIn(grow, grant, seen, linesWhere),
-      weekFilmsOf(this.media, views, seen, range),
+      weekFilmsOf(this.media, views, named, seen, range),
       stillsOfDays(
         this.media,
         views,
@@ -443,8 +444,10 @@ export class GrowDiaryService {
   }
 
   /** A removed camera is included: it is a tombstone and its pictures keep their link. */
-  private camerasIn(spaceIds: string[]): Promise<Pick<CameraDocument, 'id' | 'spaceId'>[]> {
-    return this.cameras.find({ spaceId: { $in: spaceIds } }, { id: 1, spaceId: 1 }).lean<Pick<CameraDocument, 'id' | 'spaceId'>[]>();
+  private camerasIn(spaceIds: string[]): Promise<Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>[]> {
+    return this.cameras
+      .find(everStoodIn(spaceIds), { id: 1, spaceId: 1, placements: 1 })
+      .lean<Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>[]>();
   }
 }
 
