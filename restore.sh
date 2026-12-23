@@ -2,7 +2,6 @@
 set -e
 
 . "$(dirname "${BASH_SOURCE[0]}")/scripts/compose.sh"
-. "$(dirname "${BASH_SOURCE[0]}")/scripts/database-values.sh"
 
 if [ -z "$BACKUP_FILENAME" ]; then
     export BACKUP_FILENAME="$1"
@@ -33,8 +32,6 @@ for FILENAME in "$MONGO_FILENAME" "$INFLUX_FILENAME"; do
     exit 1
   fi
 done
-[ -z "$MONGO_FILENAME" ] || terpcontrol_check_database_values MONGODB_ADMINUSERNAME MONGODB_ADMINPASSWORD MONGODB_DATABASE
-[ -z "$INFLUX_FILENAME" ] || terpcontrol_check_database_values INFLUXDB_ORG INFLUXDB_BUCKET INFLUXDB_TOKEN
 [ -z "$MONGO_FILENAME" ] || MONGO_CONTAINER="$(terpcontrol_container mongodb)"
 [ -z "$INFLUX_FILENAME" ] || INFLUX_CONTAINER="$(terpcontrol_container influxdb)"
 

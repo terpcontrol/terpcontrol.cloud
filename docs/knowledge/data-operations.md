@@ -1,7 +1,7 @@
 ---
 summary: Operating the data - MongoDB version upgrades, the boot migration in practice (rejects, re-runs, duration), shapes old data has in real databases, backups and restores, disk space; read it before an upgrade, a restore or a repair by hand
-updated: 2026-12-22
-source: going back past 041-046 rehearsed on a production copy (the audit session, 2026-12-22); the production migration stopped at 011-entries by lines of deleted devices (Chris, 2026-12-01); a full disk caused by the nightly backup, 2026-11-27; compacting the production and staging databases, 2026-11-26; the eighth whole-app walk's lists built - step 035 (the redesign session's fix round of 2026-11-15); step 033 changed to hold a second climate's past and repair its first version, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); step 034 (the redesign session's fix round of 2026-11-15, after the sixth whole-app walk); step 033 (Chris, 2026-11-14, after the fifth walk's fix round; built by the redesign session); step 032 (the redesign session of 2026-11-14, after the fourth whole-app walk); step 031 (Chris, 2026-11-13; built by the redesign session's final fix round); Chris (decisions in sessions and PR reviews, 2026-09-17..10-06); steps 026-028: the redesign session of 2026-11-12; agent sessions on the migration and on upgrades, 2026-09-17..10-06; PRs #29, #69, #126, #134, #135, #141; codebase cleanup (2026-10-08); checked against the code on 2026-10-08
+updated: 2026-12-23
+source: no compatibility for old MongoDB releases (Chris, 2026-12-23); going back past 041-046 rehearsed on a production copy (the audit session, 2026-12-22); the production migration stopped at 011-entries by lines of deleted devices (Chris, 2026-12-01); a full disk caused by the nightly backup, 2026-11-27; compacting the production and staging databases, 2026-11-26; the eighth whole-app walk's lists built - step 035 (the redesign session's fix round of 2026-11-15); step 033 changed to hold a second climate's past and repair its first version, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); step 034 (the redesign session's fix round of 2026-11-15, after the sixth whole-app walk); step 033 (Chris, 2026-11-14, after the fifth walk's fix round; built by the redesign session); step 032 (the redesign session of 2026-11-14, after the fourth whole-app walk); step 031 (Chris, 2026-11-13; built by the redesign session's final fix round); Chris (decisions in sessions and PR reviews, 2026-09-17..10-06); steps 026-028: the redesign session of 2026-11-12; agent sessions on the migration and on upgrades, 2026-09-17..10-06; PRs #29, #69, #126, #134, #135, #141; codebase cleanup (2026-10-08); checked against the code on 2026-10-08
 paths:
   - server/src/migrations/**
   - backup.sh
@@ -27,12 +27,15 @@ background they rest on.
 `docker-compose.yaml` pins `mongo:9.0`, the newest release supported; raising it means teaching `upgrade-mongodb.sh`
 the way there (Chris, 2026-10-01). An image whose release does not accept the data's featureCompatibilityVersion (FCV)
 exits with code 62 and leaves the data intact - what an unpinned `mongo` did when `latest` became 9.0; an image
-matching the FCV starts it again. `./up.sh` compares FCV and image before it recreates `mongodb`, prints what to do
-and exits 1 on a mismatch; it never upgrades by itself, since an FCV raise cannot be undone, and cannot check an image
-that hides its release (the unofficial Raspberry Pi build, where `./up.sh` already stops at the image pull - the
-guide starts that stack with `docker compose up`). `./upgrade-mongodb.sh` backs up, then moves one release
-at a time and raises the FCV after each; its path, its failures and the hosts that cannot follow (no AVX, Raspberry
-Pi) are in the [MongoDB upgrade runbook](../runbooks/mongodb-upgrade.md).
+matching the FCV starts it again. Only official images the scripts can upgrade are supported, from 5.0 on: no script
+or health check carries a branch for an older release or for the Raspberry Pi's unofficial image, whose guide stays as
+a hint (Chris, 2026-12-23). `mongo:4.4` never became healthy since the health check asks with `mongosh`. `./up.sh`
+compares FCV and image before it recreates `mongodb`, prints what to do and exits 1 on a mismatch; it never upgrades
+by itself, since an FCV raise cannot be undone, and cannot check an image that hides its release (the unofficial
+Raspberry Pi build, where `./up.sh` already stops at the image pull - the guide starts that stack with `docker compose
+up`). `./upgrade-mongodb.sh` backs up, then moves one release at a time and raises the FCV after each; its path, its
+failures and the hosts that cannot follow (no AVX, Raspberry Pi) are in the [MongoDB upgrade
+runbook](../runbooks/mongodb-upgrade.md).
 
 ## Migrations in operation
 

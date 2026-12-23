@@ -1,6 +1,5 @@
-// What the shell scripts make of an env file, when they stop because a database was set up with an earlier reading of it,
-// what restore.sh asks of the databases, and the MongoDB health check on an image with the old shell - with stand-ins for
-// docker and mongo: `node --test scripts/env-and-restore.test.mjs`.
+// What the shell scripts make of an env file, and what restore.sh asks of the databases, with a stand-in for docker:
+// `node --test scripts/env-and-restore.test.mjs`.
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -75,135 +74,6 @@ for (const shell of ['sh', 'bash']) {
   }
 }
 
-const ON_A_TERMINAL = `import os, pty, subprocess, sys
-ours, theirs = pty.openpty()
-subprocess.call(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=theirs, stderr=theirs)
-os.write(theirs, b'.')
-sys.stdout.write(os.read(ours, 65536).decode())`;
-
-/**
- * Runs a script with an env file holding `line`, on a host where the containers hold `container` (a value per variable
- * of the container, or none), the volume of project `project` exists or none, and compose itself reads `compose` out of
- * the line. `terminal` gives it one to write to.
- */
-const run = (line, { script = ['up.sh'], container = {}, project = 'folder', compose = '', env = {}, terminal = false } = {}) => {
-  const calls = join(dir, 'calls');
-  rmSync(calls, { force: true });
-  writeFileSync(join(dir, 'container'), Object.entries(container).map(([name, value]) => `${name}=${value}\n`).join(''));
-  writeFileSync(join(dir, 'compose'), `${line.split('=')[0]}=${compose}\n`);
-  executable(
-    'docker',
-    `echo "$*" >> '${calls}'
-p="\${COMPOSE_PROJECT_NAME:-folder}"
-case "$*" in
-  *'ps -aq'*) [ ! -s '${dir}/container' ] || echo id ;;
-  *'ps -q'*) echo id ;;
-  inspect*) cat '${dir}/container' ;;
-  *'config --environment') cat '${dir}/compose' ;;
-  *config) printf "networks:\\n  mongodata:\\n    name: no\\nvolumes:\\n  influxdata:\\n    name: \${p}_influx\\n  mongodata:\\n    name: \${p}_mongo\\n" ;;
-  'volume inspect ${project}_'*) ;;
-  compose*' exec '*) exit 1 ;;
-  compose*) ;;
-  *) exit 1 ;;
-esac`,
-  );
-  writeFileSync(ENV_FILE, `${line}\n`);
-  const command = ['/bin/bash', join(ROOT, script[0]), ...script.slice(1)];
-  if (terminal) command.unshift('python3', '-c', ON_A_TERMINAL);
-  const { stdout, stderr } = spawnSync(command[0], command.slice(1), {
-    env: { PATH, TERPCONTROL_ENV_FILE: ENV_FILE, ...env },
-    encoding: 'utf8',
-  });
-  const said = stdout + stderr;
-  return { stopped: said.includes('Nothing was changed'), pulled: readFileSync(calls, 'utf8').includes(' pull'), said };
-};
-
-const PASSWORD = 'MONGO_INITDB_ROOT_PASSWORD';
-const SIMPLE = /only what stands before the first blank, without quotes and backslashes/;
-const CHECKED = { DATABASE_VALUES_CHECKED: '1' };
-
-// A line, what the earlier scripts made of it, and whether the simple rule leads back there.
-for (const [line, value, simple] of [
-  ['MONGODB_ADMINPASSWORD="my secret"', 'my', true],
-  ['MONGODB_ADMINPASSWORD=my secret', 'my', true],
-  [String.raw`MONGODB_ADMINPASSWORD=my\secret`, 'mysecret', true],
-  ['MONGODB_ADMINPASSWORD=my"sec"ret', 'mysecret', true],
-  [String.raw`MONGODB_ADMINPASSWORD=my\\secret`, String.raw`my\secret`, false],
-  [String.raw`MONGODB_ADMINPASSWORD="my\sec ret"`, String.raw`my\sec`, false],
-]) {
-  test(`up.sh stops at ${line} when MongoDB was set up with less of it`, () => {
-    for (const container of [{ [PASSWORD]: value }, {}]) {
-      const { stopped, pulled, said } = run(line, { container });
-      assert.ok(stopped && !pulled, said);
-      assert.match(said, /MONGODB_ADMINPASSWORD/);
-      // A log may be public: neither the value nor how it is written.
-      assert.doesNotMatch(said, /secret|my|blank|CHECKED/);
-
-      const shown = run(line, { container, terminal: true });
-      assert.ok(shown.stopped && !shown.pulled, shown.said);
-      assert.doesNotMatch(shown.said, /secret|my/);
-      assert.equal(SIMPLE.test(shown.said), simple);
-      // Going on is offered, and possible, only where nothing tells what the database has.
-      const known = PASSWORD in container;
-      assert.equal(shown.said.includes('DATABASE_VALUES_CHECKED=1'), !known);
-      assert.equal(run(line, { container, env: CHECKED }).pulled, !known);
-    }
-    for (const written of [simple ? value : `'${value}'`]) {
-      assert.ok(run(`MONGODB_ADMINPASSWORD=${written}`, { container: { [PASSWORD]: value } }).pulled);
-    }
-  });
-
-  test(`up.sh goes on at ${line} without a volume, or when MongoDB has all of it`, () => {
-    const whole = line.slice(line.indexOf('=') + 1).replace(/^"(.*)"$/, '$1');
-    assert.ok(run(line, { project: 'none' }).pulled);
-    assert.ok(run(line, { container: { [PASSWORD]: whole } }).pulled);
-    assert.ok(run(line, { container: { [PASSWORD]: 'changed since' } }).pulled);
-  });
-}
-
-test('up.sh goes on where nothing is read differently, or no database is concerned', () => {
-  const other = { [PASSWORD]: 'other', DOCKER_INFLUXDB_INIT_ORG: 'other', DOCKER_INFLUXDB_INIT_PASSWORD: 'long' };
-  for (const line of [
-    'MONGODB_ADMINPASSWORD=secret',
-    'MONGODB_ADMINPASSWORD="p@s/s:w%rd"',
-    'MONGODB_ADMINPASSWORD=secret\r\nMONGODB_DATABASE="db"\r',
-    "INFLUXDB_ORG='org'",
-    'INFLUXDB_PASSWORD="long pass word"',
-  ]) {
-    for (const container of [{}, other]) assert.ok(run(line, { container }).pulled, line);
-  }
-  assert.ok(run('MONGODB_ADMINPASSWORD="my secret"', { script: ['up.sh', 'webapp'] }).pulled);
-  assert.ok(!run('MONGODB_ADMINPASSWORD="my secret"', { script: ['up.sh', 'server'] }).pulled);
-});
-
-test('up.sh stops at a value compose read for itself, because an apostrophe kept the scripts from loading the file', () => {
-  const line = "MONGODB_ADMINPASSWORD=se$cret\nSMTP_SENDER=it's";
-  assert.ok(run(line, { container: { [PASSWORD]: 'se' }, compose: 'se' }).stopped);
-});
-
-test('up.sh does not start a second stack when DOCKER_COMPOSE_NAME takes effect for the first time', () => {
-  const line = "DOCKER_COMPOSE_NAME=named\nSMTP_SENDER=it's";
-  const { pulled, said } = run(line);
-  assert.ok(!pulled);
-  assert.match(said, /DOCKER_COMPOSE_NAME .* empty stack beside/);
-  assert.match(said, /belongs to that stack, take the line out.* new stack, .*DATABASE_VALUES_CHECKED=1/);
-  assert.ok(run(line, { env: CHECKED }).pulled);
-  assert.ok(run(line, { project: 'named' }).pulled);
-  assert.ok(run(line, { project: 'none' }).pulled);
-  assert.ok(run('DOCKER_COMPOSE_NAME=named').pulled);
-});
-
-test('backup.sh stops only for what it uses, and says that there is no backup', () => {
-  const backup = (line, ...args) => run(line, { script: ['backup.sh', ...args], env: { BACKUP_FILENAME: join(dir, 'b') } });
-  const { stopped, said } = backup('INFLUXDB_TOKEN="my token"');
-  assert.ok(stopped);
-  assert.match(said, /BACKUP FAILED/);
-  assert.ok(!backup('INFLUXDB_TOKEN="my token"', 'mongo').stopped);
-  assert.ok(!backup('INFLUXDB_ORG="my org"').stopped);
-  assert.ok(!backup('MONGODB_DATABASE="my db"').stopped);
-  assert.ok(backup('MONGODB_ADMINPASSWORD="my secret"', 'mongo').stopped);
-});
-
 /** Runs restore.sh and returns its outcome with every argument docker was given, a line each. */
 const restore = (...files) => {
   const calls = join(dir, 'calls');
@@ -231,14 +101,3 @@ test('restore.sh touches no database when one of the two files is missing', () =
   assert.match(stderr, /backup\.influxdump does not exist/);
   assert.ok(!args.includes('mongorestore') && !args.includes('cp'));
 });
-
-for (const shell of ['mongosh', 'mongo']) {
-  test(`the MongoDB health check asks an image that has ${shell}`, () => {
-    const check = readFileSync(join(ROOT, 'docker-compose.yaml'), 'utf8').match(/\['CMD-SHELL', '(.*--host mongodb.*)'\]/)[1];
-    executable(shell, 'echo "$@"');
-    const { status, stdout } = spawnSync('/bin/sh', ['-c', check.replaceAll('$$', '$')], { env: { PATH: dir }, encoding: 'utf8' });
-    rmSync(join(dir, shell));
-    assert.equal(status, 0);
-    assert.match(stdout, /ping/);
-  });
-}

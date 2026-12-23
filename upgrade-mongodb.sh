@@ -19,15 +19,12 @@ trap 'echo "upgrade-mongodb.sh failed at line $LINENO." >&2' ERR
 
 cd "$(dirname "${BASH_SOURCE[0]}")"
 . scripts/compose.sh
-. scripts/database-values.sh
 . scripts/mongodb.sh
-terpcontrol_check_database_values MONGODB_ADMINUSERNAME MONGODB_ADMINPASSWORD
 
 # The release that follows an FCV on the way up. Rapid releases (8.2, 8.3) are
 # only on the path for data that is already on one.
 next_release() {
     case "$1" in
-        4.4) echo 5.0 ;;
         5.0) echo 6.0 ;;
         6.0) echo 7.0 ;;
         7.0) echo 8.0 ;;

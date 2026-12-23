@@ -92,12 +92,9 @@ Pitfalls, each met at least once:
   `devices.mqtt` (the broker credentials), `devices.cameraSecret`, `cameras.secret` and the firmware payload
   (`firmwareBinaries.data`) out of every read that does not ask for them. `users.activationCode` is read like any field and kept out of answers by the
   serialiser; webhook headers: [server.md](server.md#security-decisions).
-- **MongoDB 4.4 has to keep working** (`.env.sample` offers it for CPUs without AVX): check new aggregation operators
-  against it. The driver sets the floor too: `mongodb` 7 (under `mongoose` 9) speaks to 4.4 and newer, so a driver that
-  raises its minimum past 4.4 is a decision about that offer, not a routine update. `011-entries` asks `buildInfo` and does without `$topN` (5.2+); a spec compares both paths on a modern
-  server, neither has run on a real 4.4 (2026-10-04). Its image has only the old shell, `mongo`: whatever calls a shell
-  in the container takes `$(command -v mongosh || command -v mongo)`, the health check in `docker-compose.yaml`
-  included, or the server waits for a database that never becomes healthy (2026-12-22).
+- **Only current official MongoDB images count** ([data-operations.md](data-operations.md#mongodb-versions)): an
+  operator need not be checked against an old release. `011-entries` still has a path without `$topN` (5.2+), and
+  `043-films-by-their-span` waits out an index build as 4.4 needed; neither is a pattern to follow.
 
 ## GridFS or S3: pictures, films and exports
 

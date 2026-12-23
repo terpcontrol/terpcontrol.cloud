@@ -1,13 +1,12 @@
 ---
 summary: Backing up and restoring a stack beyond the README's commands - what a backup holds and misses, one-database backups, deploy hosts, restoring into a migrated database or from another install
-updated: 2026-12-22
+updated: 2026-12-23
 source: the S3 bucket for pictures (2026-11-27); backup.sh, restore.sh, scripts/compose.sh and server/src/migrations/README.md as of 2026-10-08; commits 2025-10-30..2026-10-06; the production hotfix of 2026-09-23 (backup on a deploy host); a failed scheduled backup and the disk peak measured on 2026-11-26; the full disk the nightly backup caused on 2026-11-27
 paths:
   - backup.sh
   - restore.sh
   - scripts/compose.sh
   - scripts/load-env.sh
-  - scripts/database-values.sh
 ---
 # Backing up and restoring a stack
 
@@ -66,38 +65,23 @@ only complete files carry the backup's name.
   refreshed by a deploy: copy both again from master when they change. A copy whose `load-env.sh` still exports the
   file through `xargs` (before December 2026) stops at its first line, or loads nothing, once a value holds a space or
   a quote. It happened with `CUSTOM_SCRIPT_TAG`: cron's output went nowhere, so the backup failed silently
-  (2026-11-26). Today's reads the file line by line and stops only at a line it cannot read, naming its number, or at
-  a database value the update reads differently ([below](#a-database-value-that-is-read-differently)). Check that the
-  newest backup carries today's date: a backup the space check refuses is just as silent there.
+  (2026-11-26). Today's reads the file line by line and stops only at a line it cannot read, naming its number. Check
+  that the newest backup carries today's date: a backup the space check refuses is just as silent there.
 - Production's scheduled copy got the `backup.sh` of PR #198 before it was merged (Chris, 2026-11-27: the old
   script would have run the disk full again the next night); the replaced one is kept beside it with a `.bak-<date>`
   suffix. After the merge, compare the copy with master's `backup.sh` and copy again if review changed it.
 - A tree from before 2026-09-18 (a hotfix on an old base) has a `backup.sh` that ignores `COMPOSE_OPTIONS`. Where the
   project name comes from a `-p` flag there, run `mongodump` in the container directly.
 
-## A database value that is read differently
+## A database value that is read in full
 
 MongoDB and InfluxDB take their credentials, organisation and bucket only at their first setup. Until December 2026
 the scripts cut a value in the env file at its first blank and dropped quotes and backslashes, so a database set up
-through `./up.sh` with `"my secret"` has the password `my`. Read in full, the line would lock the server out. So
-`up.sh`, `backup.sh`, `restore.sh`, `upgrade-mongodb.sh`, `migrate-check.sh` and `move-media-to-s3.sh` stop before they
-change anything and name the variable (`scripts/database-values.sh`), each for the variables it uses.
-
-- **"was set up with that"**: write the line with the value the database has. Usually that is what stands before the
-  first blank, without quotes and backslashes. For anything else, let the running container print what it was created
-  with, on the host itself, and write that in single quotes: `docker exec <container> printenv <name>` with
-  `MONGO_INITDB_ROOT_USERNAME` or `_PASSWORD`, `DOCKER_INFLUXDB_INIT_ORG`, `_BUCKET` or `_ADMIN_TOKEN`, or the server's
-  `DB_DATABASE`.
-- **"may have been set up with that"**: after a `./down.sh` only the volume is left, so every such line counts. If it
-  is right as it stands - the install was set up with today's scripts or with plain `docker compose` - run
-  `DATABASE_VALUES_CHECKED=1 ./up.sh`. In the env file the same variable ends the question for good. It has no effect
-  while the container still tells otherwise: if the password was changed inside the database since, `./down.sh` first.
-- **`DOCKER_COMPOSE_NAME` may have had no effect until now**: the scripts could not load the file at all (an apostrophe
-  did that), and a stack runs under the folder's name. If the env file is that stack's, take the line out: with the
-  name in effect an empty stack would start beside it. If it is for a new stack, leave the line in and run
-  `DATABASE_VALUES_CHECKED=1 ./up.sh` the first time; without the line it would change the stack that runs.
-- A deploy's log, which may be public, only names the variable; how to write it is said on a terminal.
-- Other values (SMTP, for example) are read in full from now on without a stop.
+through `./up.sh` with `"my secret"` has the password `my`. Read in full, that line no longer gets in, and no script
+checks for it. The data is untouched: write the line with the value the database has - what stands before the first
+blank, without quotes and backslashes - and run `./up.sh` again. The same goes for a `DOCKER_COMPOSE_NAME` that had no
+effect because an apostrophe kept the scripts from loading the file: an empty stack starts beside the old one; take
+the line out.
 
 ## Restoring
 
