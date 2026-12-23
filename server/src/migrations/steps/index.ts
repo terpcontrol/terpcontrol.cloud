@@ -38,7 +38,8 @@ import { firstStill } from './037-first-still';
 import { co2AlarmAt8000 } from './038-co2-alarm-at-8000';
 import { demoAccount } from './039-demo-account';
 import { buildsOfPastUpdates } from './040-builds-of-past-updates';
-import { configurationChangedAt } from './041-configuration-changed-at';
+import { endedAccess } from './041-ended-access';
+import { configurationChangedAt } from './042-configuration-changed-at';
 
 /**
  * In order, and the order matters in eleven places:
@@ -113,5 +114,6 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   co2AlarmAt8000,
   demoAccount,
   buildsOfPastUpdates,
+  endedAccess,
   configurationChangedAt,
 ];

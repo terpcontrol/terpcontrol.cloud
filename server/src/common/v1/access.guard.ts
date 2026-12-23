@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, Injectable, SetMetadata, createParamDecorator } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { AuthenticatedRequest } from '@common/auth/token.service';
-import { AccessService } from './access.service';
+import { AccessService, Reach } from './access.service';
 import { AccessContext, Grant, Need, SubjectType } from './access.types';
 import { badRequest } from './problem';
 
@@ -19,13 +19,15 @@ interface AccessRequirement {
   need: Need;
   subject: SubjectType;
   param: string;
+  /** Only where a route asks for more than the ordinary. */
+  reach?: Reach;
 }
 
 const ACCESS_REQUIREMENT = 'v1:access';
 
 /** `param` is the path parameter naming the subject, `id` unless the route spells it otherwise. */
-export const Requires = (need: Need, subject: SubjectType, param = 'id'): MethodDecorator & ClassDecorator =>
-  SetMetadata(ACCESS_REQUIREMENT, { need, subject, param });
+export const Requires = (need: Need, subject: SubjectType, param = 'id', reach?: Reach): MethodDecorator & ClassDecorator =>
+  SetMetadata(ACCESS_REQUIREMENT, { need, subject, param, ...(reach ? { reach } : {}) });
 
 /** A request that has been through the guard carries what it decided. */
 export interface AccessRequest extends AuthenticatedRequest {
@@ -83,7 +85,7 @@ export class AccessGuard implements CanActivate {
     const id = (request.params as Record<string, string | undefined> | undefined)?.[requirement.param];
     if (!id) throw badRequest('missing_subject', `This route is about a ${requirement.subject} named in its path.`);
 
-    request.grant = await this.access.require(accessContextOf(request), { type: requirement.subject, id }, requirement.need);
+    request.grant = await this.access.require(accessContextOf(request), { type: requirement.subject, id }, requirement.need, requirement.reach);
     return true;
   }
 }

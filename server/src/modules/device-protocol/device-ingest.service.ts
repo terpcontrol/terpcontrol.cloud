@@ -31,14 +31,14 @@ import {
 } from './device-sinks';
 import { DeviceConfigurationService } from './device-configuration.service';
 import { DeviceGrowPushService } from './device-grow-push.service';
-import { DevicePublisherService } from './device-publisher.service';
+import { DevicePublisherService, sentByTheCloud } from './device-publisher.service';
 import { GROW_ACT_PREFIX, announcesGrow } from './grow-acts';
 import { HardwareReportService } from './hardware-report.service';
-import { heldTo, offTheWire, onTheWire } from './class-rules';
+import { heldTo, offTheWire, onTheWire, withoutRest } from './class-rules';
 import { withFiguresHeld } from './document-figures';
-import { GERMINATION_FORGOTTEN, leftAtDevice } from './germination-memory';
+import { climateMoved, inDrying, leavesGermination, spellTurn } from './dark-spells';
 import { sameClockTimes } from './schedule-clock';
-import { baseFromUpload, darkIn, standardOf } from './work-modes';
+import { baseFromUpload, darkIn, endedAtMenu, inSpell, standardOf } from './work-modes';
 import { DEVICE_TOPIC_FILTER, DeviceTopic, parseDeviceTopic } from './topics';
 
 /**
@@ -99,7 +99,9 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     @Optional() @Inject(DEVICE_TUNNEL_SINK) private readonly tunnel: DeviceTunnelSink | null = null,
     @Optional() @Inject(DEVICE_PRESENCE_SINK) private readonly presence: DevicePresenceSink | null = null,
     @Optional() @Inject(DEVICE_SETTINGS_SINK) private readonly settings: DeviceSettingsSink | null = null,
-    @Optional() @Inject(DeviceConfigurationService) private readonly lamps: Pick<DeviceConfigurationService, 'lampsFollow'> | null = null,
+    @Optional()
+    @Inject(DeviceConfigurationService)
+    private readonly documents: Pick<DeviceConfigurationService, 'inTurn' | 'lampsFollow' | 'endedAtDevice' | 'writeRegulation'> | null = null,
     @Optional() @Inject(DeviceGrowPushService) private readonly growPush: Pick<DeviceGrowPushService, 'push' | 'act'> | null = null,
   ) {}
 
@@ -204,6 +206,10 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
         await this.log(device, payload);
         break;
       case 'configuration': {
+        if (sentByTheCloud(payload)) {
+          await this.inTurn(device, async now => this.publisher.heardOwn(now, payload));
+          break;
+        }
         const reported = asRecord(parsed(payload));
         if (reported) await this.configuration(device, reported);
         break;
@@ -227,6 +233,15 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     }
   }
 
+  /** Something about a device's settings, in its turn among the writes of them and on the row as it then stands. */
+  private inTurn(device: StoredDevice, work: (now: StoredDevice) => Promise<void>): Promise<void> {
+    const onItsRow = async () => {
+      const now = await this.devices.findOne({ id: device.id }).lean<StoredDevice | null>();
+      if (now) await work(now);
+    };
+    return this.documents ? this.documents.inTurn(device.id, onItsRow) : onItsRow();
+  }
+
   /**
    * That the device is there. It is the one fact every reading, status and fetch
    * carries, and what `offline` is decided from - a device that only logs, only
@@ -245,7 +260,7 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    * until somebody claims it, and its readings belong to no grow.
    */
   private async reading(device: StoredDevice, payload: string, dated: boolean): Promise<void> {
-    const sample = sampleOf(payload, dated);
+    const sample = sampleOf(payload, dated, device.type);
     if (!sample || !device.ownerId) return;
 
     await this.samples?.writeSample(device.id, sample);
@@ -289,11 +304,14 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     if (firmwareId) await this.firmwareReported(device, firmwareId);
     const running = asRecord(reported?.configuration);
     const changedAt = changedOnDeviceAt(reported?.configuration_age, Date.now());
-    if (device.configuration === null) {
-      if (running) await this.configuration(device, running, { onlyIfNone: true });
-    } else if (running && changedAt !== null && changedAt > (device.configurationChangedAt?.getTime() ?? -Infinity))
-      await this.configuration(device, running, { onlyIfUnchanged: true });
-    else this.publisher.configuration(device.id, withFiguresHeld(device.type, device.configuration, null).configuration);
+    if (device.configuration === null && running) await this.configuration(device, running, { onlyIfNone: true });
+    else if (device.configuration !== null) {
+      if (running && changedAt !== null) await this.configuration(device, running, { changedAt });
+      else
+        await this.inTurn(device, async now => {
+          if (now.configuration) this.publisher.configuration(now, now.configuration);
+        });
+    }
 
     const left = (device.state.maintenanceUntil?.getTime() ?? 0) - Date.now();
     if (left >= 60_000) this.publisher.repeatMaintenance(device.id, left / 1000);
@@ -398,42 +416,94 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    *
    * What the server holds the type's document to is held here too, because
    * the device's own menu - and an older app before it - can set any figure;
-   * a document that differs from what it is held to is sent back, and the echo
-   * of that send is held already and goes no further. The work mode is the
-   * device's to change from its menu and is kept as it came, and one it runs on
-   * its own is remembered as the one to go back to.
+   * a document that differs from what it is held to is sent back. The work
+   * mode is the device's to change from its menu and is kept as it came, and one
+   * it runs on its own is remembered as the one to go back to. The server's own
+   * sends, which arrive on the same topic, are no change at the device and never
+   * get here (`sentByTheCloud`): an older one of them, heard after the device
+   * was put into drying, ended it.
    *
    * Times of day set on the device were set by today's clock, so the clock the
    * old ones were kept on is let go and the schedule loop anchors the new ones
-   * on whatever the owner's clock is when it next passes. The server's own
-   * sends arrive here too, and leave the times as they were.
+   * on whatever the owner's clock is when it next passes.
    *
    * A device carries a resting humidifier's target as the server sent it
    * (`onTheWire`); what is stored is the night's humidity the server keeps
-   * (`offTheWire`), and the echo of a send compares against what was sent. A
-   * device that left germination from its own menu gets back what germination
-   * kept, and the server lets that memory go (`leftAtDevice`), as it does when
-   * germination ends from the cloud.
+   * (`offTheWire`).
    *
-   * `onlyIfNone` and `onlyIfUnchanged` are the document a fetch carries: it is
-   * written only while the stored configuration is still empty, or still the
-   * copy it was found newer than, decided by the write itself, so a save from
-   * the app that lands between reading the device and writing is kept. Taken
-   * from a fetch, it is always sent back: that reply is how the device learns
-   * the cloud has heard its change.
+   * A drying spell or a germination ended from the menu ends as it does from
+   * the app (`endedAtMenu`, `DeviceConfigurationService.endedAtDevice`): the
+   * menu changes the mode alone, and the standard mode at a drying room's
+   * figures is a dark tent at 18 °C. A spell begun there keeps what holds before
+   * it and the climate's name, as one begun from the app does (`spellTurn`).
+   *
+   * `onlyIfNone` and `changedAt` are the document a fetch carries: it is
+   * written only while the stored configuration is still empty, or where the
+   * device changed it (`changedAt`) later than the cloud's copy last changed -
+   * judged in the device's turn on the row as it then stands, and the write is
+   * still conditional on that copy, so a save from the app that lands between
+   * is kept. Taken from a fetch, it is always sent back: that reply is how the
+   * device learns the cloud has heard its change.
    */
   private async configuration(
     device: StoredDevice,
     reported: Record<string, unknown>,
-    { onlyIfNone = false, onlyIfUnchanged = false } = {},
+    { onlyIfNone = false, changedAt = null as number | null } = {},
   ): Promise<void> {
-    const read = offTheWire(reported, device.configuration ?? null);
-    const returned = leftAtDevice(device.configuration ?? null, read, device);
+    let first = false;
+    await this.inTurn(device, async now => {
+      // A fetch's copy wins only where the device changed it later than the cloud's copy last changed; otherwise the
+      // device is sent the cloud's.
+      if (changedAt !== null && !(changedAt > (now.configurationChangedAt?.getTime() ?? -Infinity))) {
+        if (now.configuration) this.publisher.configuration(now, now.configuration);
+        return;
+      }
+      const written = await this.adopt(now, reported, { onlyIfNone, onlyIfUnchanged: changedAt !== null });
+      first = written && now.configuration === null && (!!now.awaitedClimate || now.type === 'light');
+    });
+    // The first settings it sends are what a climate chosen for its place before then can be written into - and what a
+    // lamp module is kept dark by where its place germinates or dries.
+    if (first) await this.settings?.settingsArrived(device.id);
+  }
+
+  private async adopt(
+    device: StoredDevice,
+    reported: Record<string, unknown>,
+    { onlyIfNone, onlyIfUnchanged }: { onlyIfNone: boolean; onlyIfUnchanged: boolean },
+  ): Promise<boolean> {
+    const stored = device.configuration ?? null;
+    const read = offTheWire(reported, stored);
+    const ending = endedAtMenu(device.type, stored, read, device);
+    if (ending && this.documents) {
+      await this.documents.endedAtDevice(device.id, read, ending);
+      return true;
+    }
+
+    const base = baseFromUpload(device.type, read);
+    const dried = inDrying(stored, device.beforeDrying);
+    const spell = spellTurn({
+      before: stored,
+      asked: read,
+      memory: { beforeDrying: device.beforeDrying ?? null, beforeGermination: device.beforeGermination ?? null },
+      workmode: read.workmode,
+      base: base ?? device.baseWorkmode,
+      // "Off" pauses a drying spell, and the menu goes back to it with "dry".
+      dries: read.workmode === 'dry' || (dried && read.workmode === 'off'),
+      kept: {},
+      brings: () => true,
+      seedsHumidity: false,
+    });
+    const left = leavesGermination(stored?.workmode, read.workmode);
     // A figure the firmware itself would misread is not kept, so the server never sends it back.
-    const { configuration, dropped } = withFiguresHeld(device.type, heldTo(device.type, returned ?? read), device.configuration ?? null);
+    const { configuration, dropped } = withFiguresHeld(
+      device.type,
+      heldTo(device.type, left ? withoutRest(read, device.restedHumidityBand ?? null) : read),
+      stored,
+    );
     if (dropped.length > 0) logger.warn(`Device ${device.id} sent settings its firmware would misread, not kept: ${dropped.join(', ')}`);
-    const base = baseFromUpload(device.type, configuration);
-    const retimed = !sameClockTimes(device.configuration, configuration);
+    const retimed = !sameClockTimes(stored, configuration);
+    const here = inSpell(configuration, base ?? device.baseWorkmode, spell.beforeDrying);
+    const begun = here && !inSpell(stored, device.baseWorkmode, device.beforeDrying);
     const filter = onlyIfNone
       ? { id: device.id, configuration: null }
       : onlyIfUnchanged
@@ -442,26 +512,28 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     const written = await this.devices.updateOne(filter, {
       $set: {
         configuration,
-        ...(isDeepStrictEqual(device.configuration, configuration) ? {} : { configurationChangedAt: new Date() }),
+        ...(isDeepStrictEqual(stored, configuration) ? {} : { configurationChangedAt: new Date() }),
         ...(retimed ? { scheduleClock: null } : {}),
         ...(base ? { baseWorkmode: base } : {}),
         ...(standardOf(base) ? { standardWorkmode: standardOf(base) } : {}),
-        ...(returned ? GERMINATION_FORGOTTEN : {}),
+        ...(left ? { restedHumidityBand: null, germinationChoices: null } : {}),
+        beforeDrying: device.type === 'fan' ? (climateMoved(stored, configuration) ? null : (device.beforeDrying ?? null)) : spell.beforeDrying,
+        beforeGermination: spell.beforeGermination,
+        // A place nobody named the climate of ends such a spell on its figures alone: "Sämling" is for one begun in the app.
+        ...(begun && device.appliedClimate ? { climateBeforeSpell: device.appliedClimate } : {}),
       },
+      ...(here ? {} : { $unset: { climateBeforeSpell: '' } }),
     });
-    if (written.matchedCount === 0) return;
-    await recordTargets(this.targetRecord, device, device.configuration, configuration, new Date());
+    if (written.matchedCount === 0) return false;
+    await recordTargets(this.targetRecord, device, stored, configuration, new Date());
 
-    if (onlyIfUnchanged || JSON.stringify(onTheWire(configuration)) !== JSON.stringify(reported))
-      this.publisher.configuration(device.id, configuration);
+    if (onlyIfUnchanged || JSON.stringify(onTheWire(configuration)) !== JSON.stringify(reported)) this.publisher.configuration(device, configuration);
+    if (device.ownerId) await this.documents?.writeRegulation(device.id, stored, configuration);
     // Germination or drying begun or ended at the device's own menu darkens the lamp modules of its place, or gives them
     // their light back, as the cloud's own writes do (ADR 0007: "however it came to").
-    if (darkIn(device.type, device.configuration ?? null, device.baseWorkmode) !== darkIn(device.type, configuration, base ?? device.baseWorkmode)) {
-      await this.lamps?.lampsFollow(device.spaceId ?? null);
-    }
-    // The first settings it sends are what a climate chosen for its place before then can be written into - and what a
-    // lamp module is kept dark by where its place germinates or dries.
-    if (device.configuration === null && (device.awaitedClimate || device.type === 'light')) await this.settings?.settingsArrived(device.id);
+    const dark = darkIn(device.type, configuration, base ?? device.baseWorkmode, spell.beforeDrying);
+    if (darkIn(device.type, stored, device.baseWorkmode, device.beforeDrying) !== dark) await this.documents?.lampsFollow(device.spaceId ?? null);
+    return true;
   }
 }
 
@@ -511,15 +583,28 @@ const measurements = (reported: Record<string, number>, prefix = ''): Record<str
   Object.fromEntries(Object.entries(reported).filter(([name, value]) => !isSentinel(`${prefix}${name}`, value)));
 
 /**
+ * What a socket (`plug`) measured. Firmware from before 2026-12-22 goes on
+ * sending figures while it has no reading: the 0 °C and 0 % it starts with, or
+ * its last values with `sensor_type` 0 once the sensor failed. Neither is the
+ * air of the place, so only the sensor type is left of such a message.
+ */
+const socketSensors = (reported: Record<string, number>): Record<string, number> => {
+  const unread = reported.sensor_type === 0 || (reported.temperature === 0 && reported.humidity === 0);
+  if (!unread) return reported;
+  return 'sensor_type' in reported ? { sensor_type: reported.sensor_type } : {};
+};
+
+/**
  * One reading document. `dated` is what tells the two ways of sending one apart:
  * a `bulk` message carries the epoch seconds the device measured at, and a
  * reading that arrives on `status` is recorded at server time.
  */
-const sampleOf = (payload: string, dated: boolean): DeviceSample | null => {
+const sampleOf = (payload: string, dated: boolean, type: string): DeviceSample | null => {
   const document = asRecord(parsed(payload));
   if (!document) return null;
 
-  const sensors = measurements(numbers(document.sensors));
+  const reported = numbers(document.sensors);
+  const sensors = measurements(type === 'plug' ? socketSensors(reported) : reported);
   const outputs = measurements(numbers(document.outputs), 'out_');
   if (Object.keys(sensors).length === 0 && Object.keys(outputs).length === 0) return null;
 

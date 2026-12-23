@@ -1,7 +1,7 @@
 ---
 summary: How agents and people work here - branches and pushing, PR review comments, long runs and rounds, what needs Chris's word, commit and PR texts, worktrees and parallel agents
-updated: 2026-12-17
-source: review rounds and a hardware walk for a firmware change (Chris, 2026-12-17); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
+updated: 2026-12-22
+source: merge order and mergeable PRs (Chris, 2026-12-22, relayed by the app audit session); review rounds and a hardware walk for a firmware change (Chris, 2026-12-17); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
 paths:
   - .claude/**
   - .worktreeinclude
@@ -41,6 +41,10 @@ Checks and test stacks in detail: [testing](testing.md); releases and deploys: [
 - **Agents never merge a PR** - unless Chris calls `/pr-merge` on it ([skill](../../.claude/skills/pr-merge/SKILL.md)),
   which is his word for that one merge. Otherwise Chris merges; before he does, present the finished state: what was
   built and checked, what was left out and why.
+- **PRs that touch the same code merge in the order Chris names, and he only reviews and merges** (Chris,
+  2026-12-22, for the network task #296, the app audit's fixes and the newer-settings PR #301: #296 first, #301
+  last). The agent of each PR keeps it mergeable meanwhile: master comes in as a merge commit (no rebase, no
+  force-push), every firmware type is compiled with `FW_NO_UPLOAD=1`, and the result is pushed - before he is asked.
 - **`/pr-merge` stands in for GitHub's auto-merge** (Chris, 2026-10-13). He is the only developer; `master` asks for
   one approving review so that nobody else can merge, which also removes the auto-merge button. The skill addresses
   the review comments, merges master in, watches CI and fixes it, and squash-merges with `--admin` - the bypass is

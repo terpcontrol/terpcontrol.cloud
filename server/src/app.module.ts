@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { DemoReadOnlyGuard } from './common/auth/demo-read-only.guard';
 import { SecurityModule } from './common/auth/auth.module';
 import { ApiExceptionFilter } from './common/exception.filter';
+import { OutgoingMessagesService } from './common/outgoing-messages';
 import { V1CommonModule } from './common/v1/v1.module';
 import { ENV_FILE, configNamespaces } from './config/configuration';
 import { validateEnvironment } from './config/validate-environment';
@@ -114,9 +115,6 @@ import { WiringModule } from './wiring.module';
 
     WiringModule,
   ],
-  providers: [
-    { provide: APP_FILTER, useClass: ApiExceptionFilter },
-    { provide: APP_GUARD, useClass: DemoReadOnlyGuard },
-  ],
+  providers: [OutgoingMessagesService, { provide: APP_FILTER, useClass: ApiExceptionFilter }, { provide: APP_GUARD, useClass: DemoReadOnlyGuard }],
 })
 export class AppModule {}

@@ -262,11 +262,7 @@ export function TelegramCard({ me, held }: CardProps) {
               onYes={() => {
                 setAsking(false);
                 setOffered(null);
-                write(
-                  { channels: { ...me.notifications.channels, telegram: null } },
-                  t('notifications.told.unlinked'),
-                  t('notifications.told.on', { what: t('notifications.channel.telegram') }),
-                );
+                write({ channels: { ...me.notifications.channels, telegram: null } }, t('notifications.told.unlinked'), null);
               }}
               onCancel={() => setAsking(false)}
             />
