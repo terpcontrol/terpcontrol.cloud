@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, the network task, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
 updated: 2026-12-22
-source: the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: a missing sensor zeroing the CO2 target in the settings (the audit session, 2026-12-22); the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -268,6 +268,12 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   it is where the controller maps the legacy work mode `full` to `small`.
 - Each type's `serializeSettings()` is what a menu change publishes and what every `fetch` carries since #141
   ([device-protocol.md 5.3](../device-protocol.md#53-fetch--what-a-device-asks-for-when-it-connects)).
+
+- **A regulation input that is missing has to be skipped where it is read, not zeroed in the settings.** Tent
+  controller builds that zero it (`controller.cpp` writing `co2.target = 0` without a CO2 sensor, which is every
+  controller for the moment of its start) store that 0 with a save at the knob before the cloud has answered. Whatever
+  lets the device's copy win over the cloud's (settings changed at the knob during an outage) would carry such a 0 into
+  the cloud, so it may only trust builds without that write (host run of the control code, 2026-12-22).
 
 ## Safety stops and failsafe
 

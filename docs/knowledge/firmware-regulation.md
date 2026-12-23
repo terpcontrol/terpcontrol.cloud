@@ -1,7 +1,7 @@
 ---
 summary: Changing how a fridge or tent controller regulates, or explaining it in the app - day and night by UTC, the work modes, ramps, CO2 dosing, heat dimming of the lamp, the dehumidifier and cooling rules, and the quirks left as they are
 updated: 2026-12-22
-source: the compressor rest read in fridge.cpp after the PR #281 review (2026-12-13); Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
+source: the audit session's firmware runs and the development light (2026-12-22); the compressor rest read in fridge.cpp after the PR #281 review (2026-12-13); Ives on the exhaust and the humidifier (2026-12-01); agent sessions 2026-10-01..04 that read fridge.cpp and controller.cpp for the app's help texts; Chris (2026-08-20, heater); checked against the code on 2026-10-08; Chris (second light, CO2 at night, 2026-09-28); Chris (back-wall fan in dry, 2026-12-10)
 paths:
   - firmware/src_hwtype/fridge/**
   - firmware/src_hwtype/controller/**
@@ -114,3 +114,5 @@ rest of at least 240 s.
   ([device-protocol.md 7.3](../device-protocol.md#73-times-of-day)) - a controller's window across midnight UTC has
   no morning ramp, and an off time within one ramp length after 00:00 UTC or an on time within one ramp length
   before it cuts that ramp short - and an unknown work mode, or `exp`, regulating nothing.
+- A lamp module without a working sensor stays dark by design (heat protection), whatever its schedule says. It writes
+  one `message-ext-sensor-fail` line and stays online (seen on the development light, 2026-12-22).

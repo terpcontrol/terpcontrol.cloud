@@ -1,7 +1,7 @@
 ---
 summary: Running a separate stack on a copy of production data - to verify a migration or test the app against real data - without touching another stack, its volumes, or the real people in the data
-updated: 2026-11-26
-source: Chris (2026-09-19 own stack for a copy, 2026-09-22 the verification pass he asked for); sessions 2026-09-22..23 (four passes over a restored copy of the hosted database); restore.sh, migrate-check.sh, docker-compose.yaml and the server's notification channels as of 2026-10-08; the automation session's reach checked on a copy 2026-10-08; one account's last week copied from a running install for Chris, 2026-11-26
+updated: 2026-12-22
+source: the cameras in the data (the audit session, 2026-12-22); Chris (2026-09-19 own stack for a copy, 2026-09-22 the verification pass he asked for); sessions 2026-09-22..23 (four passes over a restored copy of the hosted database); restore.sh, migrate-check.sh, docker-compose.yaml and the server's notification channels as of 2026-10-08; the automation session's reach checked on a copy 2026-10-08; one account's last week copied from a running install for Chris, 2026-11-26
 paths:
   - restore.sh
   - migrate-check.sh
@@ -28,6 +28,9 @@ A separate worktree, with a copy of a local stack's env file. Before anything st
 - Every `*_PORT_EXTERNAL`: off the ports other stacks on the machine use, with `API_URL_EXTERNAL` to match
   (CLAUDE.md, "Launching the stack locally").
 - `SMTP_SERVER`, the `VAPID_*` and the `TELEGRAM_*` values: empty, so nothing reaches a real person.
+- The server also reads the cameras in the data, over the internet where they have an address of their own. Put the
+  stack on a compose network with `internal: true` and publish the ports through a small proxy container, or take the
+  cameras out (`db.cameras.updateMany({ removedAt: null }, { $set: { removedAt: new Date() } })`).
 
 ## Restoring without a server
 
