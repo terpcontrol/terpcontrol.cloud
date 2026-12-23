@@ -29,6 +29,7 @@ export function CurrentGrow() {
   const { tab: segment } = useParams();
   const { home, here, visiting, ended, stray } = useCurrentPlace(true);
   const lead = usePlaceGrow(here?.spaceId ?? null);
+  const mayStart = useMayManage(here?.spaceId);
   const tab = growTabOf(segment);
 
   if (tab === null) return <Navigate to={GROW} replace />;
@@ -63,7 +64,7 @@ export function CurrentGrow() {
   if (growId) return <GrowScreen key={growId} growId={growId} tab={tab} current />;
 
   return (
-    <NoGrow>
+    <NoGrow startsBelow={mayStart}>
       <div className={ui.card}>
         <NothingGrows place={here} />
       </div>
@@ -104,7 +105,7 @@ function NothingGrows({ place }: { place: { spaceId: string; name: string } | nu
 
   return (
     <div className={ui.stack1}>
-      <p className={ui.note}>{t('home.invite.noGrow')}</p>
+      <p className={ui.note}>{t(last ? 'home.invite.noGrowNow' : 'home.invite.noGrow')}</p>
       {last ? (
         <Link to={`${ALL_GROWS}/${last.id}/report`} className={ui.headLink}>
           {t('grow.lifecycle.harvest.ended', { name: last.name })} ›

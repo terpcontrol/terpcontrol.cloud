@@ -35,14 +35,27 @@
   border-radius: var(--radius);
 }
 
-/* The way out of a page with nothing on it, inside the dashed note: underlined, so the green stays the Save's. */
-.wayOn {
-  display: inline-flex;
+/* Nothing here yet: the sentence in the middle of its dashed shape, with air round it, under its mark where the
+   page gives one. */
+.nothing {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  min-height: var(--control-height);
-  margin-block: -12px;
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  white-space: nowrap;
+  gap: var(--space-2);
+  padding-block: var(--space-5);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* The mark of what is missing (`.mark`, ui.module.css), a size up over its sentence. */
+.nothingMark {
+  --mark-size: 44px;
+
+  margin-bottom: var(--space-1);
+}
+
+/* The way out of a page with nothing on it, under the sentence: the ghost button every other way on is. */
+.wayOn {
+  margin-top: var(--space-1);
+  text-decoration: none;
 }

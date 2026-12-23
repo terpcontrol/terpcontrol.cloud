@@ -123,7 +123,7 @@ export function SchemeGrid({ grid, currentWeek, mayEdit, waterEc, picked, onPick
                         <button
                           type="button"
                           className={styles.cellButton}
-                          aria-label={label}
+                          aria-label={`${label}: ${figure(value)}`}
                           onClick={() => setEditing({ week: week.week, productKey: product.productKey })}
                         >
                           {figure(value)}

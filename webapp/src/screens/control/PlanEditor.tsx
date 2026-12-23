@@ -1,7 +1,6 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
 import { announce } from '@/ui/live-region';
-import { Asking } from '@/ui/Asking';
 import { useTranslation } from 'react-i18next';
 import type { Device, DeviceConfiguration, GrowthStage, Plan, PlanNotifyMode, StepDuration } from '@fg2/shared-types/v1';
 import { GERMINATION_HUMIDITY } from '@fg2/shared-types/v1-schemas/climate-presets.js';
@@ -14,7 +13,7 @@ import { Sheet } from '@/ui/Sheet';
 import { awaitingClimate, germinates, hasCo2Sensor } from '@/ui/climate-hardware';
 import { StageClimates } from '@/screens/grow/ClimatePick';
 import { Help } from '@/ui/Help';
-import { keptPreset, presetsOf, stageChoiceName } from '@/ui/presets';
+import { climateChoiceName, stageChoiceName, writesClimate } from '@/ui/presets';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import { STAGES } from '@/ui/stages';
 import { SwitchRow } from '@/ui/Switch';
@@ -36,21 +35,25 @@ import {
   figuresFor,
   figuresRefused,
   figureOf,
-  heldByStage,
+  holdsPreset,
   isDarkStage,
+  leftAlone,
   LIGHT_HOURS,
   lightHoursFit,
+  movedToStage,
   moveStep,
   newStep,
   NIGHT_HUMIDITY,
   otherSections,
   rangeOf,
   replaceBody,
+  statesNoFigures,
   stepLightHours,
   stepLightsOn,
   storedSettings,
   withFigure,
   withoutStepLightsOn,
+  withPreset,
   withStepLightsOn,
   writesNothing,
   type Figure,
@@ -98,9 +101,6 @@ export function PlanEditor({ device, plan, draft: opened, onClose }: { device: D
   /** One step is open at a time: two editors would be two answers to what is being written. */
   const [open, setOpen] = useState<string | null>(opened.steps.length === 1 ? opened.steps[0].key : null);
   const [first] = useState(() => JSON.stringify(asWritableBy(opened, device)));
-  const [leaving, setLeaving] = useState(false);
-  // Escape, the backdrop and × all close the sheet; with edits in it they ask first, since Escape is pressed out of habit.
-  const close = () => (JSON.stringify(draft) === first ? onClose() : setLeaving(true));
   // The field still being typed in ("<step>:<figure>", "<step>:lightHours", "<step>:duration") is refused once it is
   // left or the plan saved, not on the "2" of a "26".
   const [typing, setTyping] = useState<string | null>(null);
@@ -144,18 +144,8 @@ export function PlanEditor({ device, plan, draft: opened, onClose }: { device: D
   };
 
   return (
-    <Sheet title={t(plan ? 'space.control.editor.title' : 'space.control.editor.newTitle')} onClose={close}>
+    <Sheet title={t(plan ? 'space.control.editor.title' : 'space.control.editor.newTitle')} dirty={JSON.stringify(draft) !== first} onClose={onClose}>
       <div className={ui.sheetBody}>
-        {leaving ? (
-          <Asking
-            note={t('space.control.editor.leave')}
-            yes={t('targets.discard')}
-            danger
-            busy={false}
-            onYes={onClose}
-            onCancel={() => setLeaving(false)}
-          />
-        ) : null}
         <Block label={t('space.control.editor.plan')}>
           <label className="label" htmlFor="plan-name">
             {t('space.control.editor.name')}
@@ -334,15 +324,13 @@ function StepFields({
     // Drying and germination know no day, light or CO2: a step into either writes what it holds and nothing else.
     // A germination step says what it does about the humidity, starting from what the device does now.
     onChange({
-      stage,
-      // A preset refines the stage it belongs to, so it survives a change of stage only where the new one has it.
-      preset: stage ? keptPreset(stage, step.preset) : null,
+      ...movedToStage(step, device, stage),
       germinationChoices: stage === 'germination' ? choices : null,
-      ...heldByStage(step, stage),
     });
   };
   // Held round the clock in the dark: drying, or germination.
   const dark = isDarkStage(step.stage) ? (step.stage as 'drying' | 'germination') : null;
+  const leaves = !dark && statesNoFigures(step);
   const figures = figuresFor(device, step.stage);
   const refused = figuresRefused(step, device, stored).filter(one => one.figure.key !== typing);
   const rangeId = (figure: Figure) => `${id}-${figure.key}-range`;
@@ -377,7 +365,9 @@ function StepFields({
       </Choices>
       {diary ? <p className={ui.note}>{t('space.control.step.stageNote')}</p> : null}
 
-      {step.stage && presetsOf(step.stage).length > 0 ? (
+      {/* A climate of the stage fills in the figures below, which stay to be changed. Germination has the one its stage
+          fills in by itself. */}
+      {step.stage && step.stage !== 'germination' && writesClimate(step.stage) ? (
         <>
           <span className="label">
             {t('space.control.step.preset')}
@@ -386,10 +376,22 @@ function StepFields({
           <StageClimates
             label={t('space.control.step.preset')}
             stage={step.stage}
-            chosen={step.preset}
-            onPick={preset => onChange({ preset })}
-            keep
-          />
+            chosen={leaves ? undefined : (step.preset ?? (holdsPreset(step, device, step.stage, null) ? null : undefined))}
+            onPick={preset => step.stage && onChange(withPreset(step, device, step.stage, preset))}
+            alone
+          >
+            {/* A drying step dries by its stage alone, so there is nothing it could leave as it is. */}
+            {dark ? null : (
+              <Choice chosen={leaves} onChoose={() => onChange(leftAlone(step))}>
+                {t('climatePick.keep')}
+              </Choice>
+            )}
+          </StageClimates>
+          {!statesNoFigures(step) && !holdsPreset(step, device, step.stage, step.preset) ? (
+            <p className={ui.note} role="status">
+              {t('space.control.step.presetApart', { name: climateChoiceName(t, { stage: step.stage, preset: step.preset }) })}
+            </p>
+          ) : null}
         </>
       ) : null}
 

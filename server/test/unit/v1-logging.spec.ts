@@ -1,8 +1,9 @@
-import type { PlanStep } from '@fg2/shared-types/v1';
+import type { GrowthStage, PlanStep } from '@fg2/shared-types/v1';
 import { MAINTENANCE_VISIT_SECONDS, dosesFor } from '@fg2/shared-types/v1-schemas';
 import { EntryWriterService, UNDO_WINDOW_SECONDS } from '@common/v1/entry-writer.service';
 import { NamesService } from '@common/v1/names.service';
 import { ProblemException } from '@common/v1/problem';
+import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { MailService } from '@modules/mail/mail.service';
 import { PhaseWriterService } from '@modules/v1/phase/phase-writer.service';
 import { StageAlarms } from '@modules/v1/phase/stage-alarms.port';
@@ -13,7 +14,7 @@ import { planTaskId } from '@modules/v1/diary/task-ids';
 import { PlanProgressService } from '@modules/v1/plan/plan-progress.service';
 import { PlanService } from '@modules/v1/plan/plan.service';
 import { demo, session, visitor } from './support/callers';
-import { accessOn } from './support/services';
+import { accessOn, growsOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
 /**
@@ -81,6 +82,16 @@ const problem = async (act: Promise<unknown>): Promise<{ status: number; code: s
   throw new Error('That was allowed, and should not have been.');
 };
 
+const phase = (id: string, stage: GrowthStage, day: number, plantIds: string[] | null = null) => ({
+  id,
+  stage,
+  startedAt: new Date(STARTED_AT.getTime() + (day - 1) * DAY_MS),
+  source: 'human' as const,
+  plantIds,
+  deviceId: DEVICE,
+  setBy: OWNER,
+});
+
 const seed = async (): Promise<void> => {
   await db.spaces.create([
     { id: ROOM, ownerId: OWNER, kind: 'room', name: 'The room', roomId: null },
@@ -96,7 +107,7 @@ const seed = async (): Promise<void> => {
       type: 'photoperiod',
       slug: 'spring-run',
       startedAt: STARTED_AT,
-      phases: [{ id: 'phase-1', stage: 'vegetative', startedAt: STARTED_AT, source: 'human', plantIds: null, deviceId: DEVICE, setBy: OWNER }],
+      phases: [phase('phase-1', 'vegetative', 1), phase('phase-2', 'flowering', 22)],
       placements: [{ id: 'placement-1', spaceId: SPACE, startedAt: STARTED_AT, endedAt: null, plantIds: null }],
       scheme: {
         origin: { type: 'asset', assetId: 'biobizz', version: '2026-01' },
@@ -159,6 +170,7 @@ beforeEach(async () => {
     new EntryWriterService(db.entries),
     maintenance,
     db.spaces,
+    growsOn(db, access),
   );
 
   const alarms: StageAlarms = {
@@ -166,11 +178,12 @@ beforeEach(async () => {
     followClimate: async () => undefined,
     dropStage: async () => undefined,
     leaveClimate: async () => undefined,
+    leaveSpell: async () => undefined,
     climateHere: async () => null,
     stageOf: async () => null,
   };
   const mail = { send: async () => undefined } as unknown as MailService;
-  const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, alarms);
+  const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, alarms);
   plans = new PlanService(
     db.plans,
     db.devices,
@@ -323,6 +336,38 @@ describe('the undo window', () => {
     expect((await problem(entries.update(session(STRANGER), entry.id, { text: 'Mine now.' }))).status).toBe(404);
   });
 
+  it('takes back the phase or the move together with the line that announced it, for whoever may', async () => {
+    const at = new Date(Date.now() - DAY_MS);
+    const line = (values: EntryDocument['values'], id: string): EntryDocument =>
+      ({ id, kind: values.kind, source: 'human', authorId: LOGGER, growId: GROW, occurredAt: at, values }) as EntryDocument;
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $push: {
+          phases: { id: 'phase-2', stage: 'flowering', startedAt: at, source: 'human', plantIds: null, deviceId: null, setBy: OWNER },
+          placements: { id: 'placement-moved', spaceId: null, startedAt: at, endedAt: null, plantIds: null },
+        },
+      },
+    );
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.0.endedAt': at } });
+    await db.entries.insertMany([
+      line({ kind: 'phase', phaseId: 'phase-2', stage: 'flowering', preset: null }, 'line-phase'),
+      line({ kind: 'move', placementId: 'placement-moved', spaceId: null, to: null }, 'line-move'),
+      // Of a phase that is gone already, only the line is left to take back.
+      line({ kind: 'phase', phaseId: 'phase-gone', stage: 'drying', preset: null }, 'line-gone'),
+    ]);
+
+    await db.entries.updateMany({}, { $set: { undoUntil: later(60) } });
+    expect(await problem(entries.remove(session(LOGGER), 'line-phase'))).toEqual({ status: 403, code: 'insufficient_access' });
+
+    for (const id of ['line-phase', 'line-move', 'line-gone']) await entries.remove(session(OWNER), id, later(120));
+
+    const grow = await db.grows.findOne({ id: GROW }).lean();
+    expect(grow?.phases.map(phase => phase.id)).toEqual(['phase-1']);
+    expect(grow?.placements).toMatchObject([{ id: 'placement-1', endedAt: null }]);
+    expect(await db.entries.countDocuments()).toBe(0);
+  });
+
   it('keeps an entry the kind it is', async () => {
     const entry = await written();
 
@@ -375,6 +420,111 @@ describe('when a line says it happened', () => {
   });
 });
 
+describe('a harvest dated anew or taken back', () => {
+  const at = (daysAgo: number) => new Date(Date.now() - daysAgo * DAY_MS);
+  const [first, last] = [at(6), at(2)];
+
+  /** Two plants cut one after the other; the second was the last, so the grow ended with it and its reminders rest since. */
+  beforeEach(async () => {
+    await db.plants.updateOne({ id: PLANT }, { $set: { status: 'harvested', harvest: { harvestedAt: first, wetWeightG: null, dryWeightG: null } } });
+    await db.plants.create({
+      id: 'plant-last',
+      growId: GROW,
+      strain: 'Amnesia',
+      label: 'Amnesia 2',
+      status: 'harvested',
+      harvest: { harvestedAt: last, wetWeightG: null, dryWeightG: null },
+    });
+    await db.grows.updateOne({ id: GROW }, { $set: { endedAt: last } });
+    await db.reminders.create({
+      id: 'reminder-rests',
+      subject: { type: 'grow', id: GROW },
+      kind: 'water',
+      label: 'Water',
+      everyDays: 2,
+      createdBy: OWNER,
+      restingSince: last,
+    });
+    const values = { kind: 'harvest' as const, wetWeightG: null, dryWeightG: null };
+    await db.entries.create([
+      { id: 'cut-first', kind: 'harvest', source: 'human', authorId: OWNER, growId: GROW, plantIds: [PLANT], occurredAt: first, values },
+      { id: 'cut-last', kind: 'harvest', source: 'human', authorId: OWNER, growId: GROW, plantIds: ['plant-last'], occurredAt: last, values },
+    ]);
+  });
+
+  const cutOn = async (id: string) => (await db.plants.findOne({ id }).lean())?.harvest?.harvestedAt;
+
+  it('takes its plants along, and the end of the grow it ended with the reminders that rest since', async () => {
+    const earlier = at(4);
+    await entries.update(session(OWNER), 'cut-last', { occurredAt: earlier.toISOString() });
+
+    expect(await cutOn('plant-last')).toEqual(earlier);
+    expect(await cutOn(PLANT)).toEqual(first);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toEqual(earlier);
+    expect((await db.reminders.findOne({ id: 'reminder-rests' }).lean())?.restingSince).toEqual(earlier);
+  });
+
+  it('ends the grow with the harvest that is the last one now', async () => {
+    await entries.update(session(OWNER), 'cut-last', { occurredAt: at(8).toISOString() });
+
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toEqual(first);
+  });
+
+  it('leaves the end alone where another harvest was the last', async () => {
+    const earlier = at(7);
+    await entries.update(session(OWNER), 'cut-first', { occurredAt: earlier.toISOString() });
+
+    expect(await cutOn(PLANT)).toEqual(earlier);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toEqual(last);
+  });
+
+  it('takes managing the grow, whose plants and end it moves', async () => {
+    await db.entries.updateOne({ id: 'cut-last' }, { $set: { authorId: LOGGER } });
+
+    expect(await problem(entries.update(session(LOGGER), 'cut-last', { occurredAt: at(4).toISOString() }))).toEqual({
+      status: 403,
+      code: 'insufficient_access',
+    });
+    expect((await db.entries.findOne({ id: 'cut-last' }).lean())?.occurredAt).toEqual(last);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toEqual(last);
+    // What it says of the harvest is still its author's to correct.
+    expect((await entries.update(session(LOGGER), 'cut-last', { text: 'Dense.' })).text).toBe('Dense.');
+  });
+
+  it('stands its plants up again with the line taken back, and leaves a grow it did not end where it is', async () => {
+    await entries.remove(session(OWNER), 'cut-first');
+
+    expect(await db.plants.findOne({ id: PLANT }).lean()).toMatchObject({ status: 'active', harvest: null });
+    expect(await cutOn('plant-last')).toEqual(last);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toEqual(last);
+    expect(await db.entries.exists({ id: 'cut-first' })).toBeNull();
+  });
+
+  it('runs the grow on, and its reminders with it, once the line of the harvest that ended it is taken back', async () => {
+    await entries.remove(session(OWNER), 'cut-last');
+
+    expect(await db.plants.findOne({ id: 'plant-last' }).lean()).toMatchObject({ status: 'active', harvest: null });
+    expect(await cutOn(PLANT)).toEqual(first);
+    expect((await db.grows.findOne({ id: GROW }).lean())?.endedAt).toBeNull();
+    expect((await db.reminders.findOne({ id: 'reminder-rests' }).lean())?.restingSince ?? null).toBeNull();
+  });
+
+  it('is taken back by nobody who may only write in the diary', async () => {
+    await db.entries.updateOne({ id: 'cut-last' }, { $set: { authorId: LOGGER, undoUntil: new Date(Date.now() + 60_000) } });
+
+    expect(await problem(entries.remove(session(LOGGER), 'cut-last'))).toEqual({ status: 403, code: 'insufficient_access' });
+    expect(await cutOn('plant-last')).toEqual(last);
+    expect(await db.entries.exists({ id: 'cut-last' })).not.toBeNull();
+  });
+
+  it('is refused from before the grow began, and leaves the line as it was', async () => {
+    const before = new Date(STARTED_AT.getTime() - 60_000).toISOString();
+
+    expect(await problem(entries.update(session(OWNER), 'cut-last', { occurredAt: before }))).toEqual({ status: 422, code: 'before_the_grow_began' });
+    expect((await db.entries.findOne({ id: 'cut-last' }).lean())?.occurredAt).toEqual(last);
+  });
+});
+
 describe('a feed, which is the one with arithmetic in it', () => {
   it('reads the doses off the grow´s grid at the week it is now', async () => {
     const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 4 } });
@@ -400,6 +550,81 @@ describe('a feed, which is the one with arithmetic in it', () => {
     });
 
     expect(entry.values).toMatchObject({ schemeWeek: 3, doses: [{ productKey: 'bio_grow', amount: 6, unit: 'ml' }] });
+  });
+
+  /** The grid flips in week 4; the grow is in its fifth week and has not. */
+  it('holds the last week before the flip while the grow does not flower', async () => {
+    await db.grows.updateOne({ id: GROW }, { $set: { phases: [phase('phase-1', 'vegetative', 1)] } });
+    const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+
+    expect(entry.values).toMatchObject({ schemeWeek: 3, doses: [{ productKey: 'bio_grow', amount: 6, unit: 'ml' }] });
+  });
+
+  it('leaves a feed as it was written when the flip is entered afterwards for a day before it', async () => {
+    await db.grows.updateOne({ id: GROW }, { $set: { phases: [phase('phase-1', 'vegetative', 1)] } });
+    const before = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+    await db.grows.updateOne({ id: GROW }, { $push: { phases: phase('phase-2', 'flowering', 22) } });
+    const after = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+
+    expect((await db.entries.findOne({ id: before.id }).lean())!.values).toEqual(before.values);
+    expect(after.values).toMatchObject({ schemeWeek: 5 });
+  });
+
+  it('goes by the plants a feed names, and in a split grow by those it is headed by', async () => {
+    await db.plants.create([
+      { id: 'plant-2', growId: GROW, strain: 'Gelato', label: 'Gelato 1' },
+      { id: 'plant-3', growId: GROW, strain: 'Gelato', label: 'Gelato 2' },
+    ]);
+    await db.grows.updateOne(
+      { id: GROW },
+      { $set: { phases: [phase('phase-1', 'vegetative', 1), phase('phase-2', 'flowering', 22, ['plant-2', 'plant-3'])] } },
+    );
+    const weekFor = async (plantIds: string[]) => {
+      const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, plantIds, values: { kind: 'feed', litres: 3 } });
+      return entry.values.kind === 'feed' && entry.values.schemeWeek;
+    };
+
+    expect(await weekFor([PLANT])).toBe(3);
+    expect(await weekFor(['plant-2'])).toBe(5);
+    expect(await weekFor([])).toBe(5);
+  });
+
+  /** Two of three flipped on day 22; the grow stays in flower when the third is gone, however it went. */
+  it.each([
+    ['taken out of the grow', () => db.plants.deleteOne({ id: PLANT })],
+    ['cut', () => db.plants.updateOne({ id: PLANT }, { $set: { status: 'harvested' } })],
+    [
+      'moved away',
+      () =>
+        db.grows.updateOne(
+          { id: GROW },
+          { $push: { placements: { id: 'placement-3', spaceId: null, startedAt: new Date(), endedAt: null, plantIds: [PLANT] } } },
+        ),
+    ],
+  ])('goes on feeding a split grow in flower once the plant left in veg is %s', async (_, leaves) => {
+    await db.plants.create([
+      { id: 'plant-2', growId: GROW, strain: 'Gelato', label: 'Gelato 1' },
+      { id: 'plant-3', growId: GROW, strain: 'Gelato', label: 'Gelato 2' },
+    ]);
+    await db.grows.updateOne(
+      { id: GROW },
+      { $set: { phases: [phase('phase-1', 'vegetative', 1), phase('phase-2', 'flowering', 22, ['plant-2', 'plant-3'])] } },
+    );
+    await leaves();
+    const entry = await entries.create(session(OWNER), { kind: 'feed', growId: GROW, values: { kind: 'feed', litres: 3 } });
+
+    expect(entry.values).toMatchObject({ schemeWeek: 5 });
+  });
+
+  it('writes the week and the doses the sheet showed where it says them', async () => {
+    const doses = [{ productKey: 'bio_grow', name: 'Bio·Grow', amount: 8, unit: 'ml' }];
+    const entry = await entries.create(session(OWNER), {
+      kind: 'feed',
+      growId: GROW,
+      values: { kind: 'feed', litres: 4, schemeWeek: 3, doses },
+    });
+
+    expect(entry.values).toMatchObject({ schemeWeek: 3, doses });
   });
 
   it('stores what was actually given when the doses were edited', async () => {
@@ -562,6 +787,77 @@ describe('ticking a task off', () => {
     expect(back.taskId).toBe(watered.taskId);
   });
 
+  /** Naming a task on a line of one's own ticks it off, so it asks what ticking it off asks. */
+  it('is not closed by a line of somebody who may not tick it off, written or corrected', async () => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null });
+    const line = { kind: 'water' as const, growId: OTHER_GROW, values: { kind: 'water' as const } };
+
+    expect(await problem(entries.create(session(STRANGER), { ...line, taskId: 'reminder-1:1' }))).toEqual({ status: 404, code: 'grow_not_found' });
+    expect(await problem(entries.create(session(STRANGER), { ...line, taskId: planTaskId(DEVICE, 0, null) }))).toEqual({
+      status: 404,
+      code: 'device_not_found',
+    });
+
+    const own = await entries.create(session(STRANGER), line);
+    expect(await problem(entries.update(session(STRANGER), own.id, { taskId: 'reminder-1:1' }))).toEqual({ status: 404, code: 'grow_not_found' });
+    expect(await db.entries.countDocuments({ taskId: { $ne: null } })).toBe(0);
+  });
+
+  it('leaves a corrected line without the task where another line closed it already', async () => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null, createdAt: new Date() });
+    const water = { kind: 'water' as const, growId: GROW, values: { kind: 'water' as const } };
+    await entries.create(session(OWNER), { ...water, taskId: 'reminder-1:1' });
+    const second = await entries.create(session(OWNER), water);
+
+    expect(await entries.update(session(OWNER), second.id, { taskId: 'reminder-1:1', text: 'Twice today' })).toMatchObject({
+      taskId: null,
+      text: 'Twice today',
+    });
+    expect(await db.entries.findOne({ id: second.id }).lean()).toMatchObject({ taskId: null, text: 'Twice today' });
+  });
+
+  it('is not closed by a line about something else, nor by one naming a task nobody derives', async () => {
+    await db.grows.create({ id: 'grow-second', ownerId: OWNER, name: 'Second', type: 'photoperiod', slug: 'second', startedAt: STARTED_AT });
+    await aReminder({ kind: 'water', label: 'Water', defaults: null });
+    const water = { kind: 'water' as const, values: { kind: 'water' as const } };
+
+    expect((await entries.create(session(OWNER), { ...water, growId: 'grow-second', taskId: 'reminder-1:1' })).taskId).toBeNull();
+    expect((await entries.create(session(OWNER), { ...water, growId: GROW, taskId: 'anything-at-all' })).taskId).toBeNull();
+  });
+
+  it.each([SPACE, ROOM])('is closed by a line on the grow standing in the place or room it is about (%s)', async about => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null, subject: { type: 'space', id: about } });
+
+    const line = { kind: 'water' as const, growId: GROW, taskId: 'reminder-1:1', values: { kind: 'water' as const } };
+    expect((await entries.create(session(OWNER), line)).taskId).toBe('reminder-1:1');
+  });
+
+  it('is a plan step´s only for somebody who may manage the device', async () => {
+    const line = { kind: 'note' as const, growId: GROW, taskId: planTaskId(DEVICE, 0, null), values: { kind: 'note' as const }, text: 'Done' };
+
+    expect((await problem(entries.create(session(LOGGER), line))).status).toBe(403);
+    expect((await entries.create(session(MANAGER), line)).taskId).toBe(line.taskId);
+  });
+
+  it('stays on a line whose reminder is gone, which can still be corrected', async () => {
+    await aReminder({ kind: 'water', label: 'Water', defaults: null });
+    const line = await entries.create(session(OWNER), { kind: 'water', growId: GROW, taskId: 'reminder-1:1', values: { kind: 'water' } });
+    await db.reminders.deleteMany({});
+
+    expect(await entries.update(session(OWNER), line.id, { taskId: 'reminder-1:1', text: 'Evening' })).toMatchObject({ taskId: 'reminder-1:1' });
+  });
+
+  it('is not closed, nor a device quietened, by a line on a grow in a place its keeper has left', async () => {
+    await db.grows.updateOne({ id: OTHER_GROW }, { $set: { 'placements.0.spaceId': SPACE, 'placements.0.seenUntil': new Date() } });
+    await aReminder({ subject: { type: 'space', id: SPACE }, kind: 'water', defaults: null, createdAt: new Date(Date.now() - 4 * 24 * 3600 * 1000) });
+
+    const watered = await entries.create(session(STRANGER), { kind: 'water', growId: OTHER_GROW, values: { kind: 'water' } });
+    await entries.create(session(STRANGER), { kind: 'visit', growId: OTHER_GROW, values: { kind: 'visit' } });
+
+    expect(watered.taskId).toBeNull();
+    expect(quietened).toEqual([]);
+  });
+
   /** A task's "Eintragen" names the task its line closes; ticked by somebody else meanwhile, the watering still stands. */
   it('closes the task a line names, and writes the line though the task was closed meanwhile', async () => {
     await aReminder({ kind: 'water', label: 'Water', defaults: null });
@@ -632,6 +928,20 @@ describe('ticking a plan step off', () => {
 
     expect((await plans.forDevice(DEVICE))!.state.activeStepIndex).toBe(0);
     expect(await db.entries.countDocuments({ taskId: planTaskId(DEVICE, 0, null) })).toBe(0);
+  });
+
+  it('leaves the plan on its step when the line would be refused', async () => {
+    await aWaitingPlan();
+
+    for (const body of [
+      { values: { kind: 'nonsense' } },
+      { occurredAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString() },
+      { plantIds: ['no-such-plant'] },
+    ]) {
+      expect((await problem(completions.complete(session(OWNER), planTaskId(DEVICE, 0, null), body))).status).toBeGreaterThanOrEqual(400);
+      expect((await plans.forDevice(DEVICE))!.state.activeStepIndex).toBe(0);
+    }
+    expect(await db.entries.countDocuments()).toBe(0);
   });
 
   it('moves nobody else´s plan on, and is refused before it would have', async () => {

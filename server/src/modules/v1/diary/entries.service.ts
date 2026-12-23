@@ -5,7 +5,7 @@ import { QueryFilter, Model } from 'mongoose';
 import type { Entry, EntryKind, EntryPage } from '@fg2/shared-types/v1';
 import { entryKind } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
-import { AccessContext, SubjectRef, SubjectType, isOutsider } from '@common/v1/access.types';
+import { AccessContext, Grant, SubjectRef, SubjectType, isOutsider } from '@common/v1/access.types';
 import { linesHeldOf } from '@common/v1/device-placements';
 import { findPage, mapPage } from '@common/v1/pages';
 import { badRequest, notFound } from '@common/v1/problem';
@@ -14,7 +14,7 @@ import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowsService } from '../grow/grows.service';
-import { serialiseDiaryEntry, writtenFor } from './diary-entries';
+import { linesNaming, serialiseDiaryEntry, writtenFor } from './diary-entries';
 
 /**
  * The timeline, read.
@@ -59,7 +59,7 @@ export class EntriesService {
     const hide = await this.grows.redaction(grant);
 
     const range = clampRange(grant, { startsAt: instantOf(query.startsAt), endsAt: instantOf(query.endsAt) });
-    const conditions = [await this.about(scope), withinRange('occurredAt', range), kindsOf(query.kinds), writtenFor(grant)];
+    const conditions = [await this.about(scope, grant), withinRange('occurredAt', range), kindsOf(query.kinds), writtenFor(grant)];
     const page = await findPage(this.entries, conditions, query, { field: 'occurredAt' });
 
     return mapPage(page, row => serialiseDiaryEntry(row, hide, grant));
@@ -80,7 +80,9 @@ export class EntriesService {
     const grant = await this.access.require(ctx, subjectRef('entry', id), 'view');
     const entry = await this.entries.findOne({ id }).lean<EntryDocument>();
     // Nor is a line no page would have shown this reader: what a device or an alarm wrote is not a stranger's by its id either.
-    if (!entry || outsideRange(entry.occurredAt, clampRange(grant)) || (isOutsider(grant) && !byTheGrower(entry))) {
+    // And the same goes for what a place's hardware wrote after a guest lost sight of the place.
+    const shown = !entry?.growId || (await this.entries.exists({ $and: [{ id }, linesNaming(await this.grows.requireFor(entry.growId, grant))] }));
+    if (!entry || !shown || outsideRange(entry.occurredAt, clampRange(grant)) || (isOutsider(grant) && !byTheGrower(entry))) {
       throw notFound('entry_not_found', 'There is no entry with that id.');
     }
 
@@ -92,10 +94,10 @@ export class EntriesService {
    * standing in it as well as its own, because a tent's timeline is what
    * happened in the tent and a controller's boot message happened in the tent.
    */
-  private async about(scope: SubjectRef): Promise<QueryFilter<EntryDocument>> {
+  private async about(scope: SubjectRef, grant: Grant): Promise<QueryFilter<EntryDocument>> {
     switch (scope.type) {
       case 'grow':
-        return { growId: scope.id };
+        return linesNaming(await this.grows.requireFor(scope.id, grant));
       case 'device':
         return { $or: await this.linesOfDevices({ id: scope.id }) };
       case 'plant':

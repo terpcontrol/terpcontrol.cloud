@@ -56,13 +56,14 @@ export class NotificationService implements AlarmRouting {
     const message = alertAnnouncement(event, alert, rule, value, await this.names.of(alert));
     if (!message) return;
 
-    for (const userId of await this.peopleFor(alert)) await this.tell(userId, message);
+    await Promise.all((await this.peopleFor(alert)).map(userId => this.tell(userId, message)));
   }
 
   /**
    * The decision, for one person and one message, written in their language. It
    * is the only way anything is sent, and it answers which channels actually
-   * said it.
+   * said it. The channels are asked beside each other, so one that does not
+   * answer holds up no other.
    */
   public async tell(userId: string, { words, ...news }: News): Promise<NotificationChannel[]> {
     const user = await this.users.findOne({ id: userId }).lean<StoredUser>();
@@ -71,23 +72,23 @@ export class NotificationService implements AlarmRouting {
 
     const message: Announcement = { ...news, ...words(readerOf(user)) };
     const wanted = new Set(user.notifications.routing[message.category] ?? []);
-    const sent: NotificationChannel[] = [];
+    const asked = this.channels.filter(channel => wanted.has(channel.name));
+    const said = await Promise.all(asked.map(channel => this.sayOn(channel, user, message)));
 
-    for (const channel of this.channels) {
-      if (!wanted.has(channel.name)) continue;
+    return asked.filter((_channel, index) => said[index]).map(channel => channel.name);
+  }
 
-      try {
-        const delivered = await channel.send(user, message);
-        if (!delivered) continue;
+  private async sayOn(channel: NotificationChannelSender, user: StoredUser, message: Announcement): Promise<boolean> {
+    try {
+      const delivered = await channel.send(user, message);
+      if (!delivered) return false;
 
-        await this.log.record(user.id, channel.name, message.category, message.subject, delivered.externalMessageId);
-        sent.push(channel.name);
-      } catch (error) {
-        logger.error(`Failed to notify ${user.id} on ${channel.name}: ${error}`);
-      }
+      await this.log.record(user.id, channel.name, message.category, message.subject, delivered.externalMessageId);
+      return true;
+    } catch (error) {
+      logger.error(`Failed to notify ${user.id} on ${channel.name}: ${error}`);
+      return false;
     }
-
-    return sent;
   }
 
   /** The same, unless this person has already been told about this thing. */

@@ -4,8 +4,10 @@ import { Readable } from 'node:stream';
 import { QueryFilter, Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { ExportScope, Media, MediaKind, MediaQuality, MediaWindow } from '@fg2/shared-types/v1';
+import { RENDER_FAILURE_TEXT } from '@fg2/shared-types/v1-schemas';
 import { AccessRange } from '@common/v1/access.types';
-import { picturesWithinRange } from '@common/v1/range';
+import { filmedOnlyIn, takenDuring } from '@common/v1/camera-placements';
+import { Span, picturesWithinRange } from '@common/v1/range';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
@@ -44,11 +46,20 @@ interface MediaDraft {
   lengthSeconds?: number | null;
   render?: MediaDocument['render'];
   filmFormat?: number | null;
+  spanEndsAt?: Date | null;
+  filmedIn?: MediaDocument['filmedIn'];
+  replaces?: string | null;
   exportJob?: MediaDocument['exportJob'];
   lit?: boolean | null;
   monochrome?: boolean | null;
   orientation?: MediaDocument['orientation'];
 }
+
+/** How many times a film is begun before it is given up: a render that ends the process would otherwise end it after every start. */
+const MAX_RENDER_STARTS = 3;
+
+/** What makes a film the film of a span (see the unique index of `media`). */
+export type FilmSpan = Pick<MediaDocument, 'cameraId' | 'window' | 'capturedAt'> & { spanEndsAt: Date | null };
 
 /** What a camera holds of one kind, which is what an account's export says about the stills it cannot carry. */
 export interface MediaTally {
@@ -77,6 +88,12 @@ interface MediaFilter {
    * film that starts at one instant.
    */
   granted?: AccessRange;
+  /** Only what was taken inside one of these stretches: the time a camera stood where the reader, or the film, is of. */
+  stays?: readonly Span[];
+  /** Only the films that show none but these places. */
+  filmedIn?: readonly string[];
+  /** The films of exactly these places. */
+  showing?: readonly (string | null)[];
   /** A half-open span `[from, before)`, which is how the periods a film covers are cut so none shares a frame. */
   from?: Date;
   before?: Date;
@@ -152,6 +169,14 @@ export class MediaService {
     return this.media.findOne(where(filter)).sort({ capturedAt: -1 }).lean<MediaDocument>();
   }
 
+  /**
+   * The films of one span, the last asked for first: one, or beside it the
+   * version that is to replace it and is still being made or has failed.
+   */
+  public filmsOfSpan({ cameraId, window, capturedAt, spanEndsAt }: FilmSpan): Promise<MediaDocument[]> {
+    return this.media.find({ cameraId, kind: 'timelapse', window, capturedAt, spanEndsAt }).sort({ createdAt: -1 }).lean<MediaDocument[]>();
+  }
+
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {
     // Nothing is held back here: this lists a camera's own stills and films, and
     // neither carries a space or an uploader.
@@ -211,6 +236,9 @@ export class MediaService {
       monochrome: draft.monochrome ?? null,
       orientation: draft.orientation ?? null,
       filmFormat: draft.filmFormat ?? null,
+      spanEndsAt: draft.spanEndsAt ?? null,
+      filmedIn: draft.filmedIn ?? null,
+      replaces: draft.replaces ?? null,
     };
 
     await this.media.create(row);
@@ -264,6 +292,28 @@ export class MediaService {
 
   public queued(limit: number): Promise<MediaDocument[]> {
     return this.media.find({ 'render.status': 'queued' }).sort({ createdAt: 1 }).limit(limit).lean<MediaDocument[]>();
+  }
+
+  /**
+   * The films a stopped server left half made, back into the queue - but one
+   * that was begun `MAX_RENDER_STARTS` times has failed. Only for a process
+   * that renders none itself yet.
+   */
+  public async requeueRendering(): Promise<number> {
+    await this.media.updateMany(
+      { 'render.status': 'rendering', renderStarts: { $gte: MAX_RENDER_STARTS } },
+      { $set: { 'render.status': 'failed', 'render.endedAt': new Date(), 'render.error': RENDER_FAILURE_TEXT.gaveUp } },
+    );
+    const { modifiedCount } = await this.media.updateMany(
+      { 'render.status': 'rendering' },
+      { $set: { 'render.status': 'queued', 'render.startedAt': null } },
+    );
+    return modifiedCount;
+  }
+
+  /** A render begins, and reads its frames only now: what was deleted before is no loss to this film. */
+  public async beginRender(id: string, render: MediaDocument['render']): Promise<void> {
+    await this.media.updateOne({ id }, { $set: { render, picturesGone: false }, $inc: { renderStarts: 1 } });
   }
 
   public async setRender(id: string, render: MediaDocument['render']): Promise<void> {
@@ -334,14 +384,55 @@ export class MediaService {
     return this.store.copyToFile(id, path);
   }
 
-  public async delete(id: string): Promise<void> {
-    await this.media.deleteOne({ id });
+  public delete(id: string): Promise<void> {
+    return this.deleteMany([id]);
   }
 
-  /** A film, and the grow it stood for as the film of the whole run. */
-  public async deleteFilm(id: string): Promise<void> {
-    await this.media.deleteOne({ id });
-    await this.grows.updateMany({ filmMediaId: id }, { $set: { filmMediaId: null } });
+  /** Films given up for another one, sparing one finished since it was read. */
+  public async deleteUnfinishedFilms(ids: readonly string[]): Promise<void> {
+    if (ids.length > 0) await this.media.deleteMany({ id: { $in: [...ids] }, 'render.status': { $ne: 'ready' } });
+  }
+
+  /**
+   * A film just made takes the place of the one it was to replace, and of any
+   * other version of its span but one asked for since, which is to replace this
+   * film. One a grow still names stays beside it: this film did not become that
+   * grow's, and the grow keeps the one it has.
+   */
+  public async takePlace(film: MediaDocument): Promise<void> {
+    if (!film.replaces) return;
+
+    const versions = await this.filmsOfSpan({ ...film, spanEndsAt: film.spanEndsAt ?? null });
+    const others = versions.filter(version => version.id !== film.id && version.replaces !== film.id).map(version => version.id);
+    const named = new Set(await this.grows.distinct('filmMediaId', { filmMediaId: { $in: others } }));
+    await this.deleteMany(others.filter(id => !named.has(id)));
+    if (named.size === 0) await this.media.updateOne({ id: film.id }, { $set: { replaces: null } });
+  }
+
+  /** The films that are made and have not taken their place yet: the server stopped in between, or a grow kept the older one. */
+  public filmsWithoutTheirPlace(): Promise<MediaDocument[]> {
+    return this.media.find({ kind: 'timelapse', 'render.status': 'ready', replaces: { $ne: null } }).lean<MediaDocument[]>();
+  }
+
+  /**
+   * Retention is about to delete this camera's stills from before an instant:
+   * the films that begin before it can never be made whole again. Written on
+   * the film rather than worked out when it is asked for, because the switch
+   * may be off again by then. A film still waiting has read no picture yet, and
+   * the rolling ones are the builder's.
+   */
+  public async losePicturesBefore(cameraId: string, before: Date): Promise<void> {
+    await this.media.updateMany(
+      {
+        kind: 'timelapse',
+        window: { $in: ['phase', 'grow', 'custom'] },
+        $or: [{ cameraId }, { 'render.secondCameraId': cameraId }],
+        capturedAt: { $lt: before },
+        'render.status': { $ne: 'queued' },
+        picturesGone: { $ne: true },
+      },
+      { $set: { picturesGone: true } },
+    );
   }
 
   public count(filter: MediaFilter): Promise<number> {
@@ -364,11 +455,16 @@ export class MediaService {
       .lean<MediaDocument[]>();
   }
 
-  /** In batches, for the sweeps: one round trip per batch rather than per picture. */
+  /**
+   * In batches, for the sweeps: one round trip per batch rather than per
+   * picture. A grow whose film of the whole run goes names none any more: its
+   * public page would play one that is not there.
+   */
   public async deleteMany(ids: string[]): Promise<void> {
     if (ids.length === 0) return;
 
     await this.media.deleteMany({ id: { $in: ids } });
+    await this.grows.updateMany({ filmMediaId: { $in: ids } }, { $set: { filmMediaId: null } });
   }
 
   /**
@@ -432,7 +528,12 @@ const where = (filter: MediaFilter): QueryFilter<MediaDocument> => {
     ...(filter.before ? { $lt: filter.before } : {}),
   };
 
-  const granted = filter.granted ? picturesWithinRange(filter.granted) : [];
+  const narrowed = [
+    ...(filter.granted ? picturesWithinRange(filter.granted) : []),
+    ...(filter.stays ? [takenDuring(filter.stays)] : []),
+    ...(filter.filmedIn ? [filmedOnlyIn(filter.filmedIn)] : []),
+    ...(filter.showing ? [{ filmedIn: [...filter.showing] }] : []),
+  ];
 
   return {
     ...(filter.cameraId ? { cameraId: filter.cameraId } : {}),
@@ -440,7 +541,7 @@ const where = (filter: MediaFilter): QueryFilter<MediaDocument> => {
     ...(filter.kind ? { kind: filter.kind } : {}),
     ...(filter.window !== undefined ? { window: filter.window } : {}),
     ...(Object.keys(capturedAt).length > 0 ? { capturedAt } : {}),
-    ...(granted.length > 0 ? { $and: granted } : {}),
+    ...(narrowed.length > 0 ? { $and: narrowed } : {}),
   };
 };
 
@@ -464,6 +565,7 @@ const serialise = (row: MediaDocument, redacted = false): Media => ({
   quality: row.quality,
   lengthSeconds: row.lengthSeconds,
   orientation: row.orientation ?? null,
+  ...(row.picturesGone ? { picturesGone: true } : {}),
   exportJob: row.exportJob
     ? { ...row.exportJob, startedAt: row.exportJob.startedAt?.toISOString() ?? null, endedAt: row.exportJob.endedAt?.toISOString() ?? null }
     : null,

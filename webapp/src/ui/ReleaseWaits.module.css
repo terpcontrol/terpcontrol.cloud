@@ -1,0 +1,4 @@
+/* Clear of the field above it, which a sheet's scrolled body cuts off right there. */
+.waits {
+  padding-block: var(--space-3);
+}

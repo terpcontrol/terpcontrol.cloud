@@ -1,3 +1,4 @@
+import { CalendarRange } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Device, Plan, PlanNotify } from '@fg2/shared-types/v1';
@@ -30,6 +31,7 @@ import styles from './Control.module.css';
 export function KeepAsTemplateSheet({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const { t } = useTranslation();
   const keep = useSavePlanTemplate();
+  const answer = useAnswered(keep, 'plan-templates');
   const [name, setName] = useState(plan.name);
   const [isPublic, setPublic] = useState(false);
 
@@ -56,7 +58,12 @@ export function KeepAsTemplateSheet({ plan, onClose }: { plan: Plan; onClose: ()
           className={`${ui.button} ${ui.primary} ${styles.submit}`}
           disabled={keep.isPending || name.trim() === ''}
           onClick={() =>
-            keep.mutate({ name: name.trim(), isPublic, steps: plan.steps.map(({ id: _id, ...step }) => step) }, { onSuccess: () => onClose() })
+            answer(
+              { name: name.trim(), isPublic, steps: plan.steps.map(({ id: _id, ...step }) => step) },
+              t('space.control.template.told.kept', { name: name.trim() }),
+              null,
+              onClose,
+            )
           }
         >
           {keep.isPending ? t('grow.lifecycle.saving') : t('space.control.template.keep')}
@@ -122,7 +129,9 @@ export function StartFromTemplateSheet({
         ) : null}
 
         {templates.isPending ? <Waiting lines={2} /> : null}
-        {!templates.isPending && items.length === 0 && !ready ? <NothingHere>{t('space.control.template.none')}</NothingHere> : null}
+        {!templates.isPending && items.length === 0 && !ready ? (
+          <NothingHere icon={CalendarRange}>{t('space.control.template.none')}</NothingHere>
+        ) : null}
         {ready && items.length > 0 ? <span className="label">{t('readyPlans.saved')}</span> : null}
 
         <ul className={ui.list}>

@@ -8,11 +8,12 @@ import { nameKey } from '@fg2/shared-types/v1-schemas/place-names.js';
 import { Term } from '@/ui/Help';
 import { lineGrow, readingNamesOf } from '@/ui/entries';
 import ui from '@/ui/ui.module.css';
-import { growDay } from '@/screens/grow/progress';
+import { growDay, insteadOfPhase } from '@/screens/grow/progress';
 import { livenessOf, measuredAtOf } from '@/screens/start/attention';
 import { LivenessPill } from '@/ui/LivenessPill';
 import { figure, targetFigure, UNIT } from '@/ui/units';
 import { Lines } from '@/ui/Lines';
+import { NothingHere } from '@/ui/PageState';
 import { Photo } from '@/ui/Photo';
 import { PictureViewer } from '@/ui/PictureViewer';
 import { dayLines } from '@/screens/grow/diary/days';
@@ -76,7 +77,7 @@ export function SharedSpace({
 
       {shown.length === 0 ? (
         windowIsCurrent(space.verdict.endsAt, now) ? (
-          <p className={`${ui.cardDashed} ${ui.note}`}>{t('space.noReadingsYet')}</p>
+          <NothingHere>{t('space.noReadingsYet')}</NothingHere>
         ) : (
           <WindowClimate verdict={space.verdict} />
         )
@@ -123,7 +124,7 @@ export function SharedSpace({
               <span className={styles.cardMeta}>
                 {[
                   growDay(t, grow),
-                  grow.stage ? t(`home.stage.${grow.stage}`) : null,
+                  insteadOfPhase(t, grow) ?? (grow.stage ? t(`home.stage.${grow.stage}`) : null),
                   grow.strains.join(', ') || null,
                   grow.plantCount ? t('home.card.plants', { count: grow.plantCount }) : null,
                 ]
@@ -219,7 +220,7 @@ function WindowClimate({ verdict }: { verdict: ClimateVerdict }) {
   const heard = TILES.flatMap(metric => verdict.metrics.filter(row => row.metric === metric && row.averageValue !== null));
   const at = (instant: string) => DateTime.fromISO(instant).toFormat(DATED_CLOCK);
 
-  if (heard.length === 0) return <p className={`${ui.cardDashed} ${ui.note}`}>{t('publicPage.windowClimate.none')}</p>;
+  if (heard.length === 0) return <NothingHere>{t('publicPage.windowClimate.none')}</NothingHere>;
 
   return (
     <section className={ui.stack2}>

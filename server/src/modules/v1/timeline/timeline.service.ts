@@ -7,6 +7,7 @@ import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant, isOutsider } from '@common/v1/access.types';
 import { calledIn } from '@common/v1/device-called';
 import { Stood, arrivalOf, stayOf } from '@common/v1/device-placements';
+import { livedStays } from '@common/v1/grow-sight';
 import { badRequest, notFound } from '@common/v1/problem';
 import { zoneOfOwner } from '@common/v1/owner-zone';
 import { peopleNamed } from '@common/v1/people';
@@ -25,15 +26,18 @@ import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService, type LiveReading } from '@modules/data/data.service';
 import {
   DIARY_KINDS,
+  EDGE_LINES,
   MACHINE_KINDS,
   TOLD_AS_STRETCHES,
   readingNamesOf,
   serialiseDiaryEntry,
   stretchEvent,
+  switchedOnAgain,
   toldOfRecord,
   writtenFor,
 } from '../diary/diary-entries';
 import { grantRedaction } from '../grow/redactions';
+import { newestAsHeld } from '../phase/target-record';
 import { SpaceLiveService } from '../space/space-live.service';
 import { SpacesService } from '../space/spaces.service';
 import { framesOf, shownCameras } from './frames';
@@ -115,13 +119,6 @@ const MAX_EVENTS = 500;
  */
 const MAX_MACHINE_EVENTS = 200;
 
-/**
- * How many of the lines that begin and end a maintenance or regulation off are read before the window: enough for the
- * last switching of every device of a place and a maintenance renewed a few times over, which is what a stretch cut
- * by the window's start is told from.
- */
-const EDGE_LINES = 50;
-
 @Injectable()
 export class TimelineService {
   constructor(
@@ -159,8 +156,13 @@ export class TimelineService {
     ]);
 
     // A link's window decides which grows it is told about: the ones that stood
-    // here inside it, not whatever moved in after the window closed.
-    const known = stood.filter(one => stoodDuring(one, spaceId, grant.range));
+    // here inside it, not whatever moved in after the window closed, nor what
+    // had ended before it opened. A link on one grow is told of that grow alone.
+    const known = stood.filter(
+      one => (grant.onlyGrow === undefined || one.id === grant.onlyGrow) && stoodDuring({ placements: livedStays(one) }, spaceId, grant.range),
+    );
+    // A window that has closed says nothing of the place since: no reading of now, and no word newer than its end.
+    const closed = grant.range.endsAt !== null && grant.range.endsAt < now;
     const grow = this.growFor(asked, known, spaceId, storyEndsAt(grant.range, now));
     const window = windowOf(asked.range, grant, grow, grow ? await zoneOfOwner(this.users, grow.ownerId) : null, at, asked.stepSeconds, asked.window);
     const metrics = asked.metrics ?? PANEL_METRICS;
@@ -201,8 +203,11 @@ export class TimelineService {
         .sort({ startedAt: 1 })
         .lean<StoredAlert[]>(),
       this.eventsOf(grant, spaceId, growIds, window, now),
-      shownCameras(this.cameras, [spaceId], grant.includeCameras).then(all => camerasOfDevice(all, asked.deviceId)),
-      recordAcross(this.targetRecord, present.find(one => one.device.id === steering?.id) ?? null, before, window),
+      shownCameras(this.cameras, [spaceId], grant.includeCameras, window).then(all => camerasOfDevice(all, asked.deviceId)),
+      recordAcross(this.targetRecord, present.find(one => one.device.id === steering?.id) ?? null, before, window).then(rows =>
+        // A minute's grace: the window of a page that shows now ends where the request pointed.
+        steering && window.endsAt.getTime() >= now.getTime() - 60_000 ? newestAsHeld(rows, steering) : rows,
+      ),
     ]);
 
     const [watched, frames, hide, ends, raised] = await Promise.all([
@@ -239,10 +244,13 @@ export class TimelineService {
             this.data,
             devices.filter(device => device.spaceId === spaceId && (!steering || asked.deviceId !== undefined || device.id === steering.id)),
             spaceId,
+            grant.range,
+            now,
           );
     // The silences are the drawn device's: the one the curves are of, else the one device whose outputs speak for the place.
     const quiet = own ?? series.find(one => one.series.deviceId === drawn?.id) ?? null;
-    const around = quiet && heardNothing(quiet) ? await this.samplesAround(quiet.series.deviceId, present, spaceId, window, now) : null;
+    const around =
+      quiet && heardNothing(quiet) ? await this.samplesAround(quiet.series.deviceId, present, spaceId, window, storyEndsAt(grant.range, now)) : null;
 
     return {
       spaceId: space.id,
@@ -270,9 +278,10 @@ export class TimelineService {
       silences: silencesOf(quiet, window, around),
       // One `last()` more per read: "now" is then the same figures for the owner, a member and a link's reader.
       // CO2, the leaf and the light read from the device whose curve of them is drawn, as their panels are.
-      reading: drawn
-        ? withPlaceWide(readingOf(await this.data.live(drawn.id), metrics), await this.livesOf(placeWideSourcesOf(own, others, metrics)))
-        : null,
+      reading:
+        drawn && !closed
+          ? withPlaceWide(readingOf(await this.data.live(drawn.id), metrics), await this.livesOf(placeWideSourcesOf(own, others, metrics)))
+          : null,
       lastReadingAt: newestOf([...heard.values()]),
       // An alarm is the keeper's: when a tent stood outside its rules is not a reader's from outside, nor are the ids.
       alarms: isOutsider(grant) ? [] : alerts.map(alert => alarmOf(alert, watched.get(alert.ruleId ?? '') ?? null, ends)),
@@ -322,7 +331,7 @@ export class TimelineService {
    * the first months carried more than nothing.
    */
   private async eventsOf(grant: Grant, spaceId: string, growIds: string[], window: TimelineWindow, now: Date): Promise<SpaceEvents> {
-    const recordedHere = { $or: [{ spaceId }, { growId: { $in: growIds } }] };
+    const recordedHere = grant.onlyGrow === undefined ? { $or: [{ spaceId }, { growId: { $in: growIds } }] } : { growId: grant.onlyGrow };
     const of = (kinds: readonly string[]) => ({
       $and: [recordedHere, { kind: { $in: kinds } }, withinRange('occurredAt', window), writtenFor(grant)],
     });
@@ -356,8 +365,9 @@ export class TimelineService {
     // Maintenance and regulation off are told as the stretches they were, as Start and the grow's diary tell them -
     // whole where the window cuts one: a maintenance begun before it was lost, and one that ended after it read as
     // still running. Each is told from its true start to its true end; only one that has not ended by now runs on.
-    const told = toldOfRecord(machine);
-    const runs = toldOfRecord([...before, ...since]);
+    const told = toldOfRecord(machine, new Map());
+    const switches = [...before, ...since];
+    const runs = toldOfRecord(switches, await switchedOnAgain(this.targetRecord, switches, grant.range));
     const across = (run: Span) => run.startsAt <= window.endsAt && run.endsAt >= window.startsAt;
 
     return {
@@ -593,7 +603,7 @@ const raisedHere = (spaceId: string, present: readonly Stood[], window: Span): Q
 });
 
 /** Whether the grow's plants stood in this space at any point in the window; an open end reaches as far as it likes. */
-const stoodDuring = (grow: GrowDocument, spaceId: string, window: { startsAt: Date | null; endsAt: Date | null }): boolean =>
+const stoodDuring = (grow: Pick<GrowDocument, 'placements'>, spaceId: string, window: { startsAt: Date | null; endsAt: Date | null }): boolean =>
   grow.placements.some(
     placement =>
       placement.spaceId === spaceId &&

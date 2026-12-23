@@ -1,6 +1,7 @@
 #include "devicetime.h"
 #include "settings.h"
 #include "wifi.h"
+#include <sys/time.h>
 
 namespace fg {
 
@@ -75,6 +76,32 @@ namespace fg {
     else {
       snprintf(buf, size, "UTC%c%d", minutes < 0 ? '-' : '+', magnitude / 60);
     }
+  }
+
+  void showClockEditor(UserInterface* ui, uint32_t* timeofday, std::function<void(time_t)> set_rtc) {
+    const uint32_t shown = utcToLocal(*timeofday) / 60;
+    ui->push<TimeEntry>(timeLabel(Text::SYSTEM_TIME_UTC, Text::SYSTEM_TIME), utcToLocal(*timeofday), [ui, timeofday, set_rtc, shown](uint32_t value) {
+      // Unchanged, the clock keeps its seconds: set again and again by
+      // presses alone it would stand still at the minute.
+      if(value / 60 == shown) {
+        ui->pop();
+        return;
+      }
+      // The date stays as it is; only the time of day changes. A clock from
+      // before 2000 is no date to keep, and the RTC counts from 2000.
+      time_t now = time(nullptr);
+      if(now < 946684800) now = 946684800;
+      // The new time nearest to the clock's, so a clock a minute slow at
+      // midnight is not set back a whole day.
+      time_t changed = now - now % 86400 + localToUtc(value);
+      if(changed - now > 43200) changed -= 86400;
+      else if(now - changed > 43200) changed += 86400;
+      struct timeval time_now = {changed, 0};
+      settimeofday(&time_now, NULL);
+      set_rtc(changed);
+      *timeofday = localToUtc(value);
+      ui->pop();
+    });
   }
 
   void showTimezoneEditor(UserInterface* ui, std::function<void()> done) {

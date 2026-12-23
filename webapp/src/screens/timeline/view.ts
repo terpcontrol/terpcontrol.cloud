@@ -349,6 +349,11 @@ export const definitionOf = (
       : { kind: 'last', forSeconds: Math.round((view.last ?? (ROLLING[view.range] as number)) / 1000) },
   layout: view.one ? 'overlay' : 'stacked',
   intervalSeconds: view.stepSeconds ?? 0,
+  // As ticked, not as drawn: a window without a device's line has not unticked them.
+  diary: view.show === null || view.show.includes('diary'),
+  machine: view.show === null || view.show.includes('machine'),
+  vpdHalf: view.vpdHalf,
+  compare: view.compare && { type: view.compare.kind, id: view.compare.id },
 });
 
 /** A saved view, as the change of the address that opens it. A stretch of a grow is opened where the place has one, else as the last day. */
@@ -371,9 +376,11 @@ export const appliedOf = ({ definition }: ChartView, growId: string | null): Par
       ...definition.measurements.map(key => `m.${key}`),
       ...(definition.outputs.includes('light') ? ['light'] : []),
       ...(definition.outputs.some(output => output !== 'light') ? ['outputs'] : []),
-      'diary',
-      'machine',
+      ...(definition.diary === false ? [] : ['diary']),
+      ...(definition.machine === false ? [] : ['machine']),
     ],
+    vpdHalf: definition.vpdHalf ?? 'all',
+    compare: definition.compare ? { kind: definition.compare.type, id: definition.compare.id } : null,
     one: definition.layout === 'overlay',
     stepSeconds: definition.intervalSeconds >= 5 ? definition.intervalSeconds : null,
   };

@@ -1,4 +1,4 @@
-import { CameraOff, Clock } from 'lucide-react';
+import { CameraOff, Clock, Hourglass } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
@@ -120,7 +120,12 @@ function WindowBanner({ resolution, now }: { resolution: SharedResolution; now: 
           {t('publicPage.noCameras')}
         </p>
       )}
-      {resolution.expiresAt ? <p className={styles.bannerLine}>{t('publicPage.expires', { date: day(resolution.expiresAt) })}</p> : null}
+      {resolution.expiresAt ? (
+        <p className={styles.bannerLine}>
+          <Hourglass size={13} strokeWidth={1.75} aria-hidden />
+          {t('publicPage.expires', { date: day(resolution.expiresAt) })}
+        </p>
+      ) : null}
     </aside>
   );
 }

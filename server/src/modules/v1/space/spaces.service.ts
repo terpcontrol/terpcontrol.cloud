@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AccessNeed, ProblemError, Space, SpaceCreate, SpaceUpdate } from '@fg2/shared-types/v1';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
+import { endSight, endSightWith } from '@common/v1/grow-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { conflict, notFound, unprocessable } from '@common/v1/problem';
@@ -162,7 +163,9 @@ export class SpacesService {
     if ((kind === 'room') !== (space.kind === 'room')) throw roomByItself('A place does not become a room, nor a room a place.');
     this.refuseTwoRooms(body);
     // Which room a place stands in decides who is let into it and can end a room with its members: the owner's, not a manager's.
-    if (body.roomName !== undefined || (body.roomId !== undefined && body.roomId !== space.roomId)) {
+    // And how long its climate is kept decides what of the owner's record is thinned out for good.
+    const thinned = body.retention !== undefined && body.retention.climateDays !== (space.retention?.climateDays ?? null);
+    if (thinned || body.roomName !== undefined || (body.roomId !== undefined && body.roomId !== space.roomId)) {
       await this.access.require(ctx, subjectRef('space', id), 'own');
     }
     // The grouping is one level deep in both directions: a room holds spaces, a room never hangs in one.
@@ -192,6 +195,11 @@ export class SpacesService {
       ...(body.presetPrompt === undefined ? {} : { presetPrompt: body.presetPrompt }),
       ...(body.retention === undefined ? {} : { retention: { climateDays: body.retention.climateDays } }),
     };
+
+    // Leaving a room is leaving its members, who hold the place through it alone.
+    if (roomId !== undefined && roomId !== space.roomId && space.roomId !== null) {
+      await endSight(this.grows, { spaceIds: [id], userIds: await this.memberships.distinct('userId', { spaceId: space.roomId }) });
+    }
 
     const changed = await this.spaces.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean<SpaceDocument>();
     if (!changed) throw notFound('space_not_found', 'There is no space with that id.');
@@ -254,6 +262,8 @@ export class SpacesService {
     if (kept) return;
 
     await this.spaces.updateOne({ id: roomId }, { $set: { archivedAt: new Date() } });
+    // While they still name it: its members held them through it.
+    await this.endSightInto(roomId);
     // The ended places still naming it stand in no room: none of them hangs in one that is gone.
     await this.spaces.updateMany({ roomId }, { $set: { roomId: null } });
     await this.closeWaysInto(roomId);
@@ -266,10 +276,17 @@ export class SpacesService {
    * A grow's reminders are the grow's and go where it goes.
    */
   private async closeWaysInto(spaceId: string): Promise<void> {
+    await this.endSightInto(spaceId);
     await this.memberships.deleteMany({ spaceId });
     await this.invites.deleteMany({ spaceId });
     await this.shareLinks.deleteMany({ 'subject.type': 'space', 'subject.id': spaceId });
     await this.reminders.deleteMany({ 'subject.type': 'space', 'subject.id': spaceId });
+  }
+
+  /** The members of a place or a room see no more of it from now on, whatever of theirs still stands there. */
+  private async endSightInto(spaceId: string): Promise<void> {
+    const rows = await this.memberships.find({ spaceId }, { userId: 1, spaceId: 1 }).lean<Pick<MembershipDocument, 'userId' | 'spaceId'>[]>();
+    await endSightWith({ spaces: this.spaces, grows: this.grows }, rows);
   }
 
   /**

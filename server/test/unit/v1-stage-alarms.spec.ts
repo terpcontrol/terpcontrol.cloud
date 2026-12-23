@@ -324,10 +324,11 @@ describe('a device stood in a space', () => {
       followClimate: async () => undefined,
       dropStage: async deviceId => void dropped.push(deviceId),
       leaveClimate: async () => undefined,
+      leaveSpell: async () => undefined,
       climateHere: async () => null,
       stageOf: deviceIds => service.stageOf(deviceIds),
     };
-    phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, alarms);
+    phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, alarms);
   });
 
   it('takes the stage the plants standing there are in', async () => {
@@ -415,6 +416,7 @@ describe('a device stood in a space', () => {
   });
 
   it('takes the bands of a stage recorded over a place that already runs its mode, whose climate it then is', async () => {
+    await db.spaces.create({ id: TENT, ownerId: 'user-owner', kind: 'tent', name: 'Tent' });
     await aGrow([], [{ id: 'pl1', spaceId: TENT, startedAt: at(1), endedAt: null, plantIds: null }]);
     await db.devices.create({ id: DEVICE, type: 'controller', ownerId: 'user-owner', spaceId: TENT, configuration: { workmode: 'breed' } });
     const recorded = { growId: GROW, preset: null, source: 'human' as const, setBy: 'user-owner', plantIds: null, deviceId: DEVICE, spaceId: TENT };
@@ -422,6 +424,20 @@ describe('a device stood in a space', () => {
     await phases.setPhase({ ...recorded, targets: null, stage: 'drying', climateWritten: false });
     expect(applied).toEqual([]);
     await phases.setPhase({ ...recorded, targets: null, stage: 'germination', climateWritten: false });
+    expect(applied).toEqual([{ deviceId: DEVICE, stage: 'germination', preset: null }]);
+  });
+
+  it('leaves the bands of a place alone when somebody without access to it records a stage on their grow there', async () => {
+    await db.spaces.create({ id: TENT, ownerId: 'user-host', kind: 'tent', name: 'Tent' });
+    await aGrow([], [{ id: 'pl1', spaceId: TENT, startedAt: at(1), endedAt: null, plantIds: null }]);
+    await db.devices.create({ id: DEVICE, type: 'controller', ownerId: 'user-host', spaceId: TENT, configuration: { workmode: 'breed' } });
+    const recorded = { growId: GROW, preset: null, source: 'human' as const, plantIds: null, deviceId: DEVICE, spaceId: TENT, targets: null };
+
+    await phases.setPhase({ ...recorded, setBy: 'user-owner', stage: 'germination', climateWritten: false });
+    expect(applied).toEqual([]);
+
+    await phases.setPhase({ ...recorded, setBy: 'user-host', stage: 'drying', climateWritten: false });
+    await phases.setPhase({ ...recorded, setBy: 'user-host', stage: 'germination', climateWritten: false });
     expect(applied).toEqual([{ deviceId: DEVICE, stage: 'germination', preset: null }]);
   });
 });
@@ -436,7 +452,7 @@ describe('a second grow started beside one in flower', () => {
     const writer = new EntryWriterService(db.entries);
     const alerts = new AlertService(db.alerts, writer, { deliver: async () => undefined } as unknown as AlarmDeliveryService);
     const engine = new AlarmEngineService(db.alarmRules, db.devices, { points: async () => [] } as unknown as DataService, alerts);
-    const phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, service);
+    const phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, db.spaces, db.memberships, service);
     const grows = growsOn(db, accessOn(db), { writer, phases });
     const humid = (at: Date) => engine.onSample({ deviceId: DEVICE, measuredAt: at, values: { humidity: 62 }, outputs: {} });
     const since = new Date(Date.now() - 30 * 24 * 3600_000);
@@ -542,7 +558,7 @@ describe('every climate written moves the place´s bands', () => {
   beforeEach(async () => {
     ({ configuration } = deviceStackOn(db, null, { [STAGE_ALARMS]: service }));
     const writer = new EntryWriterService(db.entries);
-    const phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, service);
+    const phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, db.spaces, db.memberships, service);
     grows = growsOn(db, accessOn(db), { writer, phases, presets: new ClimatePresetsService(db.devices, configuration) });
     await db.devices.create([
       { id: DEVICE, type: 'controller', ownerId: OWNER, spaceId: TENT, configuration: DOCUMENT },
@@ -662,6 +678,33 @@ describe('every climate written moves the place´s bands', () => {
     expect(await bands()).toEqual(VEG);
   });
 
+  /** The menu's own "Standard" is the end of a spell like any other: name and bands with the figures. */
+  it('ends a spell ended at the device´s own menu on the climate it came from, through an "off" in between too', async () => {
+    ({ configuration, ingest } = deviceStackOn(db, null, { [STAGE_ALARMS]: service }));
+    const menu = async (workmode: string) => ingest.handle(`/devices/${DEVICE}/configuration`, JSON.stringify({ ...(await document()), workmode }));
+    const named = async () => (await db.devices.findOne({ id: DEVICE }).lean())!.appliedClimate;
+
+    for (const spell of ['drying', 'germination'] as const) {
+      for (const way of [['small'], ['off', 'small']]) {
+        await steuerung('flowering');
+        await steuerung(spell);
+        expect(await bands()).not.toEqual(FLOWER);
+        for (const mode of way) await menu(mode);
+
+        expect(await bands()).toEqual(FLOWER);
+        expect(await bands(OTHER)).toEqual(FLOWER);
+        expect(await named()).toEqual({ stage: 'flowering', preset: null });
+      }
+    }
+
+    // From no named climate, the place watches no stage's lines until one is written.
+    await db.devices.updateOne({ id: DEVICE }, { $set: { appliedClimate: null } });
+    await steuerung('drying');
+    await menu('small');
+    expect(await bands()).toEqual([undefined, undefined, undefined]);
+    expect(await named()).toBeNull();
+  });
+
   describe('a Grow-Plan step', () => {
     const NOW = new Date();
     /** The device's Grow-Plan, standing on one step, and the engine's pass at `now` (the device answering). */
@@ -679,7 +722,7 @@ describe('every climate written moves the place´s bands', () => {
         state: { status: 'running', activeStepIndex: 0, stepStartedAt: now, pausedElapsedMs: 0, lastAppliedAt },
       });
       const mail = { send: async () => undefined } as unknown as MailService;
-      const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, service);
+      const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, service);
       const progress = new PlanProgressService(
         db.plans,
         db.devices,
@@ -789,6 +832,27 @@ describe('every climate written moves the place´s bands', () => {
     const seedling = presetConfiguration('seedling', null, DOCUMENT, true)!;
     expect(await document()).toMatchObject({ day: seedling.day, night: seedling.night, workmode: 'small' });
     expect(await db.devices.findOne({ id: DEVICE }).lean()).toMatchObject({ appliedClimate: { stage: 'seedling', preset: null } });
+  });
+
+  /** Ended while the device is switched off, the figures from before come back, and the end sheet is told so. */
+  it('ends a germination begun from no named climate on the figures from before while regulation is off, and says so', async () => {
+    await steuerung('germination');
+    await configuration.configure(DEVICE, { control: false }, OWNER);
+    const told = async () => {
+      const device = (await db.devices.findOne({ id: DEVICE }).lean())!;
+      return spellEndsOn(controlOf('controller', device.configuration, device.baseWorkmode), device);
+    };
+    expect(await told()).toEqual({ endsOn: null });
+    // Switched on again it germinates on, and ends on "Sämling · mit Licht" as ever.
+    await configuration.configure(DEVICE, { control: true }, OWNER);
+    expect(await told()).toEqual({ endsOn: { stage: 'seedling', preset: null } });
+    await configuration.configure(DEVICE, { control: false }, OWNER);
+
+    await configuration.configure(DEVICE, { mode: 'standard' }, OWNER);
+
+    expect(await bands()).toEqual([undefined, undefined, undefined]);
+    expect(await document()).toMatchObject({ day: DOCUMENT.day, night: DOCUMENT.night, workmode: 'off' });
+    expect((await db.devices.findOne({ id: DEVICE }).lean())?.appliedClimate ?? null).toBeNull();
   });
 
   /** A spell's figures are thrown away at its end anyway: one nudged by hand ends on the climate it came from, as an untouched one does. */

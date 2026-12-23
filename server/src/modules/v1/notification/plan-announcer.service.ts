@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PlanStep } from '@fg2/shared-types/v1';
+import { sendOut } from '@common/outgoing-messages';
 import { NamesService } from '@common/v1/names.service';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { PlanAnnouncer } from '@modules/v1/plan/plan-announcer.port';
@@ -29,6 +30,9 @@ export class PlanAnnouncerService implements PlanAnnouncer {
    * told is done with; so is somebody whose grid asks for nothing on this row,
    * because no later pass would tell them either. Somebody who is muted or in
    * their own night is neither, and is what makes the plan try again.
+   *
+   * What became of the message is not waited for: it does not change the answer,
+   * and the pass asking walks the plans of every account.
    */
   public async askedToConfirm(plan: StoredPlan, step: PlanStep): Promise<boolean> {
     const message = planAnnouncement(plan, step, await this.names.of(plan));
@@ -36,9 +40,8 @@ export class PlanAnnouncerService implements PlanAnnouncer {
 
     for (const userId of await this.recipients.forDevice(plan.deviceId)) {
       if (await this.notifications.told(userId, message.subject)) continue;
-      if ((await this.notifications.tell(userId, message)).length > 0) continue;
-
-      settled = settled && !(await this.notifications.silenced(userId, message.severity));
+      if (await this.notifications.silenced(userId, message.severity)) settled = false;
+      else sendOut(`Asking ${userId} to confirm a plan step`, this.notifications.tell(userId, message));
     }
 
     return settled;

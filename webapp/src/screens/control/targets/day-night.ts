@@ -94,6 +94,13 @@ export const halvesOf = (regime: Regime): Half[] => {
 export const hasDay = (regime: Regime): boolean => regime === 'cycle' || regime === 'always';
 
 /**
+ * Whether CO2 is dosed in the dark as well: "CO₂ auch nachts" is on, which the firmware follows in every night it
+ * keeps, and in no drying room and no germination.
+ */
+export const dosesAtNight = (configuration: DeviceConfiguration, regime: Regime): boolean =>
+  (regime === 'cycle' || regime === 'never') && (figureOf(configuration, 'co2', 'night') ?? 0) > 0;
+
+/**
  * Whether the humidity is held: not in greenhouse mode, and not by germination,
  * which holds a temperature alone - unless a humidifier socket goes on holding
  * the night's humidity there, as the grower chose.

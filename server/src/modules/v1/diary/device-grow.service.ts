@@ -17,7 +17,7 @@ import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DeviceAct, DeviceGrowPort, GrowPush, GrowPushTask } from '../../device-protocol/device-grow.port';
 import { standingIn } from '../grow/grow-places';
-import { NOTHING_HIDDEN, summaryOf } from '../grow/grow-serialiser';
+import { NOTHING_HIDDEN, plantsIn, summaryOf } from '../grow/grow-serialiser';
 import { DueTask, completionsOf, dueTasksOf, remindersAbout } from './due-tasks';
 import { reminderIdOf } from './task-ids';
 import { valuesFor } from './task-completions.service';
@@ -186,7 +186,10 @@ export class DeviceGrowService implements DeviceGrowPort {
     }
   }
 
-  /** The grow of these with the most plants in the place; of equals, the one standing there longest. */
+  /**
+   * The grow of these with the most plants in the place; of equals, the one standing there longest. Its stage and week
+   * are those of the plants in the place, as the app's card of the place states them.
+   */
   private async leadOf(
     standing: GrowDocument[],
     spaceId: string,
@@ -194,9 +197,9 @@ export class DeviceGrowService implements DeviceGrowPort {
   ): Promise<{ grow: GrowDocument; day: number; stage: GrowthStage | null; week: number } | null> {
     let best: { grow: GrowDocument; day: number; stage: GrowthStage | null; week: number; count: number; since: number } | null = null;
     for (const grow of standing) {
-      const plants = await this.plants.find({ growId: grow.id }).lean<PlantDocument[]>();
+      const plants = plantsIn(grow, await this.plants.find({ growId: grow.id }).lean<PlantDocument[]>(), spaceId);
       const summary = summaryOf(grow, plants, NOTHING_HIDDEN, await zoneOfOwner(this.users, grow.ownerId), now);
-      const count = summary.locations.find(location => location.spaceId === spaceId)?.plantIds.length ?? 0;
+      const count = plants.length;
       const since = Math.min(
         ...grow.placements
           .filter(placement => placement.spaceId === spaceId && placement.endedAt === null)

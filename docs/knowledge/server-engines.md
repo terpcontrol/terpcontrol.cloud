@@ -133,8 +133,9 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   focused critic saw "Keimung · 3 Tage → Sämling", both steps without figures, keep germination's "Zu kalt unter
   20 °C · Kritisch" over a lit day and fire it at the 20 °C night target): a step that writes nothing but a stage, or
   nothing, ending a germination puts the device on the climate the spell came from, else on "Sämling · mit Licht" -
-  figures, name and bands; one with figures writes its own climate. A drying spell ended by such a step - a curing
-  step - keeps its bands, as a stage only recorded does. **Taking a save back puts the bands back** (the same session; the walk found "Widerrufen" of a preset over
+  figures, name and bands; one with figures writes its own climate. A drying spell ended by such a step gives the
+  figures, name and bands from before back too, except by a curing step: what dried goes into jars, so that keeps the
+  drying room's figures and bands and lights nothing. **Taking a save back puts the bands back** (the same session; the walk found "Widerrufen" of a preset over
   unnamed targets leaving the preset's bands): a save that moved them answers the climate they followed before
   (`bandsBefore`, `StageAlarms.climateHere`, the one most of the place's devices carry), and its undo sends it back as
   `bands`, which decides over `preset` - that climate's bands again, or none (`leaveClimate`) where there were none.
@@ -144,16 +145,27 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   reads the climate from the controller's rules before the write (`rulesClimate`). A spell ended by its own button -
   "Keimung beenden", "Trocknung beenden" - ends on the climate it came from: the name the device had when the spell
   began is kept with the figures (`climateBeforeSpell`) and comes back with them, and the bands follow it ("Veg"
-  before a germination is "Veg" after it; `namedAfter`; a spell begun at the device's own menu kept nothing and ends
-  on the name it still carries, `climateBefore`). **Where no climate had a name before it**, a germination begun
+  before a germination is "Veg" after it; `namedAfter`; a spell begun at the device's own menu keeps the name too, where
+  there is one, `climateBefore`). **Where no climate had a name before it**, a germination begun
   through the cloud ends on "Sämling · mit Licht" - its figures merged in by `store`, its name and its bands (Chris,
   2026-11-16, question 81) - and a drying spell gives the figures back and drops the stage bands until a climate is
   written (the session's analogue). **A spell nudged by hand while it ran ends the same way**, on the climate it came
   from (the same session, after its focused critic: the end throws the spell's figures away anyway); what it put
   aside is let go only when it ends, so neither a figure changed by hand nor a step's re-send forgets it. A
-  germination switched off and on again is still the same spell (`inSpell` reads the base mode). The device's control says what ending puts
-  it on (`control.endsOn`, `spellEndsOn`), and the end sheet says it before the tap. A stage only recorded, a figure
-  changed by hand and its undo, settings changed at the device's own menu, a correction and a withdrawal move none -
+  germination switched off and on again is still the same spell (`inSpell` reads the base mode). Ended while it is
+  switched off, it is over with that write: figures, name and bands are back before the device is switched on
+  again - the figures from before also where no climate had a name, not "Sämling · mit Licht". The device's control says what ending puts
+  it on (`control.endsOn`, `spellEndsOn`), and the end sheet says it before the tap. **A spell ended at the device's own
+  menu ends the same way**: the menu changes the work mode and nothing else, so the figures the spell wrote over, the
+  climate's name and the bands come back from what the cloud kept, and go to the device (`endedAtMenu`,
+  `DeviceConfigurationService.endedAtDevice`). Where nothing had a name, only the rules the spell itself put there go
+  (`StageAlarms.leaveSpell`): a drying tried at the menu put none, and once took every stage rule of the place with
+  it, a grower's changes included. A figure the same document moved stays the grower's, and a germination
+  no climate had a name before gets its night back but no "Sämling", which nobody chose there. "Off" at the menu only
+  pauses a drying spell (`inDrying`): dry - off - dry goes on at 18 °C, and any mode that regulates ends it; the app's
+  own off ends it at once. A device left at a drying room's figures before the server did this is not put right by
+  itself, since what it held is gone: it needs a climate. A stage only recorded, a figure changed by hand and its undo,
+  any other setting changed at the menu, a correction and a withdrawal move none -
   but a germination or a drying
   recorded over a place that already runs that mode, set at the device, takes its bands, since that is the climate
   in force (`runsItsMode`). A device put into a place takes the stage its neighbours' bands come from, else the phase
@@ -187,6 +199,25 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   `utils/webhookTemplate.ts`, trigger and resolve targets split by `|`, optionally called through the device's tunnel
   to reach a home network; a failure becomes a `message-alarm-webhook-error` line) or is routed by the person's
   settings: `alertCategory` sends critical to `alerts`, warning to `warnings`, info nowhere.
+- **Whoever judges does not wait for whoever is told** (the audit of 2026-12-22): a receiver that does not answer
+  costs its own message and nothing else. `AlarmDeliveryService.deliver` returns at once and keeps only what one rule
+  or camera says in order, the all-clear after its alarm; what has stood in that line for ten minutes is dropped where
+  a newer one waits behind it, so the last word is always said. `NotificationService` asks a person's channels, and the
+  people of an alert, beside each other, and so does the task announcer. The plan engine sends its mail and its ask to
+  confirm the same way (whether an ask is settled depends on who is being kept quiet, not on what became of the
+  message). A device or camera whose judging fails does not end
+  the pass; devices are counted as `unjudged`, a camera leaves the pass counted as failed.
+- **A message nobody waits for is handed to `sendOut`** (`common/outgoing-messages.ts`): its alarm or step is already
+  written down as said, so nothing would send it again. A stop waits up to 25 s for those on their way, before the
+  tunnels and the database go, and logs the ones it leaves behind.
+- **Every message has a limit, and a new sender needs one too.** Push, webhooks and Telegram: 10 s for the whole answer
+  (`ANSWER_WITHIN_MS`, `common/answer-limit.ts`). A webhook through the tunnel: 5 min, most of it for its turn behind a
+  camera; once it has the tunnel, 30 s without traffic end it. The mail server: 30 s of silence at any step, 2 min a
+  mail (`mail.service.ts`). `web-push`'s own `timeout` is not enough: it starts over with every byte, and an answer cut
+  off halfway never settles its promise. Because alarms go out beside each other - a whole fleet at once when the
+  broker was away - mail takes 5 connections at a time, with 2 more for the mails about an account's access, the
+  Telegram bot sends 3 messages, and an account gets 5 pushes at a time and 30 s for all of them. An account keeps 100
+  push subscriptions; the oldest goes for a new one, and that browser's switch in the app stays on all the same.
 - **A notification is written in the account's language** (Chris, 2026-12-22; `preferences.locale`, times in
   `preferences.timezone`), each person of a place in their own, a rule's own mail and a plan's mails in the device
   owner's. It names the place, the rule and the device as the app does and gives a figure with its unit, never an id:
@@ -219,10 +250,20 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   `document-figures.ts`; the redesign session of 2026-11-13): nothing clamps a hand's figure; a figure the device
   already holds and what the server writes itself (presets, drying) are not held to it again. A save answers what
   was stored, not what the device runs. It keeps the figures the
-  current work mode does not use (`idle-figures.ts`); drying and germination remember what to return to
-  (`drying-return.ts`, `germination-memory.ts`). Which modes end germination and get the night from before it back is
+  current work mode does not use (`idle-figures.ts`); drying and germination remember what to return to, and one
+  function says what is put aside and what comes back for every write, the app's and the menu's, however the two follow
+  on each other (`spellTurn`, `dark-spells.ts`): a figure the write brings itself stands, every other comes back - with
+  each spell settling its own, drying, then germination, then light left the drying room's day, CO₂ and a lamp at 0 %.
+  An AIR fan has no work mode; put on a drying or germination climate with its place, it keeps what it held before
+  (`beforeDrying`, `keptByAFan`) and gets it back when the place's controller or fridge leaves the dark, or when the
+  fan leaves the place (`lampsFollow`), unless it was given another climate or changed by hand since. In a place without
+  such a device the climate stays the fan's. Switched off at the menu while it dries, a device keeps its place's lamp
+  modules dark (`darkIn`). Which modes end germination and get the night from before it back is
   `SCHEDULED_MODES` in `day-night.ts`, the modes with a day and a night: a mode added there changes how germination
-  ends too. A person's save writes one diary line naming what moved, a save that moves nothing writes none. A light
+  ends too. **One write of a device at a time** (`store`, `inTurn`): each reads the document, changes it and stores the whole of it,
+  so of two at the same moment one was lost; what a device uploads and what a `fetch` is answered take their turn too. A person's save writes one diary line naming what moved, a save that
+  moves nothing writes none; regulation going off or coming on is written down whoever did it - a phase, a plan step,
+  the menu (`writeRegulation`) -, since the diary tells the time between the two as one stretch. A light
   window is named whole when either of its times moved - `daynight.day`/`night`, or a LIGHT's own `day`/`night` at
   the top of its document - since one time alone says nothing of 24 hours or none (`withScheduleWhole`). The line's
   parameters are the figures, the work mode where it decides what a figure is (a drying room's or a germination's,
@@ -248,7 +289,12 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   and presets merge inside each section, so a figure a step leaves out keeps the controller's value. The plan engine
   re-sends the running step at most hourly, so a step carries only the figures it shows, its light hours keep the
   device's on-time unless the step names one (`plan-steps.ts`), and a client setting figures by hand over a running
-  plan pauses it first. **A plan moves the grow it was started for** (`plans.growId`, served as `Plan.growId`; the
+  plan pauses it first. **The engine writes a plan only where it still stands as it read it** (`storeWhereItStood`,
+  `stands`): a pass walks every plan and sends mail in between, and its write put a plan paused meanwhile back to
+  running, or a step over a climate just chosen. **The last step reaches a device that was offline over the plan's
+  end**: it is stored for the device before the plan ends or waits, and the device fetches it when it is back; every
+  other step is still held until its device answers. A task's line is checked before the plan moves on
+  (`requireWritable`), so a refused entry leaves the step waiting. **A plan moves the grow it was started for** (`plans.growId`, served as `Plan.growId`; the
   redesign session of 2026-11-16, after the eleventh whole-app walk found "Hier weitermachen" putting a grow begun
   beside the plan's into its stage): started afresh it takes the grow the start asked for (`growId` on a `resume` or
   `goto` of a plan at rest: the place's lead grow, which the plan screen names before the tap) while that stands
@@ -303,9 +349,12 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
 - Times of day stay on the owner's wall clock: the device keeps a `scheduleClock`, and `ScheduleClockService` moves
   the UTC times within a minute of the owner's offset changing (DST, another zone) - once the account chose a zone.
 - `targetChanges` records what a device aimed at, written only when targets or the day/night cycle change; bands over
-  the past are drawn from it. For an hour after a change (`SETTLE_SECONDS`) a reading between the old and the new band
-  counts as on target. A preset writes its CO2 target only to a fridge or a device reporting `co2=on` (the firmware zeroes
-  one without a sensor); a device without the key, old firmware, keeps the target it has. A fridge always has its
+  the past are drawn from it. What a device aims at is what it follows (`aimedAt`, `held-targets.ts`): an AIR fan states
+  both targets whatever its mode and follows none at a fixed speed, one in the temperature or humidity mode; and CO2 has
+  a target at night where the device doses then (`Cycle.co2AtNight`). Rows from before say neither, so the newest is
+  read with what the device runs now (`newestAsHeld`) and older ones stay as they were written. For an hour after a change (`SETTLE_SECONDS`) a reading between the old and the new band
+  counts as on target. A preset writes its CO2 target only to a fridge or a device reporting `co2=on` (controller builds
+  before 2026-12-22 zero one without a sensor); a device without the key, old firmware, keeps the target it has. A fridge always has its
   sensor - its firmware stops regulating without one - so its `co2` report is not stored (`023-fridge-co2-sensor`
   cleared a stale `off` that had hidden a fridge's CO2 target, readings and alarms). Whoever reads a controller's
   targets out of its document - setpoints, target record, timeline, plans, presets, verdicts - does it with
@@ -471,7 +520,10 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   every device of the place, told as one stretch (`maintenanceRuns`), and regulation switched off and on again -
   the settings line whose work mode goes to `off` and back, a `controlOff` stretch per device, overlapping runs
   merged and one still running left open (the redesign session of 2026-11-13, after the whole-app walk: switching
-  it off left no line while maintenance did). Then the lines: the grow's own - what people
+  it off left no line while maintenance did). A switch-off with no switch-on after it - regulation came back at the
+  device's menu, by a phase or by a plan before those wrote a line - ends where the target record first says a mode
+  that regulates (`switchedOnAgain`; a socket's record knows none). The lines are read from before the page as well,
+  each stretch is kept to the grow's stay, and only the day still running can say it is on. Then the lines: the grow's own - what people
   wrote, and the alarms raised where it stood while it stood there (`linesOfGrow`) - and for the people who
   keep the place the plan's steps there (found by place and kept by placement). **What else a device logs about itself is not
   diary**: restarts, a sensor deviating, a changed setting stay in the device's record and in Verlauf. The last
@@ -524,6 +576,17 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   the new start under a report whose first chapter began at the old one. A phase or a placement that began later
   than the grow is a fact of its own and stays. The mirror of `startCarriedBy` in the phase writer, which moves
   the start with a first phase that is corrected.
+- **A chapter of the Bericht counts the lines of its grow days**, not of the hours since its phase was set
+  (`tellsOf`, `diary/report.service.ts`; Chris, 2026-12-22): what was watered in the morning of the day the grow went
+  into flower in the evening was in no chapter. Only a day two phases of the same plants began on is divided at the
+  moment the second did, so that nothing is counted twice. A line from before the grow's start is in no chapter.
+- **What a place, its device and a card say of a grow is about its plants there** (`plantsIn` before
+  `growCardOf`, `grow/grow-serialiser.ts`; Chris, 2026-12-22): of a grow split over two places the tent with the
+  flowering plants said "Trocknung", the stage of the rest of it elsewhere. Without plants in the record it is the
+  whole grow's.
+- **That every plant is cut is said as `allCut`, not worked out from the counts**: a reader the owner hides counts
+  from - every link by default - gets `standingCount: null` and was told the stage of plants long cut. A link whose
+  window has ended is told of the plants as they were at its end (`plantsUpTo`).
 - **A day's share is the 24-hour verdict asked of one date** (`day-climate.ts` calls `verdictOf`) over 5-minute
   means, judged by the target record alone: a day before the record's first row has no share (the verdict's own
   fallback, the first row standing for everything before it, is not used here), a day whose record begins inside it

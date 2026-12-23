@@ -3,6 +3,7 @@ import { OutputMetric, SeriesPoint } from '@fg2/shared-types/v1';
 import { MAINTENANCE_SETTLE_SECONDS, RECEIPT_SECONDS } from '@fg2/shared-types/v1-schemas';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
+import { OutgoingMessagesService } from '@common/outgoing-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { NamesService } from '@common/v1/names.service';
 import { AlarmDeliveryService } from '@modules/alarm/alarm-delivery.service';
@@ -79,7 +80,11 @@ const ruleFor = (over: Partial<StoredAlarmRule> = {}): StoredAlarmRule => ({
   ...over,
 });
 
-const reads = (temperature: number, at: Date) => engine.onSample({ deviceId: DEVICE, measuredAt: at, values: { temperature }, outputs: {} });
+/** Judged, and what is sent for it out: the judging itself does not wait for that. */
+const reads = async (temperature: number, at: Date) => {
+  await engine.onSample({ deviceId: DEVICE, measuredAt: at, values: { temperature }, outputs: {} });
+  await new OutgoingMessagesService().onModuleDestroy();
+};
 
 /** The same message, read for what the controller was driving rather than for what it measured. */
 const drives = (outputs: Partial<Record<OutputMetric, number>>, at: Date) =>

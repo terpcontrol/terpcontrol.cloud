@@ -1,6 +1,6 @@
 ---
 summary: The app rewrite is complete (merged 2026-10-04) and the navigation redesign on top of it is built - where their decisions and knowledge live, what the redesign session decided that Chris has not confirmed, what is open for him, what no walk could see, and what the rewrite left open; read before picking up one of those items
-updated: 2026-11-26
+updated: 2026-12-22
 source: the design's walk of the built cockpit, questions 110 and 111 (the redesign session's designer and its cockpit build, 2026-11-26); master's cockpit back on the place page and the Start cards' means and hardware line (Chris, 2026-11-26), what of the drawing is the designer's and what the build decided, questions 100 to 109 (the redesign session's designer and its cockpit build, 2026-11-26); master's look preferred to "Nebel", the look drafted again (Chris, 2026-11-25) and "Marke fein" chosen with the navy rail and a Start between calm and full (Chris, 2026-11-26); the focused critic's list after the eleventh walk's fix round built, questions 86 to 88 settled by the session (the redesign session's fix round of 2026-11-16); the focused critic after the eleventh walk's fix round decided (the redesign session of 2026-11-16); the German catalogue read for calques, built (the redesign session's wording round of 2026-11-16); the eleventh whole-app walk's lists built (the redesign session's fix round of 2026-11-16); the run winding down and the German catalogue read for calques (Chris, 2026-11-16); the eleventh whole-app walk's three reports decided (the redesign session of 2026-11-16), question 81 answered (Chris, 2026-11-16); the tenth whole-app walk's lists built (the redesign session's fix round of 2026-11-15); the tenth whole-app walk's report on setting up, steering and sharing decided, question 75 overridden (the redesign session of 2026-11-15); the tenth whole-app walk's reports on the grower's day and on Verlauf decided (the redesign session of 2026-11-15); Chris's answers after the ninth walk - the run's bar, questions 67 and 73, A9-3 (2026-11-15); the ninth whole-app walk's lists built (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's three reports decided (the redesign session of 2026-11-15); the eighth whole-app walk's lists built (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's report on Verlauf and what cuts across decided (the redesign session of 2026-11-15); the eighth whole-app walk's report on setting up, steering and sharing decided (the redesign session of 2026-11-15); the eighth whole-app walk's report on the grower's day decided (the redesign session of 2026-11-15); a lamp module dark while its place dries, built (the redesign session's fix round after Chris's answers of 2026-11-15); Chris's answers after the seventh walk's fix round (2026-11-15); the seventh whole-app walk's lists built (the redesign session's fix round of 2026-11-15); the seventh whole-app walk's report on setting up, steering and sharing decided (the redesign session of 2026-11-15); the seventh whole-app walk's report on Verlauf and what cuts across decided (the redesign session of 2026-11-15); the seventh whole-app walk's report on the grower's day decided (the redesign session of 2026-11-15); Chris's answers after the sixth walk's fix round (2026-11-15); the sixth whole-app walk's lists built (the redesign session's fix round of 2026-11-15); the sixth whole-app walk's report on Verlauf and what cuts across decided (the redesign session of 2026-11-15); the sixth whole-app walk's report on setting up, steering and sharing decided (the redesign session of 2026-11-15); the sixth whole-app walk's report on the grower's day decided (the redesign session of 2026-11-15); Chris's answers after the fifth walk's fix round built - step 033 (2026-11-15); Chris's answers after the fifth walk's fix round (2026-11-14); the fifth whole-app walk's lists and Chris's two answers built (the redesign session's fix round of 2026-11-14); Chris's answers after the fifth walk and the walk's report on setting up, steering and sharing decided (2026-11-14); the fifth whole-app walk's report on the grower's day decided (the redesign session of 2026-11-14); the fifth whole-app walk's report on Verlauf and what cuts across decided (the redesign session of 2026-11-14); an ended grow's reminders resting, built (the redesign session after Chris's answers of 2026-11-14); Chris's answers after the fourth walk's fix round (2026-11-14); the fourth whole-app walk's lists built (the redesign session's fix round of 2026-11-14); the fourth whole-app walk's report on setting up, steering and sharing decided (the redesign session of 2026-11-14); the fourth whole-app walk's report on the grower's day decided (the redesign session of 2026-11-14); the fourth whole-app walk's report on Verlauf and what cuts across decided (the redesign session of 2026-11-14); Chris's answers after the third walk's fix round (2026-11-14); the third whole-app walk's lists built (the redesign session's fix round of 2026-11-14); the third whole-app walk's report on setting up, steering and sharing decided (the redesign session of 2026-11-14); the third whole-app walk's report on Verlauf and what cuts across decided (the redesign session of 2026-11-14); the third whole-app walk's report on the grower's day decided (the redesign session of 2026-11-14); the activation code's resend fixed with this pull request, no hotfix (Chris, 2026-11-14); a target changed by hand clears the preset's name (Chris, 2026-11-14); Chris's answers after the second walk's fix round (2026-11-14); the second whole-app walk's lists built (the redesign session's fix round of 2026-11-14); migration steps 026-031 verified on a production copy on the real upgrade path (the redesign session, 2026-11-14); the second whole-app walk's report on setting up, steering and sharing decided (the redesign session of 2026-11-14); the second whole-app walk's report on Verlauf and what cuts across decided (the redesign session of 2026-11-14); the second whole-app walk's report on the grower's day decided (the redesign session of 2026-11-14); Chris's answers after the final fix round's second part (2026-11-14), and the round that built them; the whole-app walk's third report and Chris's answers built by the final fix round's second part (the redesign session of 2026-11-13); migration steps 026-030 verified on a production copy (the redesign session, 2026-11-13); the whole-app walk's third report decided (the redesign session of 2026-11-13); Chris's answers to the open questions (2026-11-13); the whole-app walk's lists built by the final fix round (the redesign session of 2026-11-13); the whole-app walk's second report decided (the redesign session of 2026-11-13); the whole-app walk's first report decided (the redesign session of 2026-11-13); Verlauf's eighth list built (the redesign session's Verlauf builder, 2026-11-13); the look "Nebel" chosen (Chris, 2026-11-13) and its values (the redesign session of 2026-11-13); what the consolidation pass left, decided (the redesign session of 2026-11-13); the consolidation pass - what was merged and what stays apart (the redesign session's consolidation pass of 2026-11-13); Verlauf's eighth walk decided (the redesign session of 2026-11-13); Verlauf's seventh list built (the redesign session's Verlauf builder, 2026-11-13); Verlauf's seventh walk decided, and a consolidation pass set (the redesign session of 2026-11-13); the list of the clearing-up round's critic built and entered (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); Verlauf's sixth list built (the redesign session's Verlauf builder, 2026-11-13); the redesign section rewritten as what is true now (the redesign session's clearing-up round of 2026-11-13, from the blocks each walk had added and the session's own list of what waits for Chris); where rounds 6 and 7 meet, the inbox's, Start's tasks' and Ich's part (the redesign session of 2026-11-13); Chris on 2026-11-13 (a round for type and colour); round 7 of the navigation redesign - Ich and Meldungen (the redesign session of 2026-11-13); round 6 of the navigation redesign - place and room (the redesign session of 2026-11-12); rewrite sessions 2026-09-16..10-04 with Chris's instructions in them (2026-09-17, 2026-09-22); PR #104 and the pull requests after it; verified against the code on 2026-10-08; Chris and a read of the web app on 2026-11-11 (navigation), its first round on 2026-11-12; round 4 of the navigation redesign, its two walks and fix passes (the redesign session of 2026-11-12); Verlauf as one page (the redesign session of 2026-11-12)
 paths:
   - webapp/src/screens/me/appearance/**
@@ -259,7 +259,7 @@ from 42,771 to 43,599.
   route; a plant page's actions are words; a page's tab row fits from 320 px without a veil; a help term is a
   37 px box that does not grow its line (app-ux §2, §5, §9; app-wording; ADR 0001; ADR 0002).
 - A page that cannot be read says so in the one failed state under its own title - Meldungen, Aufgaben, Ich's
-  pages, Benachrichtigungen, Düngepläne, admin, the pages behind Steuerung's rows, a device's Erweitert and
+  pages, Benachrichtigungen, Düngeschemas, admin, the pages behind Steuerung's rows, a device's Erweitert and
   Technische Details - and keeps its title while it waits (Verlauf, Grow); an account without a device is not
   told that its devices regulate on (app-ux §3).
 - Behind a status that outranks an alert's sentence, Start counts the place's open alerts as Meldungen, the bell
@@ -409,7 +409,7 @@ Start +99, Steuerung +74, the claim +41, admin +40.
   socket's figures; the place a claim lands on says a heard device as heard, its first values coming (app-ux §1,
   §2; server-engines.md).
 - A line naming a deleted plant is corrected (the server takes plants a line already named as recorded); a release
-  keeps a half-written entry and opens it again (`log/draft.ts`); a new plant is numbered past the highest number in
+  waits for an open form (Chris, 2026-12-22; webapp.md); a new plant is numbered past the highest number in
   use; an open alarm ends during maintenance's hold, silently, its duration true; a silence's diary line starts when
   Meldungen says it began (app-ux §2, §5; server-engines.md; ADR 0001).
 - A grow counts its days from its start before it enters a phase, as its diary does; a split is named "Blüte · 1 von
@@ -677,7 +677,7 @@ fix round after it built all of it (where it is described now in brackets).
 - The public page and a share link draw the day cards; a reader from outside gets no device lines, no alarm
   lines (a rule's name is the owner's own words) and no share of the day inside its targets. A member let into
   a place still sees device lines and alarms.
-- The doors Düngepläne, Freigabelinks and Abonniert live under `/grows/`; the row "Gerät hinzufügen" under Ich
+- The doors Düngeschemas, Freigabelinks and Abonniert live under `/grows/`; the row "Gerät hinzufügen" under Ich
   went - the way is Start ("+ Ort hinzufügen") and a place's ⋯.
 - "Wartung · 15 Min" starts with one tap, from Start and a device's card and from nowhere else - not from an
   alert's card.
@@ -891,7 +891,8 @@ otherwise - where it is described now in brackets)
   (migration step 031, ADR 0001).
 - The one-width "1" is cut narrower; every page is centred in the room beside the rail at wide widths, reading
   pages too; the lamp's straw at 2.4:1 in light mode stays (ADR 0002).
-- The first climate chip reads "Lassen, wie sie sind" in the phase, split and plan sheets alike (app-ux §5).
+- The first climate chip reads "Lassen, wie sie sind" in the phase and split sheets alike (app-ux §5); a plan step's
+  chips are climates that fill in its figures (Chris, 2026-12-22).
 - An editor with unsaved hand edits (the feeding scheme's cells) asks before it is left (app-ux §5).
 - **Not in this pull request**: "Erledigt" on an open alert, and what an alert delivered stored when it is raised
   - a small round of their own after the final fix round; a light output's hold reported by the firmware, as a
@@ -934,7 +935,7 @@ otherwise - where it is described now in brackets)
   keeps an offline line's silence raw (`silent=…`); a grow counts its days from its start before it enters a phase,
   as built. The builder's other questions of that round stand as built (a shared harvest corrected on its line is
   shared out again, `plants.csv` following; a grow reopened after its place was removed stands at "Kein fester Ort"
-  from its end; a release keeps an open entry's draft but not a new photo's pictures or a new measurement round).
+  from its end).
 - Asked after the sixth walk's fix round (2026-11-15): the device type `light` is called "Lampenmodul" / "Lamp
   module", the claim included; a one-plant watering or feed opens on that plant's own last can (empty if it had
   none); an open alarm's run in Verlauf stands at its newest firing with "seit", one that is over says "bis … ·
@@ -1072,8 +1073,8 @@ otherwise - where it is described now in brackets)
 50. **A grow's link for a stretch** reaches the curves and also the overview of each place the grow stood in,
     clamped to its stay there (the access a place's link has); a route of its own would reach the curves alone.
     Only a link whose window ends shows curves - a link onto a running grow stays its diary.
-52. **"Lassen, wie sie sind" in a plan step** stands for no closer climate than the stage, since a step's preset
-    writes nothing; the phase correction keeps the climates' own names ("Blüte" first), since it records how a
+52. **Answered: a plan step's "Klima-Preset" fills in the step's figures** (Chris, 2026-12-22; app-ux §5); the phase
+    correction keeps the climates' own names ("Blüte" first), since it records how a
     phase was entered and writes nothing.
 53. **A claim into a place where a grow runs** asks a diary-keeping account neither the stage nor what grows; the
     device keeps its own targets until a phase or preset is set.
@@ -1166,8 +1167,10 @@ button does, a plan started for the place's lead grow, a nudged spell ending on 
 96. **A choice chip stays a pill** while every button is rectangular at 8 px, and its height is open; the critic found
     it the one place that still feels like Nebel.
 97. **Status pills differ between pages** in size and dot; making them one is a design pass across several pages.
+    *(Done: one pill with one dot on every page - Chris, 2026-12-22, app-ux §9.)*
 98. **On a phone, a place in alarm or offline puts its pill on a row of its own**, right-aligned under the sentence,
-    because the sentence takes the row; the re-walk found it reads as an afterthought.
+    because the sentence takes the row; the re-walk found it reads as an afterthought. *(Done: such a pill stands at
+    the left edge - Chris, 2026-12-22, app-ux §9.)*
 99. **Start's big figures keep Inter's own digits** by the digit rule (app-ux §9: a figure that stands alone), so
     their width moves as a reading changes; tabular digits would hold it still at the cost of a looser "1".
 
@@ -1210,7 +1213,8 @@ button does, a plan started for the place's lead grow, a nudged spell ending on 
      the tiles; the walk proposes the sentence say the value of now or none.
 111. **Fewer dotted words in a tile**: "im Ziel", "24 Std", "VPD", "PPFD 600" and the lamp's whole window
      "07:00–19:00 · 12 Std" each carry the help's dotted line, the last the heaviest thing in its tile after the
-     figure; the walk proposes dotting "12 Std" alone, or leaving that line plain on Start.
+     figure; the walk proposes dotting "12 Std" alone, or leaving that line plain on Start. *(Half done: the dotted
+     line is a hairline at 55 % of the label's colour - Chris, 2026-12-22, app-ux §9; fewer of them is still open.)*
 
 ### What the walks could not see
 

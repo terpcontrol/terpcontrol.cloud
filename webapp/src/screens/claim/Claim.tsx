@@ -13,15 +13,17 @@ import { useApplyPreset } from '@/api/lifecycle';
 import { ApiError } from '@/api/problem';
 import { useSession } from '@/api/session';
 import { invalidate } from '@/api/write';
-import { useCreateSpace, useSpaces } from '@/api/spaces';
+import { useCreateSpace, useSpaceOverview, useSpaces } from '@/api/spaces';
 import { useLog } from '@/log/log-context';
 import { NotifyStep } from '@/screens/notifications/NotifyNotice';
 import type { HelpTopic } from '@/ui/explain';
 import { deviceName, placeKindOf } from '@/ui/naming';
 import { LoadFailed, RefreshFailed, Waiting } from '@/ui/PageState';
+import { useHoldsRelease } from '@/ui/release-hold';
 import { useMayManage } from '@/ui/session-access';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
+import { stageThere } from '../grow/progress';
 import { AirStep } from './AirStep';
 import { ClaimedFacts, ClaimedTitle, CodeStep } from './CodeStep';
 import { DoingStep } from './DoingStep';
@@ -83,6 +85,7 @@ const addressOf = (device: string, plan: readonly Asked[], at = '', made: string
  * goes on from there, and coming back to it leaves for the place it hangs in.
  */
 export function Claim() {
+  useHoldsRelease();
   const { t } = useTranslation();
   const navigate = useNavigate();
   const client = useQueryClient();
@@ -137,8 +140,10 @@ export function Claim() {
   const apply = useApplyPreset(spaceId ?? '');
   // What the place is on according to the server: a choice made here does not survive the reload the address does.
   const growsHere = useSpaceGrows(spaceId);
-  const onServer =
-    spaceId === null || !growsHere.isPending ? (growsHere.data?.items.find(grow => grow.endedAt === null)?.summary.stage ?? null) : undefined;
+  const running = growsHere.data?.items.find(grow => grow.endedAt === null);
+  const place = useSpaceOverview(spaceId ?? '', running !== undefined);
+  const answered = spaceId === null || !(growsHere.isPending || (running && place.isPending));
+  const onServer = answered ? (running ? stageThere(running, place.data) : null) : undefined;
 
   // The account's own places, which a device may hang in: what a guest adds is theirs, and stands in a place of theirs.
   const own = (items: readonly Space[]) => placesOf(items, user?.id);
@@ -155,7 +160,7 @@ export function Claim() {
   // first as well; and what grows is not asked where something does - except while that very answer is on its way.
   const ownClimate = claimed !== null && OWN_CLIMATE_TYPES.includes(claimed.type);
   const beside = claimed !== null && climateIn(every, spaceId, claimed.id);
-  const growing = growsHere.data?.items.some(grow => grow.endedAt === null) === true;
+  const growing = running !== undefined;
   const asks = (step: Asked) =>
     step === 'place' || ((ownClimate ? !beside || step !== 'doing' : !beside) && (step !== 'grow' || startingGrow || !growing));
   const open = (ready && plan?.slice(Math.max(0, plan.indexOf(params.get('at') as Asked))).find(asks)) || null;

@@ -6,6 +6,7 @@ import type { MigrationRejectDocument } from '@database/schemas/v1/migrations.sc
 import { migrationConfig } from '@config/configuration';
 import { errorText } from '@utils/error-text';
 import { logger } from '@utils/logger';
+import { keyAccounts, refuseAccountsSharingAName } from './account-names';
 import { derivedId } from './ids';
 import { MigrationContext, MigrationStep } from './migration';
 import { MigrationLock } from './migration-lock';
@@ -199,7 +200,7 @@ export class MigrationRunner {
       throw new Error('Migrations: the database was not migrated; the reason is above');
     }
 
-    await this.buildSeparatedIndexes();
+    await this.finish();
   }
 
   /**
@@ -211,6 +212,7 @@ export class MigrationRunner {
   public async check(): Promise<void> {
     await this.refuseTwoGenerationsOfOldData();
     await this.refuseAStaleRecord();
+    await refuseAccountsSharingAName(this.db);
     await this.refuseUnmigratableRows();
   }
 
@@ -283,6 +285,8 @@ export class MigrationRunner {
     // pending: neither is something a step can recover from afterwards.
     await this.refuseTwoGenerationsOfOldData();
     await this.refuseAStaleRecord();
+    // Also where nothing is pending: an earlier version of the server may have run in between and let one in.
+    await refuseAccountsSharingAName(this.db);
 
     if (report.alreadyApplied.length === MIGRATION_STEPS.length) {
       watch?.({ at: 'nothing-to-do', applied: report.alreadyApplied.length });
@@ -351,6 +355,19 @@ export class MigrationRunner {
   }
 
   /**
+   * What a run ends with, on every boot rather than only after a migration
+   * applied something: the keys an earlier version of the server left out, and
+   * then the indexes that hold them unique.
+   *
+   * Public because the command-line run has to end where a boot ends: it
+   * registers the same models and leaves the same database behind.
+   */
+  public async finish(): Promise<void> {
+    await keyAccounts(this.db, false);
+    await this.buildSeparatedIndexes();
+  }
+
+  /**
    * `users` and `devices` are the two collections the migration rewrites under
    * their own name, so the models of them are registered with their index
    * building turned off (`database/models.module.ts`): mongoose starts a
@@ -365,11 +382,8 @@ export class MigrationRunner {
    *
    * A failure is logged rather than thrown, as every index build in this server
    * is: a missing index is slow, and refusing to start is worse.
-   *
-   * Public because the command-line run has to end where a boot ends: it
-   * registers the same models and leaves the same database behind.
    */
-  public async buildSeparatedIndexes(): Promise<void> {
+  private async buildSeparatedIndexes(): Promise<void> {
     for (const name of V1_MODELS_MIGRATED_IN_PLACE) {
       const model = this.connection.models[name];
       if (!model) continue;
@@ -394,6 +408,8 @@ export class MigrationRunner {
       await step.run(context);
       await context.flushAll();
     } catch (error) {
+      // A report for whoever fixes the database, not a crash.
+      if (error instanceof MigrationRefusal) throw error;
       throw new Error(`Migration ${step.name} failed: ${errorText(error)}`, { cause: error });
     }
 

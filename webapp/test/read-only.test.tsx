@@ -49,6 +49,7 @@ const card: HomeSpaceCard = {
     isAuto: false,
     plantCount: 3,
     standingCount: 3,
+    allCut: false,
     strains: ['Amnesia'],
     coverMediaId: null,
     stageGroups: [],

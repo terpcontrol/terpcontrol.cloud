@@ -303,9 +303,9 @@ const unheldBy = (device: Device | null): 'off' | 'drying' | 'germination' | 'gr
  * "Tagesziel 25 °C": the target of the half the device holds now - by its
  * clock and its mode, never by whether the lamp shines - which is the target
  * the verdict beside it is judged by, with the short form a narrow tile takes
- * ("Ziel 25 °C"). CO₂ is dosed by day only, so at night it says it has none
- * rather than looking unset. Where the device has no day and night the target
- * is named by what it holds instead: a drying room's, a germination's, and at
+ * ("Ziel 25 °C"). CO₂ is dosed by day only unless the device doses at night
+ * too, so a night without says it has none rather than looking unset. Where
+ * the device has no day and night the target is named by what it holds instead: a drying room's, a germination's, and at
  * 24 or 0 hours of light simply the target. While a fridge glides between its
  * halves the figure is the one it has glided to, and for a device not heard
  * from the half is the one its schedule would put it in, which is said too.
@@ -372,8 +372,8 @@ function Outputs({ outputs, now, age }: { outputs: OutputState[]; now: DateTime;
 /**
  * A lamp: on or off and how bright, today's window as a bar with now on it,
  * and when it next switches - or why it does not keep to its window: held by
- * hand, burning in the dark of a germination, dark for the work mode. A lamp
- * nobody has heard from in ten minutes is said in the past: a big "An 100 %"
+ * hand, burning in the dark of a germination, dark for the work mode or for a
+ * failed sensor. A lamp nobody has heard from in ten minutes is said in the past: a big "An 100 %"
  * at nine in the evening from a fridge silent since the morning read as the
  * light being on now. Each lamp of a place is a tile of its own, named.
  */
@@ -399,7 +399,8 @@ function LightTile({
   // A lamp module goes by its place's work mode; the climate device's own lamp is dark while its regulation is off too.
   const dark = lamp.device.id === lead?.id ? darkReasonOf(lead) : darkSpellOf(lead);
   const window = dark ? null : lightWindowOf(lamp.device, now, zone);
-  const why = reading.age !== 'live' ? reading.note : ((reading.despite ? reading.note : null) ?? reading.held ?? reading.switches ?? null);
+  const why =
+    reading.age !== 'live' ? reading.note : ((reading.despite ? reading.note : null) ?? reading.held ?? reading.failed ?? reading.switches ?? null);
 
   return (
     <Tile

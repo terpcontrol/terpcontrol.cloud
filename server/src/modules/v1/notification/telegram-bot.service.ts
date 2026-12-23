@@ -1,5 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
+import pLimit from 'p-limit';
+import { ANSWER_WITHIN_MS } from '@common/answer-limit';
 import { logger } from '@utils/logger';
 import { authConfig, notificationsConfig, telegramAvailable } from '../../../config/configuration';
 import { LINK_VALID_MS, mintTelegramLink, readTelegramLink } from './telegram-link';
@@ -18,6 +20,9 @@ import { LINK_VALID_MS, mintTelegramLink, readTelegramLink } from './telegram-li
 
 const TELEGRAM_API = 'https://api.telegram.org';
 
+/** Alarms go out beside each other, and Telegram refuses a bot that sends more than about thirty messages a second. */
+const MESSAGES_AT_ONCE = 3;
+
 interface SentMessage {
   ok?: boolean;
   result?: { message_id?: number };
@@ -26,6 +31,8 @@ interface SentMessage {
 
 @Injectable()
 export class TelegramBotService {
+  private readonly slot = pLimit(MESSAGES_AT_ONCE);
+
   constructor(
     @Inject(notificationsConfig.KEY) private readonly config: ConfigType<typeof notificationsConfig>,
     @Inject(authConfig.KEY) private readonly auth: ConfigType<typeof authConfig>,
@@ -57,13 +64,18 @@ export class TelegramBotService {
   }
 
   /** The id Telegram gave the message, or null where nothing was sent. */
-  public async sendMessage(chatId: string, text: string): Promise<string | null> {
+  public sendMessage(chatId: string, text: string): Promise<string | null> {
+    return this.slot(() => this.post(chatId, text));
+  }
+
+  private async post(chatId: string, text: string): Promise<string | null> {
     if (!this.config.telegramBotToken) return null;
 
     const response = await fetch(`${TELEGRAM_API}/bot${this.config.telegramBotToken}/sendMessage`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ chat_id: chatId, text, disable_notification: false }),
+      signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
     });
 
     const answer = (await response.json().catch(() => ({}))) as SentMessage;

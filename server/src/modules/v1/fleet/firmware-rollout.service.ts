@@ -183,9 +183,9 @@ export class FirmwareRolloutService implements OnModuleInit, OnApplicationShutdo
   /**
    * The other half of the sentence the diary already writes.
    *
-   * A device logs `message-device-firmware-update` the moment it is *told* to
-   * install a build - from inside its subscribe handler, before the download -
-   * and that line says whether it took is a separate line. Only the success half
+   * A device logs `message-device-firmware-update` for an attempt to install a
+   * build that returned without a reboot (docs/device-protocol.md, 10), and
+   * that line says whether it took is a separate line. Only the success half
    * of that promise existed: `onFirmwareReported` writes one when the device
    * comes back on the new build, and a build that will not install wrote
    * nothing at all, ever. What a grower saw was the same "Update asked for"
@@ -298,7 +298,7 @@ export class FirmwareRolloutService implements OnModuleInit, OnApplicationShutdo
   }
 }
 
-/** What the firmware logs the moment it is told to install a build, before the download. */
+/** What the firmware logs when an attempt to install a build returns without a reboot. */
 const ASKED_KEY = 'message-device-firmware-update';
 
 /** The build this device has been told to install and is not running, or null when it owes nothing. */

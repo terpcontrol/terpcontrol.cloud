@@ -6,6 +6,7 @@ import type { AlarmRule, Device, Me, Metric, OutputMetric, Severity } from '@fg2
 import { useCreateAlarmRule, useRemoveAlarmRule, useUpdateAlarmRule } from '@/api/alarm-rules';
 import { ApiError } from '@/api/problem';
 import type { Translate } from '@/i18n/i18n';
+import { useLog } from '@/log/log-context';
 import { Sheet } from '@/ui/Sheet';
 import { EmailAlarmsOffer } from '@/screens/notifications/NotifyNotice';
 import { channelsLabel, routedChannels } from '@/screens/notifications/reach';
@@ -77,6 +78,7 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
   const create = useCreateAlarmRule(device.id);
   const update = useUpdateAlarmRule(device.id);
   const remove = useRemoveAlarmRule(device.id);
+  const { tell } = useLog();
   const readings = readingsOf(device);
   // A rule a stage or one tap wrote carries an English name; the field opens on the name the list shows it by, so
   // "Zu warm" is not edited as "Too hot". Left as it opened, the rule keeps the name it is stored under, which is what
@@ -140,9 +142,13 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
     }
     setRefusedBound(false);
     const kept = rule && draft.name.trim() === shown ? { ...draft, name: rule.name } : draft;
-    const saved = kept.name.trim() ? kept : { ...kept, name: named };
-    if (rule) update.mutate({ ruleId: rule.id, body: updateBody(saved) }, { onSuccess: onClose });
-    else create.mutate(createBody(saved), { onSuccess: onClose });
+    const wanted = kept.name.trim() ? kept : { ...kept, name: named };
+    const told = (what: string) => (saved: AlarmRule) => {
+      onClose();
+      tell({ label: t(`alarms.told.${what}`, { name: ruleTitle(t, saved) }), undo: null });
+    };
+    if (rule) update.mutate({ ruleId: rule.id, body: updateBody(wanted) }, { onSuccess: told('saved') });
+    else create.mutate(createBody(wanted), { onSuccess: told('made') });
   };
 
   const repeat: RepeatProps = {

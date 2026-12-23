@@ -1,3 +1,4 @@
+import { ChartLine } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -5,8 +6,7 @@ import { useCurrentPlace } from '@/app/places';
 import { useDevices } from '@/api/devices';
 import { useNamedGrow } from '@/api/grows';
 import { useSession } from '@/api/session';
-import { LoadFailed, NoLongerHere, Waiting } from '@/ui/PageState';
-import ui from '@/ui/ui.module.css';
+import { LoadFailed, NoLongerHere, NothingHere, Waiting } from '@/ui/PageState';
 import { Visited, VisitingTitle } from './place/PlaceTitle';
 import { Timeline as TimelineScreen } from './timeline/Timeline';
 import { withParams } from './timeline/view';
@@ -74,7 +74,7 @@ export function Timeline() {
         {/* The demo is a session that owns nothing and is refused every write,
             so sending it to Start to add a device or start a grow names two
             things it may not do. It is told what it is looking at instead. */}
-        <p className={`${ui.cardDashed} ${ui.note}`}>
+        <NothingHere icon={ChartLine}>
           {user?.isDemo === true ? (
             t('timeline.demoNoSpaces')
           ) : (
@@ -82,7 +82,7 @@ export function Timeline() {
               {t('timeline.noSpaces')} <Link to="/">{t('shell.tabs.home')}</Link>.
             </>
           )}
-        </p>
+        </NothingHere>
       </section>
     );
   }

@@ -1,6 +1,6 @@
 import { type QueryClient } from '@tanstack/react-query';
 import i18next from 'i18next';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Camera, Device, Me } from '@fg2/shared-types/v1';
 import { CAPTURE_POLL_MS, CAPTURE_WAIT_MS } from '@/api/cameras';
@@ -415,6 +415,44 @@ describe('a camera at a stream address', () => {
     expect(screen.getByRole('alert')).not.toHaveTextContent('Connection refused');
     expect(screen.getByText('What the camera said')).toBeInTheDocument();
     expect(screen.getByText('Connection refused')).toBeInTheDocument();
+  });
+
+  /** The answer stood below a phone's screen, behind the bar, and nothing on it moved. */
+  it('brings the answer of the test into view, and its picture once it has its height', async () => {
+    // As newer browsers answer it: a promise handed on to React as an effect's clean-up is reported as an error.
+    const shown = vi.fn(() => Promise.resolve());
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    Element.prototype.scrollIntoView = shown;
+    vi.mocked(api.post).mockResolvedValue({
+      ...refusedStream,
+      state: 'done',
+      picture: { capturedAt: new Date().toISOString(), jpeg: '/9j/4AAQ' },
+    } as never);
+    await openRtsp();
+    fill();
+    expect(shown).not.toHaveBeenCalled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    });
+
+    const shot = await screen.findByRole('img', { name: 'The picture the test came back with' });
+    expect(shown).toHaveBeenCalledWith({ block: 'nearest' });
+    shown.mockClear();
+    fireEvent.load(shot);
+    expect(shown).toHaveBeenCalledTimes(1);
+    expect(reported).not.toHaveBeenCalled();
+    reported.mockRestore();
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it('opens with the place it was asked for chosen, where that is one a camera may be put in', async () => {
+    client = testClient();
+    drawAt(<AddCamera />, { client, at: '/cameras/add?kind=rtsp&space=space-2' });
+    expect(await screen.findByRole('button', { name: 'Balcony' })).toHaveAttribute('aria-pressed', 'true');
+    cleanup();
+
+    drawAt(<AddCamera />, { client, at: '/cameras/add?kind=rtsp&space=space-9' });
+    expect(await screen.findByRole('button', { name: 'Balcony' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('shows the picture a good address came back with, which is stored nowhere', async () => {

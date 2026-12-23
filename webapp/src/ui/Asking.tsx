@@ -91,3 +91,10 @@ export function Answer({
     </>
   );
 }
+
+/** The one question before something typed is thrown away unsaved: a sheet asks it by itself, a page through `LeaveGuard`. */
+export function Unsaved({ onDiscard, onStay }: { onDiscard: () => void; onStay: () => void }) {
+  const { t } = useTranslation();
+
+  return <Asking note={t('asking.unsaved')} yes={t('asking.discard')} danger busy={false} onYes={onDiscard} onCancel={onStay} />;
+}

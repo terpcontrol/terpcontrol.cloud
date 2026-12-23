@@ -5,7 +5,7 @@ import { FastifyReply } from 'fastify';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { MODEL_V1 } from '@database/models';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { authConfig } from '../../config/configuration';
 import { PUBLIC_OPERATION } from '../../openapi';
 
@@ -40,7 +40,7 @@ export class HealthController {
     // The account the server seeds on start, which is named by the deployment
     // and is not always called "admin". It is the login address, which the model
     // calls `email`.
-    const admin = await this.users.exists({ email: this.config.adminUsername });
+    const admin = await this.users.exists(namedLike('email', this.config.adminUsername));
 
     await reply.status(admin ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE).send(admin ? 'OK' : 'Not ready');
   }

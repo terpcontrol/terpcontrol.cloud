@@ -540,7 +540,8 @@ describe('pairing a socket from the device´s page', () => {
       timer: { onSeconds: 120, everySeconds: 21600 },
     });
     expect(told).toEqual([{ label: 'Socket Pump paired · it shows up once the device reports it', undo: null }]);
-    expect(screen.getByRole('button', { name: /^Pair a socket/ })).toHaveTextContent('1 paired · one is being paired …');
+    // The page behind the sheet is inert until a moment after the sheet has gone.
+    expect(await screen.findByRole('button', { name: /^Pair a socket/ })).toHaveTextContent('1 paired · one is being paired …');
 
     // The device's table holds it: the count is its word again.
     rerender(row([socket(), socket({ slot: 1, role: 'pump' })]));

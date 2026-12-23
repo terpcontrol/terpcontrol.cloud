@@ -10,6 +10,7 @@ import type { Told } from '@/log/log-context';
 import { Control } from '@/screens/control/Control';
 import { PlanEditor } from '@/screens/control/PlanEditor';
 import { PlanPanel } from '@/screens/control/PlanPanel';
+import { LineFacts } from '@/screens/control/LineFacts';
 import { alarmsLine, followsPlan, notTaken, offNotTaken, onNotTaken, outputsLine, outputsOf, planLine } from '@/screens/control/rows';
 import { elapsedMs, leftMs, movesOf, throughStep } from '@/screens/control/plan-clock';
 import { leftWords, servedWords } from '@/screens/control/plan-labels';
@@ -241,7 +242,7 @@ describe('Steuerung of a place with nothing standing in it', () => {
     // One way to add, not a link in the note and a button under it.
     expect(screen.queryByRole('link', { name: 'Add a device' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '+ Add a device or a camera' }));
-    expect(within(screen.getByRole('dialog')).getAllByRole('link')[0]).toHaveAttribute('href', '/claim');
+    expect(within(screen.getByRole('dialog')).getAllByRole('link')[0]).toHaveAttribute('href', '/claim?space=space-1');
     expect(screen.queryByRole('link', { name: /^Alarms/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Targets' })).not.toBeInTheDocument();
   });
@@ -693,16 +694,16 @@ describe('Steuerung of a place with several devices', () => {
     vi.unstubAllGlobals();
   });
 
-  it('names the three things that can be added, the Terp Cam among them', async () => {
+  it('names the three things that can be added, the Terp Cam among them, each asked for this place', async () => {
     state.devices = [device()];
     drawTab();
 
     fireEvent.click(await screen.findByRole('button', { name: '+ Add a device or a camera' }));
     const links = within(screen.getByRole('dialog')).getAllByRole('link');
     expect(links.map(link => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Devicewith the code on its display', '/claim'],
-      ['Terp Campaired at a device’s display', '/cameras/add'],
-      ['Another camera (RTSP)an RTSP stream that shows a place', '/cameras/add?kind=rtsp'],
+      ['Devicewith the code on its display', '/claim?space=space-1'],
+      ['Terp Campaired at a device’s display', '/cameras/add?space=space-1'],
+      ['Another camera (RTSP)an RTSP stream that shows a place', '/cameras/add?kind=rtsp&space=space-1'],
     ]);
   });
 
@@ -841,6 +842,15 @@ describe('Steuerung of a place with several devices', () => {
     expect(card).toHaveAttribute('data-short');
     expect(card.textContent).toBe('Blue Dream tentEverything about Blue Dream tent ›');
     expect(card.querySelectorAll('span > span:empty')).toHaveLength(0);
+  });
+
+  it('does not say everything can be set on a silent lead whose settings never arrived', async () => {
+    state.devices = [{ ...device(NOW.minus({ hours: 2 })), configuration: null }];
+    drawTab();
+
+    await screen.findByRole('heading', { name: /^Blue Dream tent has been offline since / });
+    expect(screen.getByText(/has not sent its settings yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/You can still set everything/)).not.toBeInTheDocument();
   });
 
   it('names a device that has not sent its settings as its card does: no tail of its id beside one of its kind standing elsewhere', async () => {
@@ -1132,11 +1142,19 @@ describe('what a row says about the page behind it', () => {
     expect(outputsLine(t, [outputsOf(device(), sockets(), { ...level, percent: 0 })], NOW, null).text).toBe('Light off');
   });
 
-  it('says a lamp held by hand in the outputs´ line, until when, in the colour of what needs a person', () => {
+  it('says a lamp held by hand in the outputs´ line, until when, and it alone in the colour of what needs a person', () => {
     const lamp = outputsOf(device(), sockets(socket('exhaust', 0)), { percent: 0, measuredAt: NOW.toISO()!, state: 'live' });
     const hold = new Map([['device-1', { state: 'off' as const, until: NOW.plus({ minutes: 65 }).toISO()! }]]);
 
-    expect(outputsLine(t, [lamp], NOW, null, null, hold)).toMatchObject({ text: 'Light held off until 13:05 · Exhaust on', warn: true });
+    expect(outputsLine(t, [lamp], NOW, null, null, hold)).toMatchObject({
+      text: 'Light held off until 13:05 · Exhaust on',
+      warn: true,
+      needs: ['Light held off until 13:05'],
+    });
+
+    drawAt(<LineFacts line={outputsLine(t, [lamp], NOW, null, null, hold)} />);
+    expect(screen.getByText('Light held off until 13:05').closest('[data-tone="warn"]')).not.toBeNull();
+    expect(screen.getByText('Exhaust on').closest('[data-tone]')).toBeNull();
   });
 
   /** A fan's mode stands with the fan it is of as one fact, so no line ends on a bare "Fixed" nor reads "Fan: Fixed". */
@@ -1239,6 +1257,7 @@ describe('what a row says about the page behind it', () => {
       text: 'Light · Blue Dream tent off · Light · Lamp module 100 % despite germination · its brightness was set since',
       facts: ['Light · Blue Dream tent off', 'Light · Lamp module 100 % despite germination · its brightness was set since'],
       warn: true,
+      needs: ['Light · Lamp module 100 % despite germination · its brightness was set since'],
     });
     // Dark as germination keeps it, nothing is said beyond it.
     expect(
@@ -1292,7 +1311,7 @@ describe('the clock under a running step', () => {
 
     draw();
 
-    expect(screen.getByText('This step writes nothing: the device keeps what it has.')).toBeInTheDocument();
+    expect(screen.getByText('This step changes nothing: the device keeps what it has.')).toBeInTheDocument();
     expect(screen.queryByText(/Step sent to the device/)).not.toBeInTheDocument();
     expect(screen.getByText(/ · 7 days left$/)).toBeInTheDocument();
   });

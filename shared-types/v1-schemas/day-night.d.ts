@@ -121,6 +121,8 @@ export interface Cycle {
     sunset: number;
     /** Whether the targets glide between the halves while the lamp ramps: a fridge with `daynight.linearChange`. */
     glides: boolean;
+    /** Set where the CO2 target holds in the night as well (`co2.night`); without it a night has none. */
+    co2AtNight?: true;
 }
 /**
  * The modes that run a day and a night by the clock. The firmware treats any

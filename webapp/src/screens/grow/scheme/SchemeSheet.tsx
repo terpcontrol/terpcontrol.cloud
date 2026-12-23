@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GrowListItem, GrowScheme, Scheme, SchemeWeek } from '@fg2/shared-types/v1';
+import { flipWeekOf } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { growSchemeOf, schemeVersionLabel, useCreateScheme, useScheme, type SchemeSummary } from '@/api/schemes';
 import { Sheet } from '@/ui/Sheet';
 import { Refused } from '@/ui/PageState';
@@ -55,11 +56,15 @@ export function SchemeSheet({ grow, shipped, own, grid, onSwitch, onClose }: Sch
   };
 
   const saveOwn = () =>
-    create.mutate({
-      name: name.trim(),
-      origin: scheme?.origin.type === 'asset' ? { assetId: scheme.origin.assetId, version: scheme.origin.version } : { assetId: null, version: null },
-      grid,
-    });
+    create.mutate(
+      {
+        name: name.trim(),
+        origin:
+          scheme?.origin.type === 'asset' ? { assetId: scheme.origin.assetId, version: scheme.origin.version } : { assetId: null, version: null },
+        grid,
+      },
+      { onSuccess: () => setName('') },
+    );
 
   return (
     <Sheet title={t('grow.scheme.sheet.title')} onClose={onClose}>
@@ -131,7 +136,7 @@ const ofOwn = (scheme: Scheme, was: GrowScheme | null): GrowScheme => ({
   strength: was?.strength ?? 1,
   waterEc: was?.waterEc ?? null,
   plantType: was?.plantType ?? '',
-  flipWeek: scheme.grid.find(week => week.stage === 'flowering')?.week ?? null,
+  flipWeek: flipWeekOf(scheme.grid),
   edited: false,
   grid: scheme.grid,
 });

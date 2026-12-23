@@ -8,6 +8,7 @@ import { DataService, DeviceHistory, SeriesRequest } from '@modules/data/data.se
 import { edgesAround, edgesOf, FluxRow, switchingsByField } from '@modules/data/flux';
 import { SpaceLiveService } from '@modules/v1/space/space-live.service';
 import { lanesOf, nightsOf, panelsOf, readingOf, silencesOf } from '@modules/v1/timeline/timeline-series';
+import { recordTargets } from '@modules/v1/phase/target-record';
 import { TimelineService } from '@modules/v1/timeline/timeline.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { session, visitor } from './support/callers';
@@ -84,6 +85,10 @@ let sensed: Metric[] = ['temperature', 'humidity', 'co2'];
 let lastReading: DeviceLive['metrics'] = {};
 /** A device's own last reading where it is not `lastReading`. */
 let readingsOf: Record<string, DeviceLive['metrics']> = {};
+/** When a device last measured, where that is more than a month ago: its live reading is empty then. */
+let longAgo: string | null = null;
+/** The devices whose older readings were asked for, in order. */
+let longAgoAsked: string[] = [];
 /** The devices a live reading was asked of, in order. */
 let liveAsked: string[] = [];
 
@@ -136,6 +141,11 @@ const fakeData = {
     liveAsked.push(deviceId);
     return { metrics: readingsOf[deviceId] ?? (reports[deviceId] ? lastReading : {}), outputs: {}, isDay: null, lightOn: null };
   },
+  /** What the store holds from before the month a live reading looks back over. */
+  lastMeasuredAt: async (deviceId: string, _metrics: readonly Metric[], held: { startsAt: Date; endsAt: Date }): Promise<string | null> => {
+    longAgoAsked.push(deviceId);
+    return longAgo !== null && new Date(longAgo) >= held.startsAt && new Date(longAgo) < held.endsAt ? longAgo : null;
+  },
   /** The device's last word before the window and its first after, a second at a time and a week at most each way. */
   samplesAround: async (deviceId: string, window: { startsAt: Date; endsAt: Date }, stood: { startsAt: Date; endsAt: Date }) => {
     around.push(deviceId);
@@ -178,7 +188,7 @@ const build = (): TimelineService => {
 
 /** Exactly what the route does: the guard decides, and the answer is built from what it decided. */
 const readAs = async (ctx: AccessContext, asked: Parameters<TimelineService['read']>[2] = { range: '24h' }, spaceId = TENT) => {
-  const grant: Grant = await access.require(ctx, subjectRef('space', spaceId), 'view');
+  const grant: Grant = await access.require(ctx, subjectRef('space', spaceId), 'view', { throughGrow: true });
   return timeline.read(grant, spaceId, asked, NOW, ctx);
 };
 
@@ -381,6 +391,8 @@ beforeEach(async () => {
   quietUntil = null;
   sampleEverySeconds = 0;
   lastReading = {};
+  longAgo = null;
+  longAgoAsked = [];
   readingsOf = {};
   around = [];
   timeline = build();
@@ -782,6 +794,34 @@ describe('the stacked panels', () => {
       expect(page.lastReadingAt).toBe(measuredAt);
     });
 
+    /** The live reading looks a month back: a controller silent for three was told to wait for its first values. */
+    it('answers when the tent last measured though that was months ago, as a device that was only seen has not', async () => {
+      const measuredAt = '2026-03-02T09:00:00.000Z';
+      reports = { [CONTROLLER]: () => null };
+      await db.devices.updateOne({ id: CONTROLLER }, { $set: { 'state.lastSeenAt': new Date(measuredAt) } });
+
+      expect((await readAs(session(OWNER))).lastReadingAt).toBeNull();
+      longAgo = measuredAt;
+      expect((await readAs(session(OWNER))).lastReadingAt).toBe(measuredAt);
+    });
+
+    it('looks no further than the month where that holds a reading', async () => {
+      reports = { [CONTROLLER]: () => null };
+      lastReading = { temperature: { value: 24, measuredAt: '2026-06-07T09:00:00.000Z', state: 'offline' } };
+
+      await readAs(session(OWNER));
+      expect(longAgoAsked).toEqual([]);
+    });
+
+    it('is not dated by what somebody else measured with the device before', async () => {
+      const claimedAt = new Date('2026-03-10T00:00:00.000Z');
+      reports = { [CONTROLLER]: () => null };
+      longAgo = '2026-03-02T09:00:00.000Z';
+      await db.devices.updateOne({ id: CONTROLLER }, { $set: { 'state.claimedAt': claimedAt, 'state.readsFrom': claimedAt } });
+
+      expect((await readAs(session(OWNER))).lastReadingAt).toBeNull();
+    });
+
     it('answers nothing for a tent whose devices measure none of these metrics', async () => {
       reports = { [CONTROLLER]: () => null };
 
@@ -810,6 +850,7 @@ describe('the stacked panels', () => {
       });
 
       it('points to no last reading it took elsewhere, and says where it came from and when', async () => {
+        longAgo = new Date(CAME.getTime() - 60 * 24 * 60 * 60 * 1000).toISOString();
         const page = await readAs(session(OWNER));
         expect(page.panels).toEqual([]);
         expect(page.lastReadingAt).toBeNull();
@@ -1043,6 +1084,73 @@ describe('the band that applied', () => {
       // A week back the record has not begun yet, and its first row is still
       // nearer to that week than this morning's change.
       expect(await setpoints({ range: '24h', at: new Date('2026-06-05T12:00:00.000Z') })).toEqual([['2026-06-04T12:00:00.000Z', null, 25]]);
+    });
+  });
+
+  /** A document states every figure whatever the device does with it: what it does not follow is no target. */
+  describe('what the device follows of its figures', () => {
+    const cycle = { day: 21600, night: 64800, workmode: 'small', sunrise: 0, sunset: 0, glides: false };
+    const both = { day: { temperature: 25, humidity: 60 }, night: { temperature: 21, humidity: 55 }, co2: 900 };
+    const configured = (type: string, over: Record<string, unknown>) =>
+      db.devices.updateOne(
+        { id: CONTROLLER },
+        { $set: { type, configuration: { day: both.day, night: both.night, co2: { target: 900 }, ...over } } },
+      );
+    const bandsNow = async (metric: Metric) =>
+      ((await readAs(session(OWNER))).panels.find(panel => panel.metric === metric)?.targets ?? []).map(one => [
+        one.day?.setpoint,
+        one.night?.setpoint,
+      ]);
+
+    beforeEach(async () => {
+      await db.grows.deleteMany({});
+    });
+
+    it('draws a fan no band for a reading its mode does not follow, on the record from before that was known too', async () => {
+      await db.targetChanges.create({ id: 'change-fan', deviceId: CONTROLLER, at: new Date('2026-06-01T00:00:00.000Z'), targets: both });
+
+      await configured('fan', { mode: 0 });
+      expect([await bandsNow('temperature'), await bandsNow('humidity')]).toEqual([[], []]);
+      await configured('fan', { mode: 1 });
+      expect([await bandsNow('temperature'), await bandsNow('humidity')]).toEqual([[[25, 21]], []]);
+      await configured('fan', { mode: 3 });
+      expect([await bandsNow('temperature'), await bandsNow('humidity')]).toEqual([[[25, 21]], [[60, 55]]]);
+
+      await db.targetChanges.deleteMany({});
+      await configured('fan', { mode: 2 });
+      expect([await bandsNow('temperature'), await bandsNow('humidity')]).toEqual([[], [[60, 55]]]);
+    });
+
+    it('writes a change of a fan´s mode down as one of what it aims at', async () => {
+      const fan = { mode: 3, day: both.day, night: both.night };
+      const write = (before: object, after: object, at: string) =>
+        recordTargets(db.targetChanges, { id: CONTROLLER, type: 'fan' }, before, after, new Date(at));
+      await write({}, fan, '2026-06-10T01:00:00.000Z');
+      await write(fan, { ...fan, mode: 0 }, '2026-06-10T09:00:00.000Z');
+      await configured('fan', { mode: 0 });
+
+      const bands = (await readAs(session(OWNER))).panels.find(panel => panel.metric === 'temperature')?.targets ?? [];
+      expect(bands.at(-1)?.endsAt).toBe('2026-06-10T09:00:00.000Z');
+    });
+
+    it('draws the CO2 band through the night where the device doses then, and says when that was switched', async () => {
+      await db.targetChanges.create([
+        { id: 'change-day', deviceId: CONTROLLER, at: new Date('2026-06-01T00:00:00.000Z'), targets: both, cycle },
+        {
+          id: 'change-nightly',
+          deviceId: CONTROLLER,
+          at: new Date('2026-06-10T06:00:00.000Z'),
+          targets: both,
+          cycle: { ...cycle, co2AtNight: true },
+        },
+      ]);
+      await configured('controller', { workmode: 'small', daynight: { day: 21600, night: 64800 }, co2: { target: 900, night: true } });
+      // The hour after the change is held to neither: what it should have read before is no target.
+      expect((await bandsNow('co2')).map(([, night]) => night)).toEqual([undefined, undefined, 900]);
+
+      // Switched on before the server wrote that down: the newest row is read as the device runs now.
+      await db.targetChanges.deleteOne({ id: 'change-nightly' });
+      expect(await bandsNow('co2')).toEqual([[900, 900]]);
     });
   });
 
@@ -1533,6 +1641,26 @@ describe('who may read it', () => {
     expect(JSON.stringify(theirs)).not.toMatch(/entry-restart|device-controller|alert-/);
     // Whoever keeps the tent reads the restart in the same window.
     expect((await readAs(session(OWNER), asked)).events.map(line => line.id)).toContain('entry-restart');
+  });
+
+  /** "Letzter Wert 6. Dez" stood under a link that ended in November, and its way led back to the same empty window. */
+  it('dates a silent place for a link by the last value inside its days, not by a newer one after them', async () => {
+    const token = await linkFor({});
+    reports = { [CONTROLLER]: () => null };
+    lastReading = { temperature: { value: 24, measuredAt: '2026-06-10T06:00:00.000Z', state: 'offline' } };
+    longAgo = '2026-06-04T09:00:00.000Z';
+
+    expect((await readAs(visitor(token), { range: '24h' })).lastReadingAt).toBe(longAgo);
+    expect((await readAs(session(OWNER))).lastReadingAt).toBe('2026-06-10T06:00:00.000Z');
+  });
+
+  it('dates a silent place for a link by nothing measured before the days it shows', async () => {
+    const token = await linkFor({});
+    reports = { [CONTROLLER]: () => null };
+    longAgo = '2026-03-02T09:00:00.000Z';
+    lastReading = { temperature: { value: 24, measuredAt: '2026-06-01T09:00:00.000Z', state: 'offline' } };
+
+    expect((await readAs(visitor(token), { range: '24h' })).lastReadingAt).toBeNull();
   });
 
   it('clamps every range to the link´s own window, however wide a range was asked for', async () => {

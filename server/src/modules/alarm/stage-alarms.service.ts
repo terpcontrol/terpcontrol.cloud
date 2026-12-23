@@ -9,6 +9,7 @@ import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { StageAlarms } from '@modules/v1/phase/stage-alarms.port';
+import { SPELL_STAGES } from '@modules/device-protocol/work-modes';
 import { AlarmRuleService } from './alarm-rule.service';
 
 /**
@@ -75,6 +76,15 @@ export class StageAlarmsService implements StageAlarms {
 
   public async leaveClimate(deviceId: string): Promise<void> {
     for (const id of await this.placeOf(deviceId)) await this.dropStage(id);
+  }
+
+  public async leaveSpell(deviceId: string, onto: { stage: GrowthStage; preset: string | null } | null): Promise<void> {
+    const here = await this.placeOf(deviceId);
+    const rules = await this.rules.find({ deviceId: { $in: here }, origin: 'preset', presetId: { $ne: null } }).lean<StoredAlarmRule[]>();
+    const its = rules.filter(rule => rule.presetId && SPELL_STAGES.includes(stageOfPresetId(rule.presetId).stage));
+    if (its.length === 0) return;
+    if (onto) for (const id of here) await this.applyStage(id, onto.stage, onto.preset);
+    else for (const rule of its) await this.ruleService.remove(rule);
   }
 
   public async climateHere(deviceId: string): Promise<{ stage: GrowthStage; preset: string | null } | null> {

@@ -3,6 +3,7 @@ import { climatePreset } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { serverNow } from '@/api/clock';
+import { useSpaceOverview } from '@/api/spaces';
 import { darkStage } from '@/ui/climate-hardware';
 import { Facts } from '@/ui/Facts';
 import { factsOf, unbroken } from '@/ui/fact-text';
@@ -17,6 +18,7 @@ import { draftOf, prefilled } from '../control/targets/targets-draft';
 import { GerminationChoices } from '../control/germination/GerminationChoices';
 import { choicesOf, useHumidifier } from '../control/germination/germination-choices';
 import { darkFigures, figuresSaid, heldNow, KEEP_CLIMATE, useGrowsBeside, usePlaceController, type PhaseClimate } from './phase-climate';
+import { stageThere } from './progress';
 
 /**
  * Whether moving the grow into a stage also moves the tent's climate - asked
@@ -68,6 +70,7 @@ export function ClimatePick({
   // Each lamp of the place is set on its own: a climate that sets the controller's light says whose, and what the others keep.
   const lamps = lampsAmong(useLead(spaceId).devices.items);
   const beside = useGrowsBeside(spaceId, growId);
+  const place = useSpaceOverview(spaceId ?? '').data;
 
   if (!controller?.configuration) return null;
   if (!writesClimate(stage)) return <p className={ui.note}>{t('climatePick.noClimate', { stage: t(`home.stage.${stage}`) })}</p>;
@@ -91,7 +94,10 @@ export function ClimatePick({
   };
   // A climate is the place's: chosen beside another grow, it is said whom else it reaches and what that grow had.
   const alsoFor = beside
-    .map(other => (other.summary.stage ? t('climatePick.growIn', { name: other.name, stage: t(`home.stage.${other.summary.stage}`) }) : other.name))
+    .map(other => {
+      const stage = stageThere(other, place);
+      return stage ? t('climatePick.growIn', { name: other.name, stage: t(`home.stage.${stage}`) }) : other.name;
+    })
     .join(', ');
 
   return (
@@ -142,7 +148,8 @@ export function ClimatePick({
  *
  * `keep` is for a sheet where no preset writes no climate - plants split off into a phase of their own: there the
  * first chip is "Lassen, wie sie sind", as beside a phase, and stands for null, since a chip called "Blüte" that
- * wrote nothing would say the opposite of what it does.
+ * wrote nothing would say the opposite of what it does. `alone` draws the row for a stage nothing refines too: in a
+ * plan step the one chip fills in the step's figures, behind one that leaves them alone.
  */
 export function StageClimates(props: {
   label: string;
@@ -150,10 +157,11 @@ export function StageClimates(props: {
   chosen: string | null | undefined;
   onPick: (preset: string | null) => void;
   keep?: boolean;
+  alone?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
-  if (!props.children && presetsOf(props.stage).length === 0) return null;
+  if (!props.children && !props.alone && presetsOf(props.stage).length === 0) return null;
 
   return (
     <Choices label={props.label}>

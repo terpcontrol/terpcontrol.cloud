@@ -1,6 +1,6 @@
 ---
 summary: The web app's technology - layout of webapp/, routes, build and dev server, the shared contract, API client and session (401 vs unreachable), charts, media URLs, PWA and push, lint and tests, device data and leftovers to expect; read before changing webapp/
-updated: 2026-12-16
+updated: 2026-12-22
 source: Betriebsart as a card over the climate, its page gone (Chris, 2026-12-16); API tokens and the sign-in flow (Chris, 2026-12-16); the service worker hiding the API docs under /api (2026-12-15); usage statistics through the website's Umami (Chris, 2026-12-04); the demo drawn as managing its places, its writes refused in the client (Chris, 2026-11-30); the look "Marke fein" built, Inter's digit face back (2026-11-26); the eleventh whole-app walk's lists built - one lead grow, the take-back of a climate written, a phase set again (the redesign session's fix round of 2026-11-16); the tenth whole-app walk's lists built - the grow a page shows, a phase's toast, the bar items a place chip holds, a line's grow and device among its stretch's (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a device called among its place's, one family of time words, the grows beside, a grow unread (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - a device called by id, name and type, a grow by address, the lamps in the dark, the plan's mark (the redesign session's fix round of 2026-11-15); a lamp module dark while its place dries too (Chris, 2026-11-15); the seventh whole-app walk's lists built - the lamps of a place, a toast beside a short sheet (the redesign session's fix round of 2026-11-15); the sixth whole-app walk's lists built - outputs by kind of hardware, the lamps of a place, a correction's head, an open alarm's run (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - one order for a day's lines, the harvest weights sheet, a place's one climate, a release's draft, a split's words, a heard lead, one title separator, a step's rest (the redesign session's fix round of 2026-11-14); the fourth whole-app walk's lists built - the lead heard or not, a link's address, the harvest lines (the redesign session's fix round of 2026-11-14); the third whole-app walk's lists built - the entry sheet's targets, a place judged by its lead device, a step's name, `PlaceGone`, `Named` (the redesign session's fix round of 2026-11-14); the second whole-app walk's lists built - one failed read of several, an ask's quiet yes, a state said (the redesign session's fix round of 2026-11-14); the final fix round's second part - every page centred (Chris, 2026-11-13), a range refused in one place, one guard for unsaved edits, a page leading to Start when its place goes, a sheet out of an admin table's row, Verlauf's keyboard order (the redesign session of 2026-11-13); the final fix round after the whole-app walk - a line's pictures and plants, the grow's bar, one failed state, units, the toast's tab order, a rule count from the server (the redesign session of 2026-11-13, not Chris); Verlauf's eighth list - strips and the card take the answer's verdict on a silence (the redesign session of 2026-11-13, not Chris); what exists once after the consolidation pass (the redesign session's consolidation pass of 2026-11-13); Verlauf's seventh list - strips cut by the shared silence rule, a wide page centred (the redesign session of 2026-11-13, not Chris); a root wider than a page of text (Verlauf's sixth walk, the redesign session of 2026-11-13); Ich, Meldungen and the screens behind Verwaltung, and the window title of a page under another (the redesign session of 2026-11-13); Chris (PR reviews and sessions 2026-08..10); React rewrite sessions 2026-09..10 (#104, merged 2026-10-04) and follow-ups to #143; codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; navigation redesign, bar, addresses, chosen place and Start (2026-11-12); the build dropping `backdrop-filter`, found on a built bundle (2026-11-12); Steuerung, device and camera pages, shared rows and page head (the redesign session of 2026-11-12); the one save path, pages by device, the arrow that steps back and the toasts after that session's critic's walk (2026-11-12); Verlauf as one page, its address, the plot and its gestures (the redesign session of 2026-11-12); where the toasts stand while a sheet is open, and the one name of an alarm rule (the same session after its critic's second walk, 2026-11-12); Verlauf's walk and its fixes (the redesign session of 2026-11-12); what exists once: the redesign session's clearing-up round of 2026-11-13; the one order of alerts, the undo answer, the grow pages' answers and the toast room (the redesign session after its critic's walk of the clearing-up round, 2026-11-13)
 paths:
   - webapp/**
@@ -51,7 +51,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   | `/control/:page?` | Steuerung of the chosen place, and the pages behind its rows: `alarms`, `plan`, `outputs`, `mode` | Steuerung |
   | `/devices/:deviceId/:page?`, `/devices/:deviceId/sockets/:socket` | a device's own page with `advanced`, `details` under it; one smart socket | Steuerung |
   | `/devices` | names nothing: the not-found page inside the shell | Steuerung |
-  | `/cameras/add` | adding a camera (`?kind=rtsp` opens the page on its address form) | Steuerung |
+  | `/cameras/add` | adding a camera (`?kind=rtsp` opens the page on its address form, `?space=` with that place chosen) | Steuerung |
   | `/claim` | adding a device: **outside the bar** (`handle: BARE` on the route; `AppShell` then draws the page alone, with the toasts and the window's title), as `/spaces/:spaceId/edit` and `.../remove` are; `?space=` claims into a place, `?device=&ask=&at=&made=` picks a flow up | - |
   | `/connect` | the consent screen of the API sign-in flow ([ADR 0008](../adr/0008-api-tokens-and-the-sign-in-flow.md)), outside the bar like `/claim`: `GET /oauth/authorize` sends the browser here with the client's request in the query, the answer goes to `POST /v1/api-tokens/authorizations` and the browser to the `redirectTo` it gets back (through `screens/connect/leave.ts`, because jsdom cannot replace `window.location`). Whether the address may be used is the server's to judge | - |
   | `/cameras/:cameraId` | a camera | none |
@@ -210,9 +210,14 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   - *asking and answering*: an inline question is `ui/Asking.tsx` (it brings itself into view and takes
     Escape; with `danger` its yes is the one danger style, `.dangerFilled`; with `quiet` its yes is outlined,
     where the button that asked stays filled beside it), and every question's yes with "Abbrechen" beside it is
-    `Answer` there, which the asks that are not inline use too; edits by hand that must not be lost
-    unasked are guarded by `LeaveGuard` (`screens/grow/scheme/LeaveGuard.tsx`: the router's `useBlocker` and
-    `beforeunload`), a sheet opened from an admin table's row renders outside the row (`OutOfTheRow`,
+    `Answer` there, which the asks that are not inline use too. Typed input is not thrown away unasked
+    (`Unsaved` there): `ui/Sheet.tsx` asks it by itself on every way out that is not a button of the sheet's own -
+    cross, backdrop, handle, Escape, Back, the arrow to the step before, a link in it, a tapped push - once a field in it reads differently than
+    when it was entered (`ui/typed.ts`). A new sheet does nothing for it; it passes `dirty` only where its fields do
+    not tell (pictures picked, a keypad, a draft compared as a whole), and marks a field that is no draft - saved as
+    it is stepped, a handle typed to confirm - with `data-no-draft`. A form that goes on standing once it is saved says so with
+    `typingSaved(<its element>)`, or its fields hold a new release until the page is left. Edits on a page are guarded by `LeaveGuard`
+    (`screens/grow/scheme/LeaveGuard.tsx`: the router's `useBlocker` and `beforeunload`); a sheet opened from an admin table's row renders outside the row (`OutOfTheRow`,
     `screens/admin/parts.tsx` - the pinned actions cell is a stacking context, and a sheet inside it lay under the
     later rows' pinned cells), a name put right `ui/NameSheet.tsx` (a grow's, a plant's, a firmware build's; `refused` says under the
     fields why a name is not saved), a
@@ -297,7 +302,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   `setSearchParams` with `replace`, which React Router applies as a transition: what has to show at once - a tick
   in the sheet, the cursor under a thumb - is held in state beside it. `terp.curves` remembers the last ticks for
   an address that names none. The page a share link shows (`SharedTimeline`) is the same screen without the
-  account's half (`Own`), held inside a link's window where it ends (`bounds`, through `inside` of `view.ts`;
+  account's half (`Own`), its head in rows at any width, held inside a link's window where it ends (`bounds`, through `inside` of `view.ts`;
   [app-ux.md §7](app-ux.md#7-verlauf-day-and-night)).
 - The old Angular app's addresses still work (`OldAddresses.tsx`, `old-charts.ts`, redirects at the end of
   `screens`): `/login?recovery=|?code=` from old mails, `/demo` (website buttons; a signed-in user goes straight in),
@@ -360,7 +365,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
 
 - `src/api/client.ts` is the only way to call the API: it attaches the bearer token, retries a 401 once behind a
   fresh token, turns every failure into an `ApiError` carrying the problem document (`fieldErrors` for forms) and
-  aborts each attempt after 30 s - a server that accepted and never answered held screens in "refreshing". Only
+  aborts each attempt after 30 s - a server that accepted and never answered held screens in "refreshing" - with, on
+  top, the time what it carries needs at 128 kbit/s, so a photo on a slow uplink is not cut off. Only
   `src/api/` imports it, and every query key lives there: a read used in several places is a query factory
   (`devicesQuery`, `camerasQuery`, ...), so a second key cannot split the cache.
 - A list in a query goes out as its name repeated (`metrics=a&metrics=b`), as the series routes read it
@@ -370,6 +376,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   shape reads spread `FOLLOWED` (no beat) over the screens' query factories and so share their cache entries.
 - Writes are `useWrite` / `useWriteSettled` (`src/api/write.ts`): what `then` returns is what `mutateAsync` waits
   for, so return the `invalidate(...)` to finish only once the re-reads are back.
+  What changes a device or a camera returns `placeChanged` there: a place's Start draws both, under keys of its own.
 - Every read goes through `useRead` / `useReadPages` (`src/api/read.ts`): a read that failed once is no longer a
   first load (`hasFailed`, `isFirstLoad`, via `errorUpdateCount`, which survives the retry that clears the error),
   and the last error is kept to tell a 404 from a dropped connection. What a screen then says: app-ux.md §3.
@@ -410,6 +417,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   5xx or a proxy's 502 set `unreachable` and keep the tokens: `RequireSession` shows "cannot reach the server" with
   Try again and a way to the sign-in form, so an outage signs nobody out (Chris already ruled in the old app,
   2025-11, that a failed refresh must not sign out).
+- While the stored session is being checked `RequireSession` draws nothing for a second and then says that it is
+  (`.late`, `RouteError.module.css`): a server slow to answer left a blank page for as long as the request ran.
 - `RequireSession` carries the whole address (`pathname + search + hash`) through sign-in and `SignIn` replays it,
   so deep links keep their subject. Sign-out forgets locally first, then sends `DELETE /v1/sessions/:id`.
 - **The query cache belongs to one account.** Query keys carry no user (`['home']`, `['me']`), so the store empties
@@ -454,8 +463,9 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
 - A plot is described as data (`Plot`, `src/charts/series.ts`) and turned into an option in one place,
   `plotOption`: each line against a scale of its own, so several units share a picture; the nights, the bands and
   an alarm's stretch as mark areas of the first line; and behind a line the stretch between its points' lowest
-  and highest as two stacked series (`stackStrategy: 'all'`, or a low below zero would not stack). From 130 points
-  down each point is a symbol.
+  and highest as two stacked series (`stackStrategy: 'all'`, or a low below zero would not stack). From 40 points
+  down each point is a symbol (`DOTS_UNTIL`; Chris, 2026-12-22 - it was 130), and a line alone on its plot has an
+  area under it that falls from the line's colour to nothing (`fillUnder`; app-ux.md §7).
 - ECharts' own axes are hidden; the figures app-ux.md §7 asks for are DOM around the plot (`screens/timeline/
   Panel.tsx`). The cursor is an HTML overlay with the gestures of `useScrub` (`src/charts/scrub.ts`): a chart is
   drawn once per answer and scrubbing costs no redraw. The overlay claims sideways gestures only
@@ -548,7 +558,10 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   push handler. It precaches the shell (js, css, html, woff2 without the non-latin font subsets) and both
   catalogues, answers navigations with `index.html` - except `/v1/` and, where `VITE_API_URL` is on the app's own
   origin under a path (`/api` on the hosted cloud), everything below that path (`src/app/api-navigations.ts`) -, caches `/assets/` stale-while-revalidate once fetched, shows a
-  push and opens its target (`src/screens/notifications/push-route.ts`).
+  push and opens its target (`src/screens/notifications/push-route.ts`). A tap leads an open page on by its own router:
+  the worker asks it (`handOver`), the page answers and goes there (`src/app/push-taps.ts`), past the open sheet's
+  question (`ui/leave-sheet.ts`); only a page that does not answer within 5 s is loaded anew at the address, which
+  is one from before this.
 - **A page the API serves itself on the app's origin is invisible to a browser that has opened the app** unless the
   worker leaves its path to the network: until December 2026 `/api/api-docs` showed the sign-in screen there, and a
   fresh browser the docs - so check such a page in a browser that has the app installed. After a release changes
@@ -563,10 +576,11 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   release waited for every window of the app to close, so an installed app or a tab left open kept the old one
   until somebody emptied the browser's cache. `followReleases()` (`src/app/update.ts`, from `main.tsx`) reloads the
   page once when a new worker claims it - not when the very first one does - and asks for an update whenever the app
-  comes back to the front, since a page that never navigates never looks - which is when a half-written entry is
-  waiting, so before the reload it keeps the open entry view's draft for the tab (`keepDraft`, `log/draft.ts`:
-  `holdDraft` is what the view registers, `keptDraft` what `LogProvider` opens again, in `sessionStorage` under
-  `terp.draft`). An address the cached release does not know may be one a newer release brings - `/connect`, where
+  comes back to the front, since a page that never navigates never looks - which is when a half-filled form is
+  waiting, so the reload waits while one is open (`releaseHeld`, `ui/release-hold.ts`): an open sheet, a field
+  typed into on any page, a line still on its way, and a page form answered by taps that says so with
+  `useHoldsRelease`. After ten seconds the page and the open sheet say "Neue Version bereit" with a button that
+  reloads at once (`ui/ReleaseWaits.tsx`). An address the cached release does not know may be one a newer release brings - `/connect`, where
   the API page and the Garmin widget send people, met "Seite nicht gefunden" on the first visit after a release and
   worked on a reload (2026-12-16) - so `NotFound` first asks the worker for an update (`useLookingForRelease`, same
   file) and stays empty while a new one installs; `followReleases` then reloads onto it. No newer release, a failed
@@ -582,6 +596,8 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
 
 ## Styling, Erweitert, small helpers
 
+- Between a phone and the rail (600-899 px) the top bar's ends stand over the page's column. A route whose page is as
+  wide as the window says `handle: WIDE` (`app/shell/bare.ts`), as Verlauf's does, and the bar goes out with it.
 - The theme is the `data-theme` attribute on `<html>` (`ThemeProvider`; `terp.theme` in `localStorage`, absent means
   follow the system), so colours switch in CSS alone; only the chart canvas redraws. Tokens and look: ADR 0002 and
   app-ux.md §9.

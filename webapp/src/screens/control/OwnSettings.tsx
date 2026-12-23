@@ -2,9 +2,8 @@ import { useTranslation } from 'react-i18next';
 import type { Device } from '@fg2/shared-types/v1';
 import { useDevices } from '@/api/devices';
 import { fieldValue } from '@/ui/advanced/field-values';
-import { awaitingClimate, statesTargets } from '@/ui/climate-hardware';
-import { deviceTitle, standingWith } from '@/ui/naming';
-import { climateChoiceName } from '@/ui/presets';
+import { statesTargets } from '@/ui/climate-hardware';
+import { standingWith } from '@/ui/naming';
 import { enough, useMayWith } from '@/ui/session-access';
 import ui from '@/ui/ui.module.css';
 import { Climate } from './climate/Climate';
@@ -12,6 +11,7 @@ import { FanPanel } from './devices/FanPanel';
 import { lampsAmong } from './held-light';
 import { LightPanel } from './devices/LightPanel';
 import { PlugPanel } from './devices/PlugPanel';
+import { unsentSettings } from './unsent-settings';
 
 /**
  * What one device is set to that is its own: the light and the targets of a
@@ -32,27 +32,12 @@ export function OwnSettings({ device }: { device: Device }) {
   const lamps = lampsAmong((device.spaceId ? standingWith(device, all.data?.items) : undefined) ?? [device]);
 
   if (configuration === null) {
-    // A current device sends its settings as it connects: one never heard is waited for, and nobody is sent to the device.
-    const unheard = device.state.lastSeenAt === null;
-    // A climate its place was put on meanwhile is said as what it will be set to, not as a climate to be set here.
-    const awaited = device.state.awaitedClimate ?? null;
-    const key = awaitingClimate(device)
-      ? awaited
-        ? unheard
-          ? 'targets.unheardAwaited'
-          : 'targets.waitingAwaited'
-        : unheard
-          ? 'targets.unheard'
-          : 'targets.waiting'
-      : device.type === 'plug' || device.type === 'light'
-        ? unheard
-          ? 'ownPanel.unheard'
-          : 'ownPanel.waiting'
-        : null;
-    // Named as its card under the place names it: by the tail of its id only beside another of its kind standing there.
-    const here = all.data?.items.filter(other => other.spaceId === device.spaceId);
-    const said = { device: deviceTitle(device, t, here), climate: awaited ? climateChoiceName(t, awaited) : null };
-    return key ? <p className={`${ui.cardDashed} ${ui.note}`}>{t(key, said)}</p> : null;
+    const said = unsentSettings(
+      t,
+      device,
+      all.data?.items.filter(other => other.spaceId === device.spaceId),
+    );
+    return said ? <p className={`${ui.cardDashed} ${ui.note}`}>{said}</p> : null;
   }
 
   if (device.type === 'plug') return <PlugPanel device={device} mayManage={mayManage} />;

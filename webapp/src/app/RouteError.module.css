@@ -18,6 +18,18 @@
   box-shadow: var(--shadow-raised);
 }
 
+/* A page that waits for an answer which is usually there at once: it comes into sight after a second, so a quick
+   answer flashes nothing. */
+.late {
+  animation: appear 1ms 1s backwards;
+}
+
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
 .wordmark {
   --logo-height: 44px;
 

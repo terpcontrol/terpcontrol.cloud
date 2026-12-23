@@ -16,6 +16,43 @@ const sheets = (dir: string): string[] =>
  * are set in one place; an element a browser sets bold by itself is brought to the medium; and nothing is set in
  * capitals.
  */
+/**
+ * A status pill opens with one dot on every page - a device's and a camera's age, a place's state on Start, the
+ * regulation's on Steuerung. The pill draws it itself, so no page can leave it out or draw its own, and its size
+ * is one token.
+ */
+describe('the status pill´s dot', () => {
+  const dotOf = (file: string, pill: string) =>
+    new RegExp(`\\.${pill}::before \\{([^}]*)\\}`).exec(readFileSync(join(SOURCE, file), 'utf8'))?.[1] ?? '';
+
+  it('is the pill´s own, in one size, wherever a pill stands', () => {
+    for (const [file, pill] of [
+      ['ui/ui.module.css', 'live'],
+      ['screens/start/Start.module.css', 'pill'],
+      ['screens/control/Control.module.css', 'pill'],
+    ]) {
+      expect([file, dotOf(file, pill)]).toEqual([file, expect.stringMatching(/width:\s*var\(--pill-dot\);\s*height:\s*var\(--pill-dot\);/)]);
+    }
+  });
+
+  it('is drawn by no page as an element of its own', () => {
+    const drawn = sheets(SOURCE).filter(path => /\.liveDot\b/.test(readFileSync(path, 'utf8')));
+    expect(drawn).toEqual([]);
+  });
+});
+
+/** Beside the rail a grid of rows is a card each: the list around them gives up its ground, edge, corners - and its shadow. */
+describe('a grid of rows', () => {
+  it('leaves no shadow of the list it no longer is', () => {
+    const rows = readFileSync(join(SOURCE, 'ui/Rows.module.css'), 'utf8');
+    const grid = /\.rows\[data-grid\] \{([^}]*)\}/.exec(rows)?.[1] ?? '';
+
+    expect(/\.rows \{([^}]*)\}/.exec(rows)?.[1]).toMatch(/box-shadow:\s*var\(--shadow\)/);
+    expect(grid).toMatch(/background:\s*none/);
+    expect(grid).toMatch(/box-shadow:\s*none/);
+  });
+});
+
 describe('the weights', () => {
   it('are only ever the three tokens', () => {
     // The faces' own declarations name the weight each file is cut at; everything else names a token.

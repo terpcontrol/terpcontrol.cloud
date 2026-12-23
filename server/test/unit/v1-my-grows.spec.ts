@@ -1,6 +1,7 @@
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MyGrowsService } from '@modules/v1/home/my-grows.service';
 import { demo, session } from './support/callers';
+import { movedOn } from './support/placed';
 import { accessOn, growsOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
@@ -213,6 +214,31 @@ describe('a card', () => {
     expect(again.items.find(card => card.growId === SPRING)!.places).toEqual([{ spaceId: FRIDGE, name: 'Kühlschrank 1' }]);
   });
 
+  /** A grow of which most was drying and one plant still flowered was named "Trocknung" as a whole. */
+  it('counts the plants still standing by the stage each is in, where a grow was split', async () => {
+    await db.plants.create([
+      { id: 'running-2', growId: RUNNING, strain: 'Zkittlez', label: 'Zkittlez 2', status: 'active', createdAt: day('2026-09-01') },
+      { id: 'running-3', growId: RUNNING, strain: 'Zkittlez', label: 'Zkittlez 3', status: 'active', createdAt: day('2026-09-01') },
+    ]);
+    const drying = {
+      id: 'phase-dry',
+      stage: 'drying',
+      startedAt: day('2026-09-28'),
+      source: 'human',
+      plantIds: ['running-2', 'running-3'],
+      setBy: OWNER,
+    };
+    await db.grows.updateOne({ id: RUNNING }, { $push: { phases: drying } });
+
+    const card = (await myGrows.list(session(OWNER), {}, NOW)).items.find(one => one.growId === RUNNING)!;
+
+    expect(card).toMatchObject({ stage: 'drying', plantCount: 3, standingCount: 3 });
+    expect(card.stageGroups).toEqual([
+      { stage: 'drying', plantCount: 2 },
+      { stage: 'vegetative', plantCount: 1 },
+    ]);
+  });
+
   it('counts the strains in the order they were sown, adds up the harvest and states how long a finished grow ran', async () => {
     const page = await myGrows.list(session(OWNER), {}, NOW);
     const spring = page.items.find(card => card.growId === SPRING)!;
@@ -277,6 +303,25 @@ describe('a card', () => {
     expect(cover(RUNNING)).toBe('still-running');
     expect(cover(WINDOWSILL)).toBe('photo-may');
     expect(cover(CUTTINGS)).toBeNull();
+  });
+
+  it('keeps the picture of a camera that has moved on for the grow that stood in front of it', async () => {
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn(FRIDGE, day('2026-06-15'), 'somewhere-else') });
+    const still = (id: string, on: string) => ({
+      id,
+      kind: 'still' as const,
+      mime: 'image/jpeg',
+      bytes: 1,
+      cameraId: CAMERA,
+      capturedAt: day(on),
+      lit: true,
+    });
+    await db.media.create([still('still-spring', '2026-05-30'), still('still-elsewhere', '2026-09-30')]);
+
+    const page = await myGrows.list(session(OWNER), {}, NOW);
+
+    expect(page.items.find(card => card.growId === SPRING)!.coverMediaId).toBe('still-spring');
+    expect(page.items.find(card => card.growId === RUNNING)!.coverMediaId).toBeNull();
   });
 
   it('gives no camera picture where the camera never saw the tent lit, and the grow´s own cover wins over both', async () => {

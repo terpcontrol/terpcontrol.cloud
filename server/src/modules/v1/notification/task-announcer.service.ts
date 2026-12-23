@@ -69,24 +69,30 @@ export class TaskAnnouncerService implements OnModuleInit, OnApplicationShutdown
     // prepare for it, but nobody's phone should go off about it the day before.
     const due = dueTasksOf(wanted, completions, now).filter(task => Date.parse(task.dueAt) <= now.getTime());
 
-    for (const task of due) {
-      const reminder = reminderOfTask(wanted, task.id);
-      if (!reminder) continue;
-      const news = taskAnnouncement(task, kept.get(reminder.subject.id) ?? null);
+    // Beside each other: one person's receiver that does not answer must not hold up what everybody else is told.
+    await Promise.all(
+      due.map(async task => {
+        const reminder = reminderOfTask(wanted, task.id);
+        if (!reminder) return;
+        const news = taskAnnouncement(task, kept.get(reminder.subject.id) ?? null);
 
-      for (const userId of await this.whoToTell(reminder)) await this.notifications.tellOnce(userId, news);
-    }
+        await Promise.all((await this.whoToTell(reminder)).map(userId => this.notifications.tellOnce(userId, news)));
+      }),
+    );
   }
 
   /**
    * Whom the work is for. A reminder given to somebody names that person and
    * nobody else, which is what an assignee is for; one given to nobody in
-   * particular is everybody who keeps the place.
+   * particular is everybody who keeps the place, and so is one given to
+   * somebody who does not keep it any more - the plants moved to a place they
+   * were never let into, or they were taken out of this one.
    */
-  private whoToTell(reminder: ReminderDocument): Promise<string[]> {
-    if (reminder.assigneeId) return Promise.resolve([reminder.assigneeId]);
+  private async whoToTell(reminder: ReminderDocument): Promise<string[]> {
+    const { type, id } = reminder.subject;
+    const keepers = await (type === 'grow' ? this.recipients.forGrow(id) : this.recipients.forSpace(id));
 
-    return reminder.subject.type === 'grow' ? this.recipients.forGrow(reminder.subject.id) : this.recipients.forSpace(reminder.subject.id);
+    return reminder.assigneeId && keepers.includes(reminder.assigneeId) ? [reminder.assigneeId] : keepers;
   }
 
   /**

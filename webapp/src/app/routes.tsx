@@ -1,6 +1,6 @@
 import { createBrowserRouter, Navigate, Outlet, type RouteObject } from 'react-router';
 import { AppShell } from './shell/AppShell';
-import { BARE } from './shell/bare';
+import { BARE, WIDE } from './shell/bare';
 import { LinkEnded, OldDevice, OldLogin, OpenDemo } from './OldAddresses';
 import { RequireSession } from './RequireSession';
 import { RouteError } from './RouteError';
@@ -63,7 +63,7 @@ export const SESSION_ROUTE = 'session';
 /** Every screen behind the session, in the shell: the table a test can lay under the shell on its own. */
 export const screens: RouteObject[] = [
   { index: true, element: <Start /> },
-  { path: 'timeline', element: <Timeline /> },
+  { path: 'timeline', element: <Timeline />, handle: WIDE },
   { path: 'control/:page?', element: <ControlTab /> },
   { path: 'log', element: <LogRoute /> },
   // No list of devices stands here - they are found under Steuerung - and without this the address would be read as somebody's handle.

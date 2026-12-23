@@ -352,8 +352,8 @@ void EspMQTTClient::startMqttConnectionAttempt()
   Serial.printf("[mqtt] connecting, attempt %u, heap free=%u largest=%u\n", _failedMQTTConnectionAttemptCount + 1,
                 (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
 
-  // The loop task ran these attempts within its 8 KB stack before; a TLS
-  // handshake is what needs it. Not pinned: a task pinned to the loop's core
+  // The calling task ran these attempts within its stack before; a TLS
+  // handshake is what needs 8 KB. Not pinned: a task pinned to the loop's core
   // is freed only by that core's idle task, which the busy loop task rarely
   // lets run.
   const uint32_t stack = _tlsEnabled ? 8192 : 4096;
@@ -427,6 +427,11 @@ void EspMQTTClient::disconnect()
     _mqttClient.disconnect();
   _mqttConnected = false;
   _nextMqttConnectionAttemptMillis = millis() + _mqttReconnectionAttemptDelay;
+}
+
+void EspMQTTClient::resetReconnectBackoff()
+{
+  _failedMQTTConnectionAttemptCount = 0;
 }
 
 void EspMQTTClient::forceDisconnect()
@@ -512,8 +517,6 @@ bool EspMQTTClient::setMaxPacketSize(const uint16_t size)
   return success;
 }
 
-EspMQTTClient::BlockingHook EspMQTTClient::_blockingHook = nullptr;
-
 bool EspMQTTClient::publish(const String &topic, const String &payload, bool retain)
 {
   // Do not try to publish if MQTT is not connected.
@@ -525,9 +528,7 @@ bool EspMQTTClient::publish(const String &topic, const String &payload, bool ret
     return false;
   }
 
-  if(_blockingHook) _blockingHook(true);
   bool success = _mqttClient.publish(topic.c_str(), payload.c_str(), retain);
-  if(_blockingHook) _blockingHook(false);
 
   if (_enableSerialLogs) 
   {
