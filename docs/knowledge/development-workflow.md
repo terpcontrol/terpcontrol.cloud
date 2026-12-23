@@ -1,7 +1,7 @@
 ---
 summary: How agents and people work here - branches and pushing, PR review comments, long runs and rounds, what needs Chris's word, commit and PR texts, worktrees and parallel agents
-updated: 2026-12-22
-source: PRs merged together locally first (the audit session, 2026-12-22); the audit's fixes split into about 20 PRs, stacked where needed, security fixes among them in neutral words (Chris, 2026-12-22); an agent's command that printed the session's environment and a security check stopped by the model's safeguards (the audit session, 2026-12-22); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
+updated: 2026-12-23
+source: ready for review as the word to merge, for a series (Chris, 2026-12-23); PRs merged together locally first (the audit session, 2026-12-22); the audit's fixes split into about 20 PRs, stacked where needed, security fixes among them in neutral words (Chris, 2026-12-22); an agent's command that printed the session's environment and a security check stopped by the model's safeguards (the audit session, 2026-12-22); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
 paths:
   - .claude/**
   - .worktreeinclude
@@ -49,6 +49,10 @@ Checks and test stacks in detail: [testing](testing.md); releases and deploys: [
 - **Agents never merge a PR** - unless Chris calls `/pr-merge` on it ([skill](../../.claude/skills/pr-merge/SKILL.md)),
   which is his word for that one merge. Otherwise Chris merges; before he does, present the finished state: what was
   built and checked, what was left out and why.
+- **For a series, Chris can give that word once, for all its PRs** (Chris, 2026-12-23, the audit's PRs): marking a
+  draft ready for review is then his approval, and the agent watching the series runs `/pr-merge` on it, its comments
+  addressed first, until every PR is merged or closed. The planned order stands: a PR approved early waits for the
+  ones before it. Without that word a ready PR is not an approval, and it does not cover a PR outside the series.
 - **`/pr-merge` stands in for GitHub's auto-merge** (Chris, 2026-10-13). He is the only developer; `master` asks for
   one approving review so that nobody else can merge, which also removes the auto-merge button. The skill addresses
   the review comments, merges master in, watches CI and fixes it, and squash-merges with `--admin` - the bypass is
