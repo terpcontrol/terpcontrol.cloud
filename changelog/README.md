@@ -10,6 +10,11 @@ have hit them, a change in how a device or the app is handled, and anything they
 cosmetic touch, a clearer word, a date format, a fix for a rare case: `type: internal`, which is never shown. When
 in doubt, internal - What's new is read when it is short.
 
+**The server and its hosting are internal** (Chris, 2026-12-23): a database migration, a new or changed line in
+`.env`, a script, an image, a backup. What's new is read by the people who use the cloud, and none of that concerns
+them. What somebody running a server of their own has to know or do goes into the README's upgrade steps or a runbook
+under `docs/`. A server change a grower meets - an alarm that no longer waits - is told as what they notice.
+
 `scripts/changelog.mjs` reads them. An agent hook (`.claude/hooks/changelog.mjs`) and CI (`build.yml`) refuse a
 branch that touches what a firmware release builds from (`firmware/src/`, `firmware/lib/`, `platformio.ini`, the
 build container and the like), `webapp/src/`, `webapp/public/`, `server/src/`, `shared-types/src/`, the webapp's
@@ -87,7 +92,7 @@ Write it for the person at the tent, the way it would be said in the community c
 - **Mark what matters** with `important: true`: a fault that can harm the plants or the hardware, a security fix.
   Those are said first.
 - **Internals get no note of their own.** Several stability fixes are one line ("Fewer restarts on weak Wi-Fi").
-  A refactor, a test, a log message only developers read: `type: internal`.
+  A refactor, a test, a log message only developers read, anything about running a server: `type: internal`.
 - **No names** - not of the person who reported it, not of anybody. This repository is public.
 - No hype words, no emoji, no "we".
 
