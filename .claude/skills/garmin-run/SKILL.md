@@ -27,8 +27,11 @@ The app talks to `API_URL_EXTERNAL` of this checkout's `.env` (`--api` overrides
 an API token ([ADR 0008](../../../docs/adr/0008-api-tokens-and-the-sign-in-flow.md)): it starts signed out, and
 *Start to sign in* opens the server's consent page in the simulator. That needs a server with the sign-in flow and
 `APP_URL_EXTERNAL` set: `GET <api>/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=connectiq://oauth&state=abcdefgh12345678`
-answers 302, not 503. If it does not, bring up a local stack with demo data as `CLAUDE.md` and your local
+answers 302. If nothing answers there, bring up a local stack with demo data as `CLAUDE.md` and your local
 instructions say, so the app has devices to show; in a worktree without a `.env`, pass the stack's API with `--api`.
+A 503 saying *This install has no APP_URL_EXTERNAL* means that the stack's `.env` lacks that line, as one copied from
+a checkout that never set it does (2026-12-23): add `APP_URL_EXTERNAL=<the stack's webapp URL>` and recreate the
+server. The script warns of it.
 
 To skip the sign-in - when the change is about the pages, not about signing in - `--make-token` makes an API token
 named *Garmin simulator* for `AGENT_TESTING_USERNAME` / `AGENT_TESTING_PASSWORD` (or `--user` / `--password`) and
@@ -50,7 +53,13 @@ Requirements* in the simulator, and say that this hides what a real watch would 
 
 Run it in the background: it ends in the simulator's console (the app's `System.println` output) and keeps
 following it. Read its output until `Running on fenix8solar47mm`; a build error ends it before that. `-d <device>`
-runs another product of `garmin/manifest.xml`, when someone asks for a different watch.
+runs another product of `garmin/manifest.xml`, when someone asks for a different watch. `--test` runs the unit tests of
+`garmin/test/` in the simulator instead of the app; stop an earlier run first, since the simulator serves one at a time.
+
+Leave it running for as long as the app is looked at: the simulator drops the app when the script's `monkeydo` ends,
+which it has done by itself. **If the watch shows the Connect IQ triangle instead of the app, run the script again.**
+What is known of the cause, and how to start the app again without losing a sign-in, is in
+[garmin.md](../../../docs/knowledge/garmin.md#trying-it-in-the-simulator).
 
 The first run on a Mac takes a few minutes and needs Docker and `GARMIN_USERNAME`, `GARMIN_PASSWORD` and
 `GARMIN_SDK_AGREEMENT_ACCEPTED=1` - from this checkout's `.env`, or the main checkout's in a worktree. It compiles the
@@ -68,7 +77,7 @@ selects it, then the start key opens the app. A person uses the keyboard or clic
 | Watch | Key | In the app |
 | --- | --- | --- |
 | Down / Up | Down / Up arrow | next / previous page; in a menu, the next / previous entry |
-| Start (upper right) | Return | values: reload; chart: highlight the next series, after the last none; webcam: reload the picture; maintenance: open the durations; menu: choose |
+| Start (upper right) | Return | values: reload; chart: highlight the next series, after the last none, or reload after an error; webcam: reload the picture; maintenance: open the durations; menu: choose |
 | Back (lower right) | Escape | close a menu; leave the app |
 | Menu (long Up) | M | the device menu: the account's devices and *Reload devices* |
 
@@ -79,7 +88,8 @@ values page of the first device.
 ## 5. Checking it as an agent
 
 When the skill is run to test a requirement or a change rather than for a person to try by hand, walk the screens
-yourself:
+yourself. "The widget" in a request is the glance, not the app's pages
+([garmin.md](../../../docs/knowledge/garmin.md#trying-it-in-the-simulator)).
 
 1. **Press keys with the helper**, not with computer use:
    `.claude/skills/garmin-run/scripts/garmin-key.sh down start` holds each key 0.3 s in the simulator's process
@@ -105,7 +115,7 @@ yourself:
 2. **Look with a zoom on the simulator window** after each key, and wait for loads: a page shows `Loading...` until
    the API answered, a few seconds on a local stack. Take a screenshot of each state you report on.
 3. **Walk what the change touches**, and for a whole check every page:
-   - glance: the first device's name, values and the outputs line;
+   - glance: the readings of the device last chosen in the app, and the lights and VPD below them;
    - values: every sensor and output of that device. To check a figure, set it with
      `./simulate-device.sh -d <id> send --set temperature=31.5` and reload with Return;
    - charts: each period shows its label and avg/last/min/max; Return walks the highlighted series;

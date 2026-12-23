@@ -32,10 +32,8 @@ STATE=/tmp/fw_state_${TAG}
 
 # Load API_URL_EXTERNAL and AUTOMATION_TOKEN from .env if not already set.
 if [ -z "${API_URL_EXTERNAL:-}" ] || [ -z "${AUTOMATION_TOKEN:-}" ]; then
-  if [ -f .env ]; then
-    # shellcheck disable=SC2046
-    export $(grep -v '^#' .env | grep -v -e CUSTOM_LINKS_HTML -e CUSTOM_SCRIPT_TAG | xargs)
-  fi
+  . scripts/load-env.sh
+  terpcontrol_load_env
 fi
 : "${API_URL_EXTERNAL:?must be set}"
 : "${AUTOMATION_TOKEN:?must be set}"

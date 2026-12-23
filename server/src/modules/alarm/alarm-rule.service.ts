@@ -3,12 +3,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import { AlarmRuleCreate, AlarmRuleUpdate, AlarmWatch } from '@fg2/shared-types/v1';
+import { alarmFiguresRefused } from '@fg2/shared-types/v1-schemas/alarm-figures.js';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { CursorPage, findPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
-import { conflict, notFound, unprocessable } from '@common/v1/problem';
+import { badRequest, conflict, notFound, unprocessable } from '@common/v1/problem';
 import { watchedName } from './alarm.watch';
 
 /**
@@ -46,6 +47,7 @@ export class AlarmRuleService {
   }
 
   public async create(deviceId: string, body: AlarmRuleCreate): Promise<StoredAlarmRule> {
+    refuseOutOfRange(body);
     refuseContradiction(body.watch);
     const rule: StoredAlarmRule = {
       ...body,
@@ -78,7 +80,13 @@ export class AlarmRuleService {
     if (rule.origin === 'always' && body.watch !== undefined && !watchesTheSame(body.watch, rule.watch)) {
       throw conflict('always_rule_metric', 'The rule the cloud keeps for this device watches whether it is there. Disable it instead.');
     }
+    refuseOutOfRange(body, rule);
     if (body.watch !== undefined) refuseContradiction(body.watch);
+
+    // An end still held back is of what the rule watched before: no reading of something else can confirm it.
+    if (body.watch !== undefined && !watchesTheSame(body.watch, rule.watch)) {
+      await this.rules.updateOne({ id: rule.id }, { $set: { 'state.endHeld': null } });
+    }
 
     const switchedOff = body.enabled === false && rule.enabled;
     const changed = await this.change(rule, body);
@@ -89,7 +97,7 @@ export class AlarmRuleService {
     // has open: that goes quiet as a deleted rule's does, and switching it on
     // again starts from a clean state rather than from an episode nobody holds.
     if (switchedOff) {
-      await this.rules.updateOne({ id: rule.id }, { $set: { 'state.triggered': false, 'state.extremeValue': null } });
+      await this.rules.updateOne({ id: rule.id }, { $set: { 'state.triggered': false, 'state.extremeValue': null, 'state.endHeld': null } });
       await this.alerts.updateMany({ ruleId: rule.id, resolvedAt: null }, { $set: { resolvedAt: new Date() } });
       return { ...changed, state: { ...changed.state, triggered: false, extremeValue: null } };
     }
@@ -147,6 +155,22 @@ export class AlarmRuleService {
  */
 const watchesTheSame = (watch: AlarmWatch, current: AlarmWatch): boolean =>
   watch.kind === current.kind && watchedName(watch) === watchedName(current);
+
+/** Refused as a target out of its range is, naming every figure at once (`alarm-figures.ts`). */
+const refuseOutOfRange = (body: AlarmRuleUpdate, stored: StoredAlarmRule | null = null): void => {
+  const refused = alarmFiguresRefused(body, stored);
+  if (refused.length === 0) return;
+
+  throw badRequest(
+    'validation_failed',
+    'The rule carries a figure outside its range.',
+    refused.map(({ field, value, range: { min, max } }) => ({
+      field,
+      code: value > max ? 'too_big' : 'too_small',
+      detail: `It has to be between ${min} and ${max}.`,
+    })),
+  );
+};
 
 /**
  * A rule rings above `upper` and below `lower`, so it is quiet only between

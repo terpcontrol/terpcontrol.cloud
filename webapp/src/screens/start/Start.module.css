@@ -12,6 +12,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  /* A row's two things stand at its two ends; one alone on a row - the pill under a sentence that took the line, or
+     under a name with no sentence - starts at the left edge with everything else, not at the right as an afterthought. */
+  justify-content: space-between;
   gap: 0 var(--space-2);
   min-height: var(--control-height);
 }
@@ -56,14 +59,13 @@
 }
 
 .head .statusFrame {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   order: 3;
 }
 
 .headEnd > [data-liveness] {
   flex: none;
   order: 4;
-  margin-left: auto;
 }
 
 /* The pill's word explains itself: a finger's room round it, inside the row's own height. */
@@ -91,6 +93,7 @@
      of its own under the name as soon as the name leaves it no room: the head
      wraps before anything in it overlaps. */
   .head {
+    justify-content: flex-start;
     gap: var(--space-2) var(--space-3);
   }
 
@@ -922,7 +925,7 @@ a.status {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 6px;
+  gap: var(--pill-dot-gap);
   padding: 3px 10px;
   border: var(--rule-width) solid transparent;
   border-radius: var(--radius-pill);
@@ -934,11 +937,15 @@ a.status {
 }
 
 .pill::before {
-  width: 7px;
-  height: 7px;
+  width: var(--pill-dot);
+  height: var(--pill-dot);
   border-radius: 50%;
   background: currentcolor;
   content: '';
+}
+
+.pill:is(:not([data-tone]), [data-tone='good'])::before {
+  background: var(--green);
 }
 
 .pill[data-tone='warn'] {
@@ -981,15 +988,19 @@ a.status {
   }
 }
 
+/* Three and two, three and three stand in three columns, so the second row's figures are under the first row's:
+   shared out as a flex row's leftovers, CO₂ and the lamp stood between the columns above them. */
 @media (max-width: 429px) {
-  .placeFigures .figures:has(> :nth-child(5)) > .figure {
-    flex-basis: 28%;
+  .placeFigures .figures:has(> :nth-child(5)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 899px) {
-  .placeFigures .figures:has(> :nth-child(6)) > .figure {
-    flex-basis: 28%;
+  .placeFigures .figures:has(> :nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1087,6 +1098,54 @@ a.status {
 .placeGrowName {
   font-weight: var(--weight-medium);
   color: var(--ink);
+}
+
+/* The last day across a card from the desktop's width - one column of wide cards first, two side by side once two
+   fit: two small curves under the lines above. Below that width a card has none and reads none (`CardDay`,
+   `CARD_DAY_FROM`); the rule here keeps one out of sight for the moment a window is narrowed. */
+.placeDay {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .placeDay {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    padding-top: var(--space-2);
+  }
+
+  .placeCurve {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-width: 0;
+  }
+
+  .placeCurveName {
+    font-size: var(--text-xs);
+    color: var(--muted);
+  }
+
+  /* The cards of a row are one height: what a card says of its grow stands at its foot, so the feet of a row stand
+     on one line and the room a shorter card has left lies above its rule rather than under its last word. */
+  .placeFoot {
+    margin-top: auto;
+  }
+
+  /* A place with nothing but its grow says it under its name, not a card's height below it. */
+  .placeHead + .placeFoot {
+    margin-top: 0;
+  }
+
+  .placeStill {
+    width: 128px;
+  }
+
+  /* What reaches nobody, and what is due today, across the page rather than in half of it under a full row. */
+  .cards > :only-child:not(.place) {
+    grid-column: 1 / -1;
+  }
 }
 
 /* That something is due there, which "Heute" under the cards lists. */

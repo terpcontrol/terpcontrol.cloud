@@ -1,7 +1,7 @@
 import type { DateTime } from 'luxon';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Device, HomeAnswer, HomeSpaceCard, Metric, Space } from '@fg2/shared-types/v1';
+import type { Device, GrowCard, HomeAnswer, HomeSpaceCard, Metric, Space } from '@fg2/shared-types/v1';
 import { useDevices, useHourMeans } from '@/api/devices';
 import { mediaUrl, THUMBNAIL_WIDTH, useSession } from '@/api/session';
 import { useGrows } from '@/api/grows';
@@ -13,6 +13,7 @@ import { factsOf, unbroken } from '@/ui/fact-text';
 import { Facts } from '@/ui/Facts';
 import { RefreshFailed } from '@/ui/PageState';
 import { useNow } from '@/ui/useNow';
+import { useWideWindow } from '@/ui/wide-window';
 import { figure, figureWithUnit } from '@/ui/units';
 import { clock, useZone } from '@/ui/zone';
 import type { Translate } from '@/i18n/i18n';
@@ -20,14 +21,15 @@ import { NotifyNotice } from '@/screens/notifications/NotifyNotice';
 import { AddPlace } from './AddPlace';
 import { judgedAt } from './attention';
 import { useCardStatus } from './card-status';
+import { DayCurve } from './DayCurve';
 import { Figures, type Figure } from './Figures';
 import { placeOutputs, outputWords } from './outputs';
-import { toneOf, type Status } from './place';
+import { dayOf, toneOf, youngFrom, type Status } from './place';
 import { readingsOf } from './readings';
-import { useLamp } from './reads';
+import { useLastDay } from './reads';
 import { startOrder } from './rooms';
 import { useHumidifiers } from '@/screens/control/germination/germination-choices';
-import { growDay } from '@/screens/grow/progress';
+import { growDay, insteadOfPhase } from '@/screens/grow/progress';
 import { alsoIn } from '@/screens/space/movable-grows';
 import { namesInLeadOrder, targetsOf } from '@/log/targets';
 import { usePlaceGrow } from '@/log/underneath';
@@ -73,7 +75,7 @@ export function Places({
   };
   // What a card says is due is what "Heute" lists for it, and what moves it up.
   const due = useDue(now).rows;
-  const groups = startOrder(places, spaces, duePlaces(due));
+  const groups = startOrder(places, spaces, duePlaces(due), devices);
   const dueIn = (spaceId: string): number => due.filter(one => one.spaceId === spaceId).length;
   // A refresh that fails ages the page, not the devices: each place is judged as the last answer left it.
   const judged = judgedAt(now, failedAt);
@@ -211,8 +213,8 @@ function PlaceCard({
 }) {
   const { t } = useTranslation();
   const zone = useZone();
-  const { here, device, values, setpoints, status, words, behind } = useCardStatus(card, devices, judged);
-  const { lit, live } = useLamp(device, here, now);
+  const { device, lamp, values, setpoints, status, words, behind } = useCardStatus(card, devices, judged);
+  const { lit, live } = lamp;
   const tone = toneOf(status);
   const asks = tone === 'warn' || tone === 'alarm';
   const offline = status.kind === 'offline';
@@ -259,7 +261,7 @@ function PlaceCard({
               {unbroken(card.grow.name)}
             </span>,
             growDay(t, card.grow),
-            card.grow.stage ? t(`home.stage.${card.grow.stage}`) : null,
+            stageSaid(t, card.grow),
           ]
       : [];
 
@@ -304,6 +306,7 @@ function PlaceCard({
         </span>
       )}
       {lamps.length > 0 ? <Facts className={styles.placeLine} facts={lamps} /> : null}
+      <CardDay spaceId={card.spaceId} lead={device?.id ?? null} wanted={heard && device !== null} />
       {grow.length > 0 || still ? (
         <span className={styles.placeFoot}>
           {/* The words beside it say there is a picture and when it was taken; the link's name stays the place's. */}
@@ -319,6 +322,49 @@ function PlaceCard({
   );
 }
 
+/** The stage a card names its grow by, without the week the grow's own row has room for; nothing for one with no phase yet. */
+const stageSaid = (t: Translate, grow: GrowCard): string | null => insteadOfPhase(t, grow) ?? (grow.stage ? t(`home.stage.${grow.stage}`) : null);
+
+/** The readings a card draws the last day of: the two every climate device reports. */
+const CARD_CURVES = ['temperature', 'humidity'] as const;
+
+/** From this width a card is wide enough for its day (`Start.module.css`); the cards pair up once two fit, near 1200 px. */
+const CARD_DAY_FROM = 1100;
+
+/**
+ * The last day of a place across its card, where the card has the room, from 1100 px: the two curves of
+ * its Start's tiles, small, the night shaded and the band behind them. It is the read the place's Start and Verlauf
+ * open on, so the page behind the card is in hand when it is opened - one read per place that Start does not make
+ * below that width: a phone's card stays as short as it was and asks for nothing more. A silent place, one without
+ * a device and a day too young to draw have no curve; a record younger than a day says since when, as its tile does.
+ */
+function CardDay({ spaceId, lead, wanted }: { spaceId: string; lead: string | null; wanted: boolean }) {
+  const { t } = useTranslation();
+  const zone = useZone();
+  const wide = useWideWindow(CARD_DAY_FROM);
+  const { day } = useLastDay(spaceId, lead, wanted && wide);
+  if (!day) return null;
+  const drawn = CARD_CURVES.filter(metric => dayOf(day, null, metric).points.length >= 2);
+  if (drawn.length === 0) return null;
+
+  return (
+    <div className={styles.placeDay}>
+      {drawn.map(metric => {
+        const young = youngFrom(day, metric);
+        return (
+          <div key={metric} className={styles.placeCurve}>
+            <DayCurve timeline={day} targets={null} metric={metric} label={t(`home.metric.${metric}`)} />
+            {/* The curve is said with its name and reach by its own label; the words under it are for the eye. */}
+            <span className={styles.placeCurveName} aria-hidden>
+              {t(`home.metric.${metric}`)} · {young ? t('start.tile.since', { time: clock(young, zone) }) : t('start.tile.day')}
+            </span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** A grow that stands in no place at all, which has no Start of its own and opens at the grow. */
 function LooseGrowCard({ card }: { card: HomeSpaceCard }) {
   const { t } = useTranslation();
@@ -328,7 +374,7 @@ function LooseGrowCard({ card }: { card: HomeSpaceCard }) {
   return (
     <Link to={`/grows/${grow.growId}`} className={styles.place}>
       <span className={styles.placeName}>{grow.name}</span>
-      <Facts className={styles.placeGrow} facts={[t('grow.noFixedPlace'), growDay(t, grow), grow.stage ? t(`home.stage.${grow.stage}`) : null]} />
+      <Facts className={styles.placeGrow} facts={[t('grow.noFixedPlace'), growDay(t, grow), stageSaid(t, grow)]} />
     </Link>
   );
 }

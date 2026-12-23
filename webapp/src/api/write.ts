@@ -24,3 +24,9 @@ export const useWriteSettled = <T, V = void>(
 
 /** Every one of these reads taken again at once; the promise settles when all of them have. */
 export const invalidate = (client: QueryClient, ...keys: QueryKey[]) => Promise.all(keys.map(queryKey => client.invalidateQueries({ queryKey })));
+
+/**
+ * A device or a camera was changed, or moved. A place's Start draws its devices' targets and its cameras (`['space']`),
+ * the home cards and the place list the same, so each of them is read again with the devices.
+ */
+export const placeChanged = (client: QueryClient) => invalidate(client, ['devices'], ['space'], ['spaces'], ['home'], ['cameras']);

@@ -4,7 +4,7 @@ paths:
   - docker-compose.yaml
   - scripts/load-env.sh
 ---
-A new env variable whose value can hold spaces or quotes (HTML, a script tag) must be excluded in
-`scripts/load-env.sh` like `CUSTOM_LINKS_HTML` and `CUSTOM_SCRIPT_TAG`: its `xargs` export breaks on it, and every
-root script under `set -e` - the nightly backup included - then stops at its first line. See
-`docs/runbooks/backup-and-restore.md`, "On a deploy host".
+`scripts/load-env.sh` reads the env file line by line for every root script, the deploy and the nightly backup, and
+what it exports wins over the same line read by compose. A value may hold spaces and quotes, but not span lines. One
+that needs compose's escapes inside double quotes (markup) is left to compose alone, like `CUSTOM_LINKS_HTML` and
+`CUSTOM_SCRIPT_TAG`. `node --test scripts/env-and-restore.test.mjs` tries the reading.

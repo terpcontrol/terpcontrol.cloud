@@ -60,7 +60,7 @@ export const resolveDeviceMessage = (i18n: I18n, message: EntryMessage, part: Me
   // An alarm's line carries the reading in English prose; it is read back into
   // its parts and written in the reader's words (see `alarmLineText`).
   if (part === 'text' && ALARM_LINES.has(message.key) && message.params.length === 1) {
-    const said = alarmLineText(i18n, message.params[0], message.key === 'message-alarm-triggered');
+    const said = alarmLineText(i18n, message.params[0], message.key === 'message-alarm-triggered', context.type);
     if (said !== null) return said;
   }
 

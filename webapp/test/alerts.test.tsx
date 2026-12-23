@@ -7,7 +7,8 @@ import { Rail } from '@/app/shell/Rail';
 import { TopBar } from '@/app/shell/TopBar';
 import { LogProvider } from '@/log/LogProvider';
 import { Alerts } from '@/screens/Alerts';
-import { crossedBound, lastedWords, worstFirst } from '@/screens/alerts/inbox';
+import { crossedBound } from '@fg2/shared-types/v1-schemas/called.js';
+import { lastedWords, worstFirst } from '@/screens/alerts/inbox';
 import { forgetKept } from '@/ui/kept';
 import { alertLabel } from '@/ui/units';
 import { deviceWith, rulePage } from './fixtures';
@@ -585,6 +586,15 @@ describe('the inbox', () => {
       `/timeline?space=space-1&device=device-2&focus=dehumidifier&at=${encodeURIComponent(iso(began))}`,
       `/timeline?space=space-1&device=device-1&focus=humidity&at=${encodeURIComponent(iso(NOW.minus({ hours: 2, minutes: 20 })))}`,
     ]);
+  });
+
+  it('calls a fridge´s dehumidifier output the compressor, as its rule and Verlauf do', async () => {
+    server.devices = [deviceRow({ type: 'fridge' })];
+    server.alerts = [alert({ value: 1 })];
+    server.rules = [rule({ watch: { kind: 'output_running', output: 'dehumidifier' } })];
+    draw();
+
+    expect(await screen.findByText('Compressor running without a pause')).toBeInTheDocument();
   });
 
   it('names the severity to anybody who cannot see the coloured edge, and keeps the figure and its unit in one piece', async () => {

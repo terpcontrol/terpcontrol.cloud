@@ -1539,7 +1539,11 @@ class SimulatedDevice {
     // command that carries none leaves the socket without one.
     const socket = { role: command.role, id: simulatedSocketId(command.role, command.ip), ip: command.ip, timer, state: null, override: null };
     if (target < 0) this.memory.sockets.push(socket);
-    else this.memory.sockets[target] = { ...socket, override: this.memory.sockets[target].override };
+    else {
+      // A hold was meant for the socket or the job it had.
+      const { role, ip, override } = this.memory.sockets[target];
+      this.memory.sockets[target] = { ...socket, override: role === socket.role && ip === socket.ip ? override : null };
+    }
 
     this.remember();
     this.log(`message-smart-socket-connected:${socket.role}`);

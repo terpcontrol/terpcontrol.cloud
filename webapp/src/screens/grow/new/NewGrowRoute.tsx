@@ -3,6 +3,7 @@ import { useMayManage } from '@/ui/session-access';
 import { Start } from '@/screens/start/Start';
 import { useSpaces } from '@/api/spaces';
 import { placesFor } from '@/app/places';
+import { NO_PLACE } from './new-grow';
 import { StartGrowSheet } from './WhatGrows';
 
 /**
@@ -18,7 +19,8 @@ import { StartGrowSheet } from './WhatGrows';
  * `?space=` carries the place it was opened for, because a prop is the one
  * thing an address cannot be given. An id that names no place the account may
  * start a grow in - a bookmark outlives a tent - is left out, and the form
- * asks where.
+ * asks where. `?space=none` is a grow asked for without a device: the form asks
+ * where as well, and opens on "no fixed place".
  *
  * The address is as open as any other; what may be written through it is not,
  * so a session that may only look is given the home and no sheet.
@@ -30,13 +32,17 @@ export function NewGrowRoute() {
   const [search] = useSearchParams();
 
   const places = placesFor(useSpaces().data?.items ?? []);
-  const place = places.find(one => one.id === search.get('space')) ?? null;
+  const space = search.get('space');
+  const place = places.find(one => one.id === space) ?? null;
+  const nowhere = space === NO_PLACE;
   const close = () => void (arrival === 'PUSH' ? navigate(-1) : navigate('/', { replace: true }));
 
   return (
     <>
       <Start />
-      {mayManage ? <StartGrowSheet key={place?.id} spaceId={place?.id} name={place?.name} replace onClose={close} /> : null}
+      {mayManage ? (
+        <StartGrowSheet key={place?.id ?? space} spaceId={place?.id} name={place?.name} nowhere={nowhere} replace onClose={close} />
+      ) : null}
     </>
   );
 }

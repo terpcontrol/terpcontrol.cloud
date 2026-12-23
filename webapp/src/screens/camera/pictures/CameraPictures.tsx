@@ -11,7 +11,7 @@ import { usePageOfPlace } from '@/app/places';
 import { useLog } from '@/log/log-context';
 import { Asking } from '@/ui/Asking';
 import { useCameraCalled } from '@/ui/camera-name';
-import { clockOf, dayOf, HOUR_MS, momentAt } from '@/ui/days';
+import { dayOf, HOUR_MS, momentAt } from '@/ui/days';
 import { PageHead } from '@/ui/PageHead';
 import { LoadFailed, NoLongerHere, Refused, Waiting } from '@/ui/PageState';
 import { enough, useMayWith } from '@/ui/session-access';
@@ -128,6 +128,7 @@ function Pictures({ camera }: { camera: Camera }) {
             cameraId={camera.id}
             hour={hour}
             zone={zone}
+            seconds={camera.stillIntervalSeconds < 60}
             dated={folded}
             foldedAtFirst={folded}
             picked={picked}
@@ -169,7 +170,7 @@ function Pictures({ camera }: { camera: Camera }) {
 /** One end of the span: a day and a time of day, where the account is. */
 function When({ label, at, onChange }: { label: string; at: { day: string; time: string }; onChange: (at: { day: string; time: string }) => void }) {
   return (
-    <fieldset className={styles.when}>
+    <fieldset className={styles.when} data-no-draft>
       <legend className="label">{label}</legend>
       <input className={ui.input} type="date" aria-label={label} value={at.day} onChange={event => onChange({ ...at, day: event.target.value })} />
       <input className={ui.input} type="time" aria-label={label} value={at.time} onChange={event => onChange({ ...at, time: event.target.value })} />
@@ -186,6 +187,7 @@ function Hour({
   cameraId,
   hour,
   zone,
+  seconds,
   dated,
   foldedAtFirst,
   picked,
@@ -195,6 +197,8 @@ function Hour({
   cameraId: string;
   hour: StillDeletionHour;
   zone: string | null;
+  /** More than one picture a minute, which the minute alone would call the same. */
+  seconds: boolean;
   dated: boolean;
   foldedAtFirst: boolean;
   picked: Picked;
@@ -222,7 +226,7 @@ function Hour({
             <Tile
               key={still.id}
               id={still.id}
-              time={clockOf(new Date(still.capturedAt), zone)}
+              time={zoned(still.capturedAt, zone).toFormat(seconds ? `${CLOCK}:ss` : CLOCK)}
               kept={kept.has(still.id)}
               picked={isPicked(picked, still.id) && !kept.has(still.id)}
               onToggle={onToggle}

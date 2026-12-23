@@ -1,7 +1,7 @@
 ---
 summary: Operating the data - MongoDB version upgrades, the boot migration in practice (rejects, re-runs, duration), shapes old data has in real databases, backups and restores, disk space; read it before an upgrade, a restore or a repair by hand
-updated: 2026-12-01
-source: the production migration stopped at 011-entries by lines of deleted devices (Chris, 2026-12-01); a full disk caused by the nightly backup, 2026-11-27; compacting the production and staging databases, 2026-11-26; the eighth whole-app walk's lists built - step 035 (the redesign session's fix round of 2026-11-15); step 033 changed to hold a second climate's past and repair its first version, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); step 034 (the redesign session's fix round of 2026-11-15, after the sixth whole-app walk); step 033 (Chris, 2026-11-14, after the fifth walk's fix round; built by the redesign session); step 032 (the redesign session of 2026-11-14, after the fourth whole-app walk); step 031 (Chris, 2026-11-13; built by the redesign session's final fix round); Chris (decisions in sessions and PR reviews, 2026-09-17..10-06); steps 026-028: the redesign session of 2026-11-12; agent sessions on the migration and on upgrades, 2026-09-17..10-06; PRs #29, #69, #126, #134, #135, #141; codebase cleanup (2026-10-08); checked against the code on 2026-10-08
+updated: 2026-12-23
+source: no compatibility for old MongoDB releases (Chris, 2026-12-23); going back past 041-046 rehearsed on a production copy (the audit session, 2026-12-22); the production migration stopped at 011-entries by lines of deleted devices (Chris, 2026-12-01); a full disk caused by the nightly backup, 2026-11-27; compacting the production and staging databases, 2026-11-26; the eighth whole-app walk's lists built - step 035 (the redesign session's fix round of 2026-11-15); step 033 changed to hold a second climate's past and repair its first version, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); step 034 (the redesign session's fix round of 2026-11-15, after the sixth whole-app walk); step 033 (Chris, 2026-11-14, after the fifth walk's fix round; built by the redesign session); step 032 (the redesign session of 2026-11-14, after the fourth whole-app walk); step 031 (Chris, 2026-11-13; built by the redesign session's final fix round); Chris (decisions in sessions and PR reviews, 2026-09-17..10-06); steps 026-028: the redesign session of 2026-11-12; agent sessions on the migration and on upgrades, 2026-09-17..10-06; PRs #29, #69, #126, #134, #135, #141; codebase cleanup (2026-10-08); checked against the code on 2026-10-08
 paths:
   - server/src/migrations/**
   - backup.sh
@@ -27,12 +27,15 @@ background they rest on.
 `docker-compose.yaml` pins `mongo:9.0`, the newest release supported; raising it means teaching `upgrade-mongodb.sh`
 the way there (Chris, 2026-10-01). An image whose release does not accept the data's featureCompatibilityVersion (FCV)
 exits with code 62 and leaves the data intact - what an unpinned `mongo` did when `latest` became 9.0; an image
-matching the FCV starts it again. `./up.sh` compares FCV and image before it recreates `mongodb`, prints what to do
-and exits 1 on a mismatch; it never upgrades by itself, since an FCV raise cannot be undone, and cannot check an image
-that hides its release (the unofficial Raspberry Pi build, where `./up.sh` already stops at the image pull - the
-guide starts that stack with `docker compose up`). `./upgrade-mongodb.sh` backs up, then moves one release
-at a time and raises the FCV after each; its path, its failures and the hosts that cannot follow (no AVX, Raspberry
-Pi) are in the [MongoDB upgrade runbook](../runbooks/mongodb-upgrade.md).
+matching the FCV starts it again. Only official images the scripts can upgrade are supported, from 5.0 on: no script
+or health check carries a branch for an older release or for the Raspberry Pi's unofficial image, whose guide stays as
+a hint (Chris, 2026-12-23). `mongo:4.4` never became healthy since the health check asks with `mongosh`. `./up.sh`
+compares FCV and image before it recreates `mongodb`, prints what to do and exits 1 on a mismatch; it never upgrades
+by itself, since an FCV raise cannot be undone, and cannot check an image that hides its release (the unofficial
+Raspberry Pi build, where `./up.sh` already stops at the image pull - the guide starts that stack with `docker compose
+up`). `./upgrade-mongodb.sh` backs up, then moves one release at a time and raises the FCV after each; its path, its
+failures and the hosts that cannot follow (no AVX, Raspberry Pi) are in the [MongoDB upgrade
+runbook](../runbooks/mongodb-upgrade.md).
 
 ## Migrations in operation
 
@@ -122,12 +125,22 @@ Pi) are in the [MongoDB upgrade runbook](../runbooks/mongodb-upgrade.md).
   somebody lit since its spell darkened it keeps that brightness. The lamp is handed the stored document at its next
   `fetch`, which the release's recreated broker makes every device send; a second run finds every such lamp at
   nothing.
+  `044-camera-placements` does not come back after a rollback: the server of before ignores `placements` and
+  `filmedIn`, and writes only `spaceId` when a camera moves. The step stays on record as done, so after rolling
+  forward again a camera moved in the meantime files its pictures under its old place until it is moved once more.
   Its reads are empty over "the last 24 hours" for a
   reason that is not the migration: a backup's readings end on the day it was taken, so a place's curves are checked
   there with `?at=` on that day, and a grow's diary on its older pages.
 - **Duration:** the real run on a copy of the hosted database took 1.5 to 2 minutes (93-115 s for the 17 steps of
   2026-09-23) once the command built its indexes first and `011-entries` thinned the repeated sensor lines, nearly all
   of it `011-entries`. A dry run writes nothing and under-reports (6x before the thinning).
+- **Going back past 041-046, and forward again** (rehearsed on a production copy and planted rows, 2026-12-22): the
+  server of before starts and answers on the migrated data, but it writes in the old shape - it builds the old unique
+  index on `media` again, and accounts made meanwhile get no `emailKey`. The steps are on record and do not run
+  again, so after the second update a film of a chosen range can answer 500 and one mailbox can get two accounts.
+  Before that update: stop the server, delete the records of 041 to 046 from `migrations`, start it. Every one of
+  them finds nothing to do on rows it has already changed.
+- **A killed migration** leaves its lock: the next start waits up to 60 s for it, then finishes the step.
 - **Names:** old collections are lower case (`claimcodes`, `deviceclasses`, `chartpresets`, ...); only `users` and
   `devices` share a name with the new ones. An old collection that was empty is never renamed and has no `legacy_` twin.
   No release drops `legacy_*` yet; until one does, the picture sweeps spare what `legacy_images` names

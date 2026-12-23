@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -110,6 +112,7 @@ const orphanPage = link({ id: 'link-orphan', token: 'tok-orphan', kind: 'public_
 const server = {
   links: [] as ShareLink[],
   created: [] as ShareLinkCreate[],
+  changed: [] as unknown[],
   revoked: [] as string[],
   forgotten: [] as string[],
   /** Rows per page of `/grows` and `/spaces`; nought answers the whole list at once, as this install's does today. */
@@ -154,6 +157,12 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
     return json(server.links.find(row => row.id === revocation[1]));
   }
   const one = path.match(/^\/share-links\/([^/]+)$/);
+  if (one && method === 'PATCH') {
+    const body = JSON.parse(String(init?.body)) as Partial<ShareLink>;
+    server.changed.push(body);
+    server.links = server.links.map(row => (row.id === one[1] ? { ...row, ...body } : row));
+    return json(server.links.find(row => row.id === one[1]));
+  }
   if (one && method === 'DELETE') {
     server.forgotten.push(one[1]);
     server.links = server.links.filter(row => row.id !== one[1]);
@@ -196,6 +205,7 @@ beforeEach(() => {
   session.demo = false;
   server.links = [publicPage, weekView, revoked, expired];
   server.created = [];
+  server.changed = [];
   server.revoked = [];
   server.forgotten = [];
   server.pageSize = 0;
@@ -221,7 +231,7 @@ describe('a subject the first page does not hold', () => {
     server.links = [link({ subject: { type: 'space', id: 'space-9' } })];
     await drawLoaded();
 
-    expect(card("Mia's tent · Timeline")).toBeInTheDocument();
+    expect(card("Mia's tent · place")).toBeInTheDocument();
     expect(server.asked.filter(asked => asked.startsWith('/spaces')).length).toBeGreaterThan(1);
   });
 
@@ -232,7 +242,7 @@ describe('a subject the first page does not hold', () => {
 
     await screen.findByText('Active');
     expect(screen.queryByText(/no longer here/)).not.toBeInTheDocument();
-    await waitFor(() => expect(card("Mia's tent · Timeline")).toBeInTheDocument());
+    await waitFor(() => expect(card("Mia's tent · place")).toBeInTheDocument());
   });
 
   it('says the name could not be read when that list fails, rather than that the link has gone', async () => {
@@ -240,7 +250,7 @@ describe('a subject the first page does not hold', () => {
     server.links = [link({})];
     draw();
 
-    await waitFor(() => expect(card('Could not load. · Timeline')).toBeInTheDocument());
+    await waitFor(() => expect(card('Could not load. · place')).toBeInTheDocument());
     expect(screen.queryByText(/no longer here/)).not.toBeInTheDocument();
   });
 
@@ -258,7 +268,7 @@ describe('a subject the first page does not hold', () => {
     server.links = [link({ subject: { type: 'space', id: 'space-404' } })];
     draw();
 
-    await waitFor(() => expect(card('no longer here · Timeline')).toBeInTheDocument());
+    await waitFor(() => expect(card('no longer here · place')).toBeInTheDocument());
   });
 });
 
@@ -271,15 +281,13 @@ describe('the active list', () => {
     expect(screen.getByText('Active').nextElementSibling).toHaveTextContent('2');
 
     const page = card('Spring run #3 · public page');
-    expect(page).toHaveTextContent('the grow’s permanent link · camera pictures on · weights hidden · opened 41 times · last 2 h ago');
+    expect(page).toHaveTextContent('the grow’s permanent link · camera pictures on · opened 41 times · last 2 h ago');
     expect(page).not.toHaveAttribute('data-dead');
 
     // How long it lasts is said once, by the day it ends: "for 7 days" in the title said it again.
-    const week = card('Tent 1 · Timeline', 'Active');
-    expect(within(week).getByRole('button', { name: /^Tent 1 · Timeline/ }).firstElementChild).toHaveTextContent(/^Tent 1 · Timeline$/);
-    expect(week).toHaveTextContent(
-      `read-only view · expires ${dayOf(weekView.expiresAt!)} · camera pictures on · weights hidden · opened 6 times · last 5 min ago`,
-    );
+    const week = card('Tent 1 · place', 'Active');
+    expect(within(week).getByRole('button', { name: /^Tent 1 · place/ }).firstElementChild).toHaveTextContent(/^Tent 1 · place$/);
+    expect(week).toHaveTextContent(`expires ${dayOf(weekView.expiresAt!)} · camera pictures on · opened 6 times · last 5 min ago`);
     // A date is one word to a line.
     expect(week.textContent).toContain(`expires ${dayOf(weekView.expiresAt!).replace(' ', '\u00a0')}`);
     expect(within(week).getByRole('button', { name: 'Copy the link' })).toBeInTheDocument();
@@ -295,7 +303,39 @@ describe('the active list', () => {
     server.links = [link({ includeCameras: false })];
     await drawLoaded();
 
-    expect(card('Tent 1 · Timeline')).toHaveTextContent('read-only view · permanent · camera pictures off · weights hidden · not opened yet');
+    expect(card('Tent 1 · place')).toHaveTextContent('permanent · camera pictures off · not opened yet');
+  });
+
+  it('is titled by what of its subject opens: a place, a diary, and the curves beside it over days that end', async () => {
+    server.links = [
+      link({ id: 'one' }),
+      link({ id: 'two', subject: { type: 'grow', id: 'grow-1' } }),
+      link({ id: 'three', subject: { type: 'grow', id: 'grow-1' }, range: { startsAt: daysFromNow(-3), endsAt: daysFromNow(-1) } }),
+      // Stood in no place, there is no climate its days could show.
+      link({ id: 'four', subject: { type: 'grow', id: 'grow-2' }, range: { startsAt: daysFromNow(-3), endsAt: daysFromNow(-1) } }),
+    ];
+    await drawLoaded();
+
+    const titles = within(screen.getByRole('list', { name: 'Active' }))
+      .getAllByRole('listitem')
+      .map(row => within(row).getAllByRole('button')[0].firstElementChild?.textContent);
+    expect(titles).toEqual(['Tent 1 · place', 'Spring run #3 · diary', 'Spring run #3 · diary and curves', 'Balcony tomatoes · diary']);
+  });
+
+  /** The account's one setting stood on every row. */
+  it('says once, under the list, what shared views leave out, with the way to the setting', async () => {
+    await drawLoaded();
+
+    const said = await screen.findByText(/^Shared views show plant counts but no harvest weights\./);
+    expect(within(said).getByRole('link', { name: /Privacy and profile/ })).toHaveAttribute('href', '/me/privacy');
+    expect(screen.queryByText(/weights hidden/)).not.toBeInTheDocument();
+  });
+
+  it('says that the setting could not be read rather than leaving the reader to guess', async () => {
+    server.failing = ['/me'];
+    await drawLoaded();
+
+    expect(await screen.findByText(/harvest weights and plant counts could not be loaded/)).toBeInTheDocument();
   });
 
   it('warns on a public-page link whose grow has gone private, because the server still answers it', async () => {
@@ -327,7 +367,7 @@ describe('links that have stopped', () => {
     const gone = within(dead)
       .getAllByRole('listitem')
       .find(row => row.textContent?.includes('expired'))!;
-    expect(within(gone).getByRole('button')).toHaveAccessibleName(/^Tent 1 · Timeline/);
+    expect(within(gone).getByRole('button')).toHaveAccessibleName(/^Tent 1 · place/);
     expect(gone).toHaveAttribute('data-dead');
     expect(gone).toHaveTextContent(`expired ${dayOf(expired.expiresAt!)} · not opened yet`);
     expect(within(gone).queryByRole('button', { name: 'Copy the link' })).not.toBeInTheDocument();
@@ -368,9 +408,9 @@ describe('links that have stopped', () => {
 describe('a link’s own sheet', () => {
   it('shows the address of a live link and revokes it where it stands, once it was asked', async () => {
     await drawLoaded();
-    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · Timeline/ }));
+    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · place/ }));
 
-    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · Timeline' });
+    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · place' });
     expect(within(sheet).getByText(/\/shared\/tok-week$/)).toBeInTheDocument();
     expect(within(sheet).queryByRole('button', { name: 'Forget' })).not.toBeInTheDocument();
     // What it will do, to whom, and that there is no way back to a live link.
@@ -399,13 +439,82 @@ describe('a link’s own sheet', () => {
    */
   it('asks the bare question under the paragraph that explains, and sets the address to break only after a slash', async () => {
     await drawLoaded();
-    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · Timeline/ }));
-    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · Timeline' });
+    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · place/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · place' });
 
     const address = within(sheet).getByText(/tok-week$/, { selector: 'code' });
     expect(address.querySelectorAll('wbr').length).toBeGreaterThan(1);
     fireEvent.click(within(sheet).getByRole('button', { name: 'Revoke' }));
     expect(within(sheet).getByText('Revoke the link now?')).toBeInTheDocument();
+  });
+
+  /** Changing a link was offered in its grow's share sheet alone, so one onto a place could only be revoked. */
+  it('sends of a live link´s form what was changed alone, so its window keeps its hours and whatever it was given since', async () => {
+    const range = { startsAt: '2026-09-22T09:17:00.000Z', endsAt: '2026-09-23T13:40:00.000Z' };
+    server.links = [{ ...weekView, range }];
+    await drawLoaded();
+    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · place/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · place' });
+
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Change' }));
+    expect(within(sheet).getByText('Without this the link carries the place’s curves, but no still from it.')).toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('switch', { name: 'Camera pictures' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(server.changed).toEqual([{ includeCameras: false }]));
+    await waitFor(() => expect(within(sheet).getByRole('button', { name: 'Revoke' })).toBeInTheDocument());
+  });
+
+  it('changes one end of a window and keeps the hour of the other', async () => {
+    server.links = [{ ...weekView, range: { startsAt: '2026-09-22T09:17:00.000Z', endsAt: '2026-09-23T13:40:00.000Z' } }];
+    await drawLoaded();
+    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · place/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · place' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Change' }));
+    // A place's link shows its curves with or without an end.
+    expect(within(sheet).queryByText(/With an end/)).not.toBeInTheDocument();
+    fireEvent.change(within(sheet).getByLabelText(/^To/, { selector: 'input' }), { target: { value: '' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(server.changed).toEqual([{ range: { startsAt: '2026-09-22T09:17:00.000Z', endsAt: null } }]));
+  });
+
+  /** A day deleted out of "To" left a field that reads as empty, and saving it opened the link for good. */
+  it('sends nothing while a day is typed by half, and says which field it is', async () => {
+    server.links = [{ ...weekView, range: { startsAt: '2026-09-22T09:17:00.000Z', endsAt: '2026-09-23T13:40:00.000Z' } }];
+    await drawLoaded();
+    fireEvent.click(within(screen.getByRole('list', { name: 'Active' })).getByRole('button', { name: /^Tent 1 · place/ }));
+    const sheet = screen.getByRole('dialog', { name: 'Tent 1 · place' });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Change' }));
+
+    const to = within(sheet).getByLabelText(/^To/, { selector: 'input' });
+    Object.defineProperty(to, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.change(to, { target: { value: '' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    const said = 'This date is not complete or does not exist.';
+    expect(within(sheet).getByRole('alert')).toHaveTextContent(said);
+    expect(to).toBeInvalid();
+    // Under the field it is about and tied to it, not under the last of three.
+    expect(to).toHaveAccessibleDescription(said);
+    expect(to).toHaveAccessibleName('To');
+    expect(within(sheet).getByLabelText('Expires', { selector: 'input' })).not.toHaveAccessibleDescription(said);
+    expect(within(sheet).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(server.changed).toEqual([]);
+
+    // Really empty is an open end, and may be saved.
+    Object.defineProperty(to, 'validity', { configurable: true, value: { badInput: false } });
+    fireEvent.keyUp(to);
+    expect(within(sheet).queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(server.changed).toHaveLength(1));
+  });
+
+  it('offers no change on a public page, which is what its grow is set to', async () => {
+    await drawLoaded();
+    fireEvent.click(screen.getByRole('button', { name: /^Spring run #3 · public page/ }));
+
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
   });
 
   it('offers a dead link neither its address nor Revoke, only Forget', async () => {
@@ -437,7 +546,7 @@ describe('copying', () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringMatching(/\/shared\/tok-page$/));
 
     writeText.mockRejectedValueOnce(new Error('refused'));
-    fireEvent.click(within(card('Tent 1 · Timeline', 'Active')).getByRole('button', { name: 'Copy the link' }));
+    fireEvent.click(within(card('Tent 1 · place', 'Active')).getByRole('button', { name: 'Copy the link' }));
     await screen.findByText('Copy it by hand');
   });
 });
@@ -449,6 +558,24 @@ describe('copying', () => {
  * step with a dead Create link - where the rule is that a control somebody
  * cannot use is absent rather than refused after the tap.
  */
+describe('the button that starts a link', () => {
+  it('says what it does and, smaller under it, what a link can be of - and is named by the whole sentence', async () => {
+    await drawLoaded();
+
+    const start = screen.getByRole('button', { name: '+ New link · grow or place · camera pictures · expiry' });
+    expect([...start.children].map(part => part.textContent)).toEqual(['+ New link', 'grow or place · camera pictures · expiry']);
+  });
+
+  it('has its two parts in every language', () => {
+    for (const language of ['de', 'en']) {
+      const catalogue = JSON.parse(readFileSync(resolve(__dirname, `../public/assets/i18n/${language}.json`), 'utf8')) as {
+        me: { shareLinks: { new: string } };
+      };
+      expect(catalogue.me.shareLinks.new.split(' · ').length).toBeGreaterThan(1);
+    }
+  });
+});
+
 describe('an account with nothing of its own', () => {
   it('is told why there is no new link to make, rather than offered one that refuses', async () => {
     server.owns = false;
@@ -519,7 +646,7 @@ describe('the new-link sheet', () => {
   });
 
   /** A link onto a place with no grow listed "weights hidden · plant counts hidden" - of plants it shows none of. */
-  it('says nothing a link hides of a grow on the card of a link onto a place where nothing grows', async () => {
+  it('says nothing a link hides of a grow where the only link is onto a place where nothing grows', async () => {
     const standing = grows[0].placements;
     grows[0].placements = [];
     onTestFinished(() => void (grows[0].placements = standing));
@@ -527,11 +654,7 @@ describe('the new-link sheet', () => {
     await drawLoaded();
 
     await waitFor(() => expect(server.asked.some(path => path.startsWith('/grows'))).toBe(true));
-    await waitFor(() =>
-      expect(card('Tent 1 · Timeline', 'Active')).toHaveTextContent(
-        `read-only view · expires ${dayOf(weekView.expiresAt!)} · camera pictures on · opened 6 times`,
-      ),
-    );
+    await waitFor(() => expect(screen.queryByText(/^Shared views show/)).not.toBeInTheDocument());
   });
 
   /** "camera pictures off" stood on the card of a link onto a place no camera has ever stood in. */
@@ -541,8 +664,8 @@ describe('the new-link sheet', () => {
     await drawLoaded();
 
     await waitFor(() => expect(server.asked).toContain('/cameras'));
-    await waitFor(() => expect(card('Tent 1 · Timeline', 'Active')).not.toHaveTextContent('camera pictures'));
-    expect(card('Tent 1 · Timeline', 'Active')).toHaveTextContent(`read-only view · expires ${dayOf(weekView.expiresAt!)} · weights hidden`);
+    await waitFor(() => expect(card('Tent 1 · place', 'Active')).not.toHaveTextContent('camera pictures'));
+    expect(card('Tent 1 · place', 'Active')).toHaveTextContent(`expires ${dayOf(weekView.expiresAt!)} · opened 6 times`);
   });
 
   /** A place where nothing grows has no diary for its link to carry: it was told "the diary and its photos". */

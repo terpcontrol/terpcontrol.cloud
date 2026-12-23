@@ -22,6 +22,7 @@ import { Answer } from '@/ui/Asking';
 import { refusalText } from '@/ui/refusal';
 import { useMayIn } from '@/ui/session-access';
 import { Sheet } from '@/ui/Sheet';
+import { useHoldsRelease } from '@/ui/release-hold';
 import ui from '@/ui/ui.module.css';
 import {
   END,
@@ -60,6 +61,7 @@ import styles from './Place.module.css';
  * What was measured and written here stays with the grow that stood here.
  */
 export function RemovePlace() {
+  useHoldsRelease();
   const { spaceId = '' } = useParams();
   const { t } = useTranslation();
   const spaces = useSpaces();

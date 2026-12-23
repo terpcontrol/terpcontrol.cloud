@@ -25,7 +25,6 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 # only on the path for data that is already on one.
 next_release() {
     case "$1" in
-        4.4) echo 5.0 ;;
         5.0) echo 6.0 ;;
         6.0) echo 7.0 ;;
         7.0) echo 8.0 ;;

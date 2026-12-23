@@ -41,6 +41,7 @@ namespace fg {
   };
 
   /** A value with its unit as the display language writes it: "25,5 °C",
-   *  "800 ppm", "30 Min"; the units are the ones the menus pass ("C", "PPM", "min"). */
+   *  "800 ppm", "30 Min"; the units are the ones the menus pass ("C", "PPM", "min").
+   *  Precision 0 still shows the half of a temperature (degreesPrecision). */
   void formatWithUnit(char* buf, size_t size, float value, int precision, const char* unit);
 }

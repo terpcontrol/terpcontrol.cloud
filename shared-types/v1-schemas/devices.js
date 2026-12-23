@@ -1,8 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.socketOverrideCommand = exports.maintenanceCommand = exports.rebootCommand = exports.socketPage = exports.lightHold = exports.deviceCapabilities = exports.socket = exports.socketTimer = exports.socketOverride = exports.socketOverrideState = exports.socketState = exports.deviceClaimResult = exports.deviceClaimCreate = exports.claimCode = exports.firmwareBinaryUpload = exports.firmwareBinary = exports.firmwareUpdate = exports.firmwareCreate = exports.deviceFirmwarePage = exports.deviceFirmware = exports.firmwarePage = exports.firmware = exports.deviceClassUpdate = exports.deviceClassCreate = exports.deviceClassPage = exports.deviceClass = exports.deviceClassRollout = exports.deviceClassFirmwareIds = exports.provisionedDevice = exports.adminDeviceProvision = exports.adminDeviceCreate = exports.deviceConfigurationReading = exports.co2FanCoupling = exports.deviceConfigurationPatch = exports.timerWindow = exports.deviceConfigurationEnvelope = exports.deviceUpdate = exports.deviceSettingsWritten = exports.devicePage = exports.device = exports.deviceState = exports.deviceRelease = exports.deviceControl = exports.appliedClimate = exports.dryingReturn = exports.operatingMode = exports.deviceSettings = exports.deviceFirmwareTarget = exports.deviceConfiguration = exports.firmwareChannel = void 0;
-exports.fleetFirmwareStats = exports.deviceSeries = exports.seriesQuery = exports.outputSeries = exports.metricSeries = exports.deviceLive = exports.pendingSettings = exports.pendingSetting = exports.setpoints = exports.setpointsTransition = exports.alertPage = exports.alert = exports.alertWatched = exports.alarmSilence = exports.alarmRuleUpdate = exports.alarmRuleCreate = exports.alarmRulePage = exports.alarmRule = exports.alarmRuleState = exports.alarmWatch = exports.outputRunningWatch = exports.outputLevelWatch = exports.readingWatch = exports.alarmDelivery = exports.alarmDeliveryCustom = exports.alarmDeliveryChannel = exports.alarmWebhook = exports.alarmDeliveryMode = exports.alarmOrigin = exports.planTransition = exports.planTemplateUpdate = exports.planTemplateCreate = exports.planTemplatePage = exports.planTemplate = exports.planReplace = exports.planStepInput = exports.plan = exports.planState = exports.planNotify = exports.planNotifyMode = exports.planStep = exports.stepDuration = exports.durationUnit = exports.socketTestCreate = exports.socketOverrideUpdate = exports.socketUpdate = exports.deviceCommandResult = exports.deviceCommand = exports.socketSetCommand = exports.socketCredentials = void 0;
-exports.adminLogPage = exports.adminLogLine = exports.adminLogLevel = exports.adminStats = exports.adminAlarmWatch = exports.adminRetentionRun = exports.adminRenderStats = exports.adminContentStats = exports.adminCameraStats = exports.adminDeviceStats = exports.adminUserStats = exports.fleet = exports.fleetClass = void 0;
+exports.maintenanceCommand = exports.rebootCommand = exports.socketPage = exports.lightHold = exports.deviceCapabilities = exports.socket = exports.socketTimer = exports.socketOverride = exports.socketOverrideState = exports.socketState = exports.deviceClaimResult = exports.deviceClaimCreate = exports.claimCode = exports.firmwareBinaryUpload = exports.firmwareBinary = exports.firmwareUpdate = exports.firmwareCreate = exports.deviceFirmwarePage = exports.deviceFirmware = exports.firmwarePage = exports.firmware = exports.deviceClassUpdate = exports.deviceClassCreate = exports.deviceClassPage = exports.deviceClass = exports.deviceClassRollout = exports.deviceClassFirmwareIds = exports.provisionedDevice = exports.adminDeviceProvision = exports.adminDeviceCreate = exports.deviceConfigurationReading = exports.co2FanCoupling = exports.deviceConfigurationPatch = exports.timerWindow = exports.deviceConfigurationEnvelope = exports.deviceUpdate = exports.deviceFirmwareChange = exports.deviceSettingsWritten = exports.devicePage = exports.device = exports.deviceState = exports.deviceRelease = exports.deviceControl = exports.appliedClimate = exports.dryingReturn = exports.operatingMode = exports.deviceSettings = exports.deviceFirmwareTarget = exports.deviceConfiguration = exports.firmwareChannel = void 0;
+exports.deviceSeries = exports.seriesQuery = exports.outputSeries = exports.metricSeries = exports.deviceLive = exports.pendingSettings = exports.pendingSetting = exports.setpoints = exports.setpointsTransition = exports.alertPage = exports.alert = exports.alertWatched = exports.alarmSilence = exports.alarmRuleUpdate = exports.alarmRuleCreate = exports.alarmRulePage = exports.alarmRule = exports.alarmRuleState = exports.alarmWatch = exports.outputRunningWatch = exports.outputLevelWatch = exports.readingWatch = exports.alarmDelivery = exports.alarmDeliveryCustom = exports.alarmDeliveryChannel = exports.alarmWebhook = exports.alarmDeliveryMode = exports.alarmOrigin = exports.planTransition = exports.planTemplateUpdate = exports.planTemplateCreate = exports.planTemplatePage = exports.planTemplate = exports.planReplace = exports.planStepInput = exports.plan = exports.planState = exports.planNotify = exports.planNotifyMode = exports.planStep = exports.stepDuration = exports.durationUnit = exports.socketTestCreate = exports.socketOverrideUpdate = exports.socketUpdate = exports.deviceCommandResult = exports.deviceCommand = exports.socketSetCommand = exports.socketCredentials = exports.socketOverrideCommand = void 0;
+exports.adminLogPage = exports.adminLogLine = exports.adminLogLevel = exports.adminStats = exports.adminAlarmWatch = exports.adminRetentionRun = exports.adminRenderStats = exports.adminContentStats = exports.adminCameraStats = exports.adminDeviceStats = exports.adminUserStats = exports.fleet = exports.fleetClass = exports.fleetFirmwareStats = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 const configuration_fields_js_1 = require("./configuration-fields.js");
@@ -89,7 +89,7 @@ exports.deviceControl = (0, common_js_1.named)('DeviceControl', zod_1.z.object({
     endsOn: exports.appliedClimate
         .nullable()
         .optional()
-        .describe("While germinating or drying: the climate ending the spell by itself (`mode: standard`, `drying: false`) puts the device on, its name and the place's alarm thresholds with it - the one it came from, or `seedling` for a germination where none had a name, whose figures it then writes. Null for a drying spell where none had a name: its figures come back and the stage's thresholds go until a climate is written. Absent outside a spell."),
+        .describe("While germinating or drying: the climate ending the spell by itself (`mode: standard`, `drying: false`) puts the device on, its name and the place's alarm thresholds with it - the one it came from, or `seedling` for a germination where none had a name, whose figures it then writes. Null where none had a name for a drying spell, and for a germination while control is off: the figures from before come back and the stage's thresholds go until a climate is written. Absent outside a spell."),
 }));
 /** How a device's owner let it go: gave it up (`DELETE /devices/{id}/claim`), or deleted their account with it. */
 exports.deviceRelease = (0, common_js_1.named)('DeviceRelease', zod_1.z.enum(['given_up', 'account_deleted']));
@@ -167,14 +167,23 @@ exports.deviceSettingsWritten = (0, common_js_1.named)('DeviceSettingsWritten', 
     ppfdLuxFactor: withinRange('ppfdLuxFactor'),
 }));
 /**
+ * How a device updates, as `PATCH /devices/{id}` changes it. Without `targetId`
+ * the build the device is to run stays whatever the server holds: a channel
+ * chosen alone. The rollout moves a device's target on its own, a few seconds
+ * after it joins a release channel, so a client that sent back the target it
+ * last read would undo that step - and anybody but an administrator would be
+ * refused for pinning a build.
+ */
+exports.deviceFirmwareChange = (0, common_js_1.named)('DeviceFirmwareChange', exports.deviceFirmwareTarget.extend({ targetId: exports.deviceFirmwareTarget.shape.targetId.optional() }));
+/**
  * `PATCH /devices/{id}`: what a person decides about a device. What it is, who
  * owns it and everything under `state` are not a client's to write, and the
  * configuration document has routes of its own: replaced whole with the
  * targets, or changed a named setting at a time.
  */
 exports.deviceUpdate = (0, common_js_1.named)('DeviceUpdate', exports.device
-    .pick({ name: true, spaceId: true, firmware: true })
-    .extend({ settings: exports.deviceSettingsWritten })
+    .pick({ name: true, spaceId: true })
+    .extend({ firmware: exports.deviceFirmwareChange, settings: exports.deviceSettingsWritten })
     .partial());
 /**
  * `PUT /devices/{id}/configuration`, and what it answers: a `PUT` replaces the
@@ -518,7 +527,7 @@ exports.socketSetCommand = (0, common_js_1.named)('SocketSetCommand', zod_1.z.ob
         .string()
         .min(1)
         .max(socket_report_js_1.SOCKET_ADDRESS_MAX_LEN)
-        .regex(/^\S+$/, 'An address the device can reach carries no spaces')
+        .refine(address => (0, socket_report_js_1.socketAddressOf)(address) === address, 'A host name or an IPv4 address, with a port where it needs one: no scheme, no path, no closing dot, no spaces')
         .describe('Host or IP the device reaches the socket at, over plain HTTP on the local network.'),
     credentials: exports.socketCredentials.nullable(),
     timer: exports.socketTimer.nullable().describe('Only `pump` and `custom_timer` run on one.'),
@@ -828,7 +837,8 @@ exports.alarmRulePage = (0, common_js_1.named)('AlarmRulePage', (0, common_js_1.
  * and a silence is something done to a rule rather than part of what it says,
  * so neither is here.
  */
-exports.alarmRuleCreate = (0, common_js_1.named)('AlarmRuleCreate', exports.alarmRule.pick({
+exports.alarmRuleCreate = (0, common_js_1.named)('AlarmRuleCreate', exports.alarmRule
+    .pick({
     name: true,
     watch: true,
     forSeconds: true,
@@ -837,7 +847,9 @@ exports.alarmRuleCreate = (0, common_js_1.named)('AlarmRuleCreate', exports.alar
     cooldownSeconds: true,
     repeatSeconds: true,
     delivery: true,
-}));
+})
+    .extend({ name: zod_1.z.string().trim().min(1).describe('What a message and the lists call the rule, so it cannot be blank.') })
+    .describe('Limits and times outside what `alarm-figures.ts` allows are refused, unless the rule already holds them.'));
 /**
  * `PATCH /alarm-rules/{id}`: the same fields, each only if it changes. `watch`
  * is given whole or not at all - half a watch is a rule watching two things.

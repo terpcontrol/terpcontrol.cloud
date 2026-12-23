@@ -1,5 +1,7 @@
 import { Model } from 'mongoose';
 import type { CameraStill } from '@fg2/shared-types/v1';
+import { CameraView, everStoodIn, seenIn, staysIn, stillsSeen } from '@common/v1/camera-placements';
+import { Span } from '@common/v1/range';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 
@@ -20,8 +22,8 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
  */
 export const framesOf = (
   media: Model<MediaDocument>,
-  cameras: readonly Pick<CameraDocument, 'id'>[],
-  window: { startsAt: Date; endsAt: Date },
+  cameras: readonly CameraView[],
+  window: Span,
   slots: number,
 ): Promise<Map<string, CameraStill[]>> =>
   framesEvery(media, cameras, window, Math.max(1, Math.floor((window.endsAt.getTime() - window.startsAt.getTime()) / slots)));
@@ -29,20 +31,14 @@ export const framesOf = (
 /** The same frames with slots of a width of their own rather than a count of them, which is how the overview's strip cuts a day. */
 export const framesEvery = async (
   media: Model<MediaDocument>,
-  cameras: readonly Pick<CameraDocument, 'id'>[],
-  window: { startsAt: Date; endsAt: Date },
+  cameras: readonly CameraView[],
+  window: Span,
   slotMs: number,
 ): Promise<Map<string, CameraStill[]>> => {
   if (cameras.length === 0 || window.endsAt <= window.startsAt) return new Map();
 
   const rows = await media.aggregate<{ _id: { cameraId: string }; mediaId: string; capturedAt: Date }>([
-    {
-      $match: {
-        cameraId: { $in: cameras.map(camera => camera.id) },
-        kind: 'still',
-        capturedAt: { $gte: window.startsAt, $lte: window.endsAt },
-      },
-    },
+    { $match: stillsSeen(cameras, window) },
     { $sort: { capturedAt: 1 } },
     {
       $group: {
@@ -63,14 +59,28 @@ export const framesEvery = async (
   return frames;
 };
 
+/** A camera with its time in the places asked about. */
+export type ShownCamera = CameraDocument & CameraView;
+
 /**
- * The cameras a chart of these places shows, oldest first: none to a reader who
- * is not shown cameras, and none that has been removed.
+ * The cameras a chart of these places shows: the ones that stood there during a
+ * stretch, those there now first and each oldest first. None to a reader who is
+ * not shown cameras, and none that has been removed.
  */
-export const shownCameras = (cameras: Model<CameraDocument>, spaceIds: readonly string[], include: boolean): Promise<CameraDocument[]> =>
-  include && spaceIds.length > 0
-    ? cameras
-        .find({ spaceId: { $in: spaceIds }, removedAt: null })
-        .sort({ createdAt: 1, id: 1 })
-        .lean<CameraDocument[]>()
-    : Promise.resolve([]);
+export const shownCameras = async (
+  cameras: Model<CameraDocument>,
+  spaceIds: readonly string[],
+  include: boolean,
+  during: Span,
+): Promise<ShownCamera[]> => {
+  if (!include || spaceIds.length === 0) return [];
+
+  const rows = await cameras
+    .find({ ...everStoodIn(spaceIds), removedAt: null })
+    .sort({ createdAt: 1, id: 1 })
+    .lean<CameraDocument[]>();
+  const stood = seenIn(rows, spaceIds).filter(camera => staysIn(camera, spaceIds, during).length > 0);
+  const here = (camera: CameraDocument): boolean => camera.spaceId !== null && spaceIds.includes(camera.spaceId);
+
+  return [...stood.filter(here), ...stood.filter(camera => !here(camera))];
+};

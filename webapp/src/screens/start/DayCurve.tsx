@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { OverviewTargets, SpaceTimeline, TimelinePanel } from '@fg2/shared-types/v1';
 import { HOUR_MS } from '@/ui/days';
 import { figureWithUnit } from '@/ui/units';
+import { clock, useZone } from '@/ui/zone';
 import { extremesOf } from '@/screens/timeline/model';
 import { at, stretchesOf } from '@/screens/timeline/window';
 import { dayOf, youngFrom, type CurveMetric } from './place';
@@ -39,6 +40,7 @@ export function DayCurve({
 }) {
   const { t } = useTranslation();
   const clip = useId();
+  const zone = useZone();
   const day = timeline ? dayOf(timeline, targets, metric) : null;
   if (!timeline || !day?.panel || day.points.length < 2 || day.to <= day.from) return <div className={styles.curve} aria-hidden />;
   const { to, points } = day;
@@ -57,17 +59,26 @@ export function DayCurve({
   const high = Math.max(...values, ...edges) + pad;
   const x = (time: number) => ((time - from) / (to - from)) * WIDTH;
   const y = (value: number) => HEIGHT - INSET - ((value - low) / (high - low)) * (HEIGHT - 2 * INSET);
-  const path = points
-    .map((point, index) => {
-      const time = at(point.measuredAt);
-      const move = index === 0 || time - at(points[index - 1].measuredAt) > GAP_MS ? 'M' : 'L';
-      return `${move}${x(time).toFixed(1)},${y(point.value as number).toFixed(1)}`;
-    })
+  // The line in the pieces a silence cuts it into: each is stroked, and each has the soft fall of its colour under it.
+  const pieces = points.reduce<{ time: number; value: number }[][]>((all, point, index) => {
+    const time = at(point.measuredAt);
+    if (index === 0 || time - at(points[index - 1].measuredAt) > GAP_MS) all.push([]);
+    all[all.length - 1].push({ time, value: point.value as number });
+    return all;
+  }, []);
+  const stroke = (piece: { time: number; value: number }[]) =>
+    piece.map((point, index) => `${index === 0 ? 'M' : 'L'}${x(point.time).toFixed(1)},${y(point.value).toFixed(1)}`).join(' ');
+  const path = pieces.map(stroke).join(' ');
+  const under = pieces
+    .filter(piece => piece.length > 1)
+    .map(piece => `${stroke(piece)} L${x(piece[piece.length - 1].time).toFixed(1)},${HEIGHT} L${x(piece[0].time).toFixed(1)},${HEIGHT} Z`)
     .join(' ');
   const last = points[points.length - 1];
   // The lowest and highest sample of the day, as Verlauf's head says them: one figure for one thing.
   const reach = extremesOf(points.map(point => [0, point.value, point.min, point.max] as const));
-  const said = t('start.curve', {
+  // A record younger than a day is said from where it begins, as the caption beside the curve says it.
+  const said = t(young ? 'start.curveSince' : 'start.curve', {
+    time: young ? clock(young, zone) : undefined,
     metric: label,
     low: figureWithUnit(reach.low as number, panel.metric),
     high: figureWithUnit(reach.high as number, panel.metric),
@@ -79,6 +90,10 @@ export function DayCurve({
         <clipPath id={clip}>
           <rect width={WIDTH} height={HEIGHT} />
         </clipPath>
+        <linearGradient id={`${clip}-fall`} x1="0" y1="0" x2="0" y2="1">
+          <stop className={styles.fallTop} offset="0" />
+          <stop className={styles.fallEnd} offset="1" />
+        </linearGradient>
         <g clipPath={`url(#${clip})`}>
           {timeline.nights.map(night => {
             const left = x(Math.max(from, at(night.startsAt)));
@@ -95,6 +110,7 @@ export function DayCurve({
               height={Math.max(0, y(stretch.target.band.low) - y(stretch.target.band.high))}
             />
           ))}
+          <path d={under} fill={`url(#${clip}-fall)`} />
           <path className={styles.path} d={path} vectorEffect="non-scaling-stroke" />
         </g>
       </svg>

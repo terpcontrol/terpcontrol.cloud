@@ -1,5 +1,6 @@
 import { Model } from 'mongoose';
 import type { FollowedGrowCard } from '@fg2/shared-types/v1';
+import { CameraView, lastStillSeen, seenIn, stillsSeen } from '@common/v1/camera-placements';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
@@ -50,8 +51,8 @@ export const growsMoved = async (
     spaceIds.length === 0
       ? []
       : models.cameras
-          .find({ spaceId: { $in: spaceIds }, removedAt: null }, { id: 1, spaceId: 1, 'state.lastStillAt': 1 })
-          .lean<Pick<CameraDocument, 'id' | 'spaceId' | 'state'>[]>(),
+          .find({ spaceId: { $in: spaceIds }, removedAt: null }, { id: 1, spaceId: 1, placements: 1, 'state.lastStillAt': 1 })
+          .lean<Pick<CameraDocument, 'id' | 'spaceId' | 'placements' | 'state'>[]>(),
     spaceIds.length === 0
       ? []
       : models.devices.find({ spaceId: { $in: spaceIds } }, { spaceId: 1, 'state.lastSeenAt': 1 }).lean<Pick<StoredDevice, 'spaceId' | 'state'>[]>(),
@@ -63,7 +64,7 @@ export const growsMoved = async (
     grows.map(grow => {
       const here = standing.get(grow.id) ?? [];
       const looking = (grow.publicCameras === false ? [] : cameras).filter(camera => camera.spaceId !== null && here.includes(camera.spaceId));
-      return [grow.id, looking] as const;
+      return [grow.id, seenIn(looking, here)] as const;
     }),
   );
   const pictures = new Map(
@@ -78,9 +79,10 @@ export const growsMoved = async (
       const signs: Omit<Moved, 'picture'>[] = [
         { at: grow.startedAt, by: 'start' },
         ...(line ? [{ at: line, by: 'entry' as const }] : []),
-        ...(shown.get(grow.id) ?? []).flatMap(camera =>
-          camera.state?.lastStillAt ? [{ at: camera.state.lastStillAt, by: 'picture' as const }] : [],
-        ),
+        ...(shown.get(grow.id) ?? []).flatMap(camera => {
+          const at = lastStillSeen(camera);
+          return at ? [{ at, by: 'picture' as const }] : [];
+        }),
         ...devices
           .filter(device => device.spaceId !== null && here.includes(device.spaceId))
           .flatMap(device => (device.state?.lastSeenAt ? [{ at: device.state.lastSeenAt, by: 'reading' as const }] : [])),
@@ -95,16 +97,16 @@ export const growsMoved = async (
 const newestLitStill = async (
   media: Model<MediaDocument>,
   grow: GrowDocument,
-  cameras: Pick<CameraDocument, 'id' | 'spaceId'>[],
+  cameras: (CameraView & Pick<CameraDocument, 'spaceId'>)[],
 ): Promise<string | null> => {
   const since = cameras.flatMap(camera => {
     const placement = grow.placements.find(one => one.endedAt === null && one.spaceId === camera.spaceId);
-    return placement ? [{ cameraId: camera.id, capturedAt: { $gte: placement.startedAt } }] : [];
+    return placement ? [stillsSeen([camera], { startsAt: placement.startedAt })] : [];
   });
   if (since.length === 0) return null;
 
   const still = await media
-    .findOne({ $and: [{ kind: 'still', lit: { $ne: false } }, { $or: since }] }, { id: 1 })
+    .findOne({ $and: [{ lit: { $ne: false } }, { $or: since }] }, { id: 1 })
     .sort({ capturedAt: -1 })
     .lean<Pick<MediaDocument, 'id'>>();
   return still?.id ?? null;

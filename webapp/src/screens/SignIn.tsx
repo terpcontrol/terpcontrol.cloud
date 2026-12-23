@@ -4,6 +4,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import type { SessionCreate } from '@fg2/shared-types/v1';
+import { useDemoOffered } from '@/api/account';
 import { CUSTOM_LINKS_HTML } from '@/api/config';
 import { ApiError, refusalCode } from '@/api/problem';
 import { session, useSession } from '@/api/session';
@@ -30,6 +31,7 @@ export function SignIn() {
   const location = useLocation();
   const [problem, setProblem] = useState<string | null>(null);
   const [openingDemo, setOpeningDemo] = useState(false);
+  const hasDemo = useDemoOffered();
 
   // Where the guard said this person was going, and a whole address rather than
   // a path: the query is what a deep link is about, so it is replayed untouched
@@ -104,11 +106,11 @@ export function SignIn() {
   return (
     <Door page={t('login.signIn')} onSubmit={() => void submit()}>
       {ended ? (
-        <p className={ui.note} role="status">
+        <p className={`${ui.note} ${styles.arrival}`} role="status">
           {t('login.sessionEnded')}
         </p>
       ) : welcome ? (
-        <p className={ui.note} role="status">
+        <p className={`${ui.note} ${styles.arrival}`} role="status">
           {t(welcome)}
         </p>
       ) : null}
@@ -158,9 +160,11 @@ export function SignIn() {
         {t('login.signIn')}
       </button>
 
-      <button className={`${ui.button} ${styles.demo}`} type="button" onClick={openDemo} disabled={busy}>
-        {openingDemo ? t('demo.opening') : t('login.demo')}
-      </button>
+      {hasDemo ? (
+        <button className={`${ui.button} ${styles.demo}`} type="button" onClick={openDemo} disabled={busy}>
+          {openingDemo ? t('demo.opening') : t('login.demo')}
+        </button>
+      ) : null}
 
       <p className={styles.links}>
         {t('login.noAccount')}{' '}
@@ -178,11 +182,12 @@ export function SignIn() {
  * What the card says when the sign-in was refused.
  *
  * The stock sentence names the two fields, which is the truth for the refusal
- * that is about them and a lie for the ones that are not. Two are not. An
+ * that is about them and a lie for the ones that are not. Three are not. An
  * account still waiting for its activation is told so, and that the code has
  * just gone to the address typed above again - the server sends it once more
  * on a sign-in with the right password, because a lost activation mail could
- * otherwise never be replaced. And the server counts sign-in attempts per address and
+ * otherwise never be replaced. An account an administrator switched off waits
+ * for no code, so it says that. And the server counts sign-in attempts per address and
  * refuses the eleventh within a minute with 429 whoever it came from, so a
  * household, an office or a phone on a carrier's shared address can be turned
  * away while the password in the field is correct - and telling that person to
@@ -199,6 +204,7 @@ export function SignIn() {
 const refusalOf = (error: unknown, t: Translate, email: string): string => {
   if (!(error instanceof ApiError)) return t('shell.signInFailed');
   if (error.problem.code === 'account_not_activated') return t('login.notActivated', { email: email.trim() });
+  if (error.problem.code === 'account_deactivated') return t('login.deactivated');
 
   return error.status === 429 ? t('shell.signInTooMany') : t('shell.signInFailed');
 };

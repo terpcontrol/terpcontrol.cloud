@@ -6,6 +6,7 @@ import type { AlarmRule, Device, Me, Metric, OutputMetric, Severity } from '@fg2
 import { useCreateAlarmRule, useRemoveAlarmRule, useUpdateAlarmRule } from '@/api/alarm-rules';
 import { ApiError } from '@/api/problem';
 import type { Translate } from '@/i18n/i18n';
+import { useLog } from '@/log/log-context';
 import { Sheet } from '@/ui/Sheet';
 import { EmailAlarmsOffer } from '@/screens/notifications/NotifyNotice';
 import { channelsLabel, routedChannels } from '@/screens/notifications/reach';
@@ -15,6 +16,7 @@ import { Refused } from '@/ui/PageState';
 import { AdvancedFold } from '@/ui/advanced/AdvancedFold';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import { SwitchRow } from '@/ui/Switch';
+import { rangeRefusal } from '../climate/range';
 import ui from '@/ui/ui.module.css';
 import {
   boundsContradict,
@@ -22,9 +24,12 @@ import {
   DEFAULT_WATCH,
   draftOf,
   emptyDraft,
+  type FigureField,
+  figuresRefused,
   firstWatch,
   hasBound,
   metricName,
+  nameOf,
   outputName,
   outputsOf,
   readingsOf,
@@ -53,10 +58,12 @@ const SEVERITIES: Severity[] = ['critical', 'warning', 'info'];
  * the stage wrote can be changed here too, and the sheet says what that is
  * worth - the next stage writes its thresholds again.
  *
- * What the sheet refuses itself is a band with no edge, which is a rule that
- * could never trip, and two edges that contradict each other, which is a rule
- * that trips at every value - the second from the moment both are typed, with
- * Speichern held until they agree. Everything else is the server's to refuse,
+ * What the sheet refuses itself is a band with no edge or with one no reading
+ * reaches, which is a rule that could never trip, a time that is none, and two
+ * edges that contradict each other, which is a rule that trips at every value -
+ * the last from the moment both are typed, a figure once its field is left,
+ * with Speichern held until they are right. A rule saved without a name is
+ * given one after what it watches. Everything else is the server's to refuse,
  * and its answer stays in the sheet under the button that asked; its refusal of
  * the same contradiction is said in the sheet's words.
  *
@@ -71,6 +78,7 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
   const create = useCreateAlarmRule(device.id);
   const update = useUpdateAlarmRule(device.id);
   const remove = useRemoveAlarmRule(device.id);
+  const { tell } = useLog();
   const readings = readingsOf(device);
   // A rule a stage or one tap wrote carries an English name; the field opens on the name the list shows it by, so
   // "Zu warm" is not edited as "Too hot". Left as it opened, the rule keeps the name it is stored under, which is what
@@ -81,10 +89,30 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
   const [refusedBound, setRefusedBound] = useState(false);
   const noBound = refusedBound && !hasBound(draft);
   const contradicts = boundsContradict(draft);
+  // The figure still being typed, which is not refused before its field is left.
+  const [typing, setTyping] = useState<FigureField | null>(null);
 
   const change = (over: Partial<RuleDraft>) => setDraft(current => ({ ...current, ...over }));
   const busy = create.isPending || update.isPending || remove.isPending;
   const unit = unitOf(watchOf(draft));
+  const named = nameOf(t, draft, device.type);
+  const figures = figuresRefused(t, draft, rule);
+  const refusalOf = (...fields: FigureField[]): FigureRefusal | null => {
+    const refused = figures.find(({ field }) => fields.includes(field) && field !== typing);
+    const what = draft.watch.kind === 'reading' ? metricName(t, draft.watch.metric) : outputName(t, draft.watch.output, device.type);
+    const label = { upper: what, lower: what, forMinutes: t('alarms.sheet.for'), repeatMinutes: t('alarms.sheet.repeat') };
+
+    return refused ? { field: refused.field, text: rangeRefusal(t, label[refused.field], refused.value, refused.range) ?? '' } : null;
+  };
+  const offBound = refusalOf('upper', 'lower');
+  const offTime = refusalOf('forMinutes');
+  const offRepeat = refusalOf('repeatMinutes');
+  const why = contradicts ? 'rule-contradicts' : offBound ? 'rule-off-bound' : offTime ? 'rule-off-time' : offRepeat ? 'rule-off-repeat' : null;
+  const typed = (field: FigureField, over: Partial<RuleDraft>) => {
+    setTyping(field);
+    change(over);
+  };
+  const left = () => setTyping(null);
   const offline = watchesOffline(draft.watch);
   const deliveryNote = draft.tellBy === 'routing' ? routingNote(t, draft, me) : null;
   // A rule the account's grid sends nowhere it can be reached gets the fix
@@ -105,15 +133,29 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
   const outputChips: OutputMetric[] = watchedOutput && !outputs.includes(watchedOutput) ? [...outputs, watchedOutput] : outputs;
 
   const save = () => {
-    if (contradicts) return;
+    // Pressed while a refused figure is still being typed: it is said now, and nothing is sent.
+    setTyping(null);
+    if (contradicts || figures.length > 0) return;
     if (!hasBound(draft)) {
       setRefusedBound(true);
       return;
     }
     setRefusedBound(false);
     const kept = rule && draft.name.trim() === shown ? { ...draft, name: rule.name } : draft;
-    if (rule) update.mutate({ ruleId: rule.id, body: updateBody(kept) }, { onSuccess: onClose });
-    else create.mutate(createBody(draft), { onSuccess: onClose });
+    const wanted = kept.name.trim() ? kept : { ...kept, name: named };
+    const told = (what: string) => (saved: AlarmRule) => {
+      onClose();
+      tell({ label: t(`alarms.told.${what}`, { name: ruleTitle(t, saved) }), undo: null });
+    };
+    if (rule) update.mutate({ ruleId: rule.id, body: updateBody(wanted) }, { onSuccess: told('saved') });
+    else create.mutate(createBody(wanted), { onSuccess: told('made') });
+  };
+
+  const repeat: RepeatProps = {
+    minutes: draft.repeatMinutes,
+    refused: offRepeat,
+    onChange: repeatMinutes => typed('repeatMinutes', { repeatMinutes }),
+    onLeave: left,
   };
 
   const writeError = create.error ?? update.error;
@@ -132,8 +174,8 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
         <button
           type="button"
           className={`${ui.button} ${ui.primary} ${styles.submit}`}
-          disabled={busy || contradicts}
-          aria-describedby={contradicts ? 'rule-contradicts' : undefined}
+          disabled={busy || why !== null}
+          aria-describedby={why ?? undefined}
           onClick={save}
         >
           {busy ? t('grow.lifecycle.saving') : t('alarms.sheet.save')}
@@ -172,7 +214,7 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
             <input
               className={ui.input}
               value={draft.name}
-              placeholder={t('alarms.sheet.nameHint')}
+              placeholder={ruleTitle(t, { name: named })}
               aria-label={t('alarms.sheet.name')}
               autoComplete="off"
               onChange={event => change({ name: event.target.value })}
@@ -218,15 +260,17 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
                 label={t('alarms.sheet.above')}
                 unit={unit}
                 value={draft.upper}
-                refusedBy={noBound ? 'rule-no-bound' : contradicts ? 'rule-contradicts' : null}
-                onChange={upper => change({ upper })}
+                refusedBy={noBound ? 'rule-no-bound' : contradicts ? 'rule-contradicts' : offBound?.field === 'upper' ? 'rule-off-bound' : null}
+                onChange={upper => typed('upper', { upper })}
+                onLeave={left}
               />
               <BoundField
                 label={t('alarms.sheet.below')}
                 unit={unit}
                 value={draft.lower}
-                refusedBy={noBound ? 'rule-no-bound' : contradicts ? 'rule-contradicts' : null}
-                onChange={lower => change({ lower })}
+                refusedBy={noBound ? 'rule-no-bound' : contradicts ? 'rule-contradicts' : offBound?.field === 'lower' ? 'rule-off-bound' : null}
+                onChange={lower => typed('lower', { lower })}
+                onLeave={left}
               />
             </div>
             {/* What the figure above means, for the outputs whose series has no
@@ -244,12 +288,21 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
               <p className={ui.problem} role="alert" id="rule-contradicts">
                 {t('alarms.sheet.contradicts')}
               </p>
-            ) : null}
+            ) : (
+              <Refusal id="rule-off-bound" of={offBound} />
+            )}
           </Block>
         ) : null}
 
         <Block label={t('alarms.sheet.for')} help="alarmFor">
-          <Minutes label={t('alarms.sheet.for')} value={draft.forMinutes} onChange={forMinutes => change({ forMinutes })} />
+          <Minutes
+            label={t('alarms.sheet.for')}
+            value={draft.forMinutes}
+            refusedBy={offTime ? 'rule-off-time' : null}
+            onChange={forMinutes => typed('forMinutes', { forMinutes })}
+            onLeave={left}
+          />
+          <Refusal id="rule-off-time" of={offTime} />
         </Block>
 
         <Block label={t('alarms.sheet.severity')} help="severity">
@@ -297,21 +350,50 @@ export function RuleSheet({ device, rule, me, onClose }: { device: Device; rule:
           {draft.tellBy === 'webhook' ? <WebhookFields draft={draft} onChange={change} /> : null}
         </Block>
 
-        {draft.severity === 'critical' ? <Repeat draft={draft} onChange={change} /> : null}
+        {draft.severity === 'critical' ? <Repeat {...repeat} /> : null}
 
-        <RuleAdvanced draft={draft} onChange={change} />
+        <RuleAdvanced draft={draft} onChange={change} repeat={repeat} />
       </div>
     </Sheet>
   );
 }
 
+/** Why a figure is not saved, and which field holds it. */
+interface FigureRefusal {
+  field: FigureField;
+  text: string;
+}
+
+/** The line under a field whose figure is refused, which the field and Speichern are described by. */
+function Refusal({ id, of }: { id: string; of: FigureRefusal | null }) {
+  return of ? (
+    <p className={ui.problem} role="alert" id={id}>
+      {of.text}
+    </p>
+  ) : null;
+}
+
+interface RepeatProps {
+  minutes: number;
+  refused: FigureRefusal | null;
+  onChange: (minutes: number) => void;
+  onLeave: () => void;
+}
+
 /** How often the rule says itself again while it lasts. */
-function Repeat({ draft, onChange }: { draft: RuleDraft; onChange: (over: Partial<RuleDraft>) => void }) {
+function Repeat({ minutes, refused, onChange, onLeave }: RepeatProps) {
   const { t } = useTranslation();
 
   return (
     <Block label={t('alarms.sheet.repeat')} help="alarmRepeat">
-      <Minutes label={t('alarms.sheet.repeatEvery')} value={draft.repeatMinutes} onChange={repeatMinutes => onChange({ repeatMinutes })} />
+      <Minutes
+        label={t('alarms.sheet.repeatEvery')}
+        value={minutes}
+        refusedBy={refused ? 'rule-off-repeat' : null}
+        onChange={onChange}
+        onLeave={onLeave}
+      />
+      <Refusal id="rule-off-repeat" of={refused} />
     </Block>
   );
 }
@@ -324,7 +406,7 @@ function Repeat({ draft, onChange }: { draft: RuleDraft; onChange: (over: Partia
  * A quieter rule that already repeats opens the section, so its interval is
  * never hidden behind a fold.
  */
-function RuleAdvanced({ draft, onChange }: { draft: RuleDraft; onChange: (over: Partial<RuleDraft>) => void }) {
+function RuleAdvanced({ draft, onChange, repeat }: { draft: RuleDraft; onChange: (over: Partial<RuleDraft>) => void; repeat: RepeatProps }) {
   const webhook = draft.tellBy === 'webhook';
   const quiet = draft.severity !== 'critical';
   if (!webhook && !quiet) return null;
@@ -333,7 +415,7 @@ function RuleAdvanced({ draft, onChange }: { draft: RuleDraft; onChange: (over: 
     <AdvancedFold open={quiet && draft.repeatMinutes > 0}>
       <div className={ui.sheetBody}>
         {webhook ? <TemplateFields draft={draft} onChange={onChange} /> : null}
-        {quiet ? <Repeat draft={draft} onChange={onChange} /> : null}
+        {quiet ? <Repeat {...repeat} /> : null}
       </div>
     </AdvancedFold>
   );
@@ -459,13 +541,15 @@ function BoundField({
   value,
   refusedBy,
   onChange,
+  onLeave,
 }: {
   label: string;
   unit: string;
   value: string;
-  /** The id of the line under the two that refuses them: no edge at all, or two that contradict each other. */
+  /** The id of the line under the two that refuses them: no edge at all, two that contradict each other, or one no reading reaches. */
   refusedBy: string | null;
   onChange: (value: string) => void;
+  onLeave: () => void;
 }) {
   return (
     <label className={control.figure}>
@@ -481,14 +565,31 @@ function BoundField({
         aria-describedby={refusedBy ?? undefined}
         value={value}
         onChange={event => onChange(event.target.value)}
+        onBlur={onLeave}
       />
       {unit ? <span className={control.figureUnit}>{unit}</span> : null}
     </label>
   );
 }
 
-/** A length in minutes. Not whole ones only: a rule the firmware asked for may hold ninety seconds, and saving it must not round that away. */
-function Minutes({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+/**
+ * A length in minutes. Not whole ones only: a rule the firmware asked for may hold ninety seconds, and saving it must
+ * not round that away. An emptied field is no number (NaN) rather than a nought, which would fire at once.
+ */
+function Minutes({
+  label,
+  value,
+  refusedBy,
+  onChange,
+  onLeave,
+}: {
+  label: string;
+  value: number;
+  /** The id of the line that refuses it. */
+  refusedBy: string | null;
+  onChange: (value: number) => void;
+  onLeave: () => void;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -499,9 +600,12 @@ function Minutes({ label, value, onChange }: { label: string; value: number; onC
         inputMode="decimal"
         min={0}
         step="any"
-        value={value}
+        value={Number.isNaN(value) ? '' : value}
         aria-label={`${label} ${t('spoken.minutes')}`}
-        onChange={event => onChange(Math.max(0, Number(event.target.value) || 0))}
+        aria-invalid={refusedBy ? true : undefined}
+        aria-describedby={refusedBy ?? undefined}
+        onChange={event => onChange(event.target.value.trim() === '' ? NaN : Number(event.target.value))}
+        onBlur={onLeave}
       />
       <span className={control.figureUnit}>{t('alarms.sheet.minutes')}</span>
     </div>

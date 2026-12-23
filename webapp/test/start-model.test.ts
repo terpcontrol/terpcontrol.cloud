@@ -7,6 +7,7 @@ import { livenessOf, livenessThrough, sortedByAttention } from '@/screens/start/
 import { worstFirst } from '@/screens/alerts/inbox';
 import { contradictedModeOf, holdVerdictOf, judgedPanel, placeAlerts, statusOf, statusText, toneOf } from '@/screens/start/place';
 import { groupedByRoom, startOrder } from '@/screens/start/rooms';
+import { deviceWith } from './fixtures';
 import { ago, cardOf, growOf, setpoints, values } from './place-wire';
 import { spaceWhere } from './session';
 
@@ -271,6 +272,16 @@ describe('which place needs a person first', () => {
     expect(sortedByAttention(cards, new Set(['b'])).map(card => card.name)).toEqual(['Alarm', 'Due', 'Silent', 'Fine', 'Fine too']);
     // What is due is the reader's list alone: without it nothing is due anywhere, and nothing moves.
     expect(sortedByAttention(cards).map(card => card.name)).toEqual(['Alarm', 'Silent', 'Fine', 'Due', 'Fine too']);
+    // A place that has measured nothing, a socket on its timer among them, is not one gone silent.
+    const unmeasured = { ...cards[0], name: 'No sensor', values: [], openAlerts: [], deviceIds: ['socket'] };
+    const socket = (minutes: number) => [deviceWith({ id: 'socket', state: { lastSeenAt: ago(minutes) } })];
+    expect(sortedByAttention([...cards, unmeasured], undefined, socket(1)).at(-1)!.name).toBe('No sensor');
+    // Its device no longer heard, it is.
+    expect(
+      sortedByAttention([...cards, unmeasured], undefined, socket(45))
+        .map(card => card.name)
+        .slice(0, 3),
+    ).toEqual(['Alarm', 'Silent', 'No sensor']);
   });
 
   it('gathers the places of a room under its name, where its most urgent place stood, and leaves a room the reader cannot see ungrouped', () => {

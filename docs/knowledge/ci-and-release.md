@@ -152,8 +152,10 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
 - **The server image ships only what runs**: production dependencies and `dist/`, so `npm audit --omit=dev` checks
   exactly what ships and nothing is compiled when a container starts (details in the Dockerfile).
 - **A finding in a transitive dependency** is fixed with `npm update <package> --package-lock-only` in the project
-  it is in, which moves only that package within the range its parent allows. `npm audit fix` rewrites much of the
-  lockfile on top: it drops dev packages and bumps unrelated ones.
+  it is in, which moves only that package within the range its parent allows. `--before=<date>` takes the newest
+  release of that day, so that one published a few days ago stays out. `npm audit fix` rewrites much of the
+  lockfile on top: it drops dev packages and bumps unrelated ones. The job fails from `high` on, so lower findings wait
+  unseen until somebody runs `npm audit --omit=dev` (two did, 2026-12-22).
 - **A finding the parent pins can only be fixed by moving the parent.** In December 2026 `audit` failed on master and
   every PR on two MongoDB driver advisories (GHSA-qmhq-mh7j-xr7c, GHSA-77w5-j825-v4qm): `mongoose` 8 pinned
   `mongodb ~6.20.0`, so `npm update mongodb` could not move it, and only `mongoose` 9 (`mongodb` 7) fixed it. A red

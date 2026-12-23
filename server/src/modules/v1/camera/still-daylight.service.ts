@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { CAMERA_STILLS } from '@fg2/shared-types/v1-schemas';
+import { PlacedCamera, everStoodIn, seenIn, stillsSeen } from '@common/v1/camera-placements';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
@@ -76,8 +77,8 @@ export const daylightOf = (stills: readonly SeenStill[], cameras: readonly Witne
  * goes dark. It is what a smart plug that keeps no schedule goes by for its
  * VPD (ADR 0006), so a chart of a plug pays for it with the series it reads.
  *
- * Two reads, whatever the window: the cameras standing in the space - removed
- * ones too, whose stills are the place's past - and their stills, gathered by
+ * Two reads, whatever the window: the cameras that ever stood in the space -
+ * removed ones too - and the stills each took there, gathered by
  * the store into the newest of every half step. Half a step, because a window
  * of a series takes the half at its middle (`DataService`), and the windows
  * are cut on the step from the epoch, so every middle is where one of these
@@ -92,7 +93,12 @@ export class StillDaylightService implements CameraDaylight {
   ) {}
 
   public async dayIn(spaceId: string, window: { startsAt: Date; endsAt: Date; stepSeconds: number }): Promise<(at: number) => boolean | null> {
-    const cameras = await this.cameras.find({ spaceId }, { _id: 0, id: 1, stillIntervalSeconds: 1 }).lean<Witness[]>();
+    const cameras = seenIn(
+      await this.cameras
+        .find(everStoodIn([spaceId]), { _id: 0, id: 1, stillIntervalSeconds: 1, spaceId: 1, placements: 1 })
+        .lean<(Witness & PlacedCamera)[]>(),
+      [spaceId],
+    );
     if (cameras.length === 0) return () => null;
 
     const now = Date.now();
@@ -105,9 +111,7 @@ export class StillDaylightService implements CameraDaylight {
     const groups = await this.media.aggregate<{ _id: { cameraId: string }; newest: { at: Date; monochrome: boolean } }>([
       {
         $match: {
-          cameraId: { $in: cameras.map(camera => camera.id) },
-          kind: 'still',
-          capturedAt: { $gte: new Date(first - reach), $lte: window.endsAt },
+          ...stillsSeen(cameras, { startsAt: new Date(first - reach), endsAt: window.endsAt }),
           monochrome: { $in: [true, false] },
         },
       },

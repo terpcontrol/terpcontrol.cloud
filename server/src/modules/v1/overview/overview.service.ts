@@ -5,6 +5,7 @@ import type { CameraStill, ClimateVerdict, OverviewCamera, OverviewGrow, Overvie
 import { STEERED, growDayAt, growOriginOf, metric as metricSchema, outputMetric } from '@fg2/shared-types/v1-schemas';
 import { cycleOf } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { lastStillSeen, stillsSeen } from '@common/v1/camera-placements';
 import { localOf } from '@common/v1/local-time';
 import { zonesOfOwners } from '@common/v1/owner-zone';
 import { peopleNamed } from '@common/v1/people';
@@ -22,16 +23,16 @@ import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
 import { setpointsOf } from '../device/setpoints';
-import { climateOf, recordOf, settlingsOf } from '../phase/target-record';
+import { climateOf, newestAsHeld, recordOf, settlingsOf } from '../phase/target-record';
 import { diaryTail, readingNamesOf, serialiseDiaryEntry } from '../diary/diary-entries';
 import { standingIn } from '../grow/grow-places';
-import { Redaction, growCardOf, growUpTo, labelOf, redactionOf, summaryOf } from '../grow/grow-serialiser';
+import { Redaction, growCardOf, growUpTo, labelOf, plantsIn, plantsUpTo, redactionOf, summaryOf } from '../grow/grow-serialiser';
 import { ownerRedactions } from '../grow/redactions';
 import { alertsRaisedIn, openAlertReader } from '../home/open-alerts';
 import { climatesOf, mergeLive, setpointOf } from '../space/space-live';
 import { SpaceLiveService } from '../space/space-live.service';
 import { SpacesService } from '../space/spaces.service';
-import { framesEvery, shownCameras } from '../timeline/frames';
+import { ShownCamera, framesEvery, shownCameras } from '../timeline/frames';
 import { VERDICT_STEP_SECONDS, verdictOf } from './climate-verdict';
 
 /**
@@ -106,7 +107,8 @@ export class OverviewService {
     const [readings, grows, cameras, alerts, owner] = await Promise.all([
       closed ? Promise.resolve([]) : Promise.all(devices.map(async device => ({ device, reading: await this.data.live(device.id) }))),
       this.growsHere(spaceId, range, closed),
-      shownCameras(this.cameras, [spaceId], grant.includeCameras),
+      // The cameras that stand here as the window ends, which is now unless it closed before.
+      shownCameras(this.cameras, [spaceId], grant.includeCameras, { startsAt: until, endsAt: new Date(until.getTime() + 1) }),
       this.alerts
         .find({
           $and: [
@@ -152,7 +154,7 @@ export class OverviewService {
         .find({ growId: { $in: growIds } })
         .sort({ createdAt: 1, _id: 1 })
         .lean<PlantDocument[]>(),
-      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until),
+      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until, this.targetRecord),
       this.stillsToday(cameras, owner?.preferences.timezone ?? null, range, until),
       this.litStills(cameras, range, until),
       ownerRedactions(
@@ -215,7 +217,10 @@ export class OverviewService {
         growHere(
           growUpTo(grow, until),
           spaceId,
-          plants.filter(plant => plant.growId === grow.id),
+          plantsUpTo(
+            plants.filter(plant => plant.growId === grow.id),
+            until,
+          ),
           hide(grow.ownerId),
           zone(grow.ownerId),
           until,
@@ -266,9 +271,10 @@ export class OverviewService {
       }),
       closed ? Promise.resolve([]) : recordOf(this.targetRecord, climate.deviceId, window),
     ]);
-    const hardware = devices.find(device => device.id === climate.deviceId)?.state?.hardware ?? {};
+    const device = devices.find(one => one.id === climate.deviceId);
+    const held = device ? newestAsHeld(record, device) : record;
 
-    return verdictOf(series, closed ? null : climate.targets, window, climate.cycle, record.map(climateOf), hardware);
+    return verdictOf(series, closed ? null : climate.targets, window, climate.cycle, held.map(climateOf), device?.state?.hardware ?? {});
   }
 
   /**
@@ -307,7 +313,7 @@ export class OverviewService {
    * The day is the one the tent stands in - its owner's, not its reader's - so
    * that a shared tent and its grower see the same strip.
    */
-  private stillsToday(cameras: CameraDocument[], timezone: string | null, range: AccessRange, until: Date): Promise<Map<string, CameraStill[]>> {
+  private stillsToday(cameras: ShownCamera[], timezone: string | null, range: AccessRange, until: Date): Promise<Map<string, CameraStill[]>> {
     const startOfDay = localOf(until, timezone).startOf('day').toJSDate();
     const from = clampRange({ range }, { startsAt: startOfDay }).startsAt ?? startOfDay;
 
@@ -319,18 +325,15 @@ export class OverviewService {
    * taken in the light: a tent lit by night is dark in every hour somebody
    * checks on it by day, and its place is shown by the picture of it lit.
    */
-  private async litStills(cameras: CameraDocument[], range: AccessRange, until: Date): Promise<Map<string, CameraStill | null>> {
-    const within = { capturedAt: { $lte: until, ...(range.startsAt ? { $gte: new Date(range.startsAt) } : {}) } };
+  private async litStills(cameras: ShownCamera[], range: AccessRange, until: Date): Promise<Map<string, CameraStill | null>> {
     const rows = await Promise.all(
       cameras.map(async camera => {
-        const newest = await this.media
-          .findOne({ cameraId: camera.id, kind: 'still', ...within }, { lit: 1 })
-          .sort({ capturedAt: -1 })
-          .lean<Pick<MediaDocument, 'lit'> | null>();
+        const seen = stillsSeen([camera], { startsAt: range.startsAt, endsAt: until });
+        const newest = await this.media.findOne(seen, { lit: 1 }).sort({ capturedAt: -1 }).lean<Pick<MediaDocument, 'lit'> | null>();
         if (newest?.lit !== false) return [camera.id, null] as const;
 
         const lit = await this.media
-          .findOne({ cameraId: camera.id, kind: 'still', lit: { $ne: false }, ...within }, { id: 1, capturedAt: 1 })
+          .findOne({ lit: { $ne: false }, ...seen }, { id: 1, capturedAt: 1 })
           .sort({ capturedAt: -1 })
           .lean<Pick<MediaDocument, 'id' | 'capturedAt'> | null>();
         return [camera.id, lit ? { mediaId: lit.id, capturedAt: lit.capturedAt.toISOString() } : null] as const;
@@ -365,7 +368,8 @@ const dayNumberOn = (grow: GrowDocument, at: Date, zone: string | null): number 
   grow.phases.length > 0 ? growDayAt(growOriginOf(grow), at, zone) : null;
 
 const growHere = (grow: GrowDocument, spaceId: string, plants: PlantDocument[], hide: Redaction, zone: string | null, now: Date): OverviewGrow => {
-  const summary = summaryOf(grow, plants, hide, zone, now);
+  const here = plantsIn(grow, plants, spaceId);
+  const summary = summaryOf(grow, here, hide, zone, now);
   // The placement that put these plants here, which is not where the grow began:
   // a grow moves between tents and its day counter carries on across the move.
   const placement = grow.placements
@@ -374,7 +378,7 @@ const growHere = (grow: GrowDocument, spaceId: string, plants: PlantDocument[], 
   const placedAt = placement?.startedAt ?? grow.startedAt;
 
   return {
-    ...growCardOf(grow, plants, hide, zone, now, summary),
+    ...growCardOf(grow, here, hide, zone, now, summary),
     weekNumber: summary.weekNumber,
     placedAt: placedAt.toISOString(),
     placedOnDay: dayNumberOn(grow, placedAt, zone),
@@ -388,10 +392,10 @@ const growHere = (grow: GrowDocument, spaceId: string, plants: PlantDocument[], 
  * September. The strip itself is already clamped, so what is left is a camera
  * that says what it took and not what it is taking.
  */
-const cameraHere = (camera: CameraDocument, stills: CameraStill[], litStill: CameraStill | null, closed: boolean): OverviewCamera => ({
+const cameraHere = (camera: ShownCamera, stills: CameraStill[], litStill: CameraStill | null, closed: boolean): OverviewCamera => ({
   cameraId: camera.id,
   name: camera.name,
-  lastStillAt: closed ? null : (camera.state.lastStillAt?.toISOString() ?? null),
+  lastStillAt: closed ? null : (lastStillSeen(camera)?.toISOString() ?? null),
   stills,
   litStill,
 });

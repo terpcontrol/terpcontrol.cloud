@@ -10,6 +10,7 @@ import {
   useRevokeSession,
   useSessions,
 } from '@/api/account';
+import { usernameFits } from '@fg2/shared-types/v1-schemas/usernames.js';
 import { itemsOf } from '@/api/pages';
 import { refusalCode } from '@/api/problem';
 import { useSession } from '@/api/session';
@@ -144,6 +145,7 @@ function HandleRow({ handle, publicProfile, held }: { handle: string; publicProf
   const [typed, setTyped] = useState<string | null>(null);
   const wanted = typed === null ? '' : typedHandle(typed);
   const moves = wanted !== '' && wanted !== handle;
+  const fits = usernameFits(wanted);
   const title = t('me.account.handle.title');
   const said = (name: string) => t('me.saved.setting', { what: title, value: `@${name}` });
 
@@ -157,7 +159,7 @@ function HandleRow({ handle, publicProfile, held }: { handle: string; publicProf
             className={ui.stack3}
             onSubmit={event => {
               event.preventDefault();
-              if (!moves || pending) return;
+              if (!moves || !fits || pending) return;
               save({ handle: wanted }, said(wanted), { to: () => ({ handle }), undone: said(handle) }, () => setTyped(null));
             }}
           >
@@ -169,14 +171,21 @@ function HandleRow({ handle, publicProfile, held }: { handle: string; publicProf
                 autoCapitalize="none"
                 spellCheck={false}
                 value={typed}
+                aria-invalid={moves && !fits}
+                aria-describedby={moves && !fits ? 'handle-problem' : undefined}
                 onChange={event => setTyped(event.target.value)}
               />
             </label>
-            {publicProfile && moves ? (
+            {moves && !fits ? (
+              <p id="handle-problem" className={ui.problem}>
+                {t('problem.code.handle_invalid')}
+              </p>
+            ) : null}
+            {publicProfile && moves && fits ? (
               <p className={styles.caution}>{t('me.account.handle.linksEnd', { old: appUrl(`/@${handle}`), new: appUrl(`/@${wanted}`) })}</p>
             ) : null}
             <div className={ui.wrap}>
-              <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!moves || pending}>
+              <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!moves || !fits || pending}>
                 {pending ? t('me.account.password.saving') : t('me.account.password.save')}
               </button>
               <button type="button" className={ui.button} onClick={() => setTyped(null)}>
@@ -393,7 +402,11 @@ function PasswordRow({ held }: { held: boolean }) {
                 {key === 'current' && wrong ? <Refused error={change.error} /> : null}
               </Fragment>
             ))}
-            {mismatch ? <p className={ui.problem}>{t('me.account.password.mismatch')}</p> : null}
+            {mismatch ? (
+              <p className={ui.problem} role="alert">
+                {t('me.account.password.mismatch')}
+              </p>
+            ) : null}
             <div className={ui.wrap}>
               <button type="submit" className={`${ui.button} ${ui.primary}`} disabled={!ready}>
                 {change.isPending ? t('me.account.password.saving') : t('me.account.password.save')}

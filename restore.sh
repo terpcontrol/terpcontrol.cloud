@@ -24,10 +24,18 @@ else
   INFLUX_FILENAME="${BACKUP_FILENAME}.influxdump"
 fi
 
+# Everything both halves need is looked for before the first database is
+# replaced: a file missing in between would leave the two out of step.
+for FILENAME in "$MONGO_FILENAME" "$INFLUX_FILENAME"; do
+  if [ -n "$FILENAME" ] && [ ! -f "$FILENAME" ]; then
+    echo "Error: $FILENAME does not exist. Nothing was restored." >&2
+    exit 1
+  fi
+done
+[ -z "$MONGO_FILENAME" ] || MONGO_CONTAINER="$(terpcontrol_container mongodb)"
+[ -z "$INFLUX_FILENAME" ] || INFLUX_CONTAINER="$(terpcontrol_container influxdb)"
 
 if [ -n "$MONGO_FILENAME" ]; then
-  MONGO_CONTAINER="$(terpcontrol_container mongodb)"
-
   docker cp "$MONGO_FILENAME" "$MONGO_CONTAINER":/backup.mongodump
   # --drop drops only the collections the archive carries. A dump taken before
   # the data model was rewritten carries no `migrations` collection, so whatever
@@ -39,17 +47,19 @@ if [ -n "$MONGO_FILENAME" ]; then
   # migration left survive beside the restored ones and the server cannot tell
   # which generation to keep. Restoring into an empty database (`./down.sh
   # --volumes` first) avoids the question altogether.
+  # The password is an option of its own: in a mongodb:// address it would have
+  # to be escaped.
   terpcontrol_compose exec mongodb mongorestore \
+      --username="$MONGODB_ADMINUSERNAME" \
+      --password="$MONGODB_ADMINPASSWORD" \
+      --authenticationDatabase=admin \
       --drop \
       --archive=/backup.mongodump \
-      --nsInclude="${MONGODB_DATABASE}.*" \
-      "mongodb://${MONGODB_ADMINUSERNAME}:${MONGODB_ADMINPASSWORD}@localhost:27017"
+      --nsInclude="${MONGODB_DATABASE}.*"
   terpcontrol_compose exec mongodb rm -rf /backup.mongodump || true
 fi
 
 if [ -n "$INFLUX_FILENAME" ]; then
-  INFLUX_CONTAINER="$(terpcontrol_container influxdb)"
-
   terpcontrol_compose exec -T influxdb rm -rf /influxdb-backup.tar /influxdb-backup/ || true
   docker cp "$INFLUX_FILENAME" "$INFLUX_CONTAINER":/influxdb-backup.tar
   terpcontrol_compose exec influxdb tar xf /influxdb-backup.tar
@@ -62,4 +72,4 @@ if [ -n "$INFLUX_FILENAME" ]; then
   terpcontrol_compose exec -T influxdb rm -rf /influxdb-backup.tar /influxdb-backup/ || true
 fi
 
-echo "RESTORE SUCCESSUL: ${BACKUP_FILENAME}"
+echo "RESTORE SUCCESSFUL: ${BACKUP_FILENAME}"

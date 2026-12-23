@@ -21,6 +21,11 @@ export interface StageAlarms {
   dropStage(deviceId: string): Promise<void>;
   /** Takes the stage rules off every device standing where this one stands: the climate written there was taken back. */
   leaveClimate(deviceId: string): Promise<void>;
+  /**
+   * A germination or a drying ended there: the rules it put on the place's devices follow the climate it came from, or go
+   * where that had no name (null). A spell that put none there leaves every rule as it is.
+   */
+  leaveSpell(deviceId: string, onto: { stage: GrowthStage; preset: string | null } | null): Promise<void>;
   /** The climate the stage rules of the place this device stands in follow, the one most of its devices carry; null for none. */
   climateHere(deviceId: string): Promise<{ stage: GrowthStage; preset: string | null } | null>;
   /** The stage and preset the stage rules of these devices were written for, the one most of them carry; null where none has any. */

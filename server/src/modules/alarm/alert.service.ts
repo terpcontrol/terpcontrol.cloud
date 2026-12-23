@@ -7,6 +7,7 @@ import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { spanWords } from '@common/v1/words';
 import { AlarmDeliveryService } from './alarm-delivery.service';
 import { AlarmEvent } from './alarm.types';
 import { statedBand, watchedOf } from './alarm.watch';
@@ -33,6 +34,8 @@ export interface AlertSubject {
   cameraId: string | null;
   spaceId: string | null;
 }
+
+const ALARM_OVER = 'message-alarm-resolved';
 
 @Injectable()
 export class AlertService {
@@ -67,8 +70,11 @@ export class AlertService {
    * moved while the alert is open and the rule may be deleted afterwards
    * entirely, and neither of those should be able to change or erase what this
    * one was about.
+   *
+   * `told` false is an episode that comes out of a device's buffer: it is in the
+   * inbox and the diary, and nobody is sent anything about it.
    */
-  public async raise(subject: AlertSubject, value: number | null, at: Date): Promise<StoredAlert> {
+  public async raise(subject: AlertSubject, value: number | null, at: Date, told = true): Promise<StoredAlert> {
     const alert: StoredAlert = {
       id: uuidv4(),
       createdAt: at,
@@ -87,13 +93,18 @@ export class AlertService {
     };
 
     await this.alerts.create(alert);
-    await this.announce('triggered', subject, alert, value);
+    if (told) await this.announce('triggered', subject, alert, value);
+    else await this.writeEntry('triggered', subject, alert, value);
     return alert;
+  }
+
+  public byId(id: string): Promise<StoredAlert | null> {
+    return this.alerts.findOne({ id }).lean<StoredAlert>();
   }
 
   /**
    * It is over. The worst of it stays on the alert, which is the record of the episode. `told` false ends it while
-   * somebody works on the device: the diary says it is over, and nobody is sent the all-clear.
+   * somebody works on the device, or where nobody was told of it: the diary says it is over, and no all-clear is sent.
    */
   public async settle(subject: AlertSubject, alert: StoredAlert, value: number | null, at: Date, told = true): Promise<void> {
     const extremeValue = subject.rule?.state.extremeValue ?? alert.extremeValue;
@@ -101,6 +112,20 @@ export class AlertService {
     await this.alerts.updateOne({ id: alert.id }, { $set: { resolvedAt: at, extremeValue } });
     if (told) await this.announce('resolved', subject, settled, value);
     else await this.writeEntry('resolved', subject, settled, value);
+  }
+
+  /** The end `settle` wrote down without a word, said to whoever was told of the alarm. */
+  public async tellOver(subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
+    this.delivery.deliver('resolved', alert, subject.rule, subject.name, value);
+  }
+
+  /**
+   * An end nobody was told of did not hold: the alert is open again as if it had never been written, and the diary's
+   * line of it goes. It stands where its device stands now and is as severe as its rule is now, as every open one is.
+   */
+  public async reopen(subject: AlertSubject, alert: StoredAlert): Promise<void> {
+    await this.alerts.updateOne({ id: alert.id }, { $set: { resolvedAt: null, spaceId: subject.spaceId, severity: subject.severity } });
+    await this.entries.takeBack(alert.id, ALARM_OVER);
   }
 
   /**
@@ -119,7 +144,7 @@ export class AlertService {
    * repeat is not a second thing that happened.
    */
   public async repeat(subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
-    await this.delivery.deliver('triggered', alert, subject.rule, subject.name, value);
+    this.delivery.deliver('triggered', alert, subject.rule, subject.name, value);
   }
 
   /** The worst reading of the episode so far, kept on the alert and on the rule alike. */
@@ -129,11 +154,11 @@ export class AlertService {
 
   private async announce(event: AlarmEvent, subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
     await this.writeEntry(event, subject, alert, value);
-    await this.delivery.deliver(event, alert, subject.rule, subject.name, value);
+    this.delivery.deliver(event, alert, subject.rule, subject.name, value);
   }
 
   private async writeEntry(event: AlarmEvent, subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
-    const key = event === 'triggered' ? 'message-alarm-triggered' : 'message-alarm-resolved';
+    const key = event === 'triggered' ? 'message-alarm-triggered' : ALARM_OVER;
 
     await this.entries.write({
       source: 'alarm',
@@ -219,30 +244,3 @@ const silence = (subject: AlertSubject, alert: StoredAlert, value: number | null
 
   return value === null ? subject.name : `${subject.name}, last heard ${spanWords(value)} ago, silent=${value}`;
 };
-
-const MINUTE = 60;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/**
- * A span in the words somebody reads it in: "40 s", "12 min", "3 h 20 min",
- * "4 d 7 h". Two units above an hour, because the difference between four days
- * and four and a half is most of what anybody wants from the line, and never
- * more than two, because the third is noise on a figure this rough.
- *
- * It is not the app's `spanLabel`. That one floors to a single unit and is
- * written in the browser, in the reader's language; this goes into
- * `message.params` as the line is composed and is read in whatever language the
- * reader has chosen, exactly as the "upper threshold=" beside it always has.
- */
-const spanWords = (seconds: number): string => {
-  const whole = Math.max(0, Math.floor(seconds));
-  if (whole < MINUTE) return `${whole} s`;
-  if (whole < HOUR) return `${Math.floor(whole / MINUTE)} min`;
-  if (whole < DAY) return withRest(Math.floor(whole / HOUR), 'h', Math.floor((whole % HOUR) / MINUTE), 'min');
-
-  return withRest(Math.floor(whole / DAY), 'd', Math.floor((whole % DAY) / HOUR), 'h');
-};
-
-const withRest = (count: number, unit: string, rest: number, restUnit: string): string =>
-  rest === 0 ? `${count} ${unit}` : `${count} ${unit} ${rest} ${restUnit}`;

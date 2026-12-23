@@ -377,6 +377,12 @@ export const passwordChange = named(
 );
 
 /**
+ * `DELETE /me`. The current password, for the same reason as at `PUT /me/password`: an open browser is not its owner,
+ * and nothing here can be undone less than this.
+ */
+export const accountDeletion = named('AccountDeletion', z.object({ currentPassword: password() }));
+
+/**
  * `PUT /me/email`: the login address this account should move to. The current
  * password is asked for again, for the same reason as at `PUT /me/password`: a
  * session somebody else is holding must not be able to take the account by
@@ -409,6 +415,9 @@ const accountCreate = user.pick({ email: true, handle: true }).extend({ password
 export const userCreate = named(
   'UserCreate',
   accountCreate.extend({
+    // The one address nobody has vouched for yet, and the only way back in: it has to be one a mail can reach. Signing
+    // in and what an administrator creates stay free text, for the accounts whose login never was an address.
+    email: z.string().trim().pipe(z.email()),
     acceptTerms: z.literal(true).optional().describe('Confirms being at least 18 and accepting the install\'s terms of use, which it asks for where it has any.'),
   }),
 );
@@ -510,6 +519,9 @@ export const sessionUser = named(
     isDemo: z.boolean(),
   }),
 );
+
+/** `GET /sessions/demo`: whether the install has a demo to open. An app offers it only then; opened without one it is empty. */
+export const demoOffer = named('DemoOffer', z.object({ available: z.boolean() }));
 
 /** What `POST /sessions` and `POST /sessions/demo` answer. The id is how this session revokes itself. */
 export const sessionResult = named(

@@ -11,6 +11,7 @@ import { LoadFailed, Waiting } from '@/ui/PageState';
 import { useMayManage } from '@/ui/session-access';
 import ui from '@/ui/ui.module.css';
 import { BackLink } from '@/ui/BackLink';
+import { useHoldsRelease } from '@/ui/release-hold';
 import { pairersOf } from './pairers';
 import { PairTerpCam } from './PairTerpCam';
 import { NewPlace, RtspCamera } from './RtspCamera';
@@ -28,6 +29,7 @@ import styles from './AddCamera.module.css';
  * answers.
  */
 export function AddCamera() {
+  useHoldsRelease();
   const { t } = useTranslation();
   const mayManage = useMayManage();
 

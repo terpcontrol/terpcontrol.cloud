@@ -1,6 +1,7 @@
 import i18next from 'i18next';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { alarmLineParts, alarmLineText } from '@/i18n/alarm-line';
+import { entryDetail } from '@/i18n/device-message';
 import { translate } from './translations';
 
 /**
@@ -30,6 +31,17 @@ describe('an alarm line', () => {
   it('says an output rule as the output going on and off', () => {
     expect(alarmLineText(i18next, 'My Alarm (dehumidifier), value=1', true)).toBe('My Alarm · Entfeuchter an');
     expect(alarmLineText(i18next, 'My Alarm (dehumidifier), value=0', false)).toBe('My Alarm · Entfeuchter aus');
+  });
+
+  it('calls the output a fridge drives its compressor with by that name, where the line´s device is known', () => {
+    const line = {
+      source: 'alarm' as const,
+      kind: 'alarm' as const,
+      text: null,
+      message: { key: 'message-alarm-triggered', params: ['Fridge runs without a break (dehumidifier), value=1'] },
+    };
+    expect(entryDetail(i18next, line, { type: 'fridge' })).toBe('Kühlschrank läuft ununterbrochen · Kompressor an');
+    expect(entryDetail(i18next, line, { type: 'controller' })).toBe('Kühlschrank läuft ununterbrochen · Entfeuchter an');
   });
 
   it('says a silence as how long it had lasted when the alarm was raised, not as an age that stops counting', async () => {

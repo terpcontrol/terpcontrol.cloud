@@ -4,7 +4,7 @@ import type { Translate } from '@/i18n/i18n';
 import { CRITICAL_REPEAT_SECONDS } from '@fg2/shared-types/v1-schemas/alert-routing.js';
 import { statesTargets } from '@/ui/climate-hardware';
 import { draftOf as targetsOf } from '../targets/targets-draft';
-import { createBody, emptyDraft, outputsOf, readingsOf } from './rules';
+import { createBody, emptyDraft, outputsOf, readingsOf, STORED_NAME } from './rules';
 
 /**
  * The alarms almost everybody with one tent wants, in their words: too warm,
@@ -140,19 +140,6 @@ export const ruleFor = (rules: AlarmRule[], template: AlarmTemplate): AlarmRule 
           : rule.watch.kind === 'output_running' && rule.watch.output === watch.output,
     ) ?? null
   );
-};
-
-/**
- * The name each template's rule is stored under: one `ruleTitle` knows, as a stage's rules are, so that it reads in
- * the language of whoever looks - an account that changes its language, a second person in the place.
- */
-const STORED_NAME: Record<TemplateKey, string> = {
-  warm: 'Too hot',
-  cold: 'Too cold',
-  humid: 'Too humid',
-  dry: 'Too dry',
-  co2Empty: 'CO₂ cylinder empty',
-  running: 'Fridge runs without a break',
 };
 
 /** What a template's rule is called, before and after it is made. */

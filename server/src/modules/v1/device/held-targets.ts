@@ -2,6 +2,7 @@ import type { Metric, PhaseTargets, TargetBand } from '@fg2/shared-types/v1';
 import { TARGET_BAND } from '@fg2/shared-types/v1-schemas';
 import { cycleAt, SETTLE_SECONDS, type Cycle } from '@fg2/shared-types/v1-schemas/day-night.js';
 import { reportsNoSensor } from '@common/v1/sentinels';
+import { targetsOf } from '../phase/phase-targets';
 
 /**
  * What a device held at an instant of its past, from one row of its target
@@ -45,19 +46,52 @@ const holdsAll = (workmode: string | null): boolean => workmode === null || work
 const heldBy = (workmode: string | null): Held | null => (holdsAll(workmode) ? null : (HELD[workmode!] ?? HELD.off));
 
 /**
- * The figures a recorded climate holds in each half, by the work mode it ran:
- * the day's CO2 and no night's, the night's alone where the mode knows no day,
- * nothing switched off, and nothing a sensor the device does not have would
- * measure.
+ * What an AIR fan holds by its mode, the firmware's number for it: at a fixed
+ * speed (0) it follows no reading at all, and it follows the temperature (1),
+ * the humidity (2) or both (3). Its CO2 is never a target of its own.
  */
-export const halvesHeld = (targets: PhaseTargets | null, workmode: string | null, hardware: Record<string, string> = {}) =>
-  halvesHeldBy(targets, heldBy(workmode), hardware);
+export const FAN_HOLDS: Readonly<Record<number, Held>> = {
+  0: { metrics: [], nightOnly: false },
+  1: { metrics: ['temperature'], nightOnly: false },
+  2: { metrics: ['humidity'], nightOnly: false },
+  3: { metrics: ['temperature', 'humidity'], nightOnly: false },
+};
+
+/**
+ * The targets a document states, as the device keeps to them: a fan states a
+ * temperature and a humidity whatever its mode, and the ones its mode follows no
+ * reading for are not aimed at. It keeps no cycle whose work mode could say so
+ * beside the figures, as a fridge's row of the record does (`halvesHeld`), so
+ * wherever its targets are written down they are these.
+ */
+export const aimedAt = (type: string, configuration: Record<string, unknown> | null | undefined): PhaseTargets | null => {
+  const targets = targetsOf(configuration);
+  const held = type === 'fan' ? FAN_HOLDS[Number(configuration?.mode)] : undefined;
+  if (!targets || !held) return targets;
+
+  const kept = (metric: Metric, value: number | null) => (held.metrics.includes(metric) ? value : null);
+  const half = ({ temperature, humidity }: PhaseTargets['day']) => ({
+    temperature: kept('temperature', temperature),
+    humidity: kept('humidity', humidity),
+  });
+  return held.metrics.length === 0 ? null : { day: half(targets.day), night: half(targets.night), co2: kept('co2', targets.co2) };
+};
+
+/**
+ * The figures a recorded climate holds in each half, by the cycle it ran: the
+ * day's CO2, and the night's only where the device doses then too, the night's
+ * alone where its work mode knows no day, nothing switched off, and nothing a
+ * sensor the device does not have would measure.
+ */
+export const halvesHeld = (targets: PhaseTargets | null, cycle: Cycle | null, hardware: Record<string, string> = {}) =>
+  halvesHeldBy(targets, heldBy(cycle?.workmode ?? null), hardware, cycle?.co2AtNight);
 
 /** The figures held in each half by what a mode holds (`null`: every figure). */
 export const halvesHeldBy = (
   targets: PhaseTargets | null,
   held: Held | null,
   hardware: Record<string, string> = {},
+  co2AtNight = false,
 ): { day: Figures; night: Figures } => {
   if (!targets) return { day: {}, night: {} };
 
@@ -65,7 +99,7 @@ export const halvesHeldBy = (
     const source: [Metric, number | null][] = [
       ['temperature', targets[half].temperature],
       ['humidity', targets[half].humidity],
-      ['co2', half === 'day' ? targets.co2 : null],
+      ['co2', half === 'day' || co2AtNight ? targets.co2 : null],
     ];
     return Object.fromEntries(
       source.filter(([metric, value]) => value !== null && !reportsNoSensor(hardware, metric) && (held === null || held.metrics.includes(metric))),
@@ -116,7 +150,7 @@ export const recordedBandAt = (
   hardware: Record<string, string> = {},
   lampChanging = false,
 ): TargetBand | null => {
-  const halves = halvesHeld(row.targets, row.cycle?.workmode ?? null, hardware);
+  const halves = halvesHeld(row.targets, row.cycle, hardware);
   const day = bandAround(metric, halves.day[metric]);
   const night = bandAround(metric, halves.night[metric]);
   if (!row.cycle) return lampChanging ? unionOf([day, night]) : lampHalf === 'day' ? day : night;

@@ -33,6 +33,9 @@ namespace fg {
         if(callback) {
           callback();
         }
+        else {
+          requestBack();
+        }
       }
     }
   }
@@ -42,6 +45,9 @@ namespace fg {
   void TextDisplay::enter() {
     if(callback) {
       callback();
+    }
+    else if(timeout_ms) {
+      requestBack();
     }
   }
   // A long press means back here too: the same as a press.

@@ -161,6 +161,7 @@ const cycleOf = (type, configuration) => {
         sunset: numberAt(configuration, 'lights.sunset') ?? exports.FIRMWARE_RAMP_MINUTES,
         // A controller's firmware reads no such key and switches with the clock.
         glides: type === 'fridge' && (numberAt(configuration, 'daynight.linearChange') ?? 0) > 0,
+        ...((numberAt(configuration, 'co2.night') ?? 0) > 0 ? { co2AtNight: true } : {}),
     };
 };
 exports.cycleOf = cycleOf;

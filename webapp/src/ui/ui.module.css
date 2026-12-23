@@ -97,9 +97,12 @@
 }
 
 /* How recently a device or a camera was heard from, as a pill with a dot: the
-   green wash and a ringed green dot while it is live, the warning ink once it
-   is late, and quiet grey when it has gone offline. `data-liveness` says
-   which; the dot is `.liveDot`. */
+   green wash and a green dot while it is live, the warning ink once it is
+   late, and quiet grey when it has gone offline. `data-liveness` says which.
+   Every status pill in the app is this size and opens with this dot, drawn
+   by the pill itself (`::before`, `--pill-dot`) - a place's on Start (`.pill`,
+   Start.module.css) and the climate's on Steuerung (`.pill`,
+   Control.module.css) are pills of their own with the same dot. */
 .live {
   display: inline-block;
   flex: none;
@@ -112,14 +115,15 @@
   white-space: nowrap;
 }
 
-.liveDot {
+.live::before {
   display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin: -2px var(--space-2) 0 0;
+  width: var(--pill-dot);
+  height: var(--pill-dot);
+  margin: -2px var(--pill-dot-gap) 0 0;
   border-radius: 50%;
   background: currentcolor;
   vertical-align: middle;
+  content: '';
 }
 
 .live[data-liveness='live'] {
@@ -127,9 +131,8 @@
   color: var(--green-ink);
 }
 
-.live[data-liveness='live'] .liveDot {
+.live[data-liveness='live']::before {
   background: var(--green);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 25%, transparent);
 }
 
 /* Late is amber; offline keeps the quiet grey above - the colour of what asks for somebody is the box's and the
@@ -235,10 +238,12 @@
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
   line-height: var(--line-tight);
+  padding: 2px var(--space-2);
+  background: var(--overlay);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: var(--radius-sm);
   color: var(--on-overlay);
-  text-shadow:
-    0 0 2px rgb(0 0 0 / 0.9),
-    0 1px 3px rgb(0 0 0 / 0.6);
   max-width: calc(100% - 20px);
   text-align: right;
   pointer-events: none;
@@ -682,8 +687,10 @@
 /* A chip or a field that is a menu: the native select, keeping its keyboard
    and the platform's own picker, giving up only its arrow and its padding. The
    caret is drawn 8 to 16 px in from the edge, so the padding has to reach past
-   it or the widest option's last letter sits against the triangle. */
-.menu {
+   it or the widest option's last letter sits against the triangle. Every
+   select drawn as a field is one. */
+.menu,
+select.input {
   appearance: none;
   padding-right: var(--space-5);
   background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(135deg, currentcolor 50%, transparent 50%);
@@ -939,6 +946,18 @@
   color: var(--muted);
 }
 
+/* A phone narrower than the field's words and the button's together: the button goes under the field. */
+@media (max-width: 359px) {
+  .fieldRow .input {
+    padding-right: var(--space-3);
+  }
+
+  .fieldAction {
+    position: static;
+    min-height: var(--control-height);
+  }
+}
+
 /* What went wrong, under the control it belongs to. */
 .problem {
   font-size: var(--text-sm);
@@ -949,6 +968,19 @@
 .note {
   font-size: var(--text-sm);
   color: var(--muted);
+}
+
+/* What a row or an empty page is about, as a small picture in a soft round: the icon in the brand's blue on the
+   tint. Ich's rows carry it before their title, an empty list over its sentence (`NothingHere`). */
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--mark-size, 36px);
+  height: var(--mark-size, 36px);
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--brand);
 }
 
 /* The switch: what something is doing, and a tap that forces it the other way.
@@ -1144,6 +1176,7 @@
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
 }
 
 .cardHeading {
@@ -1163,6 +1196,7 @@
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   text-align: left;
   color: var(--ink);
 }
@@ -1174,7 +1208,7 @@
   background: var(--card);
   border: var(--rule-width) solid var(--rule-strong);
   border-radius: var(--radius);
-  color: var(--ink);
+  color: var(--brand);
   font-weight: var(--weight-medium);
 }
 

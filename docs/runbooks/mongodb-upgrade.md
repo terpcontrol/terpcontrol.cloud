@@ -1,7 +1,7 @@
 ---
 summary: When ./up.sh stops on the MongoDB data or mongod refuses to start - what upgrade-mongodb.sh does, its path, what to do when a step fails, and the hosts that cannot follow (no AVX, Raspberry Pi)
-updated: 2026-10-08
-source: Chris (2026-10-01 - default mongo:9.0, up.sh stops with a hint, the compose default is the highest supported release); PR #126 and its test session 2026-10-01; upgrade-mongodb.sh, scripts/mongodb.sh, up.sh and docker-compose.yaml as of 2026-10-08; compose pull and up with a locally loaded image, tried 2026-10-08
+updated: 2026-12-23
+source: no compatibility for old releases (Chris, 2026-12-23); Chris (2026-10-01 - default mongo:9.0, up.sh stops with a hint, the compose default is the highest supported release); PR #126 and its test session 2026-10-01; upgrade-mongodb.sh, scripts/mongodb.sh, up.sh and docker-compose.yaml as of 2026-10-08; compose pull and up with a locally loaded image, tried 2026-10-08
 paths:
   - upgrade-mongodb.sh
   - scripts/mongodb.sh
@@ -32,7 +32,7 @@ The script:
 
 1. reads the FCV - from the healthy container, or, when mongod refuses to start, from a throwaway mongod on the
    volume, whose refusal names it (`scripts/mongodb.sh`);
-2. plans the path: `4.4 → 5.0 → 6.0 → 7.0 → 8.0 → 9.0`, or `8.2 → 8.3 → 9.0` for data already on a rapid release;
+2. plans the path: `5.0 → 6.0 → 7.0 → 8.0 → 9.0`, or `8.2 → 8.3 → 9.0` for data already on a rapid release;
 3. starts the data's own release (`mongo:<FCV>`) and backs it up with `./backup.sh mongo` to
    `backup-<date>-mongodb-<FCV>.mongodump` in the repository directory, and stops if that fails;
 4. per step: starts the next release on the old FCV, waits for the healthcheck, raises the FCV
@@ -40,7 +40,7 @@ The script:
 5. ends on the compose image. Run again, it reports `already at 9.0` and only recreates the container on that image.
 
 Measured on 2026-10-01: `8.2 → 8.3 → 9.0` in 50 s for 1.7 GB, backup included. Not tried on real hardware yet: the
-`4.4 → 9.0` path and the step back when a release does not start.
+`5.0 → 9.0` path and the step back when a release does not start.
 
 On a deploy host move the backup out of the deploy directory before the next deploy
 ([backup-and-restore.md](backup-and-restore.md#on-a-deploy-host)).
@@ -49,7 +49,7 @@ On a deploy host move the backup out of the deploy directory before the next dep
 
 - `MongoDB <X> did not come up; going back to <Y>. The data is unchanged.` MongoDB 5.0 and later need AVX on x86 and
   ARMv8.2-A on ARM. The data stays on `<Y>`, and `./up.sh` only passes once `DOCKER_MONGODB_IMAGE=mongo:<Y>` pins
-  it - for a CPU without AVX that is the `mongo:4.4.25` that `.env.sample` offers.
+  it.
 - `upgrade-mongodb.sh failed at line <n>`: run it again. It reads the FCV afresh, takes a new backup and goes on
   from where the data is. One test run died with mongod apparently killed during a stop (exit 137); the `mongodb`
   service has `stop_grace_period: 60s` since.
@@ -60,8 +60,9 @@ On a deploy host move the backup out of the deploy directory before the next dep
 
 ## Hosts that cannot follow
 
-- **A CPU without AVX** stays on `DOCKER_MONGODB_IMAGE=mongo:4.4.25`; `./up.sh` checks the data against 4.4 and the
-  script has nothing to do.
+- **A CPU without AVX, and data still at 4.4**, are not supported: 4.4 has no `mongosh`, which the health check and the
+  scripts ask with, and the script knows no way from 4.4. By hand, `mongodump` in the old container and
+  `mongorestore` into an empty volume under the compose image, on a CPU that runs it.
 - **A Raspberry Pi on the unofficial image** ([RASPBERRY-PI.md](../../RASPBERRY-PI.md)): the image does not say
   which release it holds, so `upgrade-mongodb.sh` refuses (`Cannot tell the MongoDB release of ...`). `./up.sh` does
   not get as far as its check: its pull fails on an image that was `docker load`ed and is in no registry, while

@@ -22,7 +22,7 @@
  * `npm install` behind it, and reads the compiled form of this file directly.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.socketChunkCount = exports.socketListChunk = exports.socketListKey = exports.SOCKETS_PER_REPORT_CHUNK = exports.OWN_CLIMATE_TYPES = exports.SOCKET_HOST_TYPES = exports.TIMED_SOCKET_ROLES = exports.SOCKET_HOLD_MAX_SECONDS = exports.SOCKET_CREDENTIAL_MAX_LEN = exports.SOCKET_ADDRESS_MAX_LEN = exports.MAX_SOCKETS = void 0;
+exports.socketChunkCount = exports.socketListChunk = exports.socketListKey = exports.SOCKETS_PER_REPORT_CHUNK = exports.OWN_CLIMATE_TYPES = exports.SOCKET_HOST_TYPES = exports.TIMED_SOCKET_ROLES = exports.SOCKET_HOLD_MAX_SECONDS = exports.SOCKET_CREDENTIAL_MAX_LEN = exports.socketAddressOf = exports.SOCKET_ADDRESS_MAX_LEN = exports.MAX_SOCKETS = void 0;
 /** A device drives at most this many sockets, spread over the roles as it likes (`wifi.h`). */
 exports.MAX_SOCKETS = 32;
 /**
@@ -32,6 +32,36 @@ exports.MAX_SOCKETS = 32;
  * the table.
  */
 exports.SOCKET_ADDRESS_MAX_LEN = 40;
+/** One label of a host name; the underscore is not in the standard and is in names people give their plugs. */
+const HOST_LABEL = /^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?$/i;
+/**
+ * What a person typed or pasted as a socket's address, as the device can use
+ * it: a host name or an IPv4 address, with a port where the socket listens on
+ * one of its own. The device puts `http://` before it and a path behind it, so
+ * the scheme and the closing slash a browser's address bar adds are taken off,
+ * and so is the dot that may close a full name, which it would look up as an
+ * empty label.
+ * Null for what can never be reached: a number no IPv4 address has, a path, a
+ * space, or more than a row carries.
+ */
+const socketAddressOf = (typed) => {
+    const address = typed
+        .trim()
+        .replace(/^https?:\/\//i, '')
+        .replace(/\/+$/, '')
+        .replace(/\.(?=$|:\d+$)/, '');
+    const [, host, port] = /^([^:]+)(?::(\d{1,5}))?$/.exec(address) ?? [];
+    if (!host || address.length > exports.SOCKET_ADDRESS_MAX_LEN)
+        return null;
+    if (port !== undefined && (Number(port) < 1 || Number(port) > 65535))
+        return null;
+    const labels = host.split('.');
+    // A name never ends in a number, so what does is an address and has to be a whole one.
+    if (/^\d+$/.test(labels[labels.length - 1]))
+        return labels.length === 4 && labels.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255) ? address : null;
+    return labels.every(label => HOST_LABEL.test(label)) ? address : null;
+};
+exports.socketAddressOf = socketAddressOf;
 /** A socket's own web credentials, each bounded so the whole command fits the device's parse buffer. */
 exports.SOCKET_CREDENTIAL_MAX_LEN = 48;
 /**

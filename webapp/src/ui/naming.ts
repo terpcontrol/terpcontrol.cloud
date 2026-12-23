@@ -1,28 +1,16 @@
 import type { Camera, Device, Firmware, SpaceKind, TimelineDevice } from '@fg2/shared-types/v1';
+import { deviceTag, givenName } from '@fg2/shared-types/v1-schemas/called.js';
 import type { Translate } from '@/i18n/i18n';
 
 /** What a device is called by: a device the account holds, or one an answer names that it may hold no longer. */
 export type Called = Pick<Device, 'id' | 'name' | 'type'>;
 
 /**
- * What a device is called wherever one is written down.
- *
- * A claim stores the device's type where nobody has said anything else, and a
- * type is a key rather than a word, so a stored name that is exactly the type
- * is no name at all: drawn as it stands it reads as lowercase English, in the
- * German app as much as in the English one. Every line that prints a device
- * goes through here, so the same hardware is called the same thing under
- * Steuerung, under a stream address and beside a camera that has just been
- * paired.
+ * What somebody called a device, or null where nobody did. Every line that prints
+ * a device goes through here, so the same hardware is called the same thing under
+ * Steuerung, under a stream address and beside a camera that has just been paired.
  */
-export const givenName = (device: Pick<Device, 'name' | 'type'>): string | null => (device.name && device.name !== device.type ? device.name : null);
-
-/** The last four letters or figures of the id: a tail cut by position begins with a hyphen ("-FAN-1"). */
-const deviceTag = (device: Called): string =>
-  device.id
-    .replace(/[^a-z0-9]/gi, '')
-    .slice(-4)
-    .toUpperCase();
+export { givenName };
 
 /** The six kinds a place is, in the order they are offered; a room is none of them - it groups places. Their words are `place.edit.kind.*`. */
 export const PLACE_KINDS: readonly SpaceKind[] = ['tent', 'fridge', 'balcony', 'dry_box', 'greenhouse', 'other'];

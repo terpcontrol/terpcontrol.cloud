@@ -9,6 +9,7 @@ import { SpaceLiveService } from '@modules/v1/space/space-live.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { PhaseDocument } from '@database/schemas/v1/grows.schema';
 import { demo, session, visitor } from './support/callers';
+import { movedOn } from './support/placed';
 import { accessOn, spacesOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
@@ -461,6 +462,23 @@ describe('what grows here', () => {
     expect(page.grows.map(grow => grow.growId)).toEqual([SECOND_GROW, GROW]);
   });
 
+  it('says of a split grow what its plants standing here are in, not the rest of it elsewhere', async () => {
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.1.plantIds': ['plant-1'] } });
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $push: {
+          placements: { id: 'placement-fridge', spaceId: 'tent-2', startedAt: PLACED_AT, endedAt: null, plantIds: ['plant-2', 'plant-3'] },
+          phases: { ...phase, id: 'phase-drying', stage: 'drying', preset: null, startedAt: PLACED_AT, plantIds: ['plant-2', 'plant-3'] },
+        },
+      },
+    );
+
+    const here = (await readAs(session(OWNER))).grows.find(grow => grow.growId === GROW);
+
+    expect(here).toMatchObject({ stage: phase.stage, plantCount: 1, standingCount: 1, strains: ['Amnesia'], stageGroups: [] });
+  });
+
   /**
    * The latest lines under the cards carry readings of these grows' own
    * measurements, and a key is not a name: the wording travels with the answer
@@ -532,6 +550,18 @@ describe('the day´s pictures', () => {
     const cam = page.cameras.find(camera => camera.cameraId === CAMERA);
 
     expect(cam?.stills.at(-1)).toEqual({ mediaId: 'still-13b', capturedAt: '2026-06-10T11:45:00.000Z' });
+  });
+
+  it('shows of a camera that came here today what it took since, and nothing of one that has left', async () => {
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn('tent-before', new Date('2026-06-10T10:00:00.000Z'), TENT) });
+    await db.cameras.updateOne({ id: QUIET_CAMERA }, { $set: movedOn('tent-before', new Date('2026-06-10T10:00:00.000Z'), TENT) });
+    const page = await readAs(session(OWNER));
+
+    expect(page.cameras.find(camera => camera.cameraId === CAMERA)?.stills.map(one => one.mediaId)).toEqual(['still-13']);
+    expect(page.cameras.find(camera => camera.cameraId === QUIET_CAMERA)).toMatchObject({ lastStillAt: null, stills: [] });
+
+    await db.cameras.updateOne({ id: CAMERA }, { $set: movedOn(TENT, new Date('2026-06-10T10:00:00.000Z'), 'tent-after') });
+    expect((await readAs(session(OWNER))).cameras.map(camera => camera.cameraId)).toEqual([QUIET_CAMERA]);
   });
 
   it('says when a camera that took nothing today last delivered', async () => {
@@ -709,6 +739,20 @@ describe('who may read it', () => {
 
   it('is read by a member of the tent', async () => {
     expect((await readAs(session(MEMBER))).spaceId).toBe(TENT);
+  });
+
+  /** The owner's own card says "Every plant harvested"; the link's reader was told a stage of plants long cut. */
+  it('tells a reader without the counts that every plant is cut, from the day it was within the window', async () => {
+    const token = await linkFor({});
+    const cutOn = (harvestedAt: Date) =>
+      db.plants.updateMany({ growId: GROW }, { $set: { status: 'harvested', harvest: { harvestedAt, wetWeightG: null, dryWeightG: null } } });
+    const card = async () => (await readAs(visitor(token))).grows.find(grow => grow.growId === GROW);
+
+    await cutOn(new Date('2026-06-07T00:00:00.000Z'));
+    expect(await card()).toMatchObject({ allCut: true, plantCount: null, standingCount: null });
+
+    await cutOn(new Date('2026-06-08T12:00:00.000Z'));
+    expect(await card()).toMatchObject({ allCut: false });
   });
 
   it('is not there at all for somebody with nothing to do with the tent', async () => {
@@ -997,9 +1041,12 @@ describe('the 24 h verdict', () => {
 
   it('holds CO2 against a band only while the light is on, because that is the only time a controller raises it', () => {
     const co2 = [1100, 1100, 1100, 1100, 1100, 1100, 450, 450, 450, 450, 450, 450];
-    const verdict = verdictOf(seriesOf({ co2 }, { light: day }), { ...targets, day: { co2: 1100 }, night: { co2: 1100 } }, window);
+    const verdict = verdictOf(seriesOf({ co2 }, { light: day }), { ...targets, day: { co2: 1100 }, night: {} }, window);
 
     expect(verdict.metrics[0]).toMatchObject({ metric: 'co2', dayBand: { low: 900, high: 1300 }, nightBand: null, outOfBandSeconds: 0 });
+    // Unless it is set to dose at night as well: a dark tent at 450 ppm is then a miss.
+    const nightly = verdictOf(seriesOf({ co2 }, { light: day }), { ...targets, day: { co2: 1100 }, night: { co2: 1100 } }, window);
+    expect(nightly.metrics[0]).toMatchObject({ metric: 'co2', nightBand: { low: 900, high: 1300 }, outOfBandSeconds: 6 * STEP });
   });
 
   describe('the CO2 a closed tent breathed up overnight', () => {

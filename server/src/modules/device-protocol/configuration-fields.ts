@@ -2,8 +2,11 @@ import type { DeviceConfiguration, OperatingMode, ProblemError } from '@fg2/shar
 import {
   configurationFieldsOf,
   isSection,
+  settingConflict,
+  valueAt,
   type ConfigurationField,
   type FieldSetting,
+  type SettingConflict,
   type TimerWindow,
 } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { DAY_SECONDS } from '@fg2/shared-types/v1-schemas/day-night.js';
@@ -92,6 +95,22 @@ const stored = (field: ConfigurationField, value: FieldSetting): number | string
   if (field.kind === 'choice' && field.codes) return field.codes[field.options.indexOf(value as string)];
 
   return value as number | string;
+};
+
+const CONFLICTS: Record<SettingConflict, string> = {
+  co2_never_pauses: 'A window has to be shorter than the period it repeats in, or the socket doses without a pause.',
+  protections_never_release:
+    'Once off, the socket would never come on again: “Off above” has to be higher than “Off below” by more than the smaller of the two gaps.',
+};
+
+/** Refuses a change that leaves two settings contradicting each other, by the document as it would then stand (`settingConflict`). */
+export const refuseConflict = (type: string, set: Record<string, FieldSetting>, document: DeviceConfiguration): void => {
+  const fields = configurationFieldsOf(type);
+  const conflict = settingConflict(Object.keys(set), name => {
+    const path = fields[name]?.path;
+    return path ? valueAt(document, path) : null;
+  });
+  if (conflict) throw unprocessable(conflict, CONFLICTS[conflict]);
 };
 
 /** The document with each figure put at its dotted place, every section on the way kept as it was. */

@@ -1,3 +1,4 @@
+import { BellRing } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -196,7 +197,7 @@ export function Alerts() {
           </ul>
         </section>
       ) : (
-        <NothingHere>{t(emptyKey(user?.isDemo === true, watching))}</NothingHere>
+        <NothingHere icon={BellRing}>{t(emptyKey(user?.isDemo === true, watching))}</NothingHere>
       )}
 
       {/* The list of tasks is the diary's; a step of the grow plan waits here without one. */}

@@ -4,6 +4,7 @@ import type {
   MeasurementDefinition,
   Metric,
   OutputMetric,
+  Plant,
   SpaceTimeline,
   TimelineOutputLane,
   TimelineSpan,
@@ -364,6 +365,19 @@ export interface Curve {
   /** The stretch a point stands for where that is not its whole window - what was heard of one a silence or the read's end cuts. */
   over?: ReadonlyMap<number, PlotSpan>;
   line: PlotLine;
+  /**
+   * A grow's reading taken plant by plant: each plant's own readings, which the head, the cursor and the table say
+   * apart. Left out where the reading is one list.
+   */
+  plants?: PlantPoints[];
+}
+
+/** What was read of one plant, under its label; no name where there is nothing to tell it from, or it is not read yet. */
+export interface PlantPoints {
+  /** Null for a reading of the grow as a whole. */
+  id: string | null;
+  name: string | null;
+  points: PlotPoint[];
 }
 
 export interface PanelModel {
@@ -535,24 +549,44 @@ const metricCurve = (
   };
 };
 
-/** A grow's own reading over a stretch, as its curve is drawn: on Verlauf among the climate, and alone on the grow's Messwerte. */
+/**
+ * Up to this many plants a reading's lines are told apart and said one by one at the cursor. More lines, dots and all,
+ * were a black block over the band; of more plants it says how many there are and what they lie between.
+ */
+export const PLANTS_NAMED = 5;
+
+/**
+ * A grow's own reading over a stretch, as its curve is drawn: on Verlauf among the climate, and alone on the grow's
+ * Messwerte. Read per plant it is a line for each (`lines`), all on the one scale: joined into one, two plants
+ * measured in one round were a stroke straight up that nobody measured.
+ */
 export const measurementCurve = (
   definition: MeasurementDefinition,
   readings: readonly GrowSeriesPoint[],
   from: number,
   to: number,
-): { curve: Curve; bands: Plot['bands'] } => {
-  const points = readings
-    .map(reading => [at(reading.measuredAt), reading.value] as const)
-    .filter(([time]) => time >= from && time <= to)
-    .sort(([one], [other]) => one - other);
+): { curve: Curve; bands: Plot['bands']; lines: PlotLine[] } => {
+  const pointsOf = (some: readonly GrowSeriesPoint[]) =>
+    some
+      .map(reading => [at(reading.measuredAt), reading.value] as const)
+      .filter(([time]) => time >= from && time <= to)
+      .sort(([one], [other]) => one - other);
+  const points = pointsOf(readings);
   const band =
     definition.targetMin !== null && definition.targetMax !== null ? [{ from, to, low: definition.targetMin, high: definition.targetMax }] : [];
   const { low, high } = extremesOf(points);
   const scale = niceScale([...points.map(([, value]) => value), ...band.flatMap(one => [one.low, one.high])], SCALE_STEPS);
+  const line: PlotLine = { key: MEASUREMENT + definition.key, colour: 'ink', shape: 'points', points, scale };
+  const read = [...new Set(readings.map(reading => reading.plantId))];
 
   return {
     bands: band,
+    lines: read.map(plantId => ({
+      ...line,
+      ...(read.length > PLANTS_NAMED ? { faint: true } : {}),
+      key: `${line.key}~${plantId ?? ''}`,
+      points: pointsOf(readings.filter(reading => reading.plantId === plantId)),
+    })),
     curve: {
       key: MEASUREMENT + definition.key,
       name: definition.name,
@@ -564,9 +598,45 @@ export const measurementCurve = (
       low,
       high,
       lastAt: null,
-      line: { key: MEASUREMENT + definition.key, colour: 'ink', shape: 'points', points, scale },
+      line,
     },
   };
+};
+
+/**
+ * A grow's reading over the window, plant by plant, in the order the grow lists them, then plants deleted since, then
+ * what was read of the grow as a whole. As one list, two plants measured in one round were one figure: the other's
+ * was nowhere on the page.
+ */
+const plantsOf = (
+  t: Translate,
+  readings: readonly GrowSeriesPoint[],
+  plants: readonly Plant[],
+  from: number,
+  to: number,
+): PlantPoints[] | undefined => {
+  const rank = (id: string | null) => {
+    const place = plants.findIndex(plant => plant.id === id);
+    return place >= 0 ? place : plants.length + (id === null ? 1 : 0);
+  };
+  const within = readings.filter(reading => at(reading.measuredAt) >= from && at(reading.measuredAt) <= to);
+  const ids = [...new Set(within.map(reading => reading.plantId))].sort((one, other) => rank(one) - rank(other));
+  // A grow of one plant has nothing to tell apart; before the plants are known none is called deleted.
+  const told = plants.length > 0 && (ids.length > 1 || ids.some(id => id !== null && !(plants.length === 1 && plants[0].id === id)));
+  if (!told && ids.length < 2) return undefined;
+
+  return ids.map(id => ({
+    id,
+    name: !told
+      ? null
+      : id === null
+        ? t('grow.measurements.measure.wholeGrow')
+        : (plants.find(one => one.id === id)?.label ?? t('log.plantGone', { count: 1 })),
+    points: within
+      .filter(reading => reading.plantId === id)
+      .map(reading => [at(reading.measuredAt), reading.value] as const)
+      .sort(([one], [other]) => one - other),
+  }));
 };
 
 /** What is laid over: another answer's curves, moved by `shift` onto this window, dashed and without a band. */
@@ -596,6 +666,8 @@ interface PanelsInput {
   one: boolean;
   vpdHalf: VpdHalf;
   measured: readonly { definition: MeasurementDefinition; points: readonly GrowSeriesPoint[] }[];
+  /** The grow's plants, which name whose a reading is; none while they are not read. */
+  plants?: readonly Plant[];
   compared: Compared | null;
   /** The device's last reading where the window holds it: each curve's last point. `silentSince` is its instant once it is stale. */
   now: { values: readonly CardValue[]; silentSince: number | null } | null;
@@ -624,11 +696,15 @@ export const panelsOf = (
     ...input.shown.metrics.flatMap(metric => {
       const last = input.now?.values.find(value => value.metric === metric && value.value !== null) ?? null;
       const made = metricCurve(t, data, metric, input.vpdHalf, heardUntil, input.compared, last);
-      return made ? [{ ...made, metric: metric as Metric | null }] : [];
+      return made ? [{ ...made, lines: [made.curve.line], metric: metric as Metric | null }] : [];
     }),
     ...input.measured
       .filter(one => input.shown.measurements.includes(one.definition.key))
-      .map(one => ({ ...measurementCurve(one.definition, one.points, from, to), metric: null as Metric | null })),
+      .map(one => {
+        const made = measurementCurve(one.definition, one.points, from, to);
+        const curve: Curve = { ...made.curve, plants: plantsOf(t, one.points, input.plants ?? [], from, to) };
+        return { ...made, curve, metric: null as Metric | null };
+      }),
   ];
   const stripsFor = (metric: Metric | null) =>
     input.shown.outputs ? strips.filter(strip => metric !== null && ACTS_ON[strip.output] === metric) : [];
@@ -649,7 +725,7 @@ export const panelsOf = (
         from: at(alarm.startedAt),
         to: alarm.endedAt ? at(alarm.endedAt) : to,
       })),
-      lines: of.flatMap(one => [one.curve.line, ...comparedLine(one.curve, input.compared)]),
+      lines: of.flatMap(one => [...one.lines, ...comparedLine(one.curve, input.compared)]),
     },
     strips: own,
   });
@@ -711,7 +787,8 @@ type Heard = { at: number; values: readonly CardValue[] };
  * What the cursor reads: one point - `at`, null where none stands near - which every figure and every output under
  * one stamp is of: the nearest on any line drawn. A curve with no figure there has none, which the card names with
  * a dash. On the device's last reading every curve reads what the reading carries of it; a value the reading says
- * from an instant older than a reading stays fresh says when (`saidAt`). A grow's measurements keep their own reach.
+ * from an instant older than a reading stays fresh says when (`saidAt`). A grow's measurements keep their own reach,
+ * and one read plant by plant is read of each plant that has a figure there (`plants`).
  */
 export const readAt = (curves: readonly Curve[], cursor: number, reach: (curve: Curve) => number, reading: Heard | null) => {
   const lines = curves.filter(curve => curve.line.shape === 'line');
@@ -727,6 +804,11 @@ export const readAt = (curves: readonly Curve[], cursor: number, reach: (curve: 
       const said = onReading && line ? reading?.values.find(value => value.metric === curve.key && value.value !== null) : undefined;
       const saidAt = said?.measuredAt ? at(said.measuredAt) : null;
       const where = onReading && curve.lastAt !== null ? curve.lastAt : stood;
+      const plants = curve.plants?.flatMap(one => {
+        const point = nearestPoint(one.points, cursor, reach(curve));
+        return point ? [{ ...one, point }] : [];
+      });
+      if (plants) return { curve, point: plants[0]?.point ?? null, value: plants[0]?.point[1] ?? null, saidAt: null, plants };
       const point = line
         ? (curve.points.findLast(one => one[0] === where && one[1] !== null) ?? null)
         : nearestPoint(curve.points, cursor, reach(curve));
@@ -759,7 +841,7 @@ export const silenceAcross = (data: SpaceTimeline): { startsAt: string; endsAt: 
 
 /**
  * What is on the screen, as a table: every curve ticked with the lowest and highest of each window beside its mean,
- * and every output drawn as the state it held.
+ * a reading taken plant by plant as a column for each plant, and every output drawn as the state it held.
  */
 export const csvFor = (
   t: Translate,
@@ -788,6 +870,8 @@ export const csvFor = (
   );
   const columns: CsvColumn[] = [
     ...curves.flatMap(curve => {
+      if (curve.plants)
+        return curve.plants.map((one): CsvColumn => ({ label: titled(curve, one.name), points: one.points.map(point => [point[0], point[1]]) }));
       const column = (what: string | null, of: (point: PlotPoint) => number | undefined): CsvColumn => ({
         label: titled(curve, what),
         decimals: curve.decimals,
