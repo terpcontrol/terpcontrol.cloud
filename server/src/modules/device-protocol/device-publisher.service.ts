@@ -80,9 +80,30 @@ export class DevicePublisherService {
     // could not take the message is exactly such a device.
     if (command.kind === 'maintenance') await this.noteMaintenance(deviceId, command.forSeconds);
 
+    if (command.kind === 'socket_set') this.releaseHold(device, command);
     this.publishCommand(deviceId, payload);
 
     return sentTo(device);
+  }
+
+  /**
+   * A hold is meant for the socket and the job it was set on: one of a
+   * humidifier must not hold a CO2 valve open. Current firmware lets go of it
+   * when a row changes its role or its address, older builds keep it, so it is
+   * ended first - whether or not the table shows one, which is as old as the
+   * last report.
+   */
+  private releaseHold(device: StoredDevice, command: Extract<DeviceCommand, { kind: 'socket_set' }>): void {
+    if (!decodeCapabilities(device.state.hardware).socketOverride) return;
+
+    // Without a slot the device takes an address its table already holds as that
+    // row, rather than adding a second one.
+    const row = decodeSockets(device.state.hardware).find(({ slot, address }) =>
+      command.slot === null ? address === command.address : slot === command.slot,
+    );
+    if (!row || (row.role === command.role && row.address === command.address)) return;
+
+    this.publishCommand(device.id, { action: 'socket_override', slot: row.slot, state: 'auto', seconds: 0 });
   }
 
   /**

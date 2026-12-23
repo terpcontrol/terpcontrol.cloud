@@ -279,7 +279,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   loop task can block for seconds on a bad uplink (a fridge losing its connection heated to 34 °C).
 - Before an OTA download, controller and fridge zero their outputs and push OFF to every socket synchronously.
   `wifiForceAllSmartSocketsOff()` loads the socket table first: an update that arrived before anything had loaded it
-  switched nothing off.
+  switched nothing off. An OFF that is lost is sent again within the same 20 s, because nothing sends during the
+  download. The plug switches its relay off.
 - The controller has no actuator but the light: heater, dehumidifier and CO2 are smart sockets since July 2026 (no
   relay pins, fans, test mode, direct control or custom MQTT). Its failsafe zeroes heater, dehumidifier, CO2 and light
   after 10 consecutive sensor failures (a failed read, an SCD tick without data, a failed re-init without a sensor).
@@ -337,6 +338,14 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   published only when an attempt returns without rebooting: an "Update asked for" line in the diary is an attempt
   that did not complete, and repeats are the clearest sign an update is not landing. Whether a build took is the
   firmware id the device reports afterwards.
+- **A download ends by itself** (`updateFirmwareFromUrl()`, since 2026-12-22): 30 s without a byte, 15 min in all or
+  a write the flash refuses give it up, and only a whole body reaches `Update.end()`. Before, `connected()` was the
+  only way out of the loop, and it stays true when the peer vanishes without closing: the device sat in it with its
+  outputs off and the watchdog fed, until somebody pulled the plug. The loop draws a frame every 100 ms, not at every
+  128 bytes: by the I2C clock a frame takes about 26 ms (computed, not measured), so the drawing was most of a
+  download's time, and with it of the time the outputs are off. It keeps the display lit with `ui.wake()`; a knob step (`ui.next()`) is kept for the next tick and
+  reached the screen below. `Update.end(true)` must not be called when nothing was received: it writes the header it
+  left out, which is then whatever its buffer held.
 - Rollout (`server/src/modules/v1/fleet/firmware-rollout.service.ts`): a sweep every 10 s per class and channel
   (`RELEASE_CHANNELS` in `shared-types/src/v1/firmware-channels.ts`, which the admin screens offer: `stable`, `beta`,
   `alpha`; never `manual`), at most `concurrentUpdates` devices at once, none once `maxFailures` updates have failed,
