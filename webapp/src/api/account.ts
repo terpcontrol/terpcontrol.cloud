@@ -1,6 +1,8 @@
 import { useIsMutating, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useRead, useReadPages } from './read';
 import type {
+  AccountDeletion,
+  DemoOffer,
   EmailChange,
   Me,
   MeUpdate,
@@ -48,6 +50,14 @@ export const meKey = ['me'];
 export const useSignUp = () => useMutation({ mutationFn: (body: UserCreate) => api.post<SignupUser>('/users', body) });
 
 export const useActivateAccount = () => useMutation({ mutationFn: (body: UserActivation) => api.post<void>('/users/activations', body) });
+
+/**
+ * Whether this install has a demo to look at. False until the server says so, and where it does not: an administrator
+ * picks the account that is the demo and may end it at any time, so it is asked and not built in.
+ */
+export const useDemoOffered = (): boolean =>
+  useRead({ queryKey: ['demo-offer'], queryFn: ({ signal }) => api.get<DemoOffer>('/sessions/demo', undefined, signal), retry: false }).data
+    ?.available === true;
 
 /**
  * The way back in after a forgotten password, in its two halves: asking for the
@@ -177,7 +187,8 @@ export const useTelegramLink = () => useMutation({ mutationFn: () => api.post<Te
  * end what it no longer knows. Forgetting it empties the cache too: every
  * query still held is a question nobody will answer.
  */
-export const useDeleteAccount = () => useMutation({ mutationFn: () => api.delete('/me'), onSuccess: () => session.logOut(true) });
+export const useDeleteAccount = () =>
+  useMutation({ mutationFn: (body: AccountDeletion) => api.delete('/me', body), onSuccess: () => session.logOut(true) });
 
 /**
  * A new password. The current one travels with it, because a stolen session

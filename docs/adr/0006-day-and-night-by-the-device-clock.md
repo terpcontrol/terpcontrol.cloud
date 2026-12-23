@@ -1,6 +1,6 @@
 ---
 summary: Why the cloud, the app and the simulator decide day and night exactly as the firmware does - by the device's clock window and work mode, never by the lamp - through one shared module, how a switch between the halves is judged, and how a plug or an AIR fan, having no lamp, tells day from night for its VPD - read before touching day-night.ts, setpoints, the climate verdict, night bands, a VPD's leaf offset or how a light window is written
-updated: 2026-11-12
+updated: 2026-12-22
 source: rewrite commits of 2026-10-01 to 10-03 merged with PR #104; checked against shared-types/, server/ and scripts/simulate-device.mjs on 2026-10-08; codebase cleanup (2026-10-08); Chris (a plug's and an AIR fan's day for their VPD, 2026-10-08)
 paths:
   - shared-types/src/v1/day-night.ts
@@ -103,4 +103,5 @@ glides its targets along the dimming ramps besides.
 - Migration 021 put the stored light windows into the one shape, turned the windows the old recipes copied into
   every plan step into light hours (ADR 0001), and gave every target record its current cycle.
 - Saving the targets in a mode that leaves some of them alone keeps the stored ones: the day while drying or
-  germinating, the humidities in the greenhouse mode, the night with 24 hours of light and the day with none.
+  germinating, the humidities in the greenhouse mode, the night with 24 hours of light and the day with none. Drying
+  and germination hold the night at 24 hours of light too, so there it is stored as asked.

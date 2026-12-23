@@ -10,13 +10,16 @@
 /* --- one day --- */
 
 .day {
+  --day-pad: 14px;
+
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 10px var(--space-3);
-  padding: 14px var(--space-4);
+  padding: var(--day-pad) var(--space-4);
   background: var(--card);
   border: var(--rule-solid);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   /* Brought into view by a link that names the day, it stands clear of the phone's header. */
   scroll-margin-top: calc(var(--topbar-height) + env(safe-area-inset-top) + var(--space-3));
 }
@@ -198,6 +201,33 @@ a.dayClimate::after,
   background: var(--card-2);
   border: 0;
   border-radius: var(--radius-sm);
+}
+
+/* A phone's first look at today on the grower's own page: the place as it stands now across the head of the card,
+   the day's name a size up under it, then the day as every card says it. The days before keep the small picture
+   beside their name, so the page opens on one picture and reads on as a list. A shared page opens on its cover,
+   which is that picture, and keeps today's small (`opensOnToday`). */
+@media (max-width: 599px) {
+  /* Out to the card's edge on three sides, in the card's own corners - the card clips nothing, so a ring drawn
+     round what is focused in it stays whole. */
+  .day[data-lead] > .dayPicture {
+    --inner-radius: calc(var(--radius) - var(--rule-width));
+
+    grid-column: 1 / -1;
+    width: calc(100% + 2 * var(--space-4));
+    height: auto;
+    aspect-ratio: 16 / 9;
+    margin: calc(-1 * var(--day-pad)) calc(-1 * var(--space-4)) 2px;
+    border-radius: var(--inner-radius) var(--inner-radius) 0 0;
+  }
+
+  .day[data-lead] > .dayHead {
+    grid-column: 1 / -1;
+  }
+
+  .day[data-lead] .dayTitle {
+    font-size: var(--text-xl);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

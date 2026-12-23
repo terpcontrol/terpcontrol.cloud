@@ -55,11 +55,19 @@
   font-size: var(--text-sm);
 }
 
+.date[aria-invalid] {
+  border-color: var(--alarm);
+}
+
 /* What an empty field means, under it - a date input has no placeholder. */
 .hint {
   min-height: calc(var(--text-xs) * var(--line-body));
   font-size: var(--text-xs);
   color: var(--label);
+}
+
+.unclear {
+  color: var(--alarm);
 }
 
 @media (min-width: 560px) {

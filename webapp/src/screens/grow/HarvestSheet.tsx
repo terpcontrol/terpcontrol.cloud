@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { GrowListItem, Plant } from '@fg2/shared-types/v1';
+import { growOriginOf } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { serverNow } from '@/api/clock';
 import { useUpdateGrow } from '@/api/grows';
 import { useHarvest, useHarvests, useTakeHarvestBack } from '@/api/lifecycle';
@@ -14,8 +15,8 @@ import { Help } from '@/ui/Help';
 import { Refused } from '@/ui/PageState';
 import { Block, WhenField } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
-import { calendarDay, DAY, useZone } from '@/ui/zone';
-import { namesOf, shareNote, weightLine, weightRefusal, weightsOf } from './harvest';
+import { calendarDay, DAY, useZone, zonedAt } from '@/ui/zone';
+import { namesOf, shareNote, weightDoubt, weightLine, weightRefusal, weightsOf } from './harvest';
 import { PlantPicker } from './PlantPicker';
 import styles from './Lifecycle.module.css';
 
@@ -91,6 +92,7 @@ export function HarvestSheet({
   };
 
   const share = shareNote(t, cut.length, body.wetWeightG, body.dryWeightG);
+  const doubt = weightDoubt(t, body);
   // A weight the sheet cannot read is said by its field's name and holds the harvest back: sent as nothing, "abc" was a
   // weight lost without a word.
   const refusals = [
@@ -119,7 +121,7 @@ export function HarvestSheet({
               unavailable={alreadyDown.map(plant => plant.id)}
               onChange={setChosen}
             />
-            <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} />
+            <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} since={growOriginOf(grow)} />
           </Block>
         )}
 
@@ -134,6 +136,11 @@ export function HarvestSheet({
                 {t(refused.why === 'number' ? 'log.readingNoNumber' : 'grow.lifecycle.harvest.belowZero', { name: refused.label })}
               </p>
             ) : null}
+            {doubt && !refused ? (
+              <p className={ui.note} role="status">
+                {doubt}
+              </p>
+            ) : null}
             {/* What a typed weight comes to per plant; that both may stay empty is behind the help. */}
             {share ? <p className={ui.note}>{share}</p> : null}
           </Block>
@@ -141,7 +148,7 @@ export function HarvestSheet({
 
         {endsTheGrow ? (
           <p className={`${ui.cardDashed} ${styles.warning}`}>
-            {t('grow.lifecycle.harvest.endsTheGrow', { date: DateTime.fromJSDate(at).toFormat(DAY) })}
+            {t('grow.lifecycle.harvest.endsTheGrow', { date: zonedAt(at.getTime(), zone).toFormat(DAY) })}
             <Help topic="growEnds" />
           </p>
         ) : null}
@@ -232,7 +239,7 @@ function EndByHand({ grow, note, onClose }: { grow: GrowListItem; note: string; 
         <p className={ui.note}>{t('grow.lifecycle.harvest.alreadyEnded', { date: calendarDay(grow.endedAt, zone) })}</p>
       ) : (
         <Block label={t('grow.lifecycle.harvest.endInstead')} help="growEnds">
-          <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} />
+          <WhenField label={t('grow.lifecycle.when')} at={at} onChange={setAt} since={new Date(grow.startedAt)} />
           <Refused error={update.error} />
           <button
             type="button"

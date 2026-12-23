@@ -20,6 +20,13 @@ type CameraEntitlementDocument = Omit<CameraEntitlement, 'validUntil' | 'tier' |
 
 type CameraStateDocument = Omit<CameraState, 'firstStillAt' | 'lastStillAt'> & { firstStillAt: Date | null; lastStillAt: Date | null };
 
+/** One stretch a camera stood in one place, or in none before its first one; the open one has no `endedAt`. */
+export interface CameraPlacement {
+  spaceId: string | null;
+  startedAt: Date;
+  endedAt: Date | null;
+}
+
 export type CameraDocument = Omit<Camera, 'createdAt' | 'removedAt' | 'entitlement' | 'state' | 'ownerId'> & {
   /** Always somebody's: only the answer to a reader outside the space leaves it out. */
   ownerId: string;
@@ -29,6 +36,12 @@ export type CameraDocument = Omit<Camera, 'createdAt' | 'removedAt' | 'entitleme
   state: CameraStateDocument;
   /** A Terp Cam's P2P credential. Never serialised, to the owner no more than to anybody else. */
   secret: string | null;
+  /**
+   * Where the camera stood and when, oldest first, which is what says whose
+   * each of its pictures is (`common/v1/camera-placements.ts`). `spaceId` is the
+   * open one's place and is written with it. Stored rather than served.
+   */
+  placements: CameraPlacement[];
 };
 
 /** Twelve months per camera. Nothing renews on its own: the admin route is the only writer. */
@@ -46,6 +59,15 @@ export const orientationSchema = new Schema<CameraOrientation>(
     rotation: { type: Number, enum: [0, 90, 180, 270], required: true, default: 0 },
     flipHorizontal: { type: Boolean, required: true, default: false },
     flipVertical: { type: Boolean, required: true, default: false },
+  },
+  { _id: false },
+);
+
+const placementSchema = new Schema<CameraPlacement>(
+  {
+    spaceId: { type: String, default: null },
+    startedAt: { type: Date, required: true },
+    endedAt: { type: Date, default: null },
   },
   { _id: false },
 );
@@ -71,6 +93,14 @@ export const camerasSchema = new Schema<CameraDocument>(
     kind: { type: String, enum: cameraKind.options, required: true },
     deviceId: { type: String, default: null },
     spaceId: { type: String, default: null },
+    // Whoever makes a camera says where it stands; that is its first stay.
+    placements: {
+      type: [placementSchema],
+      required: true,
+      default: function (this: CameraDocument) {
+        return [{ spaceId: this.spaceId, startedAt: this.createdAt, endedAt: null }];
+      },
+    },
     name: { type: String, required: true },
     looksAt: { type: String, default: null },
     plantIds: { type: [String], required: true, default: [] },
@@ -108,6 +138,8 @@ export const camerasSchema = new Schema<CameraDocument>(
 // lists and what the timelapse builder and retention iterate.
 camerasSchema.index({ ownerId: 1, createdAt: -1 });
 camerasSchema.index({ spaceId: 1 });
+// Whose pictures a place shows: the cameras that ever stood in it.
+camerasSchema.index({ 'placements.spaceId': 1 });
 // The controller that answers for a camera: the protocol module upserts a row
 // from what a device reports, and the tunnel path reads it back.
 camerasSchema.index({ deviceId: 1 });

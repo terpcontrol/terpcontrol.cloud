@@ -46,9 +46,10 @@ const ACCOUNTS: Account[] = [
 
   // Refused before the migration and refused after it, in words that say which
   // of the two it is - rather than signed in and then refused every request.
-  { key: 'never activated', username: 'erin@example.test', is_active: false, expect: { status: 403, code: 'account_not_activated' } },
-  { key: 'no flag at all', username: 'finn@example.test', expect: { status: 403, code: 'account_not_activated' } },
-  { key: 'activated as no', username: 'gina@example.test', is_active: 'no', expect: { status: 403, code: 'account_not_activated' } },
+  // None of them was ever sent a code, so none is told to enter one.
+  { key: 'never activated', username: 'erin@example.test', is_active: false, expect: { status: 403, code: 'account_deactivated' } },
+  { key: 'no flag at all', username: 'finn@example.test', expect: { status: 403, code: 'account_deactivated' } },
+  { key: 'activated as no', username: 'gina@example.test', is_active: 'no', expect: { status: 403, code: 'account_deactivated' } },
 
   { key: 'an administrator', username: 'root-bool@example.test', is_active: true, is_admin: true, expect: { status: 201, isAdmin: true } },
   { key: 'an administrator by number', username: 'root-num@example.test', is_active: true, is_admin: 1, expect: { status: 201, isAdmin: true } },
@@ -156,5 +157,67 @@ describe('an account the old release could sign in', () => {
 
     // Plus the install's own administrator, which the server seeds for itself.
     expect(rows.map(row => row.email).sort()).toEqual(expect.arrayContaining(ACCOUNTS.map(account => account.username)));
+  });
+});
+
+/**
+ * The way out the refusal names for a server that is down, walked once: the
+ * unwanted account gets an address of its own by one write, the server starts,
+ * and an administrator deletes the account as any other.
+ */
+describe('an account whose address is that of another but for its case', () => {
+  const asRoot = async () => {
+    const { body } = await signIn(server.url, 'root-bool@example.test');
+    return { Authorization: `Bearer ${body.userToken.token}` };
+  };
+
+  it('stops the start, and is deleted with everything it owns after the one write that is advised', async () => {
+    const unwanted = 'user-bob';
+    const bob = { Authorization: `Bearer ${(await signIn(server.url, 'bob@example.test')).body.userToken.token}` };
+    const space = await supertest(server.url).post('/v1/spaces').set(bob).send({ kind: 'tent', name: 'Tent' }).expect(201);
+    const grow = await supertest(server.url).post('/v1/grows').set(bob).send({ name: 'Run', type: 'autoflower', plants: [] }).expect(201);
+    await server.stop();
+
+    const devices = database.collection('devices');
+    await devices.insertOne({
+      id: 'bobs-tent',
+      type: 'controller',
+      ownerId: unwanted,
+      spaceId: space.body.id,
+      name: 'Bobs tent',
+      placements: [{ spaceId: space.body.id, startedAt: new Date(), endedAt: null }],
+      settings: {},
+      state: { claimedAt: new Date() },
+      firmware: { channel: 'stable' },
+    });
+    await database.collection('alarmRules').insertOne({ id: 'bobs-rule', deviceId: 'bobs-tent' });
+    await database
+      .collection('cameras')
+      .insertOne({ id: 'bobs-camera', ownerId: unwanted, deviceId: 'bobs-tent', secret: 'camera-secret', removedAt: null });
+
+    const users = database.collection('users');
+    // As an earlier version can have moved it: the address alone, its key left behind.
+    await users.updateOne({ id: unwanted }, { $set: { email: 'ALICE@example.test' } });
+    await expect(start()).rejects.toThrow(/The same e-mail address\.[^]*account user-bob: [^\n]*owns 1 device\b/u);
+
+    await users.updateOne({ id: unwanted }, { $set: { email: `remove-${unwanted}@example.invalid` } });
+    server = await start();
+    await supertest(server.url)
+      .delete(`/v1/admin/users/${unwanted}`)
+      .set(await asRoot())
+      .expect(204);
+
+    expect((await signIn(server.url, 'ALICE@example.test')).body.user.id).toBe('user-alice');
+    // The device is there to be claimed again, and has nothing of the account left on it.
+    expect(await devices.findOne({ id: 'bobs-tent' })).toMatchObject({ ownerId: null, spaceId: null, name: null });
+    expect(await database.collection('alarmRules').countDocuments({ id: 'bobs-rule' })).toBe(0);
+    for (const { name } of await database.listCollections({}, { nameOnly: true }).toArray()) {
+      if (name.startsWith('legacy_')) continue;
+      const left = (await database.collection(name).find().toArray()).map(row => JSON.stringify(row));
+      expect([name, left.filter(row => [unwanted, space.body.id, grow.body.id, 'camera-secret'].some(value => row.includes(value)))]).toEqual([
+        name,
+        [],
+      ]);
+    }
   });
 });

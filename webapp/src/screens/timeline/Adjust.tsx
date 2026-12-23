@@ -157,6 +157,7 @@ export function Adjust({ view, offered, shown, change, stepDrawn, grained, compa
             <span>{t('timeline.adjust.day')}</span>
             <input
               type="date"
+              data-no-draft
               value={day.shown}
               min={day.first}
               max={day.last}

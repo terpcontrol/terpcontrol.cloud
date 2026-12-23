@@ -304,7 +304,7 @@ exports.schemeAmount = (0, exports.named)('SchemeAmount', zod_1.z.object({
  * that publishes no EC.
  */
 exports.schemeWeek = (0, exports.named)('SchemeWeek', zod_1.z.object({
-    week: zod_1.z.number().int().describe('1-based, counted from the start of the grow.'),
+    week: zod_1.z.number().int().describe('1-based, laid out from the first day of a grow that is flipped in the grid’s flip week.'),
     stage: exports.growthStage.nullable(),
     ecTarget: zod_1.z.number().nullable().optional().describe('mS/cm on zero-EC water; null where the chart publishes none.'),
     amounts: zod_1.z.array(exports.schemeAmount),

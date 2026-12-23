@@ -52,6 +52,12 @@ describe('service endpoints', () => {
     expect(new URL(location, `https://example.invalid/api${path}`).pathname).toBe('/api/api-docs');
   });
 
+  it.each(['/api-docs', '/api-docs/'])('lays the page at %s out for a phone, without a bar asking for another document', async path => {
+    const page = await anonymous().get(path).expect(200);
+    expect(page.text).toContain('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    expect(page.text).toContain('.swagger-ui .topbar { display: none }');
+  });
+
   it('lets the sign-in popup keep its opener on its way through the app and back', async () => {
     // The popup goes to the app's consent screen on another origin and comes
     // back to oauth2-redirect.html, which hands the code to `window.opener`.

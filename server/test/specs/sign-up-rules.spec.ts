@@ -46,6 +46,31 @@ describe('a new password', () => {
   });
 });
 
+describe('the names of an account', () => {
+  const PASSWORD = 'Passw0rd!test';
+  const signUp = (email: string, handle: string) => anonymous().post('/v1/users').send({ email, handle, password: PASSWORD });
+
+  it('are an address a mail can reach and a username that can stand in one, each refused at its field', async () => {
+    const address = await signUp('notmail', unique('named')).expect(400);
+    expect(address.body.code).toBe('validation_failed');
+    expect(address.body.errors.map((error: { field: string }) => error.field)).toEqual(['email']);
+
+    const name = await signUp(`${unique('named')}@test.invalid`, 'named/one?').expect(422);
+    expect(name.body.code).toBe('handle_invalid');
+    expect(name.body.errors.map((error: { field: string }) => error.field)).toEqual(['handle']);
+  });
+
+  it('sign in in whatever case they are typed, and are taken in every one', async () => {
+    const email = `${unique('Named')}@Test.invalid`;
+    const handle = unique('Named');
+    await signUp(email, handle).expect(201);
+
+    await anonymous().post('/v1/sessions').send({ email: email.toLowerCase(), password: PASSWORD }).expect(201);
+    expect((await signUp(email.toUpperCase(), unique('named')).expect(409)).body.code).toBe('email_taken');
+    expect((await signUp(`${unique('named')}@test.invalid`, handle.toUpperCase()).expect(409)).body.code).toBe('handle_taken');
+  });
+});
+
 describe('the terms of use on an install that publishes none', () => {
   it('are asked of nobody', async () => {
     const user = await createAccount('no-terms');

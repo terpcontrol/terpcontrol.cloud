@@ -11,6 +11,10 @@ import { instantOf } from '@/ui/age';
 /** The stages a grow can begin in: what is left of the botanical six once the two at the end are gone. */
 export const START_STAGES: GrowthStage[] = ['germination', 'seedling', 'vegetative', 'flowering'];
 
+/** `/grows/new?space=none`, the form as an address for a grow that stands in no place of the app's. */
+export const NO_PLACE = 'none';
+export const NEW_GROW_NOWHERE = `/grows/new?space=${NO_PLACE}`;
+
 const NUMBERED = /^(.*?)\s*#(\d+)$/;
 
 const baseOf = (name: string): string => NUMBERED.exec(name)?.[1] ?? name;

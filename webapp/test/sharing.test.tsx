@@ -132,7 +132,7 @@ describe('the share sheet', () => {
     draw();
 
     expect(screen.getByText(/\/shared\/abcdef$/)).toBeInTheDocument();
-    expect(screen.getByText(/from 1 Sep 2026 · with pictures · opened 3× · last 2 h ago · runs out 10 Oct 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/from 1 Sep 2026 · with pictures · opened 3 times · last 2 h ago · runs out 10 Oct 2026/)).toBeInTheDocument();
   });
 
   it('keeps a revoked link listed with the day it stopped, and offers neither its address nor a way to change it', () => {
@@ -145,6 +145,14 @@ describe('the share sheet', () => {
     expect(within(row).queryByRole('button', { name: 'Copy the link' })).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'Revoke' })).not.toBeInTheDocument();
+  });
+
+  it('lists the links that open before those that stopped', () => {
+    links.items = [link({ id: 'gone', revokedAt: '2026-09-17T12:00:00.000Z' }), link({ id: 'open' })];
+    draw();
+
+    const rows = screen.getAllByText(/with pictures/).map(line => line.closest('li')?.dataset.dead);
+    expect(rows).toEqual(['false', 'true']);
   });
 
   it('ends a link where it stands once it was asked, and offers no way to forget one that still works', () => {
@@ -222,6 +230,29 @@ describe('the share sheet', () => {
     // Two hours ahead of UTC in September, so the grower's first midnight is
     // 22:00 the evening before it - which is right, because it is their day.
     expect(calls.created[0].range).toEqual({ startsAt: '2026-08-31T22:00:00.000Z', endsAt: '2026-09-23T21:59:59.999Z' });
+  });
+
+  it('makes no link while a day is typed by half', () => {
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'New link' }));
+    const to = screen.getByLabelText(/^To/, { selector: 'input' });
+    Object.defineProperty(to, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.blur(to);
+
+    expect(screen.getByRole('button', { name: 'Create link' })).toBeDisabled();
+    expect(to).toBeInvalid();
+    expect(calls.created).toEqual([]);
+  });
+
+  /** An end brings the place's climate curves into a diary's link, and only the link's title said so, afterwards. */
+  it('says what an end brings into a grow´s link, once it has one', () => {
+    draw();
+    fireEvent.click(screen.getByRole('button', { name: 'New link' }));
+    const brings = 'With an end, the link also shows the place’s curves from that time.';
+    expect(screen.queryByText(brings)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^To/, { selector: 'input' }), { target: { value: '2026-09-23' } });
+
+    expect(screen.getByText(brings)).toBeInTheDocument();
   });
 
   it('shows a link´s stored window back as the days it was typed as', () => {

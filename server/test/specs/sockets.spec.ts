@@ -194,6 +194,11 @@ describe('a command the firmware would refuse', () => {
       .put(`/v1/devices/${modern.device.deviceId}/sockets/new`)
       .send({ role: 'heater', address: '10.0.0.9 with a space', credentials: null, timer: null })
       .expect(400);
+    // Neither is one the device would build no working address from.
+    await owner.client
+      .put(`/v1/devices/${modern.device.deviceId}/sockets/new`)
+      .send({ role: 'heater', address: 'http://10.0.0.9/', credentials: null, timer: null })
+      .expect(400);
 
     expect(modern.simulator.messagesOn('command')).toEqual([]);
   });

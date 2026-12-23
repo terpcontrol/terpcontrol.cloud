@@ -28,7 +28,7 @@
   background: var(--card);
   border: var(--rule-width) solid var(--rule-strong);
   border-radius: var(--radius-sm);
-  color: var(--ink);
+  color: var(--brand);
   font-weight: var(--weight-medium);
   white-space: nowrap;
 }

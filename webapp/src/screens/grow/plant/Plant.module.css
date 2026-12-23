@@ -7,10 +7,10 @@
    name into a narrow column. */
 .head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
-    '. corner'
-    'back titles';
+    '. corner corner'
+    'back titles more';
   column-gap: var(--space-2);
   row-gap: var(--space-1);
 }
@@ -21,13 +21,18 @@
 
 @media (min-width: 900px) {
   .head {
-    grid-template-columns: 0 minmax(0, 1fr);
+    grid-template-columns: 0 minmax(0, 1fr) auto;
     margin-left: calc(var(--space-2) * -1);
   }
 
   .head > .back {
     margin-left: -32px;
   }
+}
+
+.more {
+  grid-area: more;
+  align-self: start;
 }
 
 .titles {
@@ -104,10 +109,10 @@
 }
 
 .chartName {
-  flex: none;
+  min-width: 0;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .chartUnit {
@@ -122,7 +127,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-3);
   color: var(--muted);
   font-size: var(--text-xs);
 }
@@ -132,18 +137,19 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .mineMark,
 .otherMark {
   display: inline-block;
+  flex: none;
   width: 14px;
   border-top: var(--rule-width) solid var(--ink);
 }
 
 .otherMark {
-  margin-left: var(--space-2);
   border-top-style: dotted;
   border-top-color: var(--muted);
 }

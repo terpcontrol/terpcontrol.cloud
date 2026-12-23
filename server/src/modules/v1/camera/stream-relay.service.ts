@@ -73,7 +73,8 @@ export class StreamRelayService {
       });
     });
     await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
+      // For the server's whole life, not only until it listens.
+      server.on('error', reject);
       server.listen({ port: 0, host: '127.0.0.1' }, resolve);
     });
     const local = (server.address() as AddressInfo).port;

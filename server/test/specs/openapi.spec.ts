@@ -562,6 +562,7 @@ describe('what the sessions and account routes answer', () => {
   });
 
   it('matches the declared shape for a demo session', async () => {
+    expectDocumented(await anonymous().get('/v1/sessions/demo').expect(200), '/v1/sessions/demo', 'get');
     expectDocumented(await anonymous().post('/v1/sessions/demo').expect(201), '/v1/sessions/demo', 'post');
   });
 

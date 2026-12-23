@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import type { CameraTransport, Device, RtspCameraCreate, Space, SpaceKind, StreamTestCreate } from '@fg2/shared-types/v1';
 import { CAPTURE_BUDGET_SECONDS } from '@fg2/shared-types/v1-schemas/capture.js';
 import { useMe } from '@/api/account';
@@ -64,6 +64,14 @@ export function RtspCamera({ devices }: { devices: Device[] }) {
   const spaces = useSpaces();
   const create = useCreateCamera();
   const capture = useStreamTest();
+  // The place the way here came from, chosen until another is.
+  const from = useSearchParams()[0].get('space');
+  // The answer stands under the buttons, below a phone's screen: it is brought into view as it comes, and its picture once that has its height.
+  const answer = useRef<HTMLElement>(null);
+  const showAnswer = () => {
+    answer.current?.scrollIntoView?.({ block: 'nearest' });
+  };
+  useEffect(showAnswer, [capture.data, capture.error]);
 
   const [url, setUrl] = useState('');
   const [username, setUsername] = useState('');
@@ -85,7 +93,7 @@ export function RtspCamera({ devices }: { devices: Device[] }) {
   // the address and the name had already been typed.
   const places = placesFor(spaces.data.items);
   // With one place there is nothing to choose: the camera looks at that one.
-  const placeId = spaceId ?? (places.length === 1 ? places[0].id : null);
+  const placeId = spaceId ?? (places.find(place => place.id === from) ?? (places.length === 1 ? places[0] : null))?.id ?? null;
 
   const live = (device: Device) => deviceLiveness(device.state.lastSeenAt, now) === 'live';
   const carriers = placeId === null ? [] : carriersOf(devices, placeId, live);
@@ -304,16 +312,21 @@ export function RtspCamera({ devices }: { devices: Device[] }) {
       </div>
 
       {gaveUp(capture.error) ? (
-        <p className={ui.problem} role="alert">
+        <p className={ui.problem} role="alert" ref={answer as RefObject<HTMLParagraphElement>}>
           {t('camera.testNoAnswer', { minutes: CAPTURE_BUDGET_SECONDS / 60 })}
         </p>
       ) : null}
 
       {capture.data ? (
-        <section className={ui.stack2} role="status">
+        <section className={ui.stack2} role="status" ref={answer}>
           {capture.data.picture ? (
             <>
-              <img className={styles.shot} src={`data:image/jpeg;base64,${capture.data.picture.jpeg}`} alt={t('cameras.add.rtsp.shotAlt')} />
+              <img
+                className={styles.shot}
+                src={`data:image/jpeg;base64,${capture.data.picture.jpeg}`}
+                alt={t('cameras.add.rtsp.shotAlt')}
+                onLoad={showAnswer}
+              />
               <p className={styles.shotNote}>{t('cameras.add.rtsp.worked', { age: ageLabel(capture.data.picture.capturedAt, now) })}</p>
             </>
           ) : (

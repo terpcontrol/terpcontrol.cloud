@@ -98,7 +98,8 @@ namespace fg {
         // The targets large, as Home shows the readings.
         int16_t x = 0;
         if(dayNightTemperature()) {
-          formatNumber(value, sizeof(value), targetTemperature(day), 0);
+          const float temperature = targetTemperature(day);
+          formatNumber(value, sizeof(value), temperature, degreesPrecision(temperature));
           x = drawLarge(0, 17, value, L_deg "C") + 6;
         }
         if(dayNightHumidity()) {

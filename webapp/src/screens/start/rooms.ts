@@ -1,4 +1,4 @@
-import type { HomeSpaceCard, Space } from '@fg2/shared-types/v1';
+import type { Device, HomeSpaceCard, Space } from '@fg2/shared-types/v1';
 import { sortedByAttention } from './attention';
 
 /** A run of Start's cards: the places of one room under its name, or a place that stands in none. */
@@ -48,5 +48,9 @@ export const groupedByRoom = <T extends HomeSpaceCard>(cards: readonly T[], spac
  * the first in it that suits (`firstChoice`). `due` is the places with
  * something due for the reader (`duePlaces`).
  */
-export const startOrder = <T extends HomeSpaceCard>(cards: T[], spaces: readonly Space[], due?: ReadonlySet<string>): CardGroup<T>[] =>
-  groupedByRoom(sortedByAttention(cards, due), spaces);
+export const startOrder = <T extends HomeSpaceCard>(
+  cards: T[],
+  spaces: readonly Space[],
+  due?: ReadonlySet<string>,
+  devices?: readonly Device[],
+): CardGroup<T>[] => groupedByRoom(sortedByAttention(cards, due, devices), spaces);

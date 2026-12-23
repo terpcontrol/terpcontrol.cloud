@@ -132,6 +132,8 @@ const keepingADiary = (me: Me): Me => ({ ...me, preferences: { ...me.preferences
 const state = {
   spaces: [] as Space[],
   grows: [] as GrowListItem[],
+  /** What the overview of the place the flow made says of the plants standing in it. */
+  cards: [] as { growId: string; stage: string; allCut: boolean }[],
   me: meReaching(UNREACHED),
   /** Every device of the account, as the device list answers it. */
   devices: [device],
@@ -166,6 +168,7 @@ const answers = (path: string) => {
   if (path === '/devices/sim-controller-7f3a/firmwares') return { items: [BUILD], nextCursor: null };
   if (path === '/spaces') return { items: state.spaces.filter(one => !state.unsent || one.id !== 'space-new'), nextCursor: null };
   if (path === '/grows') return { items: state.grows, nextCursor: null };
+  if (path === '/spaces/space-new/overview') return { spaceId: 'space-new', cameras: [], grows: state.cards };
   if (path === '/me') return state.me;
   if (path === '/cameras') return { items: state.cameras, nextCursor: null };
   throw new Error(`nothing mocked for ${path}`);
@@ -273,6 +276,7 @@ beforeEach(() => {
   who.demo = false;
   state.spaces = [space];
   state.grows = [];
+  state.cards = [];
   state.me = meReaching(UNREACHED);
   state.devices = [device];
   state.claim = { device, spaceCreated: true };
@@ -504,7 +508,7 @@ describe('adding a device', () => {
     draw(left('hardware'));
 
     const reported = await screen.findByText('Reported sockets');
-    expect(reported.closest('ul')).toHaveTextContent(/Camera\s*Terp Cam paired$/);
+    expect(reported.closest('ul')).toHaveTextContent(/none yet\s*Terp Cam\s*paired$/);
     expect(claimedFacts()).toHaveTextContent(/· Terp Cam paired$/);
     expect(document.body).not.toHaveTextContent(/F33B/);
     expect(screen.queryByRole('link', { name: 'Pair a Terp Cam' })).not.toBeInTheDocument();
@@ -519,7 +523,7 @@ describe('adding a device', () => {
   it('sends the step to the screen that really pairs a cam, and says where a socket is paired behind the help button', async () => {
     draw(left('hardware'));
 
-    expect(await screen.findByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add');
+    expect(await screen.findByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add?space=space-new');
     expect(screen.getByRole('button', { name: 'About Pairing by IP' })).toHaveAccessibleDescription(
       /a Tasmota socket .* A Terp Control socket is paired on the device itself, under “Accessories” › “Smart Sockets” in the device menu\.$/,
     );
@@ -550,7 +554,7 @@ describe('adding a device', () => {
     // What the first step says it found names the cam and no sockets a plug cannot have.
     expect(claimedFacts()).toHaveTextContent(/· no camera$/);
     expect(screen.queryByText(/0 sockets/)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add');
+    expect(screen.getByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add?space=space-new');
     expect(screen.queryByText('Reported sockets')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'About Pairing by IP' })).not.toBeInTheDocument();
     expect(address()).toBe('/claim?device=sim-plug-1&ask=hardware.notify.grow&at=hardware&made=space-new');
@@ -573,7 +577,7 @@ describe('adding a device', () => {
     ]);
     expect(claimedFacts()).toHaveTextContent(/· no camera$/);
     expect(claimedFacts()).not.toHaveTextContent(/sockets/);
-    expect(screen.getByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add');
+    expect(screen.getByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add?space=space-new');
     expect(screen.queryByText('Reported sockets')).not.toBeInTheDocument();
   });
 
@@ -1275,9 +1279,10 @@ describe('adding a device', () => {
     joins(fan, mother);
     state.devices = [{ ...device, id: 'sim-controller-0001', spaceId: 'space-mother' }, fan];
     const { client } = claim();
-    client.setQueryData(['space', 'space-mother', 'overview'], { spaceId: 'space-mother', values: [] });
 
     await hangQuestion('fan');
+    // Read after the claim, which has every place read again itself, and before the device was heard.
+    client.setQueryData(['space', 'space-mother', 'overview'], { spaceId: 'space-mother', values: [] });
     expect(client.getQueryState(['space', 'space-mother', 'overview'])?.isInvalidated).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: /^Mother tent/ }));
 
@@ -1696,6 +1701,15 @@ describe('adding a device', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 2, name: /What is it doing/ })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('on Veg')).toBeInTheDocument());
     expect(screen.queryByText('nothing set yet')).not.toBeInTheDocument();
+  });
+
+  it('reads it off the plants standing in the place where the grow is split', async () => {
+    state.grows = [{ ...spring, summary: { ...spring.summary, stage: 'vegetative' } } as GrowListItem];
+    state.cards = [{ growId: spring.id, stage: 'drying', allCut: false }];
+    draw(left('hardware'));
+
+    expect(await screen.findByText('on Drying')).toBeInTheDocument();
+    expect(screen.queryByText('on Veg')).not.toBeInTheDocument();
   });
 
   it('says the camera was refused rather than letting the overlay vanish', async () => {

@@ -1,6 +1,6 @@
 import type { DeviceCapabilities, SocketRole, SocketTimer, SocketUpdate } from '@fg2/shared-types/v1';
 import {
-  SOCKET_ADDRESS_MAX_LEN,
+  socketAddressOf,
   SOCKET_CREDENTIAL_MAX_LEN,
   SOCKET_HOLD_MAX_SECONDS,
   TIMED_SOCKET_ROLES,
@@ -114,8 +114,7 @@ type SocketProblem = 'role' | 'address' | 'credentials' | 'timer' | 'timerFirmwa
 
 export const problemOf = (draft: SocketDraft, capabilities: DeviceCapabilities): SocketProblem | null => {
   if (!draft.role || !capabilities.roles.includes(draft.role)) return 'role';
-  const address = draft.address.trim();
-  if (address === '' || address.length > SOCKET_ADDRESS_MAX_LEN || /\s/.test(address)) return 'address';
+  if (socketAddressOf(draft.address) === null) return 'address';
   if (draft.username.length > SOCKET_CREDENTIAL_MAX_LEN || draft.password.length > SOCKET_CREDENTIAL_MAX_LEN) return 'credentials';
   if (isTimed(draft.role) && !capabilities.socketTimer) return 'timerFirmware';
   if (isTimed(draft.role) && !timerOf(draft)) return 'timer';
@@ -130,7 +129,7 @@ export const problemOf = (draft: SocketDraft, capabilities: DeviceCapabilities):
  */
 export const updateOf = (draft: SocketDraft): SocketUpdate => ({
   role: draft.role!,
-  address: draft.address.trim(),
+  address: socketAddressOf(draft.address)!,
   credentials: draft.username !== '' || draft.password !== '' ? { username: draft.username, password: draft.password } : null,
   timer: isTimed(draft.role!) ? timerOf(draft) : null,
 });

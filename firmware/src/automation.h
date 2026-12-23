@@ -2,6 +2,7 @@
 
 #include "fridgecloud.h"
 #include "fghmi.h"
+#include "esp_timer.h"
 #include <memory>
 
 namespace fg {
@@ -13,6 +14,42 @@ namespace fg {
   inline bool tickPassed(TickType_t deadline) {
     return (int32_t)(xTaskGetTickCount() - deadline) > 0;
   }
+
+  // Seconds since boot, from the 64-bit microsecond timer: it neither wraps
+  // (uint32 seconds last 136 years) nor jumps with SNTP or a time set on the
+  // device, and it has no midnight.
+  inline uint32_t uptimeSeconds() {
+    return (uint32_t)(esp_timer_get_time() / 1000000LL);
+  }
+
+  // The least rest of a compressor between two runs: the fridge's own, and the
+  // dehumidifier a tent controller switches. Kept on uptimeSeconds(), not on
+  // the time of day: a stop at 23:59 UTC let the compressor start again at
+  // 00:00, when the subtraction wrapped.
+  class CompressorRest {
+    bool was_on = false;
+    // 0 at boot: the full rest runs from the boot. The module cannot tell how
+    // long the power was gone, and a reset from a supply dip (POWERON) under a
+    // running compressor must not be followed by the same inrush at once.
+    uint32_t off_since = 0;
+
+  public:
+    // Notes when the compressor went off, whoever switched it. Called at the
+    // start and the end of every pass, so the next start of any mode keeps the
+    // rest.
+    void track(bool on) {
+      if(was_on && !on) {
+        off_since = uptimeSeconds();
+      }
+      was_on = on;
+    }
+
+    // A running compressor may go on running; a resting one starts only after
+    // its rest.
+    bool mayRun(bool running, uint32_t rest_seconds) const {
+      return running || uptimeSeconds() - off_since > rest_seconds;
+    }
+  };
 
   class AutomationController {
   public:

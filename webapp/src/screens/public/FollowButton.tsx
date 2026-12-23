@@ -19,8 +19,11 @@ import styles from './Public.module.css';
  * that happens as the page loads, and a button that decided before it was
  * finished would be the wrong one for a beat - a reader who is signed in would
  * see no Follow at all and reach for the browser's back button instead.
+ *
+ * A list of followed grows says once, over the list, what following is, and
+ * leaves the (i) off its buttons.
  */
-export function FollowButton({ growId }: { growId: string }) {
+export function FollowButton({ growId, explained = true }: { growId: string; explained?: boolean }) {
   const { t } = useTranslation();
   const { user, restored } = useSession();
   const mayFollow = restored && user !== null && !user.isDemo;
@@ -45,7 +48,7 @@ export function FollowButton({ growId }: { growId: string }) {
       {following ? <Check size={13} strokeWidth={2} aria-hidden /> : <Plus size={13} strokeWidth={2} aria-hidden />}
       {t(following ? 'publicPage.following' : 'publicPage.follow')}
       </button>
-      <Help topic="follow" />
+      {explained ? <Help topic="follow" /> : null}
     </>
   );
 }

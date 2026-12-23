@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Camera, CameraCreate, CameraUpdate } from '@fg2/shared-types/v1';
 import { demoCamera } from '@utils/demo';
 import { AccessContext, AccessRange, Grantee } from '@common/v1/access.types';
+import { placedIn, staysOf } from '@common/v1/camera-placements';
 import { tourRows } from '@common/v1/owned-rows';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
@@ -181,6 +182,8 @@ export class CamerasService {
     const createdAt = new Date();
     const deviceId = body.kind === 'terpcam_standalone' ? null : (body.deviceId ?? null);
     const device = deviceId ? await this.devices.findOne({ id: deviceId }, { spaceId: 1 }).lean() : null;
+    // A camera that names no space stands where its controller stands.
+    const spaceId = body.spaceId ?? device?.spaceId ?? null;
 
     return {
       id: uuidv4(),
@@ -188,8 +191,8 @@ export class CamerasService {
       ownerId,
       kind: body.kind,
       deviceId,
-      // A camera that names no space stands where its controller stands.
-      spaceId: body.spaceId ?? device?.spaceId ?? null,
+      spaceId,
+      placements: [{ spaceId, startedAt: createdAt, endedAt: null }],
       name: body.name,
       looksAt: body.looksAt ?? null,
       plantIds: body.plantIds ?? [],
@@ -225,7 +228,11 @@ export class CamerasService {
   public async update(id: string, body: CameraUpdate, stored: string | null = null): Promise<CameraDocument | null> {
     const { username, password, ...rest } = body;
     const url = changesTheStream(body) ? streamUrl(stored, { url: body.url, username, password }) : undefined;
-    const changes = Object.fromEntries(Object.entries({ ...rest, url }).filter(([, value]) => value !== undefined));
+    const moved = body.spaceId === undefined ? null : await this.cameras.findOne({ id }, { createdAt: 1, spaceId: 1, placements: 1 }).lean();
+    const changes = {
+      ...Object.fromEntries(Object.entries({ ...rest, url }).filter(([, value]) => value !== undefined)),
+      ...(moved ? placedIn(moved, body.spaceId ?? null) : {}),
+    };
     // Its open alert stands where the camera stands, as a device's does.
     if (body.spaceId !== undefined) await this.alerts.updateMany({ cameraId: id, resolvedAt: null }, { $set: { spaceId: body.spaceId } });
     return this.cameras.findOneAndUpdate({ id }, { $set: changes }, { returnDocument: 'after' }).lean<CameraDocument>();
@@ -276,6 +283,8 @@ export class CamerasService {
    * already answers for the same camera through the same kind of link.
    */
   public serialise(camera: CameraDocument, to: Grantee, now: Date = new Date(), seen: AccessRange = OPEN_ENDED): Camera {
+    // Until it has delivered here, when it last did is told by a picture of the place it stood in before.
+    const mayKnow = to === 'owner' || to === 'admin' || to === 'demo' || deliveredHere(camera);
     const served: Camera = {
       id: camera.id,
       createdAt: camera.createdAt.toISOString(),
@@ -307,7 +316,7 @@ export class CamerasService {
       state: stillOpen(seen, now)
         ? {
             firstStillAt: camera.state.firstStillAt?.toISOString() ?? null,
-            lastStillAt: camera.state.lastStillAt?.toISOString() ?? null,
+            lastStillAt: (mayKnow && camera.state.lastStillAt?.toISOString()) || null,
             lastError: camera.state.lastError,
             firmwareVersion: camera.state.firmwareVersion,
           }
@@ -324,6 +333,9 @@ export class CamerasService {
 
 /** What an owner, a member and an admin read their own hardware through: no window at all. */
 const OPEN_ENDED: AccessRange = { startsAt: null, endsAt: null };
+
+const deliveredHere = (camera: CameraDocument): boolean =>
+  camera.state.lastStillAt !== null && camera.state.lastStillAt >= staysOf(camera).at(-1)!.startsAt;
 
 /** Whether the reader's window still reaches the present, which is the only thing that makes a "now" theirs to be told. */
 const stillOpen = (seen: AccessRange, now: Date): boolean => seen.endsAt === null || seen.endsAt >= now;

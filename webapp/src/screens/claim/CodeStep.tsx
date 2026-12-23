@@ -125,8 +125,9 @@ export function CodeStep({
       </button>
 
       {/* A camera of its own - an RTSP stream - has no claim code, so it has its own way in. */}
-      <Link to="/cameras/add" className={`${ui.headLink} ${styles.aside}`}>
-        {t('claim.code.rtsp')} ›
+      <Link to={`/cameras/add${into ? `?space=${encodeURIComponent(into.id)}` : ''}`} className={`${ui.headLink} ${styles.aside}`}>
+        {t('claim.code.rtsp')}
+        {'\u00a0›'}
       </Link>
 
       <LegacyMove />

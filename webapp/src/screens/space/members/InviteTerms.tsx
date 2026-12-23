@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Invite } from '@fg2/shared-types/v1';
 import { Facts } from '@/ui/Facts';
 import { useNow } from '@/ui/useNow';
+import { useZone } from '@/ui/zone';
 import { dayLabel, shownAddress } from './invites';
 import styles from './Invite.module.css';
 
@@ -19,6 +20,7 @@ import styles from './Invite.module.css';
 export function InviteTerms({ invite, into, className = '' }: { invite: Invite; into?: string; className?: string }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
+  const zone = useZone();
 
   const parts = [
     // What it lets into, by its name, where a place's links stand beside its room's.
@@ -26,7 +28,7 @@ export function InviteTerms({ invite, into, className = '' }: { invite: Invite; 
     t('space.members.links.role', { role: t(`space.members.role.${invite.role}`) }),
     invite.expiresAt === null
       ? t('space.members.links.never')
-      : t('space.members.links.until', { date: dayLabel(invite.expiresAt, now, i18n.language) }),
+      : t('space.members.links.until', { date: dayLabel(invite.expiresAt, now, i18n.language, zone) }),
     t('space.members.links.used', { count: invite.state.useCount }),
     t('space.members.links.revokeAnyTime'),
   ];

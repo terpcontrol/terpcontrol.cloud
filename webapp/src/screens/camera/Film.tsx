@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Media } from '@fg2/shared-types/v1';
+import { renderFailureOf } from '@fg2/shared-types/v1-schemas/capture.js';
 import { filmStatus, useMedia } from '@/api/media';
 import { mediaUrl } from '@/api/session';
 import ui from '@/ui/ui.module.css';
@@ -23,12 +24,15 @@ export function Film({
   collapsed,
   mayOwn = false,
   autoPlay = false,
+  onAgain,
 }: {
   mediaId: string;
   collapsed?: boolean;
   mayOwn?: boolean;
   /** Drawn because somebody pressed play, so it plays. */
   autoPlay?: boolean;
+  /** Asks for a film that failed once more; left out for whoever may not. */
+  onAgain?: (film: Media) => void;
 }) {
   const { t } = useTranslation();
   const zone = useZone();
@@ -79,6 +83,11 @@ export function Film({
           <p className={collapsed ? ui.note : ui.problem} role={collapsed ? undefined : 'alert'}>
             {film.render?.error ? t(filmCauseOf(film.render.error)) : t('camera.film.failedPlain')}
           </p>
+          {onAgain && mayWorkNow(film) ? (
+            <button type="button" className={styles.textLink} onClick={() => onAgain(film)}>
+              {t('home.retry')}
+            </button>
+          ) : null}
           {mayOwn && film.render?.error ? <Raw summary={t('camera.film.whatItSaid')}>{film.render.error}</Raw> : null}
         </>
       ) : null}
@@ -109,6 +118,10 @@ const spanLabel = (film: Media, zone: string | null): string => {
 
   return to ? `${from.toFormat(format)} → ${to.toFormat(format)}` : from.toFormat(format);
 };
+
+/** Whether a failed film may work the next time: not where its camera is gone, or its pictures are what was wrong. */
+const mayWorkNow = (film: Media): boolean =>
+  !['cameraGone', 'allDark', 'picturesGone'].includes(film.render?.error ? renderFailureOf(film.render.error) : 'unknown');
 
 /** Whether something was drawn over the frames - the day, the climate, what was written. */
 const composedOf = (film: Media): boolean => {

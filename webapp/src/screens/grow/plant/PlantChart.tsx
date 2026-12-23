@@ -119,7 +119,8 @@ const optionOf = (
   to: number,
 ): ChartOption => ({
   animation: false,
-  grid: { left: 0, right: 0, top: 4, bottom: 4 },
+  // A little room at the sides, so the dot of today's reading is drawn whole.
+  grid: { left: 4, right: 4, top: 4, bottom: 4 },
   xAxis: { type: 'time', min: from, max: to, show: false },
   yAxis: { type: 'value', min: scale.low, max: scale.high, show: false },
   series: [

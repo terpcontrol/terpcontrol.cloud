@@ -12,17 +12,18 @@ import { useEffect, useState } from 'react';
  */
 export const ADMIN_MIN_WIDTH = 900;
 
-export const useWideWindow = (): boolean => {
-  const [wide, setWide] = useState(() => typeof window.matchMedia !== 'function' || window.matchMedia(`(min-width: ${ADMIN_MIN_WIDTH}px)`).matches);
+/** Whether the window is at least `minWidth` wide - the rail's breakpoint unless a screen asks about its own. */
+export const useWideWindow = (minWidth = ADMIN_MIN_WIDTH): boolean => {
+  const [wide, setWide] = useState(() => typeof window.matchMedia !== 'function' || window.matchMedia(`(min-width: ${minWidth}px)`).matches);
 
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
-    const query = window.matchMedia(`(min-width: ${ADMIN_MIN_WIDTH}px)`);
+    const query = window.matchMedia(`(min-width: ${minWidth}px)`);
     const onChange = () => setWide(query.matches);
     query.addEventListener('change', onChange);
     onChange();
     return () => query.removeEventListener('change', onChange);
-  }, []);
+  }, [minWidth]);
 
   return wide;
 };

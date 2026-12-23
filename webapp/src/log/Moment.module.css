@@ -4,7 +4,9 @@
 .moment {
   position: relative;
   flex: none;
-  align-self: center;
+  /* On the title's line as the close beside it is: a control's height, of which the header gives only the line's. */
+  align-self: flex-start;
+  margin-block: calc(var(--space-2) * -1);
 }
 
 /* A pill rather than bare text, so it reads as something to tap; the pencil
