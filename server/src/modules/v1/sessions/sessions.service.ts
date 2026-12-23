@@ -88,12 +88,15 @@ export class SessionsService {
    * An unknown address and a wrong password are refused in the same words, so
    * that a stranger trying addresses learns nothing from what comes back. An
    * account that has not been activated is told so, because the person holding
-   * it has the mail and needs to know that is what is missing.
+   * it has the mail and needs to know that is what is missing. One that waits
+   * for no code was switched off by an administrator, and is told that instead.
    */
   public async logIn(email: string, password: string, stayLoggedIn: boolean, userAgent: string | null): Promise<SessionResult> {
     const user = await this.accounts.verify(email, password);
     if (!user) throw unauthenticated('credentials_wrong', 'That is not an address and password of an account here.');
     if (!user.isActive) {
+      if (!user.activationCode)
+        throw forbidden('account_deactivated', 'This account is switched off, and only an administrator can switch it on again.');
       await this.resendActivation(user);
       throw forbidden('account_not_activated', 'This account still has to be activated: its code has been sent to its address again.');
     }

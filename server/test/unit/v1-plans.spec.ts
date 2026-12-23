@@ -159,7 +159,7 @@ beforeEach(async () => {
   };
   const mail = { send: (message: (typeof mailed)[number]) => (mailed.push(message), mailAnswers()) } as unknown as MailService;
 
-  const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, alarms);
+  const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, alarms);
   const progressWith = (announcer: PlanAnnouncer | null) =>
     new PlanProgressService(db.plans, db.devices, db.users, new EntryWriterService(db.entries), phases, mail, announcer);
   const progress = progressWith(null);
@@ -902,6 +902,7 @@ describe('removing a plan', () => {
 
 describe('the phase a step puts the grow into', () => {
   it('writes the phase and the entry once, with the targets the controller runs, and no threshold of its own', async () => {
+    await db.spaces.create({ id: SPACE, ownerId: OWNER, kind: 'tent', name: 'Tent' });
     await aDevice();
     await aGrowIn(SPACE);
     await aPlan([
@@ -927,6 +928,22 @@ describe('the phase a step puts the grow into', () => {
     // The step after it carries the same stage, which is not a phase change.
     await engine.run(at(48 * HOUR));
     expect((await grow()).phases).toHaveLength(1);
+  });
+
+  it('writes the stage alone, no targets and no controller, on a grow whose owner has no access to the place any more', async () => {
+    await db.spaces.create({ id: SPACE, ownerId: 'user-host', kind: 'tent', name: 'Tent' });
+    await aDevice(at(24 * HOUR));
+    await aGrowIn(SPACE);
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.0.seenUntil': at(-24 * HOUR) } });
+    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', stage: 'flowering', settings: { day: { temperature: 25 } } })]);
+
+    await engine.run(at(24 * HOUR));
+
+    expect((await grow()).phases).toHaveLength(1);
+    expect((await grow()).phases[0]).toMatchObject({ stage: 'flowering', source: 'plan', targets: null, deviceId: null });
+    expect((await entries()).find(entry => entry.kind === 'phase')).toMatchObject({ growId: GROW, spaceId: SPACE, deviceId: null });
+    // The place's own devices get the step all the same.
+    expect(applied.map(one => one.deviceId)).toContain(DEVICE);
   });
 
   /** A second grow begun beside the one a plan was started for is not put into the plan's stages; the plan names its grow. */
@@ -991,7 +1008,7 @@ describe('the phase a step puts the grow into', () => {
   it('invents no grow for a controller that is simply on', async () => {
     await aDevice();
     await aGrowIn('another-space');
-    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', stage: 'flowering' })]);
+    await aPlan([step({ id: 'a', name: 'Veg' }), step({ id: 'b', name: 'Flower', stage: 'flowering', settings: { day: { temperature: 25 } } })]);
 
     await engine.run(at(24 * HOUR));
 

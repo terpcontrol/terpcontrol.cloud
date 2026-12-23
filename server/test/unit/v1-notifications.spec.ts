@@ -48,7 +48,7 @@ const DEVICE = 'device-1';
 const db = useV1TestDatabase();
 let notifications: NotificationService;
 let log: NotificationLogService;
-let mailed: { to: string; subject: string }[];
+let mailed: { to: string; subject: string; text: string }[];
 let sent: { channel: NotificationChannel; userId: string }[];
 let said: Announcement[];
 
@@ -218,7 +218,7 @@ describe('a receiver that does not answer', () => {
 describe('a channel nobody has configured', () => {
   beforeEach(() => {
     const mail = {
-      send: async (message: { to: string; subject: string }) => void mailed.push(message),
+      send: async (message: { to: string; subject: string; text: string }) => void mailed.push(message),
     } as unknown as MailService;
     const bot = new TelegramBotService(nothingConfigured, { secretKey: SECRET } as ConfigType<typeof authConfig>);
 
@@ -247,6 +247,19 @@ describe('a channel nobody has configured', () => {
     await notifications.tell(OWNER, alarm());
 
     expect(mailed).toEqual([expect.objectContaining({ to: 'alarms@test.invalid', subject: '[TERP CONTROL] Too warm' })]);
+  });
+
+  /** Whoever reads that mailbox is told whose alarms these are. */
+  it('says whose account a mail comes from where the address is not their login, and only there', async () => {
+    const to = (email: string) => ({ notifications: { routing: { alerts: ['email'] }, channels: { email } } });
+    await account(OWNER, to('alarms@test.invalid'));
+    await account(MEMBER, to(`${MEMBER}@test.invalid`));
+
+    await notifications.tell(OWNER, alarm());
+    await notifications.tell(MEMBER, alarm());
+
+    expect(mailed[0].text).toContain(`@${OWNER}`);
+    expect(mailed[1].text).not.toContain(`@${MEMBER}`);
   });
 
   it('pushes to nobody while this install has no key pair, however many browsers subscribed', async () => {
