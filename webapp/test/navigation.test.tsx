@@ -101,6 +101,7 @@ const GROWING: HomeSpaceCard['grow'] = {
   isAuto: false,
   plantCount: null,
   standingCount: null,
+  allCut: false,
   strains: [],
   coverMediaId: null,
   stageGroups: [],
@@ -181,6 +182,7 @@ const grow: GrowListItem = {
     stageWeek: null,
     isAuto: false,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: [] }],
   },
 };
@@ -892,6 +894,8 @@ describe('Grow, the bar´s item', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Grow' })).toBeInTheDocument();
     // The heading stands while the place is read; what grows there follows it.
     expect(await screen.findByText('Nothing growing here yet')).toBeInTheDocument();
+    // One button starts a grow, the card's.
+    expect(screen.queryByRole('button', { name: '+ New grow' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Start a grow' }));
 
     // Started here, the grow is drawn here: the address stays Grow's.
@@ -905,6 +909,8 @@ describe('Grow, the bar´s item', () => {
     open('/grow?space=space-2');
 
     expect(await screen.findByRole('link', { name: 'Last year has ended · this is its report ›' })).toHaveAttribute('href', '/grows/grow-9/report');
+    // Something did grow here, so nothing is said of "yet".
+    expect(screen.getByText('Nothing is growing here right now')).toBeInTheDocument();
     // Nothing runs anywhere else, so there is no grow to move here.
     expect(screen.getByRole('button', { name: 'Start a grow' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move a grow here' })).not.toBeInTheDocument();

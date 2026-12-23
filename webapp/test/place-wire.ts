@@ -142,6 +142,7 @@ export const growOf = (over: Partial<SpaceOverview['grows'][number]> = {}): Spac
     isAuto: false,
     plantCount: 3,
     standingCount: 3,
+    allCut: false,
     strains: ['Blue Dream'],
     coverMediaId: null,
     stageGroups: [],
@@ -269,6 +270,8 @@ export const server = {
   means: {} as Record<string, number>,
   /** The alarm rules of the place's devices, each answered to its own device's route. */
   rules: [] as Record<string, unknown>[],
+  /** Whether this install has a demo to look at. */
+  demo: true,
   /** The last day a place's timeline answers, where a test has one of its own. */
   timeline: null as SpaceTimeline | null,
   /** Every request the page sent, as "METHOD /path". */
@@ -295,6 +298,7 @@ export const resetServer = () => {
   server.grow = new Map();
   server.means = {};
   server.rules = [];
+  server.demo = true;
   server.timeline = null;
   server.calls = [];
   server.bodies = new Map();
@@ -318,6 +322,7 @@ export const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestIn
   }
 
   if (path === '/me') return json(server.me);
+  if (path === '/sessions/demo') return json({ available: server.demo });
   if (path === '/spaces' && searchParams.get('archived') === 'true') return json(spacePage(...server.ended));
   if (path === '/spaces')
     return json(spacePage(...(server.spaces ?? [spaceWhere(server.youMay), spaceWhere(server.youMay, { id: 'space-2', name: 'Tent 2' })])));

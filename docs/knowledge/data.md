@@ -288,6 +288,9 @@ one at a time and re-queues a build left in `rendering`.
   running grow of four months; a finished one is thinned with its stills. The account zip leaves them out, where
   every grow's would come together. A camera row has no history of its places, so a camera moved since is exported
   for where it stands now, as the diary shows it.
+- **Words in a CSV are never a formula**: a text that begins with `=`, `+`, `-` or `@` and is no figure is written
+  behind an apostrophe (`cell`, `export-csv.ts`; `quoted`, `webapp/src/charts/series.ts` for Verlauf's table), since a
+  spreadsheet would otherwise run a name or a note somebody else may have written.
 - **A zip of gigabytes** is why the browser downloads it by itself (a fetch of the app's is cut off at
   `REQUEST_TIMEOUT_MS`, 30 s, body included, and holds the file in memory), and why S3 takes files
   past 1 GiB in parts (one PUT ends at 5 GB). While it is built it lies in the server's

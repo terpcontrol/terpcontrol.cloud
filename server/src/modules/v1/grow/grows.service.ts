@@ -24,9 +24,10 @@ import type {
   SplitCreate,
   SplitResult,
 } from '@fg2/shared-types/v1';
-import { nameKey } from '@fg2/shared-types/v1-schemas';
+import { flipWeekOf, growOriginOf, nameKey, refusedMeasurement } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { eyesOf, shotDuring } from '@common/v1/grow-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { CLOCK_SKEW_MS, heldToNow } from '@common/v1/client-clock';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
@@ -41,7 +42,6 @@ import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { FollowDocument } from '@database/schemas/v1/follows.schema';
 import { GrowDocument, PhaseDocument, PlacementDocument } from '@database/schemas/v1/grows.schema';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
-import { spacesDuring } from './grow-places';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
@@ -50,7 +50,7 @@ import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
-import { targetsOf } from '../phase/phase-targets';
+import { aimedAt } from '../device/held-targets';
 import { PhaseWriterService } from '../phase/phase-writer.service';
 import { CLIMATE_PRESETS, ClimatePresets } from './climate-presets.port';
 import { zoneOfOwner, zonesOfOwners } from '@common/v1/owner-zone';
@@ -119,15 +119,23 @@ export class GrowsService {
    * A grow as a reader of its days is shown it: to the demo without its time in
    * places that are not the demo account's, so that neither a neighbour's tent
    * the account grew in nor the one a guest's grow came from goes public with it.
+   * To anybody else a place the grow's owner lost their access to is told up to
+   * that moment, unless it is open to the reader themselves (`grow-sight.ts`).
    */
   public async requireFor(id: string, grant: Grant): Promise<GrowDocument> {
+    const seen = async (grow: GrowDocument): Promise<GrowDocument> => (await this.access.seen([grow], eyesOf(grant)))[0];
     const grow = await this.require(id);
-    if (grant.tourOf === undefined) return grow;
+    if (grant.tourOf === undefined) return seen(grow);
 
     const shown = new Set<string | null>(
       (await this.spaces.find({ ownerId: grant.tourOf }, { id: 1 }).lean<Pick<SpaceDocument, 'id'>[]>()).map(space => space.id),
     ).add(null);
-    return { ...grow, placements: grow.placements.filter(placement => shown.has(placement.spaceId)) };
+    return seen({ ...grow, placements: grow.placements.filter(placement => shown.has(placement.spaceId)) });
+  }
+
+  /** Several grows as this caller reads them in a list of their own: the places in them as far as they, or each grow's owner, may see. */
+  public seenBy(ctx: AccessContext, grows: readonly GrowDocument[]): Promise<GrowDocument[]> {
+    return this.access.seen(grows, ctx.isDemo ? ctx.demoOwnerId : ctx.userId);
   }
 
   /**
@@ -249,6 +257,7 @@ export class GrowsService {
 
     await this.requireSpaceFor(ctx, body.spaceId);
     requireDistinctKeys(body.measurements ?? []);
+    requireClearMeasurements(body.measurements ?? [], []);
 
     const startedAt = body.startedAt ? notInTheFuture(new Date(body.startedAt), 'startedAt') : new Date();
     const id = uuidv4();
@@ -317,6 +326,7 @@ export class GrowsService {
     for (const [field, value] of Object.entries(body)) {
       if (value !== undefined && field !== 'startedAt' && field !== 'endedAt') changes[field] = value;
     }
+    if (body.type === 'photoperiod' && body.scheme === undefined) Object.assign(changes, flipRegained(await this.require(id)));
     if (span && body.startedAt !== undefined) Object.assign(changes, await this.moveStart(span.grow, span.startedAt));
     if (span && body.endedAt !== undefined) changes.endedAt = span.endedAt;
     if (span && span.endedAt === null && span.grow.endedAt !== null) {
@@ -401,6 +411,7 @@ export class GrowsService {
     requireDistinctKeys(wanted);
 
     const grow = await this.require(growId);
+    requireClearMeasurements(wanted, grow.measurements);
     const kept = new Map(wanted.map(definition => [definition.key, definition]));
     const gone = grow.measurements.filter(was => !kept.has(was.key)).map(was => was.key);
     const rescoped = grow.measurements.filter(was => kept.get(was.key)?.perPlant === !was.perPlant).map(was => was.key);
@@ -643,6 +654,18 @@ export class GrowsService {
   }
 
   /**
+   * A climate asked for with a phase is written to the devices of the place, which is managing it - and a grow can
+   * stand in a place its keeper has lost their access to. The phase alone is the grow's and needs no more than that.
+   */
+  public async requireClimateFor(ctx: AccessContext, growId: string, body: Pick<PhaseCreate, 'preset' | 'climate' | 'plantIds'>): Promise<void> {
+    if (!writesClimate(body)) return;
+
+    const grow = await this.require(growId);
+    const spaceId = spaceOf(grow, await this.scopeOf(grow, body.plantIds ?? null));
+    if (spaceId !== null) await this.access.require(ctx, subjectRef('space', spaceId), 'manage');
+  }
+
+  /**
    * The phase itself, whether it was the stage picker or a split that asked for
    * it. `spaceId` is where the plants it is about stand, which the caller works
    * out - a split knows it, because it has just put them there.
@@ -661,12 +684,12 @@ export class GrowsService {
     spaceId: string | null,
     setBy: string | null,
   ): Promise<PhaseDocument> {
-    const writesClimate = request.preset !== null || request.climate === true;
+    const asksClimate = writesClimate(request);
     // The climate of the phase the grow already stands in begins no phase, so no line would say it was written: it is
     // written down as Steuerung's save of the same figures is.
-    const stays = writesClimate && (await this.phases.standsInPhase(growId, request.stage, request.preset, request.plantIds));
+    const stays = asksClimate && (await this.phases.standsInPhase(growId, request.stage, request.preset, request.plantIds));
     const applied =
-      writesClimate && spaceId !== null
+      asksClimate && spaceId !== null
         ? ((await this.presets?.applyToSpace(spaceId, request.stage, request.preset, request.germinationChoices, stays ? setBy : undefined)) ?? [])
         : [];
     const controller = applied.length > 0 ? applied[0] : await this.controllerIn(spaceId);
@@ -684,7 +707,7 @@ export class GrowsService {
       startedAt: request.startedAt,
       // Asked for a place, a climate is written - now, or to a device as its first settings arrive - and the place's
       // alarms follow it; a stage merely recorded leaves them as they are.
-      climateWritten: writesClimate && spaceId !== null,
+      climateWritten: asksClimate && spaceId !== null,
     });
 
     // Putting a grow into the phase it already stands in changes nothing and is
@@ -761,16 +784,34 @@ export class GrowsService {
     const placements = grow.placements.flatMap<PlacementDocument>(existing => {
       const covered = existing.plantIds ?? everything;
       if (existing.endedAt !== null || !(takesEverything || covered.some(plantId => moving.has(plantId)))) return [existing];
+      if (move.startedAt < existing.startedAt) {
+        throw unprocessable(
+          'moved_before_it_stood_there',
+          'Plants cannot leave a place before they arrived in it. Date the move later, or correct the stay it ends.',
+          [{ field: 'startedAt', code: 'before_start', detail: existing.startedAt.toISOString() }],
+        );
+      }
       left.add(existing.spaceId);
 
       const stayed = covered.filter(plantId => !moving.has(plantId));
       return [
         { ...existing, endedAt: move.startedAt },
-        ...(stayed.length > 0 ? [{ id: uuidv4(), spaceId: existing.spaceId, startedAt: move.startedAt, endedAt: null, plantIds: stayed }] : []),
+        ...(stayed.length > 0
+          ? [
+              {
+                id: uuidv4(),
+                spaceId: existing.spaceId,
+                startedAt: move.startedAt,
+                endedAt: null,
+                plantIds: stayed,
+                seenUntil: existing.seenUntil ?? null,
+              },
+            ]
+          : []),
       ];
     });
 
-    await this.grows.updateOne({ id: grow.id }, { $set: { placements: [...placements, placement] } });
+    await this.writePlacements(grow, [...placements, placement]);
 
     // The line says from where to where, by the names the places have now: the
     // one left may be removed a moment later - a removal moves the grow first -
@@ -797,6 +838,23 @@ export class GrowsService {
     });
 
     return placement;
+  }
+
+  /**
+   * The list is worked out from the grow as it was read and written whole, so it is written only over that list: of two
+   * moves made at once the second would otherwise take the first one's stay away and leave its line in the diary.
+   */
+  private async writePlacements(grow: GrowDocument, placements: PlacementDocument[]): Promise<void> {
+    const asRead = grow.placements.map(({ id, spaceId, startedAt, endedAt, plantIds, seenUntil }) => ({
+      placements: { $elemMatch: { id, spaceId, startedAt, endedAt, plantIds, seenUntil: seenUntil ?? null } },
+    }));
+    const { matchedCount } = await this.grows.updateOne(
+      { id: grow.id, $and: [{ placements: { $size: grow.placements.length } }, ...asRead] },
+      { $set: { placements } },
+    );
+    if (matchedCount === 0) {
+      throw conflict('grow_moved_meanwhile', 'Where this grow stands was changed at the same moment. Look at it again before you move it.');
+    }
   }
 
   /** What each of these places is called, a removed one included; null for "no fixed place" and for a place that is not there. */
@@ -829,8 +887,12 @@ export class GrowsService {
       startedAt: body.startedAt ? new Date(body.startedAt) : standing.startedAt,
       endedAt: body.endedAt === undefined ? standing.endedAt : body.endedAt === null ? null : new Date(body.endedAt),
       plantIds: body.plantIds === undefined ? standing.plantIds : body.plantIds,
+      // When its owner's access ended was said of the place it stood in, not of the one it is corrected to.
+      seenUntil: body.spaceId === undefined || body.spaceId === standing.spaceId ? (standing.seenUntil ?? null) : null,
     };
 
+    // Asked of a start that is being moved: a stay left before the grow's own start by a later correction of that stays correctable.
+    if (corrected.startedAt.getTime() !== standing.startedAt.getTime()) requireBegun(grow, corrected.startedAt, 'startedAt');
     if (corrected.endedAt !== null && corrected.endedAt < corrected.startedAt) {
       throw unprocessable('placement_ends_before_it_starts', 'Plants cannot leave a place before they arrived in it.', [
         { field: 'endedAt', code: 'before_start', detail: 'The end of a placement is not earlier than its start.' },
@@ -840,7 +902,7 @@ export class GrowsService {
     const placements = [...grow.placements.filter(placement => placement.id !== placementId), corrected].sort(
       (one, other) => one.startedAt.getTime() - other.startedAt.getTime(),
     );
-    await this.grows.updateOne({ id: growId }, { $set: { placements } });
+    await this.writePlacements(grow, placements);
 
     await this.entryRows.updateOne(
       { growId, kind: 'move', 'values.placementId': placementId },
@@ -886,7 +948,7 @@ export class GrowsService {
       );
     }
 
-    await this.grows.updateOne({ id: growId }, { $set: { placements: kept } });
+    await this.writePlacements(grow, kept);
     await this.entryRows.deleteMany({ growId, kind: 'move', 'values.placementId': placementId });
   }
 
@@ -896,8 +958,11 @@ export class GrowsService {
    * public page serves stills by - and never another account's picture, an avatar or an export, which a public page
    * would otherwise serve to anybody by being named here.
    */
-  private async requireCover(grow: GrowDocument, mediaId: string): Promise<void> {
-    const picture = await this.media.findOne({ id: mediaId }, { growId: 1, cameraId: 1, kind: 1, capturedAt: 1 }).lean<MediaDocument | null>();
+  private async requireCover(stored: GrowDocument, mediaId: string): Promise<void> {
+    const [grow] = await this.access.seen([stored], null);
+    const picture = await this.media
+      .findOne({ id: mediaId }, { id: 1, growId: 1, cameraId: 1, kind: 1, capturedAt: 1, uploadedBy: 1 })
+      .lean<MediaDocument | null>();
     if (picture && picture.kind !== 'export' && picture.kind !== 'avatar' && (await this.showsTheGrow(grow, picture))) return;
     throw unprocessable('cover_not_of_grow', 'A cover is one of the pictures of this grow.', [
       { field: 'coverMediaId', code: 'not_allowed', detail: 'A picture of this grow, or a still of a camera where it stood.' },
@@ -908,10 +973,11 @@ export class GrowsService {
     if (picture.growId === grow.id) return true;
     if (picture.cameraId !== null && picture.kind === 'still') {
       const camera = await this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<{ spaceId: string | null } | null>();
-      const takenAt = new Date(picture.capturedAt);
-      if (camera?.spaceId && spacesDuring(grow, takenAt, new Date(takenAt.getTime() + 1)).includes(camera.spaceId)) return true;
+      if (camera?.spaceId && shotDuring(grow.placements, camera.spaceId, picture)) return true;
     }
-    return (await this.entryRows.exists({ growId: grow.id, mediaIds: picture.id })) !== null;
+    // One a line shows counts where the line's writer uploaded it.
+    if (picture.cameraId !== null || picture.uploadedBy === null) return false;
+    return (await this.entryRows.exists({ growId: grow.id, mediaIds: picture.id, authorId: picture.uploadedBy })) !== null;
   }
 
   /**
@@ -955,6 +1021,7 @@ export class GrowsService {
 
     const harvestedAt = body.harvestedAt ? heldToNow(new Date(body.harvestedAt)) : new Date();
     requireStillRunning(grow, harvestedAt, 'harvestedAt');
+    requireBegun(grow, harvestedAt, 'harvestedAt');
     const wet = shareOut(body.wetWeightG ?? null, cut.length);
     const dry = shareOut(body.dryWeightG ?? null, cut.length);
 
@@ -990,6 +1057,48 @@ export class GrowsService {
   }
 
   /**
+   * A harvest line dated anew. The line and the harvest of its plants are one fact, so the plants come down on the new
+   * day too - those cut on the line's old one, a plant corrected on its own keeps its date. A grow that ended with its
+   * last harvest ends with the last one still, and its reminders rest from then.
+   */
+  public async redateHarvest(line: Pick<EntryDocument, 'growId' | 'plantIds' | 'occurredAt'>, harvestedAt: Date): Promise<void> {
+    const grow = line.growId === null ? null : await this.grows.findOne({ id: line.growId }).lean<GrowDocument>();
+    if (!grow) return;
+    requireBegun(grow, harvestedAt, 'occurredAt');
+
+    const cut = (await this.plantsOf(grow.id)).filter(plant => plant.harvest !== null);
+    const moved = cut.filter(plant => line.plantIds.includes(plant.id) && plant.harvest!.harvestedAt.getTime() === line.occurredAt.getTime());
+    const lastOf = (dates: Date[]): Date => new Date(Math.max(...dates.map(date => date.getTime())));
+    const endedByHarvest = moved.length > 0 && grow.endedAt?.getTime() === lastOf(cut.map(plant => plant.harvest!.harvestedAt)).getTime();
+    if (!endedByHarvest) requireStillRunning(grow, harvestedAt, 'occurredAt');
+
+    await this.plants.updateMany({ id: { $in: moved.map(plant => plant.id) } }, { $set: { 'harvest.harvestedAt': harvestedAt } });
+    if (!endedByHarvest) return;
+
+    const endedAt = lastOf(cut.map(plant => (moved.includes(plant) ? harvestedAt : plant.harvest!.harvestedAt)));
+    await this.grows.updateOne({ id: grow.id }, { $set: { endedAt } });
+    await this.reminders.updateMany(
+      { 'subject.type': 'grow', 'subject.id': grow.id, restingSince: grow.endedAt },
+      { $set: { restingSince: endedAt } },
+    );
+  }
+
+  /**
+   * A harvest whose line is taken back: the plants cut with it stand again, and a grow that ended with it runs on, as
+   * one reopened does. A plant corrected on its own since keeps its harvest.
+   */
+  public async takeHarvestBack(line: Pick<EntryDocument, 'growId' | 'plantIds' | 'occurredAt'>): Promise<void> {
+    const stood = await this.plants.updateMany(
+      { growId: line.growId, id: { $in: line.plantIds }, 'harvest.harvestedAt': line.occurredAt },
+      { $set: { status: 'active', harvest: null } },
+    );
+    if (stood.matchedCount === 0) return;
+
+    const ended = await this.grows.exists({ id: line.growId, endedAt: line.occurredAt });
+    if (ended) await this.update(line.growId!, { endedAt: null }, NOTHING_HIDDEN);
+  }
+
+  /**
    * Some plants go their own way while the rest of the grow carries on: a mother
    * kept back, a clone run started beside its parents, four drying in the fridge
    * while four go on flowering.
@@ -1012,6 +1121,7 @@ export class GrowsService {
     const startedAt = body.startedAt ? heldToNow(new Date(body.startedAt)) : new Date();
     requireStillRunning(grow, startedAt, 'startedAt');
     await this.requireSpaceFor(ctx, body.spaceId);
+    if (body.spaceId === undefined && body.stage !== undefined) await this.requireClimateFor(ctx, growId, body);
 
     const placement =
       body.spaceId === undefined ? null : await this.movePlants(grow, { spaceId: body.spaceId, startedAt, plantIds: body.plantIds }, authorId);
@@ -1052,16 +1162,19 @@ export class GrowsService {
   private async controllerIn(spaceId: string | null): Promise<{ deviceId: string; targets: PhaseTargets } | null> {
     if (spaceId === null) return null;
 
-    const devices = await this.devices.find({ spaceId }, { id: 1, configuration: 1 }).lean<StoredDevice[]>();
+    const devices = await this.devices.find({ spaceId }, { id: 1, type: 1, configuration: 1 }).lean<StoredDevice[]>();
 
     for (const device of devices) {
-      const targets = targetsOf(device.configuration);
+      const targets = aimedAt(device.type, device.configuration);
       if (targets) return { deviceId: device.id, targets };
     }
 
     return null;
   }
 }
+
+/** Whether a phase is asked for with a climate - a preset's, or the stage's own. */
+const writesClimate = (asked: { preset?: string | null; climate?: boolean }): boolean => (asked.preset ?? null) !== null || asked.climate === true;
 
 const slugify = (name: string): string =>
   name
@@ -1091,6 +1204,19 @@ const requireStillRunning = (grow: GrowDocument, at: Date, field: string): void 
     'This grow has ended. Nothing can happen to it after the day it ended; start a new grow, or reopen this one if it has not really ended.',
     [{ field, code: 'after_the_end', detail: grow.endedAt.toISOString() }],
   );
+};
+
+/**
+ * And nothing happened to it before it began. A harvest from before the start would end the grow on no day of its own
+ * and leave its diary without a single one. A phase is the exception, and is not asked: the days are counted from it.
+ */
+const requireBegun = (grow: GrowDocument, at: Date, field: string): void => {
+  const origin = growOriginOf(grow);
+  if (at >= origin) return;
+
+  throw unprocessable('before_the_grow_began', 'That is before the grow began. Date it later, or correct when the grow started.', [
+    { field, code: 'before_start', detail: origin.toISOString() },
+  ]);
 };
 
 const notInTheFuture = (at: Date, field: 'startedAt' | 'endedAt'): Date => {
@@ -1134,6 +1260,27 @@ const requireDistinctKeys = (definitions: MeasurementDefinition[]): void => {
 
   throw unprocessable('measurement_key_twice', 'Two measurements of a grow cannot share a key.', [
     { field: 'measurements', code: 'duplicate', detail: twice },
+  ]);
+};
+
+/**
+ * A grow that turns out to be photoperiodic takes the flip of its grid: it had none only as an autoflower, and without
+ * one its scheme would not follow it into flower. One that was photoperiodic already keeps what its grower set.
+ */
+const flipRegained = (grow: GrowDocument): Record<string, unknown> =>
+  grow.type === 'autoflower' && grow.scheme && grow.scheme.flipWeek === null ? { 'scheme.flipWeek': flipWeekOf(grow.scheme.grid) } : {};
+
+/**
+ * Refuses a target that runs downwards and a name another measurement has, as the app does before it sends them: only
+ * where this write brings it.
+ */
+const requireClearMeasurements = (wanted: readonly MeasurementDefinition[], stored: readonly MeasurementDefinition[]): void => {
+  const refused = refusedMeasurement(wanted, stored);
+  if (!refused) return;
+  const { code, measurement } = refused;
+  const inverted = code === 'measurement_target_inverted';
+  throw unprocessable(code, inverted ? 'A target runs from the lower value to the higher.' : 'Two measurements of a grow cannot share a name.', [
+    { field: 'measurements', code: inverted ? 'inverted' : 'duplicate', detail: measurement.name },
   ]);
 };
 

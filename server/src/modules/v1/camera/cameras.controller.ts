@@ -25,6 +25,7 @@ import {
   mediaPage,
   stillDeletion,
   stillDeletionImpact,
+  STILL_INTERVAL_SECONDS,
   streamTestCapture,
   streamTestCreate,
   testCapture,
@@ -92,9 +93,6 @@ const spanQuery = inOrder(
 
 type SpanQuery = z.infer<typeof spanQuery>;
 
-/** The pipeline asks a camera for a picture every 30 seconds at most, so a shorter interval is a promise it cannot keep. */
-const MINIMUM_STILL_INTERVAL_SECONDS = 30;
-
 /**
  * Tests of an address one client may start a minute. Each is a run of ffmpeg
  * at an address of the caller's choosing, and the runs share a few lanes with
@@ -148,6 +146,7 @@ export class CamerasController {
     }
 
     if (body.kind === 'rtsp') refuseNoStreamAddress(body.url);
+    refuseInterval(body.stillIntervalSeconds);
     const deviceId = body.deviceId ?? null;
     if (deviceId) await this.access.require(ctx, subjectRef('device', deviceId), 'manage');
     if (body.kind === 'rtsp' && body.tunnel) {
@@ -285,12 +284,7 @@ export class CamerasController {
     if ((body.transport !== undefined || body.tunnel !== undefined) && (body.tunnel ?? current.tunnel)) {
       refuseUdpThroughATunnel(body.transport !== undefined ? body.transport : current.transport);
     }
-    if (body.stillIntervalSeconds !== undefined && body.stillIntervalSeconds < MINIMUM_STILL_INTERVAL_SECONDS) {
-      throw unprocessable(
-        'still_interval_too_short',
-        `The pipeline asks a camera for a picture every ${MINIMUM_STILL_INTERVAL_SECONDS} seconds at most, so a shorter interval would not be kept.`,
-      );
-    }
+    refuseInterval(body.stillIntervalSeconds);
 
     const updated = await this.cameras.update(id, body, current.url);
     if (!updated) throw notFound('camera_not_found', 'There is no camera with that id.');
@@ -383,9 +377,10 @@ export class CamerasController {
    * and is polled through `GET /media/{id}`.
    *
    * A camera keeps one film per span and window, so asking for the same film
-   * twice answers the one that is there rather than making a second. Asking for
-   * the same span composed differently is a different film of it and replaces
-   * the composed one - a film is made again from frames that are still there,
+   * twice answers the one that is there rather than making a second, unless the
+   * camera has pictures of the span since. Asking for the same span composed
+   * differently is a different film of it and replaces the composed one once it
+   * is made - a film is made again from frames that are still there,
    * and the alternative is refusing somebody the reel they just changed their
    * mind about. The rolling day, week and month the builder keeps by itself are
    * never replaced: a composed film of one of those spans is stored as the
@@ -521,6 +516,16 @@ const refuseNoStreamAddress = (url: string): void => {
   throw unprocessable('not_a_stream_address', 'A stream is opened at an address that begins with rtsp:// or rtsps:// and names a host.', [
     { field: 'url', code: 'not_a_stream_address', detail: 'Write the address as rtsp://host/path or rtsps://host/path.' },
   ]);
+};
+
+/** Asked of what a request writes alone: a camera stored before the longest interval was checked can still be renamed. */
+const refuseInterval = (seconds: number | undefined): void => {
+  const { min, max } = STILL_INTERVAL_SECONDS;
+  if (seconds === undefined || (seconds >= min && seconds <= max)) return;
+  throw unprocessable(
+    seconds < min ? 'still_interval_too_short' : 'still_interval_too_long',
+    `A camera is asked for a picture every ${min} to ${max} seconds.`,
+  );
 };
 
 /** The fields only an RTSP camera has; a Terp Cam is reached by its own id. */

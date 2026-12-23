@@ -1,10 +1,11 @@
 import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiNoContentResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { FastifyRequest } from 'fastify';
-import { AutomationSession, SessionCreate, SessionPage, SessionResult, SessionTokens } from '@fg2/shared-types/v1';
+import { AutomationSession, DemoOffer, SessionCreate, SessionPage, SessionResult, SessionTokens } from '@fg2/shared-types/v1';
 import {
   automationSession,
   automationSessionCreate,
+  demoOffer,
   sessionCreate,
   sessionPage,
   sessionRefresh,
@@ -67,6 +68,15 @@ export class SessionsController {
   @V1Answer(sessionResult, { status: HttpStatus.CREATED })
   public demo(@Req() request: FastifyRequest): Promise<SessionResult> {
     return this.sessions.openDemo(userAgentOf(request));
+  }
+
+  /** Asked before anybody is signed in, and at the moment it is offered: an administrator picks the demo's account or ends it at any time. */
+  @Get('demo')
+  @RateLimited({ limit: 60, message: 'Too many requests, please try again later.' })
+  @ApiOperation({ summary: 'Whether there is a demo to open here', ...PUBLIC_OPERATION })
+  @V1Answer(demoOffer)
+  public demoOffer(): Promise<DemoOffer> {
+    return this.sessions.demoOffer();
   }
 
   @Post('automation')

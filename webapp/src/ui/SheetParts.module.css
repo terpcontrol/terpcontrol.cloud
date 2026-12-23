@@ -2,7 +2,7 @@
    over a block. Layout only - every colour is a token. */
 
 /* A choice is pressed with a finger, and one that carries a name longer than its row breaks inside it. */
-.choices > button {
+.choices > :is(button, a) {
   height: auto;
   min-height: var(--control-height);
   max-width: 100%;

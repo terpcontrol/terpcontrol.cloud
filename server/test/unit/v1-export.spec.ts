@@ -14,6 +14,7 @@ import { EntitlementService } from '@modules/v1/camera/entitlement.service';
 import { MediaDeliveryService } from '@modules/v1/camera/media-delivery.service';
 import { MediaPresentationService } from '@modules/v1/camera/media-presentation.service';
 import { MediaService } from '@modules/v1/camera/media.service';
+import { csvRows } from '@modules/v1/grow/export-csv';
 import { unzip } from '../support/zip';
 import { demo, session, visitor } from './support/callers';
 import { seriesOf } from './support/fake-data';
@@ -510,6 +511,7 @@ describe('what is in the zip', () => {
   });
 
   it('holds what the cameras saw where the grow stood, a folder per camera', async () => {
+    await db.spaces.create({ id: 'tent-2', ownerId: OWNER, kind: 'tent', name: 'Tent 2', roomId: null });
     await db.users.updateOne({ id: OWNER }, { $set: { 'preferences.timezone': 'Europe/Berlin' } });
     await db.grows.updateOne(
       { id: GROW },
@@ -550,6 +552,31 @@ describe('what is in the zip', () => {
     expect(files.get('cameras/Tent cam/2026-06-08_15-00-10+0200.jpg')!.toString('utf8')).toBe('2026-06-08T13:00:10.000Z');
   });
 
+  /** The grow stays in its host's place after its keeper has lost their access to it, and the file ends where that did. */
+  it('holds the climate and the pictures of a place its keeper was a guest of up to the end of their access, and nothing newer', async () => {
+    const access = new Date('2026-06-09T06:00:00.000Z');
+    await db.spaces.updateOne({ id: TENT }, { $set: { ownerId: STRANGER } });
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.0.seenUntil': access } });
+    await media.storeBytes(
+      { kind: 'still', mime: 'image/jpeg', cameraId: CAMERA, capturedAt: new Date('2026-06-09T08:00:00.000Z') },
+      Buffer.from('later'),
+    );
+
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+    const files = await archiveOf(asked.media.id);
+
+    expect([...files.keys()].filter(name => name.startsWith('cameras/'))).toEqual(['cameras/Tent cam/2026-06-08_12-00-00+0000.jpg']);
+    const measured = files
+      .get('climate.csv')!
+      .toString('utf8')
+      .split('\n')
+      .slice(1)
+      .flatMap(row => (row === '' ? [] : [Date.parse(row.split(',')[0])]));
+    expect(measured.length).toBeGreaterThan(0);
+    expect(Math.max(...measured)).toBeLessThanOrEqual(access.getTime());
+  });
+
   it('gives two cameras of one name a folder each', async () => {
     await db.cameras.create({ id: 'camera-twin', ownerId: OWNER, kind: 'rtsp', name: 'tent cam', spaceId: TENT, createdAt: ENDED });
     await media.storeBytes({ kind: 'still', mime: 'image/jpeg', cameraId: 'camera-twin', capturedAt: PHOTO_TAKEN }, Buffer.from('the twin'));
@@ -570,6 +597,12 @@ describe('what is in the zip', () => {
     // The line written in the tent belongs to no grow and is in the account's
     // export rather than in this one.
     expect(diary).not.toContain('entry-in-the-tent');
+  });
+
+  it('writes words that begin as a formula as words, and leaves a figure below zero a figure', () => {
+    const rows = csvRows([['=HYPERLINK("https://example.test")', '+1+1', '-1 leaf', '@home', '-4', -4, 'pH = 6', null]]).toString('utf8');
+
+    expect(rows).toBe(`"'=HYPERLINK(""https://example.test"")",'+1+1,'-1 leaf,'@home,-4,-4,pH = 6,\r\n`);
   });
 
   /** A settings line keeps an empty place for the mode a device holds none of; the sheet left a double space there. */

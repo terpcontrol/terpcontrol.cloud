@@ -22,10 +22,10 @@ import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
 import { setpointsOf } from '../device/setpoints';
-import { climateOf, recordOf, settlingsOf } from '../phase/target-record';
+import { climateOf, newestAsHeld, recordOf, settlingsOf } from '../phase/target-record';
 import { diaryTail, readingNamesOf, serialiseDiaryEntry } from '../diary/diary-entries';
 import { standingIn } from '../grow/grow-places';
-import { Redaction, growCardOf, growUpTo, labelOf, redactionOf, summaryOf } from '../grow/grow-serialiser';
+import { Redaction, growCardOf, growUpTo, labelOf, plantsIn, plantsUpTo, redactionOf, summaryOf } from '../grow/grow-serialiser';
 import { ownerRedactions } from '../grow/redactions';
 import { alertsRaisedIn, openAlertReader } from '../home/open-alerts';
 import { climatesOf, mergeLive, setpointOf } from '../space/space-live';
@@ -152,7 +152,7 @@ export class OverviewService {
         .find({ growId: { $in: growIds } })
         .sort({ createdAt: 1, _id: 1 })
         .lean<PlantDocument[]>(),
-      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until),
+      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until, this.targetRecord),
       this.stillsToday(cameras, owner?.preferences.timezone ?? null, range, until),
       this.litStills(cameras, range, until),
       ownerRedactions(
@@ -215,7 +215,10 @@ export class OverviewService {
         growHere(
           growUpTo(grow, until),
           spaceId,
-          plants.filter(plant => plant.growId === grow.id),
+          plantsUpTo(
+            plants.filter(plant => plant.growId === grow.id),
+            until,
+          ),
           hide(grow.ownerId),
           zone(grow.ownerId),
           until,
@@ -266,9 +269,10 @@ export class OverviewService {
       }),
       closed ? Promise.resolve([]) : recordOf(this.targetRecord, climate.deviceId, window),
     ]);
-    const hardware = devices.find(device => device.id === climate.deviceId)?.state?.hardware ?? {};
+    const device = devices.find(one => one.id === climate.deviceId);
+    const held = device ? newestAsHeld(record, device) : record;
 
-    return verdictOf(series, closed ? null : climate.targets, window, climate.cycle, record.map(climateOf), hardware);
+    return verdictOf(series, closed ? null : climate.targets, window, climate.cycle, held.map(climateOf), device?.state?.hardware ?? {});
   }
 
   /**
@@ -365,7 +369,8 @@ const dayNumberOn = (grow: GrowDocument, at: Date, zone: string | null): number 
   grow.phases.length > 0 ? growDayAt(growOriginOf(grow), at, zone) : null;
 
 const growHere = (grow: GrowDocument, spaceId: string, plants: PlantDocument[], hide: Redaction, zone: string | null, now: Date): OverviewGrow => {
-  const summary = summaryOf(grow, plants, hide, zone, now);
+  const here = plantsIn(grow, plants, spaceId);
+  const summary = summaryOf(grow, here, hide, zone, now);
   // The placement that put these plants here, which is not where the grow began:
   // a grow moves between tents and its day counter carries on across the move.
   const placement = grow.placements
@@ -374,7 +379,7 @@ const growHere = (grow: GrowDocument, spaceId: string, plants: PlantDocument[], 
   const placedAt = placement?.startedAt ?? grow.startedAt;
 
   return {
-    ...growCardOf(grow, plants, hide, zone, now, summary),
+    ...growCardOf(grow, here, hide, zone, now, summary),
     weekNumber: summary.weekNumber,
     placedAt: placedAt.toISOString(),
     placedOnDay: dayNumberOn(grow, placedAt, zone),

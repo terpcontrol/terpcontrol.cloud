@@ -1,7 +1,7 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
-updated: 2026-12-13
-source: socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
+updated: 2026-12-22
+source: the network task and a hardware walk of it (2026-12-17); socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
   - firmware/src/lanscan.*
@@ -101,13 +101,17 @@ for `Status 5` with up to four credential sets, and moves the row to the address
 (`message-smart-socket-readdressed`). The sweep starts only while the display is idle, the setup portal is closed
 and free heap is above `HTTP_MIN_FREE_HEAP`, and stops when the display wakes, the Wi-Fi drops or heap runs short; a
 finished sweep is followed by 900 s of rest. *find sockets* runs it at once, blocking, and shows how many it found.
-A socket outside the module's /24 is never found.
+A socket outside the module's /24 is never found. Each host gets a 200 ms connect: on a weak link (RSSI around
+-77 dBm on the development fridge, 2026-12-17) one of three *find sockets* runs missed a socket that answered
+from the network at the same time, so a single "0 of 1 found" does not prove the socket gone - run it again.
 
 ## Driving them
 
-- The hardware type hands `wifiReportSmartSocketOutputs()` its states every control pass; `wifiTick()` turns them
-  into commands. One pass spends at most 2 s on sockets: changed targets first, so the CO2 valve's pulse is not
-  stretched, then the resends round-robin, so unreachable sockets cannot starve the control loop.
+- The hardware type hands `wifiReportSmartSocketOutputs()` its states every control pass; `wifiNetTick()` turns them
+  into commands on the network task, every 50 ms ([firmware.md](firmware.md#connection-and-recovery)). One pass spends
+  at most 2 s on sockets: changed targets first, so the CO2 valve's pulse is not stretched, then the resends
+  round-robin, so unreachable sockets cannot hold up the cloud connection for long. A menu flow that holds the lock
+  (pairing) stops the commands while it runs.
 - What a socket is told, first match wins (`socketTarget()`): a heater socket is off while the air is more than
   5 °C above its target (`HEATER_OVERTEMP_MARGIN`); else a cloud override; else the row's timer (`pump`,
   `custom_timer`); else its role's target. A socket with no role and no override is not commanded at all, so its
@@ -118,16 +122,30 @@ A socket outside the module's /24 is never found.
 - **CO2 on a controller**: the valve is a socket, and sub-second pulses do not survive HTTP, so it gets a fixed
   2 s pulse per 120 s window, timed in the 1 s control loop. The socket follows `co2_valve_open`, not
   `state.out_co2`: that is a runtime accumulator cleared only when a sample is buffered, and following it kept the
-  socket on long after the pulse. `co2`, `pump` and `custom_timer` skip the 30 s send floor for the same reason.
+  socket on long after the pulse. **On a fridge** a `co2` socket runs beside the built-in valve, on for the valve's
+  pulse rounded up to the next 5 s (5, 10 or 15 s), on a time of its own (`co2_socket_close`), and off at once when
+  the valve is shut for a reason. Until 2026-12-22 it followed the fridge's accumulator, which gave the same 5 s steps
+  while samples were buffered but left the socket on for good once the sample buffer was full, about ten minutes after
+  the connection was lost. `co2`, `pump` and `custom_timer` skip the 30 s send floor for the same reason.
 - **Firmware update**: before the download every socket is told OFF at once, overrides dropped, bounded at 20 s
-  ([device-protocol.md 10](../device-protocol.md#10-the-ota-path), step 5); a socket not reached switches itself off
-  by `PulseTime`.
+  ([device-protocol.md 10](../device-protocol.md#10-the-ota-path), step 5), a lost OFF sent up to twice more within
+  them; a socket not reached switches itself off by `PulseTime`, one added by address does not.
+- **An OFF counts only once the socket took it** (`off_confirmed`, since 2026-12-22). Until then it is sent again at
+  the role's send interval, 1 s for `co2`, with pauses of 10 s doubling to 300 s after every three tries - also when
+  the answer to the ON before it was dropped because the table changed meanwhile. Before, a lost OFF waited for the
+  60 s resend, and three of them for the 300 s backoff, so one lost packet left a CO2 valve open for a minute and
+  three for seven, with no `PulseTime` to end it on a socket added by address. A failed ON keeps the 300 s, which do
+  not hold up the OFF that follows.
+- **Another role or address ends a hold** (`assignSocket()`; [device-protocol.md 8.4](../device-protocol.md#84-the-socket-commands)): the
+  hold used to stay with the row, so a humidifier held on became a CO2 valve held open. A socket that is given up
+  with it - a `socket_set` with another address, or with no role - is sent one OFF where it was, unless it took one
+  already: nothing commands it from then on. If that one is lost, only its `PulseTime` ends it.
 - **`PulseTime` is written only at pairing.** A socket given another role later keeps the failsafe of the role it
   was paired with; pair it again to change it. `socket_pulse` (`pulseSeconds` in the API) is that failsafe, not a
   minimum on-time, and must never narrow the hold durations the app offers - a screen once read 1800 s as a lamp's
   minimum on-time.
 - **`message-smart-socket-cmd-failed` is told when three commands in a row failed, and once until one gets through**
-  (since 2026-12-10). Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
+  (since 2026-12-10); while an OFF is missed, which is repeated faster, after nine since it last answered, about a minute. Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
   and one unreachable socket wrote thousands of lines. The state in the socket report turns unknown with the first
   failure all the same. A socket that answers again at its address is not told.
 - **Open: `-address-lost` with `-readdressed` 8-9 s later** (hosted data, 2026-12-10: one controller, two sockets, four
@@ -143,6 +161,10 @@ A socket outside the module's /24 is never found.
 - `socket_set` and overrides go only to `SOCKET_HOST_TYPES` (controller, fridge); any other type gets 409
   `not_for_this_device`. Removing and testing need a row the device reported.
 - A socket is a view of `devices.state.hardware` and never stored twice.
+- **An address is a host name or a whole IPv4 address**, with a port where the socket needs one, and nothing else
+  (`socketAddressOf`, `shared-types/src/v1/socket-report.ts`, which the app and the route both ask). The firmware
+  checks length and spaces alone and answers no refusal, so `http://192.168.1.57/` or `999.1.1.1` was stored and
+  every command to it failed. The app takes the scheme, the slash and a name's closing dot off; the API refuses them.
 - Capabilities (`decodeCapabilities()`): the roles are `''` plus what the build announced, or the five deployed
   roles for a build that announces nothing. `''` (unassigned) has to stay in that list - no build can announce it
   in a comma-separated list, and without it a socket could be given a role but never handed back (a 409 until
@@ -204,14 +226,11 @@ A socket outside the module's /24 is never found.
 
 ## Open
 
-Both found reading the code on 2026-10-08, neither seen on a device:
+Found reading the code on 2026-10-08, not seen on a device:
 
 - A fridge reports no socket targets in test mode or under direct MQTT control, so every socket keeps its last
   state and is re-sent ([firmware.md](firmware.md#safety-stops-and-failsafe); the failsafe reports them off since
-  #145).
-- A fridge's `co2` socket follows `state.out_co2 > 0`, the accumulator the controller stopped using. It is cleared
-  with every buffered sample (5 s), but not while the sample buffer is full (no MQTT for about ten minutes), so the
-  socket can stay on and be re-sent ON every 60 s.
+  #145). Only a `co2` socket is told off on entry, since 2026-12-22.
 
 ## The Plantalytix Socket (`plug`)
 
@@ -222,10 +241,49 @@ Both found reading the code on 2026-10-08, neither seen on a device:
 - Protections - off above or below a temperature with a hysteresis, least on and off times in seconds - sit between
   every regulating mode and the relay (`checkLimits()`). Outside its temperatures the relay is off at once,
   whatever a least time says; least times only hold back a switch the mode asks for; all start disabled; the
-  `timer` mode is not held to them. Until 2026-10-04 the firmware read them and never applied them. A build that
-  keeps them reports `hardware-info:protections=on`, and the app greys them out for any other.
+  `timer` mode is not held to them. They count from when the relay really changed, whatever changed it - a lost
+  sensor, mode `off`, the timer, direct control, a firmware download (`switchRelay()`, the one place that sets the
+  relay). Switching off for them never waits; the relay then rests its least off time before the mode has it back.
+  Until 2026-12-22 only the regulating modes' own switches counted, so a compressor was on again seconds after a
+  lost sensor came back. Until 2026-10-04 the firmware read the limits and never applied them. A build that keeps
+  them reports `hardware-info:protections=on`, and the app greys them out for any other.
+- **Without a reading the relay is off** in every mode but `timer`: from boot until the first reading, after ten
+  failed reads in a row, and once an SCD4x has given no sample for 20 s. A sensor that is found again counts only
+  with its next reading. Before 2026-12-22 a sensor merely missing at boot was no failure: the socket regulated on
+  the 0 °C and 0 % its state starts with, so a heater or a humidifier was on until a sensor was plugged in, and for
+  the first five seconds of every start with an SCD4x. An SCD4x that lost its supply for a moment answers without
+  measuring, which no read reports as an error; the socket went on with its last sample until it was restarted.
+  Firmware from before still does both. Direct control (`mqttcontrol`) overrides it, as on the fridge.
+- **Without a reading it reports none**, only `sensor_type` and its relay. Firmware from before 2026-12-22 sends 0 °C
+  and 0 % until its first reading, and its last values with `sensor_type` 0 once the sensor failed - all day long
+  for a socket used only as a timer, which needs no sensor. The server takes both out at ingest (`socketSensors`),
+  before the store and the alarms: they made a place's card show 0 °C and raised its climate alarms. For the plug
+  alone: a controller repeats its last values too, and without them its alarms would fall silent with its sensor
+  ([firmware.md](firmware.md#safety-stops-and-failsafe)). Zeros stored before then stay in old curves.
+- **Two sockets wired together** (daisy chain): a socket without a sensor of its own takes temperature, humidity
+  and CO2 from the one it is plugged into, over I2C (`daisychain.cpp`), and reports `sensor_type` 3. The feature
+  stays exactly as it is, on the wire and in what it regulates (Chris, 2026-12-22) - so neither its payload nor its
+  check byte is tidied up. A reading from the chain counts like one of a sensor. The feeding socket sends its state
+  whether it has a reading or not: one that started without a sensor passes on 0 °C and 0 %, which the next one
+  takes for air.
+- Without day and night the socket regulates by its `day` points. Its own menu wrote the `night` points instead
+  until 2026-12-22, so a point set there changed nothing; what older firmware wrote stays in `night`, unused until
+  day and night are switched on.
+- The menu adds up to eight timer windows, as many as the app and the server take (`MOST_TIMER_WINDOWS`). More from
+  older firmware go on running; from 20 on a document no longer fits the 2048 bytes it is read into, and the socket
+  starts with its factory settings.
 - The app sets it by named settings: `PATCH /v1/devices/{id}/configuration` with `set`; the names and ranges are
   `PLUG` in `shared-types/src/v1/configuration-fields.ts`.
+- **Two pairs of figures are refused together although each fits its range** (`settingConflict`, the same file; 422,
+  and said under the figure in the app): a CO2 window as long as its period, which doses without a pause
+  (`co2_never_pauses`), and an "off above" and "off below" no further apart than the smaller of their two
+  hystereses, after which a socket once off stays off for good (`protections_never_release`). Overlapping
+  hystereses alone do not: the firmware latches each limit for itself, and one that lets go before the other sets is
+  enough (26/2 with 23/1 works, 26/2 with 24/2 does not; the spec walks both against a model of the latches). Only a
+  change to one of those figures or switches is asked, so a plug that already holds such a pair can still be set
+  otherwise. A write of the whole document and the plug's own menu are not asked. The app shows a protection's
+  figures while its switch is off too, muted, since switching it on can be refused for them, and says why right
+  under that switch.
 - **CO2 and an AIR fan**: `PUT /v1/devices/{id}/co2-fan` (`manage` on both devices) names the fan a socket slows
   while it doses CO2, and the speed it slows to (`co2inject.speed`, set by the owner, not a fixed figure); only
   `periodic` dosing slows one. Neither firmware knows the other: the server writes the fan's `co2inject` section
@@ -234,6 +292,10 @@ Both found reading the code on 2026-10-08, neither seen on a device:
   reverted by #154 (owner's decision, 2026-10-09) because the fan's control had worked before it. A fan that is gone
   does not fail the socket's write. A change on the fan's own menu ends the slowing until the socket is saved again
   in the app (the device loads its own upload back, [device-protocol.md](../device-protocol.md) §7).
+  Both firmwares divide by the CO2 period: a 0, which the socket's menu offered until 2026-12-22, restarted the
+  socket on every boot, before any message could reach it, and the fan the same once it was handed on. The menu
+  starts at 1, both read a 0 as a period left out (60 minutes), and the server neither keeps nor sends one, whoever
+  wrote it (`divides` in `document-figures.ts`), because firmware from before is still about.
   The pre-rewrite app (before #104) named these "Automatische Lüfter Dimmung" (the fan),
   "Lüftergeschwindigkeit während der Begasung" (`co2inject.speed`) and "Tag/Nacht Zyklus → Nur tagsüber aktivieren"
   (`usedaynight`, today "Nur tagsüber dosieren"); growers still use those words. With `usedaynight` the fan is

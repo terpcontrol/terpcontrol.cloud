@@ -132,20 +132,26 @@ function NewGrow() {
 }
 
 /** Grow where no grow is drawn: the page's own heading with the way to every grow, over what it says instead. */
-export function NoGrow({ children }: { children: ReactNode }) {
+export function NoGrow({
+  children,
+  startsBelow = false,
+}: {
+  children: ReactNode;
+  /** Whether the page itself offers to start a grow. */ startsBelow?: boolean;
+}) {
   const { t } = useTranslation();
 
   return (
     <section className={`${ui.stack3} ${styles.page}`}>
       <header className={styles.head}>
         <div className={styles.title}>
-          <h1>{t('shell.tabs.grow')}</h1>
           <div className={styles.actions}>
             <Link to={ALL_GROWS} className={`${ui.pill} ${styles.pill}`}>
               {t('grow.all.pill')}
             </Link>
-            <NewGrow />
+            {startsBelow ? null : <NewGrow />}
           </div>
+          <h1>{t('shell.tabs.grow')}</h1>
         </div>
       </header>
       {children}
@@ -184,9 +190,10 @@ export function GrowHead({ grow, plants, spaces, children = null }: { grow: Grow
   // The date is read where the account is: the day a grow ended on moves with the zone.
   const endedOn = grow.endedAt ? calendarDay(grow.endedAt, zone) : null;
   // A grow that has ended says how long it ran and when it ended; a running one its day and its phase, each explained where it is met.
-  // A grow reopened after its last plant came down is in no stage: that it is cut is what is true of it, as Start says.
-  const cut = !grow.endedAt && !summary.stage && plants.length > 0 && plants.every(plant => plant.status !== 'active');
-  const stage = summary.stage ? stageLabel(t, summary.stage, summary.preset) : t(cut ? 'start.allCut' : 'home.card.noPhase');
+  // A grow reopened after its last plant came down is in no stage, whichever its plants were cut in: that it is cut is
+  // what is true of it, as Start says.
+  const cut = !grow.endedAt && plants.length > 0 && plants.every(plant => plant.status !== 'active');
+  const stage = cut ? t('start.allCut') : summary.stage ? stageLabel(t, summary.stage, summary.preset) : t('home.card.noPhase');
   // How long an ended grow ran, which is also what its bar says where it ended without a phase: "Noch keine Phase" waits for one.
   const ran = endedOn
     ? [summary.dayNumber !== null ? t('grow.days', { count: summary.dayNumber }) : null, t('grow.ended', { date: endedOn })]
@@ -234,7 +241,7 @@ export function GrowHead({ grow, plants, spaces, children = null }: { grow: Grow
                   </>
                 ) : null}
                 {split ?? stage}
-                {!split && summary.stage && summary.stageWeek !== null ? (
+                {!cut && !split && summary.stage && summary.stageWeek !== null ? (
                   <>
                     {', '}
                     <Term topic="growWeek">{t('grow.week', { week: summary.stageWeek })}</Term>
@@ -242,7 +249,7 @@ export function GrowHead({ grow, plants, spaces, children = null }: { grow: Grow
                 ) : null}
               </>
             )}
-            {summary.isAuto && !endedOn ? (
+            {summary.isAuto && !endedOn && !cut ? (
               <>
                 {' · '}
                 <Term topic="autoTag">{t('home.card.auto')}</Term>

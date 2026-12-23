@@ -15,6 +15,7 @@ import { windowIsCurrent } from '@/screens/public/window';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import pageState from '@/ui/PageState.module.css';
 import { drawAt, json } from './harness';
+import { growOf } from './place-wire';
 import { translate } from './translations';
 
 /**
@@ -106,6 +107,8 @@ const page: PublicGrowPage = {
   preset: 'late_flowering',
   // Day 35 is the grow's week 5; the stage it names began two weeks ago.
   stageWeek: 2,
+  allCut: false,
+  stageGroups: [],
   plantCount: 3,
   strains: ['Amnesia', 'Gelato'],
   coverMediaId: 'cover-1',
@@ -304,6 +307,26 @@ describe('a public diary', () => {
     expect(screen.getByRole('article', { name: 'Today · Day 35' })).toHaveTextContent('Ø 23.6 °C · 60 %');
     // The page opens on its cover, which is the newest picture: today's card keeps its picture small rather than showing it wide a second time.
     expect(screen.getByRole('article', { name: 'Today · Day 35' })).not.toHaveAttribute('data-lead');
+  });
+
+  /** A diary whose last plant hung in the dryer read "Late flower · week 2" to everybody but its owner. */
+  it('says of a running grow that it is split or all cut, as its owner reads it, and nothing of the sort once it ended', () => {
+    const facts = (over: Partial<PublicGrowPage>) => {
+      const drawn = drawAt(<Diary page={{ ...page, ...over }} picture={publicPicture(page.slug)} now={NOW} />);
+      const said = screen.getByText(/Amnesia, Gelato · /).textContent;
+      drawn.unmount();
+      return said;
+    };
+    const split = [
+      { stage: 'flowering' as const, plantCount: 2 },
+      { stage: 'vegetative' as const, plantCount: 1 },
+    ];
+
+    expect(facts({ stageGroups: split })).toMatch(/^Late flower · 2 of 3 plants · Amnesia, Gelato/);
+    // The counts kept hidden, the stage most of it is in is all there is to say.
+    expect(facts({ plantCount: null, stageGroups: split.map(group => ({ ...group, plantCount: null })) })).toMatch(/^Late flower · week 2 · Amnesia/);
+    expect(facts({ plantCount: null, allCut: true })).toMatch(/^Every plant harvested · Amnesia, Gelato/);
+    expect(facts({ allCut: true, endedAt: at(1) })).toMatch(/^Late flower · week 2 · Amnesia/);
   });
 
   it('opens on the newest picture where the grow has no cover, and on no picture box where it has no picture', () => {
@@ -782,8 +805,35 @@ describe('a tent behind a link', () => {
   });
 
   /** A place's link with two grows: the owner's lines said whose they were, the reader's said nothing. */
+  it('says of each grow there whether it is split or all cut, as the place´s own card does', () => {
+    const cut = { ...growOf({ growId: 'grow-cut', name: 'Haze' }), plantCount: null, standingCount: null, allCut: true };
+    const split = growOf({
+      growId: 'grow-split',
+      name: 'Kush',
+      stageGroups: [
+        { stage: 'flowering', plantCount: 2 },
+        { stage: 'vegetative', plantCount: 1 },
+      ],
+    });
+    drawAt(<SharedSpace space={{ ...sharedSpace(at(0)), grows: [cut, split] }} token="a-token" picture={publicPicture('spring-run')} now={NOW} />);
+
+    const row = (name: string) => screen.getByText(name).closest('li');
+    expect(row('Haze')).toHaveTextContent('Day 29 · Every plant harvested');
+    expect(row('Haze')).not.toHaveTextContent('Flower');
+    expect(row('Kush')).toHaveTextContent('Day 29 · Flower · 2 of 3 plants');
+  });
+
   it('names the grow of each line where two grow in the place, and none beside one', () => {
-    const grow = (growId: string, name: string) => ({ growId, name, dayNumber: 4, stage: null, strains: [], plantCount: 0 });
+    const grow = (growId: string, name: string) => ({
+      growId,
+      name,
+      dayNumber: 4,
+      stage: null,
+      strains: [],
+      plantCount: 0,
+      allCut: false,
+      stageGroups: [],
+    });
     const lines = [
       entry({ id: 'e-first', growId: 'grow-1', text: 'In the first', occurredAt: at(0, 2) }),
       entry({ id: 'e-second', growId: 'grow-2', text: 'In the second', occurredAt: at(0, 1) }),

@@ -819,10 +819,33 @@ describe('linking Telegram', () => {
     await waitFor(() => expect(server.patched).toHaveLength(1));
     expect(lastPatch().channels.telegram).toBeNull();
     await waitFor(() => expect(toasts()).toEqual(['Telegram unlinked']));
+    // Only the link the bot sends connects a chat, so there is nothing to take back here.
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 });
 
 describe('the webhook', () => {
+  /** The form closed before the server had answered: refused, what was typed was gone with it. */
+  it.each([
+    ['Webhook', 'URL', 'https://ha.local/api/webhook/terp'],
+    ['E-mail', 'Address', 'other@example.org'],
+  ])('keeps the %s form with what was typed where the save is refused, and closes it once it is stored', async (channel, field, typed) => {
+    server.me = me({ channels: { email: 'you@example.org', telegram: null, webhook: null } });
+    server.refuse = { status: 500, code: 'internal', title: 'Internal', detail: '', errors: [] };
+    await drawLoaded();
+    if (channel === 'Webhook') fireEvent.click(screen.getByRole('switch', { name: channel }));
+    else fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText(field), { target: { value: typed } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await screen.findByRole('alert');
+    expect(screen.getByLabelText(field)).toHaveValue(typed);
+
+    server.refuse = null;
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByLabelText(field)).not.toBeInTheDocument());
+  });
+
   it('is saved with its host on the card and its headers as lines', async () => {
     await drawLoaded();
 

@@ -215,6 +215,18 @@ describe('what the camera page edits', () => {
     const refused = await owner.client.patch(`/v1/cameras/${camera}`).send({ stillIntervalSeconds: 5 }).expect(422);
 
     expect(refused.body.code).toBe('still_interval_too_short');
+
+    const rare = await owner.client.patch(`/v1/cameras/${camera}`).send({ stillIntervalSeconds: 3601 }).expect(422);
+    expect(rare.body.code).toBe('still_interval_too_long');
+  });
+
+  it('refuses such an interval of a new camera too', async () => {
+    const refused = await owner.client
+      .post('/v1/cameras')
+      .send({ kind: 'rtsp', name: 'Hasty', spaceId: tent, url: 'rtsp://10.0.0.41/s', stillIntervalSeconds: 5 })
+      .expect(422);
+
+    expect(refused.body.code).toBe('still_interval_too_short');
   });
 
   it('refuses a stream address on a camera that is not read from a stream', async () => {

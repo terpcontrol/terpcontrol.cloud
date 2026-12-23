@@ -4,7 +4,9 @@
     "off": "Aus"
   },
   "asking": {
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "discard": "Verwerfen",
+    "unsaved": "Was du hier eingegeben hast, ist noch nicht gespeichert."
   },
   "demo": {
     "opening": "Demo wird geöffnet …"
@@ -26,7 +28,12 @@
       "forInvitation": "Eine Einladung wartet: {{name}}. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "forInvitationUnnamed": "Eine Einladung wartet. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "handle": "Benutzername",
-      "handleNote": "Andere sehen hier nur diesen Namen.",
+      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–\u2060z, 0–\u20609 und . _ -",
+      "needed": {
+        "email": "Gib deine E-Mail-Adresse ein.",
+        "handle": "Wähle einen Benutzernamen.",
+        "password": "Wähle ein Passwort."
+      },
       "passwordNote": "Mindestens 8 Zeichen.",
       "create": "Konto anlegen",
       "creating": "Wird angelegt …",
@@ -46,6 +53,7 @@
     "activated": "Dein Konto ist aktiv. Melde dich jetzt an.",
     "emailConfirmed": "Deine neue Adresse ist bestätigt. Melde dich ab jetzt damit an.",
     "notActivated": "Dieses Konto ist noch nicht aktiviert. Der Code ist eben noch einmal an {{email}} gegangen – öffne den Link in der Mail oder gib den Code ein.",
+    "deactivated": "Dieses Konto ist abgeschaltet. Wieder einschalten kann es nur, wer diesen Server betreibt.",
     "deleted": "Dein Konto ist gelöscht.",
     "privacyNoteBefore": "Wie wir mit deinen Daten umgehen, steht in der",
     "privacyNoteLink": "Datenschutzerklärung",
@@ -139,7 +147,6 @@
       "holdWaits": "Offline: Das Licht lässt sich erst wieder von Hand halten, wenn das Gerät online ist."
     },
     "via": "über {{name}}",
-    "noStill": "noch kein Bild",
     "ago": "vor {{age}}",
     "buildUnread": "ließ sich nicht lesen",
     "update": {
@@ -315,7 +322,7 @@
   "message-device-firmware-update-title": "Update angefordert",
   "message-device-firmware-update-text": "Dein Gerät soll neue Firmware installieren. Ob das geklappt hat, steht in einer eigenen Zeile.",
   "message-ext-sensor-deviate-title": "Externer und interner Sensor weichen ab",
-  "message-ext-sensor-deviate-text": "Externer und interner Sensor messen deutlich verschieden. Prüfe, wo die Sensoren sitzen.",
+  "message-ext-sensor-deviate-text": "Externer und interner Sensor messen deutlich verschieden, einer von beiden misst falsch. Solange heizt, kühlt und entfeuchtet dein Gerät womöglich nicht richtig, und das Licht kann dunkel bleiben. Prüfe, wo die Sensoren sitzen, und tausche den aus, der falsch misst.",
   "message-ext-sensor-fail-title": "Externer Sensor ausgefallen!",
   "message-ext-sensor-fail-text": "Der externe Sensor ist ausgefallen.",
   "message-maintenance-mode-activated:0-title": "Wartung beendet",
@@ -447,8 +454,12 @@
     "alerts": "Meldungen",
     "account": "Ich",
     "feedback": "Feedback",
-    "feedbackHint": "Feedback senden - es wird ein öffentliches Issue auf GitHub",
+    "feedbackHint": "Feedback senden – es wird ein öffentliches Issue auf GitHub",
     "feedbackContext": "Debug-Infos für die Entwickler. Sie stehen auch im öffentlichen Issue: lösche, was du nicht teilen willst.",
+    "release": {
+      "ready": "Neue Version bereit. Sie lädt nach dem Speichern oder Schließen.",
+      "reload": "Ohne Speichern neu laden"
+    },
     "signInFailed": "Anmeldung nicht möglich. Bitte E-Mail und Passwort prüfen.",
     "signInTooMany": "Zu viele Anmeldeversuche. Bitte einen Moment warten und es erneut versuchen.",
     "tabs": {
@@ -466,6 +477,7 @@
     },
     "loadFailed": "Laden fehlgeschlagen.",
     "unreachable": "Server nicht erreichbar. Bitte erneut versuchen.",
+    "restoring": "Deine Anmeldung wird geprüft …",
     "cannotReach": {
       "title": "Server nicht erreichbar",
       "why": "Du bist noch angemeldet. Bei jedem Start fragt die App beim Server nach, und diesmal kam keine Antwort – vielleicht startet der Server gerade neu, oder die Verbindung ist abgerissen. Es ist nichts verloren, und du musst nichts neu eintippen; meist reicht es, es gleich noch einmal zu versuchen.",
@@ -648,6 +660,7 @@
     },
     "invite": {
       "noGrow": "Hier wächst noch nichts",
+      "noGrowNow": "Hier wächst gerade nichts",
       "startGrow": "Grow starten",
       "moveGrow": "Grow hierher",
       "noSensor": "Kein Sensor"
@@ -931,7 +944,7 @@
       "get": "Premium holen"
     },
     "schemes": {
-      "title": "Düngepläne",
+      "title": "Düngeschemas",
       "shipped": "Mit der App geliefert",
       "mine": "Meine",
       "weeks_one": "{{count}} Woche",
@@ -1326,6 +1339,7 @@
         "alreadyDown": "Bereits geerntet",
         "noWeight": "kein Gewicht",
         "belowZero": "{{name}}: Ein Gewicht ist 0 g oder mehr.",
+        "dryOverWet": "Trocken wiegt hier mehr als nass. Sind die Felder vertauscht?",
         "ended": "{{name}} ist beendet · hier ist sein Bericht",
         "told": "{{plants}} geerntet",
         "standingAgain_one": "{{plants}} steht wieder",
@@ -1399,6 +1413,7 @@
       "note": "Jeder Messwert erscheint als Kachel beim Messen im Eintrag, als Zeile im Tagebuch, als Kurve hier und im Verlauf und als Spalte im Export. Ob pro Pflanze oder pro Grow, legst du einmal fest.",
       "readingsUnread": "Die Messwerte ließen sich gerade nicht laden, deshalb fehlen sie in dieser Liste.",
       "template": {
+        "ph": "pH",
         "water_temp": "Wassertemperatur",
         "ppfd": "PPFD",
         "pot_size": "Topfgröße",
@@ -1424,6 +1439,8 @@
         "targetLabel": "Ziel",
         "from": "von",
         "to": "bis",
+        "nameTaken": "Ein anderer Messwert dieses Grows heißt schon „{{name}}“.",
+        "targetInverted": "„von“ liegt über „bis“. Das Ziel läuft vom kleineren zum größeren Wert.",
         "targetNote": "Bleiben beide Felder leer, gibt es kein Ziel; ist nur eines gefüllt, ist es eine Grenze.",
         "save": "Speichern",
         "saving": "Speichert …",
@@ -1458,7 +1475,9 @@
       "curve": {
         "alt": "{{name}} über den Grow: {{count}} Messwerte zwischen {{low}} und {{high}} {{unit}}",
         "span": "{{low}} bis {{high}} · zuletzt {{last}}",
+        "spanMany": "{{low}} bis {{high}} · {{count}} Pflanzen",
         "one": "Erst ein Messwert: {{last}}",
+        "ofPlant": "{{plant}}: {{value}}",
         "alt_one": "{{name}} über den Grow: ein Messwert, {{low}} {{unit}}"
       },
       "noteNoPlace": "Jeder Messwert erscheint als Kachel beim Messen im Eintrag, als Zeile im Tagebuch, als Kurve hier und als Spalte im Export. Ob pro Pflanze oder pro Grow, legst du einmal fest.",
@@ -1535,7 +1554,7 @@
       "plantType": "Art",
       "plantTypePlaceholder": "Medium",
       "flip": "Umstellung",
-      "noFlip": "keine · Auto",
+      "noFlip": "keine",
       "weekShort": "W{{week}}",
       "perLitre": "pro L",
       "refused": {
@@ -1543,7 +1562,11 @@
         "negative": "{{cell}}: Eine Dosis ist 0 oder mehr. Die Zelle bleibt, wie sie war."
       },
       "cellLabel": "{{product}}, Woche {{week}}",
-      "thisWeekLine": "Woche {{week}} ist diese Woche.",
+      "thisWeekLine": "Schema-Woche {{week}} ist diese Woche.",
+      "flowerWeekLine": "Schema-Woche {{week}} ist diese Woche: Blüte, Woche {{flower}}.",
+      "heldWeekLine": "Schema-Woche {{week}} gilt, bis der Grow in die Blüte geht.",
+      "heldPlantsWeekLine": "Schema-Woche {{week}} gilt, bis diese Pflanzen in die Blüte gehen.",
+      "flipMovedLine": "Das Schema beginnt die Blüte in W{{week}}, eingestellt ist W{{set}}.",
       "howLine": "Tipp auf eine Zelle, um sie zu ändern. Jede Zeile ist ein Produkt; mit „+ Produkt“ fügst du ein eigenes hinzu.",
       "addProduct": "+ Produkt",
       "productName": "Produkt",
@@ -1588,8 +1611,7 @@
         "back": "Düngeschema wie vor der Änderung",
         "none": "Grow ohne Düngeschema",
         "switched": "Düngeschema: {{name}}"
-      },
-      "leaveUnsaved": "Was du am Schema geändert hast, ist noch nicht gespeichert."
+      }
     },
     "menu": {
       "label": "Mehr zu {{name}}",
@@ -1718,7 +1740,7 @@
       "status": {
         "running": "Läuft",
         "paused": "Pausiert",
-        "stopped": "Gestoppt",
+        "stopped": "Läuft nicht",
         "completed": "Abgeschlossen"
       },
       "waiting": {
@@ -1731,7 +1753,7 @@
         "step": "Als Nächstes · Schritt {{number}}{{name}}",
         "loops": "Als Nächstes · zurück zu Schritt 1{{name}} – dieser Plan wiederholt sich.",
         "ends": "Das ist der letzte Schritt: Danach ist der Plan abgeschlossen.",
-        "atRest": "Solange er gestoppt ist, ändert er nichts; startest du ihn, beginnt er bei Schritt 1.",
+        "atRest": "Solange er nicht läuft, ändert er nichts; startest du ihn, beginnt er bei Schritt 1.",
         "completed": "Alle Schritte sind durchlaufen; startest du ihn erneut, beginnt er bei Schritt 1."
       },
       "applied": {
@@ -1795,7 +1817,6 @@
         "stepCount_other": "{{count}} Schritte",
         "noSteps": "Noch keine Schritte. Ohne Schritte kann ein Plan nicht laufen.",
         "save": "Plan speichern",
-        "leave": "Was du an diesem Plan geändert hast, verwerfen?",
         "refusedIn": "{{step}} – {{refusal}}"
       },
       "step": {
@@ -1804,6 +1825,7 @@
         "stage": "Phase",
         "stageNote": "In diese Phase setzt der Schritt den Grow hier; ohne Phase bleibt er in seiner.",
         "preset": "Klima-Preset",
+        "presetApart": "Die Werte unten weichen von „{{name}}“ ab. Tipp auf „{{name}}“, um dessen Werte zu übernehmen.",
         "duration": "Wie lange",
         "durationValue": "Wie lange, als Zahl",
         "durationUnit": "Wie lange, die Einheit",
@@ -1840,18 +1862,18 @@
       },
       "figure": {
         "dayTemperature": "Tag · Temperatur",
-        "dayHumidity": "Tag · Feuchte",
+        "dayHumidity": "Tag · Luftfeuchte",
         "nightTemperature": "Nacht · Temperatur",
-        "nightHumidity": "Nacht · Feuchte",
+        "nightHumidity": "Nacht · Luftfeuchte",
         "co2": "CO₂-Ziel",
         "light": "Lichtgrenze",
         "drying": {
           "nightTemperature": "Trocknung · Temperatur",
-          "nightHumidity": "Trocknung · Feuchte"
+          "nightHumidity": "Trocknung · Luftfeuchte"
         },
         "germination": {
           "nightTemperature": "Keimung · Temperatur",
-          "nightHumidity": "Keimung · Feuchte"
+          "nightHumidity": "Keimung · Luftfeuchte"
         }
       },
       "figureUnit": {
@@ -1916,6 +1938,7 @@
         "deleteAsk": "Vorlage „{{name}}“ löschen? Pläne, die schon aus ihr laufen, laufen weiter. Die Vorlage ist danach endgültig weg.",
         "deleteYes": "Ja, löschen",
         "told": {
+          "kept": "Vorlage „{{name}}“ gespeichert",
           "removed": "Vorlage „{{name}}“ gelöscht"
         }
       },
@@ -2126,7 +2149,6 @@
     "takeBackYes": "Löschen",
     "logAsPlanned": "Wie geplant eintragen",
     "saveFailed": "Der Eintrag konnte nicht gespeichert werden",
-    "draftKept": "Die App wurde gerade aktualisiert. Was du hier geschrieben hattest, ist noch da.",
     "photoTitle": "Fotoeintrag",
     "pictureAlt": "Bild {{n}} zu diesem Eintrag",
     "choosePicture": "Foto machen oder auswählen",
@@ -2135,8 +2157,6 @@
     "removePicture": "Bild {{n}} entfernen",
     "tagWhatYouDid": "Was hast du gemacht?",
     "tags": {
-      "watered": "Gegossen",
-      "fed": "Gedüngt",
       "topped": "Getoppt",
       "defoliated": "Entlaubt",
       "transplanted": "Umgetopft",
@@ -2175,10 +2195,11 @@
     "waterLitres": "Wasser in Litern",
     "lastTime": "Zuletzt {{ago}} · {{litres}} L",
     "plantLabel": "Welche Pflanze",
-    "plantGone": "gelöschte Pflanze",
+    "plantGone_one": "gelöschte Pflanze",
+    "plantGone_other": "{{count}} gelöschte Pflanzen",
     "plantRefused": "Diese Pflanze gibt es nicht mehr. Der Eintrag wurde nicht gespeichert und ist jetzt ohne sie wieder offen.",
-    "plantsGone_one": "Dazu eine gelöschte Pflanze: Die Zeile nennt sie weiter so, wie sie eingetragen wurde.",
-    "plantsGone_other": "Dazu {{count}} gelöschte Pflanzen: Die Zeile nennt sie weiter so, wie sie eingetragen wurden.",
+    "plantsGone_one": "Dazu eine gelöschte Pflanze: So steht sie auch in der Zeile.",
+    "plantsGone_other": "Dazu {{count}} gelöschte Pflanzen: So stehen sie auch in der Zeile.",
     "linePlants": "Welche Pflanzen",
     "alongGone_one": "der Eintrag davor nicht mehr im Tagebuch",
     "alongGone_other": "die {{count}} Einträge davor nicht mehr im Tagebuch",
@@ -2465,7 +2486,7 @@
     "noStillYet": "noch kein Bild",
     "name": "Name",
     "looksAt": "Zeigt auf",
-    "looksAtHint": "Kronendach, Seitenansicht …",
+    "looksAtHint": "z. B. Kronendach",
     "orientation": {
       "label": "Ausrichtung",
       "left": "Nach links drehen",
@@ -2515,10 +2536,12 @@
       "queuedNote": "Wartet, bis er an der Reihe ist. Du kannst die Seite verlassen – der Film erscheint dann hier.",
       "whatItSaid": "Technische Meldung",
       "failure": {
-        "allDark": "Jedes Bild in diesem Zeitraum wurde bei ausgeschaltetem Licht aufgenommen. Einen Film daraus stellst du unter „Eigenen Zeitraffer zusammenstellen“ mit „Bilder aus der Dunkelphase“ zusammen.",
+        "allDark": "Jedes Bild in diesem Zeitraum wurde bei ausgeschaltetem Licht aufgenommen. Filmen kannst du sie in einem eigenen Zeitraffer mit „Bilder aus der Dunkelphase“.",
         "tooFew": "Als er erstellt werden sollte, gab es in diesem Zeitraum noch nicht genug Bilder für einen Film.",
         "cameraGone": "Die Kamera dieses Films gibt es nicht mehr.",
         "encodeFailed": "Aus den Bildern dieses Zeitraums ließ sich kein Film erstellen.",
+        "gaveUp": "Das Erstellen wurde dreimal unterbrochen, zum Beispiel durch einen Neustart des Servers. Von allein wird es nicht noch einmal versucht.",
+        "picturesGone": "Einige Bilder des bisherigen Films gibt es nicht mehr. Deshalb bleibt er, wie er ist.",
         "unknown": "Der Film ließ sich nicht erstellen."
       },
       "kind": {
@@ -2575,7 +2598,8 @@
       "live": "online · vor {{age}}",
       "late": "letztes Bild vor {{age}}",
       "waits": "wartet auf {{device}}",
-      "since": "kein Bild seit {{time}}"
+      "since": "kein Bild seit {{time}}",
+      "unpaired": "entkoppelt seit {{time}}"
     },
     "picture": {
       "last": "letztes Bild von {{time}}"
@@ -2608,8 +2632,6 @@
     "about": "Über diese Kamera",
     "saved": "Kamera gespeichert · {{what}}",
     "unpaired": "{{name}} entkoppelt",
-    "leaveUnsaved": "Was du geändert hast, ist noch nicht gespeichert.",
-    "discard": "Verwerfen",
     "kind": {
       "terpcam_controller": "Terp Cam",
       "terpcam_standalone": "eigenständig · WLAN",
@@ -2665,7 +2687,7 @@
         "name": "Benennen",
         "nameLabel": "Name",
         "looksAtLabel": "Zeigt auf",
-        "looksAtHint": "Kronendach, Seitenansicht …",
+        "looksAtHint": "z. B. Kronendach",
         "save": "Speichern",
         "saving": "Wird gespeichert …"
       },
@@ -2876,7 +2898,7 @@
   },
   "alarms": {
     "noController": "Hier steht kein Gerät, für das es Alarme gibt. Stell zuerst ein Gerät an diesen Ort.",
-    "quietLine": "Stummschalten und Wartung",
+    "quietLine": "Unterschied zwischen Stummschalten und Wartung",
     "add": "+ Eigener Alarm",
     "group": {
       "climateOf": "Aus dem Klima {{name}}",
@@ -3015,6 +3037,7 @@
       "on": "Alarm „{{name}}“ an",
       "off": "Alarm „{{name}}“ aus",
       "made": "Alarm „{{name}}“ angelegt",
+      "saved": "Alarm „{{name}}“ gespeichert",
       "silenced": "„{{name}}“ 1 Std stumm",
       "loud": "„{{name}}“ wieder laut"
     },
@@ -3082,6 +3105,8 @@
       "missing": {
         "label": "Zum Speichern fehlt noch, was zu tun ist.",
         "subject": "Zum Speichern fehlt noch, worum es geht: ein Grow oder ein Ort.",
+        "days": "Zum Speichern fehlt noch, alle wie viele Tage: eine ganze Zahl ab 1.",
+        "litres": "Zum Speichern fehlt noch eine Litermenge über 0. Du kannst das Feld auch leer lassen.",
         "day": "Zum Speichern fehlt noch der Tag."
       },
       "kind": "Art",
@@ -3112,7 +3137,7 @@
     "confirm": {
       "ask": "Das bestätigt den Schritt und startet {{name}}; es lässt sich nicht zurücknehmen.",
       "askEnds": "Das bestätigt den letzten Schritt und schließt den Plan ab; es lässt sich nicht zurücknehmen.",
-      "askUnnamed": "Das bestätigt den Schritt und startet den nächsten; es lässt sich nicht zurücknehmen.",
+      "askUnnamed": "Das bestätigt den Schritt; es lässt sich nicht zurücknehmen.",
       "yes": "Schritt bestätigen"
     },
     "stepIsManaged": "Wer einen Schritt bestätigt, schaltet den Plan weiter und schickt die Zielwerte des nächsten Schritts an das Gerät. Das darf nur, wer den Ort steuern darf.",
@@ -3155,7 +3180,6 @@
     "pauseReasonGermination": "Keimung von Hand anders gewählt",
     "save": "Speichern",
     "saving": "Wird gespeichert …",
-    "discard": "Verwerfen",
     "readOnly": "Hier kannst du nur schauen, aber nichts einstellen.",
     "endsOn": "Danach gilt das Klima {{name}} mit seinen Zielwerten, und die Alarme richten sich nach ihm.",
     "endsOnNothing": "Danach gelten wieder die Zielwerte von vorher. Die Alarme des Klimas fallen weg, bis wieder ein Klima eingestellt ist.",
@@ -3500,7 +3524,9 @@
       "sockets": "Gemeldete Steckdosen",
       "noSockets": "noch keine",
       "notReported": "noch nicht gemeldet",
-      "cam": "Kamera",
+      "cam": "Terp Cam",
+      "camCoupled": "gekoppelt",
+      "noCam": "noch keine",
       "pairTheCam": "Terp Cam koppeln"
     },
     "camOnly": {
@@ -3655,7 +3681,7 @@
       "camerasOwn": "Kameras zeigt die Liste nur, soweit dieses Konto sie sehen kann – anders als die Zahl auf der Zustandskarte, die für den ganzen Server gilt",
       "loadMore": "Rest laden",
       "noMatch": "Kein Gerät passt zu diesen Filtern.",
-      "noMatchSearch": "Kein Gerät passt zu „{{search}}“. Gesucht wird in ID, Seriennummer, Name und Handle des Besitzers, nicht im Ort.",
+      "noMatchSearch": "Kein Gerät passt zu „{{search}}“. Gesucht wird in ID, Seriennummer, Name und Benutzername des Besitzers, nicht im Ort.",
       "clearFilters": "Alles zeigen",
       "empty": "Auf diesem Server hat sich noch kein Gerät registriert.",
       "column": {
@@ -3787,7 +3813,7 @@
       "title": "Benutzer",
       "search": "Suchen",
       "create": "+ Konto",
-      "noMatch": "Kein Konto passt zu „{{search}}“. Gesucht wird in Handles und E-Mail-Adressen.",
+      "noMatch": "Kein Konto passt zu „{{search}}“. Gesucht wird in Benutzernamen und E-Mail-Adressen.",
       "showing": "{{shown}} von {{loaded}} geladenen gezeigt",
       "active": "aktiv",
       "notActivated": "nicht aktiviert",
@@ -3823,7 +3849,7 @@
       "typeHandle": "Tippe zur Bestätigung {{handle}} ein",
       "deleteIt": "Konto löschen",
       "column": {
-        "handle": "Handle",
+        "handle": "Benutzername",
         "address": "Adresse",
         "state": "Zustand",
         "created": "Angelegt",
@@ -3913,6 +3939,7 @@
       "task_done_already": "Diese Aufgabe wurde schon abgehakt.",
       "occurred_in_the_future": "Ein Eintrag hält fest, was passiert ist. Er kann zurück-, aber nicht vorausdatiert werden.",
       "too_many_requests": "Zu viele Versuche in kurzer Zeit. Warte eine Minute und versuche es erneut.",
+      "too_many_addresses": "So viele neue Adressen gehen an einem Tag nicht. Versuche es morgen wieder.",
       "space_in_use": "Dieser Ort lässt sich noch nicht entfernen.",
       "device_here": "Hier steht noch ein Gerät.",
       "camera_here": "Hier schaut noch eine Kamera hinein.",
@@ -3926,13 +3953,24 @@
       "account_not_active": "Ein Konto, mit dem sich niemand anmelden kann, kann nicht das Demo-Konto sein.",
       "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
+      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–\u2060z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
+      "co2_never_pauses": "Der Plantalytix Socket muss kürzer dosieren, als das Intervall lang ist – sonst dosiert er durchgehend.",
+      "protections_never_release": "Einmal aus, ginge der Plantalytix Socket nie wieder an: „Aus über“ muss um mehr als den kleineren der beiden Abstände über „Aus unter“ liegen.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
+      "still_interval_too_short": "Eine Kamera macht höchstens alle 30 Sekunden ein Bild.",
+      "still_interval_too_long": "Eine Kamera macht mindestens einmal in der Stunde ein Bild.",
       "not_a_stream_address": "Eine Stream-Adresse beginnt mit rtsp:// oder rtsps:// und nennt die Kamera, etwa rtsp://192.168.1.40:554/stream1.",
-      "all_dark": "Jedes Bild in diesem Zeitraum wurde bei ausgeschaltetem Licht aufgenommen. Einen Film daraus stellst du unter „Eigenen Zeitraffer zusammenstellen“ mit „Bilder aus der Dunkelphase“ zusammen.",
+      "all_dark": "Jedes Bild in diesem Zeitraum wurde bei ausgeschaltetem Licht aufgenommen. Filmen kannst du sie in einem eigenen Zeitraffer mit „Bilder aus der Dunkelphase“.",
       "too_few_pictures": "In diesem Zeitraum gibt es zu wenige Bilder für einen Film.",
+      "pictures_gone": "Vielleicht fehlen inzwischen Bilder vom Anfang dieses Films. Deshalb bleibt er, wie er ist. Neuere Bilder filmst du in einem eigenen Zeitraffer mit dem Zeitraum „Eigener“.",
       "place_holds_a_climate": "Ein Ort hat nur ein Klima, und dort regelt es schon ein Controller oder ein Kühlschrankmodul. Stell dieses Gerät an einen eigenen Ort.",
       "grow_stands_nowhere": "Hier stand der Grow zuerst – davor gibt es keinen Ort, an dem er wieder stehen könnte.",
       "grow_already_there": "Dort steht der Grow schon. Wähle einen anderen Ort.",
+      "grow_moved_meanwhile": "Die Orte des Grows haben sich gerade geändert. Sieh nach, wo er jetzt steht, und versuch es dann noch einmal.",
+      "moved_before_it_stood_there": "Da standen die Pflanzen noch nicht an ihrem jetzigen Ort. Wähle einen späteren Tag oder korrigiere, seit wann sie dort stehen.",
+      "before_the_grow_began": "Da hatte der Grow noch nicht begonnen. Wähle einen späteren Tag oder ändere den Start des Grows.",
+      "measurement_target_inverted": "Ein Ziel läuft vom kleineren zum größeren Wert.",
+      "measurement_name_taken": "Zwei Messwerte eines Grows können nicht gleich heißen. Wähle einen anderen Namen.",
       "password_too_short": "Ein neues Passwort braucht mindestens 8 Zeichen.",
       "terms_not_accepted": "Bestätige bitte, dass du mindestens 18 bist, und akzeptiere die Nutzungsbedingungen.",
       "terms_changed": "Die Nutzungsbedingungen haben sich eben noch einmal geändert. Lies sie bitte erneut, bevor du sie akzeptierst.",
@@ -3994,15 +4032,15 @@
     },
     "stage": {
       "title": "Phase",
-      "text": "Die Phase sagt, wie weit die Pflanzen sind, von der Keimung bis zur Reifung. Keimung heißt überall dasselbe: Samen keimen im Dunkeln, und mit ihrem Klima schaltet das Gerät das Licht aus; der Sämling ist die erste Phase mit Licht. Beginnst du eine Phase, kommt sie mit Startdatum und einer Tagebuchzeile in den Grow – und mit ihrem Klima auch ihre Alarmregeln für die Geräte, bei denen die Pflanzen stehen (die Reifung hat keine). Trägst du sie nur ein, bleiben Klima und Alarme, wie sie sind: Die Alarme eines Orts richten sich nach dem Klima, das dort eingestellt ist – auch wenn dort ein zweiter Grow steht. Die Phase zählt die Tage und Wochen des Grows – danach richten sich Düngeplan und Kurven. Bei einem beendeten Grow berichtigt eine nachgetragene Phase nur, was er durchlaufen hat, und ändert sonst nichts."
+      "text": "Die Phase sagt, wie weit die Pflanzen sind, von der Keimung bis zur Reifung. Keimung heißt überall dasselbe: Samen keimen im Dunkeln, und mit ihrem Klima schaltet das Gerät das Licht aus; der Sämling ist die erste Phase mit Licht. Beginnst du eine Phase, kommt sie mit Startdatum und einer Tagebuchzeile in den Grow – und mit ihrem Klima auch ihre Alarmregeln für die Geräte, bei denen die Pflanzen stehen (die Reifung hat keine). Trägst du sie nur ein, bleiben Klima und Alarme, wie sie sind: Die Alarme eines Orts richten sich nach dem Klima, das dort eingestellt ist – auch wenn dort ein zweiter Grow steht. Die Phase zählt die Tage und Wochen des Grows – danach richten sich die Kurven. Mit der Blüte beginnt auch im Düngeschema die Blüte. Bei einem beendeten Grow berichtigt eine nachgetragene Phase nur, was er durchlaufen hat, und ändert sonst nichts."
     },
     "stepPreset": {
       "title": "Ein Preset im Schritt",
-      "text": "Hier benennt ein Preset nur die Phase genauer – „Auto“ für einen Autoflower, „Späte Blüte“ für die letzten Wochen. Zielwerte schickt es keine: Der Schritt setzt nur die Werte unten."
+      "text": "Ein Preset füllt die Werte unten aus, mit Lichtstunden, Lichtgrenze und CO₂. Du kannst danach jeden Wert ändern: Der Schritt setzt, was unten steht. „Lassen, wie sie sind“ leert die Werte, dann ändert er nur die Phase. „Auto“ und „Späte Blüte“ benennen dazu die Phase genauer."
     },
     "plan": {
       "title": "Grow-Plan",
-      "text": "Eine Liste von Schritten, jeder mit Phase, Dauer und den Zielwerten, die das Gerät halten soll. Solange er läuft, schaltet die Cloud nach Ablauf eines Schritts weiter und schickt die Zielwerte des aktuellen Schritts jede Stunde erneut, in der das Gerät online ist. Speichern startet einen Plan nicht, und solange er gestoppt ist, ändert er nichts: Das Gerät behält, worauf es zuletzt eingestellt wurde. Ein Gerät, das seine Einstellungen noch nicht geschickt hat, bekommt keinen Schritt – der Schritt würde sonst seine eigene Abstimmung überschreiben –, und eines, das kein Klima regelt, kann mit den Werten nichts anfangen."
+      "text": "Eine Liste von Schritten, jeder mit Phase, Dauer und den Zielwerten, die das Gerät halten soll. Solange er läuft, schaltet die Cloud nach Ablauf eines Schritts weiter und schickt die Zielwerte des aktuellen Schritts jede Stunde erneut, in der das Gerät online ist. Speichern startet einen Plan nicht, und solange er nicht läuft, ändert er nichts: Das Gerät behält, worauf es zuletzt eingestellt wurde. Ein Gerät, das seine Einstellungen noch nicht geschickt hat, bekommt keinen Schritt – der Schritt würde sonst seine eigene Abstimmung überschreiben –, und eines, das kein Klima regelt, kann mit den Werten nichts anfangen."
     },
     "planMoves": {
       "title": "Starten und pausieren",
@@ -4042,7 +4080,7 @@
     },
     "phaseCorrection": {
       "title": "Korrigieren oder zurückziehen",
-      "text": "Beides ändert nur die Aufzeichnung: das Datum der Phase, die Tageszählung, die mit ihr beginnt, und ihre Tagebuchzeile. Keins von beiden nimmt Zielwerte oder Licht zurück, die die Geräte damals bekommen haben."
+      "text": "Beides ändert nur die Aufzeichnung: das Datum der Phase, die Tageszählung, die mit ihr beginnt, ihre Tagebuchzeile und, wenn es die Blüte ist, die Woche im Düngeschema. Keins von beiden nimmt Zielwerte oder Licht zurück, die die Geräte damals bekommen haben."
     },
     "autoflower": {
       "title": "Photoperiodisch oder Autoflower",
@@ -4066,7 +4104,7 @@
     },
     "feedFlip": {
       "title": "Umstellung",
-      "text": "Das Schema wird nach der Grow-Woche gelesen, gezählt ab Tag 1. Die Umstellung sagt, wann der Grow auf 12/12 ging, und kennzeichnet die Wochen des Schemas ab dann als Blüte; sie schaltet kein Licht um und beginnt keine Phase."
+      "text": "Die Woche, in der im Schema die Blüte beginnt. Sobald der Grow in die Phase Blüte geht, gilt diese Woche – auch wenn das früher oder später ist, als das Schema es vorsieht: Kommt die Blüte früher, fallen die Wochen bis dahin weg; kommt sie später, gilt die letzte Woche vor der Blüte weiter. Mit „keine“ zählen allein die Wochen des Grows ab Tag 1. Schon eingetragene Düngungen bleiben, wie sie sind. Die Umstellung hier schaltet kein Licht um und beginnt keine Phase."
     },
     "muteAll": {
       "title": "Alles stumm",
@@ -4416,7 +4454,7 @@
     },
     "feedGrid": {
       "title": "Das Raster",
-      "text": "Tipp auf eine Zelle, um sie zu ändern. Jede Zeile ist ein Produkt; mit „+ Produkt“ fügst du ein eigenes hinzu. Die Blüte-Spalten beginnen in der Woche der Umstellung. EC-Werte sind das, was dein Messgerät mit diesem Wasser anzeigen sollte (Tabellenwert + Wasser-EC). Die Tabelle des Herstellers ist ein Ausgangspunkt, keine Vorschrift. Änderungen an diesem Raster betreffen nur, was diese Pflanzen bekommen. Ein Schema im eigenen Regal ist eine Kopie: Bearbeitest du es später, bleibt jeder laufende Grow genau so gedüngt wie bisher."
+      "text": "Tipp auf eine Zelle, um sie zu ändern. Jede Zeile ist ein Produkt; mit „+ Produkt“ fügst du ein eigenes hinzu. Die Spalten ab der Woche der Umstellung sind die Blüte: Sie gelten ab dem Tag, an dem der Grow in die Phase Blüte geht. EC-Werte sind das, was dein Messgerät mit diesem Wasser anzeigen sollte (Tabellenwert + Wasser-EC). Die Tabelle des Herstellers ist ein Ausgangspunkt, keine Vorschrift. Änderungen an diesem Raster betreffen nur, was diese Pflanzen bekommen. Ein Schema im eigenen Regal ist eine Kopie: Bearbeitest du es später, bleibt jeder laufende Grow genau so gedüngt wie bisher."
     },
     "harvestWeights": {
       "title": "Gewicht",
@@ -4869,9 +4907,13 @@
     "title": "{{name}} abgeben",
     "sureTitle": "Gerät abgeben?",
     "what": "„{{name}}“ verschwindet aus deinem Konto. Wer das Gerät danach in der Hand hat, fügt es mit dem Code auf seinem Display zum eigenen Konto hinzu.",
-    "goes": "Mit dem Gerät gehen sein Grow-Plan, seine Alarme und die Kamera, die über das Gerät verbunden ist.",
-    "goesAlarms": "Mit dem Gerät gehen seine Alarme.",
-    "goesAlarmsAndCam": "Mit dem Gerät gehen seine Alarme und die Kamera, die über das Gerät verbunden ist.",
+    "goesWithIt": "Mit dem Gerät gehen {{what}}.",
+    "goes": {
+      "plan": "sein Grow-Plan",
+      "alarms": "seine Alarme",
+      "camera": "die Kamera „{{name}}“"
+    },
+    "goesUnread": "Mit dem Gerät gehen seine Alarme und, falls vorhanden, sein Grow-Plan und die Kameras, die über das Gerät verbunden sind.",
     "stays": "Der Ort {{place}} und sein Tagebuch bleiben. Am Gerät selbst ändert sich nichts: Es regelt mit seinen letzten Einstellungen weiter, bis jemand anderes es hinzufügt.",
     "staysNowhere": "Am Gerät selbst ändert sich nichts: Es regelt mit seinen letzten Einstellungen weiter, bis jemand anderes es hinzufügt.",
     "next": "Weiter",
@@ -4892,7 +4934,7 @@
   "firmwarePin": {
     "label": "Firmware-Version",
     "pick": "Build wählen …",
-    "none": "Keine Builds für diese Geräteklasse",
+    "none": "Für dieses Gerät gibt es keine Version zur Auswahl",
     "running": "läuft",
     "wasStable": "war stabil",
     "install": "Installieren …",
@@ -4925,7 +4967,7 @@
     },
     "problem": {
       "role": "Wähle eine Rolle.",
-      "address": "Eine Adresse ohne Leerzeichen, höchstens 40 Zeichen.",
+      "address": "Name oder IP-Adresse der Steckdose, etwa 192.168.1.50, höchstens 40 Zeichen.",
       "credentials": "Benutzer und Passwort haben höchstens 48 Zeichen.",
       "timer": "Die Einschaltdauer muss kürzer sein als der Abstand, und der Abstand höchstens einen Tag.",
       "timerFirmware": "Diese Firmware kennt keine Zeitschaltung. Sie kommt mit einem Firmware-Update."
@@ -4959,6 +5001,7 @@
     "waiting": "{{device}} hat seine Einstellungen noch nicht geschickt, darum lässt sich hier noch nichts ändern.",
     "unheard": "{{device}} hat sich noch nicht gemeldet. Sobald es online ist, schickt es seine Einstellungen, und hier lässt sich etwas ändern.",
     "status": "Werte kommen an · Plantalytix Socket: {{mode}}",
+    "statusAirless": "Plantalytix Socket: {{mode}}",
     "statusLight": "Werte kommen an · Licht {{on}}–{{off}}",
     "statusFan": "Werte kommen an · Lüfter läuft: {{mode}}"
   },
@@ -5006,6 +5049,7 @@
       "one": "Zeitfenster {{number}}",
       "removed": "Zeitfenster {{window}} entfernt"
     },
+    "airless": "Der Plantalytix Socket schaltet hier nach seinem Sensor, und der misst nichts. Prüfe, ob der Sensor richtig steckt. Die Zeitschaltung geht auch ohne ihn.",
     "summary": {
       "rising": "ein unter {{on}} · aus über {{off}}",
       "falling": "ein über {{on}} · aus unter {{off}}",
@@ -5202,7 +5246,7 @@
       },
       "deleting": {
         "title": "Löschen:",
-        "text": "Unter Ich › Konto löschen entfernst du dein Konto mit allem, was dazu gehört."
+        "text": "Unter Ich › Konto › Mein Konto löschen entfernst du dein Konto mit allem, was dazu gehört."
       }
     },
     "operator": "Verantwortlich für diese Daten ist, wer diesen Server betreibt.",
@@ -5240,6 +5284,7 @@
         "drying": "aus · Trocknung",
         "germination": "aus · Keimung"
       },
+      "sensorFailed": "Sensor ausgefallen",
       "darkWhy": {
         "off": "Regelung aus",
         "drying": "Trocknung",
@@ -5292,8 +5337,6 @@
       "germination": "Keimung",
       "light": "Licht",
       "none": "Noch keine Zielwerte.",
-      "awaiting": "Wartet auf die Einstellungen des Geräts.",
-      "awaitingClimate": "{{climate}} wird gesetzt, sobald das Gerät seine Einstellungen schickt.",
       "roundTheClock": "Rund um die Uhr",
       "now": "jetzt",
       "bySchedule": {
@@ -5372,6 +5415,11 @@
       "maintenanceUntil": "bis {{until}} · Regelung und Alarme pausiert",
       "settling": "Wartung vorbei · Alarme ruhen noch bis {{until}}",
       "stale": "Letzte Werte von {{time}} · das Gerät meldet sich verzögert",
+      "sensorFailed": "Sensor ausgefallen · Licht bleibt aus",
+      "plugAirless": {
+        "off": "Kein Sensorwert · Plantalytix Socket bleibt aus",
+        "on": "Kein Sensorwert · Plantalytix Socket läuft trotzdem"
+      },
       "noTargets": "Werte kommen an · noch keine Zielwerte",
       "waiting": "Wartet auf die ersten Werte",
       "controlOff": "Regelung aus: Das Gerät hält keine Zielwerte",
@@ -5560,6 +5608,7 @@
         "germination": "dunkel, solange der Ort keimt",
         "drying": "dunkel, solange der Ort trocknet"
       },
+      "sensorFailed": "Der Sensor misst nichts. Ohne ihn merkt das Lampenmodul nicht, wenn es unter dem Licht zu heiß wird. Deshalb bleibt das Licht aus, bis er wieder misst. Prüfe, ob er richtig steckt.",
       "darkenedBack": "danach wieder {{level}}"
     },
     "preset": {

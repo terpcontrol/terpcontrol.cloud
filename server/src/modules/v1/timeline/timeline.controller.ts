@@ -64,7 +64,8 @@ export class TimelineController {
 
   @Get(':id/timeline')
   @UseGuards(OptionalSessionGuard, AccessGuard)
-  @Requires('view', 'space')
+  // A link on a grow draws its curves from here: the place's, over the grow's stay in the link's window.
+  @Requires('view', 'space', 'id', { throughGrow: true })
   @ApiOperation({
     summary: 'Everything the Timeline draws over one range: frames, panels, night, alarms, lanes and the lines of the diary',
     ...SHARED_READ_OPERATION,

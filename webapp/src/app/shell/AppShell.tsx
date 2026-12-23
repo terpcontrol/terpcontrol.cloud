@@ -11,6 +11,7 @@ import { NewsNotice } from './NewsNotice';
 import { LostSight } from './LostSight';
 import { ZoneAdoption } from './ZoneAdoption';
 import { useFocusRescue } from '@/ui/focus-rescue';
+import { ReleaseWaits } from '@/ui/ReleaseWaits';
 import { usePageTitle } from './page-title';
 import styles from './AppShell.module.css';
 
@@ -44,6 +45,7 @@ export function AppShell() {
       <LostSight />
       {bare ? (
         <main className={styles.setup} ref={main} id="main" tabIndex={-1} data-bare>
+          <ReleaseWaits />
           <Outlet />
         </main>
       ) : (
@@ -56,6 +58,7 @@ export function AppShell() {
           <div className={styles.column}>
             <TopBar wide={handles.some(handle => handle?.wide === true)} />
             <main className={styles.main} ref={main} id="main" tabIndex={-1}>
+              <ReleaseWaits />
               <ZoneAdoption />
               {news ? <LayoutNotice news={news} onClose={seen} /> : onStart ? <NewsNotice /> : null}
               <Outlet />

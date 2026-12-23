@@ -8,6 +8,7 @@ import { PUBLIC_WIDTH, type EarlierWeeks, type Picture } from '@/api/public';
 import { initials } from '@/ui/handle';
 import ui from '@/ui/ui.module.css';
 import { Days } from '@/screens/grow/diary/Diary';
+import { insteadOfPhase } from '@/screens/grow/progress';
 import { harvestWord, picturesOfDay, type DiaryReader } from '@/screens/grow/diary/days';
 import { NothingHere } from '@/ui/PageState';
 import { Photo } from '@/ui/Photo';
@@ -189,21 +190,24 @@ function Facts({ page }: { page: PublicGrowPage }) {
   const { t } = useTranslation();
   const from = DateTime.fromISO(page.startedAt);
   const until = page.endedAt ? DateTime.fromISO(page.endedAt) : null;
+  const stage = page.stage ? stageLabel(t, page.stage, page.preset) : null;
+  // A running grow that is split or all cut is said as its owner's page says it, and the week of one stage with neither.
+  const instead = page.endedAt ? null : insteadOfPhase(t, page, stage ?? '');
 
   const parts = [
     // A grow that ended without a phase is said by how long it ran: "Noch keine Phase" waits for one.
-    page.stage
-      ? stageLabel(t, page.stage, page.preset)
-      : page.endedAt
+    instead ??
+      stage ??
+      (page.endedAt
         ? page.dayNumber !== null
           ? t('grow.days', { count: page.dayNumber })
           : null
-        : t('home.card.noPhase'),
+        : t('home.card.noPhase')),
     // The week of the stage the word before it names, which is what the owner's
     // own header says. Glued to a stage name, the week of the whole grow
     // told a reader that a grow had been curing for thirty-two weeks when it
     // had been curing for twelve.
-    page.stageWeek !== null ? t('grow.week', { week: page.stageWeek }) : null,
+    page.stageWeek !== null && !instead ? t('grow.week', { week: page.stageWeek }) : null,
     page.strains.length > 0 ? page.strains.join(', ') : null,
     page.plantCount ? t('home.card.plants', { count: page.plantCount }) : null,
     t(`publicPage.type.${page.type}`),

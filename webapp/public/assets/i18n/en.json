@@ -4,7 +4,9 @@
     "off": "Off"
   },
   "asking": {
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "discard": "Discard",
+    "unsaved": "What you entered here is not saved yet."
   },
   "demo": {
     "opening": "Opening the demo …"
@@ -26,7 +28,12 @@
       "forInvitation": "An invitation is waiting: {{name}}. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "forInvitationUnnamed": "An invitation is waiting. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "handle": "Username",
-      "handleNote": "The only name anybody here ever sees.",
+      "handleNote": "The only name anybody here ever sees. Allowed: a–\u2060z, 0–\u20609 and . _ -",
+      "needed": {
+        "email": "Enter your e-mail address.",
+        "handle": "Choose a username.",
+        "password": "Choose a password."
+      },
       "passwordNote": "At least 8 characters.",
       "create": "Create the account",
       "creating": "Creating …",
@@ -46,6 +53,7 @@
     "emailConfirmed": "Your new address is confirmed. Sign in with it from now on.",
     "activated": "Your account is active. Sign in now.",
     "notActivated": "This account is not activated yet. The code has just been sent to {{email}} again – open the link in the mail or enter the code.",
+    "deactivated": "This account is switched off. Only whoever runs this server can switch it on again.",
     "deleted": "Your account is deleted.",
     "privacyNoteBefore": "How we handle your data is described in the",
     "privacyNoteLink": "privacy policy",
@@ -139,7 +147,6 @@
       "holdWaits": "Offline: holding the light by hand works again once the device is online."
     },
     "via": "via {{name}}",
-    "noStill": "no picture yet",
     "ago": "{{age}} ago",
     "buildUnread": "could not be read",
     "update": {
@@ -169,7 +176,7 @@
     "panel": {
       "firmware": "Firmware",
       "firmwareFrom": "from {{day}}",
-      "firmwareUnknown": "version not known",
+      "firmwareUnknown": "Version not known",
       "updateOwed": "New firmware is being installed; the device restarts once while it is.",
       "updateFailed": "New firmware did not install ({{ago}}). The device keeps running the one it has, and it is tried again while it is online.",
       "channel": {
@@ -315,7 +322,7 @@
   "message-device-firmware-update-title": "Update asked for",
   "message-device-firmware-update-text": "Your device was told to install new software. Whether it did is a separate line.",
   "message-ext-sensor-deviate-title": "External and internal sensor deviation",
-  "message-ext-sensor-deviate-text": "External and internal sensor differ! Check sensor placement!",
+  "message-ext-sensor-deviate-text": "The external and internal sensors read far apart, so one of them is wrong. Until that is fixed, your device may not heat, cool or dehumidify properly, and the light may stay dark. Check where the sensors sit, and replace the one that reads wrong.",
   "message-ext-sensor-fail-title": "External sensor has failed!",
   "message-ext-sensor-fail-text": "The external sensor has failed!",
   "message-maintenance-mode-activated:0-title": "Maintenance ended",
@@ -447,8 +454,12 @@
     "alerts": "Alerts",
     "account": "Me",
     "feedback": "Feedback",
-    "feedbackHint": "Send feedback - it becomes a public issue on GitHub",
+    "feedbackHint": "Send feedback – it becomes a public issue on GitHub",
     "feedbackContext": "Debug info for the developers. It goes into the public issue too: delete anything you do not want to share.",
+    "release": {
+      "ready": "New version ready. It loads once you save or close.",
+      "reload": "Reload without saving"
+    },
     "signInFailed": "Could not sign in. Please check your e-mail and password.",
     "signInTooMany": "Too many sign-in attempts. Please wait a moment and try again.",
     "tabs": {
@@ -466,6 +477,7 @@
     },
     "loadFailed": "Could not load.",
     "unreachable": "Could not reach the server. Try again.",
+    "restoring": "Checking your sign-in …",
     "cannotReach": {
       "title": "Could not reach the server",
       "why": "You are still signed in. The app asks the server to confirm that each time it starts, and this time the server did not answer – a restart at the other end, or a connection that dropped. Nothing has been lost and nothing has to be typed again; trying again in a moment is usually all it takes.",
@@ -636,6 +648,7 @@
     },
     "invite": {
       "noGrow": "Nothing growing here yet",
+      "noGrowNow": "Nothing is growing here right now",
       "startGrow": "Start a grow",
       "moveGrow": "Move a grow here",
       "noSensor": "No sensor"
@@ -1014,7 +1027,7 @@
         "what": "Everything this account owns goes: the places, the grows, the entries, the photos, the plans and the alarms. It is deleted rather than hidden, and there is no way back.",
         "grows": "Whoever sees your places loses them, and whoever follows your grows loses those too. Devices you added can be added again by whoever holds them.",
         "typeHandle": "Type {{handle}} to confirm",
-        "notHandle": "That is not your handle.",
+        "notHandle": "That is not your username.",
         "yes": "Delete my account"
       },
       "timezone": "Time zone",
@@ -1316,6 +1329,7 @@
         "alreadyDown": "Already down",
         "noWeight": "no weight",
         "belowZero": "{{name}}: a weight is 0 g or more.",
+        "dryOverWet": "Dry weighs more than wet here. Are the fields swapped?",
         "ended": "{{name}} has ended · this is its report",
         "told": "{{plants}} harvested",
         "standingAgain_one": "{{plants}} is standing again",
@@ -1389,6 +1403,7 @@
       "note": "A measurement is a Measure tile on the Log sheet, a line in the diary, a curve here and in the Timeline and a column in the export. Per plant or per grow is chosen once.",
       "readingsUnread": "What has been measured could not be read just now, so this list says nothing about it.",
       "template": {
+        "ph": "pH",
         "water_temp": "Water temperature",
         "ppfd": "PPFD",
         "pot_size": "Pot size",
@@ -1414,6 +1429,8 @@
         "targetLabel": "Target",
         "from": "from",
         "to": "to",
+        "nameTaken": "Another measurement of this grow is already called “{{name}}”.",
+        "targetInverted": "“from” is above “to”. A target runs from the lower value to the higher.",
         "targetNote": "Both ends empty is a measurement nobody aims at; one end alone is a limit.",
         "save": "Save",
         "saving": "Saving …",
@@ -1448,7 +1465,9 @@
       "curve": {
         "alt": "{{name}} over the grow: {{count}} readings between {{low}} and {{high}} {{unit}}",
         "span": "{{low}} to {{high}} · last {{last}}",
+        "spanMany": "{{low}} to {{high}} · {{count}} plants",
         "one": "One reading so far: {{last}}",
+        "ofPlant": "{{plant}}: {{value}}",
         "alt_one": "{{name}} over the grow: one reading, {{low}} {{unit}}"
       },
       "noteNoPlace": "A measurement is a Measure tile on the Log sheet, a line in the diary, a curve here and a column in the export. Per plant or per grow is chosen once.",
@@ -1525,7 +1544,7 @@
       "plantType": "Type",
       "plantTypePlaceholder": "medium",
       "flip": "Flip",
-      "noFlip": "none · auto",
+      "noFlip": "none",
       "weekShort": "w{{week}}",
       "perLitre": "per L",
       "refused": {
@@ -1533,7 +1552,11 @@
         "negative": "{{cell}}: a dose is 0 or more. The cell stays as it was."
       },
       "cellLabel": "{{product}}, week {{week}}",
-      "thisWeekLine": "Week {{week}} is this week.",
+      "thisWeekLine": "Scheme week {{week}} is this week.",
+      "flowerWeekLine": "Scheme week {{week}} is this week: flower, week {{flower}}.",
+      "heldWeekLine": "Scheme week {{week}} holds until the grow goes into flower.",
+      "heldPlantsWeekLine": "Scheme week {{week}} holds until these plants go into flower.",
+      "flipMovedLine": "The scheme begins flower in w{{week}}; it is set to w{{set}}.",
       "howLine": "Tap a cell to edit; a row is a product, and “+ product” adds one of your own.",
       "addProduct": "+ product",
       "productName": "Product",
@@ -1578,8 +1601,7 @@
         "back": "Feeding scheme as before the change",
         "none": "Grow without a feeding scheme",
         "switched": "Feeding scheme: {{name}}"
-      },
-      "leaveUnsaved": "What you changed in the scheme is not saved yet."
+      }
     },
     "menu": {
       "label": "More about {{name}}",
@@ -1721,7 +1743,7 @@
         "step": "Next · Step {{number}}{{name}}",
         "loops": "Next · back to Step 1{{name}} – this plan loops.",
         "ends": "This is the last step: the plan completes when it is over.",
-        "atRest": "At rest it writes nothing; started, it begins at Step 1.",
+        "atRest": "At rest it changes nothing; started, it begins at Step 1.",
         "completed": "Every step has run; started again, it begins at Step 1."
       },
       "applied": {
@@ -1785,7 +1807,6 @@
         "stepCount_other": "{{count}} steps",
         "noSteps": "No steps yet. A plan without them has nothing to run.",
         "save": "Save the plan",
-        "leave": "Throw away what you changed in this plan?",
         "refusedIn": "{{step}} – {{refusal}}"
       },
       "step": {
@@ -1794,14 +1815,15 @@
         "stage": "Phase",
         "stageNote": "The step puts the grow here into this phase; with none it stays in its own.",
         "preset": "Climate preset",
+        "presetApart": "The figures below differ from “{{name}}”. Tap “{{name}}” to take its figures over.",
         "duration": "How long",
         "durationValue": "How long, as a number",
         "durationUnit": "How long, the unit",
         "openEndedNote": "A step of no length runs until somebody moves it on by hand.",
         "settings": "What the device holds",
-        "writesNothing": "This step writes nothing: the device keeps what it has.",
+        "writesNothing": "This step changes nothing: the device keeps what it has.",
         "endsGermination": "This step only ends the germination before it: the device goes back to the climate from before, or to “Seedling · with light” where none was set. The alarms follow it.",
-        "writesNothingShort": "writes nothing",
+        "writesNothingShort": "changes nothing",
         "endsGerminationShort": "ends germination",
         "warnsTooHumid": "“Too humid” warns",
         "humidifierRests": "humidifier rests",
@@ -1906,6 +1928,7 @@
         "deleteAsk": "Delete the template “{{name}}”? Plans already started from it run on. The template is gone for good.",
         "deleteYes": "Delete it",
         "told": {
+          "kept": "Template “{{name}}” saved",
           "removed": "Template “{{name}}” deleted"
         }
       },
@@ -2116,7 +2139,6 @@
     "takeBackYes": "Delete",
     "logAsPlanned": "Log as planned",
     "saveFailed": "Could not save that entry",
-    "draftKept": "The app was just updated. What you had typed here is kept.",
     "photoTitle": "Photo entry",
     "pictureAlt": "Picture {{n}} for this entry",
     "choosePicture": "Take or choose a picture",
@@ -2125,8 +2147,6 @@
     "removePicture": "Remove picture {{n}}",
     "tagWhatYouDid": "Tag what you did",
     "tags": {
-      "watered": "Watered",
-      "fed": "Fed",
       "topped": "Topped",
       "defoliated": "Defoliated",
       "transplanted": "Transplanted",
@@ -2165,10 +2185,11 @@
     "waterLitres": "Water in litres",
     "lastTime": "Last time {{ago}} · {{litres}} L",
     "plantLabel": "Which plant",
-    "plantGone": "deleted plant",
+    "plantGone_one": "deleted plant",
+    "plantGone_other": "{{count}} deleted plants",
     "plantRefused": "That plant no longer exists. The entry is not saved and stands open again without it.",
-    "plantsGone_one": "And one deleted plant: the line still names it, as written.",
-    "plantsGone_other": "And {{count}} deleted plants: the line still names them, as written.",
+    "plantsGone_one": "And one deleted plant, which is also how the line names it.",
+    "plantsGone_other": "And {{count}} deleted plants, which is also how the line names them.",
     "linePlants": "Which plants",
     "alongGone_one": "the entry before it no longer in the diary",
     "alongGone_other": "the {{count}} entries before it no longer in the diary",
@@ -2455,7 +2476,7 @@
     "noStillYet": "no picture yet",
     "name": "Name",
     "looksAt": "Looks at",
-    "looksAtHint": "canopy, side view …",
+    "looksAtHint": "e.g. canopy",
     "orientation": {
       "label": "Orientation",
       "left": "Turn left",
@@ -2505,10 +2526,12 @@
       "queuedNote": "Waiting its turn. You can leave the page – the film appears here when it is done.",
       "whatItSaid": "Technical message",
       "failure": {
-        "allDark": "Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.",
+        "allDark": "Every picture in that span was taken with the light off. To film them, make your own timelapse with “Lights-off frames” on.",
         "tooFew": "When it was to be made, there were not yet enough pictures in that span for a film.",
         "cameraGone": "The camera this film was requested from is no longer there.",
         "encodeFailed": "No film could be made from the pictures of that span.",
+        "gaveUp": "Making it was interrupted three times, for example by a restart of the server. It is not tried again by itself.",
+        "picturesGone": "Some pictures of the film you had are no longer there, so that one is kept as it is.",
         "unknown": "The film could not be made."
       },
       "kind": {
@@ -2565,7 +2588,8 @@
       "live": "online · {{age}} ago",
       "late": "last picture {{age}} ago",
       "waits": "waiting for {{device}}",
-      "since": "no picture since {{time}}"
+      "since": "no picture since {{time}}",
+      "unpaired": "unpaired since {{time}}"
     },
     "picture": {
       "last": "last picture from {{time}}"
@@ -2598,8 +2622,6 @@
     "about": "About this camera",
     "saved": "Camera saved · {{what}}",
     "unpaired": "{{name}} unpaired",
-    "leaveUnsaved": "What you changed is not saved yet.",
-    "discard": "Discard",
     "kind": {
       "terpcam_controller": "Terp Cam",
       "terpcam_standalone": "standalone · Wi-Fi",
@@ -2655,7 +2677,7 @@
         "name": "Name",
         "nameLabel": "Name",
         "looksAtLabel": "Looks at",
-        "looksAtHint": "Canopy, side view …",
+        "looksAtHint": "e.g. canopy",
         "save": "Save",
         "saving": "Saving …"
       },
@@ -2773,7 +2795,7 @@
     },
     "deadLink": {
       "title": "This address leads nowhere",
-      "body": "An address that is shared can be given an end, and one that has passed reads exactly like an address nobody ever made. If somebody sent you this one, ask them for a new one."
+      "body": "Shared links can expire. If somebody sent you this one, ask them for a new one."
     },
     "windowClimate": {
       "title": "Last day of this window · {{from}} – {{to}}",
@@ -2866,7 +2888,7 @@
   },
   "alarms": {
     "noController": "Nothing here has alarm rules. A device has to be brought to this place first.",
-    "quietLine": "Muting and maintenance",
+    "quietLine": "The difference between muting and maintenance",
     "add": "+ Custom alarm",
     "group": {
       "climateOf": "From the {{name}} climate",
@@ -3005,6 +3027,7 @@
       "on": "Alarm “{{name}}” on",
       "off": "Alarm “{{name}}” off",
       "made": "Alarm “{{name}}” added",
+      "saved": "Alarm “{{name}}” saved",
       "silenced": "“{{name}}” silenced for 1 h",
       "loud": "“{{name}}” loud again"
     },
@@ -3072,6 +3095,8 @@
       "missing": {
         "label": "To save, say what is to be done.",
         "subject": "To save, choose what it is about: a grow or a place.",
+        "days": "To save, say every how many days: a whole number from 1.",
+        "litres": "To save, give litres above 0. You can also leave the field empty.",
         "day": "To save, choose the day."
       },
       "kind": "Kind",
@@ -3102,7 +3127,7 @@
     "confirm": {
       "ask": "This confirms the step and starts {{name}}; it cannot be taken back.",
       "askEnds": "This confirms the last step and completes the plan; it cannot be taken back.",
-      "askUnnamed": "This confirms the step and starts the next one; it cannot be taken back.",
+      "askUnnamed": "This confirms the step; it cannot be taken back.",
       "yes": "Confirm the step"
     },
     "stepIsManaged": "Confirming a step moves the plan on and sends the next step’s targets to the device. Only whoever manages the place can do that.",
@@ -3145,7 +3170,6 @@
     "pauseReasonGermination": "Germination choice changed by hand",
     "save": "Save",
     "saving": "Saving …",
-    "discard": "Discard",
     "readOnly": "This session can look but not change anything.",
     "endsOn": "After that the climate {{name}} holds with its targets, and the alarms follow it.",
     "endsOnNothing": "After that the targets from before hold again. The climate’s alarms go until a climate is set again.",
@@ -3490,7 +3514,9 @@
       "sockets": "Reported sockets",
       "noSockets": "none yet",
       "notReported": "not reported yet",
-      "cam": "Camera",
+      "cam": "Terp Cam",
+      "camCoupled": "paired",
+      "noCam": "none yet",
       "pairTheCam": "Pair a Terp Cam"
     },
     "camOnly": {
@@ -3645,7 +3671,7 @@
       "camerasOwn": "cameras and the camera rows are the ones this account can see – the camera list answers an account, not the install, whose count is on the health card",
       "loadMore": "Load the rest",
       "noMatch": "No device matches these filters.",
-      "noMatchSearch": "No device matches “{{search}}”. The search reads a device’s id, its serial number, its name and its owner’s handle, not the place it is in.",
+      "noMatchSearch": "No device matches “{{search}}”. The search reads a device’s id, its serial number, its name and its owner’s username, not the place it is in.",
       "clearFilters": "Show everything",
       "empty": "No device has registered with this install yet.",
       "column": {
@@ -3777,7 +3803,7 @@
       "title": "Users",
       "search": "Search",
       "create": "+ Account",
-      "noMatch": "No account matches “{{search}}”. The search reads handles and addresses.",
+      "noMatch": "No account matches “{{search}}”. The search reads usernames and addresses.",
       "showing": "showing {{shown}} of {{loaded}} loaded",
       "active": "active",
       "notActivated": "not activated",
@@ -3813,7 +3839,7 @@
       "typeHandle": "Type {{handle}} to confirm",
       "deleteIt": "Delete the account",
       "column": {
-        "handle": "Handle",
+        "handle": "Username",
         "address": "Address",
         "state": "State",
         "created": "Created",
@@ -3903,6 +3929,7 @@
       "task_done_already": "That task has been ticked off already.",
       "occurred_in_the_future": "A line records something that has happened. It can be dated back but not forward.",
       "too_many_requests": "Too many attempts in a short time. Wait a minute and try again.",
+      "too_many_addresses": "That is too many new addresses for one day. Try again tomorrow.",
       "space_in_use": "This place cannot be removed yet.",
       "device_here": "A device is still here.",
       "camera_here": "A camera still looks in here.",
@@ -3916,13 +3943,24 @@
       "account_not_active": "An account nobody can sign in to cannot be the demo account.",
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
+      "handle_invalid": "A username is made of the letters a–\u2060z, digits and . _ - and has at most 30 characters.",
+      "co2_never_pauses": "The Plantalytix Socket has to dose for less than the interval – otherwise it doses throughout.",
+      "protections_never_release": "Once off, the Plantalytix Socket would never come on again: “Off above” has to be higher than “Off below” by more than the smaller of the two gaps.",
       "name_taken": "Another place or room already carries that name. Choose another.",
+      "still_interval_too_short": "A camera takes a picture every 30 seconds at most.",
+      "still_interval_too_long": "A camera takes a picture once an hour at least.",
       "not_a_stream_address": "A stream address starts with rtsp:// or rtsps:// and names the camera, such as rtsp://192.168.1.40:554/stream1.",
-      "all_dark": "Every picture in that span was taken with the light off. To film them, use “Put together your own timelapse” with “Lights-off frames” on.",
+      "all_dark": "Every picture in that span was taken with the light off. To film them, make your own timelapse with “Lights-off frames” on.",
       "too_few_pictures": "That span holds too few pictures for a film.",
+      "pictures_gone": "Pictures from the beginning of this film may be missing by now, so it is kept as it is. To film newer pictures, make your own timelapse with the range “Custom”.",
       "place_holds_a_climate": "A place has one climate, and a controller or fridge module already holds that one. Give this device a place of its own.",
       "grow_stands_nowhere": "This is where the grow first stood – there is no place before it for it to stand in again.",
       "grow_already_there": "The grow already stands there. Pick another place.",
+      "grow_moved_meanwhile": "The places of the grow have just changed. See where it stands now, then try again.",
+      "moved_before_it_stood_there": "The plants were not in their present place yet on that day. Pick a later day, or correct since when they have been there.",
+      "before_the_grow_began": "The grow had not begun yet on that day. Pick a later day, or change when the grow started.",
+      "measurement_target_inverted": "A target runs from the lower value to the higher.",
+      "measurement_name_taken": "Two measurements of a grow cannot share a name. Choose another.",
       "password_too_short": "A new password needs at least 8 characters.",
       "terms_not_accepted": "Please confirm that you are at least 18 and accept the terms of use.",
       "terms_changed": "The terms of use have just changed again. Read them once more before you accept them.",
@@ -3984,15 +4022,15 @@
     },
     "stage": {
       "title": "Phase",
-      "text": "The phase is where the plants are, from germination to curing. Germination means the same everywhere: seeds sprouting in the dark, and with its climate the device goes dark; seedling is the first phase with light. Entering one writes it on the grow: the date it began and a diary line – and with its climate its alarm rules on the devices the plants are with too (curing has none). Only recorded, it leaves the climate and the alarms as they are: a place’s alarms follow the climate set there, also where a second grow stands. The phase counts the grow’s days and weeks – the feeding plan and the curves go by it. On a grow that is over, a phase added afterwards repairs what it went through and moves nothing else."
+      "text": "The phase is where the plants are, from germination to curing. Germination means the same everywhere: seeds sprouting in the dark, and with its climate the device goes dark; seedling is the first phase with light. Entering one writes it on the grow: the date it began and a diary line – and with its climate its alarm rules on the devices the plants are with too (curing has none). Only recorded, it leaves the climate and the alarms as they are: a place’s alarms follow the climate set there, also where a second grow stands. The phase counts the grow’s days and weeks – the curves go by it. With flower, the feeding scheme goes into flower too. On a grow that is over, a phase added afterwards repairs what it went through and moves nothing else."
     },
     "stepPreset": {
       "title": "A preset in a step",
-      "text": "Here a preset only names the phase more closely – “Auto” for an autoflower, “Late flower” for the last weeks. It sends no targets: the step writes the figures below and nothing else."
+      "text": "A preset fills in the figures below, with light hours, light limit and CO₂. You can change each of them afterwards: the step writes what stands below. “Leave as they are” empties the figures, and the step then changes the phase alone. “Auto” and “Late flower” name the phase more closely as well."
     },
     "plan": {
       "title": "Grow plan",
-      "text": "A list of steps, each with a phase, a length and the targets the device should hold. While it runs, the cloud moves on when a step’s time is up and sends the current step’s targets again every hour the device is online. Saving a plan does not start it, and at rest it writes nothing: the device keeps whatever it was last set to. A device whose settings have not arrived yet is sent no step – what a step carries would be put in place of its own tuning –, and one that states no climate has nowhere for the figures."
+      "text": "A list of steps, each with a phase, a length and the targets the device should hold. While it runs, the cloud moves on when a step’s time is up and sends the current step’s targets again every hour the device is online. Saving a plan does not start it, and at rest it changes nothing: the device keeps whatever it was last set to. A device whose settings have not arrived yet is sent no step – what a step carries would be put in place of its own tuning –, and one that states no climate has nowhere for the figures."
     },
     "planMoves": {
       "title": "Start and pause",
@@ -4032,7 +4070,7 @@
     },
     "phaseCorrection": {
       "title": "Correct or withdraw",
-      "text": "Both change the record only: the phase’s date, the day count it starts and its diary line. Neither puts back the targets or the light the devices were given at the time."
+      "text": "Both change the record only: the phase’s date, the day count it starts, its diary line and, where it is flower, the week of the feeding scheme. Neither puts back the targets or the light the devices were given at the time."
     },
     "autoflower": {
       "title": "Photoperiod or autoflower",
@@ -4056,7 +4094,7 @@
     },
     "feedFlip": {
       "title": "Flip week",
-      "text": "The scheme is read by the grow’s own week, counted from day 1. The flip week says when the grow went to 12/12 and marks the scheme’s weeks from then on as flowering; it does not switch the light or enter a phase."
+      "text": "The week in which the scheme’s flowering begins. As soon as the grow enters the phase Flower, this week applies – also when that is earlier or later than the scheme has it: if flower comes earlier, the weeks up to it are skipped; if it comes later, the last week before flower goes on. With “none”, only the grow’s weeks from day 1 count. Feedings already logged stay as they are. The flip week here does not switch the light or enter a phase."
     },
     "muteAll": {
       "title": "Mute all",
@@ -4406,7 +4444,7 @@
     },
     "feedGrid": {
       "title": "The grid",
-      "text": "Tap a cell to change it; a row is a product, and “+ Product” adds one of your own. The flower columns begin in the week of the flip. EC figures are what your meter should read with this water (chart value + water EC). The manufacturer’s chart is a starting point, not a rule. Changes to this grid only affect what these plants get. A scheme on your own shelf is a copy: edited later, every running grow stays fed exactly as before."
+      "text": "Tap a cell to change it; a row is a product, and “+ Product” adds one of your own. The columns from the flip week on are flower: they apply from the day the grow enters the phase Flower. EC figures are what your meter should read with this water (chart value + water EC). The manufacturer’s chart is a starting point, not a rule. Changes to this grid only affect what these plants get. A scheme on your own shelf is a copy: edited later, every running grow stays fed exactly as before."
     },
     "harvestWeights": {
       "title": "Weight",
@@ -4446,7 +4484,7 @@
     },
     "publicGrow": {
       "title": "Public grows",
-      "text": "A public grow shows a stranger the diary from its first day: the phases, the days with their photos and the camera’s pictures, the climate averages, the strains, and your handle. Harvest weights and plant counts follow your privacy settings. It never shows the place’s current readings, its devices, its alarms or its tasks, and never your e-mail. Followers see the same page, and nobody can write."
+      "text": "A public grow shows a stranger the diary from its first day: the phases, the days with their photos and the camera’s pictures, the climate averages, the strains, and your username. Harvest weights and plant counts follow your privacy settings. It never shows the place’s current readings, its devices, its alarms or its tasks, and never your e-mail. Followers see the same page, and nobody can write."
     },
     "timezone": {
       "title": "Time zone",
@@ -4859,9 +4897,13 @@
     "title": "Give {{name}} up",
     "sureTitle": "Give this device up?",
     "what": "“{{name}}” leaves your account. Whoever holds the device next adds it to their own account with the code on its display.",
-    "goes": "Its grow plan, its alarms and the camera connected through it go with the device.",
-    "goesAlarms": "Its alarms go with the device.",
-    "goesAlarmsAndCam": "Its alarms and the camera connected through it go with the device.",
+    "goesWithIt": "The device takes {{what}} with it.",
+    "goes": {
+      "plan": "its grow plan",
+      "alarms": "its alarms",
+      "camera": "the camera “{{name}}”"
+    },
+    "goesUnread": "The device takes its alarms with it, and its grow plan and the cameras connected through it if it has any.",
     "stays": "The place {{place}} and its diary stay. Nothing changes on the device itself: it keeps running on its last settings until someone else adds it.",
     "staysNowhere": "Nothing changes on the device itself: it keeps running on its last settings until someone else adds it.",
     "next": "Continue",
@@ -4882,7 +4924,7 @@
   "firmwarePin": {
     "label": "Firmware version",
     "pick": "Pick a build …",
-    "none": "No builds for this device class",
+    "none": "There is no version to choose for this device",
     "running": "running",
     "wasStable": "was stable",
     "install": "Install …",
@@ -4915,7 +4957,7 @@
     },
     "problem": {
       "role": "Choose a role.",
-      "address": "An address without spaces, 40 characters at most.",
+      "address": "The socket’s name or IP address, such as 192.168.1.50, 40 characters at most.",
       "credentials": "User and password are 48 characters at most.",
       "timer": "The socket has to be on for less than its interval, and the interval a day at most.",
       "timerFirmware": "This firmware has no timer. It comes with a firmware update."
@@ -4949,6 +4991,7 @@
     "waiting": "{{device}} has not sent its settings yet, so there is nothing to change here.",
     "unheard": "{{device}} has not been heard from yet. As soon as it is online it sends its settings, and they can be changed here.",
     "status": "Readings arriving · Plantalytix Socket: {{mode}}",
+    "statusAirless": "Plantalytix Socket: {{mode}}",
     "statusLight": "Readings arriving · light {{on}}–{{off}}",
     "statusFan": "Readings arriving · fan: {{mode}}"
   },
@@ -4996,6 +5039,7 @@
       "one": "Time window {{number}}",
       "removed": "Time window {{window}} removed"
     },
+    "airless": "The sensor measures nothing, and that is what the Plantalytix Socket switches by here. Check that the sensor is plugged in properly. The timer works without one.",
     "summary": {
       "rising": "on below {{on}} · off above {{off}}",
       "falling": "on above {{on}} · off below {{off}}",
@@ -5192,7 +5236,7 @@
       },
       "deleting": {
         "title": "Deleting:",
-        "text": "Under Me › Delete account you remove your account with everything that belongs to it."
+        "text": "Under Me › Account › Delete my account you remove your account with everything that belongs to it."
       }
     },
     "operator": "Whoever runs this installation is responsible for this data.",
@@ -5230,6 +5274,7 @@
         "drying": "off · drying",
         "germination": "off · germination"
       },
+      "sensorFailed": "sensor failed",
       "darkWhy": {
         "off": "control off",
         "drying": "drying",
@@ -5282,8 +5327,6 @@
       "germination": "Germination",
       "light": "Light",
       "none": "No targets yet.",
-      "awaiting": "Waiting for the device’s settings.",
-      "awaitingClimate": "{{climate}} is set as soon as the device sends its settings.",
       "roundTheClock": "Round the clock",
       "now": "now",
       "bySchedule": {
@@ -5362,6 +5405,11 @@
       "maintenanceUntil": "until {{until}} · control and alarms paused",
       "settling": "Maintenance over · alarms held until {{until}}",
       "stale": "Last readings from {{time}} · the device is reporting late",
+      "sensorFailed": "Sensor failed · light stays off",
+      "plugAirless": {
+        "off": "No sensor reading · Plantalytix Socket stays off",
+        "on": "No sensor reading · Plantalytix Socket is on all the same"
+      },
       "noTargets": "Readings arriving · no targets yet",
       "waiting": "Waiting for the first readings",
       "controlOff": "Control off: the device holds no targets",
@@ -5550,6 +5598,7 @@
         "germination": "dark while the place germinates",
         "drying": "dark while the place dries"
       },
+      "sensorFailed": "The sensor measures nothing. Without it the lamp module cannot tell when it gets too hot under the light, so the light stays off until it measures again. Check that it is plugged in properly.",
       "darkenedBack": "then {{level}} again"
     },
     "preset": {

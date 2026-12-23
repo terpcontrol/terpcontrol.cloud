@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Entry, Person, Plant, ReadingName } from '@fg2/shared-types/v1';
 import { useSession } from '@/api/session';
 import { entryDetail } from '@/i18n/device-message';
+import type { Translate } from '@/i18n/i18n';
 import { sinceLabel } from './age';
 import type { ChangesSince } from '@/api/news';
 import { shortBuild } from './builds';
@@ -94,7 +95,7 @@ export function EntryWords({
   // A line entered at a device's display is named by where it was entered, "Am Gerät: Gegossen".
   const named = byline && ((entry.source === 'human' && (doneBy !== null || !byYou)) || atTheDevice(entry));
   const amount = amountOf(t, entry);
-  const about = plantsOf(entry, plants);
+  const about = plantsOf(t, entry, plants);
   const ofGrow = plants.filter(plant => plant.growId === entry.growId).length;
   const known = ofGrow > 0;
   // A grow of one plant has nothing to tell apart, and its readings name none.
@@ -140,7 +141,8 @@ export function EntryWords({
       // figures stood side by side, of nobody.
       const plant = reading.plantId === null ? undefined : plants.find(one => one.id === reading.plantId);
       const gone = reading.plantId !== null && known && plant === undefined;
-      const whose = gone ? t('log.plantGone') : plant && several && entry.plantIds.join() !== reading.plantId ? plant.label : null;
+      const whose =
+        entry.plantIds.join() === reading.plantId ? null : gone ? t('log.plantGone', { count: 1 }) : plant && several ? plant.label : null;
       return (
         <span key={`${reading.key}-${reading.plantId ?? ''}`} className={styles.readings}>
           {whose ? <Facts facts={[said, whose]} /> : said}
@@ -186,13 +188,21 @@ export function EntryWords({
 /**
  * Which plants a line is about, where it is about some of its grow's and not
  * all: "B2", "A1, C3". A grow of one plant has nothing to tell apart, and a
- * line about every plant is a line about the grow.
+ * line about every plant is a line about the grow. A plant deleted since is
+ * said as such - without it a line about that one plant read as one about the
+ * whole grow - where the grow's plants are known.
  */
-const plantsOf = (entry: Pick<Entry, 'growId' | 'plantIds'>, plants: readonly Pick<Plant, 'id' | 'growId' | 'label'>[]): string | null => {
+const plantsOf = (
+  t: Translate,
+  entry: Pick<Entry, 'growId' | 'plantIds'>,
+  plants: readonly Pick<Plant, 'id' | 'growId' | 'label'>[],
+): string | null => {
   const ofGrow = plants.filter(plant => plant.growId === entry.growId);
   const named = ofGrow.filter(plant => entry.plantIds.includes(plant.id));
+  const gone = ofGrow.length > 0 ? entry.plantIds.length - named.length : 0;
+  if (gone === 0 && (named.length === 0 || named.length === ofGrow.length)) return null;
 
-  return named.length > 0 && named.length < ofGrow.length ? named.map(plant => plant.label).join(', ') : null;
+  return [...named.map(plant => plant.label), ...(gone > 0 ? [t('log.plantGone', { count: gone })] : [])].join(', ');
 };
 
 /** When the first of a folded run was written: the hour where that was today, the date as well where it was not. */

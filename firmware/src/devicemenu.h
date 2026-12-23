@@ -29,6 +29,13 @@ namespace fg {
    *  comes on, the other go out a minute early. */
   void editLightWindow(UserInterface* ui, uint32_t* day, uint32_t* night, std::function<void()> save);
 
+  /** The work modes to choose from, the one in force ticked. A mode this
+   *  firmware does not know ticks none and opens on the first, "aus": pressed
+   *  through without a turn it stays as it is, or it would switch the device
+   *  off. `save` gets the mode chosen and closes the picker. */
+  void editWorkMode(UserInterface* ui, const String& current, const char* const* modes, const Text* names, size_t count,
+                    std::function<void(const char*)> save);
+
   /** "24 °C · 70 %": the targets of a day or a night, as far as the mode
    *  regulates them - null for what it does not. */
   void formatDayNightTargets(char* buf, size_t size, const float* temperature, const float* humidity);

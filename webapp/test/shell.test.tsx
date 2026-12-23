@@ -187,7 +187,7 @@ describe('the feedback button', () => {
       window.BugDrop = { open };
       window.dispatchEvent(new Event('bugdrop:ready'));
     });
-    const button = await screen.findByRole('button', { name: 'Send feedback - it becomes a public issue on GitHub' });
+    const button = await screen.findByRole('button', { name: 'Send feedback – it becomes a public issue on GitHub' });
 
     fireEvent.click(button);
     expect(open).toHaveBeenCalledOnce();

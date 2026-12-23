@@ -240,6 +240,11 @@ exports.entryValuesDraft = (0, common_js_1.named)('EntryValuesDraft', zod_1.z.di
  * Both `kind` and `values.kind` are given and have to agree. `values` narrows on
  * its own wherever it travels, and the server checks the pair against each other
  * rather than believing one of them.
+ *
+ * `sendId` is the sender's own name for this one line, made once and repeated
+ * when the line is sent again because no answer came: the line already written
+ * under it is the answer then. Two lines that say the same are two, by two
+ * ids, and a line without one is always written.
  */
 exports.entryCreate = (0, common_js_1.named)('EntryCreate', exports.entry
     .pick({
@@ -254,7 +259,16 @@ exports.entryCreate = (0, common_js_1.named)('EntryCreate', exports.entry
     mediaIds: true,
 })
     .partial()
-    .extend({ kind: exports.humanEntryKind, values: exports.entryValuesDraft }));
+    .extend({
+    kind: exports.humanEntryKind,
+    values: exports.entryValuesDraft,
+    sendId: zod_1.z
+        .string()
+        .min(16)
+        .max(64)
+        .optional()
+        .describe('An id the sender makes once per line and repeats when it sends the line again: a line already written under it is answered, not written twice.'),
+}));
 /**
  * `PATCH /entries/{id}`: the same fields, each only if it changes. An entry's
  * `kind` is what the entry is and is not patched - correcting a reading is
@@ -263,7 +277,7 @@ exports.entryCreate = (0, common_js_1.named)('EntryCreate', exports.entry
  * plants it names take their shares of them; no harvest is written this way.
  */
 exports.entryUpdate = (0, common_js_1.named)('EntryUpdate', exports.entryCreate
-    .omit({ kind: true })
+    .omit({ kind: true, sendId: true })
     .partial()
     .extend({ values: zod_1.z.union([exports.entryValuesDraft, exports.harvestEntryValues]).optional() }));
 // ---------------------------------------------------------------------------
@@ -377,6 +391,10 @@ exports.media = (0, common_js_1.named)('Media', zod_1.z.object({
         .nullable()
         .describe("How a camera's still was turned before it was stored, which is what it takes to turn it back. Null on everything else and on the stills from before a camera could be turned, which are as the camera delivered them."),
     render: exports.mediaRender.nullable(),
+    picturesGone: zod_1.z
+        .boolean()
+        .optional()
+        .describe('True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.'),
     exportJob: exports.mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
 }));
 /**
@@ -487,7 +505,7 @@ exports.camera = (0, common_js_1.named)('Camera', zod_1.z.object({
         .boolean()
         .describe('Pull the stream through the tunnel of the device in `deviceId` rather than reaching it directly. A stream camera created with a device and without this field is pulled through it, unless it is read over UDP, which does not pass through a tunnel.'),
     model: exports.cameraModel.nullable(),
-    stillIntervalSeconds: zod_1.z.number().int(),
+    stillIntervalSeconds: zod_1.z.number().int().describe('From one read to the next; written, 30 to 3600.'),
     orientation: exports.cameraOrientation,
     nightOff: zod_1.z.boolean(),
     maintenanceOff: zod_1.z.boolean(),
@@ -690,10 +708,10 @@ exports.timelapseCreate = (0, common_js_1.named)('TimelapseCreate', zod_1.z.obje
  * request, so the media row comes back with `render.status: queued` and is
  * polled through `GET /media/{id}`.
  *
- * Camera media is unique on its camera, kind, window and instant, so asking
- * twice for the same span answers the render that already exists rather than
- * making a second one: `queued` is what says which of the two happened, and with
- * it the 202 from the 200.
+ * A camera keeps one film per span, so asking twice for the same span answers
+ * the render that already exists rather than making a second one, unless there
+ * are newer pictures in it or the render failed: `queued` is what says which of
+ * the two happened, and with it the 202 from the 200.
  */
 exports.timelapseAccepted = (0, common_js_1.named)('TimelapseAccepted', zod_1.z.object({
     media: exports.media,
@@ -984,11 +1002,19 @@ exports.growCardStageGroup = (0, common_js_1.named)('GrowCardStageGroup', zod_1.
     stage: common_js_1.growthStage,
     plantCount: zod_1.z.number().int().nullable().describe('Null where the owner hides counts.'),
 }));
+const standingCount = zod_1.z
+    .number()
+    .int()
+    .nullable()
+    .describe('How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.');
+const allCut = zod_1.z.boolean().describe('Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.');
+const stageGroups = zod_1.z.array(exports.growCardStageGroup).describe('Each stage the plants still standing are in, with how many; every plant’s where none stands.');
 /**
  * The grow as a card draws it: the day counter, the phase headline and the "auto"
  * tag, all computed from `phases[]` in the grow serialiser. `stageGroups` is
  * filled only when the plants are not all in the same phase, which is what a
- * split leaves behind.
+ * split leaves behind. On the card of a place all of it is about the plants
+ * standing in that place: the rest of a split grow stands somewhere else.
  */
 exports.growCard = (0, common_js_1.named)('GrowCard', zod_1.z.object({
     growId: (0, common_js_1.id)(),
@@ -1007,15 +1033,12 @@ exports.growCard = (0, common_js_1.named)('GrowCard', zod_1.z.object({
         .describe('The stages the grow as a whole has been through, oldest first, the one it is in included: what a phase bar fills. A grow started in veg never germinated here, so germination is not among them; a phase scoped to some plants is a split and is not either.'),
     preset: zod_1.z.string().nullable(),
     isAuto: zod_1.z.boolean().describe('The phase was set by a preset or the plan rather than by a person.'),
-    plantCount: zod_1.z.number().int().nullable().describe('Null where the owner hides counts.'),
-    standingCount: zod_1.z
-        .number()
-        .int()
-        .nullable()
-        .describe('How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.'),
+    plantCount: zod_1.z.number().int().nullable().describe('On the card of a place the plants standing there. Null where the owner hides counts.'),
+    standingCount,
+    allCut,
     strains: zod_1.z.array(zod_1.z.string()).describe('Each strain once, in the order it was planted.'),
     coverMediaId: (0, common_js_1.id)().nullable(),
-    stageGroups: zod_1.z.array(exports.growCardStageGroup).describe('Each stage the plants still standing are in, with how many; every plant’s where none stands.'),
+    stageGroups,
 }));
 /**
  * Another device took over the climate of a place - a controller replaced by
@@ -1078,12 +1101,14 @@ exports.growDayEvent = (0, common_js_1.named)('GrowDayEvent', zod_1.z.discrimina
     zod_1.z.object({
         kind: zod_1.z.literal('maintenance'),
         at: (0, common_js_1.instant)().describe('When somebody put the devices of the place into maintenance, or the start of the day where they already were.'),
-        endedAt: (0, common_js_1.instant)().nullable().describe('Null while it is still on, or where the day ended first.'),
+        endedAt: (0, common_js_1.instant)().nullable().describe('Null while it is still on; the end of the day where it ran on past a day that is over.'),
     }),
     zod_1.z.object({
         kind: zod_1.z.literal('controlOff'),
         at: (0, common_js_1.instant)().describe('When a device of the place had its regulation switched off (its work mode to `off`), or the start of the day where it already was.'),
-        endedAt: (0, common_js_1.instant)().nullable().describe('When it was switched on again; null while it is still off, or where the day ended first.'),
+        endedAt: (0, common_js_1.instant)()
+            .nullable()
+            .describe('When it was switched on again; null while it is still off, and the end of the day where it ran on past a day that is over.'),
     }),
     deviceChange,
 ]));
@@ -1241,7 +1266,7 @@ exports.overviewCamera = (0, common_js_1.named)('OverviewCamera', zod_1.z.object
  * started.
  */
 exports.overviewGrow = (0, common_js_1.named)('OverviewGrow', exports.growCard.extend({
-    weekNumber: zod_1.z.number().int().nullable().describe("Counted like the day counter, so it lines up with the feeding scheme's grid."),
+    weekNumber: zod_1.z.number().int().nullable().describe('Counted like the day counter. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).'),
     placedAt: (0, common_js_1.instant)(),
     placedOnDay: zod_1.z
         .number()
@@ -1851,6 +1876,9 @@ exports.myGrowCard = (0, common_js_1.named)('MyGrowCard', zod_1.z.object({
         .describe('Where the plants stand now; for a grow whose placements are all closed, the place it stood in last. A place that is gone altogether, not even kept as a tombstone, is left out.'),
     owner: common_js_1.person.nullable().describe('Whose grow it is, where it is not the reader’s own; null for the reader’s own grows.'),
     plantCount: zod_1.z.number().int().nullable().describe('Null where the owner hides counts.'),
+    standingCount,
+    allCut,
+    stageGroups,
     strains: zod_1.z.array(exports.strainCount).describe('Each strain once, in the order it was sown.'),
     coverMediaId: (0, common_js_1.id)().nullable().describe('The picture the card is drawn over; null where the grow has none.'),
     harvest: exports.growHarvest.nullable().describe('What came down, where a harvest was recorded.'),
@@ -1936,6 +1964,8 @@ exports.publicGrowPage = (0, common_js_1.named)('PublicGrowPage', zod_1.z.object
         .int()
         .nullable()
         .describe('Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today.'),
+    allCut,
+    stageGroups,
     plantCount: zod_1.z.number().int().nullable(),
     strains: zod_1.z.array(zod_1.z.string()),
     coverMediaId: (0, common_js_1.id)().nullable(),
