@@ -22,7 +22,9 @@
 
 ## Firmware
 - Roll out new firmware with `./build-fw.sh`. Pass one or more device types (`fridge`, `controller`, `plug`, `fan`, `light`) to limit the build, otherwise all are built.
-- After a rollout, wait ~7 minutes for the update to complete, then verify the device reconnects successfully.
+- After a rollout, wait for the update to complete, then verify the device reconnects successfully: about 75 s once the
+  device runs a build with #321 (2026-12-23; measured on the fridge), up to ~7 minutes from an older one, because the
+  build a device already runs does the download.
 - When testing firmware-related behavior end-to-end, run the test against the `fridge` device first before any other device. (Unless the change doesn't apply to `fridge`.)
 - Before rolling out, confirm the target devices are online. Log in to the API and `GET /v1/devices` (`GET /v1/admin/devices` with the automation token for every device); a device is online while its `state.lastSeenAt` (ISO 8601) is within the last 10 minutes (`VALUE_AGE.staleSeconds`). To compile-check without touching any device, build in the container with `FW_NO_UPLOAD=1 FW_VERSION_ID=<any> ./build-fw.sh <types>`.
 
