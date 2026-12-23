@@ -3336,13 +3336,11 @@ static void switchLoadsOffForRadioWork() {
 // A camera told to join the home Wi-Fi, a socket told to switch its AP off and
 // a camera reset over its AP all take away the AP the station is on. With
 // auto-reconnect on, the framework answers every beacon timeout and every "no
-// AP found" with disconnect() and begin() again, so the station scanned every
-// channel back to back, at full power, until the pairing rejoined the home
-// Wi-Fi seconds later - on its own event task, beside the pairing's own begin().
-// Exactly then, at "Cam ins WLAN..." and "verbinde WLAN...", a fridge reset with
-// POWERON on every try (2026-12-23). Auto-reconnect goes off before the request
-// that takes the AP away and the station leaves it on purpose afterwards, so
-// it waits quietly; connectToWifi() switches auto-reconnect on again for home.
+// AP found" with disconnect() and begin() from its event task, so the station
+// would scan every channel back to back, beside the pairing's own begin() for
+// home. Auto-reconnect goes off before the request that takes the AP away, and
+// the station leaves the AP itself afterwards; connectToWifi() switches
+// auto-reconnect on again for home.
 static void beforeSetupApVanishes() {
   WiFi.setAutoReconnect(false);
 }

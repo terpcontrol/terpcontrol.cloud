@@ -221,7 +221,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `begin()` takes it elsewhere; a `disconnect()` of our own (`ASSOC_LEAVE`) is never retried. Code that makes the AP
   it is on go away (a pairing's last request to a camera or socket) switches auto-reconnect off first and
   disconnects after it (`beforeSetupApVanishes` / `afterSetupApVanished` in `wifi.cpp`; why:
-  [terp-cam.md](terp-cam.md), "Loads off is not enough on every module").
+  [terp-cam.md](terp-cam.md), "A reset when the setup AP goes away").
 - `connect()` sets the MQTT packet size on every (re)connect; while it set 1024 there, every tunnel message over
   1 KB was dropped without a word.
 - A broker connection attempt - DNS, TCP, TLS handshake, CONNECT/CONNACK - runs in a task of its own
