@@ -7,6 +7,7 @@ import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant, isOutsider } from '@common/v1/access.types';
 import { calledIn } from '@common/v1/device-called';
 import { Stood, arrivalOf, stayOf } from '@common/v1/device-placements';
+import { livedStays } from '@common/v1/grow-sight';
 import { badRequest, notFound } from '@common/v1/problem';
 import { zoneOfOwner } from '@common/v1/owner-zone';
 import { peopleNamed } from '@common/v1/people';
@@ -155,8 +156,13 @@ export class TimelineService {
     ]);
 
     // A link's window decides which grows it is told about: the ones that stood
-    // here inside it, not whatever moved in after the window closed.
-    const known = stood.filter(one => stoodDuring(one, spaceId, grant.range));
+    // here inside it, not whatever moved in after the window closed, nor what
+    // had ended before it opened. A link on one grow is told of that grow alone.
+    const known = stood.filter(
+      one => (grant.onlyGrow === undefined || one.id === grant.onlyGrow) && stoodDuring({ placements: livedStays(one) }, spaceId, grant.range),
+    );
+    // A window that has closed says nothing of the place since: no reading of now, and no word newer than its end.
+    const closed = grant.range.endsAt !== null && grant.range.endsAt < now;
     const grow = this.growFor(asked, known, spaceId, storyEndsAt(grant.range, now));
     const window = windowOf(asked.range, grant, grow, grow ? await zoneOfOwner(this.users, grow.ownerId) : null, at, asked.stepSeconds, asked.window);
     const metrics = asked.metrics ?? PANEL_METRICS;
@@ -232,7 +238,7 @@ export class TimelineService {
     // value of the curve it stands under and not on another climate's that happens to be newer. Read only where the
     // window has no curve: one with curves has answered the question already.
     const heard =
-      panels.length > 0
+      closed || panels.length > 0
         ? new Map<string, string | null>()
         : await lastReadingsOf(
             this.data,
@@ -241,7 +247,8 @@ export class TimelineService {
           );
     // The silences are the drawn device's: the one the curves are of, else the one device whose outputs speak for the place.
     const quiet = own ?? series.find(one => one.series.deviceId === drawn?.id) ?? null;
-    const around = quiet && heardNothing(quiet) ? await this.samplesAround(quiet.series.deviceId, present, spaceId, window, now) : null;
+    const around =
+      quiet && heardNothing(quiet) ? await this.samplesAround(quiet.series.deviceId, present, spaceId, window, storyEndsAt(grant.range, now)) : null;
 
     return {
       spaceId: space.id,
@@ -269,9 +276,10 @@ export class TimelineService {
       silences: silencesOf(quiet, window, around),
       // One `last()` more per read: "now" is then the same figures for the owner, a member and a link's reader.
       // CO2, the leaf and the light read from the device whose curve of them is drawn, as their panels are.
-      reading: drawn
-        ? withPlaceWide(readingOf(await this.data.live(drawn.id), metrics), await this.livesOf(placeWideSourcesOf(own, others, metrics)))
-        : null,
+      reading:
+        drawn && !closed
+          ? withPlaceWide(readingOf(await this.data.live(drawn.id), metrics), await this.livesOf(placeWideSourcesOf(own, others, metrics)))
+          : null,
       lastReadingAt: newestOf([...heard.values()]),
       // An alarm is the keeper's: when a tent stood outside its rules is not a reader's from outside, nor are the ids.
       alarms: isOutsider(grant) ? [] : alerts.map(alert => alarmOf(alert, watched.get(alert.ruleId ?? '') ?? null, ends)),
@@ -321,7 +329,7 @@ export class TimelineService {
    * the first months carried more than nothing.
    */
   private async eventsOf(grant: Grant, spaceId: string, growIds: string[], window: TimelineWindow, now: Date): Promise<SpaceEvents> {
-    const recordedHere = { $or: [{ spaceId }, { growId: { $in: growIds } }] };
+    const recordedHere = grant.onlyGrow === undefined ? { $or: [{ spaceId }, { growId: { $in: growIds } }] } : { growId: grant.onlyGrow };
     const of = (kinds: readonly string[]) => ({
       $and: [recordedHere, { kind: { $in: kinds } }, withinRange('occurredAt', window), writtenFor(grant)],
     });
@@ -593,7 +601,7 @@ const raisedHere = (spaceId: string, present: readonly Stood[], window: Span): Q
 });
 
 /** Whether the grow's plants stood in this space at any point in the window; an open end reaches as far as it likes. */
-const stoodDuring = (grow: GrowDocument, spaceId: string, window: { startsAt: Date | null; endsAt: Date | null }): boolean =>
+const stoodDuring = (grow: Pick<GrowDocument, 'placements'>, spaceId: string, window: { startsAt: Date | null; endsAt: Date | null }): boolean =>
   grow.placements.some(
     placement =>
       placement.spaceId === spaceId &&

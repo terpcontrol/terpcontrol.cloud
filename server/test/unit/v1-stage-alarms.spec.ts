@@ -327,7 +327,7 @@ describe('a device stood in a space', () => {
       climateHere: async () => null,
       stageOf: deviceIds => service.stageOf(deviceIds),
     };
-    phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, alarms);
+    phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, alarms);
   });
 
   it('takes the stage the plants standing there are in', async () => {
@@ -415,6 +415,7 @@ describe('a device stood in a space', () => {
   });
 
   it('takes the bands of a stage recorded over a place that already runs its mode, whose climate it then is', async () => {
+    await db.spaces.create({ id: TENT, ownerId: 'user-owner', kind: 'tent', name: 'Tent' });
     await aGrow([], [{ id: 'pl1', spaceId: TENT, startedAt: at(1), endedAt: null, plantIds: null }]);
     await db.devices.create({ id: DEVICE, type: 'controller', ownerId: 'user-owner', spaceId: TENT, configuration: { workmode: 'breed' } });
     const recorded = { growId: GROW, preset: null, source: 'human' as const, setBy: 'user-owner', plantIds: null, deviceId: DEVICE, spaceId: TENT };
@@ -422,6 +423,20 @@ describe('a device stood in a space', () => {
     await phases.setPhase({ ...recorded, targets: null, stage: 'drying', climateWritten: false });
     expect(applied).toEqual([]);
     await phases.setPhase({ ...recorded, targets: null, stage: 'germination', climateWritten: false });
+    expect(applied).toEqual([{ deviceId: DEVICE, stage: 'germination', preset: null }]);
+  });
+
+  it('leaves the bands of a place alone when somebody without access to it records a stage on their grow there', async () => {
+    await db.spaces.create({ id: TENT, ownerId: 'user-host', kind: 'tent', name: 'Tent' });
+    await aGrow([], [{ id: 'pl1', spaceId: TENT, startedAt: at(1), endedAt: null, plantIds: null }]);
+    await db.devices.create({ id: DEVICE, type: 'controller', ownerId: 'user-host', spaceId: TENT, configuration: { workmode: 'breed' } });
+    const recorded = { growId: GROW, preset: null, source: 'human' as const, plantIds: null, deviceId: DEVICE, spaceId: TENT, targets: null };
+
+    await phases.setPhase({ ...recorded, setBy: 'user-owner', stage: 'germination', climateWritten: false });
+    expect(applied).toEqual([]);
+
+    await phases.setPhase({ ...recorded, setBy: 'user-host', stage: 'drying', climateWritten: false });
+    await phases.setPhase({ ...recorded, setBy: 'user-host', stage: 'germination', climateWritten: false });
     expect(applied).toEqual([{ deviceId: DEVICE, stage: 'germination', preset: null }]);
   });
 });
@@ -436,7 +451,7 @@ describe('a second grow started beside one in flower', () => {
     const writer = new EntryWriterService(db.entries);
     const alerts = new AlertService(db.alerts, writer, { deliver: async () => undefined } as unknown as AlarmDeliveryService);
     const engine = new AlarmEngineService(db.alarmRules, db.devices, { points: async () => [] } as unknown as DataService, alerts);
-    const phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, service);
+    const phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, db.spaces, db.memberships, service);
     const grows = growsOn(db, accessOn(db), { writer, phases });
     const humid = (at: Date) => engine.onSample({ deviceId: DEVICE, measuredAt: at, values: { humidity: 62 }, outputs: {} });
     const since = new Date(Date.now() - 30 * 24 * 3600_000);
@@ -542,7 +557,7 @@ describe('every climate written moves the place´s bands', () => {
   beforeEach(async () => {
     ({ configuration } = deviceStackOn(db, null, { [STAGE_ALARMS]: service }));
     const writer = new EntryWriterService(db.entries);
-    const phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, service);
+    const phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, db.spaces, db.memberships, service);
     grows = growsOn(db, accessOn(db), { writer, phases, presets: new ClimatePresetsService(db.devices, configuration) });
     await db.devices.create([
       { id: DEVICE, type: 'controller', ownerId: OWNER, spaceId: TENT, configuration: DOCUMENT },
@@ -706,7 +721,7 @@ describe('every climate written moves the place´s bands', () => {
         state: { status: 'running', activeStepIndex: 0, stepStartedAt: now, pausedElapsedMs: 0, lastAppliedAt },
       });
       const mail = { send: async () => undefined } as unknown as MailService;
-      const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, service);
+      const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, service);
       const progress = new PlanProgressService(db.plans, db.devices, db.users, new EntryWriterService(db.entries), phases, mail);
       await new PlanEngineService(db.plans, db.devices, configuration, progress).run(now);
     };

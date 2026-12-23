@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, QueryFilter } from 'mongoose';
 import type { PhaseTargets, PlanStep, PlanTransitionKind } from '@fg2/shared-types/v1';
 import { activeStep, nextStepIndex } from '@fg2/shared-types/v1-schemas/plan-clock.js';
+import { sendOut } from '@common/outgoing-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
@@ -116,7 +117,7 @@ export class PlanProgressService {
             };
 
     await this.announce(moved, place, transition, by, news.key, news.params);
-    await this.notify(moved, place, 'on_step', news.subject, news.text);
+    this.notify(moved, place, 'on_step', news.subject, news.text);
     if (next !== null && step) await this.setPhase(moved, place, step);
 
     return moved;
@@ -144,7 +145,7 @@ export class PlanProgressService {
     const message = step.confirmationMessage || 'No additional information provided.';
 
     await this.announce(asked, place, null, null, 'message-recipe-step-awaiting-confirmation', [`${number} (${step.name}) - ${message}`]);
-    await this.notify(
+    this.notify(
       asked,
       place,
       'any',
@@ -223,8 +224,8 @@ export class PlanProgressService {
 
   /**
    * What the engine writes about a plan it read a moment ago: its state, only where the plan still stands where it did
-   * then, and null where somebody paused, moved, extended or edited it meanwhile. A pass walks every plan and sends
-   * mail in between, and written unasked its state put a plan paused in that time back to running.
+   * then, and null where somebody paused, moved, extended or edited it meanwhile. A pass walks every plan and
+   * tells of each in between, and written unasked its state put a plan paused in that time back to running.
    */
   public async storeWhereItStood(plan: StoredPlan, state: StoredPlanState): Promise<StoredPlan | null> {
     const written = await this.plans.updateOne(standingWhere(plan), { $set: { state } }).exec();
@@ -286,19 +287,19 @@ export class PlanProgressService {
   /**
    * The mail the plan sends. `on_step` goes only to a plan that asked for every
    * step; `any` is the confirmation, which any setting but `off` is asked about.
+   * It is not waited for: the pass sending it walks the plans of every account.
    */
-  private async notify(plan: StoredPlan, place: DevicePlace, when: 'on_step' | 'any', subject: string, text: string): Promise<void> {
+  private notify(plan: StoredPlan, place: DevicePlace, when: 'on_step' | 'any', subject: string, text: string): void {
     if (plan.notify.mode === 'off' || (when === 'on_step' && plan.notify.mode !== 'on_step')) return;
 
+    sendOut(`The plan mail for device ${plan.deviceId}`, this.sendMail(plan, place, subject, text));
+  }
+
+  private async sendMail(plan: StoredPlan, place: DevicePlace, subject: string, text: string): Promise<void> {
     const to = plan.notify.email ?? (await this.ownerAddress(place.ownerId));
     if (!to) return;
 
-    // A mail that could not be sent must not repeat the step change it announces.
-    try {
-      await this.mail.send({ to, subject: `[TERP CONTROL] ${subject}`, text });
-    } catch (error) {
-      logger.error(`Failed to send recipe step notification email for device ${plan.deviceId}: ${error}`);
-    }
+    await this.mail.send({ to, subject: `[TERP CONTROL] ${subject}`, text });
   }
 
   private async ownerAddress(ownerId: string | null): Promise<string | null> {

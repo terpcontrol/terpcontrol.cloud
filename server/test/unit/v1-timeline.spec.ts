@@ -179,7 +179,7 @@ const build = (): TimelineService => {
 
 /** Exactly what the route does: the guard decides, and the answer is built from what it decided. */
 const readAs = async (ctx: AccessContext, asked: Parameters<TimelineService['read']>[2] = { range: '24h' }, spaceId = TENT) => {
-  const grant: Grant = await access.require(ctx, subjectRef('space', spaceId), 'view');
+  const grant: Grant = await access.require(ctx, subjectRef('space', spaceId), 'view', { throughGrow: true });
   return timeline.read(grant, spaceId, asked, NOW, ctx);
 };
 
