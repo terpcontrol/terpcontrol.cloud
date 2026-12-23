@@ -368,7 +368,7 @@ describe('the targets saved for germination', () => {
 });
 
 describe('the operating mode of a tent controller', () => {
-  it('offers germination in the dark beside the standard, and not the greenhouse mode', async () => {
+  it('offers germination in the dark and the greenhouse mode beside the standard', async () => {
     const { device } = await placed('controller');
 
     const answer = await owner.client
@@ -378,12 +378,6 @@ describe('the operating mode of a tent controller', () => {
     expect(answer.body.control).toMatchObject({ running: true, mode: 'germination' });
     // The mode keeps the night's temperature, and brings germination's humidity for a humidifier to hold.
     expect(answer.body.configuration).toMatchObject({ workmode: 'breed', night: { temperature: 20, humidity: 75 } });
-
-    const refused = await owner.client
-      .patch(`/v1/devices/${device.deviceId}/configuration`)
-      .send({ set: { mode: 'greenhouse' } })
-      .expect(422);
-    expect(refused.body.errors).toEqual([expect.objectContaining({ field: 'set.mode', code: 'out_of_range' })]);
 
     await owner.client
       .patch(`/v1/devices/${device.deviceId}/configuration`)
@@ -395,6 +389,14 @@ describe('the operating mode of a tent controller', () => {
       day: { temperature: 24, humidity: 70 },
       night: { temperature: 21, humidity: 65 },
     });
+
+    // The display offers the greenhouse mode, so the app does too.
+    const greenhouse = await owner.client
+      .patch(`/v1/devices/${device.deviceId}/configuration`)
+      .send({ set: { mode: 'greenhouse' } })
+      .expect(200);
+    expect(greenhouse.body.control).toMatchObject({ running: true, mode: 'greenhouse' });
+    expect(await configurationOf(device)).toMatchObject({ workmode: 'temp', night: { temperature: 21 } });
   });
 });
 

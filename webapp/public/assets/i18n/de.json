@@ -4315,7 +4315,7 @@
     "advanced": {
       "operatingMode": {
         "title": "Betriebsart",
-        "text": "Was das Gerät als Ganzes tut. Aus schaltet die ganze Regelung ab: Das Gerät misst weiter, hält aber keine Zielwerte. Standard regelt Temperatur, Luftfeuchte, Licht und CO₂ nach Tag und Nacht. Gewächshaus regelt nur die Temperatur: Licht und CO₂ laufen nach dem Lichtplan weiter, der Kompressor kühlt nur und entfeuchtet nicht gezielt. Keimung · dunkel und Trocknung gehören zur Phase: Hier öffnen sie das Klima-Preset, mit dem sie beginnen und enden – ebenso kommen und gehen sie mit dem Klima einer Phase im Grow oder mit einem Planschritt. Der Energiespar-Modus gilt nur im Standard."
+        "text": "Was das Gerät als Ganzes tut. Aus schaltet die ganze Regelung ab: Das Gerät misst weiter, hält aber keine Zielwerte. Standard regelt Temperatur, Luftfeuchte, Licht und CO₂ nach Tag und Nacht. Gewächshaus regelt nur die Temperatur: Licht und CO₂ laufen nach dem Lichtplan weiter, und gekühlt wird nur, nicht entfeuchtet – im Kühlschrank vom Kompressor, im Zelt von den Steckdosen Entfeuchter und Abluft. Keimung · dunkel und Trocknung gehören zur Phase: Hier öffnen sie das Klima-Preset, mit dem sie beginnen und enden – ebenso kommen und gehen sie mit dem Klima einer Phase im Grow oder mit einem Planschritt. Der Energiespar-Modus gilt nur im Standard."
       },
       "cameraTunnel": {
         "title": "Über das Gerät holen",
@@ -4756,6 +4756,7 @@
     "standardNote": "Regelt Temperatur, Luftfeuchte, Licht und CO₂ nach den Zielwerten.",
     "greenhouse": "Gewächshaus",
     "greenhouseNote": "Nur die Temperatur: Licht und CO₂ laufen, der Kompressor kühlt nur, die Luftfeuchte wird nicht geregelt.",
+    "greenhouseNoteController": "Nur die Temperatur: Licht und CO₂ laufen, die Steckdosen Entfeuchter und Abluft kühlen nur, die Luftfeuchte hält nur eine Steckdose Befeuchter.",
     "germination": "Keimung · dunkel",
     "germinationNote": "Dunkel und feucht, ohne Licht: die Nachttemperatur rund um die Uhr, bis die Keimlinge da sind.",
     "drying": "Trocknung",
