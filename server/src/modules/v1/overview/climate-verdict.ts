@@ -117,7 +117,7 @@ export type BandAt = (metric: Metric, index: number) => TargetBand | null;
 
 const bandsOf = (metric: Metric, targets: Setpoints | null): { dayBand: TargetBand | null; nightBand: TargetBand | null } => ({
   dayBand: bandAround(metric, targets?.day[metric]),
-  nightBand: DAY_ONLY.includes(metric) ? null : bandAround(metric, targets?.night[metric]),
+  nightBand: bandAround(metric, targets?.night[metric]),
 });
 
 /**

@@ -22,7 +22,7 @@ import { StoredTargetChange } from '@database/schemas/v1/target-changes.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { DataService } from '@modules/data/data.service';
 import { setpointsOf } from '../device/setpoints';
-import { climateOf, recordOf, settlingsOf } from '../phase/target-record';
+import { climateOf, newestAsHeld, recordOf, settlingsOf } from '../phase/target-record';
 import { diaryTail, readingNamesOf, serialiseDiaryEntry } from '../diary/diary-entries';
 import { standingIn } from '../grow/grow-places';
 import { Redaction, growCardOf, growUpTo, labelOf, redactionOf, summaryOf } from '../grow/grow-serialiser';
@@ -152,7 +152,7 @@ export class OverviewService {
         .find({ growId: { $in: growIds } })
         .sort({ createdAt: 1, _id: 1 })
         .lean<PlantDocument[]>(),
-      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until),
+      diaryTail(this.entries, { $or: [{ spaceId }, { growId: { $in: growIds } }] }, grant, range, ENTRIES_ON_THE_PAGE, until, this.targetRecord),
       this.stillsToday(cameras, owner?.preferences.timezone ?? null, range, until),
       this.litStills(cameras, range, until),
       ownerRedactions(
@@ -266,9 +266,10 @@ export class OverviewService {
       }),
       closed ? Promise.resolve([]) : recordOf(this.targetRecord, climate.deviceId, window),
     ]);
-    const hardware = devices.find(device => device.id === climate.deviceId)?.state?.hardware ?? {};
+    const device = devices.find(one => one.id === climate.deviceId);
+    const held = device ? newestAsHeld(record, device) : record;
 
-    return verdictOf(series, closed ? null : climate.targets, window, climate.cycle, record.map(climateOf), hardware);
+    return verdictOf(series, closed ? null : climate.targets, window, climate.cycle, held.map(climateOf), device?.state?.hardware ?? {});
   }
 
   /**

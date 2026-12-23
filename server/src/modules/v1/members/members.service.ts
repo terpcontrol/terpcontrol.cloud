@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { Membership, MembershipCreate, MembershipPage, MembershipUpdate, Person } from '@fg2/shared-types/v1';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { endSightWith } from '@common/v1/grow-sight';
 import { findPage, mapPage } from '@common/v1/pages';
 import { peopleNamed } from '@common/v1/people';
 import { conflict, notFound } from '@common/v1/problem';
@@ -188,6 +189,9 @@ export class MembersService {
    * is still in the chat it was pasted into, and a person who has just been
    * taken out of a tent is exactly the person holding it - so without this the
    * sheet's promise lasts until they open their own history and tap Join again.
+   *
+   * Either way a grow of theirs standing there stays where it is, for the host
+   * to see, and tells them of the place no more than up to now (`endSight`).
    */
   public async remove(ctx: AccessContext, grant: Grant, spaceId: string, userId: string): Promise<void> {
     this.refuseAnOutsider(grant);
@@ -197,6 +201,7 @@ export class MembersService {
 
     if (shownTheDoor) await this.access.require(ctx, subjectRef('space', spaceId), 'own');
 
+    await endSightWith({ spaces: this.spaces, grows: this.grows }, [row]);
     await this.memberships.deleteOne({ spaceId, userId });
     if (shownTheDoor) await this.closeTheWayIn(row);
   }

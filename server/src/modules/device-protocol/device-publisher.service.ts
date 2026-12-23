@@ -10,6 +10,7 @@ import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { logger } from '@utils/logger';
 import { MqttClientService } from '../mqtt/mqtt-client.service';
 import { onTheWire } from './class-rules';
+import { withFiguresHeld } from './document-figures';
 import { decodeCapabilities, decodeSockets } from './sockets';
 import { deviceTopic } from './topics';
 
@@ -35,8 +36,25 @@ interface CommandPublished {
   deviceOnline: boolean;
 }
 
+/**
+ * What the cloud ends a configuration it sends with. The server hears every topic of its devices, its own sends too, and
+ * a device uploads the same document on the same topic: read as an upload, a send still on its way when a device was put
+ * into drying said "standard" and ended it. A line break is no part of the JSON to any firmware, and none writes one - it
+ * serialises its settings without a space - so it tells the two apart whenever and by whichever server it was sent.
+ */
+const FROM_THE_CLOUD = '\n';
+
+export const sentByTheCloud = (payload: string): boolean => payload.endsWith(FROM_THE_CLOUD);
+
+/** A document as it is sent: held to what the firmware reads, a resting humidifier aimed at nothing (`onTheWire`). */
+const payloadOf = (type: string, configuration: DeviceConfiguration): string =>
+  JSON.stringify(onTheWire(withFiguresHeld(type, configuration, null).configuration)) + FROM_THE_CLOUD;
+
 @Injectable()
 export class DevicePublisherService {
+  /** The configuration last sent to each device. */
+  private readonly lastSent = new Map<string, string>();
+
   constructor(
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
     private readonly mqtt: MqttClientService,
@@ -142,11 +160,25 @@ export class DevicePublisherService {
    * The configuration document, on its way back to the device that owns it. The
    * server stores a copy and hands it back; what it means is the device's own
    * business, and a key the device does not know is ignored and disappears.
-   * Every send goes through here, so a humidifier resting in germination is
-   * aimed at nothing on every one of them (`onTheWire`).
+   * Every send goes through here, so a figure the firmware would misread and a
+   * humidifier resting in germination are put right on every one of them.
    */
-  public configuration(deviceId: string, configuration: DeviceConfiguration): boolean {
-    return this.mqtt.publish(deviceTopic(deviceId, 'configuration'), JSON.stringify(onTheWire(configuration)));
+  public configuration(device: Pick<StoredDevice, 'id' | 'type'>, configuration: DeviceConfiguration): boolean {
+    const payload = payloadOf(device.type, configuration);
+    const sent = this.mqtt.publish(deviceTopic(device.id, 'configuration'), payload);
+    if (sent) this.lastSent.set(device.id, payload);
+    return sent;
+  }
+
+  /**
+   * One of the cloud's own sends, heard on the topic. The broker delivers to the device in the same order, so where it is
+   * not what is stored and nothing newer is on its way, the device changed its settings just before it arrived and runs
+   * the older ones now: it is sent what is stored again.
+   */
+  public heardOwn(device: Pick<StoredDevice, 'id' | 'type' | 'configuration'>, payload: string): void {
+    if (!device.configuration) return;
+    const stored = payloadOf(device.type, device.configuration);
+    if (payload !== stored && this.lastSent.get(device.id) !== stored) this.configuration(device, device.configuration);
   }
 
   /** The build a device is to install, as a bare string rather than JSON. */

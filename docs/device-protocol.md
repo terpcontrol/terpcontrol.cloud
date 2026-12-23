@@ -103,9 +103,13 @@ The device subscribes to `configuration`, `firmware`, `command`, `control/#` and
 (`fridgecloud.cpp:186-362`) and publishes on the rest. The server subscribes to `/devices/#`
 (`device-ingest.service.ts`) and therefore also sees its own outbound messages echoed back; it ignores the echoes of
 `tunnel_write`, `command` and `firmware`, drops `image` (nothing asks for a still that way any more, see
-[9](#9-the-still-cycle)) and logs anything else as unhandled. The echo of its own `configuration` cannot be told from
-an upload and is read as one; that is harmless because it is the document just stored, already held to every rule, so
-it is stored again as it is and not sent back. Messages from one device are handled one at a time in the order they
+[9](#9-the-still-cycle)) and logs anything else as unhandled. **Its own `configuration` it ends with a line break, and
+that is how it knows it** (`sentByTheCloud`, `device-publisher.service.ts`): read as an upload, an older send heard after
+the device was put into drying said `small` and ended the drying, whenever two sends followed closely - always for a
+fridge claimed into a place waiting to dry or germinate. White space after the document is nothing to any firmware's
+parser, no firmware ends its compact upload with any, and the mark holds across a restart and a second server. A send
+heard that is not what is stored, with nothing newer on its way, means the device was changed at its menu while the
+send was under way and has now taken the older settings: what is stored is sent again (`heardOwn`). Messages from one device are handled one at a time in the order they
 arrived, because a report depends on the one before it (`sockets_n` before its chunks, `webcam_pwd` before
 `webcam_did`).
 
@@ -391,7 +395,8 @@ Server side (`device-ingest.service.ts`, `fetch`):
 2. If `devices.configuration` is not null, the server **replies** by publishing it on `configuration`, with every
    figure the firmware would misread put right first ([7](#7-the-configuration-document)). The document is stored
    as the object it is and serialised again for the reply, so a key may come back in another order than the
-   device sent it in; the device parses key by key and never compares the string. The settings the device sent
+   device sent it in; the device parses key by key and never compares the string. It is read and sent in the device's
+   turn among the writes (`DeviceConfigurationService.inTurn`), so an answer read before a save is not sent after it. The settings the device sent
    along are ignored: **a configuration the cloud holds always wins**, because the device's copy may be older
    than a change made while it was offline, and a reconnect after a dropped connection must never take back what
    the owner set (Chris, 2026-10-06).
@@ -815,13 +820,17 @@ When a setting is changed on the device itself, the device publishes its whole d
 (`saveAndUploadSettings` over `serializeSettings`, e.g. `controller.cpp:521-553`). The device subscribes to that
 topic too (`fridgecloud.cpp:186`, publish `:580`), so it receives its own upload back and loads it as a new
 configuration - a key its upload leaves out takes the compile-time default on the device itself, not only in the
-cloud. The server likewise hears its own sends on this topic and handles them as uploads. The server overwrites
+cloud. The server likewise hears its own sends on this topic and tells them by the line break they end with
+([2](#2-the-topics-at-a-glance)). The server overwrites
 `devices.configuration` with it (`device-ingest.service.ts`, `configuration`) - a menu change on the device is the
 one write from the device that beats the cloud's copy - holding it to the type's rules (`class-rules.ts`) and
-reading the night humidity of a rested humidifier back to the one it keeps (`offTheWire`). A device that left
-germination from its own menu gets back what germination kept - the night from before it, the humidifier's band -
-and the server lets that memory and the grower's germination choices go, as it does when germination ends from
-the cloud. Times of day set on the device were set by today's clock, so the clock the old ones were kept on is let
+reading the night humidity of a rested humidifier back to the one it keeps (`offTheWire`). The menu changes the work
+mode alone, so a device that left germination or drying there arrives with that spell's figures, and gets back what
+the spell wrote over: germination's night and the humidifier's band, or what drying put aside, also where one followed
+the other (`spellTurn`, `dark-spells.ts`). The server lets that memory and the grower's germination choices go, as it does when the spell
+ends from the cloud. `off` leaves drying paused with its memory kept, until a mode that regulates ends it or `dry`
+goes on with it; a figure the same upload moved is left as the device sent it. No firmware takes part in this: a
+device of any age is served the same. Times of day set on the device were set by today's clock, so the clock the old ones were kept on is let
 go ([7.3](#73-times-of-day)). A device upload is not passed on to a coupled AIR fan: only a write the server makes
 to a plug writes the fan's `co2inject` ([7.1](#71-keys-per-hardware-type)). Where any of this changed the document,
 the server sends it back; otherwise it answers nothing.
@@ -1302,8 +1311,9 @@ carries it, with three slots (`TUNNEL_COUNT`, `fridgecloud.h:102`).
   slot that is not connected connects to `host:port`, then the decoded payload is written. `disconnected: true`
   closes the slot; one for an id no slot holds is ignored.
 - The server sends at most 128 raw bytes per message, drops the connection rather than send JSON over 1000
-  characters, runs one connection per device at a time (`PARALLEL_TUNNEL_CONNECTIONS = 1`), closes a connection
-  after 30 s without traffic, and stops accepting on a proxy after 300 s.
+  characters, runs one connection per device at a time (`PARALLEL_TUNNEL_CONNECTIONS = 1`), closes a connection after
+  30 s without traffic, and stops accepting on a proxy after 300 s. A connection that has waited 300 s for its turn, or
+  that finds 30 at the device already, is closed; the device never hears of one that had no turn.
 - `udp: true` makes the slot a UDP relay: each message sends one datagram to `host:port` from an ephemeral port, and
   only `disconnected` ends it. The server has no code for it any more and answers a datagram on `tunnel_read` with
   `disconnected`, as for any connection it does not know; the Terp Cam went to the relay ([9.1](#91-the-relay)).
@@ -1464,7 +1474,7 @@ A build compiled without `FIRMWARE_VERSION` defines `NO_FIRMWARE_UPDATE` and ign
 | Tunnel TCP frame | ≤ 127 raw bytes, base64-encoded | `fridgecloud.h:21`, `.cpp:821-838` |
 | Tunnel messages per loop | ≤ 6 TCP and ≤ 41 UDP, shared across slots | `fridgecloud.h:22,27`, `.cpp:782,794,824` |
 | Tunnel activity | only while the display is idle (30 s after the last input) | `fridgecloud.cpp:749-751,778-780` |
-| Tunnel frame / connection idle / proxy (cloud side) | 128 raw bytes / 30 s / 300 s | `tunnel.service.ts` |
+| Tunnel frame / connection idle / wait for a turn and proxy (cloud side) | 128 raw bytes / 30 s / 300 s | `tunnel.service.ts` |
 | Relay dial-in / header / close (cloud side) | 45 s / 20 s / 10 s | `terpcam-direct.service.ts` |
 | Login / transfer per attempt (cloud side) | 15 s / 60 s | `terpcam-direct.service.ts` |
 | One read of a camera, every attempt included (cloud side) | 3 min | `shared-types/src/v1/capture.ts` |

@@ -72,7 +72,7 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
       if (!film) continue;
 
       const message = weeklyTimelapseAnnouncement(film, camera, this.linkTo(camera.id, film.id), zone);
-      for (const userId of await this.recipients.forCamera(camera.id)) await this.notifications.tellOnce(userId, message);
+      await Promise.all((await this.recipients.forCamera(camera.id)).map(userId => this.notifications.tellOnce(userId, message)));
     }
   }
 
