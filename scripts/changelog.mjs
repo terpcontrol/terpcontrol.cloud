@@ -175,7 +175,7 @@ function requireNote(args) {
     [
       `This branch changes what a grower meets (${touches.slice(0, 5).join(', ')}${touches.length > 5 ? ', ...' : ''}) and adds no change note.`,
       `Add one file ${DIR}/<short-slug>.md as ${DIR}/README.md describes: English, one or two sentences from the grower's side.`,
-      'Only what is notable is told: a change that is small, cosmetic or rare gets a note with "type: internal".',
+      'Only what is notable is told: a change that is small, cosmetic or rare, or only about running a server, gets a note with "type: internal".',
     ].join('\n'),
   );
   process.exit(1);
