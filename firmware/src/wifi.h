@@ -80,12 +80,17 @@ struct SmartSocketOutputStates {
 // Upper bound on the number of paired smart sockets. Any number of them may
 // share a role, so this — not the list of roles — is what limits how many
 // sockets a module drives. It bounds NVS use and, together with the per-tick
-// budget in wifi.cpp, the time one control pass can spend on HTTP.
+// budget in wifi.cpp, the time one sync pass can spend on HTTP.
 static constexpr size_t MAX_SMART_SOCKETS = 32;
 
 bool initializeWifi();
 void resetCredentials();
 void wifiTick();
+// The smart sockets' HTTP, on the network task under fg::busyui::Hold; the
+// first says, without the lock, whether there is anything to do.
+bool wifiNetTickWanted();
+// False when the pass lost the lock to the loop task midway.
+bool wifiNetTick();
 bool wifiIsConnected();
 bool wifiIsConfigured();
 // with_system_entries: also lists reboot and the connection-loss reboot, for

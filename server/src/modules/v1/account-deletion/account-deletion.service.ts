@@ -3,6 +3,7 @@ import { ConfigType } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model, UpdateQuery } from 'mongoose';
 import { BackgroundWork } from '@common/background-work';
+import { endSightWith } from '@common/v1/grow-sight';
 import { conflict } from '@common/v1/problem';
 import { deleteStoredImages } from '@database/image-store';
 import { MODEL_V1 } from '@database/models';
@@ -367,11 +368,11 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
       const named = grows.flatMap(grow => [grow.coverMediaId, grow.filmMediaId]).filter((id): id is string => id !== null);
 
       tally.media += await this.purgeMedia({ growId: { $in: growIds } });
-      // Named pictures only where the account is the one who put them there:
-      // a grow's cover and its film are set to whatever the request named, and
-      // nothing checks whose picture that is, so a grow can point at somebody
-      // else's. What the account's own cameras took has already gone with them.
-      if (named.length > 0) tally.media += await this.purgeMedia({ id: { $in: named }, uploadedBy: userId });
+      // Named pictures only where the account is the one who put them there and
+      // they are of nothing else: a picture it uploaded to somebody else's grow
+      // or place is in that diary, whatever this grow is told under. What the
+      // account's own cameras took has already gone with them.
+      if (named.length > 0) tally.media += await this.purgeMedia({ id: { $in: named }, uploadedBy: userId, growId: null, spaceId: null });
     }
 
     tally.grows += (await this.grows.deleteMany({ ownerId: userId })).deletedCount ?? 0;
@@ -422,6 +423,8 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
         cameraId: null,
         ...(theirLines.length > 0 ? { $nor: theirLines } : {}),
       });
+      // What stands here of a guest's keeps its days here, up to now.
+      await endSightWith({ spaces: this.spaces, grows: this.grows }, await this.memberships.find({ spaceId: { $in: spaceIds } }).lean());
       await this.memberships.deleteMany({ spaceId: { $in: spaceIds } });
       await this.invites.deleteMany({ spaceId: { $in: spaceIds } });
       await this.shareLinks.deleteMany({ 'subject.type': 'space', 'subject.id': { $in: spaceIds } });
@@ -483,9 +486,8 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     await this.memberships.deleteMany({ userId });
     await this.shareLinks.deleteMany({ createdBy: userId });
 
-    if (user.avatarMediaId) tally.media += await this.purgeMedia({ id: user.avatarMediaId });
-
     tally.entries += await this.deleteEntries({ authorId: userId, growId: null, spaceId: null, deviceId: null, cameraId: null });
+    // The avatar with it, which hangs on nothing: a picture goes with whoever uploaded it.
     tally.media += await this.purgeMedia({ uploadedBy: userId, cameraId: null, growId: null, spaceId: null });
   }
 

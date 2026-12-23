@@ -375,9 +375,9 @@ namespace fg {
           int sz = udp.parsePacket();
           if(sz > 0 && sz <= (int)sizeof(g_rx)) {
             int len = udp.read(g_rx, sizeof(g_rx));
-            if(len >= 4) {
+            if(len >= 4 && udp.remoteIP() == peer_ip) {
               deobfuscate(g_rx, len);
-              if(g_rx[1] == 0x42 || g_rx[1] == 0x43) {
+              if((g_rx[1] == 0x42 || g_rx[1] == 0x43) && len <= (int)sizeof(g_tx)) {
                 // echo the readiness packet back
                 memcpy(g_tx, g_rx, len);
                 obfuscate(g_tx, len);

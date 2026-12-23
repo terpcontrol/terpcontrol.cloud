@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ANSWER_WITHIN_MS } from '@common/answer-limit';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { Announcement, Delivered, NotificationChannelSender } from '../notification.types';
 
@@ -40,6 +41,7 @@ export class WebhookChannel implements NotificationChannelSender {
       method: webhook.method,
       headers: { ...(carries ? { 'content-type': 'application/json' } : {}), ...webhook.headers },
       body: carries ? payload : undefined,
+      signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
     });
 
     // Whatever the host answers is theirs to decide; a refusal is worth knowing

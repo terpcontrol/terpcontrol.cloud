@@ -10,8 +10,11 @@ import { Semaphore, SemaphoreInterface, withTimeout } from 'async-mutex';
 const TUNNEL_CHUNK_SIZE = 128;
 const MAX_PACKET_LENGTH = 1000;
 const PARALLEL_TUNNEL_CONNECTIONS = 1;
-const TUNNEL_SERVER_TIMEOUT_MS = 300_000;
+/** How long a connection waits for its turn at the device, and how long a proxy takes connections. */
+export const TUNNEL_WAIT_MS = 300_000;
 const TUNNEL_INACTIVITY_TIMEOUT_MS = 30_000;
+/** What may stand in line at one device; beyond that nothing would get its turn in time anyway. */
+const MAX_TUNNEL_CONNECTIONS = 30;
 
 /** The port a stream URL that names none is reached on, by its scheme; anything else is 80. */
 const DEFAULT_PORTS: Record<string, number> = { 'rtsp:': 554, 'rtsps:': 322, 'rtmp:': 1935, 'rtmps:': 443, 'https:': 443 };
@@ -70,7 +73,8 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
         // The shape the close handler sends, without the host and port: they
         // describe where the connection went, which no longer matters to one
         // that is ending.
-        this.write(device_id, { connection_id, disconnected: true });
+        // One that is waiting for its turn is one the device never heard of.
+        if (connection.release) this.write(device_id, { connection_id, disconnected: true });
         connection.release?.();
         connection.handleDisconnect();
       }
@@ -127,13 +131,23 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
 
         let semaphore = this.deviceIdToSemaphore.get(device_id);
         if (!semaphore) {
-          semaphore = withTimeout(new Semaphore(PARALLEL_TUNNEL_CONNECTIONS), TUNNEL_SERVER_TIMEOUT_MS, new Error('Tunnel device mutex timeout'));
+          semaphore = withTimeout(new Semaphore(PARALLEL_TUNNEL_CONNECTIONS), TUNNEL_WAIT_MS, new Error('Tunnel device mutex timeout'));
           this.deviceIdToSemaphore.set(device_id, semaphore);
         }
         let connections = this.deviceIdToTunnelConnection.get(device_id);
         if (!connections) {
           connections = new Map();
           this.deviceIdToTunnelConnection.set(device_id, connections);
+        }
+
+        client.on('error', () => {
+          // Ignore errors, as they are handled in 'close' event
+        });
+
+        if (connections.size >= MAX_TUNNEL_CONNECTIONS) {
+          logger.warn(`Tunnel connection to ${streamUrl.hostname}:${port} refused: ${connections.size} are waiting at device ${device_id}`);
+          client.destroy();
+          return;
         }
 
         const connection: TunnelConnectionData = {
@@ -165,6 +179,16 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
 
         connections.set(connectionId, connection);
 
+        // A turn that never came ends the connection, also one that has sent nothing yet.
+        connection.acquire.catch((error: Error) => {
+          // One whose client has left meanwhile is over already.
+          if (client.destroyed) return;
+          logger.warn(`Tunnel connection to ${streamUrl.hostname}:${port} through device ${device_id} given up: ${error.message}`);
+          // Out of the table first: what is not in it writes nothing to the device.
+          connections.delete(connectionId);
+          client.destroy(error);
+        });
+
         let timeoutHandle: NodeJS.Timeout;
         const timeoutAfterActivity = () => {
           if (timeoutHandle) {
@@ -182,8 +206,9 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
 
         client.once('close', () => {
           // On the way down the server has already said goodbye for every
-          // connection it had, so this would be the second one.
-          if (!this.stopping && !this.moduleHasDisconnected(device_id, connectionId)) {
+          // connection it had, so this would be the second one. One that never
+          // had its turn is one the device never heard of.
+          if (connection.release && !this.stopping && !this.moduleHasDisconnected(device_id, connectionId)) {
             this.write(device_id, { connection_id: connectionId, disconnected: true, host: streamUrl.hostname, port });
           }
 
@@ -195,13 +220,10 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
         // mangling every byte above 0x7f (RTCP reports on an interleaved RTSP session,
         // TLS records, binary webhook bodies).
         client.on('data', data => {
-          this.onClientDataReceived(device_id, { connection_id: connectionId, host: streamUrl.hostname, port }, data).then(() =>
-            timeoutAfterActivity(),
+          this.onClientDataReceived(device_id, { connection_id: connectionId, host: streamUrl.hostname, port }, data).then(
+            () => timeoutAfterActivity(),
+            (error: Error) => client.destroy(error),
           );
-        });
-
-        client.on('error', () => {
-          // Ignore errors, as they are handled in 'close' event
         });
       });
 
@@ -226,14 +248,15 @@ export class TunnelService implements BeforeApplicationShutdown, DeviceTunnelSin
         reject(err);
       });
 
-      setTimeout(() => {
+      const closing = setTimeout(() => {
         server.close(err => {
           if (err) {
             logger.error(`Error closing tunnel proxy server on timeout: ${err}`);
           }
         });
         reject(new Error('Timeout creating tunnel proxy server'));
-      }, TUNNEL_SERVER_TIMEOUT_MS);
+      }, TUNNEL_WAIT_MS);
+      server.once('close', () => clearTimeout(closing));
     });
   }
 

@@ -5,9 +5,10 @@ import i18next from 'i18next';
 import { DateTime } from 'luxon';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Route, Routes } from 'react-router';
-import type { SpaceOverview, SpaceTimeline } from '@fg2/shared-types/v1';
+import type { Device, SpaceOverview, SpaceTimeline } from '@fg2/shared-types/v1';
 import { session } from '@/api/session';
 import { DayCurve } from '@/screens/start/DayCurve';
+import { failedLampOf, statusOf, statusText } from '@/screens/start/place';
 import { readingsOf } from '@/screens/start/readings';
 import { Start, StartOfPlace } from '@/screens/start/Start';
 import { drawAt, reading } from './harness';
@@ -105,7 +106,7 @@ const draw = (at = '/') =>
 /** A reading's tile, found by the one link it is: its name. */
 const tileOf = async (name: string | RegExp) => (await screen.findByRole('link', { name })).closest('article')!;
 
-beforeAll(() => translate());
+beforeAll(() => translate(['en', 'de']));
 
 beforeEach(() => {
   // Midday in Europe/Berlin, so that no reading, stamp or light window of a fixture straddles a day.
@@ -245,8 +246,151 @@ describe('Start of a place whose controller was never heard beside a socket that
     onePlace(overviewOf({ values: [], setpoints: [], targets: null as never }));
     draw('/spaces/space-1');
 
-    expect(await screen.findByText('Veg is set as soon as the device sends its settings.')).toBeInTheDocument();
-    expect(screen.queryByText('Waiting for the device’s settings.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Tent controller has not been heard from yet. Veg is set as soon as it sends its settings.')).toBeInTheDocument();
+  });
+
+  /** Steuerung has nothing to set there yet, while the card said "Works now too" and offered "Change". */
+  it.each([
+    ['controller', 0.2, 'en', /has not sent its settings yet, so there is nothing to write a climate into/],
+    ['controller', 42, 'de', /hat seine Einstellungen noch nicht geschickt\. Bis sie da sind, lässt sich hier kein Klima setzen/],
+    ['controller', null, 'en', /has not been heard from yet\. .* a climate can be set here/],
+    ['fridge', 0.2, 'de', /hat seine Einstellungen noch nicht geschickt\. Bis sie da sind/],
+    ['fridge', 42, 'en', /has not sent its settings yet, so there is nothing to write a climate into/],
+    ['plug', 0.2, 'en', /has not sent its settings yet, so there is nothing to change here/],
+    ['plug', 42, 'de', /hat seine Einstellungen noch nicht geschickt, darum lässt sich hier noch nichts ändern/],
+  ] as const)('says of a %s without settings, last heard %s min ago, that nothing can be set yet (%s)', async (type, heard, language, said) => {
+    await i18next.changeLanguage(language);
+    try {
+      server.devices = [
+        fridge({
+          type,
+          name: 'Tent device',
+          configuration: null,
+          control: null,
+          state: { lastSeenAt: heard === null ? null : ago(heard), hardware: {}, maintenanceUntil: null },
+        } as never),
+      ];
+      onePlace(overviewOf({ values: heard === null ? [] : values(heard), setpoints: [], targets: null as never }));
+      draw('/spaces/space-1');
+
+      const card = (await screen.findByText(said)).closest('section')!;
+      expect(card).not.toHaveTextContent(/Works now too|Geht auch jetzt|No targets yet|Noch keine Zielwerte/);
+      expect(within(card).queryByRole('link')).not.toBeInTheDocument();
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+});
+
+/**
+ * Changed on Steuerung while the device was silent, the page named the new target as the one it goes on holding: the
+ * tile and the table read 25 °C of a tent still kept at 24.
+ */
+describe('Start of a silent device that has not been handed what was stored', () => {
+  const pendingOf = (settings: { field: string; held: unknown }[]) => ({
+    since: ago(42),
+    settings: settings.map(one => ({ ...one, savedAt: ago(20) })),
+  });
+  const quiet = { lastSeenAt: ago(42), hardware: { co2: 'on' }, maintenanceUntil: null };
+  const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('section')!;
+
+  const silent = (device: Partial<Record<keyof Device, unknown>>, settings: { field: string; held: unknown }[] | null, over = {}) => {
+    server.devices = [fridge({ state: quiet, ...device } as never)];
+    server.live = { ...server.live, ...(settings ? { pending: pendingOf(settings) } : {}) } as never;
+    onePlace(overviewOf({ values: values(42), ...over }));
+    draw('/spaces/space-1');
+  };
+
+  it.each(['controller', 'fridge'] as const)('shows the target a %s still holds, and says the stored one as Steuerung does', async type => {
+    silent({ type, name: 'Tent device' }, [{ field: 'day.temperature', held: 24 }]);
+
+    const targets = await card('Targets');
+    await waitFor(() =>
+      expect(targets).toHaveTextContent(
+        new RegExp(`Day temperature: 25\\.0\\s°C saved at ${hhmm(ago(20))}\\. The device still holds 24\\.0\\s°C until it is back online\\.`),
+      ),
+    );
+    const day = within(targets).getByRole('row', { name: /^Day/ });
+    expect(day).toHaveTextContent(/24/);
+    expect(day).not.toHaveTextContent(/25/);
+    expect(targets).not.toHaveTextContent('Works now too');
+    const tile = await tileOf('Temperature');
+    expect(tile).toHaveTextContent(/24/);
+    expect(tile).not.toHaveTextContent(/25\s?°C/);
+  });
+
+  it('says it in German as well', async () => {
+    await i18next.changeLanguage('de');
+    try {
+      silent({}, [{ field: 'day.temperature', held: 24 }]);
+      const targets = await card('Zielwerte');
+      await waitFor(() =>
+        expect(targets).toHaveTextContent(/25,0\s°C gespeichert um .*\. Am Gerät gelten noch 24,0\s°C, bis es wieder online ist\./),
+      );
+      expect(within(targets).getByRole('row', { name: /^Tag/ })).not.toHaveTextContent(/25/);
+    } finally {
+      await i18next.changeLanguage('en');
+    }
+  });
+
+  it('shows the day and the night a tent still holds while drying is stored for it', async () => {
+    silent(
+      {
+        control: { running: true, drying: true, mode: 'standard', energySaving: false },
+        configuration: {
+          ...fridge().configuration,
+          workmode: 'dry',
+          day: { temperature: 18, humidity: 58 },
+          night: { temperature: 18, humidity: 58 },
+        },
+      },
+      [
+        { field: 'workmode', held: 'small' },
+        { field: 'day.temperature', held: 25 },
+        { field: 'day.humidity', held: 60 },
+        { field: 'night.temperature', held: 21 },
+        { field: 'night.humidity', held: 55 },
+      ],
+      { setpoints: [{ metric: 'temperature', value: 18, band: 1 }], targets: { day: [], night: [{ metric: 'temperature', value: 18, band: 1 }] } },
+    );
+
+    const targets = await card('Targets');
+    await waitFor(() => expect(within(targets).getByRole('row', { name: /^Day/ })).toHaveTextContent(/25.*60/));
+    expect(within(targets).getByRole('row', { name: /^Night/ })).toHaveTextContent(/21.*55/);
+    expect(targets).toHaveTextContent(/saved .*, not with the device yet/);
+    expect(await tileOf('Temperature')).toHaveTextContent(/Day target by the schedule 25\s°C/);
+  });
+
+  it('keeps the targets of a tent whose switch-off is stored, which still holds them', async () => {
+    silent({ control: { running: false, drying: false, mode: 'standard', energySaving: false } }, [{ field: 'workmode', held: 'small' }], {
+      setpoints: [],
+      targets: null,
+    });
+
+    const targets = await card('Targets');
+    await waitFor(() => expect(targets).toHaveTextContent('Control off saved, not with the device yet'));
+    expect(within(targets).getByRole('row', { name: /^Day/ })).toHaveTextContent(/25/);
+  });
+
+  it('shows the mode and the points a socket still switches by', async () => {
+    silent(
+      { type: 'plug', name: 'Heater socket', control: null, configuration: { workmode: 'heater', heater: { day: { on: 20, off: 23 } } } },
+      [{ field: 'heater.day.off', held: 22 }],
+      { setpoints: [], targets: null },
+    );
+
+    const settings = await card('Settings');
+    await waitFor(() => expect(settings).toHaveTextContent(/23(\.0)?\s°C saved at .*\. The device still holds 22(\.0)?\s°C/));
+    // Its own line names the point that holds; the stored one stands in the note alone.
+    expect(settings).toHaveTextContent(/on below 20\s°C · off above 22\s°COff above: 23/);
+  });
+
+  it('shows what is stored of one that was handed everything, silent or not', async () => {
+    silent({}, null);
+    const targets = await card('Targets');
+    expect(within(targets).getByRole('row', { name: /^Day/ })).toHaveTextContent(/25/);
+    expect(targets).toHaveTextContent('Works now too');
+    expect(targets).not.toHaveTextContent('still holds');
   });
 });
 
@@ -560,6 +704,8 @@ describe('Start of one place with a camera and a grow', () => {
     expect(button.closest('li')).toHaveTextContent(`Late flowergrow plan · due since ${hhmm(ago(10))}Confirm`);
     fireEvent.click(button);
     expect(log.complete).not.toHaveBeenCalled();
+    // Whether a step follows is not read here, so none is promised: the last one was said to start the next.
+    expect(screen.getByText('This confirms the step; it cannot be taken back.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Confirm the step' }));
     // What it moves - the plan and the device's targets - is read again once it has landed.
     expect(log.complete).toHaveBeenCalledWith('step-1', 'Step confirmed · Late flower', { undoable: false, changed: expect.any(Function) });
@@ -1602,6 +1748,136 @@ describe('the states of Start', () => {
     expect(pill).toHaveTextContent(/ · first values coming$/);
     expect(screen.queryByText('waiting for first values')).not.toBeInTheDocument();
     expect(screen.queryByText(/has not reported since/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * A lamp module whose sensor delivers nothing keeps its lamp off by design, and reports that once a minute: Start said
+   * it was online with "first values coming", and "off · on at 08:00" in the middle of its light hours.
+   */
+  describe('with a lamp module whose sensor failed', () => {
+    const lamp = (over: Partial<Device> = {}) =>
+      fridge({ id: 'lamp-1', type: 'light', name: null, control: null, configuration: { day: 0, night: 86_399, limit: 100 } as never, ...over });
+    const dark = { light: { value: 0, measuredAt: ago(0.2), state: 'live' as const } };
+
+    it('says that it is online and stays dark for its sensor, where it stands alone', async () => {
+      server.devices = [lamp()];
+      server.live = { deviceId: 'lamp-1', pending: null, metrics: {}, outputs: dark, setpoints: null } as never;
+      onePlace(overviewOf({ deviceIds: ['lamp-1'], values: [], setpoints: [], targets: null }));
+      draw();
+
+      const sentence = await screen.findByRole('link', { name: /^Sensor failed.*light.stays.off$/ });
+      expect(sentence).toHaveAttribute('data-tone', 'warn');
+      expect(sentence).toHaveAttribute('href', '/devices/lamp-1');
+      const pill = document.querySelector('[data-liveness]');
+      expect(pill).toHaveAttribute('data-liveness', 'live');
+      expect(pill).not.toHaveTextContent('first values coming');
+      const tile = await tileOf('Light');
+      expect(tile).toHaveTextContent('sensor failed');
+      expect(tile).not.toHaveTextContent(/on at/);
+    });
+
+    it('is not called silent for the values its sensor left behind', async () => {
+      server.devices = [lamp()];
+      server.live = {
+        deviceId: 'lamp-1',
+        pending: null,
+        metrics: { temperature: { value: 24, measuredAt: ago(42), state: 'offline' } },
+        outputs: dark,
+        setpoints: null,
+      } as never;
+      onePlace(overviewOf({ deviceIds: ['lamp-1'], values: values(42), setpoints: [], targets: null }));
+      draw();
+
+      expect(await screen.findByRole('link', { name: /^Sensor failed.*light.stays.off$/ })).toBeInTheDocument();
+      expect(document.querySelector('[data-liveness]')).toHaveAttribute('data-liveness', 'live');
+      expect(screen.queryByText(/has not reported since/)).not.toBeInTheDocument();
+    });
+
+    it('is named beside a controller, and says nothing where the place is dark for germination', () => {
+      const t = i18next.t.bind(i18next);
+      const now = DateTime.now();
+      const unmeasured = { percent: 0, measuredAt: ago(0.2), state: 'live' as const, unmeasured: true as const };
+      const here = [fridge(), lamp()];
+      const lit = [{ device: lamp(), level: unmeasured }];
+      const place = { values: values(), setpoints, deviceIds: ['device-1', 'lamp-1'], openAlerts: [], leadId: 'device-1', quiet: null };
+
+      const status = statusOf({ ...place, failedLamp: failedLampOf(lit, fridge(), here, now) }, now);
+      expect(statusText(t, status, now, null)).toBe('Lamp module · Sensor failed · light stays off');
+      const germinating = fridge({ control: { running: true, drying: false, mode: 'germination', energySaving: false } as never });
+      expect(failedLampOf(lit, germinating, here, now)).toBeNull();
+      // One that measures and is off by its schedule has not failed.
+      expect(failedLampOf([{ device: lamp(), level: { percent: 0, measuredAt: ago(0.2), state: 'live' } }], fridge(), here, now)).toBeNull();
+    });
+  });
+
+  /**
+   * A Plantalytix Socket without a sensor sends 0 °C and 0 %, which the server drops as no reading. On its timer it needs
+   * none: no fault is claimed, and no first values are promised that never come.
+   */
+  describe('with a Plantalytix Socket that measures nothing', () => {
+    const socket = (workmode: string): Device =>
+      fridge({
+        id: 'plug-1',
+        type: 'plug',
+        name: null,
+        control: null,
+        configuration: { workmode, usedaynight: false, timer: { timeframes: [] } } as never,
+      });
+    const sends = (relay: number, metrics: Record<string, unknown> = {}, minutes = 0.2) => {
+      server.live = {
+        deviceId: 'plug-1',
+        pending: null,
+        metrics,
+        outputs: { relais: { value: relay, measuredAt: ago(minutes), state: minutes < 2 ? 'live' : 'stale' } },
+        setpoints: null,
+      } as never;
+    };
+    const drawn = (workmode: string, read: ReturnType<typeof values> = []) => {
+      server.devices = [socket(workmode)];
+      onePlace(overviewOf({ deviceIds: ['plug-1'], values: read, setpoints: [], targets: null }));
+      draw();
+    };
+    const pill = () => document.querySelector('[data-liveness]');
+
+    it('is online and set to its timer, with nothing wrong and nothing to wait for', async () => {
+      sends(1);
+      drawn('timer');
+
+      const sentence = await screen.findByText('Plantalytix Socket: Timer');
+      expect(sentence.closest('[data-tone="warn"]')).toBeNull();
+      expect(pill()).toHaveAttribute('data-liveness', 'live');
+      expect(pill()).not.toHaveTextContent('first values coming');
+      expect(screen.queryByText(/Readings arriving|No sensor reading|Waiting for/)).not.toBeInTheDocument();
+    });
+
+    it('promises no first values either once its last word is a few minutes old', async () => {
+      sends(0, {}, 5);
+      drawn('timer');
+
+      await screen.findByText('Plantalytix Socket: Timer');
+      expect(pill()).not.toHaveTextContent('first values coming');
+    });
+
+    it.each([
+      [0, /^No sensor reading.*stays.off$/],
+      [1, /^No sensor reading.*all.the.same$/],
+    ])('says that it switches without its reading, and what its relay does (%i)', async (relay, said) => {
+      sends(relay);
+      drawn('heater');
+
+      const sentence = await screen.findByRole('link', { name: said });
+      expect(sentence).toHaveAttribute('data-tone', 'warn');
+      expect(sentence).toHaveAttribute('href', '/devices/plug-1');
+    });
+
+    it('reads a server that still passes on its 0 °C and 0 %, and one that measures, as it did', async () => {
+      const at = { measuredAt: ago(0.2), state: 'live' as const };
+      sends(1, { temperature: { ...at, value: 0 }, humidity: { ...at, value: 0 } });
+      drawn('timer', values());
+
+      expect(await screen.findByText(/^Readings arriving/)).toBeInTheDocument();
+      expect(screen.queryByText(/No sensor reading/)).not.toBeInTheDocument();
+    });
   });
 
   /** Regulation switched off is said once as a sentence, over the readings; the card of targets under it names the state and does not repeat it. */

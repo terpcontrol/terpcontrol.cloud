@@ -57,7 +57,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   A periodic job is `repeat` (fixed ticks, a tick skipped while the last pass still runs) or `loop` (the next pass
   armed only once one has finished, its delay computed per pass if need be), never a timer it re-arms itself in a
   `finally`; neither arms anything while the server stops. A `void` promise fired from a timer once crash-looped a
-  server.
+  server. A socket and a listening server keep an `error` listener for as long as they live: a broken connection ends
+  only itself.
 - Loops: MQTT connect (retry 5 s), plan engine 20 s, alarm health 60 s, schedule clocks 60 s, firmware rollout 10 s,
   camera poller (5 s between passes), export builder and the sweep of old exports 5 min, timelapses, task announcer, weekly recap and the resume of
   unfinished account deletions hourly, cleanup and climate retention daily.
@@ -197,7 +198,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `GrowClimateService.alongside`), which its lines are named among.
 - **A place's share link is told the grows of its window** (`SpaceTimeline.grows`; `Grant.linkOn`, set by
   `AccessService.grant` for a link): its lines name their grow as the owner's Verlauf does. A grow's link is told no
-  other grow (the tenth whole-app walk).
+  other grow (the tenth whole-app walk), and no line of the place itself.
 - `POST` and `PATCH /reminders` refuse `defaults` that are not entry values (422 `defaults_not_entry_values`,
   field `defaults`): a tick writes them into the diary, and values no entry takes made a task nobody could tick.
 - **A device stands only in a place of its owner** (the redesign session of 2026-11-12, awaiting Chris's
@@ -285,6 +286,21 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   links are retired and the alarm address follows only where it was the old login address. The `ADMINUSER_*`
   account keeps its address (409 `admin_address_kept`, `Me.emailKept`): the next boot would create it again under
   the configured one. Addresses are stored as typed; an administrator's change under Verwaltung stays as it was.
+- **What an account names is checked to be its own** (2026-12-22). Its avatar is a picture it uploaded as
+  `kind: avatar` (422 `avatar_not_own`); the public page and the export ask the same (`isAvatarOf`). What goes with a
+  deleted account is decided by who uploaded a picture and where it hangs, never by a row that names it: a guest's
+  photo in a host's diary is the diary's. A Telegram chat is only connected by its signed link; `PATCH /v1/me` keeps
+  it or drops it (422 `telegram_not_linked`), so unlinking has no Undo. A mail address for notifications may be
+  another than the login: a mail to such a one says in both languages which account entered it, and an account names
+  at most five of them a day (429 `too_many_addresses`).
+- **An administrator's `isActive` drops the activation code**: from then on it is the administrator's decision. A
+  switched-off account is refused with 403 `account_deactivated`; one that still waits for its code with
+  `account_not_activated`, and is sent it again. After the upgrade that brings `041-ended-access`, switch an inactive
+  account that owns nothing off once more: it looks like one that waits for its code.
+- **`taskId` on a diary line ticks the task off**, so it needs what ticking needs: `log` on the reminder's subject,
+  `manage` on a plan step's device. A line that is not about the reminder's grow or place, or names a task that is
+  gone or already ticked off, is written without it, in `PATCH` too. A line closes a due reminder of the place, and
+  quietens its devices, only where its author may log in that place.
 - `DELETE /v1/me` and `DELETE /v1/admin/users/{id}` run one resumable cascade (`account-deletion.service.ts`). It
   refuses the `ADMINUSER_*` account (409 `admin_account_kept`), which the next boot would re-create anyway.
   Its grows go by the rule of a grow deleted on its own (`removeGrowRemains`): what a host's devices and plan
@@ -320,14 +336,23 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `public_page` link dies when its grow stops being public; a space link covers a grow only if the grow stood in the
   space within the link's window. **A grow link whose window ends reaches the places the grow stood in during it**,
   each only over the grow's stay there (`stayInside`, `common/v1/access.service.ts`; the redesign session of
-  2026-11-13): their timeline and overview, clamped to that stay, so a link made from Verlauf for a stretch shows
-  its curves; a link onto a running grow reaches no place. A live link cannot be deleted (409 `share_link_live`); it is revoked first.
+  2026-11-13): their timeline alone, clamped to that stay and told as that grow's (`Grant.onlyGrow`), so a link made
+  from Verlauf for a stretch shows its curves; a link onto a running grow reaches no place. **It never opens the place**
+  (Chris, 2026-12-22): a route on a space refuses a grow's link unless it says `{ throughGrow: true }` in `@Requires`,
+  and only one that can tell a single grow's part may say it. A live link cannot be deleted (409 `share_link_live`); it is revoked first.
+- **A guest's grow tells of its host's place up to the end of the guest's access** (Chris, 2026-12-22;
+  [ADR 0001](../adr/0001-app-rewrite-data-model.md), "Access"; `common/v1/grow-sight.ts`). Whatever reads a grow's
+  `placements` to find readings, pictures or lines takes the narrowed grow: `GrowsService.requireFor(id, grant)`,
+  `access.seen(grows, eyes)` where there is no grant. The stored row is for writing and for where the grow stands.
+  Whatever ends a membership calls `endSight` or `endSightWith` first.
+  A phase set in a place the grow's owner has no access to - by the host's preset or plan too - records the stage
+  alone, no targets and no controller (`PhaseWriterService.setPhase`); the host's bands come from the device's record.
 - A link or public reader must gain nothing. The window rule exists once, in `common/v1/range.ts`, as does whether a
   link or an invite still opens anything (`stillValid`); three private copies of the window had grown up and the grow
   report had none, which handed a fortnight's link the whole grow. Every route a link reaches clamps with it, applies
   the grant's `redacted` and `includeCameras`, and is tested outside the window. A film is served only when it lies
   wholly inside the window (refused, not cut); a grow's cover and film are exempt. So a cover is checked when it is
-  set (422 `cover_not_of_grow`): a picture of the grow, one a line of its diary shows, or a still of a camera standing
+  set (422 `cover_not_of_grow`): a picture of the grow, one its uploader put into a line of its diary, or a still of a camera standing
   where the grow stood when it was taken - never another account's picture, an avatar or an export - and no public
   page serves an export whatever names it (`belongsToGrow`; review of 2026-12-16).
 - Redacted readers get pictures re-encoded without metadata (migrated photos carried GPS), `null` device ids and

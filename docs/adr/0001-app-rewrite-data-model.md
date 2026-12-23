@@ -301,7 +301,8 @@ rule that names an output and a threshold nothing would read cannot be written d
   `grows.phases[]` is the single truth for day counter, phase and the "auto" tag.
 - **`Placement`** `{ id, spaceId, startedAt, endedAt, plantIds }`. `spaceId: null` is "no fixed place";
   `endedAt: null` is open. "4 drying in the fridge, 4 still flowering" is two open placements and a drying
-  phase scoped to four plants.
+  phase scoped to four plants. `seenUntil` (server-side only, *amended 2026-12-22*) is when the grow's owner lost
+  their access to that place, see "Access".
 - **A lifecycle fact is one fact** (agreed with the sign-off, 2026-09-19). A phase or a placement is told twice,
   as its row and as the diary line that announced it, so correcting it moves both and withdrawing it deletes both -
   whichever of the two is taken back: the line of a phase or a move that still stands takes it along, and asks for
@@ -636,8 +637,11 @@ demo session                             -> allow view of what the demo account 
 owner                                    -> allow
 member of one of subject.spaceIds        -> view and log; manage with can_manage; never own
 need != view                             -> deny
+a still or film taken where a grow of
+  theirs stood, while they saw the place -> allow view
 public grow                              -> allow view inside [startedAt, endedAt or now], privacy applied
-valid share link covering the subject    -> allow view inside its range; camera pictures only when included
+valid share link covering the subject    -> allow view inside its range; camera pictures only when included; a link
+                                            on a grow never covers a place, except for the place's Verlauf
 otherwise                                -> deny
 ```
 
@@ -672,6 +676,38 @@ serialised to anyone but the owner.
   own included, answers the same 404 `handle_not_found`. An invite preview carries no ids; a revoked, an expired,
   an archived space's and a never-issued code all answer the same 200 `{ isValid: false }`, acceptance refuses
   all four as 404 `invite_not_found`, and accepting twice is 409 `already_a_member`.
+
+*Amended 2026-12-22 (Chris):* **a guest's grow in a host's place, after the guest is gone.**
+
+- **The grow stays where it stands.** Its host goes on seeing it there; ending the guest's access ends no placement
+  and moves nothing. (That the grow lost its place with its guest was proposed and refused.)
+- **The guest keeps their diary, and of the place only what was there up to the moment their access ended**: its
+  climate, its camera, its alarms and devices. Nothing newer, neither to them nor through anything of theirs - a link
+  they made, the grow's public page, an export, a film. While they are a guest they may share the host's camera and
+  climate by link.
+- **The moment is stored on the stay** (`placements[].seenUntil`), written before the membership goes, by every way a
+  guest can lose a place: removed, leaving, the place taken out of a shared room, the place or its room ending, the
+  host's account deleted (`endSight`, `server/src/common/v1/grow-sight.ts`). Not on the membership, whose row is gone
+  by then and which may be one of two ways in.
+- **Whether they have access now is asked, never stored.** A guest invited again therefore sees all of it again, the
+  weeks between included, as any new guest sees a place's past. No access and no moment reads as nothing of the place.
+- **Every read of a grow's days goes through one function**, `seenGrows`: it narrows the stays to what the reader may
+  see (the reader's own access or the grow's owner's, whichever is more) and everything counted from the stays -
+  climate, stills, films, machine lines, report, export, share card - follows. Which reader's eyes a grant has is
+  `Grant.seesAs`; a new read of `placements` takes the grow from `GrowsService.requireFor` or asks `access.seen`.
+- Grows of guests who left before this got the time of the upgrade as their moment (`041-ended-access`): when
+  their access really ended was never written down.
+- **Writing a climate with a phase needs `manage` on the place**, not only on the grow: the grow can outlive its
+  owner's access to the devices there.
+- **What a controller runs is the place's, so a phase keeps it only while the grow's owner has access.** After that the
+  host's preset or plan step still sets the place and moves the grow on, and the phase records the stage alone, without
+  targets and controller. The host misses nothing: the bands are drawn from the devices' own record.
+- **A link on a grow never opens the whole place.** The one read of a place it reaches is the Verlauf its own curves
+  are drawn from, told as that grow's alone: no other grow, no line of the place itself (`Grant.onlyGrow`).
+- **A grow ends with its end.** What a camera saw in the place afterwards is not the grow's, although its last
+  placement stays open as the record of where it stood (`livedStays`).
+- How long a place keeps its climate (`retention`) needs `own`, like the room it stands in: what it thins out does not
+  come back.
 
 `publicProfile` gates the person, not the diary. Without it `/public/users/{handle}` answers 404 and a public
 grow's author carries no `bio` and no avatar; the handle is shown either way, because a diary has an author and
@@ -767,7 +803,7 @@ with a host: 422 `not_a_stream_address`. Two devices standing in one place canno
 on a rename or a move, compared as place names are; a claim numbers a second "Abluft" on, and duplicates stored
 before stay until somebody renames them. **A window link's curves**: a `view` link onto a grow whose window ends
 reaches the places the grow stood in during that window, each only over the grow's stay there (`stayInside`,
-`server/src/common/v1/access.service.ts`) - their Verlauf and their overview, clamped to that stay - and its
+`server/src/common/v1/access.service.ts`) - their Verlauf alone, clamped to that stay (their overview until 2026-12-22, see "Access") - and its
 resolution names them (`SharedGrow.curves`: `SharedCurves` of place, name and stay, oldest first); a link onto a
 running grow reaches no place.
 

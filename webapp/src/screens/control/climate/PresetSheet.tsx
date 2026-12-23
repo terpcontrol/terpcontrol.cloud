@@ -27,6 +27,13 @@ import { FIGURES, figureName, figureText, movedFields, spellChangeOf, type Figur
 import styles from './Climate.module.css';
 
 /**
+ * The climates offered for a device: every one, and for an AIR fan every one but germination. That is the dark, which
+ * a fan cannot make, and what goes with it - its mode, its end, what is done about the humidity - is a controller's.
+ */
+const choicesFor = (device: Device): readonly ClimateChoice[] =>
+  device.type === 'fan' ? CLIMATE_CHOICES.filter(chip => chip.stage !== 'germination') : CLIMATE_CHOICES;
+
+/**
  * A stage's climate, taken over: the chips, what the one picked would set -
  * each figure it moves, from what to what - and whether it starts or ends a
  * drying spell or a germination, all before "Übernehmen" writes it. A preset
@@ -117,7 +124,6 @@ export function PresetSheet({
       (device.type !== 'fan' || (field !== 'co2' && field !== 'lightLimit')) &&
       !(spell && FIGURES[field].half === 'day' && field !== 'co2'),
   );
-  const hours = next.lightHours !== baseline.lightHours && device.type !== 'fan';
   // Ending a spell by itself puts back what it wrote over, figure by figure where the server kept it - and a germination
   // ends on the climate the server names (`endsOn`), "Sämling · mit Licht" where none had a name, whose figures it writes.
   const endsOn = running ? device.control?.endsOn : undefined;
@@ -125,6 +131,9 @@ export function PresetSheet({
   const kept: Partial<Record<FigureField, number | null>> = endsOnPreset
     ? prefilled(baseline, endsOnPreset)
     : ((running === 'drying' ? device.control?.afterDrying : device.control?.afterGermination) ?? {});
+  // The climate a germination ends on brings its light hours with it, as a preset picked does.
+  const lightHours = ending && endsOnPreset ? (endsOnPreset.lightHours ?? baseline.lightHours) : next.lightHours;
+  const hours = lightHours !== baseline.lightHours && device.type !== 'fan';
   const figures = ending
     ? (Object.keys(FIGURES) as FigureField[]).flatMap(field => {
         const to = kept[field] ?? null;
@@ -166,7 +175,7 @@ export function PresetSheet({
     >
       <div className={ui.stack3}>
         <Choices label={t('targets.presets')}>
-          {CLIMATE_CHOICES.map(chip => (
+          {choicesFor(device).map(chip => (
             <Choice
               key={`${chip.stage}:${chip.preset ?? ''}`}
               chosen={!ending && (picked ? chip === picked : chip === chosen)}
@@ -209,7 +218,7 @@ export function PresetSheet({
               <li>
                 <span>{t('targets.aria.lightHours')}</span>
                 <span>
-                  {hoursWritten(baseline.lightHours)} → {hoursWritten(next.lightHours)}&nbsp;{t('targets.unit.hours')}
+                  {hoursWritten(baseline.lightHours)} → {hoursWritten(lightHours)}&nbsp;{t('targets.unit.hours')}
                 </span>
               </li>
             ) : null}

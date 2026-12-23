@@ -24,7 +24,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   finger high) -, drawn only where one of its items applies
   ([how an item is made](webapp.md#styling-erweitert-small-helpers)).
 - **A setting is offered only where it can take effect** (Chris, 2026-10-07): "CO₂ auch nachts" needs a CO2 sensor,
-  and on a tent controller a socket paired as `co2` too - a fridge has its own valve (`Tuning.advanced.tsx`).
+  and on a tent controller a socket paired as `co2` too - a fridge has its own valve (`Tuning.advanced.tsx`). Where it
+  is on, the CO₂ target stands beside the night as beside the day (`dosesAtNight`). A lone AIR fan's climates leave out
+  germination, since a fan cannot make it dark (Chris, 2026-12-22; `choicesFor`, `PresetSheet.tsx`).
 - **Grows without devices and devices without grows are both first class** (Chris, 2026-09-16).
 - **The diary is offered from the first day, and the device-only Start stays lean** (Chris, 2026-11-11; it replaces
   the rule of 2026-10-01 to design every screen first for one device, no grow and no diary). Setting a device up ends
@@ -500,7 +502,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   minutes. A session that may write nothing is not shown the card.
 - **A state is said over the figures**: a place gone quiet says since when in a box over them ("Das Gerät
   meldet sich seit 13:49 nicht."), keeps the last readings and the camera's last picture, dimmed, offers what to
-  try behind "Was du tun kannst", and its targets card says that changing them works all the same and, under the
+  try behind "Was du tun kannst", and its targets card says that changing them works all the same - or what is
+  stored and not at the device yet, below - and, under the
   table, which half the schedule puts the device in ("Laut Zeitplan gelten gerade die Zielwerte für den Tag." - a
   tag beside "Tag" took its row a line deeper). **Figures that have stopped coming look it**: from stale on, a tile's figure steps back, and
   once the place is silent each tile's line says as of when its value is ("Tagesziel laut Zeitplan 25 °C · letzter
@@ -652,15 +655,29 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   it is online (a current device does on connect, [device-protocol.md](../device-protocol.md)). A climate chosen
   for the place before then reaches the device as its first settings arrive (`awaitedClimate`,
   [server-engines.md](server-engines.md#device-settings-and-plans)), so Start never says "Alles im Ziel" over
-  figures the device brought along, and while it waits Steuerung's note and Start's Zielwerte say it ("Veg wird
-  gesetzt, sobald das Gerät seine Einstellungen schickt"; `DeviceState.awaitedClimate`, after the sixth walk). Under a waiting lead Start draws no socket's figure at all - no tile but a
+  figures the device brought along. Until the settings are there Steuerung's note and Start's Zielwerte say the same
+  sentence (`unsentSettings`, `screens/control/unsent-settings.ts`), with the awaited climate in it where there is one
+  ("Veg wird gesetzt, sobald sie da sind"; `DeviceState.awaitedClimate`, after the sixth walk), and neither page offers
+  a change: nothing can be set before they arrive, silent or not. Under a waiting lead Start draws no socket's figure at all - no tile but a
   lamp's, no 24-hour curves, which are the lead's (`useLastDay`). A lead heard whose first values have yet to reach the read
   - a device just claimed - is as alive as it was heard: "online · vor 13 s · erste Werte kommen" on Start and
-  Steuerung's head (`comingOf`, `screens/start/attention.ts`); only one never heard waits. Every reading on target
+  Steuerung's head (`comingOf`, `screens/start/attention.ts`); only one never heard waits. **A lamp module whose sensor
+  delivers nothing waits for none**: its firmware keeps the lamp dark, since without a reading it cannot protect the
+  plants from the lamp's heat, and says so once in the diary, while Start said "erste Werte kommen" and "aus, an um
+  08:00" in the middle of the light hours. The place's sentence, its card and its title say "Sensor ausgefallen · Licht
+  bleibt aus" and lead to the device, the light's tile says "Sensor ausgefallen", and its light card under Steuerung
+  why and what to check (`sensorFailed`, `ui/climate-hardware.ts`: a light output at 0 that goes on being reported
+  while the temperature has aged past it). The sentence stands after "Regelung aus", maintenance and the alerts, and
+  not at all while the place is dark for germination or drying. It is no alert: nothing is sent for it. **A Plantalytix
+  Socket that measures nothing** is told apart by what it is set to (`airlessPlugOf`, read off its relay the same way):
+  on its timer, or switched off, it needs no sensor, so the place is online, says "Plantalytix Socket: Zeitschaltung"
+  and claims no fault; in a mode that switches by a reading the place says "Kein Sensorwert · Plantalytix Socket bleibt
+  aus", or "läuft trotzdem" where its relay is on, as older firmware leaves it, and its settings say why. A place that
+  has never measured anything is not sorted up as one gone silent. Every reading on target
   but one between day and night is "Temperatur im Übergang bis 18:16", never "Alles im Ziel"; a card beside its
   "Wartung" pill says only until when; "Zuletzt" says a stored switch-off without the time its stamp already
   says, and lists a critical alarm before a warning of the same minute; a place's targets card says a switch-off
-  not yet taken as "Regelung aus gespeichert, noch nicht am Gerät", and an offline fan's or lamp's card keeps its
+  not yet taken as "Regelung aus gespeichert, noch nicht am Gerät" under the targets that hold till then, and an offline fan's or lamp's card keeps its
   own title, its box saying it runs on its last settings. A place kept by hand whose grow ended offers "Was wächst
   hier?" again, and its last lines name their plants. A grow split into stages is said by the stage at its head with
   how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head, Start's grow row, a place's card, in Alle
@@ -1465,7 +1482,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   else on Steuerung says as a count on the device's card. Control switched off while the device was silent is such a
   setting: Steuerung says that it is stored and that the device goes on regulating, the cards stay until it has
   taken it, and the device's own page says "Regelung aus gespeichert um …, noch nicht am Gerät" where it said
-  "Regelung aus" (§2). All of it is `pending` of the device's live read
+  "Regelung aus" (§2). **The place's own page shows what the device holds**: its tiles, its Zielwerte, its light and its
+  mode are read from the device's document with `pending` put back (`asHeld`, `screens/start/held.ts`), and what is
+  stored stands under them in the same note, from the lines Steuerung's cards draw (`climate/pending-items.ts`,
+  `devices/said-settings.ts`) - a tile naming the stored 25 °C said that of a tent still kept at 24. All of it is `pending` of the device's live read
   ([server-engines.md](server-engines.md#read-models)) and nothing else: where the cloud does not know what the
   device holds, the page says only that it takes it over, and in the first ten minutes of silence - before a
   device counts as offline - nothing is said. Only what needs the device listening waits, `aria-disabled` with
@@ -1781,10 +1801,17 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   brings back the targets from before drying. Entering, correcting and
   taking back a phase from the grow's menu answer with a toast, with the way back where one call takes it (a phase
   that wrote targets, and a take-back, have none). The correction's two chip rows are labelled "Phase" and
-  "Klima-Preset". **The first climate chip reads "Lassen, wie sie sind"** in the phase, split and plan sheets
+  "Klima-Preset". **The first climate chip reads "Lassen, wie sie sind"** in the phase and split sheets
   (Chris, 2026-11-13; `keep` of `StageClimates`, `screens/grow/ClimatePick.tsx`), under a "Klima-Preset" label;
-  a split writes a climate only with a preset, and in a plan step the chip means no closer climate than the
-  stage. The phase correction keeps the climates' own names, since it writes none. What the devices hold under it
+  a split writes a climate only with a preset. **In a plan step a climate chip fills in the step's figures** - targets,
+  light limit, light hours - which stay the grower's to change (Chris, 2026-12-22; `withPreset`,
+  `screens/control/plan-edit.ts`): it used to name the phase and set nothing. Its chips are "Lassen, wie sie sind", which
+  empties the figures so that the step changes the phase alone and is the one chosen while it sets none - a drying step
+  has no such chip, since it dries by its stage alone -, the stage's own climate and what refines it, none chosen while the figures are nobody's; where they differ from the phase's climate or the chosen one, a line says
+  so and that a tap takes them over - not over a step that sets no figure, which has none to differ. A phase changed
+  after a climate brings its own climate with it (`movedToStage`), as long as no figure was changed since: a step filled
+  in for "Veg" and moved on to "Blüte" kept 18 hours of light. A stage alone still writes nothing, germination has no chips there, and an
+  AIR fan's step is given no light and no CO₂. The phase correction keeps the climates' own names, since it writes none. What the devices hold under it
   is said in figures with each half's own humidity ("Tag 25 °C · 60 % · Nacht 21 °C · 55 %" - one figure after the
   night's read as the night's), and under "Lassen, wie sie sind" every other lamp of the place with the times it
   keeps (`lampsLeft`); the line that says a phase is the whole grow's stands apart from the chips above it (the
@@ -2342,7 +2369,8 @@ page the same day ("after the walk" below) - none of those is Chris's.
   targets. The support view says a device's configuration in the app's words - also what the server writes into a
   fridge's document (`co2.sunsetOff`, the dehumidifier's tuning) and what the cloud keeps beside it (the leaf
   offsets where the device's VPD is read - a fridge's and a tent controller's always, an AIR fan's where it leads its
-  place or stands in none, as the specification of issue #275 approved on 2026-12-11 -, the lux factor where its light
+  place or stands in none, as the specification of issue #275 approved on 2026-12-11, and since 2026-12-22 a lamp
+  module's and a socket's on the same terms, whose VPD Start draws there just so -, the lux factor where its light
   sensor reports lux - `sensorFactorsOf`,
   `ui/climate-hardware.ts`, as the device page offers them -, `control.*`) -, the stored path small under each name and a time on both clocks, and a device
   nobody owns whether its owner gave it up or deleted their account (`DeviceState.released`); a never-heard device's

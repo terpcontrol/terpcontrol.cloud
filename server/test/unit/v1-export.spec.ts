@@ -510,6 +510,7 @@ describe('what is in the zip', () => {
   });
 
   it('holds what the cameras saw where the grow stood, a folder per camera', async () => {
+    await db.spaces.create({ id: 'tent-2', ownerId: OWNER, kind: 'tent', name: 'Tent 2', roomId: null });
     await db.users.updateOne({ id: OWNER }, { $set: { 'preferences.timezone': 'Europe/Berlin' } });
     await db.grows.updateOne(
       { id: GROW },
@@ -548,6 +549,31 @@ describe('what is in the zip', () => {
       'cameras/Tent cam/2026-06-08_15-00-10+0200.jpg',
     ]);
     expect(files.get('cameras/Tent cam/2026-06-08_15-00-10+0200.jpg')!.toString('utf8')).toBe('2026-06-08T13:00:10.000Z');
+  });
+
+  /** The grow stays in its host's place after its keeper has lost their access to it, and the file ends where that did. */
+  it('holds the climate and the pictures of a place its keeper was a guest of up to the end of their access, and nothing newer', async () => {
+    const access = new Date('2026-06-09T06:00:00.000Z');
+    await db.spaces.updateOne({ id: TENT }, { $set: { ownerId: STRANGER } });
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.0.seenUntil': access } });
+    await media.storeBytes(
+      { kind: 'still', mime: 'image/jpeg', cameraId: CAMERA, capturedAt: new Date('2026-06-09T08:00:00.000Z') },
+      Buffer.from('later'),
+    );
+
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+    const files = await archiveOf(asked.media.id);
+
+    expect([...files.keys()].filter(name => name.startsWith('cameras/'))).toEqual(['cameras/Tent cam/2026-06-08_12-00-00+0000.jpg']);
+    const measured = files
+      .get('climate.csv')!
+      .toString('utf8')
+      .split('\n')
+      .slice(1)
+      .flatMap(row => (row === '' ? [] : [Date.parse(row.split(',')[0])]));
+    expect(measured.length).toBeGreaterThan(0);
+    expect(Math.max(...measured)).toBeLessThanOrEqual(access.getTime());
   });
 
   it('gives two cameras of one name a folder each', async () => {
