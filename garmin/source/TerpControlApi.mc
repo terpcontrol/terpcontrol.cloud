@@ -112,6 +112,9 @@ class TerpControlApi {
     }
 
     public function loadSeries(timePeriodSeconds as Number) as Void {
+        if (_view instanceof TerpControlChartView) {
+            _view.onSeriesLoading();
+        }
         withToken(method(:onTokenForSeries), [timePeriodSeconds, _view]);
     }
 
@@ -138,7 +141,7 @@ class TerpControlApi {
     }
 
     function onTokenForValues(context as Array) as Void {
-        ensureDevices(method(:onDeviceForValues), context);
+        ensureDevices(method(:onDeviceForValues), context, context[1]);
     }
 
     function onDeviceForValues(context as Array) as Void {
@@ -171,20 +174,17 @@ class TerpControlApi {
     // context is [types, result, startingView] - left untyped because the
     // starting view can be any of the views and they share no common interface.
     function onReceiveLive(responseCode as Number, data as Dictionary or String or Null, context as Array) as Void {
-        if (responseCode == 404) {
-            // The cached device is gone - fetch the list again.
-            refreshDevices();
-            onError(responseCode, "Failed to load values");
-            return;
-        }
-        if (responseCode != 200) {
-            onError(responseCode, "Failed to load values");
-            return;
-        }
-
         var types = context[0];
         var result = context[1];
         var startingView = context[2];
+        if (responseCode != 200) {
+            if (responseCode == 404 && startingView == _view) {
+                // The cached device is gone - fetch the list again.
+                refreshDevices();
+            }
+            onError(responseCode, "Failed to load values", startingView);
+            return;
+        }
         if (startingView != _view) {
             return;
         }
@@ -196,50 +196,54 @@ class TerpControlApi {
                 outputs.add(type);
                 continue;
             }
-            var reading = data["metrics"][TerpControlDevices.apiName(type)];
-            result[type] = reading == null || reading["value"] == null ? -1 : reading["value"];
+            result[type] = TerpControlReading.fromMetric(data["metrics"][TerpControlDevices.apiName(type)]);
         }
-        startingView.onLatestValuesLoaded(result);
+        var lastHeard = TerpControlReading.lastHeard(data as Dictionary);
+        startingView.onLatestValuesLoaded(result, lastHeard);
 
-        if (outputs.size() == 0) {
+        // What the outputs of a silent device are doing is not known, and no
+        // view shows them then.
+        if (outputs.size() == 0 || (lastHeard != null && lastHeard.isOffline())) {
             return;
         }
         // One window wide enough to hold the newest sample of a device that is
         // still online, and one point per output to read it out of.
         var url = seriesUrl(outputs, OUTPUT_WINDOW_SECONDS, OUTPUT_WINDOW_SECONDS);
-        new WebRequestWithContext(url, null, readOptions(), method(:onReceiveOutputs), [outputs, result, startingView]);
+        new WebRequestWithContext(url, null, readOptions(), method(:onReceiveOutputs), [outputs, result, startingView, lastHeard]);
     }
 
-    // context is [outputs, result, startingView].
+    // context is [outputs, result, startingView, lastHeard].
     function onReceiveOutputs(responseCode as Number, data as Dictionary or String or Null, context as Array) as Void {
-        if (responseCode != 200) {
-            onError(responseCode, "Failed to load values");
-            return;
-        }
-
         var outputs = context[0];
         var result = context[1];
         var startingView = context[2];
+        if (responseCode != 200) {
+            onError(responseCode, "Failed to load values", startingView);
+            return;
+        }
         if (startingView != _view) {
             return;
         }
 
+        // Every sample a device sends carries its outputs, so they are as old as
+        // the last one.
+        var lastHeard = context[3];
         for (var i = 0; i < outputs.size(); i++) {
             var points = seriesPoints(data, outputs[i]);
-            var value = -1;
+            var value = null;
             for (var p = points.size() - 1; p >= 0; p--) {
                 if (points[p]["value"] != null) {
                     value = points[p]["value"];
                     break;
                 }
             }
-            result[outputs[i]] = value;
+            result[outputs[i]] = TerpControlReading.ofOutput(value, lastHeard);
         }
-        startingView.onLatestValuesLoaded(result);
+        startingView.onLatestValuesLoaded(result, lastHeard);
     }
 
     function onTokenForSeries(context as Array) as Void {
-        ensureDevices(method(:onDeviceForSeries), context);
+        ensureDevices(method(:onDeviceForSeries), context, context[1]);
     }
 
     function onDeviceForSeries(context as Array) as Void {
@@ -297,12 +301,12 @@ class TerpControlApi {
     // context is [types, type, timePeriodSeconds, result, startingView], untyped
     // for the same reason as onReceiveLive's.
     function onReceiveSeries(responseCode as Number, data as Dictionary or String or Null, context as Array) as Void {
+        var startingView = context[4];
         if (responseCode == 200) {
             var types = context[0];
             var type = context[1];
             var timePeriodSeconds = context[2];
             var result = context[3];
-            var startingView = context[4];
 
             if (startingView != _view) {
                 return;
@@ -321,14 +325,14 @@ class TerpControlApi {
             startingView.onSeriesLoaded(result);
             doLoadSeries(types, timePeriodSeconds, result, startingView);
         } else {
-            onError(responseCode, "Failed to load series");
+            onError(responseCode, "Failed to load series", startingView);
         }
     }
 
     function onTokenForMaintenance(startingView) as Void {
         // Past the cache: how much of the window is left is only true in a fresh
         // device list.
-        loadDevices(method(:onDeviceForMaintenance), startingView);
+        loadDevices(method(:onDeviceForMaintenance), startingView, startingView);
     }
 
     function onDeviceForMaintenance(startingView) as Void {
@@ -340,7 +344,7 @@ class TerpControlApi {
     }
 
     function onTokenForSetMaintenance(context as Array) as Void {
-        ensureDevices(method(:onDeviceForSetMaintenance), context);
+        ensureDevices(method(:onDeviceForSetMaintenance), context, context[1]);
     }
 
     function onDeviceForSetMaintenance(context as Array) as Void {
@@ -372,10 +376,10 @@ class TerpControlApi {
     }
 
     function onReceiveSetMaintenance(responseCode as Number, data as Dictionary or String or Null, context as Array) as Void {
+        var startingView = context[1];
         // A command is answered with 202: the server published it to the device.
         if (responseCode == 202) {
             var durationMinutes = context[0] as Number;
-            var startingView = context[1];
             if (startingView != _view || _device == null || !(_view instanceof TerpControlMaintenanceView)) {
                 return;
             }
@@ -387,12 +391,22 @@ class TerpControlApi {
             Storage.setValue("devices", _devices);
             _view.onMaintenanceLoaded(secondsLeft);
         } else {
-            onError(responseCode, "Failed to set maintenance mode");
+            onError(responseCode, "Failed to set maintenance mode", startingView);
         }
     }
 
     function onTokenForWebcam(startingView) as Void {
-        ensureDevices(method(:onDeviceForWebcam), startingView);
+        if (_devices != null) {
+            resolveDevice();
+        }
+        if (_device != null && _device["camera"] != null) {
+            onDeviceForWebcam(startingView);
+            return;
+        }
+        // A cached list that knows of no camera may be older than the camera, or
+        // may have been read while the camera list was not to be had. So it is
+        // read again before the page says that there is none.
+        loadDevices(method(:onDeviceForWebcam), startingView, startingView);
     }
 
     function onDeviceForWebcam(startingView) as Void {
@@ -401,15 +415,12 @@ class TerpControlApi {
         }
 
         if (!_device.hasKey("camera")) {
-            // A device list cached before cameras were records of their own
-            // knows of none, so it is read again rather than shown as empty.
-            refreshDevices();
-            loadDevices(method(:onDeviceForWebcam), startingView);
+            onError(null, "Failed to load the cameras", startingView);
             return;
         }
 
         if (_device["camera"] == null) {
-            onError(null, "No camera on this device");
+            onError(null, "No camera on this device", startingView);
             return;
         }
 
@@ -419,18 +430,18 @@ class TerpControlApi {
         new WebRequestWithContext(url, null, readOptions(), method(:onReceiveFrames), startingView);
     }
 
-    function onReceiveFrames(responseCode as Number, data as Dictionary or String or Null, context) as Void {
+    function onReceiveFrames(responseCode as Number, data as Dictionary or String or Null, startingView) as Void {
         if (responseCode != 200) {
-            onError(responseCode, "Failed to load webcam image");
+            onError(responseCode, "Failed to load webcam image", startingView);
             return;
         }
-        if (context != _view) {
+        if (startingView != _view) {
             return;
         }
 
         var items = data["items"];
         if (items.size() == 0) {
-            onError(null, "No picture yet");
+            onError(null, "No picture yet", startingView);
             return;
         }
 
@@ -445,16 +456,18 @@ class TerpControlApi {
             :packagingFormat => Communications.PACKING_FORMAT_JPG,
         };
 
-        Communications.makeImageRequest(url, null, options, method(:onReceiveWebcamImage));
+        new ImageRequestWithContext(url, null, options, method(:onReceiveWebcamImage), [TerpControlUtils.parseISODate(items[0]["capturedAt"]), startingView]);
     }
 
-    function onReceiveWebcamImage(responseCode as Lang.Number, data as WatchUi.BitmapResource or Graphics.BitmapReference or Null) as Void {
-        if (responseCode == 200 && data != null) {
-            if (_view instanceof TerpControlWebcamView) {
-                _view.onImageLoaded(data);
-            }
-        } else {
-            onError(responseCode, "Failed to load webcam image");
+    // context is [capturedAt, startingView].
+    function onReceiveWebcamImage(responseCode as Number, data as WatchUi.BitmapResource or Graphics.BitmapReference or Null, context as Array) as Void {
+        var startingView = context[1];
+        if (responseCode != 200 || data == null) {
+            onError(responseCode, "Failed to load webcam image", startingView);
+            return;
+        }
+        if (startingView == _view) {
+            startingView.onImageLoaded(data, context[0]);
         }
     }
 
@@ -508,7 +521,7 @@ class TerpControlApi {
         }
     }
 
-    function ensureDevices(onDevicesReady as Method, onDevicesReadyArg) as Void {
+    function ensureDevices(onDevicesReady as Method, onDevicesReadyArg, startingView) as Void {
         if (_devices != null) {
             resolveDevice();
             if (_device != null) {
@@ -518,20 +531,22 @@ class TerpControlApi {
             refreshDevices();
         }
 
-        loadDevices(onDevicesReady, onDevicesReadyArg);
+        loadDevices(onDevicesReady, onDevicesReadyArg, startingView);
     }
 
-    function loadDevices(onDevicesReady as Method, onDevicesReadyArg) as Void {
-        new WebRequestWithContext(apiUrl("/devices"), null, readOptions(), method(:onReceiveDevices), [onDevicesReady, onDevicesReadyArg]);
+    function loadDevices(onDevicesReady as Method, onDevicesReadyArg, startingView) as Void {
+        new WebRequestWithContext(apiUrl("/devices"), null, readOptions(), method(:onReceiveDevices), [onDevicesReady, onDevicesReadyArg, startingView]);
     }
 
-    function onReceiveDevices(responseCode as Number, data as Dictionary or String or Null, context as [Method, Object]) as Void {
+    // context is [onDevicesReady, onDevicesReadyArg, startingView].
+    function onReceiveDevices(responseCode as Number, data as Dictionary or String or Null, context as Array) as Void {
+        var startingView = context[2];
         if (responseCode == 200) {
             // Lists answer one page and the cursor to continue it with. A watch
             // shows a handful of devices, so the first page is the whole fleet.
             var items = data["items"];
             if (items.size() == 0) {
-                onError(null, "No devices found");
+                onError(null, "No devices found", startingView);
                 return;
             }
 
@@ -546,36 +561,41 @@ class TerpControlApi {
                     // Seconds left of the maintenance window, counted from the
                     // instant the device carries, so the page can tick it down.
                     "maintenance" => secondsUntil(items[i]["state"]["maintenanceUntil"]),
-                    // Filled in by the camera list below; a picture belongs to a
-                    // camera and no longer to the device it hangs in.
-                    "camera" => null,
                 });
             }
-            _devices = devices;
 
-            loadCameras(context);
+            loadCameras(devices, context);
         } else {
-            onError(responseCode, "Failed loading device data");
+            onError(responseCode, "Failed loading device data", startingView);
         }
     }
 
-    // Which camera answers for which device. Read once with the device list and
-    // cached with it, so the webcam page knows what to ask for a picture of.
-    function loadCameras(context as [Method, Object]) as Void {
-        new WebRequestWithContext(apiUrl("/cameras"), null, readOptions(), method(:onReceiveCameras), context);
+    // Which camera answers for which device: a picture belongs to a camera and
+    // not to the device it hangs in. Read with the device list and cached with
+    // it, so the webcam page knows what to ask for a picture of.
+    function loadCameras(devices as Array, context as Array) as Void {
+        new WebRequestWithContext(apiUrl("/cameras"), null, readOptions(), method(:onReceiveCameras), [devices, context]);
     }
 
-    function onReceiveCameras(responseCode as Number, data as Dictionary or String or Null, context as [Method, Object]) as Void {
+    // context is [devices, the context of onReceiveDevices].
+    function onReceiveCameras(responseCode as Number, data as Dictionary or String or Null, context as Array) as Void {
+        var devices = context[0] as Array<Dictionary>;
+        var onDevicesReady = context[1] as Array;
         if (responseCode == 200) {
+            // Only an answer says that a device has none; without one the key
+            // stays away, which means "not known".
+            for (var d = 0; d < devices.size(); d++) {
+                devices[d]["camera"] = null;
+            }
             var items = data["items"];
             for (var i = 0; i < items.size(); i++) {
                 var deviceId = items[i]["deviceId"];
                 if (deviceId == null || items[i]["removedAt"] != null) {
                     continue;
                 }
-                for (var d = 0; d < _devices.size(); d++) {
-                    if (_devices[d]["id"].equals(deviceId) && _devices[d]["camera"] == null) {
-                        _devices[d]["camera"] = items[i]["id"];
+                for (var d = 0; d < devices.size(); d++) {
+                    if (devices[d]["id"].equals(deviceId) && devices[d]["camera"] == null) {
+                        devices[d]["camera"] = items[i]["id"];
                     }
                 }
             }
@@ -583,12 +603,13 @@ class TerpControlApi {
 
         // A fleet without cameras is not an error - the rest of the app works
         // without one, and only the webcam page has nothing to show.
+        _devices = devices;
         _devicesToken = _token;
         Storage.setValue("devices", _devices);
         Storage.setValue("devicesToken", _token);
 
         resolveDevice();
-        context[0].invoke(context[1]);
+        onDevicesReady[0].invoke(onDevicesReady[1]);
     }
 
     // Picks the device the user last selected, falling back to the first one. The
@@ -676,9 +697,14 @@ class TerpControlApi {
         return [];
     }
 
-    function onError(responseCode as Number or Null, fallbackError as String) as Void {
+    // Only the page that asked hears of the failure; the one that took its place
+    // has a load of its own. A refused token concerns them all.
+    function onError(responseCode as Number or Null, fallbackError as String, startingView) as Void {
         if (responseCode == 401) {
             onUnauthorized();
+            return;
+        }
+        if (startingView != _view) {
             return;
         }
 
@@ -691,6 +717,6 @@ class TerpControlApi {
             message = fallbackError + "\n" + (responseCode != null ? "(" + responseCode.toString() + ")" : "");
         }
 
-        _view.onError(message);
+        startingView.onError(message);
     }
 }

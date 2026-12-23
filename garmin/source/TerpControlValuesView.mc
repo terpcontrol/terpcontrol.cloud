@@ -9,6 +9,7 @@ import Toybox.Math;
 
 class TerpControlValuesView extends WatchUi.View {
     private var _latestValues as Dictionary?;
+    private var _lastHeard as TerpControlReading?;
     private var _deviceType as String?;
     private var _error as String?;
 
@@ -39,16 +40,42 @@ class TerpControlValuesView extends WatchUi.View {
             return;
         }
 
+        var lastHeard = _lastHeard;
+        var offline = lastHeard != null && lastHeard.isOffline();
         var types = TerpControlDevices.valueTypes(_deviceType);
-        var lines = [];
+        var lines = [] as Array<String>;
+        var colors = [] as Array<Number>;
+        if (offline) {
+            lines.add("Offline for " + lastHeard.age());
+            colors.add(Graphics.COLOR_WHITE);
+        }
         for (var i = 0; i < types.size(); i++) {
             var type = types[i];
-            lines.add(TerpControlDevices.label(type) + ": " + TerpControlUtils.valueToDisplay(_latestValues[type], type, true));
+            var reading = _latestValues[type] as TerpControlReading?;
+            if (offline && TerpControlDevices.isOutput(type)) {
+                continue;
+            }
+            var line = TerpControlDevices.label(type) + ": " + TerpControlUtils.readingToDisplay(reading, type);
+            if (!offline && reading != null && reading.isOffline()) {
+                // A sensor that has gone silent while the device still reports.
+                line += ", " + reading.age();
+            }
+            lines.add(line);
+            colors.add(reading != null && !reading.isLive() ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_WHITE);
         }
-        var message = TerpControlUtils.join(lines, "\n");
 
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
-        dc.drawText((dc.getWidth() - dc.getTextWidthInPixels("Temperature: 00°C", Graphics.FONT_XTINY)) / 2, dc.getHeight() / 2, Graphics.FONT_XTINY, message, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        var width = dc.getTextWidthInPixels("Temperature: 00°C", Graphics.FONT_XTINY);
+        for (var i = 0; i < lines.size(); i++) {
+            var lineWidth = dc.getTextWidthInPixels(lines[i], Graphics.FONT_XTINY);
+            width = lineWidth > width ? lineWidth : width;
+        }
+        var x = (dc.getWidth() - width) / 2;
+        var lineHeight = dc.getFontHeight(Graphics.FONT_XTINY);
+        var y = (dc.getHeight() - lines.size() * lineHeight) / 2;
+        for (var i = 0; i < lines.size(); i++) {
+            dc.setColor(colors[i], Graphics.COLOR_BLACK);
+            dc.drawText(x, y + i * lineHeight, Graphics.FONT_XTINY, lines[i], Graphics.TEXT_JUSTIFY_LEFT);
+        }
     }
 
     function onHide() as Void {
@@ -58,8 +85,10 @@ class TerpControlValuesView extends WatchUi.View {
         _deviceType = device["type"];
     }
 
-    function onLatestValuesLoaded(values as Dictionary) as Void {
+    // lastHeard is the newest thing the device sent, null when there is nothing.
+    function onLatestValuesLoaded(values as Dictionary, lastHeard as TerpControlReading?) as Void {
         _latestValues = values;
+        _lastHeard = lastHeard;
         _error = null;
         WatchUi.requestUpdate();
     }
