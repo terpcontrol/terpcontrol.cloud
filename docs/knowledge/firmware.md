@@ -360,7 +360,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   only way out of the loop, and it stays true when the peer vanishes without closing: the device sat in it with its
   outputs off and the watchdog fed, until somebody pulled the plug. The loop draws a frame every 100 ms, not at every
   128 bytes: by the I2C clock a frame takes about 26 ms (computed, not measured), so the drawing was most of a
-  download's time, and with it of the time the outputs are off. It keeps the display lit with `ui.wake()`; a knob step (`ui.next()`) is kept for the next tick and
+  download's time, and with it of the time the outputs are off. On the development fridge an update fell from up to
+  ~7 minutes to about 75 s (2026-12-22); the first one away from an older build stays slow, as the running build does
+  the download. It keeps the display lit with `ui.wake()`; a knob step (`ui.next()`) is kept for the next tick and
   reached the screen below. `Update.end(true)` must not be called when nothing was received: it writes the header it
   left out, which is then whatever its buffer held.
 - Rollout (`server/src/modules/v1/fleet/firmware-rollout.service.ts`): a sweep every 10 s per class and channel
