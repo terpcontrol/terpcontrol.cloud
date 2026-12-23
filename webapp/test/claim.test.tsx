@@ -508,7 +508,7 @@ describe('adding a device', () => {
     draw(left('hardware'));
 
     const reported = await screen.findByText('Reported sockets');
-    expect(reported.closest('ul')).toHaveTextContent(/Camera\s*Terp Cam paired$/);
+    expect(reported.closest('ul')).toHaveTextContent(/none yet\s*Terp Cam\s*paired$/);
     expect(claimedFacts()).toHaveTextContent(/· Terp Cam paired$/);
     expect(document.body).not.toHaveTextContent(/F33B/);
     expect(screen.queryByRole('link', { name: 'Pair a Terp Cam' })).not.toBeInTheDocument();
@@ -523,7 +523,7 @@ describe('adding a device', () => {
   it('sends the step to the screen that really pairs a cam, and says where a socket is paired behind the help button', async () => {
     draw(left('hardware'));
 
-    expect(await screen.findByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add');
+    expect(await screen.findByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add?space=space-new');
     expect(screen.getByRole('button', { name: 'About Pairing by IP' })).toHaveAccessibleDescription(
       /a Tasmota socket .* A Terp Control socket is paired on the device itself, under “Accessories” › “Smart Sockets” in the device menu\.$/,
     );
@@ -554,7 +554,7 @@ describe('adding a device', () => {
     // What the first step says it found names the cam and no sockets a plug cannot have.
     expect(claimedFacts()).toHaveTextContent(/· no camera$/);
     expect(screen.queryByText(/0 sockets/)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add');
+    expect(screen.getByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add?space=space-new');
     expect(screen.queryByText('Reported sockets')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'About Pairing by IP' })).not.toBeInTheDocument();
     expect(address()).toBe('/claim?device=sim-plug-1&ask=hardware.notify.grow&at=hardware&made=space-new');
@@ -577,7 +577,7 @@ describe('adding a device', () => {
     ]);
     expect(claimedFacts()).toHaveTextContent(/· no camera$/);
     expect(claimedFacts()).not.toHaveTextContent(/sockets/);
-    expect(screen.getByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add');
+    expect(screen.getByRole('link', { name: 'Pair a Terp Cam' })).toHaveAttribute('href', '/cameras/add?space=space-new');
     expect(screen.queryByText('Reported sockets')).not.toBeInTheDocument();
   });
 

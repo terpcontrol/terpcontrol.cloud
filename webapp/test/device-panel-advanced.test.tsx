@@ -3,10 +3,12 @@ import { DateTime } from 'luxon';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Device, DeviceCapabilities, Socket, SocketPage } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
+import { ApiError } from '@/api/problem';
 import type { Told } from '@/log/log-context';
 import { draftFor, problemOf, rolesFor, secondsOfSpan, spanOf, updateOf } from '@/screens/devices/socket-form';
 import { rowsOf } from '@/screens/devices/sockets';
 import { drawDevicePages } from './device-pages';
+import { NOT_FOUND } from './harness';
 import { SIGNED_IN, spaceWhere } from './session';
 import { translate } from './translations';
 
@@ -278,7 +280,7 @@ describe('giving a device up', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Give the device up' }));
 
     const first = await screen.findByRole('dialog', { name: 'Give Controller up' });
-    expect(within(first).getByText(/Its grow plan, its alarms and the camera connected through it go with the device/)).toBeInTheDocument();
+    expect(await within(first).findByText(/^The device takes its grow plan and its alarms with it\.$/)).toBeInTheDocument();
     expect(within(first).getByText(/The place Tent 1 and its diary stay/)).toBeInTheDocument();
     fireEvent.click(within(first).getByRole('button', { name: 'Continue' }));
 
@@ -296,18 +298,57 @@ describe('giving a device up', () => {
     expect(await screen.findByText('elsewhere')).toBeInTheDocument();
   });
 
-  /** An AIR, a lamp module and a Plantalytix Socket carry a camera too, but no grow plan. */
+  /** The server lets every camera read through the device go, a stream as much as the one paired at it, and a plan wherever one is stored. */
   it.each([
-    ['with', { webcam_did: 'TCAM-000123-ABCDE' }, 'Its alarms and the camera connected through it go with the device.'],
-    ['without', {}, 'Its alarms go with the device.'],
-  ])('says what goes with a fan %s a paired camera', async (_with, hardware, goes) => {
+    [
+      'with its plan and both its cameras',
+      true,
+      ['Terp Cam 1', 'Side'],
+      'The device takes its grow plan, its alarms, the camera “Terp Cam 1”, and the camera “Side” with it.',
+    ],
+    ['with neither', false, [], 'The device takes its alarms with it.'],
+  ])('names what goes with a fan %s', async (_with, planned, names, goes) => {
     const fan = controller({ id: 'sim-fan-1', name: 'fan', type: 'fan', classId: 'class-fan' });
-    answer({ ...fan, state: { ...fan.state, hardware } } as Device);
+    answer(fan);
+    const rest = vi.mocked(api.get).getMockImplementation()!;
+    const cameras = [
+      ...names.map((name, index) => ({ id: `camera-${index}`, name, deviceId: 'sim-fan-1', removedAt: null })),
+      { id: 'camera-gone', name: 'Gone', deviceId: 'sim-fan-1', removedAt: '2026-09-01T00:00:00.000Z' },
+      { id: 'camera-other', name: 'Other', deviceId: null, removedAt: null },
+    ];
+    vi.mocked(api.get).mockImplementation((path: string, query?: unknown) => {
+      if (path === '/cameras') return Promise.resolve({ items: cameras, nextCursor: null }) as never;
+      if (path.endsWith('/plan') && !planned) return Promise.reject(new ApiError({ ...NOT_FOUND, code: 'plan_not_found' })) as never;
+      return rest(path, query as never) as never;
+    });
     drawDevicePages('/devices/sim-fan-1');
     fireEvent.click(await screen.findByRole('button', { name: 'Give the device up' }));
 
     const first = await screen.findByRole('dialog', { name: /^Give .* up$/ });
-    expect(within(first).getByText(goes)).toBeInTheDocument();
+    expect(await within(first).findByText(goes)).toBeInTheDocument();
+  });
+
+  it('says that what goes with it could not be read, asks again, and lets the device go all the same', async () => {
+    let reads = false;
+    answer(controller());
+    const rest = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string, query?: unknown) =>
+      path.endsWith('/plan') && !reads ? (Promise.reject(new TypeError('Failed to fetch')) as never) : (rest(path, query as never) as never),
+    );
+    drawDevicePages('/devices/sim-controller-1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Give the device up' }));
+
+    const first = await screen.findByRole('dialog', { name: /^Give .* up$/ });
+    expect(await within(first).findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(within(first).getByText(/its grow plan and the cameras connected through it if it has any/)).toBeInTheDocument();
+    fireEvent.click(within(first).getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('button', { name: 'Give up' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Give the device up' }));
+    reads = true;
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/^The device takes its grow plan/)).toBeInTheDocument();
   });
 
   it('is not offered to somebody who manages a device they do not own', async () => {
@@ -345,13 +386,24 @@ describe('pairing a socket by its address', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('says what is wrong with an address and sends nothing', async () => {
+  it('takes the address as it is copied from a browser, and sends it without what a device builds no address from', async () => {
     const sheet = await openPairing();
     fireEvent.click(within(sheet).getByRole('button', { name: 'Heater' }));
-    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Address' }), { target: { value: 'my socket' } });
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Address' }), { target: { value: 'http://192.168.1.57/' } });
     fireEvent.click(within(sheet).getByRole('button', { name: 'Pair' }));
 
-    expect(within(sheet).getByText('An address without spaces, 40 characters at most.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith('/devices/sim-controller-1/sockets/new', expect.objectContaining({ address: '192.168.1.57' })),
+    );
+  });
+
+  it.each(['my socket', '999.1.1.1'])('says what is wrong with the address %s and sends nothing', async typed => {
+    const sheet = await openPairing();
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Heater' }));
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Address' }), { target: { value: typed } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Pair' }));
+
+    expect(within(sheet).getByText(/name or IP address, such as 192\.168\.1\.50/)).toBeInTheDocument();
     expect(api.put).not.toHaveBeenCalled();
   });
 });

@@ -51,7 +51,7 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   | `/control/:page?` | Steuerung of the chosen place, and the pages behind its rows: `alarms`, `plan`, `outputs`, `mode` | Steuerung |
   | `/devices/:deviceId/:page?`, `/devices/:deviceId/sockets/:socket` | a device's own page with `advanced`, `details` under it; one smart socket | Steuerung |
   | `/devices` | names nothing: the not-found page inside the shell | Steuerung |
-  | `/cameras/add` | adding a camera (`?kind=rtsp` opens the page on its address form) | Steuerung |
+  | `/cameras/add` | adding a camera (`?kind=rtsp` opens the page on its address form, `?space=` with that place chosen) | Steuerung |
   | `/claim` | adding a device: **outside the bar** (`handle: BARE` on the route; `AppShell` then draws the page alone, with the toasts and the window's title), as `/spaces/:spaceId/edit` and `.../remove` are; `?space=` claims into a place, `?device=&ask=&at=&made=` picks a flow up | - |
   | `/connect` | the consent screen of the API sign-in flow ([ADR 0008](../adr/0008-api-tokens-and-the-sign-in-flow.md)), outside the bar like `/claim`: `GET /oauth/authorize` sends the browser here with the client's request in the query, the answer goes to `POST /v1/api-tokens/authorizations` and the browser to the `redirectTo` it gets back (through `screens/connect/leave.ts`, because jsdom cannot replace `window.location`). Whether the address may be used is the server's to judge | - |
   | `/cameras/:cameraId` | a camera | none |

@@ -31,6 +31,7 @@ import styles from './Control.module.css';
 export function KeepAsTemplateSheet({ plan, onClose }: { plan: Plan; onClose: () => void }) {
   const { t } = useTranslation();
   const keep = useSavePlanTemplate();
+  const answer = useAnswered(keep, 'plan-templates');
   const [name, setName] = useState(plan.name);
   const [isPublic, setPublic] = useState(false);
 
@@ -57,7 +58,12 @@ export function KeepAsTemplateSheet({ plan, onClose }: { plan: Plan; onClose: ()
           className={`${ui.button} ${ui.primary} ${styles.submit}`}
           disabled={keep.isPending || name.trim() === ''}
           onClick={() =>
-            keep.mutate({ name: name.trim(), isPublic, steps: plan.steps.map(({ id: _id, ...step }) => step) }, { onSuccess: () => onClose() })
+            answer(
+              { name: name.trim(), isPublic, steps: plan.steps.map(({ id: _id, ...step }) => step) },
+              t('space.control.template.told.kept', { name: name.trim() }),
+              null,
+              onClose,
+            )
           }
         >
           {keep.isPending ? t('grow.lifecycle.saving') : t('space.control.template.keep')}

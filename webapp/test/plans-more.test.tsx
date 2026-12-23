@@ -81,6 +81,12 @@ vi.mock('@/api/plans', async importOriginal => ({
   useSavePlan: () => ({ mutate: (body: PlanReplace) => state.saved.push(body), error: null, isPending: false }),
   usePlanTemplates: () => ({ data: state.templates, isPending: false, error: null }),
   // A template thrown away is gone from the list the next read brings; a refusal leaves it and is said.
+  useSavePlanTemplate: () => ({
+    mutate: (_: unknown, options?: { onSuccess?: () => void }) => options?.onSuccess?.(),
+    mutateAsync: () => Promise.resolve(),
+    error: null,
+    isPending: false,
+  }),
   useDeletePlanTemplate: () => {
     const [error, setError] = useState<unknown>(null);
     return {
@@ -655,6 +661,17 @@ describe('throwing a saved template away', () => {
     expect(state.thrownAway).toEqual([]);
     expect(within(sheet).queryByText(/^Delete the template/)).not.toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: /^Rooting cuttings/ })).toBeInTheDocument();
+  });
+
+  it('says that a plan was kept as one, by the name it was given', () => {
+    drawn(<PlanPanel device={device()} mayManage landing="document" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep as a template' }));
+    const sheet = screen.getByRole('dialog', { name: 'Keep as a template' });
+    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Name' }), { target: { value: 'Summer' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Keep the template' }));
+
+    expect(sheet).not.toBeInTheDocument();
+    expect(told).toEqual([expect.objectContaining({ label: 'Template “Summer” saved' })]);
   });
 
   it('throws it away on the yes, says so with no way back, and leaves the sheet open', () => {

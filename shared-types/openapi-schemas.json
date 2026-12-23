@@ -4054,7 +4054,6 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 40,
-        "pattern": "^\\S+$",
         "description": "Host or IP the device reaches the socket at, over plain HTTP on the local network."
       },
       "credentials": {
@@ -4132,7 +4131,6 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 40,
-        "pattern": "^\\S+$",
         "description": "Host or IP the device reaches the socket at, over plain HTTP on the local network."
       },
       "credentials": {
@@ -10825,7 +10823,8 @@
       "stillIntervalSeconds": {
         "type": "integer",
         "minimum": -9007199254740991,
-        "maximum": 9007199254740991
+        "maximum": 9007199254740991,
+        "description": "From one read to the next; written, 30 to 3600."
       },
       "orientation": {
         "$ref": "#/components/schemas/CameraOrientation"
@@ -10948,7 +10947,8 @@
       "stillIntervalSeconds": {
         "type": "integer",
         "minimum": -9007199254740991,
-        "maximum": 9007199254740991
+        "maximum": 9007199254740991,
+        "description": "From one read to the next; written, 30 to 3600."
       },
       "orientation": {
         "$ref": "#/components/schemas/CameraOrientation"
@@ -11015,7 +11015,8 @@
       "stillIntervalSeconds": {
         "type": "integer",
         "minimum": -9007199254740991,
-        "maximum": 9007199254740991
+        "maximum": 9007199254740991,
+        "description": "From one read to the next; written, 30 to 3600."
       },
       "orientation": {
         "$ref": "#/components/schemas/CameraOrientation"
@@ -11081,7 +11082,8 @@
       "stillIntervalSeconds": {
         "type": "integer",
         "minimum": -9007199254740991,
-        "maximum": 9007199254740991
+        "maximum": 9007199254740991,
+        "description": "From one read to the next; written, 30 to 3600."
       },
       "orientation": {
         "$ref": "#/components/schemas/CameraOrientation"
@@ -11205,7 +11207,8 @@
       "stillIntervalSeconds": {
         "type": "integer",
         "minimum": -9007199254740991,
-        "maximum": 9007199254740991
+        "maximum": 9007199254740991,
+        "description": "From one read to the next; written, 30 to 3600."
       },
       "orientation": {
         "$ref": "#/components/schemas/CameraOrientation"

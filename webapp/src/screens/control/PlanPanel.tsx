@@ -398,7 +398,7 @@ function Moves({ plan, device, now, onRefresh }: { plan: Plan; device: Device; n
 
   return (
     <div className={styles.moves}>
-      <div className={ui.wrap}>
+      <div className={ui.wrapRow}>
         {can.confirm ? (
           <button
             type="button"

@@ -238,10 +238,12 @@
   font-weight: var(--weight-medium);
   font-variant-numeric: tabular-nums;
   line-height: var(--line-tight);
+  padding: 2px var(--space-2);
+  background: var(--overlay);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-radius: var(--radius-sm);
   color: var(--on-overlay);
-  text-shadow:
-    0 0 2px rgb(0 0 0 / 0.9),
-    0 1px 3px rgb(0 0 0 / 0.6);
   max-width: calc(100% - 20px);
   text-align: right;
   pointer-events: none;
@@ -685,8 +687,10 @@
 /* A chip or a field that is a menu: the native select, keeping its keyboard
    and the platform's own picker, giving up only its arrow and its padding. The
    caret is drawn 8 to 16 px in from the edge, so the padding has to reach past
-   it or the widest option's last letter sits against the triangle. */
-.menu {
+   it or the widest option's last letter sits against the triangle. Every
+   select drawn as a field is one. */
+.menu,
+select.input {
   appearance: none;
   padding-right: var(--space-5);
   background-image: linear-gradient(45deg, transparent 50%, currentcolor 50%), linear-gradient(135deg, currentcolor 50%, transparent 50%);
@@ -940,6 +944,18 @@
 
 .fieldAction:disabled {
   color: var(--muted);
+}
+
+/* A phone narrower than the field's words and the button's together: the button goes under the field. */
+@media (max-width: 359px) {
+  .fieldRow .input {
+    padding-right: var(--space-3);
+  }
+
+  .fieldAction {
+    position: static;
+    min-height: var(--control-height);
+  }
 }
 
 /* What went wrong, under the control it belongs to. */

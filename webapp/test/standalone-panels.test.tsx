@@ -200,7 +200,7 @@ describe('a Plantalytix Socket where a controller’s climate stands', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Own switch points at night' }));
 
     await waitFor(() => expect(patches()[0]?.body.set).toEqual({ dayNight: true }));
-    await waitFor(() => expect(said()).toBe('Own switch points at night on saved'));
+    await waitFor(() => expect(said()).toBe('Own switch points at night: on saved'));
   });
 
   it('draws the night’s points beside the day’s once the night has its own, with the times the day starts and ends at', () => {

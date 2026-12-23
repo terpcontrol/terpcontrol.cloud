@@ -214,7 +214,7 @@ export function Help({ topic }: { topic: HelpTopic }) {
  * the second rather than standing apart from the words - or alone on a third.
  */
 export function Named({ label, topic }: { label: string; topic?: HelpTopic }) {
-  const last = label.lastIndexOf(' ') + 1;
+  const last = Math.max(label.lastIndexOf(' '), label.lastIndexOf('-')) + 1;
 
   return (
     <>

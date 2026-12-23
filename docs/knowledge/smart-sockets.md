@@ -161,6 +161,10 @@ from the network at the same time, so a single "0 of 1 found" does not prove the
 - `socket_set` and overrides go only to `SOCKET_HOST_TYPES` (controller, fridge); any other type gets 409
   `not_for_this_device`. Removing and testing need a row the device reported.
 - A socket is a view of `devices.state.hardware` and never stored twice.
+- **An address is a host name or a whole IPv4 address**, with a port where the socket needs one, and nothing else
+  (`socketAddressOf`, `shared-types/src/v1/socket-report.ts`, which the app and the route both ask). The firmware
+  checks length and spaces alone and answers no refusal, so `http://192.168.1.57/` or `999.1.1.1` was stored and
+  every command to it failed. The app takes the scheme, the slash and a name's closing dot off; the API refuses them.
 - Capabilities (`decodeCapabilities()`): the roles are `''` plus what the build announced, or the five deployed
   roles for a build that announces nothing. `''` (unassigned) has to stay in that list - no build can announce it
   in a comma-separated list, and without it a socket could be given a role but never handed back (a 409 until
@@ -270,6 +274,16 @@ Found reading the code on 2026-10-08, not seen on a device:
   starts with its factory settings.
 - The app sets it by named settings: `PATCH /v1/devices/{id}/configuration` with `set`; the names and ranges are
   `PLUG` in `shared-types/src/v1/configuration-fields.ts`.
+- **Two pairs of figures are refused together although each fits its range** (`settingConflict`, the same file; 422,
+  and said under the figure in the app): a CO2 window as long as its period, which doses without a pause
+  (`co2_never_pauses`), and an "off above" and "off below" no further apart than the smaller of their two
+  hystereses, after which a socket once off stays off for good (`protections_never_release`). Overlapping
+  hystereses alone do not: the firmware latches each limit for itself, and one that lets go before the other sets is
+  enough (26/2 with 23/1 works, 26/2 with 24/2 does not; the spec walks both against a model of the latches). Only a
+  change to one of those figures or switches is asked, so a plug that already holds such a pair can still be set
+  otherwise. A write of the whole document and the plug's own menu are not asked. The app shows a protection's
+  figures while its switch is off too, muted, since switching it on can be refused for them, and says why right
+  under that switch.
 - **CO2 and an AIR fan**: `PUT /v1/devices/{id}/co2-fan` (`manage` on both devices) names the fan a socket slows
   while it doses CO2, and the speed it slows to (`co2inject.speed`, set by the owner, not a fixed figure); only
   `periodic` dosing slows one. Neither firmware knows the other: the server writes the fan's `co2inject` section

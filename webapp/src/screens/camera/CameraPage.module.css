@@ -435,6 +435,10 @@
   color: var(--muted);
 }
 
+.interval > p {
+  flex-basis: 100%;
+}
+
 .interval > div {
   flex-basis: 100%;
   min-height: var(--control-height);

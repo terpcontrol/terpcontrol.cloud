@@ -65,6 +65,8 @@ export const useSettings = (device: Device) => {
     pending,
     busy: configure.isPending,
     error: configure.error,
+    /** Why the write of this one setting was refused, for a screen that says it at the setting itself. */
+    refused: (name: string): Error | null => (configure.variables && name in configure.variables ? configure.error : null),
     /** What is on its way to the server, shown rather than what it replaces. */
     asked: (name: string): SettingsSet[string] | undefined => (configure.isPending ? configure.variables?.[name] : undefined),
     held: (name: string): PendingSetting | undefined => pendingSetting(pending, device, name),

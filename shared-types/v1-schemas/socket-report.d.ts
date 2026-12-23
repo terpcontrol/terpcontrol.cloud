@@ -29,6 +29,17 @@ export declare const MAX_SOCKETS = 32;
  * the table.
  */
 export declare const SOCKET_ADDRESS_MAX_LEN = 40;
+/**
+ * What a person typed or pasted as a socket's address, as the device can use
+ * it: a host name or an IPv4 address, with a port where the socket listens on
+ * one of its own. The device puts `http://` before it and a path behind it, so
+ * the scheme and the closing slash a browser's address bar adds are taken off,
+ * and so is the dot that may close a full name, which it would look up as an
+ * empty label.
+ * Null for what can never be reached: a number no IPv4 address has, a path, a
+ * space, or more than a row carries.
+ */
+export declare const socketAddressOf: (typed: string) => string | null;
 /** A socket's own web credentials, each bounded so the whole command fits the device's parse buffer. */
 export declare const SOCKET_CREDENTIAL_MAX_LEN = 48;
 /**

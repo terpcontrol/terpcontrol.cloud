@@ -477,6 +477,30 @@ describe('the camera page, by who is reading', () => {
       />,
     );
 
+  /** One taken off the account said "online" and offered everything, which the server then refused. */
+  it('keeps the pictures and films of a camera taken off the account, says since when it is, and asks nothing more of it', () => {
+    state.films = [{ id: 'film-1' }];
+    // Unpaired at the device it keeps the device's id, and that one going silent is nothing it waits for.
+    const lastSeenAt = serverNow().minus({ hours: 1 }).toISO()!;
+    state.devices = [{ id: 'device-1', name: null, type: 'controller', spaceId: 'space-1', state: { lastSeenAt } } as unknown as Device];
+    drawAt(<CameraScreen camera={{ ...camera, ownerId: YOU, deviceId: 'device-1', removedAt: '2026-09-18T09:30:00.000Z' }} />);
+
+    expect(screen.getByText('unpaired since 18 Sep 09:30')).toHaveAttribute('data-liveness', 'offline');
+    expect(screen.getByRole('button', { name: /^All films/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Delete pictures/ })).toBeInTheDocument();
+    expect(screen.queryByText(/No pictures arrive until it is back online/)).not.toBeInTheDocument();
+    for (const name of ['Take a picture now', /^Camera settings/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    // A film is made from the pictures it left, and asks the camera for nothing.
+    expect(screen.getByRole('button', { name: /^Put together your own timelapse/ })).toBeInTheDocument();
+  });
+
+  it('counts a camera taken off the account as gone from that moment, however new its last picture', () => {
+    const at = serverNow().toISO()!;
+    drawAt(<CameraScreen camera={{ ...camera, ownerId: YOU, removedAt: at, state: { ...camera.state, lastStillAt: at } }} />);
+
+    expect(screen.getByText(/^unpaired since /)).toHaveAttribute('data-liveness', 'offline');
+  });
+
   it('gives the owner one picture now, a film of his own, the settings with the way to unpair, and the camera´s own words', () => {
     state.lastError = 'rtsp://192.168.1.40/stream1 refused';
     drawPage();
@@ -1349,6 +1373,35 @@ describe('what the camera is set to', () => {
 
     await state.told[0].undo?.();
     expect(state.saved[1]).toEqual({ cameraId: 'camera-1', body: { maintenanceOff: true, name: 'Terp Cam 1' } });
+  });
+
+  /** The field took anything, and what the server then refused was said in English under the button. */
+  it('refuses an interval outside what a camera can keep under its field, and saves the thousands of a typed one', () => {
+    drawSettings();
+    const field = screen.getByRole('textbox', { name: 'A still every' });
+    fireEvent.focus(field);
+    fireEvent.change(field, { target: { value: '5' } });
+    expect(screen.queryByText(/has to be between/)).not.toBeInTheDocument();
+    fireEvent.blur(field);
+
+    expect(screen.getByText('A still every: that has to be between 30 and 3600 s.')).toHaveAttribute('id', field.getAttribute('aria-describedby'));
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    // What is typed and refused is unsaved all the same.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(closed).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    fireEvent.change(field, { target: { value: '1,200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(state.saved).toEqual([{ cameraId: 'camera-1', body: { stillIntervalSeconds: 1200 } }]);
+  });
+
+  it('lets a camera stored with an interval no camera is given any more be renamed', () => {
+    drawSettings({ stillIntervalSeconds: 10 });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Canopy' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(state.saved).toEqual([{ cameraId: 'camera-1', body: { name: 'Canopy' } }]);
   });
 
   /** The login of a stream is never served, so the one before a change is not known here: no undo that would put back half. */

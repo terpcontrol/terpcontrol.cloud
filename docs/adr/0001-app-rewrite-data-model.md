@@ -230,7 +230,8 @@ did. `timezoneChosen` says whether a person picked the zone; until somebody does
 device it is signed in on, once, and says so. That replaced the rule of 2026-09-23 that the device's zone is only
 shown as a hint and never written, which left the times of every migrated grower hours off. `diary` (`on`, `off`,
 `null` for not said) is the answer to whether the grow diary is offered; while it is `null` the server works the
-answer out from whether the account can see a grow or has written a diary line itself, and `/home` and `/me` both
+answer out from whether the account can see a grow or has written a diary line itself (a CO2 cylinder noted under a
+device's settings is none), and `/home` and `/me` both
 answer it as `layers.diary`, so every device agrees. `PATCH /me` merges `preferences` key by key and a client
 sends only the preference it changes: an object written back whole once raced an adopted zone back to UTC.
 

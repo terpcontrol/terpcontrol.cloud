@@ -916,7 +916,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     one ("Licht · Controller 100 % · Licht · Lampenmodul aus"; "Licht 100 % · Licht 100 %" named neither), each lamp's
     words one fact the line does not break apart (`RowLine.facts`; "Licht ·" stood at a line's end over "Lampenmodul",
     the ninth whole-app walk) -, and "alle Auto"
-    only of a list made of sockets, since a lamp reports no hold. What is held by hand turns the line amber. Alarme counts the rules
+    only of a list made of sockets, since a lamp reports no hold. What is held by hand is amber,
+    and it alone: the outputs beside it in the line need nobody (`RowLine.needs`, `LineFacts.tsx`). Alarme counts the rules
     that are on, against those there are once one is off ("1 von 7 Regeln an"), and says in amber that the
     offline rule is among those off ("„Gerät offline“ aus"): nobody is told when that device falls silent.
     Grow-Plan says a paused plan as "<Schritt> pausiert · <reason>" in amber and leads to the plan page, the one
@@ -1069,6 +1070,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   place made in the same breath ("+ Neuer Ort") offers no way back: taking it back would leave the new place
   behind empty. What a move does to the readings is behind the (i) (`help.deviceMove`), what an empty name means
   behind the other (`help.deviceName`).
+- **Giving a device up names what goes with it, and only what there is** (`devices/Release.tsx`): its grow plan where
+  one is stored, its alarms, and every camera read through it by name, an RTSP camera as much as the Terp Cam, since
+  the server lets them all go. "Weiter" waits for that to be read; where it cannot be, the sheet says so with the
+  retry and what may go too, and the device can be given up all the same.
 - **The camera page** (`/cameras/:cameraId`, `screens/camera/CameraPage.tsx`; the redesign session of 2026-11-12,
   after the prototype and its critic's walk): the picture with the grow's name, its day and the picture's moment
   on it; under it one picture per day of the grow running there, as the diary heads that day
@@ -1112,6 +1117,14 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     the newest ("letztes Bild von …") and no plain "Bild von 18:17" (Chris, 2026-11-26), and the caption over the picture wraps at 320 px so the
     grow's name stands whole ("Amnesia & Gelato · Tag 31"). While a film plays its button is a quiet "Film
     schließen", not the primary.
+  - *A figure out of its range is said under its field* ("Bild alle" 30 to 3600 s) once the field is left, and
+    "Speichern" waits for it; the range is the server's (`STILL_INTERVAL_SECONDS`).
+  - *A camera taken off the account keeps its page* for its pictures, films, curves and diary. The pill says
+    "entkoppelt seit <Zeit>" in the offline grey, and nothing that asks something of the camera is offered - a
+    picture now, the settings, the weekly mail -, nor is it said to wait for its device. Films it still makes
+    ([terp-cam.md](terp-cam.md#timelapses-timelapseservicets)).
+  - *Adding one from a place carries the place along* (`?space=`), and the answer of the stream test is brought into
+    view: it stands under the form, below a phone's screen.
 - **Rows that open something are one component** (`ui/Rows.tsx`): the title, a line that says what is behind it,
   "›" only where the row leads somewhere, a finger high; one card for a list, a card of its own for a row standing
   alone; a row that does what it names has no "›", one that unfolds what stands under it has a mark that turns

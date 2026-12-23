@@ -31,7 +31,7 @@ import { STAGE_ALARMS, type StageAlarms } from '../v1/phase/stage-alarms.port';
 import { recordTargets } from '../v1/phase/target-record';
 import { CONFIGURATION_UPDATED, GERMINATION_CHOICES, changeLine, changeOf, linesJoined } from './change-lines';
 import { HIDDEN_FIGURES, HUMIDIFIER_REST_BAND, heldTo } from './class-rules';
-import { fieldChangesOf, withFigures } from './configuration-fields';
+import { fieldChangesOf, refuseConflict, withFigures } from './configuration-fields';
 import { DevicePublisherService } from './device-publisher.service';
 import { presetConfiguration } from '../v1/space/climate-presets';
 import { DEVICE_GERMINATION_SINK, type DeviceGerminationSink } from './device-sinks';
@@ -246,7 +246,13 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
     }
 
     const changes = fieldChangesOf(device.type, set);
-    const written = await this.store(deviceId, changes.intent, current => (current ? withFigures(current, changes.figures) : null));
+    const written = await this.store(deviceId, changes.intent, current => {
+      if (!current) return null;
+      const next = withFigures(current, changes.figures);
+      refuseConflict(device.type, set, next);
+
+      return next;
+    });
     if (written) await this.writeDown(deviceId, written, by);
 
     return written?.changed ?? false;

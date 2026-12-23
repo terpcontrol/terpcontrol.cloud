@@ -1087,7 +1087,9 @@ because the command carries no duration and old firmware would ignore one. Socke
 device itself (cloud → MQTT → device → LAN), so they need nothing of the tunnel.
 
 Every rule the firmware refuses one of these by is checked again before the publish, because a refusal never travels
-back: a slot the device reports no socket in, an address over `SOCKET_ADDRESS_MAX_LEN` or with a space in it,
+back: a slot the device reports no socket in, an address over `SOCKET_ADDRESS_MAX_LEN` or one no request can be built
+from (`socketAddressOf`, `shared-types/src/v1/socket-report.ts`: the firmware puts `http://` before it and a path
+behind it, so it is a host name or a whole IPv4 address, with a port where it needs one),
 credentials over 48 characters, a timer that is on for at least as long as its period or that names a role which does
 not run on one, a role or capability the device has not announced (409 `capability_not_announced`), an override of any
 output but `light`, and an override that carries no duration while it is not `auto`. The caller is told which one; the

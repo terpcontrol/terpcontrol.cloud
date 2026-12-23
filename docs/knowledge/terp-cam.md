@@ -213,8 +213,10 @@ way and what the code has to respect. Internal notes on the camera exist.
 
 ## Polling (`camera-poller.service.ts`)
 - `stillIntervalSeconds` (default 30 s) counts from the end of the previous read; a settings change resets the
-  backoff and reads at once. `PATCH` refuses less than 30 s (`still_interval_too_short`); `POST /v1/cameras` does not,
-  and a camera created with less is read on every 5 s pass (code reading, 2026-10-08). The pauses are in
+  backoff and reads at once. `POST` and `PATCH` hold it to 30 s to an hour (`STILL_INTERVAL_SECONDS`,
+  `shared-types/src/v1/capture.ts`; 422 `still_interval_too_short`, `still_interval_too_long`): beyond an hour a day
+  makes no film, and a silent camera is noticed the next day. A camera stored with another keeps it until its interval
+  is written, and everything else about it can still be changed. The pauses are in
   [device-protocol 9](../device-protocol.md#9-the-still-cycle); only cameras read through a device are skipped while
   it is offline (Chris, 2026-10-02). Which those are is `readsThroughDevice` (`shared-types/src/v1/capture.ts`),
   which the camera page reads too: change it there, not on one side.
@@ -354,6 +356,8 @@ way and what the code has to respect. Internal notes on the camera exist.
 - ffmpeg stretches every frame of a film to the size of its first. A rolling film copies stills as stored, so when its
   frames differ in size (a camera turned, a resolution change) each is fitted - letterboxed - into the newest frame's
   size instead (PR #132). A composed film is drawn at the size it was asked for and needs no fit (PR #91).
+- **A camera taken off the account can still be filmed**: a film is made from stored pictures and asks the camera for
+  nothing, so whoever unpairs after the harvest makes the grow's film then. Only the rolling films stop.
 - The composer (`POST /v1/cameras/{id}/timelapses`) queues a render and answers 202 (200 when that film exists);
   overlays and the mark are SVG composited with sharp, because ffmpeg's text filter needs fonts and freetype. A film
   of a span still running ends at its last frame, so the hourly pass carries it on and a later tap films the rest:
