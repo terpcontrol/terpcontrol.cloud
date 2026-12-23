@@ -14,6 +14,7 @@ import { startAnalytics } from './app/analytics';
 import { App } from './app/App';
 import { router } from './app/routes';
 import { catchInstallPrompt } from './app/install';
+import { followPushTaps } from './app/push-taps';
 import { followReleases } from './app/update';
 import { warmUp } from './app/warm-up';
 import { initI18n } from './i18n/i18n';
@@ -24,6 +25,9 @@ catchInstallPrompt();
 
 // A new release reloads the page once its worker has taken over.
 followReleases();
+
+// A tapped push leads the open app on, without loading it anew.
+followPushTaps(path => router.navigate(path));
 
 // The session and the home are asked for while the catalogues load, rather than once the first render asks.
 warmUp(window.location);

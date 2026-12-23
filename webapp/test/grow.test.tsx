@@ -116,6 +116,7 @@ const grow: GrowListItem = {
     zone: 'UTC',
     isAuto: true,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: ['plant-1'] }],
   },
 };
@@ -605,6 +606,14 @@ describe('the head of a grow´s page', () => {
 
     expect(screen.getAllByText(/Every plant harvested/).length).toBeGreaterThan(0);
     expect(screen.queryByText(/No phase yet/)).not.toBeInTheDocument();
+  });
+
+  it('says so too where the grow still carries the stage its plants were cut in', () => {
+    const plant = (id: string) => ({ id, growId: 'grow-1', strain: 'X', label: id, status: 'harvested', harvest: null, createdAt: at(3) }) as Plant;
+    draw(<GrowHead grow={grow} plants={[plant('a'), plant('b')]} spaces={tent} />);
+
+    expect(screen.getAllByText(/Every plant harvested/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('week 2')).not.toBeInTheDocument();
   });
 
   /** "Blüte, Woche 1 · 1 Blüte, 1 Veg" read as if the whole grow flowered: a split is named by the plants in its stage. */

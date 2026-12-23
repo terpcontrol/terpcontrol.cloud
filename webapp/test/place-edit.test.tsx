@@ -10,6 +10,7 @@ import { leaveUnderSheet } from '@/app/places';
 import { EditPlace } from '@/screens/place/EditPlace';
 import { RemovePlace } from '@/screens/place/RemovePlace';
 import { PlaceMembers } from '@/screens/place/PlaceMembers';
+import { releaseHeld } from '@/ui/release-hold';
 import {
   END,
   GUESTS,
@@ -156,6 +157,24 @@ describe('editing a place', () => {
     await waitFor(() => expect(save).toBeEnabled());
     return save;
   };
+
+  /** The saved name went on counting as typed for as long as its field stood there, and a new release waited for it. */
+  it('holds a new release while the name is typed, and no longer once it is saved', async () => {
+    vi.mocked(api.patch).mockImplementation((_path: string, body: unknown) => {
+      state.spaces = state.spaces.map(one => (one.id === 'tent' ? { ...one, ...(body as object) } : one));
+      return Promise.resolve(state.spaces.find(one => one.id === 'tent')) as never;
+    });
+    draw('/spaces/tent/edit');
+    const name = await screen.findByRole('textbox', { name: 'Name' });
+    name.focus();
+    fireEvent.change(name, { target: { value: 'Flower tent' } });
+    expect(releaseHeld()).toBe(true);
+    fireEvent.click(await saveReady());
+
+    await screen.findByRole('link', { name: /Flower tent …$/ });
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Flower tent');
+    await waitFor(() => expect(releaseHeld()).toBe(false));
+  });
 
   it('saves the name, the kind and a room still to be made in one write, says what changed and how to take it back', async () => {
     draw('/spaces/tent/edit');
@@ -933,8 +952,8 @@ describe('removing a place', () => {
       const sent: string[] = [];
       for (const method of ['post', 'patch', 'delete'] as const) {
         const write = vi.mocked(api[method]).getMockImplementation()!;
-        vi.mocked(api[method]).mockImplementation((path: string, body?: object) => {
-          sent.push(`${method} ${path}${body ? ` ${JSON.stringify({ ...body, startedAt: undefined })}` : ''}`);
+        vi.mocked(api[method]).mockImplementation((path: string, body?: unknown) => {
+          sent.push(`${method} ${path}${body ? ` ${JSON.stringify({ ...(body as object), startedAt: undefined })}` : ''}`);
           if (sent.length === nth) return Promise.reject(refused());
           // What was given up, taken off, moved away or taken away again is in no list of the place read after it.
           if (method !== 'patch')

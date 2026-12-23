@@ -46,6 +46,8 @@ export declare const RENDER_FAILURE_TEXT: {
     readonly tooFew: "there are not enough pictures in that span to make a film";
     readonly cameraGone: "the camera this was asked of is gone";
     readonly encodeFailed: "the pictures in that span could not be made into a film";
+    readonly gaveUp: "making this film was interrupted three times, so it is not tried again by itself";
+    readonly picturesGone: "some pictures of the film this was to replace are gone, so that one is kept";
 };
 type RenderFailure = keyof typeof RENDER_FAILURE_TEXT;
 /** What kind of failure the words a failed render left behind describe. */

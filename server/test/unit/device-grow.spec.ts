@@ -9,7 +9,7 @@ import { DeviceGrowService, handleOf } from '@modules/v1/diary/device-grow.servi
 import { EntryWritesService } from '@modules/v1/diary/entry-writes.service';
 import { MaintenancePort } from '@modules/v1/diary/maintenance.port';
 import { documentsOf, recordingMqtt } from './support/device-stack';
-import { accessOn } from './support/services';
+import { accessOn, growsOn } from './support/services';
 import { useV1TestDatabase } from './support/v1-database';
 
 /**
@@ -90,7 +90,12 @@ const seed = async (): Promise<void> => {
         plantType: 'soil',
         flipWeek: 4,
         edited: false,
-        grid: [{ week: 5, stage: 'flowering', amounts: [{ productKey: 'bio_bloom', name: 'Bio·Bloom', value: 2, unit: 'ml/l' }] }],
+        // In flower for two weeks: the scheme's flowering weeks 2 and 3, whichever the owner's midnight makes it.
+        grid: [5, 6].map(week => ({
+          week,
+          stage: 'flowering' as const,
+          amounts: [{ productKey: 'bio_bloom', name: 'Bio·Bloom', value: 2, unit: 'ml/l' }],
+        })),
       },
     },
   ]);
@@ -157,6 +162,7 @@ beforeEach(async () => {
     new EntryWriterService(db.entries),
     maintenance,
     db.spaces,
+    growsOn(db, accessOn(db)),
   );
   grow = new DeviceGrowService(db.grows, db.plants, db.reminders, db.entries, db.users, entries);
   await seed();
@@ -190,6 +196,36 @@ describe('what the display is sent', () => {
 
     // Flowering since day 21: day 35 is the third week of it.
     expect(push?.g).toEqual({ n: 'Amnesia Haze ? Frühj', d: 35, s: 3, w: 3 });
+  });
+
+  it('says the stage of the plants in the place, where most of the grow went its own way elsewhere', async () => {
+    const day = 24 * 60 * 60 * 1000;
+    const moved = new Date(Date.now() - day);
+    await db.plants.deleteOne({ id: 'plant-s1' });
+    await db.grows.updateOne(
+      { id: BIG },
+      {
+        $set: {
+          placements: [
+            { id: 'placement-stayed', spaceId: SPACE, startedAt: moved, endedAt: null, plantIds: ['plant-b1'] },
+            { id: 'placement-moved', spaceId: null, startedAt: moved, endedAt: null, plantIds: ['plant-b2', 'plant-b3'] },
+          ],
+        },
+        $push: {
+          phases: {
+            id: 'phase-dry',
+            stage: 'drying',
+            startedAt: moved,
+            source: 'human',
+            plantIds: ['plant-b2', 'plant-b3'],
+            deviceId: null,
+            setBy: OWNER,
+          },
+        },
+      },
+    );
+
+    expect((await grow.pushFor(await device()))?.g).toMatchObject({ d: 35, s: 3, w: 3 });
   });
 
   it('lists what is due by the end of the day, soonest first, with the amount a watering suggests', async () => {

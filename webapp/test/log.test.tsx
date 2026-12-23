@@ -5,8 +5,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { AccessNeed, Device, Entry, EntryUpdate, GrowListItem, HomeAnswer, PlantPage } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
+import { refusalText } from '@/ui/refusal';
 import { useCorrecting } from '@/log/corrections';
-import { keepDraft } from '@/log/draft';
+import { EntryDetails } from '@/log/EntryDetails';
 import { LogProvider } from '@/log/LogProvider';
 import { useLog, type LogOpening } from '@/log/log-context';
 import { openingTarget } from '@/log/targets';
@@ -64,6 +65,7 @@ const home: HomeAnswer = {
         isAuto: false,
         plantCount: 2,
         standingCount: 2,
+        allCut: false,
         strains: ['Amnesia', 'Gelato'],
         coverMediaId: null,
         stageGroups: [],
@@ -129,6 +131,7 @@ const grow: GrowListItem = {
     zone: 'UTC',
     isAuto: false,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: ['plant-1', 'plant-2'] }],
   },
 };
@@ -395,6 +398,7 @@ describe('the log sheet', () => {
       plantIds: undefined,
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
+      sendId: expect.any(String),
       text: undefined,
       values: { kind: 'water', litres: 2, readings: [] },
     });
@@ -474,12 +478,39 @@ describe('the log sheet', () => {
       plantIds: undefined,
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
+      sendId: expect.any(String),
       text: undefined,
-      // The doses are the server's to read off the grid: what goes on the wire is the can.
-      values: { kind: 'feed', litres: 4, readings: [] },
+      // What the sheet showed is what was poured: a grid or a flip this page has not heard of must not make another line of it.
+      values: {
+        kind: 'feed',
+        litres: 4,
+        schemeWeek: 5,
+        doses: [
+          { productKey: 'bio_bloom', name: 'Bio·Bloom', amount: 8, unit: 'ml' },
+          { productKey: 'top_max', name: 'Top·Max', amount: 4, unit: 'ml' },
+        ],
+        readings: [],
+      },
     });
     // Its toast offers the details once the line is saved.
     expect(await screen.findByRole('button', { name: 'Details' })).toBeInTheDocument();
+  });
+
+  /** A phase nobody entered keeps a plant in flower on the last week before it: said where the dose is read, not only on the grow's tab. */
+  it.each([
+    ['', [], 'Scheme week 3 holds until the grow goes into flower.'],
+    [' for some plants', ['plant-1'], 'Scheme week 3 holds until these plants go into flower.'],
+  ])('says on a feed%s that the scheme waits for the flip', async (_, plantIds, said) => {
+    const veg = { ...grow, phases: [{ stage: 'vegetative', startedAt: daysAgo(34), plantIds: null }] } as unknown as GrowListItem;
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(path === '/grows/grow-1' ? veg : answers(path)));
+    const target = { key: 'grow:grow-1', label: 'Spring run', growId: 'grow-1', spaceId: null, plantIds, dayNumber: 34, standsIn: 'space-1' };
+    drawAt(
+      <LogProvider>
+        <EntryDetails kind="feed" target={target} entry={null} at={null} onClose={() => undefined} />
+      </LogProvider>,
+    );
+
+    expect(await screen.findByRole('button', { name: said })).toBeInTheDocument();
   });
 
   it('dates a line to the day it says, and doses a backdated feed at that day´s week of the scheme', async () => {
@@ -577,6 +608,36 @@ describe('the log sheet', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/grows/grow-1/phases', expect.anything()));
     const [, body] = vi.mocked(api.post).mock.calls.find(([path]) => path === '/grows/grow-1/phases')!;
     expect(body).not.toHaveProperty('plantIds');
+  });
+
+  /** Every refusal of a phase, and of deleting a line, read "could not be saved": the server's reason was thrown away. */
+  it('says why a phase, and why deleting a line, was refused, and reads the grows again once a phase is set', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ schemes: [] }) })),
+    );
+    const ended = new ApiError({ status: 409, code: 'grow_ended', title: 'Conflict', detail: 'This grow has ended.', errors: [] });
+    const { client } = draw();
+    client.setQueryData(['grows', 'here'], { items: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'open' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Phase/ }));
+    const phase = await screen.findByRole('dialog', { name: 'Phase' });
+    vi.mocked(api.post).mockRejectedValueOnce(ended);
+    fireEvent.click(within(phase).getByRole('button', { name: /^Save/ }));
+    expect(await within(phase).findByText(refusalText(ended)!)).toBeInTheDocument();
+    expect(client.getQueryState(['grows', 'here'])?.isInvalidated).toBe(false);
+
+    fireEvent.click(within(phase).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // The climate preset sheet names the phase of the grows standing there: it went on naming the one before.
+    expect(client.getQueryState(['grows', 'here'])?.isInvalidated).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'correct' }));
+    const line = await screen.findByRole('dialog', { name: 'Water' });
+    vi.mocked(api.delete).mockRejectedValueOnce(ended);
+    fireEvent.click(within(line).getByRole('button', { name: 'Delete this entry' }));
+    fireEvent.click(within(line).getByRole('button', { name: 'Delete' }));
+    expect(await within(line).findByText(refusalText(ended)!)).toBeInTheDocument();
   });
 
   it('keeps offering the last can it knows, past a watering that recorded none', async () => {
@@ -795,6 +856,30 @@ describe('the log sheet', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/entries', expect.objectContaining({ mediaIds: ['media-a'] })));
     const [, body] = vi.mocked(api.post).mock.calls.find(([path]) => path === '/entries')!;
     expect((body as { occurredAt: string }).occurredAt).toMatch(/^2026-09-1[45]T/);
+  });
+
+  it('saves a tag still standing in its field, and dates the line by the next picture once the first is taken out', async () => {
+    URL.createObjectURL = vi.fn((file: File) => `blob:${file.name}`) as never;
+    URL.revokeObjectURL = vi.fn();
+    await openSheet();
+    fireEvent.click(screen.getByRole('button', { name: /^Photo/ }));
+    const entry = await screen.findByRole('dialog', { name: 'Photo entry' });
+    const taken = (stamp: string, name: string) => new File([jpegTaken(stamp)], name, { type: 'image/jpeg' });
+    fireEvent.change(entry.querySelector('input[type="file"]')!, {
+      target: { files: [taken('2026:09:15 08:30:00', 'a.jpg'), taken('2026:09:16 09:00:00', 'b.jpg')] },
+    });
+    expect(await within(entry).findByRole('button', { name: 'Change when: 15 Sep 08:30' })).toBeInTheDocument();
+    fireEvent.click(within(entry).getByRole('button', { name: 'Remove picture 1' }));
+    expect(await within(entry).findByRole('button', { name: 'Change when: 16 Sep 09:00' })).toBeInTheDocument();
+    fireEvent.click(within(entry).getByRole('button', { name: 'Remove picture 1' }));
+    expect(within(entry).queryByText('Taken from the first picture')).not.toBeInTheDocument();
+
+    fireEvent.change(entry.querySelector('input[type="file"]')!, { target: { files: [new File(['x'], 'c.jpg', { type: 'image/jpeg' })] } });
+    fireEvent.click(within(entry).getByRole('button', { name: 'Topped' }));
+    fireEvent.change(within(entry).getByPlaceholderText('+ own'), { target: { value: ' trellis ' } });
+    vi.mocked(api.post).mockImplementation((path: string) => Promise.resolve((path === '/media' ? { id: 'media-a' } : written) as never));
+    fireEvent.click(within(entry).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/entries', expect.objectContaining({ text: 'Topped · trellis' })));
   });
 
   /**
@@ -1140,8 +1225,24 @@ describe('the log sheet', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
     // The same line, dated when it was written and not an hour later.
     expect(vi.mocked(api.post).mock.calls[1][1]).toEqual(first);
+    // By the id it was sent with the server knows it for one line, should only the answer have been lost.
+    expect((first as { sendId: string }).sendId).toMatch(/^[0-9a-f]{32}$/);
     expect((first as { occurredAt: string }).occurredAt).toBe(NOW.toISOString());
     await waitFor(() => expect(screen.queryByText(/No connection/)).not.toBeInTheDocument());
+  });
+
+  /** Two cans of the same size, both dated to the same minute by hand, were one line. */
+  it('gives two lines that say the same an id each', async () => {
+    for (const nth of [1, 2]) {
+      await openSheet();
+      fireEvent.click(screen.getByRole('button', { name: /^Water/ }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Water' })).getByRole('button', { name: /^Save/ }));
+      await waitFor(() => expect(api.post).toHaveBeenCalledTimes(nth));
+      cleanup();
+    }
+    const [one, other] = vi.mocked(api.post).mock.calls.map(([, body]) => body as { sendId: string });
+    expect(other).toEqual({ ...one, sendId: expect.any(String) });
+    expect(other.sendId).not.toBe(one.sendId);
   });
 
   /** Over the phase the grow stands in, Eintrag says what the ⋯ sheet says, and "Lassen" leaves nothing to save. */
@@ -1189,6 +1290,7 @@ describe('the log sheet', () => {
       plantIds: ['plant-2'],
       // Dated when it was written, so a line that only gets through later is still of that moment.
       occurredAt: expect.any(String),
+      sendId: expect.any(String),
       text: undefined,
       // The grow's last can was poured for every plant: one plant's line knows no can of its own and opens on none.
       values: { kind: 'water', litres: null, readings: [] },
@@ -1698,27 +1800,6 @@ describe('what the sheet keeps and says', () => {
   });
 
   /**
-   * A release reloads at once, and the app looks for one whenever it comes back to the front - just when a note is
-   * half written. The sheet and its words were gone with no notice; the open view is kept for this tab and opens again.
-   */
-  it('opens a view a release reloaded on again, with what was typed into it, and says why', async () => {
-    sessionStorage.clear();
-    await openSheet();
-    fireEvent.click(screen.getByRole('button', { name: 'Note' }));
-    const note = await screen.findByRole('dialog', { name: 'Note' });
-    fireEvent.change(within(note).getByRole('textbox'), { target: { value: 'Half a thought about the' } });
-    act(() => keepDraft());
-    cleanup();
-
-    draw();
-    const again = await screen.findByRole('dialog', { name: 'Note' });
-    expect(within(again).getByRole('textbox')).toHaveValue('Half a thought about the');
-    expect(within(again).getByRole('status')).toHaveTextContent('The app was just updated. What you had typed here is kept.');
-    // Once open again it is the view's: another reload keeps what is typed then, and nothing older comes back.
-    expect(sessionStorage.getItem('terp.draft')).toBeNull();
-  });
-
-  /**
    * A watering for a plant deleted while its sheet stood open was refused: the sheet closed with the litres typed into
    * it, and the toast offered to try again - which sent the gone plant again. The sheet opens again on what was typed,
    * about the grow, and the toast says why and offers nothing to retry.
@@ -1745,8 +1826,7 @@ describe('what the sheet keeps and says', () => {
     expect(within(again).getByRole('textbox', { name: 'Water in litres' })).toHaveValue('3.5');
     expect(within(again).getByText(/Spring run/)).toBeInTheDocument();
     expect(within(again).queryByText(/Gelato 1/)).not.toBeInTheDocument();
-    // Neither the release's words nor a way to send the gone plant again.
-    expect(within(again).queryByRole('status')).not.toBeInTheDocument();
+    // No way to send the gone plant again.
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
 
     fireEvent.click(within(again).getByRole('button', { name: /^Save/ }));

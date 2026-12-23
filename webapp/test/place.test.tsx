@@ -142,6 +142,7 @@ const overview: SpaceOverview = {
       isAuto: true,
       plantCount: 3,
       standingCount: 3,
+      allCut: false,
       strains: ['Amnesia', 'Gelato'],
       coverMediaId: null,
       stageGroups: [],

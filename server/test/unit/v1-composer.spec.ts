@@ -86,7 +86,7 @@ const build = (): void => {
   const poller = { settingsChanged: () => undefined, forget: () => undefined };
   // The builder is asked to take the queue now rather than on its hourly pass;
   // what it then renders is the builder's own test.
-  const context = { contextFor: async () => ({ temperature: [], humidity: [], light, captions: [], growOrigin: null }) };
+  const context = { contextFor: async () => ({ temperature: [], humidity: [], light, lightReachMs: 12 * HOUR_MS, captions: [], growOrigin: null }) };
   const builder = new TimelapseService(cameras, media, entitlement, context as never);
   builder.renderQueued = () => undefined;
 
@@ -251,13 +251,17 @@ describe('what is asked of a render', () => {
         capturedAt,
       })),
     );
-    light = hours.map(at => ({ measuredAt: at.toISOString(), value: 0 }));
+    const phaseHours = Array.from(
+      { length: (Date.parse(PHASE.endsAt) - Date.parse(PHASE.startsAt)) / HOUR_MS + 1 },
+      (_, hour) => new Date(Date.parse(PHASE.startsAt) + hour * HOUR_MS),
+    );
+    light = phaseHours.map(at => ({ measuredAt: at.toISOString(), value: 0 }));
 
     await expect(compose(PHASE)).rejects.toThrow(/taken with the light off/);
     expect(await db.media.countDocuments({ kind: 'timelapse' })).toBe(0);
 
     expect((await compose({ ...PHASE, includeLightsOff: true })).queued).toBe(true);
-    light = hours.map((at, index) => ({ measuredAt: at.toISOString(), value: index % 2 === 0 ? 0 : 100 }));
+    light = phaseHours.map((at, index) => ({ measuredAt: at.toISOString(), value: index % 2 === 0 ? 0 : 100 }));
     expect((await compose({ ...PHASE, aspect: '1_1' })).queued).toBe(true);
   });
 
@@ -312,9 +316,9 @@ describe('asking twice', () => {
 
     // The second tap read before the first had written its row: its read misses
     // once, and its insert is the one the index refuses.
-    const found = media.newest.bind(media);
+    const found = media.filmsOfSpan.bind(media);
     let misses = 1;
-    media.newest = filter => (misses-- > 0 ? Promise.resolve(null) : found(filter));
+    media.filmsOfSpan = span => (misses-- > 0 ? Promise.resolve([]) : found(span));
 
     const raced = await compose(PHASE);
 
@@ -401,6 +405,7 @@ describe('asking twice', () => {
 describe('a film of a whole grow', () => {
   it('becomes the film of the grow that stood in front of the camera, which the public diary plays', async () => {
     const startedAt = new Date('2026-08-01T00:00:00.000Z');
+    await db.spaces.create({ id: TENT, ownerId: OWNER, kind: 'tent', name: 'Tent' });
     await db.grows.create({
       id: 'grow-1',
       ownerId: OWNER,
@@ -411,10 +416,60 @@ describe('a film of a whole grow', () => {
       phases: [],
       placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null }],
     });
-    const context = new TimelapseContextService(db.grows, db.entries, db.devices, null);
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
 
     await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
     await context.attachGrowFilm({ spaceId: BALCONY }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-2');
+
+    expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId).toBe('film-1');
+  });
+
+  it('is not the grow´s where it runs on past the end of its keeper´s access to the place', async () => {
+    const startedAt = new Date('2026-08-01T00:00:00.000Z');
+    const seenUntil = new Date('2026-08-20T00:00:00.000Z');
+    await db.spaces.create({ id: TENT, ownerId: 'user-host', kind: 'tent', name: 'Tent' });
+    await db.grows.create({
+      id: 'grow-1',
+      ownerId: OWNER,
+      name: 'Autumn',
+      type: 'photoperiod',
+      slug: 'autumn',
+      startedAt,
+      placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null, seenUntil }],
+    });
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
+    const film = async () => (await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId ?? null;
+
+    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
+    expect(await film()).toBeNull();
+
+    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: seenUntil }, 'film-2');
+    expect(await film()).toBe('film-2');
+  });
+
+  it('is the grow´s in its keeper´s own place, though it stood in a place before that they have no access to any more', async () => {
+    const startedAt = new Date('2026-08-01T00:00:00.000Z');
+    const movedAt = new Date('2026-08-10T00:00:00.000Z');
+    const stay = { endedAt: null, plantIds: null };
+    await db.spaces.create([
+      { id: BALCONY, ownerId: 'user-host', kind: 'tent', name: 'Host´s' },
+      { id: TENT, ownerId: OWNER, kind: 'tent', name: 'Own' },
+    ]);
+    await db.grows.create({
+      id: 'grow-1',
+      ownerId: OWNER,
+      name: 'Autumn',
+      type: 'photoperiod',
+      slug: 'autumn',
+      startedAt,
+      placements: [
+        { ...stay, id: 'placement-1', spaceId: BALCONY, startedAt, endedAt: movedAt, seenUntil: movedAt },
+        { ...stay, id: 'placement-2', spaceId: TENT, startedAt: movedAt },
+      ],
+    });
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
+
+    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
 
     expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId).toBe('film-1');
   });
@@ -439,7 +494,7 @@ describe('a film of a whole grow', () => {
       phases: [phase('flowering', '2026-08-31T00:00:00.000Z'), phase('seedling', '2026-07-29T00:00:00.000Z')],
       placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null }],
     });
-    const context = new TimelapseContextService(db.grows, db.entries, db.devices, null);
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
     const span = { startsAt: new Date('2026-08-30T00:00:00.000Z'), endsAt: new Date('2026-09-01T00:00:00.000Z') };
     const wants = { dayCounter: true, climate: false, captions: false, light: false };
 
@@ -456,11 +511,12 @@ describe('what the builder makes of it', () => {
       { measuredAt: '2026-08-01T08:00:00.000Z', value: 100 },
     ];
 
-    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), light)).toBe(true);
-    expect(wasDark(new Date('2026-08-01T09:00:00.000Z'), light)).toBe(false);
+    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), light, HOUR_MS)).toBe(true);
+    expect(wasDark(new Date('2026-08-01T09:00:00.000Z'), light, HOUR_MS)).toBe(false);
     // Nothing measured is not the same as off: a frame is never dropped for a
     // night nobody can confirm.
-    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), [])).toBe(false);
+    expect(wasDark(new Date('2026-08-01T02:30:00.000Z'), [], HOUR_MS)).toBe(false);
+    expect(wasDark(new Date('2026-08-01T00:30:00.000Z'), light, HOUR_MS)).toBe(false);
   });
 
   /**

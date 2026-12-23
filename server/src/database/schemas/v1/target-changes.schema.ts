@@ -33,6 +33,7 @@ const cycleSchema = new Schema<Cycle>(
     sunrise: { type: Number, required: true },
     sunset: { type: Number, required: true },
     glides: { type: Boolean, required: true },
+    co2AtNight: { type: Boolean },
   },
   { _id: false },
 );

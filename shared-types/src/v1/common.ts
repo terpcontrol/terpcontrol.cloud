@@ -378,7 +378,7 @@ export const schemeAmount = named(
 export const schemeWeek = named(
   'SchemeWeek',
   z.object({
-    week: z.number().int().describe('1-based, counted from the start of the grow.'),
+    week: z.number().int().describe('1-based, laid out from the first day of a grow that is flipped in the grid’s flip week.'),
     stage: growthStage.nullable(),
     ecTarget: z.number().nullable().optional().describe('mS/cm on zero-EC water; null where the chart publishes none.'),
     amounts: z.array(schemeAmount),

@@ -94,21 +94,31 @@ describe('the two the migration died on', () => {
     expect(report).toContain('Two or more accounts share one user_id.');
     expect(report).toContain(`user_id ${LEGACY_USER_IDS.ada}`);
     expect(report).toContain(clone);
-    expect(report).toContain('"ada@example.test"');
-    // What the decision turns on: the addresses, the dates, and how much each
+    expect(report).not.toContain('@example.test');
+    // What the decision turns on: the dates, the state, and how much each
     // account answers for.
     expect(report).toMatch(/owns 4 devices/u);
   });
 
-  it('names accounts that share an address even where only the case or the spaces differ', async () => {
+  it('names accounts that share an address even where only the case or the spaces differ, by their ids alone', async () => {
     const shouting = await insert('users', account('user-ada-shouting', '  ADA@Example.test '));
+    // Letters MongoDB's own lower-casing leaves alone, which the keys do not.
+    const umlauts = [
+      await insert('users', account('user-mueller', 'MÜLLER@example.test')),
+      await insert('users', account('user-m', 'müller@example.test')),
+    ];
 
     const report = await check();
     expect(report).toContain('Two or more accounts share one e-mail address.');
-    expect(report).toContain('e-mail ada@example.test');
-    expect(report).toContain(shouting);
-    // Quoted, so the space that a unique index does not forgive can be seen.
-    expect(report).toContain('"  ADA@Example.test "');
+    for (const row of [shouting, ...umlauts]) expect(report).toContain(row);
+    expect(report).toContain('user_id user-ada-shouting');
+    expect(report).not.toMatch(/@example\.test/iu);
+
+    // The one write the README advises, after which both can be migrated and the unwanted one deleted properly.
+    for (const id of ['user-ada-shouting', 'user-m']) {
+      await collection('users').updateOne({ user_id: id }, { $set: { username: `remove-${id}@example.invalid` } });
+    }
+    expect(await problems()).toEqual([]);
   });
 });
 

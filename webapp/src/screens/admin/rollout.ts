@@ -94,12 +94,3 @@ export const classSize = (
     online: fleetClass?.online ?? ours.filter(device => deviceLiveness(device.state.lastSeenAt, now) !== 'offline').length,
   };
 };
-
-/** A build cannot be deleted while a channel still points at it; the server refuses, and the screen says so before it is asked. */
-export const pointedAtBy = (
-  firmwareId: string,
-  classes: DeviceClass[],
-): { deviceClass: DeviceClass; channel: Exclude<FirmwareChannel, 'manual'> }[] =>
-  classes.flatMap(deviceClass =>
-    RELEASE_CHANNELS.filter(channel => deviceClass.firmwareIds[channel] === firmwareId).map(channel => ({ deviceClass, channel })),
-  );

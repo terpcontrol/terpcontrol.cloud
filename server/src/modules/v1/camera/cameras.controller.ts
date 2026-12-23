@@ -383,9 +383,10 @@ export class CamerasController {
    * and is polled through `GET /media/{id}`.
    *
    * A camera keeps one film per span and window, so asking for the same film
-   * twice answers the one that is there rather than making a second. Asking for
-   * the same span composed differently is a different film of it and replaces
-   * the composed one - a film is made again from frames that are still there,
+   * twice answers the one that is there rather than making a second, unless the
+   * camera has pictures of the span since. Asking for the same span composed
+   * differently is a different film of it and replaces the composed one once it
+   * is made - a film is made again from frames that are still there,
    * and the alternative is refusing somebody the reel they just changed their
    * mind about. The rolling day, week and month the builder keeps by itself are
    * never replaced: a composed film of one of those spans is stored as the

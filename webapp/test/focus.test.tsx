@@ -171,7 +171,9 @@ describe('a sheet', () => {
     expect(screen.queryByText('Delete it?')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('typed');
 
+    // The next one is the sheet's, which asks before it throws away what was typed.
     fireEvent.keyDown(document.body, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

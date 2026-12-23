@@ -423,8 +423,9 @@ function Line({ entry, grow, plant, plants }: LineProps) {
 
   return (
     <li>
-      <button type="button" className={`${styles.line} ${styles.lineOpen}`} aria-label={t('grow.correctLine')} onClick={open}>
+      <button type="button" className={`${styles.line} ${styles.lineOpen}`} onClick={open}>
         {body}
+        <span className={ui.visuallyHidden}>{`, ${t('grow.correctLine')}`}</span>
       </button>
     </li>
   );

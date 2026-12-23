@@ -106,15 +106,17 @@ describe('what Erweitert offers a device', () => {
     expect(ids(device('plug'))).toEqual(['plug-protections']);
   });
 
-  /** A fan alone in its place is the place's climate: Start and the targets draw its VPD, off its leaf offsets. */
-  it("offers an AIR fan its leaf offsets only where its figures are its place's, a lamp and a plug never", () => {
+  /** A device that leads its place is the place's climate: Start draws its VPD, off its leaf offsets. */
+  it("offers a fan, a lamp and a plug their leaf offsets only where their figures are their place's", () => {
     const leading = (one: Device, leads: boolean) => itemsFor('device', { device: one, mayManage: true, offline: false, leads }).map(item => item.id);
 
     expect(leading(device('fan'), true)).toContain('leaf-offsets');
     expect(leading(device('fan'), false)).not.toContain('leaf-offsets');
     expect(ids(device('fan'))).not.toContain('leaf-offsets');
-    expect(leading(device('light'), true)).not.toContain('leaf-offsets');
-    expect(leading(device('plug'), true)).not.toContain('leaf-offsets');
+    for (const type of ['light', 'plug']) {
+      expect(leading(device(type), true)).toContain('leaf-offsets');
+      expect(leading(device(type), false)).not.toContain('leaf-offsets');
+    }
     expect(leading(device('controller'), false)).toContain('leaf-offsets');
   });
 });

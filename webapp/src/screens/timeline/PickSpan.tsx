@@ -69,7 +69,7 @@ export function PickSpan({
         </button>
       }
     >
-      <div className={ui.stack3}>
+      <div className={ui.stack3} data-no-draft>
         <fieldset className={styles.upToNow}>
           <legend>{t('timeline.pick.upToNow')}</legend>
           {offeredFor(growId !== null).map(width => (

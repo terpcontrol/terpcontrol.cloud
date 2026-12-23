@@ -2,7 +2,7 @@ import { Camera, Plus, RotateCw, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { serverNow } from '@/api/clock';
-import { uploadPhoto, writeEntry } from '@/api/entries';
+import { uploadPhoto, lineSender } from '@/api/entries';
 import { useGrow } from '@/api/grows';
 import { Choice } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
@@ -39,8 +39,9 @@ const TAGS = ['topped', 'defoliated', 'transplanted', 'pestCheck'];
 
 /**
  * How many pictures go up at once. One after another, nine phone pictures held
- * the toast for minutes; all at once, they share one slow uplink and each runs
- * into the request time-out. Three keeps the line moving without either.
+ * the toast for minutes; all at once, they share one slow uplink and none is
+ * there for long, so a connection that breaks loses them all. Three keeps the
+ * line moving without either.
  */
 const PARALLEL_UPLOADS = 3;
 
@@ -67,6 +68,8 @@ export function PhotoEntry({
   const [fromPicture, setFromPicture] = useState(false);
   // A moment said before the sheet opened is said by hand: the first picture's own date does not overrule it.
   const byHand = useRef(given !== null);
+  /** The picture whose file is asked for the moment: one taken out again meanwhile no longer names it. */
+  const dating = useRef<string | null>(null);
   const [tags, setTags] = useState<string[]>([]);
   const [own, setOwn] = useState('');
   const [note, setNote] = useState('');
@@ -74,21 +77,32 @@ export function PhotoEntry({
   // Every URL handed out, so leaving the sheet lets go of them all - including ones whose picture was removed meanwhile.
   const urls = useRef<string[]>([]);
 
+  /** The moment the first picture's file names, or now again where there is none, until one is said by hand. */
+  const dateBy = (picture: Picked | undefined) => {
+    if (byHand.current) return;
+    dating.current = picture?.url ?? null;
+    setAt(null);
+    setFromPicture(false);
+    if (!picture) return;
+    void takenAt(picture.file, zone).then(taken => {
+      // A camera whose clock runs ahead is not believed past now.
+      if (!taken || byHand.current || dating.current !== picture.url || taken.getTime() > serverNow().toMillis()) return;
+      setAt(taken);
+      setFromPicture(true);
+    });
+  };
   const add = (files: FileList | null) => {
     const added = Array.from(files ?? []).map(picked => ({ file: picked, url: URL.createObjectURL(picked), rotate: 0 }));
     urls.current.push(...added.map(one => one.url));
-    if (pictures.length === 0 && added.length > 0 && !byHand.current) {
-      void takenAt(added[0].file, zone).then(taken => {
-        // A camera whose clock runs ahead is not believed past now.
-        if (!taken || byHand.current || taken.getTime() > serverNow().toMillis()) return;
-        setAt(taken);
-        setFromPicture(true);
-      });
-    }
+    if (pictures.length === 0 && added.length > 0) dateBy(added[0]);
     setPictures(current => [...current, ...added]);
   };
   const turn = (url: string) => setPictures(current => current.map(one => (one.url === url ? { ...one, rotate: (one.rotate + 90) % 360 } : one)));
-  const remove = (url: string) => setPictures(current => current.filter(one => one.url !== url));
+  const remove = (url: string) => {
+    const left = pictures.filter(one => one.url !== url);
+    if (url === pictures[0].url) dateBy(left[0]);
+    setPictures(left);
+  };
 
   useEffect(() => () => urls.current.forEach(url => URL.revokeObjectURL(url)), []);
 
@@ -99,11 +113,12 @@ export function PhotoEntry({
 
   const save = () => {
     if (pictures.length === 0) return;
-    const words = [...tags.map(tag => t(`log.tags.${tag}`, { defaultValue: tag })), note.trim()].filter(Boolean).join(' · ');
+    const words = [...tags.map(tag => t(`log.tags.${tag}`, { defaultValue: tag })), own.trim(), note.trim()].filter(Boolean).join(' · ');
     const owner = { growId: target.growId, spaceId: target.growId ? null : (target.spaceId ?? target.standsIn) };
 
     // Outlives one attempt, so Try again sends only the pictures that did not arrive.
     const mediaIds: (string | null)[] = pictures.map(() => null);
+    const send = lineSender();
 
     // Dated when it was written: an upload that only gets through later is still of this moment.
 
@@ -124,7 +139,7 @@ export function PhotoEntry({
           return upload();
         };
         await Promise.all(Array.from({ length: Math.min(PARALLEL_UPLOADS, waiting.length) }, upload));
-        return writeEntry({
+        return send({
           kind: 'photo',
           ...about(target),
           ...occurredAt(written),
@@ -150,6 +165,7 @@ export function PhotoEntry({
           }}
         />
       }
+      dirty={pictures.length > 0 || tags.length > 0 || undefined}
       onClose={onClose}
       actions={
         <button type="button" className={`${ui.button} ${ui.primary}`} onClick={save} disabled={pictures.length === 0}>

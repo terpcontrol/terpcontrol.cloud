@@ -1,7 +1,7 @@
 ---
 summary: How agents and people work here - branches and pushing, PR review comments, long runs and rounds, what needs Chris's word, commit and PR texts, worktrees and parallel agents
-updated: 2026-12-17
-source: hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
+updated: 2026-12-22
+source: merge order and mergeable PRs (Chris, 2026-12-22, relayed by the app audit session); review rounds and a hardware walk for a firmware change (Chris, 2026-12-17); hardware experiments kept out of this repository (Chris, 2026-12-17, closing #89); no stacked PRs (Chris, 2026-11-27); graphical work on Fable (Chris, 2026-11-26); master merged beside an agent at work, in a worktree of its own (the redesign session, 2026-11-26); a lockfile conflict resolved by regenerating it (the redesign session's merge of master, 2026-11-25); the run's bar - no major in any part (Chris, 2026-11-15); Chris's instructions in sessions and PR reviews 2025-10..2026-11 (dated inline); root causes agents found in those sessions; the commit and PR history (trailers read from master 2026-10-08); codebase cleanup (2026-10-08); what knip, the key script and the class script must know: the redesign session's clearing-up round of 2026-11-13
 paths:
   - .claude/**
   - .worktreeinclude
@@ -41,6 +41,10 @@ Checks and test stacks in detail: [testing](testing.md); releases and deploys: [
 - **Agents never merge a PR** - unless Chris calls `/pr-merge` on it ([skill](../../.claude/skills/pr-merge/SKILL.md)),
   which is his word for that one merge. Otherwise Chris merges; before he does, present the finished state: what was
   built and checked, what was left out and why.
+- **PRs that touch the same code merge in the order Chris names, and he only reviews and merges** (Chris,
+  2026-12-22, for the network task #296, the app audit's fixes and the newer-settings PR #301: #296 first, #301
+  last). The agent of each PR keeps it mergeable meanwhile: master comes in as a merge commit (no rebase, no
+  force-push), every firmware type is compiled with `FW_NO_UPLOAD=1`, and the result is pushed - before he is asked.
 - **`/pr-merge` stands in for GitHub's auto-merge** (Chris, 2026-10-13). He is the only developer; `master` asks for
   one approving review so that nobody else can merge, which also removes the auto-merge button. The skill addresses
   the review comments, merges master in, watches CI and fixes it, and squash-merges with `--admin` - the bypass is
@@ -105,6 +109,12 @@ A round is one pass of building or fixing with its checks, ending in a short rep
   The code ends lean - nothing built twice, one concern per module - with the tests changed along with it. Any
   number of sub-agents is allowed for this, kept in proportion to the size of the app so that they do not cost more
   than they help.
+- **A firmware change is reviewed in rounds, then tried on the hardware** (Chris, 2026-12-17, on the network task):
+  squash the branch to one commit, rebase it on `origin/master` and push; a fresh sub-agent then reviews the code
+  critically, without the session's own conclusions; every finding is fixed, and another review round follows unless
+  the last one found only minors. Then `/firmware-check`, and then the device itself is driven through its display
+  and knob ([testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)), error
+  conditions included (broker away, a socket that does not answer), to find what the review could not.
 - **One writer per checkout, the critic beside the next round** (how the navigation redesign ran, 2026-11-12): a
   round that is committed is built into the stack's image, and the critic walks that image while the next round is
   built in the working tree - so a critic never judges an app that moves under it. The session decides each

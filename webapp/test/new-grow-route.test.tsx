@@ -67,6 +67,16 @@ describe('opening the form a grow is started with by address', () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/grows', expect.objectContaining({ spaceId: 'space-1' })));
   });
 
+  /** "Grow ohne Gerät starten" proposed the tent with the device in it. */
+  it('asks where and opens on no fixed place, where the grow was asked for without a device', async () => {
+    await draw('/grows/new?space=none');
+
+    expect(screen.getByRole('dialog', { name: 'New grow' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Where' })).toHaveDisplayValue('No fixed place');
+    fireEvent.click(screen.getByRole('button', { name: 'Start a grow' }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/grows', expect.objectContaining({ spaceId: null })));
+  });
+
   /** A bookmark outlives a tent. */
   it('asks where, where the address names a place that is not there', async () => {
     await draw('/grows/new?space=gone');
