@@ -908,6 +908,7 @@ export declare const media: z.ZodObject<{
         endedAt: z.ZodNullable<z.ZodISODateTime>;
         error: z.ZodNullable<z.ZodString>;
     }, z.core.$strip>>;
+    picturesGone: z.ZodOptional<z.ZodBoolean>;
     exportJob: z.ZodNullable<z.ZodObject<{
         status: z.ZodEnum<{
             failed: "failed";
@@ -993,6 +994,7 @@ export declare const exportState: z.ZodObject<{
             endedAt: z.ZodNullable<z.ZodISODateTime>;
             error: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>>;
+        picturesGone: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -1078,6 +1080,7 @@ export declare const mediaPage: z.ZodObject<{
             endedAt: z.ZodNullable<z.ZodISODateTime>;
             error: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>>;
+        picturesGone: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -1742,10 +1745,10 @@ export declare const timelapseCreate: z.ZodObject<{
  * request, so the media row comes back with `render.status: queued` and is
  * polled through `GET /media/{id}`.
  *
- * Camera media is unique on its camera, kind, window and instant, so asking
- * twice for the same span answers the render that already exists rather than
- * making a second one: `queued` is what says which of the two happened, and with
- * it the 202 from the 200.
+ * A camera keeps one film per span, so asking twice for the same span answers
+ * the render that already exists rather than making a second one, unless there
+ * are newer pictures in it or the render failed: `queued` is what says which of
+ * the two happened, and with it the 202 from the 200.
  */
 export declare const timelapseAccepted: z.ZodObject<{
     media: z.ZodObject<{
@@ -1809,6 +1812,7 @@ export declare const timelapseAccepted: z.ZodObject<{
             endedAt: z.ZodNullable<z.ZodISODateTime>;
             error: z.ZodNullable<z.ZodString>;
         }, z.core.$strip>>;
+        picturesGone: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";

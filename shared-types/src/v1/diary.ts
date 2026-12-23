@@ -514,6 +514,12 @@ export const media = named(
         "How a camera's still was turned before it was stored, which is what it takes to turn it back. Null on everything else and on the stills from before a camera could be turned, which are as the camera delivered them.",
       ),
     render: mediaRender.nullable(),
+    picturesGone: z
+      .boolean()
+      .optional()
+      .describe(
+        'True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.',
+      ),
     exportJob: mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
   }),
 );
@@ -908,10 +914,10 @@ export const timelapseCreate = named(
  * request, so the media row comes back with `render.status: queued` and is
  * polled through `GET /media/{id}`.
  *
- * Camera media is unique on its camera, kind, window and instant, so asking
- * twice for the same span answers the render that already exists rather than
- * making a second one: `queued` is what says which of the two happened, and with
- * it the 202 from the 200.
+ * A camera keeps one film per span, so asking twice for the same span answers
+ * the render that already exists rather than making a second one, unless there
+ * are newer pictures in it or the render failed: `queued` is what says which of
+ * the two happened, and with it the 202 from the 200.
  */
 export const timelapseAccepted = named(
   'TimelapseAccepted',

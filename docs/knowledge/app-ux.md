@@ -1059,8 +1059,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   after the prototype and its critic's walk): the picture with the grow's name, its day and the picture's moment
   on it; under it one picture per day of the grow running there, as the diary heads that day
   (`screens/camera/days.ts`) - the slider rests only on days this camera pictured and is not drawn where there is
-  no second one; the films as four chips and one button that plays the newest of that kind or, for whoever may
-  manage, makes it (`Films.tsx`, `film-spans.ts`), with "Jetzt ein Bild" beside it; then rows to the curves of the
+  no second one; the films as four chips and one button that plays the newest of that kind - of a phase or a grow
+  the film that begins with it, never the one before's - or, for whoever may manage, makes it (`Films.tsx`, `film-spans.ts`), with "Jetzt ein Bild" beside it; then rows to the curves of the
   day shown, the diary, a film of one's own, all films, the camera's settings and "Bilder löschen" (for
   `manage`; [terp-cam.md](terp-cam.md), Deleting stills), each only where its target exists. Today's picture is Start's; a picture just taken is shown whatever the light. Two columns from 1280 px.
   A day's stills are not scrubbed here: the day's film and Verlauf's cursor show them.
@@ -1077,8 +1077,11 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     weeks before are read until they hold it (`useReadBackTo`, `screens/grow/diary/read-back.ts`), and its card
     is brought into view once per history entry.
   - *A film asked for is followed by its own row* while it renders; once it plays it is the film of its kind,
-    and the button plays it. One the server refuses - a span whose every picture was taken in the dark - is said
-    under the buttons ([terp-cam.md](terp-cam.md)).
+    and the button plays it. Until then the film it replaces plays, and the rest is not offered a second time. Where
+    retention has deleted pictures of the film, no rest is offered; a line says that it is kept and where newer pictures are filmed. A failed film's
+    row under "Alle Filme" offers "Noch einmal versuchen" where another try can help. One the server refuses - a span whose every picture was taken in the dark - is said
+    under the buttons ([terp-cam.md](terp-cam.md)), or in the sheet it was asked for in - the composer, the list of
+    films - until the next change there, and not again on the page once that is closed (`FilmRefused.tsx`).
   - *The settings are one sheet with one Save* (`CameraSettings.tsx`), behind their row. Fields, switches and the
     stream's Erweitert are a draft, a value put back leaves it, and nothing in the sheet writes on the tap;
     closing with something unsaved asks first. What changing a stream's address keeps - the login left empty,

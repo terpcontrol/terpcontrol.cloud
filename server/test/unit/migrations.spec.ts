@@ -51,6 +51,7 @@ import { firstStill } from '@/migrations/steps/037-first-still';
 import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
 import { buildsOfPastUpdates } from '@/migrations/steps/040-builds-of-past-updates';
 import { endedAccess } from '@/migrations/steps/041-ended-access';
+import { filmsByTheirSpan } from '@/migrations/steps/043-films-by-their-span';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
@@ -852,6 +853,109 @@ describe('the demo account', () => {
 
   it('runs where there is no collection yet', async () => {
     await demoAccount.run(new MigrationContext(db(), false, new Date(AT)));
+  });
+});
+
+describe('films known by both ends of their span', () => {
+  const BY_START = { cameraId: 1, kind: 1, window: 1, capturedAt: 1 } as const;
+  const startsAt = new Date(AT - 7 * DAY);
+  const endsAt = new Date(AT);
+  const film = (id: string, window: string) => ({ id, kind: 'timelapse', cameraId: 'cam', window, capturedAt: startsAt, endsAt });
+
+  it('gives the films somebody chose their end, drops the index that allowed one a start, and frees a grow of a film that is gone', async () => {
+    await collection('media').insertMany([film('chosen', 'custom'), film('the-week', 'week')]);
+    await collection('media').createIndex(BY_START, { unique: true });
+    await collection('grows').insertMany([
+      { id: 'filmed', filmMediaId: 'chosen' },
+      { id: 'dead', filmMediaId: 'gone' },
+    ]);
+    const seen = async () => ({
+      chosen: (await one<Record<string, any>>('media', { id: 'chosen' }))?.spanEndsAt ?? null,
+      week: (await one<Record<string, any>>('media', { id: 'the-week' }))?.spanEndsAt ?? null,
+      filmed: (await one<Record<string, any>>('grows', { id: 'filmed' }))?.filmMediaId,
+      dead: (await one<Record<string, any>>('grows', { id: 'dead' }))?.filmMediaId,
+      indexed: (await collection('media').indexes()).some(index => index.name === 'cameraId_1_kind_1_window_1_capturedAt_1'),
+    });
+
+    await filmsByTheirSpan.run(new MigrationContext(db(), true, new Date(AT)));
+    expect(await seen()).toEqual({ chosen: null, week: null, filmed: 'chosen', dead: 'gone', indexed: true });
+
+    const context = new MigrationContext(db(), false, new Date(AT));
+    await filmsByTheirSpan.run(context);
+    const done = { chosen: endsAt, week: null, filmed: 'chosen', dead: null, indexed: false };
+    expect(await seen()).toEqual(done);
+    expect(context.stats).toMatchObject({ 'media.filmsGivenTheirSpan': 1, 'grows.filmGone': 1, 'media.startIndexDropped': 1 });
+
+    await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
+    expect(await seen()).toEqual(done);
+  });
+
+  it('marks a film whose beginning has no pictures left, and none whose camera was added later, was off or took few', async () => {
+    const phase = (id: string, cameraId: string) => ({ ...film(id, 'phase'), cameraId });
+    await collection('cameras').insertMany([
+      { id: 'swept', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'kept', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'late', createdAt: new Date(AT - 4 * DAY) },
+      { id: 'off', createdAt: new Date(AT - 90 * DAY) },
+      { id: 'seldom', createdAt: new Date(AT - 90 * DAY) },
+    ]);
+    const stills = (cameraId: string, from: number, count = 24) =>
+      Array.from({ length: count }, (_, hour) => ({
+        id: `${cameraId}-${from + hour}`,
+        kind: 'still',
+        cameraId,
+        capturedAt: new Date(from + (hour * DAY) / count),
+      }));
+    await collection('media').insertMany([
+      ...stills('swept', AT - 2 * DAY),
+      ...stills('kept', AT - 7 * DAY),
+      ...stills('late', AT - 4 * DAY),
+      // Off on the film's first day, with pictures from before it and after it.
+      ...stills('off', AT - 9 * DAY),
+      ...stills('off', AT - 5 * DAY),
+      ...stills('seldom', AT - 7 * DAY, 4),
+      // What a diary holds and a grow's cover are spared by retention, so they say nothing about it.
+      ...stills('swept', AT - 12 * DAY, 20).map((still, index) => ({ ...still, id: `held-${index}` })),
+      phase('film-swept', 'swept'),
+      phase('film-kept', 'kept'),
+      phase('film-late', 'late'),
+      phase('film-off', 'off'),
+      phase('film-seldom', 'seldom'),
+    ]);
+    await collection('entries').insertMany([{ id: 'line', mediaIds: Array.from({ length: 19 }, (_, index) => `held-${index}`) }]);
+    await collection('grows').insertOne({ id: 'grow', coverMediaId: 'held-19' });
+
+    await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
+
+    expect(await collection('media').distinct('id', { picturesGone: true })).toEqual(['film-swept']);
+  });
+
+  /** MongoDB up to 4.4 drops no index of a collection while another one of it is being built, which mongoose does meanwhile. */
+  it('waits with the drop while the new index is being built', async () => {
+    await collection('media').createIndex(BY_START, { unique: true });
+    let refused = 0;
+    const building = Object.create(db(), {
+      collection: {
+        value: (name: string) => {
+          const one = db().collection(name);
+          const drop = one.dropIndex.bind(one);
+          one.dropIndex = async index => {
+            if (refused++ < 2) throw Object.assign(new Error('building'), { codeName: 'BackgroundOperationInProgressForNamespace' });
+            return drop(index);
+          };
+          return one;
+        },
+      },
+    });
+
+    await filmsByTheirSpan.run(new MigrationContext(building, false, new Date(AT)));
+
+    expect(refused).toBe(3);
+    expect((await collection('media').indexes()).map(index => index.name)).toEqual(['_id_']);
+  });
+
+  it('runs where there is no collection yet', async () => {
+    await filmsByTheirSpan.run(new MigrationContext(db(), false, new Date(AT)));
   });
 });
 

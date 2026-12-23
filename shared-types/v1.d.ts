@@ -3428,6 +3428,10 @@ export interface Media {
   orientation: CameraOrientation | null;
   render: MediaRender | null;
   /**
+   * True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.
+   */
+  picturesGone?: boolean;
+  /**
    * Set on an `export` row and on nothing else; it is what the export is polled by.
    */
   exportJob: MediaExportJob | null;

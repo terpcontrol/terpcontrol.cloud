@@ -10389,6 +10389,10 @@
           }
         ]
       },
+      "picturesGone": {
+        "description": "True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.",
+        "type": "boolean"
+      },
       "exportJob": {
         "anyOf": [
           {
