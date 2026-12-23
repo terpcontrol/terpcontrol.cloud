@@ -316,7 +316,7 @@
   "message-device-firmware-update-title": "Update angefordert",
   "message-device-firmware-update-text": "Dein Gerät soll neue Firmware installieren. Ob das geklappt hat, steht in einer eigenen Zeile.",
   "message-ext-sensor-deviate-title": "Externer und interner Sensor weichen ab",
-  "message-ext-sensor-deviate-text": "Externer und interner Sensor messen deutlich verschieden. Prüfe, wo die Sensoren sitzen.",
+  "message-ext-sensor-deviate-text": "Externer und interner Sensor messen deutlich verschieden, einer von beiden misst falsch. Solange heizt, kühlt und entfeuchtet dein Gerät womöglich nicht richtig, und das Licht kann dunkel bleiben. Prüfe, wo die Sensoren sitzen, und tausche den aus, der falsch misst.",
   "message-ext-sensor-fail-title": "Externer Sensor ausgefallen!",
   "message-ext-sensor-fail-text": "Der externe Sensor ist ausgefallen.",
   "message-maintenance-mode-activated:0-title": "Wartung beendet",

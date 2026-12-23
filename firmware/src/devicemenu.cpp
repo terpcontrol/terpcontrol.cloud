@@ -74,6 +74,30 @@ namespace fg {
     });
   }
 
+  void editWorkMode(UserInterface* ui, const String& current, const char* const* modes, const Text* names, size_t count,
+                    std::function<void(const char*)> save) {
+    uint32_t shown = 0;
+    bool known = false;
+    std::vector<std::string> labels;
+    for(size_t i = 0; i < count; i++) {
+      if(current == modes[i]) {
+        shown = i;
+        known = true;
+      }
+      labels.push_back(tr(names[i]));
+    }
+    // Its own pointer for the callback: only a press without a turn keeps the mode.
+    auto picker = std::make_shared<SelectInput*>(nullptr);
+    *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), shown, labels, [ui, modes, save, known, picker](uint32_t selected) {
+      if(!known && !(*picker)->changed) {
+        ui->pop();
+        return;
+      }
+      save(modes[selected]);
+    });
+    if(!known) (*picker)->markCurrent(false);
+  }
+
   void formatDayNightTargets(char* buf, size_t size, const float* temperature, const float* humidity) {
     char part[16];
     buf[0] = 0;

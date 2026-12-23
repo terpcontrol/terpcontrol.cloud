@@ -188,7 +188,7 @@ void LightController::saveAndUploadSettings() {
 }
 
   void LightController::controlLight() {
-    const int SECONDS_PER_DAY = 24 * 60 * 60;
+    const uint32_t SECONDS_PER_DAY = 24 * 60 * 60;
 
     if(state.is_day) {
 
@@ -203,14 +203,19 @@ void LightController::saveAndUploadSettings() {
         out = 1.0f - (state.temperature - settings.max_temperature) / LIGHT_TEMP_HYST;
       }
 
+      // The ramps go round the clock: a window may run past midnight UTC, and
+      // either ramp may cross it. Times past a day are a light that never goes
+      // out, which has none.
       float max_out = 1.0f;
-      if((state.timeofday + SECONDS_PER_DAY) < (settings.day + SECONDS_PER_DAY + settings.sunrise * 60)) {
-        //LOG("TON: %d\n", state.time - settings.daynight.day);
-        max_out = static_cast<float>(state.timeofday - settings.day) / (settings.sunrise * 60.0f);
-      }
-      if((state.timeofday + SECONDS_PER_DAY) > (settings.night + SECONDS_PER_DAY - settings.sunset * 60)) {
-        //LOG("TOFF: %d\n", state.time - settings.daynight.night);
-        max_out = static_cast<float>(settings.night - state.timeofday) / (settings.sunset * 60.0f);
+      if(settings.day < SECONDS_PER_DAY && settings.night <= SECONDS_PER_DAY) {
+        const uint32_t since_on = (state.timeofday + SECONDS_PER_DAY - settings.day) % SECONDS_PER_DAY;
+        const uint32_t until_off = (settings.night + SECONDS_PER_DAY - state.timeofday) % SECONDS_PER_DAY;
+        if(since_on < settings.sunrise * 60) {
+          max_out = since_on / (settings.sunrise * 60.0f);
+        }
+        if(until_off < settings.sunset * 60 && until_off / (settings.sunset * 60.0f) < max_out) {
+          max_out = until_off / (settings.sunset * 60.0f);
+        }
       }
 
       out = out > 1 ? 1 : out;

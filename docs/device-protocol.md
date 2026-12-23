@@ -857,7 +857,7 @@ does not parse at all resets every setting to its defaults (`controller.cpp:463-
 | `daynight.targetHumidityDiff` | float | 5.0 |
 | `daynight.useLongHumidityAvg` | float, `> 0` = long average | 1.0 |
 | `daynight.minimalDehumidifierOffTime` | uint32, seconds | 240 |
-| `co2.target` | float ppm; forced to 0 without an SCD sensor | 300 |
+| `co2.target` | float ppm; kept without an SCD sensor, where nothing doses | 300 |
 | `co2.night` | float, `> 0` = dose in the dark period too | 0 |
 | `day.temperature` / `day.humidity` | float | 25.0 / 60.0 |
 | `night.temperature` / `night.humidity` | float | 25.0 / 60.0 |
@@ -959,8 +959,10 @@ right in every controller and fridge document it stores, the device's own upload
 - **0 hours** is `day == night`.
 
 A controller's window across midnight UTC also comes on without its morning ramp, because the evening-ramp branch
-overwrites it (`controller.cpp:289-291`); a fridge works the two ramps out separately. A stored legacy pair is
-rewritten on the next write: `night = day - 1` becomes the 24-hour form, `night = 0` becomes `86399`.
+overwrites it (`controller.cpp:289-291`); a fridge works the two ramps out separately. A light counts both ramps
+round the clock and takes the lower one, so they hold across midnight UTC and with `night = 0`
+(`LightController::controlLight`; Chris, 2026-12-22); older builds came on at once like the controller. A stored
+legacy pair is rewritten on the next write: `night = day - 1` becomes the 24-hour form, `night = 0` becomes `86399`.
 
 The grower sets these times on a wall clock that moves twice a year, so the server moves every time of day in the
 document by the change of the owner's UTC offset (summer time, another zone chosen) and sends it again; the

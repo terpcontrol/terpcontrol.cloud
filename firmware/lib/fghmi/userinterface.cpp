@@ -274,6 +274,10 @@ namespace fg {
     printCentered(text, y);
   }
 
+  int degreesPrecision(float value) {
+    return lroundf(value * 10) % 10 ? 1 : 0;
+  }
+
   // Integer arithmetic rather than printf's %f: the busyui keeper draws on a
   // small stack, and newlib's float formatting alone takes about 1.5 KB of it.
   void formatNumber(char* buf, size_t size, float value, int precision) {

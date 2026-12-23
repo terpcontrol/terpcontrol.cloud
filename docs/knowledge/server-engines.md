@@ -306,8 +306,8 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   both targets whatever its mode and follows none at a fixed speed, one in the temperature or humidity mode; and CO2 has
   a target at night where the device doses then (`Cycle.co2AtNight`). Rows from before say neither, so the newest is
   read with what the device runs now (`newestAsHeld`) and older ones stay as they were written. For an hour after a change (`SETTLE_SECONDS`) a reading between the old and the new band
-  counts as on target. A preset writes its CO2 target only to a fridge or a device reporting `co2=on` (the firmware zeroes
-  one without a sensor); a device without the key, old firmware, keeps the target it has. A fridge always has its
+  counts as on target. A preset writes its CO2 target only to a fridge or a device reporting `co2=on` (controller builds
+  before 2026-12-22 zero one without a sensor); a device without the key, old firmware, keeps the target it has. A fridge always has its
   sensor - its firmware stops regulating without one - so its `co2` report is not stored (`023-fridge-co2-sensor`
   cleared a stale `off` that had hidden a fridge's CO2 target, readings and alarms). Whoever reads a controller's
   targets out of its document - setpoints, target record, timeline, plans, presets, verdicts - does it with
