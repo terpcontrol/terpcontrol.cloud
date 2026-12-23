@@ -453,6 +453,40 @@ describe('announcing a task that is due', () => {
     expect(sent.map(one => one.userId)).toEqual([OWNER]);
   });
 
+  describe('about a guest´s grow', () => {
+    const GUEST = 'user-guest';
+    const stay = (id: string, spaceId: string | null) => ({ id, spaceId, startedAt: new Date(), endedAt: null, plantIds: null });
+    const told = async (...stays: ReturnType<typeof stay>[]) => {
+      await account(GUEST, routed(['email']));
+      await db.grows.create({
+        id: 'grow-guest',
+        ownerId: GUEST,
+        name: 'Guest run',
+        type: 'photoperiod',
+        slug: 'guest-run',
+        startedAt: new Date(),
+        placements: stays,
+      });
+      await rhythm({ subject: { type: 'grow', id: 'grow-guest' } });
+      await announcer.run();
+      return sent.map(one => one.userId).sort();
+    };
+
+    it('tells the people of the place and the guest', async () => {
+      await db.memberships.create({ id: 'membership-2', spaceId: SPACE, userId: GUEST, role: 'can_log', invitedBy: OWNER, inviteId: null });
+
+      expect(await told(stay('stay-1', SPACE))).toEqual([GUEST, MEMBER, OWNER].sort());
+    });
+
+    it('tells the people of the place alone once the guest is gone', async () => {
+      expect(await told(stay('stay-1', SPACE))).toEqual([MEMBER, OWNER].sort());
+    });
+
+    it('goes on telling a guest who is gone while some of it stands where they can get to', async () => {
+      expect(await told(stay('stay-1', SPACE), stay('stay-2', null))).toEqual([GUEST, MEMBER, OWNER].sort());
+    });
+  });
+
   it('says nothing about work that is not due yet', async () => {
     await rhythm({ everyDays: 30 });
 

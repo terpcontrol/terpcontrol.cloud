@@ -152,6 +152,13 @@ export function EntryWords({
         </span>
       );
     }),
+    entry.editedBy ? (
+      <span key="edited">
+        {entry.editedBy === user?.id
+          ? t('home.entryEditedByYou')
+          : t('home.entryEditedBy', { name: people.find(person => person.id === entry.editedBy)?.handle ?? t('home.author.someone') })}
+      </span>
+    ) : null,
     pictures && entry.mediaIds.length > 0 ? t('start.latest.pictures', { count: entry.mediaIds.length }) : null,
     // The build a device wrote the line under, quiet: what support asks first when a line looks wrong.
     entry.source === 'device' && entry.firmware ? (

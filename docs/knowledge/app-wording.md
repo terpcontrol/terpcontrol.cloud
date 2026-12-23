@@ -175,6 +175,8 @@ string exists in English and German, with no English left in the German catalogu
   2026-11-13 after its critic's walk. English says "add" throughout and "claim" nowhere on screen (the code is
   "the code on the display"); the code and the contract keep `claim`. "Übernehmen" stays for what it means
   elsewhere: applying a preset or a choice, a device taking a setting.
+- **A line somebody else changed says "geändert von …"** / "changed by …", "von dir" for the reader (Chris,
+  2026-12-22). Whose grow it is, is "von @…" / "by @…", as whose place it is.
 - **A plant deleted after a line named it is "gelöschte Pflanze"** / "deleted plant" - in the correction sheet, and
   in the diary for the plant the line is about ("2 gelöschte Pflanzen" for several) and beside its reading, "pH 5,9 · gelöschte Pflanze", as a living plant's reading is "pH 6,1 · Haze 1";
   a unit that only repeats the reading's name is not said. **A guest's role is said as what they may do**: "wer … steuern

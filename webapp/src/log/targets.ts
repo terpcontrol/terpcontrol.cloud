@@ -58,12 +58,12 @@ export const targetsOf = (home: Pick<HomeAnswer, 'spaces'> | undefined, grows?: 
   });
 
 /**
- * The names of the grows standing in a place, in the order every page leads with them: the place's lead first
+ * The grows standing in a place, in the order every page leads with them: the place's lead first
  * (`placeAim`), then the one standing there longest.
  */
-export const namesInLeadOrder = (targets: LogTarget[], spaceId: string | null, lead: string | null | undefined): string[] => {
+export const inLeadOrder = (targets: LogTarget[], spaceId: string | null, lead: string | null | undefined): LogTarget[] => {
   const here = targets.filter(target => target.growId !== null && spaceId !== null && target.standsIn === spaceId);
-  return [...here.filter(target => target.growId === lead), ...here.filter(target => target.growId !== lead)].map(target => target.label);
+  return [...here.filter(target => target.growId === lead), ...here.filter(target => target.growId !== lead)];
 };
 
 /**

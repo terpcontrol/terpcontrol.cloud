@@ -81,6 +81,8 @@ export interface Grant {
    * link on one grow is not. Absent for every other grant.
    */
   linkOn?: SubjectType;
+  /** The place such a link is on, where it is on a place. Absent for every other grant. */
+  linkTo?: string;
   /**
    * Of a camera, how long it stood in the places a member or a link holds: what it took and filmed elsewhere is the
    * people's of that place. Absent where everything it ever took may be read, and for every subject that is no camera.
@@ -97,6 +99,11 @@ export interface Grant {
    * (`grow-sight.ts`).
    */
   seesAs?: string | null;
+  /**
+   * The caller is let in because the place is theirs, not the thing: a guest's grow in it, which they run and may not
+   * take anything out of that somebody else put there. Absent for every other grant.
+   */
+  asHost?: true;
   /** The account a `demo` grant shows: of a grow, only its time in that account's places. Absent for every other grant. */
   tourOf?: string;
 }

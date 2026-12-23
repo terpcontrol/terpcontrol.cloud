@@ -1,8 +1,10 @@
 import type { DateTime } from 'luxon';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
+import { useGrows } from '@/api/grows';
 import { useInvites } from '@/api/invites';
 import { useRemoveMember } from '@/api/members';
+import { useSpaces } from '@/api/spaces';
 import { leaveUnderSheet, walkOut } from '@/app/places';
 import { useLog } from '@/log/log-context';
 import { Answer } from '@/ui/Asking';
@@ -10,6 +12,7 @@ import { Help } from '@/ui/Help';
 import { Refused } from '@/ui/PageState';
 import { Sheet } from '@/ui/Sheet';
 import { isLive } from './invites';
+import { inSentence } from './people';
 import styles from './Members.module.css';
 
 /** Who is being shown the door, read off their row before the row goes. */
@@ -50,7 +53,7 @@ export type Leaving = {
  * the place is no longer theirs to look at.
  */
 export function RemoveSheet({ leaving, now, onClose }: { leaving: Leaving; now: DateTime; onClose: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { tell } = useLog();
   const navigate = useNavigate();
   const remove = useRemoveMember();
@@ -65,6 +68,14 @@ export function RemoveSheet({ leaving, now, onClose }: { leaving: Leaving; now: 
   // A code that has already been revoked or has run out stops nothing further,
   // so promising that it will is as wrong as saying nothing at all.
   const stopping = key !== null && isLive(key, now) ? key.code : null;
+  // A grow of theirs stays where it stands, for whoever runs the place to look after - unless they keep the place.
+  const grows = useGrows(!room).data?.items ?? [];
+  const inside = new Set(useSpaces().data?.items.flatMap(space => (space.id === spaceId || space.roomId === spaceId ? [space.id] : [])));
+  const staying = room
+    ? []
+    : grows.filter(
+        grow => grow.ownerId === userId && grow.endedAt === null && grow.summary.locations.some(one => one.spaceId && inside.has(one.spaceId)),
+      );
   const told = [
     t(`space.members.told.${isYou ? 'left' : 'removed'}${room ? 'Keeps' : ''}`, { name, place, room }),
     stopping ? t('space.members.told.linkStopped', { code: stopping }) : null,
@@ -98,6 +109,15 @@ export function RemoveSheet({ leaving, now, onClose }: { leaving: Leaving; now: 
     >
       <p className={styles.sheetBody}>
         {t(`space.members.${what}.${room ? 'bodyKeepsRoom' : ofRoom ? 'bodyRoom' : 'body'}`, { name, place, room })}
+        {staying.length > 0
+          ? ` ${t(`space.members.${what}.grows`, {
+              count: staying.length,
+              names: inSentence(
+                staying.map(grow => grow.name),
+                i18n.language,
+              ),
+            })}`
+          : null}
         {stopping ? ` ${t('space.members.remove.alsoTheLink', { code: stopping, name })}` : null}
         {isYou ? null : <Help topic="removeMember" />}
       </p>

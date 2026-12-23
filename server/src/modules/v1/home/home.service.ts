@@ -2,13 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model } from 'mongoose';
 import type { AccountLayers, CardTrend, FollowedGrowCard, HomeAnswer, HomeSpaceCard, LatestStill, SeriesPoint } from '@fg2/shared-types/v1';
+import { AccessService } from '@common/v1/access.service';
 import { AccessContext } from '@common/v1/access.types';
 import { CameraView, seenIn, stillsSeen } from '@common/v1/camera-placements';
-import { seenGrows } from '@common/v1/grow-sight';
+import { eyesIn, seenGrows } from '@common/v1/grow-sight';
+import { keeperOf } from '@common/v1/line-sight';
 import { tourRows } from '@common/v1/owned-rows';
 import { clampRange } from '@common/v1/range';
 import { zonesOfOwners } from '@common/v1/owner-zone';
-import { peopleNamed } from '@common/v1/people';
+import { peopleNamed, peopleOf } from '@common/v1/people';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
@@ -90,6 +92,7 @@ export class HomeService {
     private readonly places: SpacesService,
     private readonly live: SpaceLiveService,
     private readonly data: DataService,
+    private readonly access: AccessService,
   ) {}
 
   public async read(ctx: AccessContext, now: Date = new Date()): Promise<HomeAnswer> {
@@ -175,9 +178,45 @@ export class HomeService {
       ),
     ]);
     const openAlertOf = await openAlertReader(this.rules, alerts);
+    // A guest's grow may stand, or have stood, in places of their own as well, which are not the reader's to be told of.
+    const reader = keeperOf(ctx);
+    const seen = new Map(
+      (
+        await this.access.seen(
+          cards.flatMap(card => card.grow ?? []),
+          eyesIn(ctx),
+        )
+      ).map(grow => [grow.id, grow]),
+    );
+
+    const tails = await Promise.all(
+      cards.map(({ space, grow }) =>
+        // The grow's diary where there is a grow; the place's own lines - an alarm's, the plan's - where there is none.
+        diaryTail(
+          this.entries,
+          grow ? linesOfGrow(seen.get(grow.id)!) : { spaceId: space!.id },
+          KEEPER,
+          clampRange(undefined),
+          ENTRIES_PER_CARD,
+          now,
+          this.targetRecord,
+        ),
+      ),
+    );
+    // Asked of all cards at once: what a line may tell is worked out in the same few reads for one place as for ten.
+    const told = new Map(
+      (
+        await this.access.seenLines(
+          tails.flatMap(tail => tail.lines),
+          reader,
+        )
+      ).map(line => [line.id, line]),
+    );
 
     const answers = await Promise.all(
-      cards.map(async ({ space, grow }): Promise<HomeSpaceCard> => {
+      cards.map(async ({ space, grow: stored }, index): Promise<HomeSpaceCard> => {
+        const grow = stored && seen.get(stored.id)!;
+        const tail = tails[index];
         const here = space ? devices.filter(device => device.spaceId === space.id).map(device => device.id) : [];
         const eyes = space
           ? seenIn(
@@ -185,19 +224,7 @@ export class HomeService {
               [space.id],
             )
           : [];
-        const [tail, still] = await Promise.all([
-          // The grow's diary where there is a grow; the place's own lines - an alarm's, the plan's - where there is none.
-          diaryTail(
-            this.entries,
-            grow ? linesOfGrow(grow) : { spaceId: space!.id },
-            KEEPER,
-            clampRange(undefined),
-            ENTRIES_PER_CARD,
-            now,
-            this.targetRecord,
-          ),
-          this.latestStill(eyes),
-        ]);
+        const still = await this.latestStill(eyes);
         const inSpace = readings.filter(reading => here.includes(reading.deviceId));
         const grown = grow ? plants.filter(plant => plant.growId === grow.id) : [];
         const climates = space
@@ -218,9 +245,7 @@ export class HomeService {
           climates: climates.flatMap(device => inSpace.filter(reading => reading.deviceId === device.id)),
           trend: trendOf(here, trends, trendWindow),
           grow: grow ? growCardOf(grow, space ? plantsIn(grow, grown, space.id) : grown, hide(grow.ownerId), zone(grow.ownerId), now) : null,
-          entries: tail.lines.map(entry =>
-            serialiseDiaryEntry(entry, hide(grow?.ownerId ?? space!.ownerId), { grantee: ctx.isDemo ? 'demo' : 'member', includeCameras: true }),
-          ),
+          entries: tail.lines.map(({ id }) => serialiseDiaryEntry(told.get(id)!, hide(grow?.ownerId ?? space!.ownerId), reader)),
           events: tail.events,
           latestStill: still,
           openAlerts: alerts
@@ -233,7 +258,7 @@ export class HomeService {
     const [followedGrows, people, layers] = await Promise.all([
       ctx.userId && !ctx.isDemo ? this.followed(ctx.userId, now) : Promise.resolve([]),
       peopleNamed(this.users, [
-        ...answers.flatMap(card => card.entries.map(entry => entry.authorId)),
+        ...answers.flatMap(card => card.entries.flatMap(peopleOf)),
         // Whose a place is, where it is not the reader's own: a guest's card says "von @handle". The tour names nobody.
         ...(ctx.isDemo ? [] : spaces.filter(space => space.ownerId !== ctx.userId).map(space => space.ownerId)),
       ]),

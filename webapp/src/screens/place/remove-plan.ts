@@ -37,7 +37,7 @@ const placeIn = (choice: string): string | null => (choice.startsWith('move:') ?
 
 type Choices = Readonly<Record<string, string>>;
 type Place = Pick<Space, 'id' | 'name' | 'roomId'>;
-type Grow = { id: string; name: string; day: number | null };
+type Grow = { id: string; name: string; /** Whose it is, where it is a guest's. */ by: string | null; day: number | null };
 
 export interface Standing {
   /** The place's lead first, as Ort bearbeiten lists them (`leadOf`): the first that is kept leads. */

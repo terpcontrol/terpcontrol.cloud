@@ -91,13 +91,16 @@ export const insteadOfPhase = (
  * What a grow's row and the picture card say of where it stands: its phase and
  * week, or what is said in their place (`insteadOfPhase`), and what is left
  * where a feeding scheme says how long it runs.
+ * `whose` names its owner where that is somebody else.
  */
-export const useGrowWords = (grow: GrowCard): { phase: string; left: string | null } => {
+export const useGrowWords = (grow: GrowCard): { phase: string; left: string | null; whose: string | null } => {
   const { t } = useTranslation();
+  const owner = useGrow(grow.growId).data?.owner;
   const { weeksLeft } = useProgress(grow);
   const said = grow.stage ? t(`home.stage.${grow.stage}`) : t('home.card.noPhase');
   return {
     phase: insteadOfPhase(t, grow) ?? (grow.stage && grow.stageWeek !== null ? [said, t('start.week', { week: grow.stageWeek })].join(' · ') : said),
     left: weeksLeft && !grow.allCut ? t('start.harvestIn', { count: weeksLeft }) : null,
+    whose: owner ? t('grow.all.sharedBy', { handle: owner.handle }) : null,
   };
 };

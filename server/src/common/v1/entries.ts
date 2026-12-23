@@ -32,6 +32,7 @@ export const serialiseEntry = (entry: EntryDocument): Entry => ({
   occurredAt: entry.occurredAt.toISOString(),
   source: entry.source,
   authorId: entry.authorId,
+  editedBy: entry.editedBy ?? null,
   growId: entry.growId,
   spaceId: entry.spaceId,
   deviceId: entry.deviceId,

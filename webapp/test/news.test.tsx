@@ -212,6 +212,7 @@ describe('a device line', () => {
     occurredAt: '2026-12-10T08:00:00.000Z',
     source: 'device',
     authorId: null,
+    editedBy: null,
     growId: null,
     spaceId: 'space-1',
     deviceId: 'device-1',

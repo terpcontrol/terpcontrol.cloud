@@ -23,7 +23,7 @@ export function GrowRow({ grow, to, entries = null }: { grow: GrowCard; to: stri
   const now = useNow();
   const zone = useZone();
   const { user } = useSession();
-  const { phase, left } = useGrowWords(grow);
+  const { phase, left, whose } = useGrowWords(grow);
   const photo = entries ? ownPhotoOf(entries, grow.growId) : null;
   const mediaId = entries ? (photo?.mediaIds[0] ?? grow.coverMediaId) : null;
   const src = mediaId ? mediaUrl(mediaId, THUMBNAIL_WIDTH.still) : null;
@@ -36,7 +36,7 @@ export function GrowRow({ grow, to, entries = null }: { grow: GrowCard; to: stri
       {src ? <img className={styles.thumb} src={src} alt={t('start.picture.photoAlt', { name: grow.name })} /> : null}
       <span className={styles.leadText}>
         <span className={styles.leadName}>{grow.name}</span>
-        <Facts className={styles.leadLine} facts={[growDay(t, grow), phase, left, taken]} />
+        <Facts className={styles.leadLine} facts={[growDay(t, grow), phase, left, whose, taken]} />
       </span>
       <ChevronRight size={20} strokeWidth={2} className={styles.chevron} aria-hidden />
     </Link>

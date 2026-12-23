@@ -16,6 +16,7 @@ import { AccessContext, AccessRange, Grant, Grantee, Need, ResolvedSubject, Subj
 import { PlacedCamera, placesShownBy, shotsOf, staysOf } from './camera-placements';
 import { readsFromOf } from './device-placements';
 import { Eyes, livedStays, seenGrows, showsGrow } from './grow-sight';
+import { LineModels, LineReader, seenLines, withoutHidden } from './line-sight';
 import { forbidden, notFound } from './problem';
 import { overlapsRange, stillValid } from './range';
 
@@ -41,6 +42,16 @@ const REFUSED: Readonly<Record<Need, string>> = { own: 'owned', manage: 'managed
 /** What editing an entry needs: one's own is `log`, anybody else's is `manage`. */
 export const needToEditEntry = (ctx: AccessContext, authorId: string | null): Need =>
   !ctx.isDemo && ctx.userId !== null && ctx.userId === authorId ? 'log' : 'manage';
+
+/** Whether somebody else wrote it; one whose writer has left has no author any more and is still theirs. A machine's line is nobody's. */
+export const writtenByAnother = (ctx: AccessContext, entry: Pick<EntryDocument, 'authorId' | 'source'>): boolean =>
+  entry.authorId !== ctx.userId && (entry.authorId !== null || entry.source === 'human');
+
+/** The owner of a place runs a guest's grow in it and deletes nothing of it that somebody else put there (Chris, 2026-12-22). */
+export const refuseTheHost = (grant: Pick<Grant, 'asHost'>): void => {
+  if (grant.asHost)
+    throw forbidden('not_yours_to_delete', 'It belongs to a grow somebody else runs in your place: change it, but only they may delete it.');
+};
 
 /** What a read asks for beyond the ordinary: `throughGrow` is a place's read that can tell one grow's part of it, so that a link on the grow may reach it. */
 export interface Reach {
@@ -86,8 +97,18 @@ export class AccessService {
    * The grows with their stays narrowed to what these eyes may see of the places (`grow-sight.ts`): the other half of
    * the decision for a grow, which says which grow is read and not how much of somebody else's place comes with it.
    */
-  public seen<T extends Pick<GrowDocument, 'ownerId' | 'placements'>>(grows: readonly T[], eyes: Eyes): Promise<T[]> {
-    return seenGrows({ spaces: this.spaces, memberships: this.memberships }, grows, eyes);
+  public async seen<T extends Pick<GrowDocument, 'ownerId' | 'placements'> & Partial<GrowDocument>>(grows: readonly T[], eyes: Eyes): Promise<T[]> {
+    const seen = await seenGrows(this.sight, grows, eyes);
+    return typeof eyes === 'string' ? withoutHidden(this.sight, seen, eyes) : seen;
+  }
+
+  /** The lines of grows as the reader of this grant may read them (`line-sight.ts`): what `seen` is for the grows. */
+  public seenLines(lines: readonly EntryDocument[], grant: LineReader): Promise<EntryDocument[]> {
+    return seenLines(this.sight, lines, grant);
+  }
+
+  private get sight(): LineModels {
+    return { spaces: this.spaces, memberships: this.memberships, grows: this.grows, devices: this.devices, cameras: this.cameras, media: this.media };
   }
 
   // -------------------------------------------------------------------------
@@ -109,12 +130,23 @@ export class AccessService {
     if (userId !== null && subject.ownerId === userId) return { ...this.grant(subject, need, 'owner'), seesAs: userId };
 
     if (userId !== null && subject.spaceIds.length > 0) {
-      const roles = await this.rolesIn(userId, [...subject.spaceIds, ...(subject.stood ?? []).flatMap(one => one.spaceIds)]);
+      const asked = [...subject.spaceIds, ...(subject.stood ?? []).flatMap(one => one.spaceIds)];
+      const [roles, theirs] = await Promise.all([this.rolesIn(userId, asked), this.ownedAmong(userId, asked)]);
+      // Whose place it stands in is no membership row, and runs what a guest has there as a managing member runs what the
+      // owner has.
+      for (const spaceId of theirs) roles.set(spaceId, 'can_manage');
+      const asHost = subject.spaceIds.some(spaceId => theirs.includes(spaceId));
       const role = roleOver(roles, placesShown(subject));
       // A member logs and reads; managing takes the second role, and owning is
       // never a membership.
       if (role !== null) {
-        return allows(role, need) ? { ...this.grant(subject, need, 'member', spaceId => allows(roles.get(spaceId), need)), seesAs: userId } : null;
+        return allows(role, need)
+          ? {
+              ...this.grant(subject, need, 'member', spaceId => allows(roles.get(spaceId), need)),
+              seesAs: userId,
+              ...(asHost ? { asHost } : {}),
+            }
+          : null;
       }
     }
 
@@ -169,6 +201,7 @@ export class AccessService {
       includeCameras: link ? link.includeCameras : grantee === 'public' ? subject.publicCameras : true,
       ...(link ? { linkOn: link.subject.type } : {}),
       ...(holds && subject.stood ? { stays: subject.stood.filter(one => one.spaceIds.some(holds)).map(one => one.stay) } : {}),
+      ...(link?.subject.type === 'space' ? { linkTo: link.subject.id } : {}),
     };
   }
 
@@ -187,6 +220,12 @@ export class AccessService {
   /** A public grow is readable for as long as it ran, and no further. */
   private rangeOf(subject: ResolvedSubject, grantee: Grantee): AccessRange | null {
     return grantee === 'public' ? subject.publicRange : null;
+  }
+
+  /** Which of these places are somebody's own. */
+  private async ownedAmong(userId: string, spaceIds: string[]): Promise<string[]> {
+    const rows = await this.spaces.find({ id: { $in: [...new Set(spaceIds)] }, ownerId: userId }, { id: 1 }).lean<Pick<SpaceDocument, 'id'>[]>();
+    return rows.map(row => row.id);
   }
 
   private async rolesIn(userId: string, spaceIds: string[]): Promise<Map<string, MemberRole>> {

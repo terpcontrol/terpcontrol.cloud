@@ -34,6 +34,7 @@ export const serialiseDiaryEntry = (entry: EntryDocument, hide: Redaction, grant
     // done and leaves the person out, rather than handing over an id that has no
     // handle beside it to make sense of.
     authorId: hide.authors ? null : told.authorId,
+    editedBy: hide.authors ? null : told.editedBy,
     // And where it happened is the place behind it. A day of the diary that answers no
     // `deviceIds` and a report that answers no `spaceIds` would say nothing at
     // all if the lines under them named the tent and the controller anyway -

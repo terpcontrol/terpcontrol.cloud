@@ -56,6 +56,7 @@ import { filmsByTheirSpan } from '@/migrations/steps/043-films-by-their-span';
 import { cameraPlacements } from '@/migrations/steps/044-camera-placements';
 import { accountNamesAndFormerOwners } from '@/migrations/steps/045-account-names-and-former-owners';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
+import { configurationChangedAt } from '@/migrations/steps/046-configuration-changed-at';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
 import { MONGOD_HOOK_MS, startMongod, stopMongod } from './support/mongod';
 
@@ -110,6 +111,7 @@ const V1_SCHEMAS: Record<string, Schema> = {
 const STAMPED_BY_THE_RUN: Record<string, string[]> = {
   alerts: ['createdAt'],
   cameras: ['entitlement.validUntil', 'removedAt'],
+  devices: ['configurationChangedAt'],
   grows: ['updatedAt'],
   'imagedata.files': ['uploadDate'],
   targetChanges: ['at'],
@@ -3810,5 +3812,33 @@ describe('the keys addresses and usernames are compared by', () => {
     expect(await releasedOf('of-somebody')).toMatchObject({ ownerId: 'here', name: 'My lamp' });
     expect(await releasedOf('never-released')).toBeNull();
     expect(await run()).toMatchObject({ 'devices.formerOwnersForgotten': 0 });
+  });
+});
+
+describe('046 configuration changed at', () => {
+  const changedAtOf = async (id: string) => (await one<Record<string, any>>('devices', { id }))?.configurationChangedAt ?? null;
+
+  it('dates every stored configuration with the run, none that is empty or dated already, and nothing the second time', async () => {
+    const dated = new Date(AT - DAY);
+    await collection('devices').deleteMany({});
+    await collection('devices').insertMany([
+      { id: 'undated', configuration: { day: { temperature: 24 } } },
+      { id: 'dated', configuration: { day: { temperature: 24 } }, configurationChangedAt: dated },
+      { id: 'none', configuration: null },
+    ]);
+
+    const rehearsal = new MigrationContext(db(), true, new Date(AT));
+    await configurationChangedAt.run(rehearsal);
+    expect(await changedAtOf('undated')).toBeNull();
+    expect(rehearsal.stats).toEqual({ 'devices.configurationDated': 1, rejected: 0 });
+
+    await configurationChangedAt.run(new MigrationContext(db(), false, new Date(AT)));
+    expect(await changedAtOf('undated')).toEqual(new Date(AT));
+    expect(await changedAtOf('dated')).toEqual(dated);
+    expect(await changedAtOf('none')).toBeNull();
+
+    const again = new MigrationContext(db(), false, new Date(AT + DAY));
+    await configurationChangedAt.run(again);
+    expect(again.stats).toEqual({ 'devices.configurationDated': 0, rejected: 0 });
   });
 });
