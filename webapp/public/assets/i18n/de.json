@@ -46,6 +46,7 @@
     "activated": "Dein Konto ist aktiv. Melde dich jetzt an.",
     "emailConfirmed": "Deine neue Adresse ist bestätigt. Melde dich ab jetzt damit an.",
     "notActivated": "Dieses Konto ist noch nicht aktiviert. Der Code ist eben noch einmal an {{email}} gegangen – öffne den Link in der Mail oder gib den Code ein.",
+    "deactivated": "Dieses Konto ist abgeschaltet. Wieder einschalten kann es nur, wer diesen Server betreibt.",
     "deleted": "Dein Konto ist gelöscht.",
     "privacyNoteBefore": "Wie wir mit deinen Daten umgehen, steht in der",
     "privacyNoteLink": "Datenschutzerklärung",
@@ -1800,6 +1801,7 @@
         "stage": "Phase",
         "stageNote": "In diese Phase setzt der Schritt den Grow hier; ohne Phase bleibt er in seiner.",
         "preset": "Klima-Preset",
+        "presetApart": "Die Werte unten weichen von „{{name}}“ ab. Tipp auf „{{name}}“, um dessen Werte zu übernehmen.",
         "duration": "Wie lange",
         "durationValue": "Wie lange, als Zahl",
         "durationUnit": "Wie lange, die Einheit",
@@ -3102,7 +3104,7 @@
     "confirm": {
       "ask": "Das bestätigt den Schritt und startet {{name}}; es lässt sich nicht zurücknehmen.",
       "askEnds": "Das bestätigt den letzten Schritt und schließt den Plan ab; es lässt sich nicht zurücknehmen.",
-      "askUnnamed": "Das bestätigt den Schritt und startet den nächsten; es lässt sich nicht zurücknehmen.",
+      "askUnnamed": "Das bestätigt den Schritt; es lässt sich nicht zurücknehmen.",
       "yes": "Schritt bestätigen"
     },
     "stepIsManaged": "Wer einen Schritt bestätigt, schaltet den Plan weiter und schickt die Zielwerte des nächsten Schritts an das Gerät. Das darf nur, wer den Ort steuern darf.",
@@ -3903,6 +3905,7 @@
       "task_done_already": "Diese Aufgabe wurde schon abgehakt.",
       "occurred_in_the_future": "Ein Eintrag hält fest, was passiert ist. Er kann zurück-, aber nicht vorausdatiert werden.",
       "too_many_requests": "Zu viele Versuche in kurzer Zeit. Warte eine Minute und versuche es erneut.",
+      "too_many_addresses": "So viele neue Adressen gehen an einem Tag nicht. Versuche es morgen wieder.",
       "space_in_use": "Dieser Ort lässt sich noch nicht entfernen.",
       "device_here": "Hier steht noch ein Gerät.",
       "camera_here": "Hier schaut noch eine Kamera hinein.",
@@ -3988,7 +3991,7 @@
     },
     "stepPreset": {
       "title": "Ein Preset im Schritt",
-      "text": "Hier benennt ein Preset nur die Phase genauer – „Auto“ für einen Autoflower, „Späte Blüte“ für die letzten Wochen. Zielwerte schickt es keine: Der Schritt setzt nur die Werte unten."
+      "text": "Ein Preset füllt die Werte unten aus, mit Lichtstunden, Lichtgrenze und CO₂. Du kannst danach jeden Wert ändern: Der Schritt setzt, was unten steht. „Lassen, wie sie sind“ leert die Werte, dann ändert er nur die Phase. „Auto“ und „Späte Blüte“ benennen dazu die Phase genauer."
     },
     "plan": {
       "title": "Grow-Plan",
@@ -4949,6 +4952,7 @@
     "waiting": "{{device}} hat seine Einstellungen noch nicht geschickt, darum lässt sich hier noch nichts ändern.",
     "unheard": "{{device}} hat sich noch nicht gemeldet. Sobald es online ist, schickt es seine Einstellungen, und hier lässt sich etwas ändern.",
     "status": "Werte kommen an · Plantalytix Socket: {{mode}}",
+    "statusAirless": "Plantalytix Socket: {{mode}}",
     "statusLight": "Werte kommen an · Licht {{on}}–{{off}}",
     "statusFan": "Werte kommen an · Lüfter läuft: {{mode}}"
   },
@@ -4996,6 +5000,7 @@
       "one": "Zeitfenster {{number}}",
       "removed": "Zeitfenster {{window}} entfernt"
     },
+    "airless": "Der Plantalytix Socket schaltet hier nach seinem Sensor, und der misst nichts. Prüfe, ob der Sensor richtig steckt. Die Zeitschaltung geht auch ohne ihn.",
     "summary": {
       "rising": "ein unter {{on}} · aus über {{off}}",
       "falling": "ein über {{on}} · aus unter {{off}}",
@@ -5229,6 +5234,7 @@
         "drying": "aus · Trocknung",
         "germination": "aus · Keimung"
       },
+      "sensorFailed": "Sensor ausgefallen",
       "darkWhy": {
         "off": "Regelung aus",
         "drying": "Trocknung",
@@ -5281,8 +5287,6 @@
       "germination": "Keimung",
       "light": "Licht",
       "none": "Noch keine Zielwerte.",
-      "awaiting": "Wartet auf die Einstellungen des Geräts.",
-      "awaitingClimate": "{{climate}} wird gesetzt, sobald das Gerät seine Einstellungen schickt.",
       "roundTheClock": "Rund um die Uhr",
       "now": "jetzt",
       "bySchedule": {
@@ -5361,6 +5365,11 @@
       "maintenanceUntil": "bis {{until}} · Regelung und Alarme pausiert",
       "settling": "Wartung vorbei · Alarme ruhen noch bis {{until}}",
       "stale": "Letzte Werte von {{time}} · das Gerät meldet sich verzögert",
+      "sensorFailed": "Sensor ausgefallen · Licht bleibt aus",
+      "plugAirless": {
+        "off": "Kein Sensorwert · Plantalytix Socket bleibt aus",
+        "on": "Kein Sensorwert · Plantalytix Socket läuft trotzdem"
+      },
       "noTargets": "Werte kommen an · noch keine Zielwerte",
       "waiting": "Wartet auf die ersten Werte",
       "controlOff": "Regelung aus: Das Gerät hält keine Zielwerte",
@@ -5549,6 +5558,7 @@
         "germination": "dunkel, solange der Ort keimt",
         "drying": "dunkel, solange der Ort trocknet"
       },
+      "sensorFailed": "Der Sensor misst nichts. Ohne ihn merkt das Lampenmodul nicht, wenn es unter dem Licht zu heiß wird. Deshalb bleibt das Licht aus, bis er wieder misst. Prüfe, ob er richtig steckt.",
       "darkenedBack": "danach wieder {{level}}"
     },
     "preset": {

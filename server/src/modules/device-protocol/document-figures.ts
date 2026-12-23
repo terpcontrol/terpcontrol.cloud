@@ -37,6 +37,11 @@ interface NumberFigure {
   max: number;
   /** A target a person sets, held to the range they may set it in rather than the firmware's (`TARGET_RANGES`). */
   target?: true;
+  /**
+   * The firmware divides by it, so a figure below `min` restarts the device on every boot. It is no setting a
+   * device can run, whoever wrote it - a menu of older firmware offers it - and is held like one misread.
+   */
+  divides?: true;
 }
 
 /** On or off: the firmware reads a bool, or a float that counts above zero. */
@@ -139,8 +144,8 @@ const PLUG: DocumentFigures = {
     ),
   ),
   'co2.mode': oneOf('const', 'periodic'),
-  // Minutes; the firmware divides by the period, so a period of nothing is none it can run.
-  'co2.period': number(1, 120),
+  // Minutes.
+  'co2.period': { ...number(1, 120), divides: true },
   'co2.duration': number(0, 60),
   'co2.on': number(0, 10_000),
   'co2.off': number(0, 10_000),
@@ -176,7 +181,7 @@ const FAN: DocumentFigures = {
   'co2inject.usedaynight': FLAG,
   'co2inject.day': TIME,
   'co2inject.night': TIME,
-  'co2inject.period': number(0, UINT32_MAX),
+  'co2inject.period': { ...number(1, UINT32_MAX), divides: true },
   'co2inject.duration': number(0, UINT32_MAX),
 };
 
@@ -241,7 +246,7 @@ const faultOf = (value: unknown, figure: DocumentFigure, type: string, ranged: b
   switch (figure.kind) {
     case 'number': {
       if (!isNumber(value)) return { code: 'invalid_type', detail: `The ${type} reads this as a number.` };
-      if (!ranged) return null;
+      if (!ranged && !(figure.divides && value < figure.min)) return null;
       const range = figure.target
         ? `This target is set from ${figure.min} to ${figure.max}.`
         : `The ${type} reads this as a number from ${figure.min} to ${figure.max}.`;
@@ -380,7 +385,8 @@ const readable = (value: unknown, figure: DocumentFigure): unknown => {
  * device: a client's write is refused before it gets here (`figureRefusals`),
  * but a plan step stored before steps were checked, a document a device sent,
  * or one stored before any of this is put right here. Ranges are not asked:
- * what the device runs is the device's.
+ * what the device runs is the device's - save for a figure the firmware divides
+ * by (`divides`).
  */
 export const withFiguresHeld = (
   type: string,

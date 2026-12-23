@@ -28,7 +28,7 @@ export const growsOn = (
   access: AccessService,
   {
     writer = new EntryWriterService(db.entries),
-    phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices),
+    phases = new PhaseWriterService(db.grows, writer, db.entries, db.devices, db.spaces, db.memberships),
     presets = null,
   }: { writer?: EntryWriterService; phases?: PhaseWriterService; presets?: ClimatePresets | null } = {},
 ): GrowsService =>

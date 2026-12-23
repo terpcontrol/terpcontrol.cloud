@@ -86,7 +86,8 @@ export class MyGrowsService {
         grows.map(grow => grow.ownerId),
       ),
     ]);
-    const stills = new Map(await Promise.all(grows.map(async grow => [grow.id, await this.newestLitStill(grow, cameras, now)] as const)));
+    const seen = await this.growing.seenBy(ctx, grows);
+    const stills = new Map(await Promise.all(seen.map(async grow => [grow.id, await this.newestLitStill(grow, cameras, now)] as const)));
 
     const cards = grows.map((grow): MyGrowCard => {
       const own = plants.filter(plant => plant.growId === grow.id);

@@ -2476,7 +2476,7 @@
         ]
       },
       "endsOn": {
-        "description": "While germinating or drying: the climate ending the spell by itself (`mode: standard`, `drying: false`) puts the device on, its name and the place's alarm thresholds with it - the one it came from, or `seedling` for a germination where none had a name, whose figures it then writes. Null for a drying spell where none had a name: its figures come back and the stage's thresholds go until a climate is written. Absent outside a spell.",
+        "description": "While germinating or drying: the climate ending the spell by itself (`mode: standard`, `drying: false`) puts the device on, its name and the place's alarm thresholds with it - the one it came from, or `seedling` for a germination where none had a name, whose figures it then writes. Null where none had a name for a drying spell, and for a germination while control is off: the figures from before come back and the stage's thresholds go until a climate is written. Absent outside a spell.",
         "anyOf": [
           {
             "$ref": "#/components/schemas/AppliedClimate"
@@ -12905,7 +12905,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null while it is still on, or where the day ended first."
+            "description": "Null while it is still on; the end of the day where it ran on past a day that is over."
           }
         },
         "required": [
@@ -12938,7 +12938,7 @@
                 "type": "null"
               }
             ],
-            "description": "When it was switched on again; null while it is still off, or where the day ended first."
+            "description": "When it was switched on again; null while it is still off, and the end of the day where it ran on past a day that is over."
           }
         },
         "required": [

@@ -164,7 +164,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   compared with `<` once kept a fridge in maintenance for two days and could hold the CO2 valve open.
 - Devices run on UTC (`gmtime`); only the app converts time zones. A window across 00:00 UTC is the firmware's to
   handle: the plug timer is on while `t >= ontime || t < end - 24 h`, and its menu allows up to 1080 min.
-- The clock comes from SNTP; the controller also has an MCP7940 battery RTC and starts from it.
+- The clock comes from SNTP; the controller also has an MCP7940 battery RTC and starts from it. A clock set at the
+  knob keeps its date (`showClockEditor`, every type with a clock in its menu): readings from 1970 are never sent.
+  Until 2026-12-22 the plug and the light put the date back, and sent nothing until the next time from SNTP.
 
 ## Connection and recovery
 
@@ -285,6 +287,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   stored as readings and the regulation acted on: a fan without a sensor ran as if the air were 20 °C and 20 %,
   at `min_speed` under the default targets. A read that fails later holds the last good reading; the fan counts
   no failures and has no failsafe.
+- The Plantalytix Socket (`plug`) has its relay off until it has a reading and once its readings fail, in every
+  mode but `timer`, and reports no climate then ([smart-sockets.md](smart-sockets.md#the-plantalytix-socket-plug)).
 - A socket keeps the last target reported to it (`wifiReportSmartSocketOutputs()`) and has it re-sent every minute,
   so every branch that zeroes outputs has to report too. The controller's and the fridge's failsafes report every
   target off, `running` included, as the OFF mode does; cloud overrides and the timer roles still apply. Until #145

@@ -997,9 +997,12 @@ describe('the 24 h verdict', () => {
 
   it('holds CO2 against a band only while the light is on, because that is the only time a controller raises it', () => {
     const co2 = [1100, 1100, 1100, 1100, 1100, 1100, 450, 450, 450, 450, 450, 450];
-    const verdict = verdictOf(seriesOf({ co2 }, { light: day }), { ...targets, day: { co2: 1100 }, night: { co2: 1100 } }, window);
+    const verdict = verdictOf(seriesOf({ co2 }, { light: day }), { ...targets, day: { co2: 1100 }, night: {} }, window);
 
     expect(verdict.metrics[0]).toMatchObject({ metric: 'co2', dayBand: { low: 900, high: 1300 }, nightBand: null, outOfBandSeconds: 0 });
+    // Unless it is set to dose at night as well: a dark tent at 450 ppm is then a miss.
+    const nightly = verdictOf(seriesOf({ co2 }, { light: day }), { ...targets, day: { co2: 1100 }, night: { co2: 1100 } }, window);
+    expect(nightly.metrics[0]).toMatchObject({ metric: 'co2', nightBand: { low: 900, high: 1300 }, outOfBandSeconds: 6 * STEP });
   });
 
   describe('the CO2 a closed tent breathed up overnight', () => {
