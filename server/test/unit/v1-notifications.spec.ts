@@ -1,6 +1,8 @@
+import { jest } from '@jest/globals';
 import { ConfigType } from '@nestjs/config';
-import type { NotificationChannel, PlanStep, Severity } from '@fg2/shared-types/v1';
+import type { AlarmWatch, NotificationChannel, PlanStep, Severity } from '@fg2/shared-types/v1';
 import { appConfig, notificationsConfig, authConfig } from '../../src/config/configuration';
+import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredAlert } from '@database/schemas/v1/alerts.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { StoredPlan } from '@database/schemas/v1/plans.schema';
@@ -10,9 +12,9 @@ import { PushChannel } from '@modules/v1/notification/channels/push.channel';
 import { TelegramChannel } from '@modules/v1/notification/channels/telegram.channel';
 import { WebhookChannel } from '@modules/v1/notification/channels/webhook.channel';
 import { NotificationLogService } from '@modules/v1/notification/notification-log.service';
-import { planAnnouncement, weeklyTimelapseAnnouncement } from '@modules/v1/notification/notification-messages';
+import { alertAnnouncement, planAnnouncement, taskAnnouncement, weeklyTimelapseAnnouncement } from '@modules/v1/notification/notification-messages';
 import { NotificationService, inQuietHours } from '@modules/v1/notification/notification.service';
-import { Announcement, NotificationChannelSender } from '@modules/v1/notification/notification.types';
+import { Announcement, News, NotificationChannelSender } from '@modules/v1/notification/notification.types';
 import { PlanAnnouncerService } from '@modules/v1/notification/plan-announcer.service';
 import { RecipientsService } from '@modules/v1/notification/recipients.service';
 import { TaskAnnouncerService } from '@modules/v1/notification/task-announcer.service';
@@ -20,7 +22,10 @@ import { TelegramBotService } from '@modules/v1/notification/telegram-bot.servic
 import { TelegramUpdatesService } from '@modules/v1/notification/telegram-updates.service';
 import { OutgoingMessagesService } from '@common/outgoing-messages';
 import { AccessService } from '@common/v1/access.service';
+import { placeCameras } from '@common/v1/camera-placements';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { Named, NamesService } from '@common/v1/names.service';
+import { Reader } from '@common/v1/words';
 import { LINK_VALID_MS, mintTelegramLink, readTelegramLink } from '@modules/v1/notification/telegram-link';
 import { WeeklyRecapService } from '@modules/v1/notification/weekly-recap.service';
 import { periodAround, periodBefore } from '@modules/v1/camera/film-periods';
@@ -52,13 +57,15 @@ let mailed: { to: string; subject: string; text: string }[];
 let sent: { channel: NotificationChannel; userId: string }[];
 let said: Announcement[];
 
-const alarm = (severity: Severity = 'warning'): Announcement => ({
+const alarm = (severity: Severity = 'warning'): News => ({
   category: 'alerts',
   subject: { type: 'alert', id: 'alert-1' },
   severity,
-  title: 'Too warm',
-  body: 'The tent is at 34.',
+  words: () => ({ title: 'Too warm', body: 'The tent is at 34.' }),
 });
+
+const ENGLISH: Reader = { language: 'en', zone: 'Europe/London' };
+const GERMAN: Reader = { language: 'de', zone: 'Europe/Berlin' };
 
 /** A channel that is always configured, so that what the decision does is visible on its own. */
 const spyChannel = (name: NotificationChannel): NotificationChannelSender => ({
@@ -93,7 +100,7 @@ const build = (channels: NotificationChannelSender[]): NotificationService => {
   log = new NotificationLogService(db.notificationLog);
   const recipients = new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows);
 
-  return new NotificationService(db.users, channels, log, recipients);
+  return new NotificationService(db.users, channels, log, recipients, new NamesService(db.spaces, db.devices, db.cameras, db.users));
 };
 
 beforeEach(async () => {
@@ -175,7 +182,12 @@ describe('what keeps a person undisturbed', () => {
 
   it('says a thing once, however often the loop comes round', async () => {
     await account(OWNER, routed(['email']));
-    const task: Announcement = { category: 'tasks', subject: { type: 'task', id: 'task-1' }, severity: 'info', title: 'Water', body: 'Due.' };
+    const task: News = {
+      category: 'tasks',
+      subject: { type: 'task', id: 'task-1' },
+      severity: 'info',
+      words: () => ({ title: 'Water', body: 'Due.' }),
+    };
 
     expect(await notifications.tellOnce(OWNER, task)).toEqual(['email']);
     expect(await notifications.tellOnce(OWNER, task)).toEqual([]);
@@ -209,7 +221,8 @@ describe('a receiver that does not answer', () => {
     await db.memberships.create({ id: 'membership-1', spaceId: SPACE, userId: MEMBER, role: 'can_log', invitedBy: OWNER, inviteId: null });
     notifications = build([silent('push'), spyChannel('email')]);
 
-    void notifications.deliver('triggered', { id: 'alert-1', kind: 'offline', severity: 'critical', spaceId: SPACE } as StoredAlert, null);
+    const alert = { id: 'alert-1', kind: 'offline', severity: 'critical', spaceId: SPACE, startedAt: new Date() } as StoredAlert;
+    void notifications.deliver('triggered', alert, null, null);
 
     expect(await reached(2)).toEqual([`${MEMBER} email`, `${OWNER} email`]);
   });
@@ -298,15 +311,30 @@ describe('who is told about an alarm', () => {
   });
 
   it('tells the owner and everybody the tent is shared with, and nobody else', async () => {
-    await notifications.deliver('triggered', alert, null);
+    await notifications.deliver('triggered', alert, null, 34);
 
     expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
+  });
+
+  it('writes to each of them in their own language, with the names the place and the device have and no id', async () => {
+    await db.users.updateOne({ id: OWNER }, { $set: { 'preferences.locale': 'de', 'preferences.timezone': 'Europe/Berlin' } });
+    await db.devices.create({ id: DEVICE, ownerId: OWNER, spaceId: SPACE, type: 'controller', name: 'controller' });
+    await db.devices.create({ id: 'device-2', ownerId: OWNER, spaceId: SPACE, type: 'controller' });
+    const watched = { name: 'Too hot', watch: { kind: 'reading' as const, metric: 'temperature' as const, upper: 31, lower: null } };
+
+    await notifications.deliver('triggered', { ...alert, watched }, null, 34);
+
+    expect(said.map(one => `${one.title} / ${one.body}`).sort()).toEqual([
+      // Two controllers stand there, and neither has a name.
+      'Tent: Too hot / Temperature 34.0 °C · above 31 °C · Controller · ICE1',
+      'Tent: Zu warm / Temperatur 34,0 °C · über 31 °C · Controller · ICE1',
+    ]);
   });
 
   it('tells each of them by their own settings', async () => {
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.mutedUntil': new Date(Date.now() + 60_000) } });
 
-    await notifications.deliver('triggered', alert, null);
+    await notifications.deliver('triggered', alert, null, 34);
 
     expect(sent.map(one => one.userId)).toEqual([OWNER]);
   });
@@ -315,7 +343,7 @@ describe('who is told about an alarm', () => {
     await db.users.updateOne({ id: OWNER }, { $set: { 'notifications.routing': { alerts: ['push'], warnings: ['email'] } } });
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.routing': { alerts: ['push'], warnings: [] } } });
 
-    await notifications.deliver('triggered', alert, null);
+    await notifications.deliver('triggered', alert, null, 34);
 
     expect(sent).toEqual([{ channel: 'email', userId: OWNER }]);
     expect(await db.notificationLog.findOne({ userId: OWNER }).lean()).toMatchObject({ category: 'warnings' });
@@ -326,8 +354,8 @@ describe('who is told about an alarm', () => {
     await db.users.updateOne({ id: MEMBER }, { $set: { 'notifications.routing': { alerts: [], warnings: ['email'] } } });
     const critical = { ...alert, id: 'alert-critical', severity: 'critical' } as StoredAlert;
 
-    await notifications.deliver('triggered', critical, null);
-    await notifications.deliver('resolved', { ...critical, resolvedAt: new Date() }, null);
+    await notifications.deliver('triggered', critical, null, 34);
+    await notifications.deliver('resolved', { ...critical, resolvedAt: new Date() }, null, 25);
 
     expect(sent).toEqual([
       { channel: 'push', userId: OWNER },
@@ -336,7 +364,7 @@ describe('who is told about an alarm', () => {
   });
 
   it('announces an info alarm nowhere, however the grid is filled in', async () => {
-    await notifications.deliver('triggered', { ...alert, severity: 'info' } as StoredAlert, null);
+    await notifications.deliver('triggered', { ...alert, severity: 'info' } as StoredAlert, null, 34);
 
     expect(sent).toEqual([]);
     expect(await db.notificationLog.countDocuments({})).toBe(0);
@@ -392,14 +420,18 @@ describe('announcing a task that is due', () => {
     await db.users.updateOne({ id: OWNER }, { $set: { 'notifications.routing.tasks': ['push'] } });
     await rhythm({ assigneeId: OWNER, createdAt: new Date(Date.now() - 9 * DAY_MS) });
     await rhythm({ id: 'reminder-2', assigneeId: MEMBER });
+    let unanswered: Promise<void> | undefined;
     const reached = new Promise<void>(resolve => {
       const answering = { name: 'email' as const, send: async (to: StoredUser) => (sent.push({ channel: 'email', userId: to.id }), resolve(), null) };
-      notifications = build([silent('push'), answering]);
+      // Both are waited for: a run still on its way to the first person would read the next test's accounts and write to its list.
+      unanswered = new Promise<void>(asked => {
+        notifications = build([{ name: 'push', send: () => (asked(), new Promise(() => undefined)) }, answering]);
+      });
     });
     const recipients = new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows);
 
     void new TaskAnnouncerService(db.reminders, db.entries, db.spaces, db.grows, notifications, recipients).run();
-    await Promise.race([reached, new Promise(resolve => setTimeout(resolve, 2000))]);
+    await Promise.race([Promise.all([reached, unanswered]), new Promise(resolve => setTimeout(resolve, 2000))]);
 
     expect(sent.map(one => one.userId)).toEqual([MEMBER]);
   });
@@ -410,6 +442,49 @@ describe('announcing a task that is due', () => {
     await announcer.run();
 
     expect(sent.map(one => one.userId)).toEqual([MEMBER]);
+  });
+
+  it('tells everybody who keeps the tent where the person it was given to does not any more', async () => {
+    await rhythm({ assigneeId: MEMBER });
+    await db.memberships.deleteOne({ spaceId: SPACE, userId: MEMBER });
+
+    await announcer.run();
+
+    expect(sent.map(one => one.userId)).toEqual([OWNER]);
+  });
+
+  describe('about a guest´s grow', () => {
+    const GUEST = 'user-guest';
+    const stay = (id: string, spaceId: string | null) => ({ id, spaceId, startedAt: new Date(), endedAt: null, plantIds: null });
+    const told = async (...stays: ReturnType<typeof stay>[]) => {
+      await account(GUEST, routed(['email']));
+      await db.grows.create({
+        id: 'grow-guest',
+        ownerId: GUEST,
+        name: 'Guest run',
+        type: 'photoperiod',
+        slug: 'guest-run',
+        startedAt: new Date(),
+        placements: stays,
+      });
+      await rhythm({ subject: { type: 'grow', id: 'grow-guest' } });
+      await announcer.run();
+      return sent.map(one => one.userId).sort();
+    };
+
+    it('tells the people of the place and the guest', async () => {
+      await db.memberships.create({ id: 'membership-2', spaceId: SPACE, userId: GUEST, role: 'can_log', invitedBy: OWNER, inviteId: null });
+
+      expect(await told(stay('stay-1', SPACE))).toEqual([GUEST, MEMBER, OWNER].sort());
+    });
+
+    it('tells the people of the place alone once the guest is gone', async () => {
+      expect(await told(stay('stay-1', SPACE))).toEqual([MEMBER, OWNER].sort());
+    });
+
+    it('goes on telling a guest who is gone while some of it stands where they can get to', async () => {
+      expect(await told(stay('stay-1', SPACE), stay('stay-2', null))).toEqual([GUEST, MEMBER, OWNER].sort());
+    });
   });
 
   it('says nothing about work that is not due yet', async () => {
@@ -485,10 +560,9 @@ describe('asking somebody to confirm a plan step', () => {
     await db.devices.create({ id: DEVICE, ownerId: OWNER, spaceId: SPACE, type: 'controller' });
 
     announcer = new PlanAnnouncerService(
-      db.devices,
-      db.spaces,
       notifications,
       new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows),
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
     );
   });
 
@@ -506,7 +580,7 @@ describe('asking somebody to confirm a plan step', () => {
     let answer: () => void = () => undefined;
     const answered = new Promise<null>(resolve => (answer = () => resolve(null)));
     const slow: NotificationChannelSender = { name: 'email', send: () => answered };
-    announcer = new PlanAnnouncerService(db.devices, db.spaces, build([slow]), recipients);
+    announcer = new PlanAnnouncerService(build([slow]), recipients, new NamesService(db.spaces, db.devices, db.cameras, db.users));
 
     const waited = new Promise(resolve => setTimeout(() => resolve('still waiting'), 2000).unref());
     expect(await Promise.race([announcer.askedToConfirm(waiting(), step), waited])).toBe(true);
@@ -593,6 +667,7 @@ describe('the weekly recap', () => {
       window: 'week',
       capturedAt,
       endsAt: new Date(capturedAt.getTime() + 6 * 24 * 60 * 60 * 1000),
+      filmedIn: [SPACE],
       ...over,
     });
 
@@ -612,6 +687,7 @@ describe('the weekly recap', () => {
       notifications,
       new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows),
       db.users,
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
     );
   });
 
@@ -627,12 +703,40 @@ describe('the weekly recap', () => {
     expect(said[0].body).toContain(`https://app.test.invalid/cameras/${CAMERA}?film=film-${lastWeek.getTime()}`);
   });
 
+  it('names a camera nobody has named as the app does', async () => {
+    await db.devices.create({ id: 'carrier-1', type: 'controller', ownerId: OWNER, spaceId: SPACE });
+    await db.cameras.updateOne({ id: CAMERA }, { $set: { name: 'controller', deviceId: 'carrier-1', did: 'TEST-0000-4XYZ' } });
+    await film(lastWeek);
+
+    await recaps.run();
+
+    expect(said[0].title).toContain('Terp Cam · 4XYZ: the week to');
+  });
+
   it('says nothing about a week that is older than the one just gone', async () => {
     await film(new Date(lastWeek.getTime() - 2 * WEEK_MS));
 
     await recaps.run();
 
     expect(sent).toEqual([]);
+  });
+
+  it('offers the film of a place the camera left within the week to its owner alone', async () => {
+    const moved = new Date(lastWeek.getTime() + 3 * 24 * 60 * 60 * 1000);
+    await db.spaces.create({ id: 'space-before', ownerId: OWNER, kind: 'tent', name: 'The tent before' });
+    await placeCameras(db.cameras, { id: CAMERA }, 'space-before', new Date(lastWeek.getTime() - WEEK_MS));
+    await film(lastWeek, { filmedIn: ['space-before'], endsAt: moved });
+    await placeCameras(db.cameras, { id: CAMERA }, SPACE, moved);
+
+    await recaps.run();
+    expect(sent.map(one => one.userId)).toEqual([OWNER]);
+
+    // With a film of where it hangs since, that one is told about, once it reaches the last still taken there.
+    sent.length = 0;
+    await film(moved);
+    await still(new Date(moved.getTime() + 24 * 60 * 60 * 1000));
+    await recaps.run();
+    expect(sent.map(one => one.userId).sort()).toEqual([MEMBER, OWNER].sort());
   });
 
   it('waits while the builder still has the film to finish', async () => {
@@ -662,6 +766,7 @@ describe('the weekly recap', () => {
       notifications,
       new RecipientsService(db.spaces, db.memberships, db.devices, db.cameras, db.grows),
       db.users,
+      new NamesService(db.spaces, db.devices, db.cameras, db.users),
     );
     await film(lastWeek);
 
@@ -700,25 +805,38 @@ describe('what the two new messages say', () => {
   /** The camera that shot the week, which is also the page a tap on the push has to land on. */
   const CAMERA_ABOVE = { id: 'camera-1', name: 'Above the canopy' };
 
+  const tent: Named = { place: 'The big tent', device: { name: null, type: 'controller', tag: null }, camera: null, ownerId: OWNER };
+
   it('names the tent, the step and what was asked', () => {
-    const message = planAnnouncement(plan, step, 'The big tent');
+    const message = planAnnouncement(plan, step, tent);
 
     expect(message).toMatchObject({ category: 'plan', severity: 'info', subject: { type: 'plan' } });
-    expect(message.title).toBe('The big tent: step #2 Defoliate is waiting for you');
-    expect(message.body).toBe('The plan Two weeks of veg stands still until this step is confirmed. Take the big fan leaves off.');
+    expect(message.words(ENGLISH)).toEqual({
+      title: 'The big tent: step 2 “Defoliate” is waiting for you',
+      body: 'The plan “Two weeks of veg” stands still until you confirm this step. Take the big fan leaves off.',
+    });
+    expect(message.words(GERMAN)).toEqual({
+      title: 'The big tent: Schritt 2 „Defoliate“ wartet auf dich',
+      body: 'Der Plan „Two weeks of veg“ steht still, bis du diesen Schritt bestätigst. Take the big fan leaves off.',
+    });
+  });
+
+  it('says the number of a step once where the editor named it by its number', () => {
+    expect(planAnnouncement(plan, { ...step, name: 'Schritt 2' }, tent).words(GERMAN).title).toBe('The big tent: Schritt 2 wartet auf dich');
   });
 
   it('keeps one ask apart from the next time round the same step', () => {
     const again = { ...plan, state: { ...plan.state, stepStartedAt: new Date('2026-09-29T08:00:00.000Z') } } as StoredPlan;
+    const renamed = { ...tent, place: 'Renamed since' };
 
-    expect(planAnnouncement(plan, step, 'The big tent').subject.id).toBe(planAnnouncement(plan, step, 'Renamed since').subject.id);
-    expect(planAnnouncement(again, step, 'The big tent').subject.id).not.toBe(planAnnouncement(plan, step, 'The big tent').subject.id);
+    expect(planAnnouncement(plan, step, tent).subject.id).toBe(planAnnouncement(plan, step, renamed).subject.id);
+    expect(planAnnouncement(again, step, tent).subject.id).not.toBe(planAnnouncement(plan, step, tent).subject.id);
   });
 
   it('says only that a step is waiting where it asks nothing in particular', () => {
-    const message = planAnnouncement(plan, { ...step, confirmationMessage: null }, 'The big tent');
+    const message = planAnnouncement(plan, { ...step, confirmationMessage: null }, tent);
 
-    expect(message.body).toBe('The plan Two weeks of veg stands still until this step is confirmed.');
+    expect(message.words(ENGLISH).body).toBe('The plan “Two weeks of veg” stands still until you confirm this step.');
   });
 
   it('names the camera, the week and where the film is watched', () => {
@@ -732,15 +850,120 @@ describe('what the two new messages say', () => {
       // The film's own id addresses no screen, so the push carries the camera too.
       cameraId: 'camera-1',
     });
-    expect(message.title).toBe('Above the canopy: the week to 16 September 2026');
-    expect(message.body).toBe('A week of pictures, rolled up into one film. Watch it at https://app.test.invalid/cameras/camera-1?film=media-1.');
+    expect(message.words(ENGLISH)).toEqual({
+      title: 'Above the canopy: the week to 16 September 2026',
+      body: 'A week of pictures, rolled up into one film. Watch it: https://app.test.invalid/cameras/camera-1?film=media-1',
+    });
+    expect(message.words(GERMAN).title).toBe('Above the canopy: die Woche bis 16. September 2026');
   });
 
   it('says its piece without a link rather than with a broken one', () => {
     const week = { id: 'media-1', capturedAt: new Date('2026-09-10T00:00:00.000Z'), endsAt: null };
 
-    expect(weeklyTimelapseAnnouncement(week, CAMERA_ABOVE, null).body).toBe('A week of pictures, rolled up into one film.');
-    expect(weeklyTimelapseAnnouncement(week, CAMERA_ABOVE, null).title).toBe('Above the canopy: the week to 10 September 2026');
+    expect(weeklyTimelapseAnnouncement(week, CAMERA_ABOVE, null).words(ENGLISH)).toEqual({
+      title: 'Above the canopy: the week to 10 September 2026',
+      body: 'A week of pictures, rolled up into one film.',
+    });
+  });
+});
+
+/**
+ * An alarm and a task, in the words of the person they reach: the place, the
+ * device and the unit, on that person's clock, and no id anywhere.
+ */
+describe('what an alarm and a task say', () => {
+  const now = new Date('2026-12-22T13:20:00.000Z');
+  const fridge: Named = { place: 'Zelt 1', device: { name: null, type: 'fridge', tag: null }, camera: null, ownerId: OWNER };
+  const controller: Named = { ...fridge, device: { name: null, type: 'controller', tag: null } };
+
+  const alertOf = (watch: AlarmWatch, over: Partial<StoredAlert> = {}): StoredAlert =>
+    ({
+      id: 'alert-1',
+      deviceId: DEVICE,
+      cameraId: null,
+      spaceId: SPACE,
+      kind: 'threshold',
+      severity: 'critical',
+      startedAt: now,
+      resolvedAt: null,
+      value: 32.46,
+      extremeValue: 33.1,
+      watched: { name: 'Too hot', watch },
+      ...over,
+    }) as StoredAlert;
+  const ruleOf = (watch: AlarmWatch, name = 'Too hot') => ({ name, origin: 'human', watch }) as StoredAlarmRule;
+  const tooHot: AlarmWatch = { kind: 'reading', metric: 'temperature', upper: 31, lower: null };
+
+  beforeEach(() => jest.useFakeTimers({ now, doNotFake: ['setTimeout', 'setImmediate', 'nextTick', 'queueMicrotask', 'setInterval'] }));
+  afterEach(() => jest.useRealTimers());
+
+  it('says the place, the rule, the reading with its unit, the edge it crossed and the device', () => {
+    const news = alertAnnouncement('triggered', alertOf(tooHot), ruleOf(tooHot), 32.46, controller)!;
+
+    expect(news.words(GERMAN)).toEqual({ title: 'Zelt 1: Zu warm', body: 'Temperatur 32,5 °C · über 31 °C · Controller' });
+    expect(news.words(ENGLISH)).toEqual({ title: 'Zelt 1: Too hot', body: 'Temperature 32.5 °C · above 31 °C · Controller' });
+  });
+
+  it('says the reading at hand and since when, where the alarm is said again', () => {
+    const alert = alertOf(tooHot, { startedAt: new Date('2026-12-22T12:05:00.000Z') });
+
+    expect(alertAnnouncement('triggered', alert, ruleOf(tooHot), 31.6, controller)!.words(GERMAN).body).toBe(
+      'Temperatur 31,6 °C · über 31 °C · seit 13:05 · Controller',
+    );
+  });
+
+  it('says how long it lasted and the worst of it once it is over', () => {
+    const alert = alertOf(tooHot, { startedAt: new Date('2026-12-22T12:05:00.000Z'), resolvedAt: new Date('2026-12-22T12:27:30.000Z') });
+    const news = alertAnnouncement('resolved', alert, ruleOf(tooHot), 30, controller)!;
+
+    expect(news.severity).toBe('info');
+    expect(news.words(GERMAN)).toEqual({ title: 'Zelt 1: Zu warm · vorbei', body: 'Dauer 22 Min · Extremwert 33,1 °C · Controller' });
+  });
+
+  it('keeps the name somebody gave a rule, and names one stored without any by what it watches', () => {
+    expect(alertAnnouncement('triggered', alertOf(tooHot), ruleOf(tooHot, 'Sommer'), 32, controller)!.words(GERMAN).title).toBe('Zelt 1: Sommer');
+    expect(alertAnnouncement('triggered', alertOf(tooHot), ruleOf(tooHot, ''), 32, controller)!.words(GERMAN).title).toBe(
+      'Zelt 1: Temperatur über 31 °C',
+    );
+  });
+
+  it('calls a fridge`s compressor by that name, and states no figure of an output that only runs', () => {
+    const running: AlarmWatch = { kind: 'output_running', output: 'dehumidifier' };
+    const news = alertAnnouncement('triggered', alertOf(running, { value: 1 }), ruleOf(running, 'Fridge runs without a break'), 1, fridge)!;
+
+    expect(news.words(GERMAN)).toEqual({ title: 'Zelt 1: Kühlschrank läuft ununterbrochen', body: 'Kompressor läuft · Kühlschrankmodul' });
+  });
+
+  it('says which device fell silent, for how long and when it was last heard, and that it is back', () => {
+    const silent: AlarmWatch = { kind: 'reading', metric: 'offline', upper: null, lower: null };
+    const alert = alertOf(silent, { kind: 'offline', value: 620 });
+    const back = { ...alert, resolvedAt: new Date(now.getTime() + 5400_000) };
+
+    expect(alertAnnouncement('triggered', alert, ruleOf(silent), 620, controller)!.words(GERMAN)).toEqual({
+      title: 'Zelt 1: Controller offline',
+      body: '10 Min ohne Meldung · zuletzt 14:09',
+    });
+    expect(alertAnnouncement('resolved', back, ruleOf(silent), 3, controller)!.words(GERMAN)).toEqual({
+      title: 'Zelt 1: Controller wieder online',
+      body: 'Wieder da nach 1 Std 40 Min',
+    });
+  });
+
+  it('says a camera without pictures by its name', () => {
+    const named: Named = { ...controller, device: null, camera: 'Above the canopy' };
+    const alert = alertOf(tooHot, { kind: 'camera_stale', deviceId: null, cameraId: 'camera-1', value: 86_400, watched: null });
+
+    expect(alertAnnouncement('triggered', alert, null, 86_400, named)!.words(GERMAN)).toEqual({
+      title: 'Zelt 1: Above the canopy ohne Bild',
+      body: 'Letztes Bild 21. Dez, 14:20',
+    });
+  });
+
+  it('says of which place a task is and since when it is due, on the reader`s clock', () => {
+    const task = { id: 'task-1', label: 'Gießen', dueAt: '2026-12-22T07:00:00.000Z' };
+
+    expect(taskAnnouncement(task, 'Zelt 1').words(GERMAN)).toEqual({ title: 'Zelt 1: Gießen', body: 'Fällig seit 08:00' });
+    expect(taskAnnouncement(task, 'Zelt 1').words({ language: 'en', zone: 'Asia/Tokyo' }).body).toBe('Due since 16:00');
   });
 });
 

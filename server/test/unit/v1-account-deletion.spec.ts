@@ -100,6 +100,7 @@ const build = (): void => {
     db.media,
     db.memberships,
     db.notificationLog,
+    db.plans,
     db.planTemplates,
     db.plants,
     db.pushSubscriptions,
@@ -113,7 +114,6 @@ const build = (): void => {
     resets,
     devices,
     data as never,
-    { ...AUTH },
   );
 };
 
@@ -318,6 +318,59 @@ describe('what belongs to somebody else', () => {
     expect((await db.grows.findOne({ id: 'their-grow' }).lean())?.phases[0].setBy).toBeNull();
   });
 
+  /** As when that one grow is deleted alone: the plan's lines are the host's, and nothing of theirs names a grow that is gone. */
+  it('keeps what a host´s plan recorded while the account´s grow stood in their place', async () => {
+    const leaving = await signUp('leaving');
+    const host = await signUp('host');
+    await db.spaces.create([
+      { id: 'host-tent', ownerId: host.id, kind: 'tent', name: 'Host tent' },
+      { id: 'own-tent', ownerId: leaving.id, kind: 'tent', name: 'Own tent' },
+    ]);
+    await db.grows.create({ id: 'guest-grow', ownerId: leaving.id, name: 'Guest', type: 'photoperiod', slug: 'guest', startedAt: new Date() });
+    await db.plans.create({ id: 'host-plan', deviceId: 'host-device', name: 'Nights off', growId: 'guest-grow' });
+    await db.chartViews.create({
+      id: 'host-chart',
+      ownerId: host.id,
+      name: 'The guest´s heights',
+      definition: { growId: 'guest-grow', span: { kind: 'last', forSeconds: 86_400 }, intervalSeconds: 300 },
+    });
+    const line = { occurredAt: new Date(), growId: 'guest-grow', values: {} };
+    await db.entries.create([
+      { ...line, id: 'plan-step', kind: 'system', source: 'plan', spaceId: 'host-tent', deviceId: 'host-device', plantIds: ['guest-plant'] },
+      { ...line, id: 'plan-step-at-home', kind: 'system', source: 'plan', spaceId: 'own-tent' },
+      { ...line, id: 'watered', kind: 'water', source: 'human', authorId: leaving.id, spaceId: 'host-tent' },
+      { ...line, id: 'moved', kind: 'move', source: 'human', authorId: leaving.id, spaceId: 'host-tent' },
+    ]);
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect(await db.entries.find({}, { _id: 0, id: 1, growId: 1, plantIds: 1 }).lean()).toEqual([{ id: 'plan-step', growId: null, plantIds: [] }]);
+    expect((await db.plans.findOne({ id: 'host-plan' }).lean())?.growId).toBeNull();
+    expect(await db.chartViews.countDocuments({ id: 'host-chart' })).toBe(0);
+  });
+
+  it('lets two go who sent a line with the same id into the same place', async () => {
+    const staying = await signUp('staying');
+    await db.spaces.create({ id: 'their-tent', ownerId: staying.id, kind: 'tent', name: 'Their tent' });
+    for (const name of ['first', 'second']) {
+      const leaving = await signUp(name);
+      await db.entries.create({
+        id: `entry-${name}`,
+        kind: 'note',
+        occurredAt: new Date(),
+        source: 'human',
+        authorId: leaving.id,
+        spaceId: 'their-tent',
+        sendId: 'a-script-with-one-id',
+        values: {},
+      });
+      await deletion.deleteAccount(leaving.id);
+    }
+
+    expect(await db.users.countDocuments({})).toBe(1);
+    expect(await db.entries.countDocuments({ authorId: null, sendId: { $exists: false } })).toBe(2);
+  });
+
   it('takes a line somebody else wrote on the deleted account´s own timeline', async () => {
     const leaving = await signUp('leaving');
     const staying = await signUp('staying');
@@ -520,6 +573,19 @@ describe('the hardware', () => {
     expect(await db.entries.countDocuments({})).toBe(0);
   });
 
+  it('that was given up before keeps neither whose it was nor what they called it', async () => {
+    const [leaving, staying] = [await signUp('leaving'), await signUp('staying')];
+    const givenUp = (id: string, ownerId: string) =>
+      db.devices.create({ id, type: 'fan', ownerId: null, state: { released: { at: new Date(), by: 'given_up', ownerId, name: 'A fan of mine' } } });
+    await givenUp('device-theirs', leaving.id);
+    await givenUp('device-other', staying.id);
+
+    await deletion.deleteAccount(leaving.id);
+
+    expect((await db.devices.findOne({ id: 'device-theirs' }).lean())?.state.released).toMatchObject({ by: 'given_up', ownerId: null, name: null });
+    expect((await db.devices.findOne({ id: 'device-other' }).lean())?.state.released).toMatchObject({ ownerId: staying.id, name: 'A fan of mine' });
+  });
+
   it('takes what the device measured for the account with it, back past its first stay', async () => {
     const leaving = await signUp('leaving');
     await db.spaces.create({ id: 'space-1', ownerId: leaving.id, kind: 'tent', name: 'Tent' });
@@ -586,7 +652,7 @@ describe('the hardware', () => {
     await db.spaces.create({ id: 'space-1', ownerId: leaving.id, kind: 'tent', name: 'Tent' });
     await db.devices.create({ id: 'device-theirs', type: 'fan', ownerId: staying.id, ...standingIn('space-1'), name: 'Their fan' });
 
-    const killed = jest.spyOn(db.cameras, 'updateMany').mockImplementationOnce(() => {
+    const killed = jest.spyOn(db.cameras, 'find').mockImplementationOnce(() => {
       throw new Error('killed once the device was out');
     });
     await expect(deletion.deleteAccount(leaving.id)).rejects.toThrow('killed once the device was out');
@@ -691,7 +757,7 @@ describe('the hardware', () => {
       await db.devices.create({ id: 'device-theirs', type: 'fan', ownerId: second.id, ...standingIn('tent-first'), name: 'Their fan' });
       await aLine('theirs-in-tent', since, { deviceId: 'device-theirs', spaceId: 'tent-first' });
 
-      const killed = jest.spyOn(db.cameras, 'updateMany').mockImplementationOnce(() => {
+      const killed = jest.spyOn(db.cameras, 'find').mockImplementationOnce(() => {
         throw new Error('killed once the device was out');
       });
       await expect(deletion.deleteAccount(first.id)).rejects.toThrow('killed once the device was out');

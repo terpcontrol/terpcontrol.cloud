@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
 import type { Socket } from '@fg2/shared-types/v1';
 import { socketChunkCount, socketListChunk } from '@fg2/shared-types/v1-schemas';
+import { placedIn } from '@common/v1/camera-placements';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
@@ -167,7 +168,7 @@ export class HardwareReportService {
       // A live one is left where its owner put it, which is not always the
       // controller's own tent.
       const revived = existing.removedAt !== null;
-      const placed = revived ? { spaceId: device.spaceId } : {};
+      const placed = revived ? placedIn(existing, device.spaceId) : {};
       // A camera that is not the one this row last answered for - brought back,
       // or another one paired in its place - is entered with the password the
       // device reported for it, which pairing sends before the id. The row's own

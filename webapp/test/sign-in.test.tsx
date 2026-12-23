@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { Route, Routes } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,7 +23,11 @@ const problem = (status: number, code: string, detail: string): Problem => ({ st
 
 const refusal = { body: problem(401, 'credentials_wrong', 'That is not an address and password of an account here.') };
 
-const fetchStub = vi.fn(async () => json(refusal.body, refusal.body.status)) as unknown as typeof fetch;
+const demo = { available: false };
+
+const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+  String(input).endsWith('/sessions/demo') && (init?.method ?? 'GET') === 'GET' ? json(demo) : json(refusal.body, refusal.body.status),
+) as unknown as typeof fetch;
 
 const draw = (state: unknown = null) =>
   drawAt(
@@ -47,6 +51,7 @@ beforeAll(() => translate(['en', 'de']));
 beforeEach(() => {
   vi.stubGlobal('fetch', fetchStub);
   refusal.body = problem(401, 'credentials_wrong', 'That is not an address and password of an account here.');
+  demo.available = false;
 });
 
 afterEach(async () => {
@@ -54,6 +59,22 @@ afterEach(async () => {
   await session.logOut();
   localStorage.clear();
   vi.unstubAllGlobals();
+});
+
+describe('the demo', () => {
+  it('is offered where the server has one', async () => {
+    demo.available = true;
+    draw();
+
+    expect(await screen.findByRole('button', { name: 'Try the demo' })).toBeInTheDocument();
+  });
+
+  it('is not offered where there is none, which opened to an empty page', async () => {
+    const { client } = draw();
+
+    await waitFor(() => expect(client.getQueryData(['demo-offer'])).toEqual({ available: false }));
+    expect(screen.queryByRole('button', { name: 'Try the demo' })).not.toBeInTheDocument();
+  });
 });
 
 describe('a session that lapsed', () => {

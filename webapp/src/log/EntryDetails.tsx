@@ -18,12 +18,13 @@ import type {
 } from '@fg2/shared-types/v1';
 import { MAX_LITRES } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { serverNow } from '@/api/clock';
-import { correctEntry, diaryChanged, startPhase, takeEntryBack, useRecentEntries, writeEntry } from '@/api/entries';
+import { correctEntry, diaryChanged, startPhase, takeEntryBack, useRecentEntries, lineSender } from '@/api/entries';
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
 import { useGrow, useGrowPlants } from '@/api/grows';
 import { useHome } from '@/api/home';
-import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
+import { growChanged } from '@/api/lifecycle';
+import { THUMBNAIL_WIDTH, mediaUrl, useSession } from '@/api/session';
 import type { Translate } from '@/i18n/i18n';
 import { slotOf } from '@/screens/grow/measurements/definitions';
 import { MeasureSheet } from '@/screens/grow/measurements/MeasureSheet';
@@ -45,10 +46,10 @@ import { Facts } from '@/ui/Facts';
 import { factsOf, unbroken } from '@/ui/fact-text';
 import { Asking } from '@/ui/Asking';
 import { looseFigure, typedFigure, unitShown } from '@/ui/figures';
-import { Help } from '@/ui/Help';
+import { Help, Term } from '@/ui/Help';
 import { PictureStrip, PictureViewer } from '@/ui/PictureViewer';
 import { refusalText } from '@/ui/refusal';
-import { useMayManage } from '@/ui/session-access';
+import { useHosts, useMayManage } from '@/ui/session-access';
 import { Choice, Choices } from '@/ui/SheetParts';
 import { STAGES } from '@/ui/stages';
 import ui from '@/ui/ui.module.css';
@@ -60,6 +61,7 @@ import {
   litresOf,
   nextStage,
   readingsOf,
+  schemeStand,
   schemeStep,
   stageOfPlants,
   startsAfter,
@@ -80,8 +82,9 @@ import { byTheGrower } from '@/ui/grower-entry';
  *
  * It is the same view for every kind that has any, because they differ in which
  * of those four they show and in nothing else. The doses are worked out with
- * the contract's own function, so what is drawn here is what the server will
- * store; nothing is sent with them, and the server reads the grid again.
+ * the contract's own function and sent as they were drawn, with the week they
+ * were read from: a page that has not heard of a flip or an edited grid yet
+ * would otherwise show one dose and have the server write another.
  *
  * A line written here goes through the queue like a tap does - sheet closed,
  * toast up, Undo for five seconds. Correcting a line that already exists does
@@ -112,7 +115,7 @@ interface DetailsProps {
   /** Back to the tiles the kind was chosen on, where it was chosen there. */
   onBack?: (() => void) | null;
   onClose: () => void;
-  /** What was typed here before a release reloaded the page: the view opens on it again, and says why. */
+  /** What was typed into a line the server refused: the view opens on it again, and the toast says why. */
   draft?: Draft | null;
 }
 
@@ -132,6 +135,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   const { t, i18n } = useTranslation();
   const { log, tell } = useLog();
   const client = useQueryClient();
+  const { user } = useSession();
+  const hosts = useHosts();
   const { data: grow } = useGrow(target.growId);
   const { data: plants } = useGrowPlants(target.growId);
   const { data: recent } = useRecentEntries(target.growId, target.spaceId);
@@ -202,7 +207,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   /** The new-grow sheet takes this one's place once it is opened, rather than standing over it. */
   const [startingGrow, setStartingGrow] = useState(false);
 
-  // What is typed here, for a release that reloads the page while the view stands open (`app/update.ts`).
+  // What is typed here, for a refusal that opens the view on it again.
   const typedHere = useRef<Draft | null>(null);
   useEffect(() => {
     typedHere.current = {
@@ -224,7 +229,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   // A feed that was recorded is corrected from what it recorded - the week its doses were read from and the doses -,
   // never from the week its date falls in now: the grid or the grow's start may have moved since.
   const recorded = entry?.values.kind === 'feed' ? entry.values : null;
-  const step = recorded ? null : schemeStep(grow, at);
+  const stand = recorded || kind !== 'feed' ? null : schemeStand(grow, at, plantIds);
+  const step = recorded ? null : schemeStep(grow, at, plantIds);
   const week = recorded ? recorded.schemeWeek : (step?.week ?? null);
   // What the line will say it is: the day it is dated to, not the day it is being written on.
   const filed = said ? { ...aimed, dayNumber: dayAt(grow, aimed, said) } : aimed;
@@ -233,14 +239,14 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
   const showsText = kind === 'note' || kind === 'training' || kind === 'photo';
   // A note is its words: one without any says nothing and is not written.
   const nothingSaid = kind === 'note' && text.trim() === '';
-  const doses = recorded ? keptDoses(recorded, litres) : dosesOf(grow, litres, at);
+  const doses = recorded ? keptDoses(recorded, litres) : dosesOf(grow, litres, at, plantIds);
   // A reading that was typed and is no number is said to be none, by its name: left out silently it was a figure lost.
   const unread = showsReadings ? shown.find(slot => (readings[slot] ?? '').trim() !== '' && typedFigure(readings[slot]) === null) : undefined;
   const fieldName = (slot: string): string => {
     const [key, plantId] = slot.split('|');
     const name = definitions.find(one => one.key === key)?.name ?? key;
     // A reading of a plant deleted since is said as such: a bare "pH" stood beside "pH · Gorilla Glue 1".
-    if (plantId && !there(plantId)) return `${name} · ${t('log.plantGone')}`;
+    if (plantId && !there(plantId)) return `${name} · ${t('log.plantGone', { count: 1 })}`;
     // A reading of one plant on a line about more than that plant says whose it is.
     const plant = plantId && plantIds.join() !== plantId ? plants?.items.find(one => one.id === plantId) : undefined;
     return plant ? `${name} · ${plant.label}` : name;
@@ -263,7 +269,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       case 'feed':
         return recorded
           ? { kind: 'feed', litres, schemeWeek: recorded.schemeWeek, doses, readings: taken }
-          : { kind: 'feed', litres, readings: taken };
+          : // What the page did not know yet - the grow has not arrived, or has no scheme - is left to the server.
+            { kind: 'feed', litres, ...(stand ? { schemeWeek: stand.week, doses } : {}), readings: taken };
       case 'measurement':
         return { kind: 'measurement', readings: taken };
       case 'training':
@@ -275,6 +282,13 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       default:
         return { kind: 'note' };
     }
+  };
+
+  /** What the server refused is said in its words ("Diese Pflanze gibt es nicht mehr."); a fault, generally. */
+  const refuse = (what: 'save' | 'back', error: unknown) => {
+    setSaving(false);
+    setFailed(what);
+    setRefusedWith(error instanceof ApiError && error.problem.status < 500 ? refusalText(error) : null);
   };
 
   /**
@@ -300,15 +314,13 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         ...(dated ? { startedAt: occurredAt(dated).occurredAt } : {}),
         ...(wholeGrow ? {} : { plantIds }),
       });
-      diaryChanged(client);
-      void client.invalidateQueries({ queryKey: ['devices'] });
+      growChanged(client);
       onClose();
       // The sheet is gone and nothing on the page need have moved: the toast says what was set (`phaseTold`).
-      const withdraw = (phaseId: string) => api.delete(`/grows/${growId}/phases/${phaseId}`).then(() => diaryChanged(client));
+      const withdraw = (phaseId: string) => api.delete(`/grows/${growId}/phases/${phaseId}`).then(() => growChanged(client));
       tell(phaseTold(t, { phase, before: grow?.phases ?? [], stage, pick: climate, name: target.label, withdraw, takeBack }));
-    } catch {
-      setSaving(false);
-      setFailed('save');
+    } catch (error) {
+      refuse('save', error);
     }
   };
 
@@ -332,10 +344,7 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       // The sheet is gone and the line may be days up the page: the toast says it was taken.
       tell({ label: t('log.corrected'), undo: null });
     } catch (error) {
-      setSaving(false);
-      setFailed('save');
-      // What the server refused is said in its words ("Diese Pflanze gibt es nicht mehr."); a fault, generally.
-      setRefusedWith(error instanceof ApiError && error.problem.status < 500 ? refusalText(error) : null);
+      refuse('save', error);
     }
   };
 
@@ -354,9 +363,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       diaryChanged(client);
       onClose();
       tell({ label: t('log.takenBack'), undo: null });
-    } catch {
-      setSaving(false);
-      setFailed('back');
+    } catch (error) {
+      refuse('back', error);
     }
   };
 
@@ -374,7 +382,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       values: values(),
       ...(taskId ? { taskId } : {}),
     };
-    log({ label: lineLabel(t, kind, filed), details: { kind, target }, send: () => writeEntry(body) });
+    const send = lineSender();
+    log({ label: lineLabel(t, kind, filed), details: { kind, target }, send: () => send(body) });
   };
 
   const add = (key: string) => setShown(current => [...current, slotOf(key, perPlantSlot(definitions, key, aimed))]);
@@ -392,6 +401,8 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
       title={kind === 'visit' ? t('home.entryKind.visit') : t(`log.tile.${kind}`)}
       corner={<Moment at={said} onChange={setDated} begins={begins} onRefused={setRefusedMoment} />}
       onBack={onBack}
+      // Opened again on a refused line, it holds what is written nowhere.
+      dirty={draft ? true : undefined}
       onClose={onClose}
       // Kept on the sheet's bottom edge, so it is in view with the keyboard up.
       actions={
@@ -406,13 +417,6 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         </button>
       }
     >
-      {/* Opened again on a refusal, the toast says why; on a release's reload, this. */}
-      {draft && !draft.refused ? (
-        <p className={ui.note} role="status">
-          {t('log.draftKept')}
-        </p>
-      ) : null}
-
       {/* Which grid the doses come from, and which week of it, sits with what the line is about: the corner is the moment's. */}
       <p className={styles.subject}>
         <Facts
@@ -424,6 +428,12 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
         />
         {kind === 'feed' && week !== null ? <Help topic="mixing" /> : null}
       </p>
+      {/* A plant in flower whose phase was never entered is dosed for veg: said where the doses are read. */}
+      {stand?.held ? (
+        <p className={styles.lastTime}>
+          <Term topic="feedFlip">{t(plantIds.length > 0 ? 'grow.scheme.heldPlantsWeekLine' : 'grow.scheme.heldWeekLine', { week: stand.week })}</Term>
+        </p>
+      ) : null}
 
       {choosesPlants ? (
         <div className={`${ui.wrap} ${styles.targets}`} role="group" aria-label={t('log.linePlants')}>
@@ -594,14 +604,14 @@ function Details({ kind, target, entry, at: given, taskId, onBack, onClose, draf
 
       {failed ? (
         <p className={ui.problem} role="alert">
-          {failed === 'back' ? t('log.deleteFailed') : (refusedWith ?? t('log.saveFailed'))}
+          {refusedWith ?? t(failed === 'back' ? 'log.deleteFailed' : 'log.saveFailed')}
         </p>
       ) : null}
 
       {/* Only a line somebody wrote, in the app or at a device's display: what a
-          device or the server recorded by itself is not theirs to take back, and
-          the server refuses it. */}
-      {entry && byTheGrower(entry) ? (
+          device or the server recorded by itself is not theirs to take back, nor is
+          what somebody else wrote into a guest's grow its host's, and the server refuses both. */}
+      {entry && byTheGrower(entry) && !(grow && hosts(grow) && entry.authorId !== null && entry.authorId !== user?.id) ? (
         <div className={styles.takingBack}>
           {askingBack ? (
             <Asking
@@ -740,8 +750,8 @@ const readingsFrom = (typedIn: Record<string, string>, shown: string[]): EntryRe
   });
 
 /**
- * The dose rows a feed shows: for a new line, the grid's week with each product's rate and what this can takes - a
- * product the week leaves out says when it starts or stopped -; for a line that was recorded, the doses it recorded,
+ * The dose rows a feed shows: for a new line, the grid's week with each product's rate at the grow's strength and what
+ * this can takes - a product the week leaves out says when it starts or stopped -; for a line that was recorded, the doses it recorded,
  * each at the rate it was given in.
  */
 const doseRows = (
@@ -766,7 +776,7 @@ const doseRows = (
     const until = amount.value === null && from === null ? stoppedAfter(grow, amount.productKey) : null;
     const rate =
       amount.value !== null
-        ? `${looseFigure(amount.value)} ${unitShown(amount.unit)}`
+        ? `${looseFigure(Math.round(amount.value * (grow?.scheme?.strength ?? 1) * 100) / 100)} ${unitShown(amount.unit)}`
         : from !== null
           ? t('log.startsIn', { week: from })
           : until === null || until >= step!.week

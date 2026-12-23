@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { GrowListItem } from '@fg2/shared-types/v1';
-import { writeEntry } from '@/api/entries';
+import { lineSender } from '@/api/entries';
 import { useUpdateGrow } from '@/api/grows';
 import { THUMBNAIL_WIDTH, mediaUrl, useSession } from '@/api/session';
 import { useLog } from '@/log/log-context';
@@ -42,10 +42,11 @@ export function PictureShow({
 
   const write = (picture: GrowPicture) => {
     onClose();
+    const send = lineSender();
     log({
       label: [t('home.entryKind.photo'), grow.name, t('home.card.dayN', { day: picture.dayNumber })].join(' · '),
       send: () =>
-        writeEntry({
+        send({
           kind: 'photo',
           growId: grow.id,
           cameraId: picture.cameraId ?? undefined,

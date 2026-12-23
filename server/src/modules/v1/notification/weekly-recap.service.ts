@@ -2,7 +2,11 @@ import { Inject, Injectable, OnApplicationShutdown, OnModuleInit } from '@nestjs
 import { ConfigType } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { isDeepStrictEqual } from 'node:util';
 import { BackgroundWork } from '@common/background-work';
+import { staysIn, stillsSeen } from '@common/v1/camera-placements';
+import { Span } from '@common/v1/range';
+import { NamesService } from '@common/v1/names.service';
 import { appConfig } from '@config/configuration';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -46,6 +50,7 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
     private readonly notifications: NotificationService,
     private readonly recipients: RecipientsService,
     @InjectModel(MODEL_V1.user) private readonly users: Model<StoredUser>,
+    private readonly names: NamesService,
   ) {}
 
   public onModuleInit(): void {
@@ -68,11 +73,15 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
       // the same way, per camera, and the push arrives on the owner's Monday.
       const zone = await this.zoneOf(camera.ownerId);
       const last = periodBefore('week', periodAround('week', now, zone), zone);
-      const film = await this.filmOfTheWeek(camera.id, { from: last.startsAt, before: last.endsAt });
+      const film = await this.filmOfTheWeek(camera, last);
       if (!film) continue;
 
-      const message = weeklyTimelapseAnnouncement(film, camera, this.linkTo(camera.id, film.id), zone);
-      await Promise.all((await this.recipients.forCamera(camera.id)).map(userId => this.notifications.tellOnce(userId, message)));
+      const called = { id: camera.id, name: (await this.names.of({ cameraId: camera.id })).camera ?? camera.name };
+      const message = weeklyTimelapseAnnouncement(film, called, this.linkTo(camera.id, film.id), zone);
+      // The film of a place the camera has since left opens on its page for its owner alone.
+      const stillThere = isDeepStrictEqual(film.filmedIn, [camera.spaceId]);
+      const readers = stillThere ? await this.recipients.forCamera(camera.id) : [camera.ownerId];
+      await Promise.all(readers.map(userId => this.notifications.tellOnce(userId, message)));
     }
   }
 
@@ -82,14 +91,20 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
    * A film the builder still counts as stale is one it is about to replace with
    * another under another id, and announcing that one would mean announcing the
    * week twice. So the builder's own test is read from this end: a film covers
-   * its week once it reaches the last picture taken in it.
+   * its week once it reaches the last picture taken in it. A week the camera
+   * moved in has a film per place, and the last of them is told about.
    */
-  private async filmOfTheWeek(cameraId: string, week: { from: Date; before: Date }): Promise<MediaDocument | null> {
-    const capturedAt = { $gte: week.from, $lt: week.before };
-    const film = await this.media.findOne({ cameraId, kind: 'timelapse', window: 'week', capturedAt }).lean<MediaDocument>();
+  private async filmOfTheWeek(camera: CameraDocument, week: Span): Promise<MediaDocument | null> {
+    const film = await this.media
+      .findOne({ cameraId: camera.id, kind: 'timelapse', window: 'week', capturedAt: { $gte: week.startsAt, $lt: week.endsAt } })
+      .sort({ capturedAt: -1 })
+      .lean<MediaDocument>();
     if (!film) return null;
 
-    const newest = await this.media.findOne({ cameraId, kind: 'still', capturedAt }).sort({ capturedAt: -1 }).lean<MediaDocument>();
+    const newest = await this.media
+      .findOne(stillsSeen([{ id: camera.id, stays: staysIn(camera, film.filmedIn ?? [], week) }]))
+      .sort({ capturedAt: -1 })
+      .lean<MediaDocument>();
     const settled = !newest || (film.endsAt !== null && film.endsAt >= newest.capturedAt);
 
     return settled ? film : null;

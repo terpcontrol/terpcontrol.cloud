@@ -26,6 +26,14 @@
 export const CAPTURE_BUDGET_SECONDS = 3 * 60;
 
 /**
+ * How often a camera may be asked for a picture: not more often than the
+ * pipeline gets round to it, and not less often than once an hour, beyond
+ * which a day makes no film and a camera that fell silent is noticed only the
+ * next day (`CAMERA_STILLS` counts in intervals).
+ */
+export const STILL_INTERVAL_SECONDS = { min: 30, max: 3600 } as const;
+
+/**
  * Which words give each failure away. The order matters, because one failure
  * prints the wording of several: a stream that dies halfway through a frame
  * reports both the end of the file and, a line later, that what arrived was not
@@ -88,6 +96,10 @@ export const RENDER_FAILURE_TEXT = {
   // The camera was unpaired between the request and the render.
   cameraGone: 'the camera this was asked of is gone',
   encodeFailed: 'the pictures in that span could not be made into a film',
+  // The server stopped during every one of its tries, which may be the render's own doing.
+  gaveUp: 'making this film was interrupted three times, so it is not tried again by itself',
+  // Retention deleted pictures of the film it was to replace while it was waiting or being made.
+  picturesGone: 'some pictures of the film this was to replace are gone, so that one is kept',
 } as const;
 
 type RenderFailure = keyof typeof RENDER_FAILURE_TEXT;

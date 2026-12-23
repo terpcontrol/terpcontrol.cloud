@@ -1,4 +1,6 @@
+import { jest } from '@jest/globals';
 import type { SeriesPoint } from '@fg2/shared-types/v1';
+import { AccessService } from '@common/v1/access.service';
 import { DataService, LiveReading } from '@modules/data/data.service';
 import { dueTasksOf } from '@modules/v1/diary/due-tasks';
 import { HomeService } from '@modules/v1/home/home.service';
@@ -87,6 +89,7 @@ const build = (): HomeService => {
     spaces,
     live,
     fakeData,
+    accessOn(db),
   );
 };
 
@@ -310,6 +313,41 @@ describe('the cards', () => {
   });
 
   /** A fridge drying keeps its lamp off for weeks; its card showed the picture from before (Chris, 2026-11-30). */
+  /** With three plants drying in the fridge and one still in flower in the tent, the tent's card said "Trocknung". */
+  it('says of a grow split over two places what its plants in each of them are in', async () => {
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'placement-1', spaceId: TENT, startedAt: STARTED_AT, endedAt: NOW, plantIds: null },
+            { id: 'placement-stayed', spaceId: TENT, startedAt: NOW, endedAt: null, plantIds: ['plant-1'] },
+            { id: 'placement-moved', spaceId: FRIDGE, startedAt: NOW, endedAt: null, plantIds: ['plant-2', 'plant-3'] },
+          ],
+        },
+        $push: {
+          phases: {
+            id: 'phase-drying',
+            stage: 'drying',
+            preset: null,
+            startedAt: NOW,
+            source: 'human',
+            plantIds: ['plant-2', 'plant-3'],
+            deviceId: null,
+            targets: null,
+            setBy: OWNER,
+          },
+        },
+      },
+    );
+
+    const { spaces } = await home.read(session(OWNER), NOW);
+    const of = (spaceId: string) => spaces.find(card => card.spaceId === spaceId)!.grow;
+
+    expect(of(TENT)).toMatchObject({ stage: 'flowering', plantCount: 1, standingCount: 1, strains: ['Amnesia'], stageGroups: [] });
+    expect(of(FRIDGE)).toMatchObject({ stage: 'drying', stageWeek: 1, plantCount: 2, standingCount: 2, stageGroups: [] });
+  });
+
   it('shows a place by its newest picture, taken in the dark or not', async () => {
     await db.cameras.create({ id: 'camera-tent', ownerId: OWNER, kind: 'rtsp', spaceId: TENT, name: 'Cam', state: { lastStillAt: NOW } });
     const still = (id: string, minutesAgo: number, lit: boolean) => ({
@@ -330,6 +368,17 @@ describe('the cards', () => {
       capturedAt: new Date(NOW.getTime() - 60_000).toISOString(),
       lightOff: true,
     });
+  });
+
+  it('works out what the lines of all cards may tell in one go, however many places there are', async () => {
+    const asked = jest.spyOn(AccessService.prototype, 'seenLines');
+    await db.entries.create([entry({ id: 'in-the-tent', growId: GROW }), entry({ id: 'on-the-balcony', growId: BALCONY_GROW })]);
+    const { spaces } = await home.read(session(OWNER), NOW);
+
+    expect(spaces.length).toBeGreaterThan(1);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(spaces.flatMap(card => card.entries.map(line => line.id))).toEqual(expect.arrayContaining(['in-the-tent', 'on-the-balcony']));
+    asked.mockRestore();
   });
 
   it('is empty for somebody with nothing, rather than a refusal', async () => {

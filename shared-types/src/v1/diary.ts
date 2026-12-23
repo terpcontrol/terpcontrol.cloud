@@ -279,6 +279,9 @@ export const entry = named(
       .describe(
         "Who made this happen, whatever wrote it down. Null for what a device, an alarm or the plan engine's own clock did, and set for a plan line somebody drove: a transition carries the person who asked for it.",
       ),
+    editedBy: id()
+      .nullable()
+      .describe('Who changed the line last, where that is not its author; null once its author corrected it again. The handle is among the `people` the answer names.'),
     growId: id().nullable(),
     spaceId: id().nullable(),
     deviceId: id().nullable(),
@@ -339,6 +342,11 @@ export const entryValuesDraft = named(
  * Both `kind` and `values.kind` are given and have to agree. `values` narrows on
  * its own wherever it travels, and the server checks the pair against each other
  * rather than believing one of them.
+ *
+ * `sendId` is the sender's own name for this one line, made once and repeated
+ * when the line is sent again because no answer came: the line already written
+ * under it is the answer then. Two lines that say the same are two, by two
+ * ids, and a line without one is always written.
  */
 export const entryCreate = named(
   'EntryCreate',
@@ -355,7 +363,16 @@ export const entryCreate = named(
       mediaIds: true,
     })
     .partial()
-    .extend({ kind: humanEntryKind, values: entryValuesDraft }),
+    .extend({
+      kind: humanEntryKind,
+      values: entryValuesDraft,
+      sendId: z
+        .string()
+        .min(16)
+        .max(64)
+        .optional()
+        .describe('An id the sender makes once per line and repeats when it sends the line again: a line already written under it is answered, not written twice.'),
+    }),
 );
 
 /**
@@ -368,7 +385,7 @@ export const entryCreate = named(
 export const entryUpdate = named(
   'EntryUpdate',
   entryCreate
-    .omit({ kind: true })
+    .omit({ kind: true, sendId: true })
     .partial()
     .extend({ values: z.union([entryValuesDraft, harvestEntryValues]).optional() }),
 );
@@ -514,6 +531,12 @@ export const media = named(
         "How a camera's still was turned before it was stored, which is what it takes to turn it back. Null on everything else and on the stills from before a camera could be turned, which are as the camera delivered them.",
       ),
     render: mediaRender.nullable(),
+    picturesGone: z
+      .boolean()
+      .optional()
+      .describe(
+        'True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.',
+      ),
     exportJob: mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
   }),
 );
@@ -655,7 +678,7 @@ export const camera = named(
         'Pull the stream through the tunnel of the device in `deviceId` rather than reaching it directly. A stream camera created with a device and without this field is pulled through it, unless it is read over UDP, which does not pass through a tunnel.',
       ),
     model: cameraModel.nullable(),
-    stillIntervalSeconds: z.number().int(),
+    stillIntervalSeconds: z.number().int().describe('From one read to the next; written, 30 to 3600.'),
     orientation: cameraOrientation,
     nightOff: z.boolean(),
     maintenanceOff: z.boolean(),
@@ -908,10 +931,10 @@ export const timelapseCreate = named(
  * request, so the media row comes back with `render.status: queued` and is
  * polled through `GET /media/{id}`.
  *
- * Camera media is unique on its camera, kind, window and instant, so asking
- * twice for the same span answers the render that already exists rather than
- * making a second one: `queued` is what says which of the two happened, and with
- * it the 202 from the 200.
+ * A camera keeps one film per span, so asking twice for the same span answers
+ * the render that already exists rather than making a second one, unless there
+ * are newer pictures in it or the render failed: `queued` is what says which of
+ * the two happened, and with it the 202 from the 200.
  */
 export const timelapseAccepted = named(
   'TimelapseAccepted',
@@ -1056,6 +1079,9 @@ export const chartViewSpan = named(
 /** How the panels are drawn: one per series, or all on shared axes. */
 export const chartViewLayout = named('ChartViewLayout', z.enum(['stacked', 'overlay']));
 
+/** The half of the day VPD is drawn for. */
+export const chartViewVpdHalf = named('ChartViewVpdHalf', z.enum(['all', 'day', 'night']));
+
 /**
  * What a saved chart draws, structured rather than the query string the old app
  * saved.
@@ -1076,6 +1102,10 @@ export const chartViewDefinition = named(
     span: chartViewSpan,
     layout: chartViewLayout,
     intervalSeconds: z.number().int().describe('Width of one bucket, which is what decides how many points come back.'),
+    diary: z.boolean().optional().describe("Whether the window's diary lines stand beside the curves. Absent in a request means they do; an answer always says it."),
+    machine: z.boolean().optional().describe("Whether the devices' own lines do, answered and left out as `diary` is."),
+    vpdHalf: chartViewVpdHalf.optional().describe('Absent means day and night.'),
+    compare: growOrSpaceRef.nullable().optional().describe('An earlier grow or another place laid over the curves. Absent means none.'),
   }),
 );
 
@@ -1300,11 +1330,24 @@ export const growCardStageGroup = named(
   }),
 );
 
+const standingCount = z
+  .number()
+  .int()
+  .nullable()
+  .describe(
+    'How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.',
+  );
+
+const allCut = z.boolean().describe('Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.');
+
+const stageGroups = z.array(growCardStageGroup).describe('Each stage the plants still standing are in, with how many; every plant’s where none stands.');
+
 /**
  * The grow as a card draws it: the day counter, the phase headline and the "auto"
  * tag, all computed from `phases[]` in the grow serialiser. `stageGroups` is
  * filled only when the plants are not all in the same phase, which is what a
- * split leaves behind.
+ * split leaves behind. On the card of a place all of it is about the plants
+ * standing in that place: the rest of a split grow stands somewhere else.
  */
 export const growCard = named(
   'GrowCard',
@@ -1329,17 +1372,12 @@ export const growCard = named(
       ),
     preset: z.string().nullable(),
     isAuto: z.boolean().describe('The phase was set by a preset or the plan rather than by a person.'),
-    plantCount: z.number().int().nullable().describe('Null where the owner hides counts.'),
-    standingCount: z
-      .number()
-      .int()
-      .nullable()
-      .describe(
-        'How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.',
-      ),
+    plantCount: z.number().int().nullable().describe('On the card of a place the plants standing there. Null where the owner hides counts.'),
+    standingCount,
+    allCut,
     strains: z.array(z.string()).describe('Each strain once, in the order it was planted.'),
     coverMediaId: id().nullable(),
-    stageGroups: z.array(growCardStageGroup).describe('Each stage the plants still standing are in, with how many; every plant’s where none stands.'),
+    stageGroups,
   }),
 );
 
@@ -1642,7 +1680,7 @@ export const overviewCamera = named(
 export const overviewGrow = named(
   'OverviewGrow',
   growCard.extend({
-    weekNumber: z.number().int().nullable().describe("Counted like the day counter, so it lines up with the feeding scheme's grid."),
+    weekNumber: z.number().int().nullable().describe('Counted like the day counter. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).'),
     placedAt: instant(),
     placedOnDay: z
       .number()
@@ -2456,6 +2494,9 @@ export const myGrowCard = named(
       ),
     owner: person.nullable().describe('Whose grow it is, where it is not the reader’s own; null for the reader’s own grows.'),
     plantCount: z.number().int().nullable().describe('Null where the owner hides counts.'),
+    standingCount,
+    allCut,
+    stageGroups,
     strains: z.array(strainCount).describe('Each strain once, in the order it was sown.'),
     coverMediaId: id().nullable().describe('The picture the card is drawn over; null where the grow has none.'),
     harvest: growHarvest.nullable().describe('What came down, where a harvest was recorded.'),
@@ -2569,6 +2610,8 @@ export const publicGrowPage = named(
       .describe(
         'Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today.',
       ),
+    allCut,
+    stageGroups,
     plantCount: z.number().int().nullable(),
     strains: z.array(z.string()),
     coverMediaId: id().nullable(),

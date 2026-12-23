@@ -24,6 +24,16 @@
  * contract into its bundle.
  */
 export declare const CAPTURE_BUDGET_SECONDS: number;
+/**
+ * How often a camera may be asked for a picture: not more often than the
+ * pipeline gets round to it, and not less often than once an hour, beyond
+ * which a day makes no film and a camera that fell silent is noticed only the
+ * next day (`CAMERA_STILLS` counts in intervals).
+ */
+export declare const STILL_INTERVAL_SECONDS: {
+    readonly min: 30;
+    readonly max: 3600;
+};
 /** Every kind of failure a read is named as, `unknown` included. */
 export declare const CAPTURE_FAILURES: readonly [...("deviceOffline" | "wifiIsolated" | "notFoundYet" | "damaged" | "aborted" | "otherCamera" | "refusedRecently" | "stoppedEarly" | "refusedLogin" | "relayNotOpened" | "noAnswer" | "noDevice" | "noAddress" | "noStream")[], "unknown"];
 /** What kind of failure the words a failed read left behind describe. */
@@ -46,6 +56,8 @@ export declare const RENDER_FAILURE_TEXT: {
     readonly tooFew: "there are not enough pictures in that span to make a film";
     readonly cameraGone: "the camera this was asked of is gone";
     readonly encodeFailed: "the pictures in that span could not be made into a film";
+    readonly gaveUp: "making this film was interrupted three times, so it is not tried again by itself";
+    readonly picturesGone: "some pictures of the film this was to replace are gone, so that one is kept";
 };
 type RenderFailure = keyof typeof RENDER_FAILURE_TEXT;
 /** What kind of failure the words a failed render left behind describe. */

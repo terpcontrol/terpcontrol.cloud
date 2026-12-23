@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { PASSWORD_MIN_LENGTH, useCheckReset, useRedeemReset, useRequestReset, useResetValid } from '@/api/account';
-import { ApiError, refusalCode } from '@/api/problem';
+import { refusalCode } from '@/api/problem';
 import { refusalText } from '@/ui/refusal';
 import ui from '@/ui/ui.module.css';
 import { BackToSignIn, Door, Problem } from './Door';
@@ -161,7 +161,7 @@ function NewPassword({ token }: { token: string }) {
       // A link used once, or older than its hour, is the one refusal a retry
       // cannot fix: it is said as that, with the way to a new one.
       if (refusalCode(error) === 'reset_unknown') setSpent(true);
-      else setProblem(error instanceof ApiError ? (Object.values(error.fieldErrors)[0] ?? refusalText(error)) : refusalText(error));
+      else setProblem(refusalText(error));
     }
   };
 

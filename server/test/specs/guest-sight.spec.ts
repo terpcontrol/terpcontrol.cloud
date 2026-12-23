@@ -96,8 +96,8 @@ interface Day {
 }
 
 /** The days of the diary with a climate on them, as the instants they begin at. */
-const climateDays = async (session: Session, growId: string): Promise<number[]> => {
-  const page = (await session.client.get(`/v1/grows/${growId}/diary?limit=50`).expect(200)).body;
+const climateDays = async (session: Pick<Session, 'client'>, growId: string, share = ''): Promise<number[]> => {
+  const page = (await session.client.get(`/v1/grows/${growId}/diary?limit=50${share}`).expect(200)).body;
   return page.items.flatMap((week: { days: Day[] }) =>
     week.days.flatMap(day => ((day.climate?.temperature ?? null) === null ? [] : [Date.parse(day.startsAt)])),
   );
@@ -105,7 +105,11 @@ const climateDays = async (session: Session, growId: string): Promise<number[]> 
 
 const latest = (instants: number[]): number => Math.max(0, ...instants);
 
-const viewLink = async (session: Session, subject: { type: string; id: string }, over: Record<string, unknown> = {}): Promise<{ token: string }> =>
+const viewLink = async (
+  session: Session,
+  subject: { type: string; id: string },
+  over: Record<string, unknown> = {},
+): Promise<{ id: string; token: string }> =>
   (
     await session.client
       .post('/v1/share-links')
@@ -116,10 +120,14 @@ const viewLink = async (session: Session, subject: { type: string; id: string },
 describe('a guest whose access was taken back', () => {
   let one: World;
   let link: { token: string };
+  let withStill: string;
 
   beforeAll(async () => {
     one = await world('sight-removed');
     link = await viewLink(one.guest, { type: 'grow', id: one.grow.id });
+
+    const still = { kind: 'photo', growId: one.grow.id, mediaIds: [one.after], occurredAt: daysAgo(1).toISOString(), values: { kind: 'photo' } };
+    withStill = (await one.guest.client.post('/v1/entries').send(still).expect(201)).body.id;
 
     // While they are a guest, the camera and the climate are theirs to read and to hand on.
     await one.guest.client.get(`/v1/media/${one.after}`).expect(200);
@@ -159,6 +167,33 @@ describe('a guest whose access was taken back', () => {
 
     const lines = (await one.guest.client.get(`/v1/entries?growId=${one.grow.id}`).expect(200)).body.items as { text: string | null }[];
     expect(lines.map(line => line.text)).toContain('My own line');
+  });
+
+  it('corrects their own line, whose picture they may no longer open and which it keeps', async () => {
+    const correct = (body: object) => one.guest.client.patch(`/v1/entries/${withStill}`).send(body).expect(200);
+
+    expect((await correct({ text: 'With the picture it had', mediaIds: [one.after] })).body).toMatchObject({ mediaIds: [] });
+    await correct({ text: 'And without a word of it', mediaIds: [] });
+    expect((await one.host.client.get(`/v1/entries/${withStill}`).expect(200)).body.mediaIds).toEqual([one.after]);
+  });
+
+  it('is named no picture the host puts into the grow that they may not open, and nobody is through their link', async () => {
+    const line = (
+      await one.host.client
+        .post('/v1/entries')
+        .send({ kind: 'photo', growId: one.grow.id, text: 'From the camera', mediaIds: [one.before, one.after], values: { kind: 'photo' } })
+        .expect(201)
+    ).body;
+    const named = async (client: Session['client'], share = '') => {
+      const { items } = (await client.get(`/v1/entries?growId=${one.grow.id}${share}`).expect(200)).body;
+      return items.find((entry: { id: string }) => entry.id === line.id).mediaIds;
+    };
+
+    expect(await named(one.host.client)).toEqual([one.before, one.after]);
+    expect(await named(one.guest.client)).toEqual([one.before]);
+    expect(await named(anonymous(), `&share=${link.token}`)).toEqual([one.before]);
+    expect((await one.guest.client.get(`/v1/entries/${line.id}`).expect(200)).body.mediaIds).toEqual([one.before]);
+    expect(JSON.stringify((await one.guest.client.get(`/v1/grows/${one.grow.id}/diary?limit=50`).expect(200)).body)).not.toContain(one.after);
   });
 
   it('reads no line the place´s hardware wrote about the grow since', async () => {
@@ -203,12 +238,128 @@ describe('a guest whose access was taken back', () => {
     expect((await phase({}).expect(201)).body).toMatchObject({ stage: 'flowering', targets: null });
   });
 
+  it('shows nothing newer through a link they make or change afterwards, whatever window and pictures it asks for', async () => {
+    const wide = { range: { startsAt: null, endsAt: null }, includeCameras: true };
+    const quiet = await viewLink(
+      one.guest,
+      { type: 'grow', id: one.grow.id },
+      { range: { startsAt: daysAgo(9).toISOString(), endsAt: daysAgo(8).toISOString() }, includeCameras: false },
+    );
+    await anonymous().get(`/v1/media/${one.before}?share=${quiet.token}`).expect(404);
+    expect((await one.guest.client.patch(`/v1/share-links/${quiet.id}`).send(wide).expect(200)).body).toMatchObject(wide);
+    await one.host.client.patch(`/v1/share-links/${quiet.id}`).send(wide).expect(403);
+
+    for (const { token } of [quiet, await viewLink(one.guest, { type: 'grow', id: one.grow.id }, wide)]) {
+      await anonymous().get(`/v1/media/${one.before}?share=${token}`).expect(200);
+      await anonymous().get(`/v1/media/${one.after}?share=${token}`).expect(404);
+
+      const days = await climateDays({ client: anonymous() }, one.grow.id, `&share=${token}`);
+      expect(days.length).toBeGreaterThan(3);
+      expect(latest(days)).toBeLessThanOrEqual(daysAgo(3).getTime());
+      await anonymous().get(`/v1/spaces/${one.tent}/timeline?range=7d&share=${token}`).expect(404);
+    }
+
+    // A window with an end is what reaches the curves of the place, and one that runs past today tells nothing of today.
+    const range = { startsAt: daysAgo(9).toISOString(), endsAt: daysAgo(-5).toISOString() };
+    await one.guest.client.patch(`/v1/share-links/${quiet.id}`).send({ range }).expect(200);
+    const curves = (await anonymous().get(`/v1/spaces/${one.tent}/timeline?range=7d&share=${quiet.token}`).expect(200)).body;
+    expect(curves.reading).toBeNull();
+    expect(Date.parse(curves.endsAt)).toBeLessThanOrEqual(daysAgo(3).getTime());
+    await one.guest.client
+      .post('/v1/share-links')
+      .send({ kind: 'view', subject: { type: 'space', id: one.tent } })
+      .expect(404);
+  });
+
   it('sees all of it again once they are invited again', async () => {
     await invite(one.host, one.guest, one.tent);
 
     await one.guest.client.get(`/v1/media/${one.after}`).expect(200);
     await anonymous().get(`/v1/media/${one.after}?share=${link.token}`).expect(200);
     expect(latest(await climateDays(one.guest, one.grow.id))).toBeGreaterThan(daysAgo(2.5).getTime());
+  });
+});
+
+describe('a grow its guest took home', () => {
+  let one: World;
+  let home: { tent: string; device: string; camera: string; still: string };
+  const HOST_READS = (growId: string, tent: string) => [
+    '/v1/home',
+    '/v1/home/grows',
+    '/v1/grows',
+    `/v1/grows/${growId}`,
+    `/v1/grows/${growId}/diary?limit=50`,
+    `/v1/grows/${growId}/report`,
+    `/v1/grows/${growId}/pictures`,
+    `/v1/entries?growId=${growId}`,
+    `/v1/spaces/${tent}/overview`,
+    `/v1/spaces/${tent}/timeline?range=30d`,
+  ];
+
+  beforeAll(async () => {
+    one = await world('sight-home');
+    const { deviceId } = await provisionDevice(one.guest, 'controller');
+    const climate = { day: { temperature: 21, humidity: 55 }, night: { temperature: 18, humidity: 55 } };
+    await one.guest.client.put(`/v1/devices/${deviceId}/configuration`).send({ configuration: climate }).expect(200);
+    const tent = (await one.guest.client.get(`/v1/devices/${deviceId}`).expect(200)).body.spaceId as string;
+    const camera = (
+      await one.guest.client.post('/v1/cameras').send({ kind: 'rtsp', spaceId: tent, name: 'At home', url: 'rtsp://10.0.0.62:554/s' }).expect(201)
+    ).body.id as string;
+    await seedMeasurements(
+      Array.from({ length: 9 * 48 }, (_, index) => ({
+        time: now - (index + 1) * 30 * 60_000,
+        device_id: deviceId,
+        fields: { temperature: 21, humidity: 55, out_light: 1 },
+      })),
+    );
+    home = { tent, camera, device: deviceId, still: await storeCameraStill(camera, A_JPEG, daysAgo(1)) };
+
+    const write = (path: string, body: object) => one.guest.client.post(path).send(body).expect(201);
+    await write(`/v1/grows/${one.grow.id}/placements`, { spaceId: tent, startedAt: daysAgo(3).toISOString() });
+    await write(`/v1/grows/${one.grow.id}/phases`, { stage: 'flowering', startedAt: daysAgo(2).toISOString() });
+    await write('/v1/entries', {
+      kind: 'photo',
+      growId: one.grow.id,
+      spaceId: tent,
+      text: 'At home now',
+      mediaIds: [home.still],
+      occurredAt: daysAgo(1).toISOString(),
+      values: { kind: 'photo' },
+    });
+  });
+
+  it.each([
+    ['while they are still a guest', false],
+    ['once they are gone', true],
+  ])('tells the host nothing of the guest´s own place, %s', async (_, gone) => {
+    if (gone) await one.host.client.delete(`/v1/spaces/${one.tent}/members/${one.guest.userId}`).expect(204);
+
+    for (const path of HOST_READS(one.grow.id, one.tent)) {
+      const answer = JSON.stringify((await one.host.client.get(path).expect(200)).body);
+      for (const [what, id] of Object.entries(home)) expect(`${path}: ${answer.includes(id) ? what : 'nothing'}`).toBe(`${path}: nothing`);
+    }
+    const days = await climateDays(one.host, one.grow.id);
+    expect(days.length).toBeGreaterThan(3);
+    expect(latest(days)).toBeLessThanOrEqual(daysAgo(3).getTime());
+  });
+
+  it('leaves the host the lines, and says the last place they know of', async () => {
+    const lines = (await one.host.client.get(`/v1/entries?growId=${one.grow.id}`).expect(200)).body.items as { text: string | null }[];
+    expect(lines.map(line => line.text)).toEqual(expect.arrayContaining(['At home now', 'My own line']));
+
+    const grow = (await one.host.client.get(`/v1/grows/${one.grow.id}`).expect(200)).body;
+    expect(grow.placements).toEqual([expect.objectContaining({ spaceId: one.tent, endedAt: expect.any(String) })]);
+    expect(grow.summary.locations).toEqual([]);
+    expect(grow.phases.map((phase: { targets: unknown }) => phase.targets === null)).toEqual([false, true]);
+  });
+
+  it('leaves the guest all of it', async () => {
+    const answer = JSON.stringify((await one.guest.client.get(`/v1/grows/${one.grow.id}/diary?limit=50`).expect(200)).body);
+    expect(answer).toContain(home.still);
+    expect(latest(await climateDays(one.guest, one.grow.id))).toBeGreaterThan(daysAgo(2.5).getTime());
+    expect((await one.guest.client.get(`/v1/grows/${one.grow.id}`).expect(200)).body.summary.locations).toEqual([
+      expect.objectContaining({ spaceId: home.tent }),
+    ]);
   });
 });
 
@@ -292,5 +443,40 @@ describe('a link on a grow', () => {
     const since = await viewLink(one.host, { type: 'space', id: one.tent }, { range: { startsAt: daysAgo(2).toISOString(), endsAt: null } });
     expect((await anonymous().get(`/v1/spaces/${one.tent}/timeline?range=7d&share=${since.token}`).expect(200)).body.growId).toBeNull();
     await anonymous().get(`/v1/grows/${one.grow.id}/report?share=${since.token}`).expect(404);
+  });
+});
+
+describe('cameras carried between the guest´s place and the host´s', () => {
+  it('leaves every picture with the place it was taken in, in the lines that name it too', async () => {
+    const one = await world('sight-carried');
+    const post = async (client: Session['client'], path: string, body: object) => (await client.post(path).send(body).expect(201)).body;
+    const home = await post(one.guest.client, '/v1/spaces', { name: 'Home', kind: 'tent' });
+    const other = await post(one.host.client, '/v1/spaces', { name: 'Other tent', kind: 'tent' });
+    const atHome = await post(one.guest.client, '/v1/cameras', { kind: 'rtsp', spaceId: home.id, name: 'At home', url: 'rtsp://10.0.0.63:554/s' });
+    for (const id of [atHome.id, one.camera]) await setRow('cameras', { id }, { 'placements.0.startedAt': daysAgo(20) });
+    await post(one.guest.client, `/v1/grows/${one.grow.id}/placements`, { spaceId: home.id, startedAt: daysAgo(3).toISOString() });
+    const still = await storeCameraStill(atHome.id, A_JPEG, daysAgo(1));
+    const line = await post(one.guest.client, '/v1/entries', {
+      kind: 'photo',
+      growId: one.grow.id,
+      mediaIds: [one.before, still],
+      occurredAt: daysAgo(1).toISOString(),
+      values: { kind: 'photo' },
+    });
+    const link = await viewLink(one.guest, { type: 'grow', id: one.grow.id });
+    const named = async (client: Session['client'], share = '') =>
+      (await client.get(`/v1/entries/${line.id}${share}`).expect(200)).body.mediaIds as string[];
+
+    const holds = async () => {
+      expect(await named(one.host.client)).toEqual([one.before]);
+      await one.host.client.get(`/v1/media/${still}`).expect(404);
+      expect(await named(one.guest.client)).toEqual([one.before, still]);
+      expect(await named(anonymous(), `?share=${link.token}`)).toEqual([one.before, still]);
+    };
+
+    await holds();
+    await one.guest.client.patch(`/v1/cameras/${atHome.id}`).send({ spaceId: one.tent }).expect(200);
+    await one.host.client.patch(`/v1/cameras/${one.camera}`).send({ spaceId: other.id }).expect(200);
+    await holds();
   });
 });

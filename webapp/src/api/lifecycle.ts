@@ -20,7 +20,7 @@ import type {
 import { api } from './client';
 import { correctEntry, startPhase, takeEntryBack } from './entries';
 import { useRead } from './read';
-import { invalidate, useWrite } from './write';
+import { invalidate, useWrite, useWriteSettled } from './write';
 
 /**
  * A grow's life: the stage it is in, where it stands, what came down and what
@@ -48,7 +48,7 @@ import { invalidate, useWrite } from './write';
  * those, so the devices are read again with the rest.
  */
 export const growChanged = (client: QueryClient): void =>
-  void invalidate(client, ['grow'], ['grows'], ['home'], ['space'], ['spaces'], ['entries'], ['devices']);
+  void invalidate(client, ['grow'], ['grows'], ['home'], ['space'], ['spaces'], ['entries'], ['tasks'], ['devices']);
 
 /**
  * The stage picker, and the stage a new grow starts in: the grow moves on, and
@@ -64,9 +64,12 @@ export const useCorrectPhase = (growId: string) =>
 /** A phase the grow never entered. The line that announced it goes with it. */
 export const useWithdrawPhase = (growId: string) => useWrite((phaseId: string) => api.delete(`/grows/${growId}/phases/${phaseId}`), growChanged);
 
-/** A move: the open placement of these plants is closed and a new one opened. */
+/**
+ * A move: the open placement of these plants is closed and a new one opened. One refused because the grow was moved
+ * meanwhile reads it again as well, so the sheet says where it stands now.
+ */
 export const useMovePlants = (growId: string) =>
-  useWrite((body: PlacementCreate) => api.post<Placement>(`/grows/${growId}/placements`, body), growChanged);
+  useWriteSettled((body: PlacementCreate) => api.post<Placement>(`/grows/${growId}/placements`, body), growChanged);
 
 /**
  * The same move, asked from the tent's side, where the place is given and the
@@ -74,7 +77,7 @@ export const useMovePlants = (growId: string) =>
  * to the grow that made it - so only which half is known beforehand differs.
  */
 export const useMoveGrowHere = (spaceId: string) =>
-  useWrite(
+  useWriteSettled(
     ({ growId, startedAt }: { growId: string; startedAt: string }) => api.post<Placement>(`/grows/${growId}/placements`, { spaceId, startedAt }),
     growChanged,
   );
@@ -133,17 +136,18 @@ export const useWeighAgain = () =>
 
 /**
  * A harvest that did not end the grow, taken back: its plants stand again and its line goes. The one that ended the
- * grow is not - an end is taken back by reopening the grow.
+ * grow is not - an end is taken back by reopening the grow. The line goes last: it says whose harvest it was, which the
+ * server asks before the plants stand again.
  */
 export const useTakeHarvestBack = () =>
-  useWrite(
-    ({ plants, entryId }: HarvestResult) =>
-      Promise.all([...plants.map(plant => api.patch(`/plants/${plant.id}`, { status: 'active', harvest: null })), takeEntryBack(entryId)]),
-    growChanged,
-  );
+  useWrite(async ({ plants, entryId }: HarvestResult) => {
+    await Promise.all(plants.map(plant => api.patch(`/plants/${plant.id}`, { status: 'active', harvest: null })));
+    await takeEntryBack(entryId);
+  }, growChanged);
 
 /** Some plants go their own way: their own phase, their own place, or both, while the rest of the grow carries on. */
-export const useSplit = (growId: string) => useWrite((body: SplitCreate) => api.post<SplitResult>(`/grows/${growId}/splits`, body), growChanged);
+export const useSplit = (growId: string) =>
+  useWriteSettled((body: SplitCreate) => api.post<SplitResult>(`/grows/${growId}/splits`, body), growChanged);
 
 /**
  * Putting a tent on a climate preset, and with it the grow standing in it.

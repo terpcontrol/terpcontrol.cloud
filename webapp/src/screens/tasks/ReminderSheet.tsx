@@ -10,6 +10,7 @@ import { useLog, type Back } from '@/log/log-context';
 import { Asking } from '@/ui/Asking';
 import { Sheet } from '@/ui/Sheet';
 import { dayEdgeInstant, dayOf, startOfDayOn } from '@/ui/days';
+import { typedFigure } from '@/ui/figures';
 import { Refused } from '@/ui/PageState';
 import { Block, Choice, Choices } from '@/ui/SheetParts';
 import ui from '@/ui/ui.module.css';
@@ -35,7 +36,8 @@ interface Draft {
   kind: ReminderKind;
   subject: GrowOrSpaceRef | null;
   rhythm: 'every' | 'once';
-  everyDays: number;
+  /** As typed, so the field can be cleared for another figure; Save waits for a whole day or more. */
+  everyDays: string;
   /**
    * The day a one-off falls due as a date field speaks it, or null while
    * nobody has picked one and the day is still the one the reminder already
@@ -101,7 +103,19 @@ export function ReminderSheet({ reminder, grows, spaces, userId, onClose }: Remi
   const kindName = asksForCan ? t(`tasks.kind.${draft.kind}`) : null;
   const named = draft.label.trim() || kindName || '';
   // What Save still waits for, said beside it rather than left to a button that does not answer.
-  const missing = named === '' ? 'label' : draft.subject === null ? 'subject' : draft.rhythm === 'once' && onceOn === '' ? 'day' : null;
+  const days = typedFigure(draft.everyDays);
+  const missing =
+    named === ''
+      ? 'label'
+      : asksForCan && draft.litres !== '' && !(Number(draft.litres) > 0)
+        ? 'litres'
+        : draft.subject === null
+          ? 'subject'
+          : draft.rhythm === 'every' && !(days !== null && Number.isInteger(days) && days > 0)
+            ? 'days'
+            : draft.rhythm === 'once' && onceOn === ''
+              ? 'day'
+              : null;
   const missingId = useId();
 
   const told = (what: 'created' | 'changed' | 'deleted', label: string, back: Back | { undo: null } = { undo: null }) => {
@@ -218,7 +232,8 @@ export function ReminderSheet({ reminder, grows, spaces, userId, onClose }: Remi
                 min={1}
                 step={1}
                 value={draft.everyDays}
-                onChange={event => change({ everyDays: Math.max(1, Math.floor(Number(event.target.value)) || 1) })}
+                aria-invalid={missing === 'days' || undefined}
+                onChange={event => change({ everyDays: event.target.value })}
               />
             </label>
           ) : (
@@ -340,7 +355,7 @@ const draftOf = (reminder: Reminder | null, userId: string): Draft => {
     kind: reminder?.kind ?? 'water',
     subject: reminder?.subject ?? null,
     rhythm: reminder?.onceAt ? 'once' : 'every',
-    everyDays: reminder?.everyDays ?? DEFAULT_EVERY_DAYS,
+    everyDays: String(reminder?.everyDays ?? DEFAULT_EVERY_DAYS),
     onceOn: null,
     forWhom: !reminder || reminder.assigneeId === null ? 'everyone' : reminder.assigneeId === userId ? 'me' : 'other',
     litres: litres === null ? '' : String(litres),
@@ -370,17 +385,16 @@ const dueOn = (reminder: Reminder | null): Date => (reminder?.onceAt ? new Date(
  * whoever is editing it can only have come to change something else.
  */
 const bodyOf = (draft: Draft, onceOn: string, userId: string, assigneeId: string | null, zone: string | null): ReminderCreate => {
-  const litres = Number(draft.litres);
   const asksForCan = draft.kind === 'water' || draft.kind === 'feed';
 
   return {
     subject: draft.subject!,
     kind: draft.kind,
     label: draft.label.trim(),
-    everyDays: draft.rhythm === 'every' ? draft.everyDays : null,
+    everyDays: draft.rhythm === 'every' ? typedFigure(draft.everyDays) : null,
     onceAt: draft.rhythm === 'once' ? dayEdgeInstant(onceOn, startOfDayOn, zone) : null,
     assigneeId: draft.forWhom === 'me' ? userId : draft.forWhom === 'other' ? assigneeId : null,
-    defaults: asksForCan && draft.litres !== '' && litres > 0 ? { kind: draft.kind, litres } : null,
+    defaults: asksForCan && draft.litres !== '' ? { kind: draft.kind, litres: Number(draft.litres) } : null,
   };
 };
 

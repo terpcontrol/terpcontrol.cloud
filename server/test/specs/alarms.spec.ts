@@ -135,6 +135,15 @@ describe('the rules watching a device', () => {
     await owner.client.patch(`/v1/alarm-rules/${rule.id}`).send({ enabled: true }).expect(404);
   });
 
+  it('refuses a rule without a name, on writing one and on changing one', async () => {
+    for (const name of ['', '  ']) {
+      const refused = await owner.client.post(`/v1/devices/${device}/alarm-rules`).send(aRule({ name })).expect(400);
+      expect(refused.body).toMatchObject({ code: 'validation_failed', errors: [{ field: 'name' }] });
+    }
+    const rule = await createRule(owner, device, aRule());
+    await owner.client.patch(`/v1/alarm-rules/${rule.id}`).send({ name: ' ' }).expect(400);
+  });
+
   it('refuses limits that leave no reading quiet, on writing a rule and on changing one', async () => {
     const contradiction = { kind: 'reading', metric: 'humidity', upper: 70, lower: 80 };
     const refused = await owner.client

@@ -4,6 +4,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import type { SessionCreate } from '@fg2/shared-types/v1';
+import { useDemoOffered } from '@/api/account';
 import { CUSTOM_LINKS_HTML } from '@/api/config';
 import { ApiError, refusalCode } from '@/api/problem';
 import { session, useSession } from '@/api/session';
@@ -30,6 +31,7 @@ export function SignIn() {
   const location = useLocation();
   const [problem, setProblem] = useState<string | null>(null);
   const [openingDemo, setOpeningDemo] = useState(false);
+  const hasDemo = useDemoOffered();
 
   // Where the guard said this person was going, and a whole address rather than
   // a path: the query is what a deep link is about, so it is replayed untouched
@@ -104,11 +106,11 @@ export function SignIn() {
   return (
     <Door page={t('login.signIn')} onSubmit={() => void submit()}>
       {ended ? (
-        <p className={ui.note} role="status">
+        <p className={`${ui.note} ${styles.arrival}`} role="status">
           {t('login.sessionEnded')}
         </p>
       ) : welcome ? (
-        <p className={ui.note} role="status">
+        <p className={`${ui.note} ${styles.arrival}`} role="status">
           {t(welcome)}
         </p>
       ) : null}
@@ -158,9 +160,11 @@ export function SignIn() {
         {t('login.signIn')}
       </button>
 
-      <button className={`${ui.button} ${styles.demo}`} type="button" onClick={openDemo} disabled={busy}>
-        {openingDemo ? t('demo.opening') : t('login.demo')}
-      </button>
+      {hasDemo ? (
+        <button className={`${ui.button} ${styles.demo}`} type="button" onClick={openDemo} disabled={busy}>
+          {openingDemo ? t('demo.opening') : t('login.demo')}
+        </button>
+      ) : null}
 
       <p className={styles.links}>
         {t('login.noAccount')}{' '}

@@ -46,6 +46,7 @@ import { AuthGuard, OptionalSessionGuard } from '@common/auth/auth.guard';
 import { AccessGuard, Caller, CurrentGrant, Requires } from '@common/v1/access.guard';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { eyesOf } from '@common/v1/grow-sight';
 import { V1Query, inOrder, instantQuery, pageQuery, repeated } from '@common/v1/validation';
 import { V1Body } from '@common/zod-validation.pipe';
 import { V1Answer } from '../answer-shape';
@@ -57,15 +58,15 @@ import { SHARED_READ_OPERATION } from '../../../openapi';
  * A grow, and what a person does to one.
  *
  * Everything a screen shows about a grow that is not stored - the day counter,
- * the phase and its "auto" tag, the week the feeding grid is read at, the groups
- * a split left behind, where each plant stands - is worked out in the serialiser
- * and rides on every answer here, so that no client counts days for itself.
+ * the phase and its "auto" tag, the groups a split left behind, where each plant
+ * stands - is worked out in the serialiser and rides on every answer here, so
+ * that no client counts days for itself.
  *
  * The needs are the checklist of what a membership widens: reading is `view`,
  * changing the grow or what is in it is `manage`, and deleting it or publishing
  * it is `own`. A plant is not among the things the record says an owner alone
  * may delete - a space, a grow and a camera are - so removing one is managing
- * the grow.
+ * the grow; only the owner of the place takes none out of a guest's grow.
  */
 const growListQuery = pageQuery.extend({
   spaceId: z.string().optional().describe('Only the grows standing in this space.'),
@@ -128,13 +129,13 @@ export class GrowsController {
   @Requires('view', 'grow')
   @ApiOperation({ summary: 'One grow' })
   @V1Answer(growListItem)
-  public async read(@CurrentGrant() grant: Grant, @Param('id') id: string): Promise<GrowListItem> {
-    return this.grows.read(id, await this.grows.redaction(grant));
+  public async read(@Caller() ctx: AccessContext, @CurrentGrant() grant: Grant, @Param('id') id: string): Promise<GrowListItem> {
+    return this.grows.read(ctx, id, await this.grows.redaction(grant), eyesOf(grant));
   }
 
   /**
    * Everything about a grow that running it involves is `manage`, and
-   * `visibility` is the one field here that is not: it is what puts the diary at
+   * publishing is not (`visibility`, and whether the public page shows cameras): it is what puts the diary at
    * a public address, under the owner's handle and beside whatever else they
    * have published, and the record puts publishing with the share links and the
    * member list on the `own` line. A co-manager runs somebody's tent; deciding
@@ -153,9 +154,9 @@ export class GrowsController {
     @Param('id') id: string,
     @V1Body(growUpdate) body: GrowUpdate,
   ): Promise<GrowListItem> {
-    if (body.visibility !== undefined) await this.access.require(ctx, subjectRef('grow', id), 'own');
+    if (body.visibility !== undefined || body.publicCameras !== undefined) await this.access.require(ctx, subjectRef('grow', id), 'own');
 
-    return this.grows.update(id, body, await this.grows.redaction(grant));
+    return this.grows.update(ctx, id, body, await this.grows.redaction(grant));
   }
 
   @Delete(':id')
@@ -249,7 +250,14 @@ export class GrowsController {
   @Requires('manage', 'grow')
   @ApiOperation({ summary: 'Take back a phase the grow never entered' })
   @ApiNoContentResponse({ description: 'The phase is gone, and so is the line that announced it.' })
-  public removePhase(@Param('id') id: string, @Param('phaseId') phaseId: string): Promise<void> {
+  public async removePhase(
+    @Caller() ctx: AccessContext,
+    @CurrentGrant() grant: Grant,
+    @Param('id') id: string,
+    @Param('phaseId') phaseId: string,
+  ): Promise<void> {
+    await this.grows.refuseTakingBack(ctx, grant, { growId: id, kind: 'phase', 'values.phaseId': phaseId });
+
     return this.grows.removePhase(id, phaseId);
   }
 
@@ -290,7 +298,14 @@ export class GrowsController {
   @Requires('manage', 'grow')
   @ApiOperation({ summary: 'Take back a move that never happened' })
   @ApiNoContentResponse({ description: 'The placement is gone, and so is the line that announced it.' })
-  public removePlacement(@Param('id') id: string, @Param('placementId') placementId: string): Promise<void> {
+  public async removePlacement(
+    @Caller() ctx: AccessContext,
+    @CurrentGrant() grant: Grant,
+    @Param('id') id: string,
+    @Param('placementId') placementId: string,
+  ): Promise<void> {
+    await this.grows.refuseTakingBack(ctx, grant, { growId: id, kind: 'move', 'values.placementId': placementId });
+
     return this.grows.removePlacement(id, placementId);
   }
 

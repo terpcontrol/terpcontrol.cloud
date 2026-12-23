@@ -10,13 +10,15 @@ import { findPage, mapPage } from '@common/v1/pages';
 import { peopleNamed } from '@common/v1/people';
 import { conflict, notFound } from '@common/v1/problem';
 import { PageQuery } from '@common/v1/validation';
+import { isDuplicateKey } from '@database/duplicate-key';
 import { MODEL_V1 } from '@database/models';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { InviteDocument } from '@database/schemas/v1/invites.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
+import { ReminderDocument } from '@database/schemas/v1/reminders.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
-import { StoredUser } from '@database/schemas/v1/users.schema';
+import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { SpacesService } from '@modules/v1/space/spaces.service';
 import { accountOf } from '../caller';
 
@@ -48,6 +50,7 @@ export class MembersService {
     // timeline and of nothing this module stores.
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
     @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
+    @InjectModel(MODEL_V1.reminder) private readonly reminders: Model<ReminderDocument>,
     private readonly access: AccessService,
     private readonly spacesService: SpacesService,
   ) {}
@@ -147,11 +150,16 @@ export class MembersService {
     role: Membership['role'],
     by: { invitedBy: string | null; inviteId: string | null },
   ): Promise<Membership> {
-    const existing = await this.memberships.findOne({ spaceId, userId }).lean<MembershipDocument>();
-    if (existing) throw conflict('already_a_member', 'This account is already in this space.');
+    const here = conflict('already_a_member', 'This account is already in this space.');
+    if (await this.memberships.exists({ spaceId, userId })) throw here;
 
     const row: MembershipDocument = { id: uuidv4(), spaceId, userId, role, invitedBy: by.invitedBy, inviteId: by.inviteId, createdAt: new Date() };
-    await this.memberships.create(row);
+    try {
+      await this.memberships.create(row);
+    } catch (error) {
+      // Two at once: the other one let them in.
+      throw isDuplicateKey(error) ? here : error;
+    }
 
     return serialise(row);
   }
@@ -204,6 +212,21 @@ export class MembersService {
     await endSightWith({ spaces: this.spaces, grows: this.grows }, [row]);
     await this.memberships.deleteOne({ spaceId, userId });
     if (shownTheDoor) await this.closeTheWayIn(row);
+    await this.handBackReminders(userId);
+  }
+
+  /**
+   * What was given to somebody who is no longer let in is everybody's again:
+   * a reminder for a person who cannot open the place is work nobody is told
+   * of. Asked of every reminder they were given rather than of this place's,
+   * because a room lets into the places inside it and a place into its grows.
+   */
+  private async handBackReminders(userId: string): Promise<void> {
+    const asThem = { userId, isAdmin: false, isDemo: false, demoOwnerId: null, shareToken: null };
+    for (const reminder of await this.reminders.find({ assigneeId: userId }, { id: 1, subject: 1 }).lean<ReminderDocument[]>()) {
+      if (await this.access.access(asThem, subjectRef(reminder.subject.type, reminder.subject.id), 'log')) continue;
+      await this.reminders.updateOne({ id: reminder.id, assigneeId: userId }, { $set: { assigneeId: null } });
+    }
   }
 
   /**
@@ -253,7 +276,7 @@ export class MembersService {
    */
   private async knownTo(ctx: AccessContext, handle: string): Promise<StoredUser> {
     const userId = accountOf(ctx);
-    const person = await this.users.findOne({ handle, isActive: true, deletionStartedAt: null }).lean<StoredUser>();
+    const person = await this.users.findOne({ ...namedLike('handle', handle), isActive: true, deletionStartedAt: null }).lean<StoredUser>();
     const unknown = notFound('handle_not_found', 'Nobody you grow with goes by that name.');
     if (!person || person.id === userId) throw unknown;
 

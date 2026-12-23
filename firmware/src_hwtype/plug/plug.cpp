@@ -639,6 +639,13 @@ namespace fg {
     wifiAddCapability(grow::CAP);
     wifiInitTerpCamCloudReporting(&cloud);
 
+    cloud.onUpdate([&](bool updating) {
+      if(updating) {
+        // Nothing regulates during the download, so nothing stays on.
+        switchRelay(0);
+      }
+    });
+
     cloud.onControl([&](std::pair<std::string, std::string> output) {
       if(settings.mqttcontrol) {
         if(output.first == std::string("relais")) {

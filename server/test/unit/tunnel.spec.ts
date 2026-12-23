@@ -128,7 +128,7 @@ describe('a webhook called through the tunnel', () => {
       slot.write(Buffer.from(payload, 'base64'));
     };
     const tunnel = new TunnelService({ publish } as unknown as MqttClientService);
-    const delivery = new AlarmDeliveryService({} as never, {} as never, {} as never, tunnel, null);
+    const delivery = new AlarmDeliveryService({} as never, {} as never, {} as never, tunnel, null, {} as never);
     const target = `http://127.0.0.1:${(home.address() as AddressInfo).port}`;
     const webhook = { method: 'POST', headers: {}, tunnel: true, reportErrors: false };
     for (const id of ['one', 'two', 'three']) {

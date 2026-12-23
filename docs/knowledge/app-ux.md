@@ -109,7 +109,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   so its green button does not outshine where one is (Chris, 2026-12-01, approving the specification of issue
   #231). Colour alone did not do it: in dark mode the current item's blue and the others' grey stood at 1.16:1.
 - **Ich is one card of rows, each opening a page with one subject** (`screens/Me.tsx`; the prototype Chris
-  accepted on 2026-11-12, built by the redesign session of 2026-11-13): under the arrow back and "@handle" stand
+  accepted on 2026-11-12, built by the redesign session of 2026-11-13): under the arrow back and a card that says
+  who is signed in - "@handle" beside its first letter in the brand's round - stand
   Benachrichtigungen, Konto, Darstellung, Grow-Tagebuch, Privatsphäre und Profil, Premium (with a camera of
   one's own), Über and - for an administrator, tagged "nur Admin" - Verwaltung, then "Abmelden". A row says under
   its title what its page holds today, read from the server (`screens/me/doors.ts`). **Every setting of the
@@ -133,7 +134,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     write °C, grams and litres, and the stored preference waits for views that convert.
   - *A refusal is said where it belongs*: a wrong current password under its field ("Das aktuelle Passwort
     stimmt nicht."), a taken, unchanged or malformed address under
-    the address field, and the session stays. Deleting the account says in its question that everybody who sees
+    the address field, and the session stays. Deleting the account asks for the username typed out and the current
+    password (Chris, 2026-12-22), says in its question that everybody who sees
     the account's places loses them, forgets the session without asking a server that has already ended it, and
     lands on the sign-in page under "Dein Konto ist gelöscht.".
   - *The login address is changed like the password* (`EmailRow`, `screens/me/account/Account.tsx`; issue #254):
@@ -340,7 +342,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
 - **A sheet** (`ui/Sheet.tsx`) covers the bar, and the page behind it neither scrolls nor takes the focus - until
   the last sheet is closed, however it is closed, when it scrolls again where it was (#210). It closes
   on Escape, its cross (a finger wide), a tap beside it, and on a phone by pulling its handle down; the focus then
-  goes back to what opened it. **The browser's Back closes the sheet on top and leaves the page** (`ui/sheet-back.ts`;
+  goes back to what opened it. The second tap of a double tap on "Speichern" is dropped (`ui/second-tap.ts`): it
+  landed on the page the sheet had covered and opened an empty Eintrag. Only a tap at that very spot within 400 ms
+  is, so the toast's "Widerrufen" answers at once - by when the finger came down (`timeStamp`), since a slow phone
+  hands the second one on late. **The browser's Back closes the sheet on top and leaves the page** (`ui/sheet-back.ts`;
   the redesign session of 2026-11-12): on a phone Back is how anything opened is put away, and from Start it took the
   reader out of the app. An open sheet stands on a history entry of its own; closed any other way it leaves that entry
   spent rather than stepping back itself - a step back races the navigation a sheet's own button may have started -
@@ -515,7 +520,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   "Der Server meldet einen Fehler", which is not the reader's connection - says that the devices regulate on
   (to an account this browser last saw with one, §3) and when this browser last had an answer (`terp.loaded.<user>`), and its "Nochmal versuchen" says "Versuche es …"
   for as long as it is asking. An account with nothing is asked "Womit fängst du an?" - a device, a grow without
-  one, the demo, an invitation. A member let into somebody's place is told whose it is and what they may do ("von
+  one, the demo where the install has one, an invitation. A member let into somebody's place is told whose it is and what they may do ("von
   @… · du darfst eintragen"; a long room or handle is cut inside its own box and never runs under the pill) and reads the targets with who can change them; the demo says under a banner that
   it may try anything and nothing is saved, with the way to an account.
 - **A place is one climate on Start** (Chris, 2026-11-11): its readings, its sentence and its targets are those of
@@ -680,13 +685,13 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   not yet taken as "Regelung aus gespeichert, noch nicht am Gerät" under the targets that hold till then, and an offline fan's or lamp's card keeps its
   own title, its box saying it runs on its last settings. A place kept by hand whose grow ended offers "Was wächst
   hier?" again, and its last lines name their plants. A grow split into stages is said by the stage at its head with
-  how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head and Start's grow row (`splitWords`,
-  `screens/grow/progress.ts`), and the Bericht gives the split a chapter of its own, counting only the lines about
+  how many plants stand in it, "Blüte · 1 von 2 Pflanzen", on its head, Start's grow row, a place's card, in Alle
+  Grows and, where the owner shows the counts, on the shared pages (`splitWords` and `insteadOfPhase`, `screens/grow/progress.ts`), and the Bericht gives the split a chapter of its own, counting only the lines about
   its plants and the whole grow's and taking its cover from them. A grow is in the stage of its plants still
   standing (`summary.stage`; Start's card counts its split by them, `standingCount`): with the drying plant cut, the
   one left in flower is what the head, "Alle Grows" and Eintrag's "jetzt" say. A running grow whose plants are all
   harvested - one reopened - says "Alle Pflanzen geerntet" on Start, in its head and in Alle Grows rather than a
-  phase it waits for ("Noch keine Phase"). A grow that
+  phase it waits for ("Noch keine Phase") or the one its plants were cut in. A grow that
   never entered a phase counts its days from its start like its diary. What was ticked off today stays under
   "Erledigt" when its grow ends. Where a place holds a second device measuring what an alarm watched, Start's
   sentence names the device the reading is of, "Zu feucht · 62 % Luftfeuchte · Lampe", as Meldungen does
@@ -699,13 +704,22 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   the status sentence where the place asks for somebody - what stands open behind it in the alarm's red where one
   of it is critical, as on the place's Start; for a late device the values' age beside the pill's "veraltet", "vor 8
   Min", as the place's page says it -, the readings as big figures with their names - temperature, humidity, and
-  VPD and CO₂ where the place's climate device measures them, then each lamp's level ("65 %", "Aus"); no curves, and
-  no share of the day in band, which no read model gives a card -, under each climate figure's name the last hour's
+  VPD and CO₂ where the place's climate device measures them, then each lamp's level ("65 %", "Aus"); no share of
+  the day in band, which no read model gives a card -, under each climate figure's name the last hour's
   mean without its unit, which the figure above has ("Ø 1 Std 25,5"; Chris, 2026-11-26, as on master; VPD's too, from
   the same read; a lamp has none), in one line what goes with the lamps and what the hardware does ("Licht an bis
   19:00 · Heizung aus · Entfeuchter aus · CO₂-Ventil zu", the tiles' words; Chris, the same day) - the hardware's
   not for a place that is silent or still waiting, since a mean of old values and a state nobody reports would
   mislead -, and under a hairline what grows there - none straight under the name of a place that measures nothing.
+  **From 1100 px a card carries its place's last day** (`CARD_DAY_FROM`; the cards stand in one wide column there
+  and pair up once two of 420 px fit, a little under 1200 px): temperature and humidity as two
+  small curves, each named under it with "24 Std" or, for a record younger than a day, "seit 09:12" as its tile
+  says, and said so to a screen reader too ("Temperatur seit 09:12, zwischen …", `start.curveSince`, in the tiles
+  as well) (`CardDay`; Chris, 2026-12-22, taking the look as built). That is **one more read per place on a desktop
+  Start** - the 24-hour timeline the place's own Start and Verlauf open on, shared with them through the cache -
+  and none below that width: a phone's and a tablet's card stays as short as it was and asks for nothing more. A
+  silent place, one without a device and a day too young to draw have no curve. There the feet of a row of cards
+  stand on one line, the picture is larger, and a notice or "Heute" alone on its row spans the page.
   Each figure steps back by its own age: the climate device's last values - CO₂ among them - stay on the card of a
   silent place, dimmed, while a lamp still reporting keeps its level bright. Figures that do not fit one row share
   the rows evenly rather than leaving the last alone: four two by two below 360 px, five three and two below 430 px,
@@ -800,8 +814,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     found "Das gibt es nicht mehr" under a placeholder that promised any account). The "Hinzufügen" inside the field
     is drawn in a button's colour and weight, grey only while nothing is typed (`.fieldAction`, `ui/ui.module.css`) -
     in the placeholder's grey it read as a hint. A link's "Code · QR" opens the invitation sheet on its code; a link just made
-    opens it on the link. Removing somebody confirms in the danger style and says one sentence, and the link it
-    stops (`RemoveSheet.tsx`). The invitation sheet is headed "Einladen" with the place's name as its second line, and has no paragraph: that a guest needs an account and
+    opens it on the link. Removing somebody confirms in the danger style and says one sentence, the link it
+    stops, and which of their grows stays here and who runs it on (`RemoveSheet.tsx`); so does leaving. The invitation sheet is headed "Einladen" with the place's name as its second line, and has no paragraph: that a guest needs an account and
     what they will and will not see is behind the (i) beside "Gültig" (`help.invite`). The link and the code are
     set in the app's face, and the link breaks only after a slash, never inside its code (`InviteAddress`,
     `space/members/InviteTerms.tsx`; the redesign session of 2026-11-14).
@@ -902,7 +916,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     one ("Licht · Controller 100 % · Licht · Lampenmodul aus"; "Licht 100 % · Licht 100 %" named neither), each lamp's
     words one fact the line does not break apart (`RowLine.facts`; "Licht ·" stood at a line's end over "Lampenmodul",
     the ninth whole-app walk) -, and "alle Auto"
-    only of a list made of sockets, since a lamp reports no hold. What is held by hand turns the line amber. Alarme counts the rules
+    only of a list made of sockets, since a lamp reports no hold. What is held by hand is amber,
+    and it alone: the outputs beside it in the line need nobody (`RowLine.needs`, `LineFacts.tsx`). Alarme counts the rules
     that are on, against those there are once one is off ("1 von 7 Regeln an"), and says in amber that the
     offline rule is among those off ("„Gerät offline“ aus"): nobody is told when that device falls silent.
     Grow-Plan says a paused plan as "<Schritt> pausiert · <reason>" in amber and leads to the plan page, the one
@@ -1055,12 +1070,16 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   place made in the same breath ("+ Neuer Ort") offers no way back: taking it back would leave the new place
   behind empty. What a move does to the readings is behind the (i) (`help.deviceMove`), what an empty name means
   behind the other (`help.deviceName`).
+- **Giving a device up names what goes with it, and only what there is** (`devices/Release.tsx`): its grow plan where
+  one is stored, its alarms, and every camera read through it by name, an RTSP camera as much as the Terp Cam, since
+  the server lets them all go. "Weiter" waits for that to be read; where it cannot be, the sheet says so with the
+  retry and what may go too, and the device can be given up all the same.
 - **The camera page** (`/cameras/:cameraId`, `screens/camera/CameraPage.tsx`; the redesign session of 2026-11-12,
   after the prototype and its critic's walk): the picture with the grow's name, its day and the picture's moment
   on it; under it one picture per day of the grow running there, as the diary heads that day
   (`screens/camera/days.ts`) - the slider rests only on days this camera pictured and is not drawn where there is
-  no second one; the films as four chips and one button that plays the newest of that kind or, for whoever may
-  manage, makes it (`Films.tsx`, `film-spans.ts`), with "Jetzt ein Bild" beside it; then rows to the curves of the
+  no second one; the films as four chips and one button that plays the newest of that kind - of a phase or a grow
+  the film that begins with it, never the one before's - or, for whoever may manage, makes it (`Films.tsx`, `film-spans.ts`), with "Jetzt ein Bild" beside it; then rows to the curves of the
   day shown, the diary, a film of one's own, all films, the camera's settings and "Bilder löschen" (for
   `manage`; [terp-cam.md](terp-cam.md), Deleting stills), each only where its target exists. Today's picture is Start's; a picture just taken is shown whatever the light. Two columns from 1280 px.
   A day's stills are not scrubbed here: the day's film and Verlauf's cursor show them.
@@ -1077,8 +1096,11 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     weeks before are read until they hold it (`useReadBackTo`, `screens/grow/diary/read-back.ts`), and its card
     is brought into view once per history entry.
   - *A film asked for is followed by its own row* while it renders; once it plays it is the film of its kind,
-    and the button plays it. One the server refuses - a span whose every picture was taken in the dark - is said
-    under the buttons ([terp-cam.md](terp-cam.md)).
+    and the button plays it. Until then the film it replaces plays, and the rest is not offered a second time. Where
+    retention has deleted pictures of the film, no rest is offered; a line says that it is kept and where newer pictures are filmed. A failed film's
+    row under "Alle Filme" offers "Noch einmal versuchen" where another try can help. One the server refuses - a span whose every picture was taken in the dark - is said
+    under the buttons ([terp-cam.md](terp-cam.md)), or in the sheet it was asked for in - the composer, the list of
+    films - until the next change there, and not again on the page once that is closed (`FilmRefused.tsx`).
   - *The settings are one sheet with one Save* (`CameraSettings.tsx`), behind their row. Fields, switches and the
     stream's Erweitert are a draft, a value put back leaves it, and nothing in the sheet writes on the tap;
     closing with something unsaved asks first. What changing a stream's address keeps - the login left empty,
@@ -1095,6 +1117,14 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     the newest ("letztes Bild von …") and no plain "Bild von 18:17" (Chris, 2026-11-26), and the caption over the picture wraps at 320 px so the
     grow's name stands whole ("Amnesia & Gelato · Tag 31"). While a film plays its button is a quiet "Film
     schließen", not the primary.
+  - *A figure out of its range is said under its field* ("Bild alle" 30 to 3600 s) once the field is left, and
+    "Speichern" waits for it; the range is the server's (`STILL_INTERVAL_SECONDS`).
+  - *A camera taken off the account keeps its page* for its pictures, films, curves and diary. The pill says
+    "entkoppelt seit <Zeit>" in the offline grey, and nothing that asks something of the camera is offered - a
+    picture now, the settings, the weekly mail -, nor is it said to wait for its device. Films it still makes
+    ([terp-cam.md](terp-cam.md#timelapses-timelapseservicets)).
+  - *Adding one from a place carries the place along* (`?space=`), and the answer of the stream test is brought into
+    view: it stands under the form, below a phone's screen.
 - **Rows that open something are one component** (`ui/Rows.tsx`): the title, a line that says what is behind it,
   "›" only where the row leads somewhere, a finger high; one card for a list, a card of its own for a row standing
   alone; a row that does what it names has no "›", one that unfolds what stands under it has a mark that turns
@@ -1110,7 +1140,11 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   Start draws, `screens/grow/progress.ts`). A grow that has ended says how long it ran, the date it ended and where
   it stood. The menu holds what happens to a grow rather than in it (`GrowMenu.tsx`): phase, sharing, what it
   measures, moving, splitting, harvesting, its name, and four tips for the stage - each offered only to who may do
-  it, and nothing is said above the tabs about what a guest may not: it is simply not offered. Tabs:
+  it, and nothing is said above the tabs about what a guest may not: it is simply not offered. **Somebody else's grow
+  says "von @…" in its head**, with the rule behind it (`help.guestGrow`), wherever a grow is named: Start, Alle
+  Grows, the place, removing the place. The owner of the place it stands in, who manages it, finds in one line at the
+  menu's foot and in the report who can delete, share and export it (after Chris's decision of 2026-12-22): on their
+  own place they would look for a button that is not there. Tabs:
   **Tagebuch · Bilder · Pflanzen · Düngung · Bericht**; the diary is the page's own address. A long name takes
   two lines of the head and is cut there, and a sheet opened from the page is titled by what it does, not by the
   grow's name again. The page is **one column beside the rail until two fit** (the redesign session of 2026-11-12;
@@ -1128,7 +1162,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   the grow has is refused under the field (`refused` of `ui/NameSheet.tsx`). On Düngung and in the scheme
   editor a dose is written in the language's format ("2,5") and typed with either sign, and **a scheme that is
   not saved says so in view**: the bar "nicht gespeichert · Verwerfen · Speichern" stands at the window's foot
-  above the tab bar; no editor has a leave guard, and a reload loses the draft. Bericht's "Einträge" are the
+  above the tab bar. Bericht's "Einträge" are the
   grower's own, as a share link counts them - an alarm's line is told by the diary and is no entry; every
   chapter's "% im Zielband" carries its help, not the first alone. Düngung's head names the water and its unit
   ("Leitungswasser · EC 0,4").
@@ -1141,7 +1175,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     before its grow was reopened ended on the day it had ended, and said "Heute" over yesterday's lines. Ending or
     reopening a grow reads its diary and report again (`useUpdateGrow`; the sixth whole-app walk).
   - *The picture* is the camera's of that day, taken in the light nearest midday; today's is the newest lit one
-    and leads to the camera, a past day's opens large. Without a camera the first photo written that day stands
+    and leads to the camera, a past day's opens large - and today's too where the camera is not among the reader's own,
+    because it was carried to a place that is not theirs. Without a camera the first photo written that day stands
     there. A day without any has no picture and no frame for one, and today has none until its lamp has come on.
   - *The climate* is the day's means in one line, and the share of the day inside the targets only where the
     server states one: it judges each window by what the device aimed at then, and says nothing of a day before
@@ -1182,7 +1217,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     `server/src/modules/v1/diary/grow-calendar.ts`; the Bericht's chapters alike). An alarm that fired again and again says it is over once its newest
     line is the clearing. A line about some plants of a grow of several names them ("Du hast gegossen · B2 ·
     1,5 L"; `EntryWords`' `plants`) - in the diary, on Start's "Zuletzt" and on a share link, whatever the owner's
-    counts switch says (Chris, 2026-11-13: it hides how many, not which). The report's training lines are these rows too, under the chapter's cover and story
+    counts switch says (Chris, 2026-11-13: it hides how many, not which); a plant deleted since is named too, as
+    "gelöschte Pflanze", or the line read as one about the whole grow. The report's training lines are these rows too, under the chapter's cover and story
     across the card. A line
     somebody may correct opens its sheet - a photo's line like any other; its words and its moment are corrected
     and the line taken back, the pictures stay and are shown in it, each opening the viewer. **A line's pictures
@@ -1221,8 +1257,19 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     link to it when it stands still, and offers the place first; rooms are not offered for a link
     (`screens/me/sharing/NewLinkSheet.tsx`), as "Freigabelink erstellen ›" on a place's edit page offers that
     place (`?place=`). "Link erstellen" answers with a toast, but from Verlauf, which shows the link itself. A
-    link's card says how long it lasts once, by its end ("läuft ab 21. Nov"), and says nothing of camera pictures
-    where no camera could take any (`picturesPossible`, `screens/me/sharing/links.ts`). "Zurückziehen" asks first,
+    link's card is titled by what of its subject opens - "Blütezelt · Ort", "Amnesia · Tagebuch", "Tagebuch und
+    Kurven" for a grow's link over days that end -, not "Verlauf" for all of them (`titleOf`,
+    `screens/me/sharing/ShareLinks.tsx`). It says how long it lasts once, by its end ("läuft ab 21. Nov"), and says nothing of camera pictures
+    where no camera could take any (`picturesPossible`, `screens/me/sharing/links.ts`). What shared views leave out
+    of a harvest and of the plant counts is the account's one setting, so it is one sentence under the list with the
+    way to it, not a word on every card. "Ändern" is offered there as in a grow's share sheet, with the same form
+    (`LinkEditor.tsx`): the days, the pictures and the end; a public page has none. A day left as it was keeps the
+    link's own hour, or saving the pictures alone would widen a window made in Verlauf to whole days, and only what was
+    changed is sent - the window as one part, so its two ends go together. A date typed by half reads as an empty
+    field to the page, and empty means open: the field is marked, says so in its own line, and nothing can be saved
+    until it is whole or really empty (`validity.badInput`). Under a grow's days an end says what it brings, the
+    curves of the place. The share sheet lists the
+    links that open before those that stopped, and both say "3× geöffnet" alike (`opensOf`). "Zurückziehen" asks first,
     with the one danger yes, on Ich › Freigabelinks and in a grow's share sheet alike: nothing starts a link again
     (Chris, 2026-11-14). With none active above links that stopped, the page says "Gerade ist keiner aktiv", not
     that none was ever handed out. A line from an earlier year says
@@ -1238,7 +1285,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   two seconds is not offered.
 - **A grow's page after the whole-app walk** (the redesign session of 2026-11-13, not Chris):
   - *A grow's bar means one thing* (`GrowBar`, `screens/grow/GrowBar.tsx`; Start draws none since 2026-11-26): with a scheme
-    one track of the days gone of the days planned; without one the six stages as segments, the reached ones
+    one track of the days gone of the days planned, which are the days gone and what is left of the scheme from the
+    week the grow is on in it; without one the six stages as segments, the reached ones
     filled - never a fill by stage (67 % on the first day of Blüte).
   - *The head*: on a phone "Alle Grows" and ⋯ are a row of their own above the name, so a name has its line; a
     harvested plant is counted as harvested, not among the stages ("2 Veg, 1 geerntet").
@@ -1279,14 +1327,17 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     the plants up again and takes the harvest's line back (`useTakeHarvestBack`, `api/lifecycle.ts`); the harvest
     that ends the grow has none.
   - *Where a grow goes*: "+ Neuer Grow" proposes the place in view (the header's) where nothing grows there,
-    else the first place where nothing grows; "Grow hierher" chooses the only candidate; where the chosen place grows nothing, the bar's Grow
+    else the first place where nothing grows - and is left out where the page's own card offers "Grow starten";
+    "Grow ohne Gerät starten" opens on "Kein fester Ort" (`/grows/new?space=none`; Chris, 2026-12-22), as it proposed the
+    tent with the device in it; "Grow hierher" chooses the only candidate; where the chosen place grows nothing, the bar's Grow
     shows a grow standing in no place rather than "Hier wächst noch nichts".
   - *Two grows in one place* (the redesign session of 2026-11-14; one lead since the fix round after the eleventh
     whole-app walk, 2026-11-16): a place leads with one grow everywhere - the one Eintrag over it aims at, the grow
     the sheet was last pointed at in this session, else the one standing there longest (`placeAim`,
     `log/targets.ts`; `usePlaceGrow`, `log/underneath.ts`): Start's picture and first card, the place's page, Grow
     (the bar's item) and Verlauf without `grow=`, whose days, chips and cursor note are that grow's and whose line
-    names it where two stand ("Tag 28–29 · Amnesia"). The other is a card of its own, leading to `/grows/:id`; a place's card among several names both, the lead first and then by how long each has
+    names it where two stand ("Tag 28–29 · Amnesia") - and always where the address names a grow, which the window's
+    title says too ("Verlauf · Amnesia · Terp Control"): of an ended grow "Tag 1–79" said not whose. The other is a card of its own, leading to `/grows/:id`; a place's card among several names both, the lead first and then by how long each has
     stood there, and the entry sheet's chips are in that standing order, which a chip pressed does not reorder (the
     focused critic after the eleventh walk's fix round found both newest first); every grow page,
     the bar's Grow included, says "Hier wächst auch: Amnesia ›" (`AlsoHere`, `screens/space/AlsoHere.tsx`;
@@ -1304,14 +1355,18 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     shows (`targetsOf`, `log/targets.ts`). It offers nothing to tap until the list of grows is read,
     and holds the pill it opened on until somebody presses another: a start moved from its foot made the other
     grow the newer, and the line went there.
-  - *One secondary button*: "Früher", "Frühere Wochen", "+ Erinnerung", "+ Alarm" and a plant page's actions are
-    the app's ghost button, a plant page's in words alone, without icons; a load-more button is not disabled while it asks (the focus rescue ringed it). "Frühere Wochen" is one control for Tagebuch, Bilder and the public diary (`ui/EarlierButton.tsx`): while it asks it reads "lädt" beside a turning ring, is busy for a screen reader and takes no second click (issue #208: the words alone went unseen). A done
+  - *One secondary button*: "Früher", "Frühere Wochen", "+ Erinnerung", "+ Alarm" and a plant page's next step are
+    the app's ghost button, a plant page's in words alone, without icons. **A plant's page has one button, its next
+    step** - "Diese Pflanze ernten" while it stands, the weights once it is down - **and what is done to it now and
+    then is behind the menu beside its name** ("⋯", "Mehr" on a desktop, as a grow's): moving, splitting off,
+    renaming, deleting (`screens/grow/plant/PlantPage.tsx`; Chris, 2026-12-22, taking the look as built - six equal
+    buttons in a ragged wrap had delete beside rename); a load-more button is not disabled while it asks (the focus rescue ringed it). "Frühere Wochen" is one control for Tagebuch, Bilder and the public diary (`ui/EarlierButton.tsx`): while it asks it reads "lädt" beside a turning ring, is busy for a screen reader and takes no second click (issue #208: the words alone went unseen). A done
     task is marked in the soft green with a tick (`Check`, `screens/tasks/TaskCard.tsx`), the brand green stays the action's; "+ Neuer Grow" is a quiet pill beside
     Eintrag.
 - **Alle Grows** at `/grows` (`screens/grow/Grows.tsx`): the running grows as cards with their picture, day, phase
   and place (also placeless ones and those in shared places, "von @owner"), the finished ones as rows that lead to
   their report, a new grow from the button beside the title, and under "Dazu" the doors to what belongs to
-  growing: Düngepläne, Freigabelinks, Abonniert, whose pages stand under `/grows/` and keep Grow lit. It lists
+  growing: Düngeschemas, Freigabelinks, Abonniert, whose pages stand under `/grows/` and keep Grow lit. It lists
   every grow the session can open - a guest's shared one with whose it is, and on the tour the grow standing in
   the demo's place. Opened by its address its arrow leads up to Grow. Starting a grow switches the
   diary on for an account that had switched it off.
@@ -1341,13 +1396,14 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   joins them: at 390x600 they stood behind the foot. Nothing is explained in it. The kind of
   plant, the strains and the scheme are the grow page's: "Name und Art" in the grow's menu, Pflanzen, Düngung.
 - **Where nothing grows** in the chosen place, Grow offers to start a grow, and to move one there only where one
-  runs somewhere else. After a harvest it says that the grow has ended and leads to its report.
-- **A half-written entry survives a release, and a line survives its plant** (the fifth whole-app walk): before a
-  release reloads the page, an open entry view's draft - kind, target, text, figures, time - is kept for the tab
-  and the view opens on it again with "Die App wurde gerade aktualisiert. Was du hier geschrieben hattest, ist noch
-  da." (`log/draft.ts`; a new photo's pictures and a new measurement round are not kept). A line naming a plant
-  deleted since is corrected as any other: the sheet calls that plant "gelöschte Pflanze", the diary its reading
-  "pH 5,9 · gelöschte Pflanze", and a refusal is said in its own words. A new line refused because a plant it names
+  runs somewhere else. After a harvest it says "Hier wächst gerade nichts", that the grow has ended, and leads to its
+  report.
+- **A release waits for a form, and a line survives its plant**: a new release reloads the page only once no sheet is
+  open and no field holds something typed (Chris, 2026-12-22; webapp.md, PWA). Where that takes longer than ten
+  seconds it says "Neue Version bereit. Sie lädt nach dem Speichern oder Schließen." with "Ohne Speichern neu
+  laden", so a sheet left open on a tablet does not keep the old release without a word. A line naming a plant
+  deleted since is corrected as any other: the sheet and the diary call that plant "gelöschte Pflanze", at the
+  head of the line and beside its reading ("pH 5,9 · gelöschte Pflanze"), and a refusal is said in its own words. A new line refused because a plant it names
   was deleted while its sheet stood open is not offered again as it was: the sheet opens again on what was typed,
   without the plants that are gone - a line about one of them is about its grow -, and the toast says "Diese Pflanze
   gibt es nicht mehr. Der Eintrag ist nicht gespeichert und steht ohne sie wieder offen." with no "Noch einmal
@@ -1373,6 +1429,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     in it. One tent whose grow has no plants recorded is nothing to choose: no pills (`log/targets.ts`).
   - *A kind's view leads back to the tiles* (‹), beside the cross that closes it. "Speichern" stands on the
     sheet's bottom edge and stays in view with the keyboard up. A note that says nothing is not written.
+  - *A photo is tagged with what has no entry of its own*: Getoppt, Entlaubt, Umgetopft, Schädlingskontrolle, or a
+    word typed. "Gegossen" and "Gedüngt" are gone from there (Chris, 2026-12-22): said on a picture they counted
+    neither in the report nor for a rhythm, and each has its own tile. A photo tagged with them before keeps the words.
   - *The litres can be typed* as well as stepped, and under them stands what the field opened on: "Zuletzt vor
     2 Tagen · 4,5 L" - the last can of that kind poured for the same plants, none being the whole grow, and none
     at all for a plant never poured for on its own (`lastCan`, `log/defaults.ts`; half a litre for one plant opened
@@ -1381,8 +1440,14 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     more than 100 L, which no tent takes at once ("Höchstens 100 L."; `MAX_LITRES`, `shared-types/src/v1/feeding.ts`,
     which the route holds a watering and a feed to as well, 400 `validation_failed`). The keypad for a reading carries the decimal mark of the reader's language.
   - *A view's title is its kind* ("Düngen"), so it fits beside the moment; which week of which scheme the doses
-    are read from stands with what the line is about. A grow fed by no scheme lists no doses and says nothing
-    in their place.
+    are read from stands with what the line is about. The rate beside a dose is the scheme's at the grow's strength,
+    so rate times water is the dose. A grow fed by no scheme lists no doses and says nothing
+    in their place. The week follows the flip (Chris, 2026-12-22; [ADR 0001](../adr/0001-app-rewrite-data-model.md),
+    `scheme`): the flowering weeks begin with the phase Blüte, and the last week before them holds until then. Düngung
+    says so under the grid where the scheme's week is not the grow's: "Schema-Woche 4 ist diese Woche: Blüte, Woche
+    1.", "Schema-Woche 3 gilt, bis der Grow in die Blüte geht." The sheet says the second as well, since that is where the dose is
+    read - for a line about some plants "…, bis diese Pflanzen in die Blüte gehen." An "Umstellung" that is not the
+    scheme's own is said, on a grid not edited otherwise, under the grid ("Das Schema beginnt die Blüte in W7, eingestellt ist W4.") beside the way back.
   - *The moment's pop-up stays inside the window*, also with what it says about the grow's start in it.
   - *A correction and a line taken back are answered by a toast*: the sheet is gone, and the line may be days up
     the page.
@@ -1394,7 +1459,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     unchanged leaves the line as it was (`test/log.test.tsx`).
   - *No moment before the grow began*: for a line about a grow the moment's pop-up says when the grow began and
     does not take an earlier one; whoever may manage the grow is offered to move its start there ("Start auf den
-    … vorverlegen", which writes the grow's `startedAt`).
+    … vorverlegen", which writes the grow's `startedAt`) - a round of measurements included. The day fields of the
+    lifecycle sheets offer no earlier day than can be meant (`since` of `WhenField`): a move and a split into another
+    place none before the plants came to where they stand, a harvest and a corrected stay none before the grow began.
   - *A phase set from its tile* goes to the plants the line names, as a split of them (`plantIds`), and to the
     whole grow where it names none or every plant standing - which the view then says ("Die Phase gilt für den ganzen
     Grow, beide Pflanzen", from three "alle 3 Pflanzen", a split rejoined named as such); the stage marked "jetzt" and the one picked first are
@@ -1429,7 +1496,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   Freigabelinks say "etwas") -, what the page still knows (Start: when it last loaded)
   and one retry, "Noch einmal versuchen" / "Versucht es …" - the one wording for a retry everywhere. A part of a page
   passes no title and is one line. **Every page fails into it under its own title, and waits under it** (the
-  redesign session of 2026-11-14): Meldungen, Aufgaben, every page under Ich, Benachrichtigungen, Düngepläne and
+  redesign session of 2026-11-14): Meldungen, Aufgaben, every page under Ich, Benachrichtigungen, Düngeschemas and
   the admin screens; the pages behind Steuerung's rows (Alarme, Grow-Plan, Ausgänge) and a device's
   Erweitert and Technische Details keep their title and arrow back while they load and when they fail
   (`screens/place/ControlTab.tsx`, `DevicePage.tsx`), every read of Steuerung failing into `LoadFailed read=`; a
@@ -1607,7 +1674,9 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   releasing, members, publishing) and what is the account's (settings, links, saved views, notifications, adding
   hardware) stays closed to it, since it has no account those would belong to. A diary line is corrected by its
   author with log, anybody else's needs manage, machine lines never; shared and public rows stay words
-  (`log/corrections.ts`).
+  (`log/corrections.ts`). **A line somebody else changed says "geändert von …"** (Chris, 2026-12-22; `ui/EntryWords.tsx`),
+  and the host of a guest's grow corrects a line there and does not delete one another person wrote, nor take back a
+  phase another person set.
 - **Offer only what exists**, derived from the hardware the device reports, never stored or asked: a setting for
   optional hardware only when `hardwareInfo` reports it (PPFD factor only with `ppfd: on`, CO₂ rows only with a
   sensor, the humidifier choice only with a socket paired as humidifier); without a camera no Premium door, Cam-Bild
@@ -1786,8 +1855,12 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
 - **Edits by hand ask before they are left** (Chris, 2026-11-13): a feeding scheme's cells changed and not saved
   ask in the unsaved bar before another page of the app, a reload, a closed tab or a typed address takes them
   ("Verwerfen" in the danger style; `LeaveGuard`, `screens/grow/scheme/LeaveGuard.tsx` - the router's blocker and
-  `beforeunload`); the grow's own tabs keep the cells and ask nothing, and the scheme shelf's sheet asks on close.
-  The plan editor asks as it did.
+  `beforeunload`); the grow's own tabs keep the cells and ask nothing.
+- **A sheet asks before it throws away what was typed** (Chris, 2026-12-22), every sheet with the one sentence "Was du
+  hier eingegeben hast, ist noch nicht gespeichert." and "Verwerfen" / "Abbrechen" in the place of its buttons, and
+  only where something was typed: opened and closed, or typed and put back, it goes at once. The slips ask - a tap
+  beside it, Escape, Back, the cross, the pull at its handle, a link in it, a tapped push; a button of the sheet's own ("Abbrechen", "Fertig")
+  is an answer and asks nothing (`ui/Sheet.tsx`; webapp.md, "asking and answering").
 - **A phase without its climate writes no device, whatever the stage** (the redesign session of 2026-11-13, after
   the whole-app walk's blocker: Trocknung under "Lassen, wie sie sind" put the tent into drying and its light off):
   "Lassen, wie sie sind" is a record, on the route as in the sheet, and drying, like germination, starts and ends
@@ -2017,8 +2090,14 @@ page the same day ("after the walk" below) - none of those is Chris's.
   scrubs no day - and it can play the window through its pictures.
 - **A point is the mean of its window with the lowest and highest sample around it**, drawn as a pale area behind
   the line: a door open for forty seconds moves a three-minute mean by a fraction of what it moved the air, and
-  was invisible in a day's picture. "Tief" and "Hoch" are those samples, not the means. Zoomed to 130 points or
-  fewer each point is a dot on its line, and a reading with a silence on either side is a dot at any zoom.
+  was invisible in a day's picture. "Tief" and "Hoch" are those samples, not the means. **Zoomed to 40 points or
+  fewer each point is a dot on its line** (`DOTS_UNTIL`, `charts/series.ts`; Chris, 2026-12-22, taking the look as
+  built - it was 130, and a day at half-hour means, about fifty points, read as a string of beads at a phone's
+  width), and a reading with a silence on either side is a dot at any zoom. Every dot is a point of the answer,
+  never drawing. A curve that has its plot to itself has a soft fall of its own colour under it, strongest at the
+  line and gone at the floor - decoration that follows the line's strokes and breaks where they break; two curves
+  on one plot, a run laid over and a row of single readings have none. The small curves of the tiles and of
+  Start's cards have the same fall (`DayCurve`).
 - **One figure for one thing** (after the walk). A reading is written here as every screen writes it
   (`figure()`), with one exception the second walk decided: **a humidity is read to a tenth on Verlauf** - the
   cursor's card, "Tief" and "Hoch", the table - as the picture has it and the sensor delivers it ("Hoch 75"
@@ -2105,8 +2184,11 @@ page the same day ("after the walk" below) - none of those is Chris's.
 - **"Anpassen" holds what the page has no room for** - one sheet: a tick per curve the place has (temperature,
   humidity and VPD are ticked where nobody chose; CO₂, the leaf, lux, PPFD and a grow's own charted measurements
   wait for theirs), the lamp, the outputs, the diary's lines and the devices' own; all curves in one picture,
-  each against its own scale and named with its figure; another run laid over as a dashed line - an earlier grow
-  of the place on the same grow days, or another place at the same hours; the views kept in the account; a
+  each against its own scale and named with its figure, in a plot that grows with its curves up to half the window
+  (`.plot[data-many]`) - at one panel's height four lines lay on each other; another run laid over as a dashed line - an earlier grow
+  of the place on the same grow days, or another place at the same hours; the views kept in the account, each with
+  everything the sheet had set - the diary's and the devices' ticks, what is laid over and the half of VPD too, which
+  a view kept before December 2026 does not say and opens without; a
   day of the calendar to jump to; the step; VPD of the day, the night or both; a link; the table. A tick is in
   the address at once, and the last choice is remembered in the browser for an address that names none. The
   reading a link was about is drawn whatever is ticked. A place that measures nothing is offered only what
@@ -2119,11 +2201,18 @@ page the same day ("after the walk" below) - none of those is Chris's.
   be filtered by (people's lines and the devices' are two ticks). A grow's hand measurements have their curve
   on its page **Messwerte**, with or without a place (after the walk): one small curve per measurement switched
   on, over the grow, from the read that page already has, drawn by Verlauf's plot (`measurementCurve`,
-  `plotOption`); the words there no longer promise "Graphen", and neither does any other screen.
+  `plotOption`), and there as on Verlauf a line for each plant where it is read per plant - one line through all was a
+  zig-zag nobody measured. Under it "zuletzt" says each plant's own; of more than five plants the lines are thin and
+  without dots and only how many they are is said. A
+  target from its higher end down and a name another measurement of the grow has are refused under their field and by
+  the server, by one rule (`shared-types/src/v1/measurement-rules.ts`): only what a change brings, so a list stored
+  before that holds back nothing else, and "Widerrufen" is not offered where it would bring such a list back. The
+  words there no longer promise "Graphen", and neither does any other screen.
 - **The page is met in the order it is seen** (the redesign session of 2026-11-13): in one column "Anpassen"
   beside the title and the cursor card before the plots; from 1200 px, two columns, the ranges and the window
   before "Anpassen", then the plots, then the card - the markup follows the layout (`useTwoColumns`,
-  `Timeline.tsx`), no CSS `order`. Its title is every page's size, 30 and 36 px.
+  `Timeline.tsx`), no CSS `order`. A page read through a link stands in a narrower column and keeps the phone's rows
+  at any width; in one row its buttons broke wherever the column ended. Its title is every page's size, 30 and 36 px.
 - **The table is one row per drawn point**: every curve with the lowest and highest of its window beside its
   mean - a window cut short where a stretch ends between two steps at the middle of what is left of it -, and
   every output as its mean level over that window's samples in per cent ("Licht (%)"; one that only
@@ -2133,6 +2222,20 @@ page the same day ("after the walk" below) - none of those is Chris's.
   in, so the reading stands once (after the whole-app walk) -, at the step on screen: with
   semicolons and decimal commas where the reader's figures have commas, a byte-order mark, one number of
   decimals to a column, no row in which nothing is said, and a deficit's column named as worked out.
+- **A reading taken plant by plant is read plant by plant**: the head, the cursor card and the dots at the cursor say
+  each plant's own figure under its label ("pH B1: 6,1 · B2: 7,4"), and the table has a column for each ("pH · B1"),
+  in the grow's order, a plant deleted since after them as "gelöschte Pflanze" and a reading of the grow as a whole
+  last as "Ganzer Grow" (`plants` of a `Curve`, `plantsOf`, `timeline/model.ts`). Of more than five plants the head and
+  the card say one line, what they lie between and how many were read, "5,5 bis 7 · 20 Pflanzen", as Messwerte does
+  (`PLANTS_NAMED`): twenty
+  names were a thousand pixels of a phone, and empty room at rest. The table keeps a column for each. As one list, two plants of one round were one figure and the other's stood nowhere. A plant
+  not read near the cursor is left out rather than given a dash, a grow of one plant names none, and at rest the
+  head and the card hold the room of what they say of all plants.
+- **A dot on the plot's edge is whole**: Verlauf's canvas reaches 5 px past its plot at either side and draws that far
+  inside itself (`inset` of a `Plot`, `INSET` in `Panel.tsx`), so a reading taken now is not half a dot and the cursor,
+  laid over by its share of the plot's width, still stands on its time.
+- **A comparison the place does not offer says so without guessing why**: "Dieser Vergleich geht hier nicht." comes
+  after a stale link and after a saved view opened at another place alike.
 - **The diary of the window is told as the diary tells it** (`DiaryLine`): oldest first, as the curves run, a run
   of the same device line folded - standing at its first, "3× bis 01:03", the other end said in the form the
   list's stamps are in ("Do 00:39 … 3× bis Do 01:03"; `moment` of `DiaryLine` and `EntryWords`) - and an instant
@@ -2171,7 +2274,7 @@ page the same day ("after the walk" below) - none of those is Chris's.
   and the camera page's "Kurven zu diesem Tag" open that day of the calendar - today up to now, live -, the
   camera's with the cursor on the day's picture, so this morning's picture is two taps from the camera page.
 - **Nothing to draw is said as what it is**: a device that has sent nothing "wartet auf erste Werte"; a window
-  nothing was measured in is dated by the last reading and leads to it - and so is one that keeps a lamp module's
+  nothing was measured in is dated by the last reading, however many months ago that was, and leads to it - and so is one that keeps a lamp module's
   strip or the grow's own readings but lost its climate, "In diesem Zeitraum kamen keine Klimawerte · letzter Wert
   vor 2 T" (the eighth whole-app walk: a day wholly inside the controller's silence lost its panels without a
   word) - its age in a window that ends now, its time in one that is past, "letzter Wert Sa 18:14", which "vor 1
@@ -2362,6 +2465,38 @@ page the same day ("after the walk" below) - none of those is Chris's.
   there is ("letztes Bild von 13:29" where it said 13:28 beside Steuerung's 13:29).
 
 ## 9. Look, beyond ADR 0002
+- **The look's second pass** (Chris, 2026-12-22: the designer's variants A and B taken as built). What a later
+  change has to keep:
+  - *Every page-level card stands on the one low shadow* (`--shadow`): lists (`ui/Rows.module.css`), panels and
+    row cards, a diary's day, a report's chapter, the grows, a grow's plants - which stand on one card as every
+    other list - and an alert, whose severity edge is an inset stripe beside it. A choice tile inside a card or a
+    sheet stays flat: a card in a card needs no second shadow.
+  - *One status pill*: every pill opens with the same dot, drawn by the pill itself (`.live::before`,
+    `ui/ui.module.css`; Start's and Steuerung's `.pill` are pills of their own with the same dot, its size the
+    tokens `--pill-dot` and `--pill-dot-gap`). No page renders a dot element. On a phone a pill alone on its row
+    under a place's name or sentence stands at the left edge.
+  - *A dotted term is a hint, not a second line of ink*: a hairline of dots at 55 % of the label's colour. It is
+    the only sign that the word explains itself, so it must stay visible.
+  - *The wide "+ … hinzufügen" buttons and a device's "Wartung · 15 Min" and "Neu starten" take the ghost
+    button's brand-blue words* (`.wide`, `ui/ui.module.css`; `.controlStart`, `devices/Maintenance.module.css`).
+    Not every outlined control does: "Abmelden" keeps its ink, and so do a card's small actions such as
+    "Erstellen" on API-Tokens and "Kopieren" on a link.
+  - *An empty list says what is missing in the middle of its dashed shape, with air round it*, and the page's
+    main lists under a mark of their subject in a soft round (`NothingHere`'s `icon`, `ui/PageState.tsx`; the
+    shape is `.mark`, `ui/ui.module.css`, which Ich's rows carry before their titles). The mark is for the eye
+    and says nothing the sentence does not; the way on under it is the ghost button. **The dashed shape is for
+    "nothing here"**: a control that adds something is an outlined button - "+ Neuer Link" is one, what it does
+    over what a link can be of, cut from its one catalogue sentence at the first " · ".
+  - *A phone's grow opens on its name*: "Alle Grows" and "+ Neuer Grow" are unframed words over it, and today's
+    card carries the day's picture across its head with the day's name a size up; the days before keep the small
+    picture beside their name. Only the grower's own page does (`opensOnToday`, `Days`): a shared page opens on
+    its cover, which is that picture, and keeps today's small.
+  - *A grid of rows gives up the list's shadow with its ground* (`.rows[data-grid]`, `ui/Rows.module.css`): beside
+    the rail each row is a card of its own.
+  - *A menu keeps the focus on its ⋯ when a choice is made* (`ui/Menu.tsx`): the chosen item leaves the page with
+    the list, and a sheet it opened handed the focus to the nearest control - on a plant's page the harvest
+    button. A question asked from a menu returns the focus to the ⋯ when it is cancelled (`PlantPage`).
+  - The curves' dots, the fall under a curve and the day on Start's cards are in §7 and §2.
 - Admin's "+ Konto", the fleet's filter chips and search field and "Pausieren" are 36 px
   targets. The support view says a device's configuration in the app's words - also what the server writes into a
   fridge's document (`co2.sunsetOff`, the dehumidifier's tuning) and what the cloud keeps beside it (the leaf
@@ -2470,7 +2605,8 @@ pages are `/g/<slug>` and do not move). A share link and a public page name a li
 (`plants`, `PlantLabel`) whatever the counts switch says: it hides how many, not which (Chris, 2026-11-13);
 `plantCount` stays hidden. Following a public grow puts it on one's own Start;
 Follow is offered on the grow's public page and its author's profile to an account of its own, never to the demo nor
-through a share link, which is a window, not a subscription (`screens/public/FollowButton.tsx`). A sign-up links the
+through a share link, which is a window, not a subscription (`screens/public/FollowButton.tsx`). On Abonniert its (i)
+stands once, beside the count over the list, not under every tile's button. A sign-up links the
 privacy statement as information, with no box (the install's `PRIVACY_URL`, else the app's own `/privacy`). Where
 the install has terms of use (`TERMS_URL`) one required box confirms being 18 or older and accepts them, and the
 server records it; an account the terms are new to sees a door-styled gate before the shell until it accepts them
@@ -2562,6 +2698,12 @@ The app has to be usable by somebody who cannot see it, above all the place's cu
   the harvest's weights, a grid cell, which keeps what it had and says so; a moment the pop-up refuses keeps Save
   disabled. A disabled Save says beside it what it still waits for (the reminder sheet, whose Save stands in the
   sheet's foot).
+- **A number field keeps what is typed, an empty field included**, and Save waits for a figure it can take. Put
+  right on every key, "every 3 days" could not be cleared: backspace and 7 made 17.
+- **A form closes when its save is stored, not when it is sent**: closed before, a refused save takes what was typed
+  with it (the webhook and the e-mail address, `done` in `screens/notifications/write.ts`).
+- **A button that shows a value has the value in its name.** An `aria-label` that says only what the tap does hides
+  what stands on the button; the deed follows as hidden words after the content (`, Correct this line`).
 - A stepper or a slider moved step by step is sent once it rests (1.5 s), not on every step: the first step would
   already pause a running plan (the light limit, `useResting` in `screens/control/climate/LightCard.tsx`). The
   camera's slider is local and its address follows it. Closing the plan editor with edits asks first, since screen

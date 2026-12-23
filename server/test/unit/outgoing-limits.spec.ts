@@ -4,6 +4,7 @@ import net, { type AddressInfo } from 'node:net';
 import { NestFactory } from '@nestjs/core';
 import { OutgoingMessagesService, sendOut } from '@common/outgoing-messages';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { logger } from '@utils/logger';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
@@ -209,7 +210,7 @@ describe('an alarm whose receiver never answers', () => {
 
   const build = (routing: AlarmRouting) => {
     const entries = new EntryWriterService(db.entries);
-    const delivery = new AlarmDeliveryService(db.devices, entries, {} as MailService, {} as TunnelService, routing);
+    const delivery = new AlarmDeliveryService(db.devices, entries, {} as MailService, {} as TunnelService, routing, {} as NamesService);
     const alerts = new AlertService(db.alerts, entries, delivery);
     const data = { newestSamplesOf: async () => ({ spokeAt: new Map(), unread: new Set() }) } as unknown as DataService;
     const engine = new AlarmEngineService(db.alarmRules, db.devices, data, alerts);
@@ -426,7 +427,7 @@ describe('messages still on their way when the server stops', () => {
   it('are waited for as an alarm sends them', async () => {
     let answer: () => void = () => undefined;
     const answered = new Promise<void>(resolve => (answer = resolve));
-    const delivery = new AlarmDeliveryService({} as never, {} as never, {} as never, {} as never, { deliver: () => answered });
+    const delivery = new AlarmDeliveryService({} as never, {} as never, {} as never, {} as never, { deliver: () => answered }, {} as never);
     delivery.deliver('triggered', { id: 'alert-1', deviceId: 'device-1' } as never, null, 'Offline', null);
 
     const stopping = stops([]);

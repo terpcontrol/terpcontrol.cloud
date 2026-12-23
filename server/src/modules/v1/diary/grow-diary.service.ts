@@ -5,8 +5,9 @@ import { z } from 'zod';
 import type { Entry, GrowDayEvent, GrowDiaryDay, GrowDiaryPage, GrowDiaryWeek, GrowPicturesPage } from '@fg2/shared-types/v1';
 import { growDayAt, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { everStoodIn } from '@common/v1/camera-placements';
 import { pageOf } from '@common/v1/pages';
-import { peopleNamed } from '@common/v1/people';
+import { peopleNamed, peopleOf } from '@common/v1/people';
 import { Span, clampRange, overlapsRange, seenOf, withinRange } from '@common/v1/range';
 import { pageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
@@ -177,8 +178,8 @@ export class GrowDiaryService {
 
     const before = earlier.map(entry => serialiseDiaryEntry(entry, world.hide, grant));
     const people = await peopleNamed(this.users, [
-      ...weeks.flatMap(week => week.days.flatMap(day => day.entries.map(entry => entry.authorId))),
-      ...before.map(entry => entry.authorId),
+      ...weeks.flatMap(week => week.days.flatMap(day => day.entries.flatMap(peopleOf))),
+      ...before.flatMap(peopleOf),
     ]);
 
     // What the devices the lines name, and those they are named among, are called where they stood, for one the reader
@@ -257,7 +258,7 @@ export class GrowDiaryService {
     const [hide, { lines, maintenance, controlOff }, films, stills] = await Promise.all([
       this.grows.redaction(grant),
       this.linesIn(grow, grant, seen, linesWhere),
-      weekFilmsOf(this.media, views, seen, range),
+      weekFilmsOf(this.media, views, named, seen, range),
       stillsOfDays(
         this.media,
         views,
@@ -420,17 +421,17 @@ export class GrowDiaryService {
     });
 
     return {
-      lines: toldOf([...diary, ...there], again).lines,
+      lines: toldOf([...(await this.grows.linesFor(diary, grant)), ...there], again).lines,
       maintenance: mergedRuns(inPlaces.flatMap(place => place.maintenance)),
       controlOff: mergedRuns(inPlaces.flatMap(place => place.controlOff)),
     };
   }
 
   /** What was written to the grow for a moment before the date it began on, newest first, inside the reader's window. */
-  private earlierThan(grow: GrowDocument, grant: Grant, firstDate: Date, range: AccessRange): Promise<EntryDocument[]> {
-    if (range.endsAt && range.endsAt <= (range.startsAt ?? firstDate)) return Promise.resolve([]);
+  private async earlierThan(grow: GrowDocument, grant: Grant, firstDate: Date, range: AccessRange): Promise<EntryDocument[]> {
+    if (range.endsAt && range.endsAt <= (range.startsAt ?? firstDate)) return [];
 
-    return this.entries
+    const lines = await this.entries
       .find({
         growId: grow.id,
         kind: { $in: DIARY_KINDS },
@@ -440,11 +441,14 @@ export class GrowDiaryService {
       .sort({ occurredAt: -1, id: -1 })
       .limit(MAX_EARLIER)
       .lean<EntryDocument[]>();
+    return this.grows.linesFor(lines, grant);
   }
 
   /** A removed camera is included: it is a tombstone and its pictures keep their link. */
-  private camerasIn(spaceIds: string[]): Promise<Pick<CameraDocument, 'id' | 'spaceId'>[]> {
-    return this.cameras.find({ spaceId: { $in: spaceIds } }, { id: 1, spaceId: 1 }).lean<Pick<CameraDocument, 'id' | 'spaceId'>[]>();
+  private camerasIn(spaceIds: string[]): Promise<Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>[]> {
+    return this.cameras
+      .find(everStoodIn(spaceIds), { id: 1, spaceId: 1, placements: 1 })
+      .lean<Pick<CameraDocument, 'id' | 'spaceId' | 'placements'>[]>();
   }
 }
 

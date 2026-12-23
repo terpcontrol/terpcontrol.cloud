@@ -1,55 +1,23 @@
 import type { i18n as I18n } from 'i18next';
-import type { AlarmRule, AlarmWatch, Metric } from '@fg2/shared-types/v1';
-import { OFFLINE_RULE_NAME } from '@fg2/shared-types/v1-schemas/alert-routing.js';
+import type { AlarmRule, Metric, OutputMetric } from '@fg2/shared-types/v1';
+import { outputWord, ruleTitleKey } from '@fg2/shared-types/v1-schemas/called.js';
 import { figureWithUnit, targetWithUnit, UNIT } from '@/ui/units';
 import type { Translate } from './i18n';
 
-/** What a preset's rules are called, by what each watches: a stage writes the same four whichever preset it stands on. */
-const PRESET_TITLE: Record<string, string> = {
-  'temperature-upper': 'tooHot',
-  'temperature-lower': 'tooCold',
-  'humidity-upper': 'tooHumid',
-  'co2-upper': 'co2High',
-};
+/** What a rule is called, wherever it is named: the server's own in the reader's language (`ruleTitleKey`), one somebody named by its name. */
+export const ruleTitle = (t: Translate, rule: Pick<AlarmRule, 'name'> & Partial<Pick<AlarmRule, 'origin' | 'watch'>>): string => {
+  const title = ruleTitleKey(rule);
+  if (title === 'offline') return t('alarms.offlineRule');
 
-/**
- * The names those rules are stored under, which is all an open alert or a line of the diary says of its rule: the
- * four a stage writes, and the ones a single tap under Steuerung writes (`alarms/templates.ts`), which are stored
- * under the same kind of name so that they read in the reader's language too.
- */
-const STORED_TITLE: Record<string, string> = {
-  'Too hot': 'tooHot',
-  'Too cold': 'tooCold',
-  'Too humid': 'tooHumid',
-  'CO₂ too high': 'co2High',
-  'Too dry': 'tooDry',
-  'CO₂ cylinder empty': 'co2Empty',
-  'Fridge runs without a break': 'running',
-};
-
-const presetTitle = (watch: AlarmWatch): string | null => {
-  if (watch.kind !== 'reading') return null;
-  const side = watch.upper !== null ? 'upper' : watch.lower !== null ? 'lower' : null;
-
-  return side ? (PRESET_TITLE[`${watch.metric}-${side}`] ?? null) : null;
-};
-
-/**
- * What a rule is called, wherever it is named. The server names its own rules
- * in English - the one it keeps for every device and the four a stage applies
- * - so those are titled in the reader's language: from what the rule watches,
- * else from the name it is stored under, which is how a rule made by one tap
- * is named as well. A rule somebody named keeps its name.
- */
-export const ruleTitle = (t: Translate, { name, origin, watch }: Pick<AlarmRule, 'name'> & Partial<Pick<AlarmRule, 'origin' | 'watch'>>): string => {
-  if (origin === 'always' || (!origin && name === OFFLINE_RULE_NAME)) return t('alarms.offlineRule');
-  const title = (origin === 'preset' && watch ? presetTitle(watch) : null) ?? STORED_TITLE[name];
-
-  return title ? t(`alarms.presetRule.${title}`) : name;
+  return title ? t(`alarms.presetRule.${title}`) : rule.name;
 };
 
 /** What a reading is called wherever an alarm names it, in full: "Blatttemperatur zu hoch". */
 export const metricName = (t: Translate, metric: Metric): string => t(`home.metric.${metric}`, { defaultValue: metric });
+
+/** What an output is called inside an alarm's sentence, on the hardware it is of: "compressor" on a fridge. */
+export const outputName = (t: Translate, output: string, deviceType: string | null | undefined): string =>
+  t(`alerts.output.${outputWord(output as OutputMetric, deviceType === 'fridge')}`, { defaultValue: output });
 
 /**
  * An alarm's diary line, in the reader's language.
@@ -71,10 +39,11 @@ export const metricName = (t: Translate, metric: Metric): string => t(`home.metr
  * counting the moment it is written.
  *
  * Anything that does not have one of these shapes is left to the caller, which
- * shows it as it came.
+ * shows it as it came. `deviceType` is of the device the line is about, where
+ * the list knows it: a fridge calls one of its outputs something else.
  */
-export const alarmLineText = (i18n: I18n, param: string, triggered: boolean): string | null => {
-  const parts = alarmLineParts(i18n, param, triggered);
+export const alarmLineText = (i18n: I18n, param: string, triggered: boolean, deviceType?: string | null): string | null => {
+  const parts = alarmLineParts(i18n, param, triggered, deviceType);
   return parts ? [parts.rule, ...parts.said].join(' · ') : null;
 };
 
@@ -96,8 +65,8 @@ interface AlarmLine {
   silence?: true;
 }
 
-export const alarmLineParts = (i18n: I18n, param: string, triggered: boolean): AlarmLine | null =>
-  thresholdLine(i18n, param, triggered) ?? silenceLine(i18n, param, triggered);
+export const alarmLineParts = (i18n: I18n, param: string, triggered: boolean, deviceType?: string | null): AlarmLine | null =>
+  thresholdLine(i18n, param, triggered, deviceType) ?? silenceLine(i18n, param, triggered);
 
 const THRESHOLD = /^(.*) \(([A-Za-z0-9_]+)\), value=([^,]+?)(?:, upper threshold=([^,]+?), lower threshold=([^,]+?))?(?:, extreme value=([^,]+?))?$/;
 /** A silence raised, with the seconds the span rounds where the server wrote them (`silent=`): the line dates its start by them. */
@@ -115,7 +84,7 @@ const isReading = (watched: string): watched is Metric => watched in UNIT;
 
 const ruleName = (i18n: I18n, name: string): string => ruleTitle((key, options) => i18n.t(key, options ?? {}), { name });
 
-const thresholdLine = (i18n: I18n, param: string, triggered: boolean): AlarmLine | null => {
+const thresholdLine = (i18n: I18n, param: string, triggered: boolean, deviceType?: string | null): AlarmLine | null => {
   const match = THRESHOLD.exec(param);
   if (!match) return null;
 
@@ -124,7 +93,7 @@ const thresholdLine = (i18n: I18n, param: string, triggered: boolean): AlarmLine
   if (value === null) return null;
 
   if (!isReading(watched)) {
-    const output = i18n.t(`alerts.output.${watched}`, { defaultValue: watched });
+    const output = outputName((key, options) => i18n.t(key, options ?? {}), watched, deviceType);
     return { rule: ruleName(i18n, name), said: [i18n.t(value > 0 ? 'alarmLine.outputOn' : 'alarmLine.outputOff', { output })], limit: null };
   }
 

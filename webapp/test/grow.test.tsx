@@ -106,6 +106,7 @@ const grow: GrowListItem = {
   endedAt: null,
   createdAt: at(34),
   updatedAt: at(0),
+  owner: null,
   summary: {
     dayNumber: 35,
     stage: 'flowering',
@@ -116,6 +117,7 @@ const grow: GrowListItem = {
     zone: 'UTC',
     isAuto: true,
     groups: [],
+    headPlantIds: [],
     locations: [{ spaceId: 'space-1', plantIds: ['plant-1'] }],
   },
 };
@@ -127,6 +129,7 @@ const entry = (over: Partial<Entry>): Entry => ({
   occurredAt: at(1),
   source: 'human',
   authorId: 'user-anna',
+  editedBy: null,
   growId: 'grow-1',
   spaceId: 'space-1',
   deviceId: null,
@@ -328,6 +331,11 @@ describe('the report tab', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Flower · 1 of 2 plants' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Veg' })).toBeInTheDocument();
+    // A chapter of one day is that day: "Day 1 to 1" named it twice.
+    cleanup();
+    wire.report = { ...REPORT, phases: [{ ...chapterOf('veg', 'vegetative'), endedAt: at(9), dayFrom: 1, dayTo: 1, dayCount: 1 }] };
+    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" />);
+    expect(await screen.findByText(reading('Day 1 · 1 day'))).toBeInTheDocument();
   });
 
   it('says how long a grow ran that ended without a phase, rather than waiting for its first', async () => {
@@ -602,6 +610,14 @@ describe('the head of a grow´s page', () => {
     expect(screen.queryByText(/No phase yet/)).not.toBeInTheDocument();
   });
 
+  it('says so too where the grow still carries the stage its plants were cut in', () => {
+    const plant = (id: string) => ({ id, growId: 'grow-1', strain: 'X', label: id, status: 'harvested', harvest: null, createdAt: at(3) }) as Plant;
+    draw(<GrowHead grow={grow} plants={[plant('a'), plant('b')]} spaces={tent} />);
+
+    expect(screen.getAllByText(/Every plant harvested/).length).toBeGreaterThan(0);
+    expect(screen.queryByText('week 2')).not.toBeInTheDocument();
+  });
+
   /** "Blüte, Woche 1 · 1 Blüte, 1 Veg" read as if the whole grow flowered: a split is named by the plants in its stage. */
   it('names a split by the plants in the stage at its head, without the whole grow´s week', () => {
     const split: GrowListItem = {
@@ -732,7 +748,17 @@ describe('a day of the diary', () => {
   const seen: string[] = [];
 
   /** The card as the grow's own page hands it its reader: the sheet that corrects a line, the curve of a moment. */
-  function Card({ one, live, cameras = true, devices }: { one: GrowDiaryDay; live: boolean; cameras?: boolean; devices?: TimelineDevice[] }) {
+  function Card({
+    one,
+    live,
+    cameras = ['camera-1'],
+    devices,
+  }: {
+    one: GrowDiaryDay;
+    live: boolean;
+    cameras?: string[];
+    devices?: TimelineDevice[];
+  }) {
     const correcting = useCorrecting();
     const reader: DiaryReader = {
       zone: null,
@@ -1436,8 +1462,11 @@ describe('a day of the diary', () => {
     expect(seen).toEqual(['still-1']);
   });
 
-  it('opens today´s picture too for a reader who has no way to the camera', () => {
-    draw(<Card one={day(0, { still: { mediaId: 'still-1', cameraId: 'camera-1', capturedAt: at(0, 9) } })} live cameras={false} />);
+  it.each([
+    ['no camera', []],
+    ['another one: this one was carried to a place that is not theirs', ['camera-2']],
+  ])('opens today´s picture too for a reader who has %s', (_, cameras) => {
+    draw(<Card one={day(0, { still: { mediaId: 'still-1', cameraId: 'camera-1', capturedAt: at(0, 9) } })} live cameras={cameras} />);
 
     expect(screen.queryByRole('link', { name: /Camera picture/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Camera picture of day 35/ }));
@@ -1609,6 +1638,9 @@ describe('the diary', () => {
 
     expect(await screen.findByRole('article', { name: 'Today · Day 35' })).toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Yesterday · Day 34' })).toBeInTheDocument();
+    // The grower's own page opens on today's card, whose picture a phone lays across its head; no day before it leads.
+    expect(screen.getByRole('article', { name: 'Today · Day 35' })).toHaveAttribute('data-lead', 'true');
+    expect(screen.getByRole('article', { name: 'Yesterday · Day 34' })).not.toHaveAttribute('data-lead');
     expect(wire.calls.filter(path => path === '/grows/grow-1/diary')).toHaveLength(2);
   });
 

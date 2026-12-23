@@ -1,4 +1,5 @@
 import type { NotificationCategory, NotificationChannel, NotificationSubjectType, Severity } from '@fg2/shared-types/v1';
+import type { Reader } from '@common/v1/words';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 
 /**
@@ -23,6 +24,15 @@ export interface Announcement {
   body: string;
   /** The camera a subject is looked at on, for a subject whose own id does not address a screen. A week's film is the one. */
   cameraId?: string;
+}
+
+/**
+ * The same before it is known who reads it: one piece of news goes to everybody
+ * who keeps a place, each in their own language and on their own clock, so its
+ * words are written per person, in `NotificationService`.
+ */
+export interface News extends Omit<Announcement, 'title' | 'body'> {
+  words: (reader: Reader) => Pick<Announcement, 'title' | 'body'>;
 }
 
 /** What a channel answers when it has sent something. */

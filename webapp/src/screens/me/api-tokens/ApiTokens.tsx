@@ -1,3 +1,4 @@
+import { KeyRound } from 'lucide-react';
 import { type DateTime } from 'luxon';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -72,7 +73,7 @@ function Tokens() {
   if (!tokens.data) return <LoadFailed read={tokens} />;
 
   const rows = itemsOf(tokens.data);
-  if (rows.length === 0) return <NothingHere>{t('me.apiTokens.none')}</NothingHere>;
+  if (rows.length === 0) return <NothingHere icon={KeyRound}>{t('me.apiTokens.none')}</NothingHere>;
 
   return (
     <section className={`${ui.card} ${ui.stack3} ${styles.tokens}`}>

@@ -126,7 +126,9 @@ class TerpControlViewDelegate extends WatchUi.BehaviorDelegate {
                 _view.setState(:waiting);
             }
         } else if (_view instanceof TerpControlChartView) {
-            if (_view.getSeries() != null) {
+            if (_view.hasError()) {
+                load();
+            } else if (_view.getSeries() != null) {
                 var highlight = nextHighlight(_view.getHighlight());
                 Storage.setValue(TerpControlDevices.stateKey("highlight"), highlight);
                 _view.onHightlightChanged(highlight);

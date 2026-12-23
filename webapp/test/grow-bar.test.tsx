@@ -8,11 +8,18 @@ import { drawAt, json } from './harness';
  * states a length, and it is the six stages as segments with the reached ones filled - a fill by stage put the first
  * day of flowering at two thirds of a way nobody measured.
  */
-const answerGrow = (weeks: number | null) =>
+const answerGrow = (weeks: number | null, phases: { stage: string; startedAt: string; plantIds: null }[] = []) =>
   vi.stubGlobal(
     'fetch',
     vi.fn(async () =>
-      json({ id: 'grow-1', scheme: weeks === null ? null : { grid: Array.from({ length: weeks }, (_, index) => ({ week: index + 1 })) } }),
+      json({
+        id: 'grow-1',
+        type: 'photoperiod',
+        startedAt: '2026-08-01T09:00:00.000Z',
+        phases,
+        scheme: weeks === null ? null : { flipWeek: 4, grid: Array.from({ length: weeks }, (_, index) => ({ week: index + 1 })) },
+        summary: { zone: 'UTC', groups: [] },
+      }),
     ),
   );
 
@@ -36,6 +43,17 @@ describe('a grow´s bar', () => {
     // 35 of 70 days.
     await waitFor(() => expect(screen.getByRole('img').firstElementChild).toHaveStyle({ width: '50%' }));
     expect(screen.getByRole('img').children).toHaveLength(1);
+  });
+
+  it('counts what the scheme still plans from the week an early flip put the grow on', async () => {
+    answerGrow(10, [
+      { stage: 'vegetative', startedAt: '2026-08-01T09:00:00.000Z', plantIds: null },
+      { stage: 'flowering', startedAt: '2026-08-08T09:00:00.000Z', plantIds: null },
+    ]);
+    drawAt(<GrowBar grow={{ growId: 'grow-1', stage: 'flowering', dayNumber: 14 }} label="Phase progress" />);
+
+    // Flipped on day 8 instead of 22: two weeks gone, and six of the seven flowering weeks to come - 14 of 56 days.
+    await waitFor(() => expect(screen.getByRole('img').firstElementChild).toHaveStyle({ width: '25%' }));
   });
 
   it('is the stages again once the grow dries: a scheme plans the growing and not the drying', async () => {

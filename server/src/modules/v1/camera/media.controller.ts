@@ -9,7 +9,7 @@ import { authToken, media as mediaShape, mediaUpload, uploadMediaKind } from '@f
 import { AuthGuard, OptionalSessionGuard } from '@common/auth/auth.guard';
 import { AuthenticatedRequest, TokenService } from '@common/auth/token.service';
 import { AccessGuard, AccessRequest, Caller, Requires } from '@common/v1/access.guard';
-import { AccessService, needToEditEntry, subjectRef } from '@common/v1/access.service';
+import { AccessService, needToEditEntry, refuseTheHost, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { badRequest, conflict, notFound, unprocessable } from '@common/v1/problem';
 import { clampRange, pictureOutsideRange } from '@common/v1/range';
@@ -164,7 +164,8 @@ export class MediaController {
 
   /**
    * Deleting one's own photo is logging; deleting somebody else's is managing -
-   * the same rule the diary entry that carries it is edited by.
+   * the same rule the diary entry that carries it is edited by - and the owner of
+   * the place deletes none of a guest's grow (`refuseTheHost`).
    */
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -177,7 +178,8 @@ export class MediaController {
     const media = await this.media.byId(id);
     if (!media) throw notFound('media_not_found', 'There is no picture with that id.');
 
-    await this.access.require(ctx, subjectRef('media', id), needToEditEntry(ctx, media.uploadedBy));
+    const grant = await this.access.require(ctx, subjectRef('media', id), needToEditEntry(ctx, media.uploadedBy));
+    if (media.uploadedBy !== ctx.userId) refuseTheHost(grant);
 
     // A camera's still is deleted as the camera page deletes it: the films holding it are made again without it.
     const camera = media.kind === 'still' && media.cameraId ? await this.cameras.byId(media.cameraId) : null;

@@ -13,13 +13,13 @@ import styles from './TopBar.module.css';
  * carries a dot while something is open and nothing at all while nothing is, so it reads as quiet rather than as a
  * zero; the link says the count, for anybody who cannot see the dot.
  */
-export function TopBar() {
+export function TopBar({ wide = false }: { wide?: boolean }) {
   const { t } = useTranslation();
   const bell = useBell();
   const feedback = useFeedback();
 
   return (
-    <header className={styles.bar} data-print="omit">
+    <header className={styles.bar} data-wide={wide || undefined} data-print="omit">
       <Link to="/" className={styles.wordmark}>
         <Logo />
       </Link>

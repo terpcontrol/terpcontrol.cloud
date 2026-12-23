@@ -176,7 +176,7 @@ const FIELDS: Readonly<Record<string, Field>> = {
   'control.running': { kind: 'switch' },
   'control.drying': { kind: 'switch' },
   'control.mode': { kind: 'choice', values: 'operatingMode', words: ['operatingMode.label'] },
-  'control.energySaving': { kind: 'switch', words: ['control.rows.mode.energySaving'] },
+  'control.energySaving': { kind: 'switch', words: ['energySaving.label'] },
   'control.germinationChoices.warnTooHumid': { kind: 'switch', as: 'germination.warnTooHumid' },
   'control.germinationChoices.humidifierHolds': { kind: 'switch', as: 'germination.humidifierHolds' },
   'control.preset': { kind: 'choice', values: 'home.stage' },

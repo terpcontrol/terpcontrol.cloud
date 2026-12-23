@@ -262,6 +262,8 @@ export type ChartViewSpan =
 
 export type ChartViewLayout = 'stacked' | 'overlay';
 
+export type ChartViewVpdHalf = 'all' | 'day' | 'night';
+
 export type GrowDayEvent =
   | {
       kind: 'light';
@@ -430,7 +432,7 @@ export interface SchemeAmount {
 
 export interface SchemeWeek {
   /**
-   * 1-based, counted from the start of the grow.
+   * 1-based, laid out from the first day of a grow that is flipped in the grid’s flip week.
    */
   week: number;
   stage: GrowthStage | null;
@@ -688,6 +690,10 @@ export interface PasswordChange {
   newPassword: string;
 }
 
+export interface AccountDeletion {
+  currentPassword: string;
+}
+
 export interface EmailChange {
   currentPassword: string;
   email: string;
@@ -761,6 +767,10 @@ export interface SessionUser {
   handle: string;
   isAdmin: boolean;
   isDemo: boolean;
+}
+
+export interface DemoOffer {
+  available: boolean;
 }
 
 export interface SessionResult {
@@ -1958,7 +1968,14 @@ export interface AlarmRulePage {
   germination?: GerminationChoices | null;
 }
 
+/**
+ * Limits and times outside what `alarm-figures.ts` allows are refused, unless the rule already holds them.
+ */
+
 export interface AlarmRuleCreate {
+  /**
+   * What a message and the lists call the rule, so it cannot be blank.
+   */
   name: string;
   watch: AlarmWatch;
   /**
@@ -1979,6 +1996,9 @@ export interface AlarmRuleCreate {
 }
 
 export interface AlarmRuleUpdate {
+  /**
+   * What a message and the lists call the rule, so it cannot be blank.
+   */
   name?: string;
   watch?: AlarmWatch;
   /**
@@ -2476,7 +2496,7 @@ export interface GrowScheme {
    */
   plantType: string;
   /**
-   * The week the light is flipped; null for an autoflower.
+   * The week of the grid its flowering begins in: the grow is fed from it from the day it enters `flowering`, sooner or later than the grid has it (`schemeDayOf`). Null, or an autoflower, is read by the weeks of the grow.
    */
   flipWeek: number | null;
   /**
@@ -2645,7 +2665,7 @@ export interface GrowSummary {
   preset: string | null;
   phaseDay: number | null;
   /**
-   * Counted like `dayNumber`, so it lines up with the feeding scheme's grid.
+   * Counted like `dayNumber`. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).
    */
   weekNumber: number | null;
   /**
@@ -2664,6 +2684,10 @@ export interface GrowSummary {
    * Empty while every plant shares the headline phase; otherwise every group, that one included.
    */
   groups: PhaseGroup[];
+  /**
+   * The plants that stand in the headline phase: those still standing, or all of them where none stands. A feed for the whole grow goes by the phases they went through. Empty where the counts are hidden.
+   */
+  headPlantIds: string[];
   locations: GrowLocation[];
 }
 
@@ -2698,6 +2722,10 @@ export interface GrowListItem {
   endedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Whose grow it is, where it is not the reader’s own: a guest’s in the reader’s place, or one in a place they are a guest of. Null on their own, and wherever nobody is named.
+   */
+  owner: Person | null;
   summary: GrowSummary;
 }
 
@@ -3256,6 +3284,10 @@ export interface Entry {
    * Who made this happen, whatever wrote it down. Null for what a device, an alarm or the plan engine's own clock did, and set for a plan line somebody drove: a transition carries the person who asked for it.
    */
   authorId: string | null;
+  /**
+   * Who changed the line last, where that is not its author; null once its author corrected it again. The handle is among the `people` the answer names.
+   */
+  editedBy: string | null;
   growId: string | null;
   spaceId: string | null;
   deviceId: string | null;
@@ -3313,6 +3345,10 @@ export interface EntryCreate {
   mediaIds?: string[];
   kind: HumanEntryKind;
   values: EntryValuesDraft;
+  /**
+   * An id the sender makes once per line and repeats when it sends the line again: a line already written under it is answered, not written twice.
+   */
+  sendId?: string;
 }
 
 export interface EntryUpdate {
@@ -3428,6 +3464,10 @@ export interface Media {
   orientation: CameraOrientation | null;
   render: MediaRender | null;
   /**
+   * True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.
+   */
+  picturesGone?: boolean;
+  /**
    * Set on an `export` row and on nothing else; it is what the export is polled by.
    */
   exportJob: MediaExportJob | null;
@@ -3519,6 +3559,9 @@ export interface Camera {
    */
   tunnel: boolean;
   model: CameraModel | null;
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds: number;
   orientation: CameraOrientation;
   nightOff: boolean;
@@ -3563,6 +3606,9 @@ export interface ControllerCameraCreate {
    */
   looksAt?: string | null;
   plantIds?: string[];
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds?: number;
   orientation?: CameraOrientation;
   nightOff?: boolean;
@@ -3584,6 +3630,9 @@ export interface StandaloneCameraCreate {
    */
   looksAt?: string | null;
   plantIds?: string[];
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds?: number;
   orientation?: CameraOrientation;
   nightOff?: boolean;
@@ -3605,6 +3654,9 @@ export interface RtspCameraCreate {
    */
   looksAt?: string | null;
   plantIds?: string[];
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds?: number;
   orientation?: CameraOrientation;
   nightOff?: boolean;
@@ -3647,6 +3699,9 @@ export interface CameraUpdate {
    */
   looksAt?: string | null;
   plantIds?: string[];
+  /**
+   * From one read to the next; written, 30 to 3600.
+   */
   stillIntervalSeconds?: number;
   orientation?: CameraOrientation;
   nightOff?: boolean;
@@ -3916,6 +3971,22 @@ export interface ChartViewDefinition {
    * Width of one bucket, which is what decides how many points come back.
    */
   intervalSeconds: number;
+  /**
+   * Whether the window's diary lines stand beside the curves. Absent in a request means they do; an answer always says it.
+   */
+  diary?: boolean;
+  /**
+   * Whether the devices' own lines do, answered and left out as `diary` is.
+   */
+  machine?: boolean;
+  /**
+   * Absent means day and night.
+   */
+  vpdHalf?: 'all' | 'day' | 'night';
+  /**
+   * An earlier grow or another place laid over the curves. Absent means none.
+   */
+  compare?: GrowOrSpaceRef | null;
 }
 
 export interface ChartView {
@@ -4117,13 +4188,17 @@ export interface GrowCard {
    */
   isAuto: boolean;
   /**
-   * Null where the owner hides counts.
+   * On the card of a place the plants standing there. Null where the owner hides counts.
    */
   plantCount: number | null;
   /**
    * How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.
    */
   standingCount: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
   /**
    * Each strain once, in the order it was planted.
    */
@@ -4361,13 +4436,17 @@ export interface OverviewGrow {
    */
   isAuto: boolean;
   /**
-   * Null where the owner hides counts.
+   * On the card of a place the plants standing there. Null where the owner hides counts.
    */
   plantCount: number | null;
   /**
    * How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.
    */
   standingCount: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
   /**
    * Each strain once, in the order it was planted.
    */
@@ -4378,7 +4457,7 @@ export interface OverviewGrow {
    */
   stageGroups: GrowCardStageGroup[];
   /**
-   * Counted like the day counter, so it lines up with the feeding scheme's grid.
+   * Counted like the day counter. Which week of its feeding scheme the grow is on also follows the flip (`schemeWeekAt`).
    */
   weekNumber: number | null;
   placedAt: string;
@@ -5074,6 +5153,18 @@ export interface MyGrowCard {
    */
   plantCount: number | null;
   /**
+   * How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.
+   */
+  standingCount: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
+  /**
+   * Each stage the plants still standing are in, with how many; every plant’s where none stands.
+   */
+  stageGroups: GrowCardStageGroup[];
+  /**
    * Each strain once, in the order it was sown.
    */
   strains: StrainCount[];
@@ -5152,6 +5243,14 @@ export interface PublicGrowPage {
    * Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today.
    */
   stageWeek: number | null;
+  /**
+   * Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.
+   */
+  allCut: boolean;
+  /**
+   * Each stage the plants still standing are in, with how many; every plant’s where none stands.
+   */
+  stageGroups: GrowCardStageGroup[];
   plantCount: number | null;
   strains: string[];
   coverMediaId: string | null;

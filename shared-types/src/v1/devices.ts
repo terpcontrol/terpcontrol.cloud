@@ -24,7 +24,7 @@ import {
 import { DEVICE_SETTING_RANGES, OPERATING_MODES } from './configuration-fields.js';
 import { RELEASE_CHANNELS } from './firmware-channels.js';
 import { changeNote } from './changes.js';
-import { SOCKET_ADDRESS_MAX_LEN, SOCKET_CREDENTIAL_MAX_LEN, SOCKET_HOLD_MAX_SECONDS } from './socket-report.js';
+import { SOCKET_ADDRESS_MAX_LEN, SOCKET_CREDENTIAL_MAX_LEN, SOCKET_HOLD_MAX_SECONDS, socketAddressOf } from './socket-report.js';
 
 /**
  * The device half of the `/v1` contract: what a device is, what it runs and what
@@ -726,7 +726,7 @@ export const socketSetCommand = named(
       .string()
       .min(1)
       .max(SOCKET_ADDRESS_MAX_LEN)
-      .regex(/^\S+$/, 'An address the device can reach carries no spaces')
+      .refine(address => socketAddressOf(address) === address, 'A host name or an IPv4 address, with a port where it needs one: no scheme, no path, no closing dot, no spaces')
       .describe('Host or IP the device reaches the socket at, over plain HTTP on the local network.'),
     credentials: socketCredentials.nullable(),
     timer: socketTimer.nullable().describe('Only `pump` and `custom_timer` run on one.'),
@@ -1152,16 +1152,19 @@ export const alarmRulePage = named(
  */
 export const alarmRuleCreate = named(
   'AlarmRuleCreate',
-  alarmRule.pick({
-    name: true,
-    watch: true,
-    forSeconds: true,
-    severity: true,
-    enabled: true,
-    cooldownSeconds: true,
-    repeatSeconds: true,
-    delivery: true,
-  }),
+  alarmRule
+    .pick({
+      name: true,
+      watch: true,
+      forSeconds: true,
+      severity: true,
+      enabled: true,
+      cooldownSeconds: true,
+      repeatSeconds: true,
+      delivery: true,
+    })
+    .extend({ name: z.string().trim().min(1).describe('What a message and the lists call the rule, so it cannot be blank.') })
+    .describe('Limits and times outside what `alarm-figures.ts` allows are refused, unless the rule already holds them.'),
 );
 
 /**

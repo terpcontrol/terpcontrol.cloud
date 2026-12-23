@@ -394,6 +394,16 @@ describe('Start of a silent device that has not been handed what was stored', ()
   });
 });
 
+/** The grow of the place as its own read answers it, fed by a scheme of twelve weeks and with no phase to shift it. */
+const fedGrow = {
+  id: 'grow-1',
+  type: 'photoperiod',
+  startedAt: '2026-01-01T09:00:00.000Z',
+  phases: [],
+  scheme: { flipWeek: 4, grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) },
+  summary: { zone: 'UTC', groups: [] },
+};
+
 describe('Start of one place with a camera and a grow', () => {
   beforeEach(() => onePlace(overviewOf({ cameras: [camera()], grows: [growOf()] }), true));
 
@@ -477,6 +487,14 @@ describe('Start of one place with a camera and a grow', () => {
 
     const row = (await screen.findByText('Amnesia Haze and Gelato 41, second run')).closest('a')!;
     expect(row).toHaveTextContent(/second runBlue Dream · Fed 3 days agoDay 29/);
+  });
+
+  it('says of a camera carried here just now that nothing has come from here yet', async () => {
+    onePlace(overviewOf({ cameras: [{ ...camera(), lastStillAt: null, stills: [] }], deviceIds: [], values: [] }), true);
+    draw();
+
+    expect(await screen.findByText('Terp Cam has not delivered a picture here yet')).toBeInTheDocument();
+    expect(screen.getByText(/No picture here yet/)).toBeInTheDocument();
   });
 
   it('names the place with how fresh its readings are, and says in one sentence that all is well', async () => {
@@ -602,6 +620,29 @@ describe('Start of one place with a camera and a grow', () => {
     expect(bottom).toBeLessThan(40);
   });
 
+  /** The fall of the line's colour under it is decoration: it follows the line's own strokes and ends where the record does. */
+  it('lets the colour fall under each heard piece of a curve, and under no silence', () => {
+    // Two hours heard, four silent, two heard again, and one reading alone after another silence.
+    const minutes = [600, 570, 540, 510, 480, 240, 210, 180, 150, 120, 10];
+    const timeline = {
+      startsAt: ago(24 * 60),
+      endsAt: ago(0),
+      panels: [
+        { metric: 'temperature', points: minutes.map((before, index) => ({ measuredAt: ago(before), value: 24 + (index % 2) })), targets: [] },
+      ],
+      nights: [],
+      transitions: [],
+    } as unknown as SpaceTimeline;
+    const { container } = drawAt(<DayCurve timeline={timeline} targets={null} metric="temperature" label="Temperature" />);
+
+    const [fall, line] = [...container.querySelectorAll('svg g > path')].map(path => path.getAttribute('d')!);
+    // The line is three strokes; the fall is the two that have a length, each closed down to the floor of the plot.
+    expect(line.match(/M/g)).toHaveLength(3);
+    expect(fall.match(/M/g)).toHaveLength(2);
+    expect(fall.match(/,48 L[\d.]+,48 Z/g)).toHaveLength(2);
+    expect(fall.startsWith(line.slice(0, line.indexOf(' M')))).toBe(true);
+  });
+
   /** The offer stood at the foot of the other column, the tiles alone on the left (the design's walk of 2026-11-26). */
   it('offers the grow under the tiles, where the grow will stand once it is started', async () => {
     onePlace(overviewOf(), true);
@@ -639,7 +680,7 @@ describe('Start of one place with a camera and a grow', () => {
   });
 
   it('says what is left where a feeding scheme states how long the grow runs', async () => {
-    server.grow.set('grow-1', { id: 'grow-1', scheme: { grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) } });
+    server.grow.set('grow-1', fedGrow);
     draw();
 
     // Day 29 is week 5 of 12.
@@ -648,8 +689,8 @@ describe('Start of one place with a camera and a grow', () => {
 
   /** A grow reopened after its last plant came down read "Noch keine Phase", as if it waited for one. */
   it('says of a running grow whose plants are all harvested that they are, and no stage or harvest to come', async () => {
-    server.grow.set('grow-1', { id: 'grow-1', scheme: { grid: Array.from({ length: 12 }, (_, week) => ({ week: week + 1, amounts: [] })) } });
-    onePlace(overviewOf({ grows: [growOf({ stage: null, stageWeek: null, standingCount: 0 })] }), true);
+    server.grow.set('grow-1', fedGrow);
+    onePlace(overviewOf({ grows: [growOf({ stage: null, stageWeek: null, standingCount: 0, allCut: true })] }), true);
     draw();
 
     expect((await screen.findByText('Every plant harvested')).closest('a')).toHaveAttribute('href', '/grow');
@@ -1511,7 +1552,7 @@ describe('Start of a place that only regulates', () => {
       within(sheet)
         .getAllByRole('link')
         .map(link => link.getAttribute('href')),
-    ).toEqual(['/claim', '/grows/new', '/cameras/add']);
+    ).toEqual(['/claim', '/grows/new?space=none', '/cameras/add']);
   });
 
   it('offers the owner two things behind the ⋯ beside the name: the page that edits the place, and adding a device to it', async () => {
@@ -1625,9 +1666,19 @@ describe('the states of Start', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'What do you start with?' })).toBeInTheDocument();
     expect(screen.getAllByRole('link').map(link => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Add a devicewith the code on its display', '/claim'],
-      ['Start a grow without a deviceA diary with photos, watering and feeding', '/grows/new'],
+      ['Start a grow without a deviceA diary with photos, watering and feeding', '/grows/new?space=none'],
       ['I have an invitation ›', '/join'],
     ]);
+  });
+
+  it('offers no demo where the server has none', async () => {
+    server.demo = false;
+    server.home = homeOf([]);
+    const { client } = draw();
+
+    expect(await screen.findByRole('link', { name: /^Add a device/ })).toBeInTheDocument();
+    await waitFor(() => expect(client.getQueryData(['demo-offer'])).toEqual({ available: false }));
+    expect(screen.queryByRole('button', { name: /^Look at the demo/ })).not.toBeInTheDocument();
   });
 
   it('says what the demo costs, and asks before it takes it', async () => {
@@ -2351,7 +2402,7 @@ describe('Start with several places', () => {
     // further down a phone's page.
     await waitFor(() =>
       expect(cards[0]).toHaveTextContent(
-        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂65 %LightHumidity 12 % too highLight on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
+        /^Tent 2off target25.1 °CTemperature72 %Humidity1.03 kPaVPD880 ppmCO₂65 %LightHumidity 12 % too highLight on until \d\d:\d\d · Heater off · Dehumidifier running · CO₂ valve closedTemperature · 24 hHumidity · 24 hAutumn cuttings · Day 9 · VegPicture from \d\d:\d\d1 task due$/,
       ),
     );
     // The figure off its target is drawn so.
@@ -2372,6 +2423,65 @@ describe('Start with several places', () => {
     expect(screen.getByRole('region', { name: 'In no room' })).toContainElement(cards[1]);
   });
 
+  /**
+   * From a desktop's width each card carries its place's last day as two small curves, which is one read per place that
+   * Start made for nothing before (Chris, 2026-12-22, taking the look as built): the read a place's own Start and
+   * Verlauf open on, and only where the curves are drawn.
+   */
+  it('draws the last day on a card from 1100 px, and reads it only there', async () => {
+    const asked = () => server.calls.filter(call => call.endsWith('/timeline'));
+    const windowOf = (width: number) =>
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1]),
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+
+    // A tablet beside the rail: one column of cards, as short as a phone's.
+    windowOf(1099);
+    const narrow = draw();
+    expect(await screen.findByText(/Dehumidifier running/)).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /over the last 24 hours/ })).not.toBeInTheDocument();
+    expect(asked()).toEqual([]);
+    narrow.unmount();
+
+    windowOf(1100);
+    draw();
+    const card = (await screen.findByText(/Dehumidifier running/)).closest('a')!;
+    await waitFor(() =>
+      expect(
+        within(card)
+          .getAllByRole('img')
+          .map(curve => curve.getAttribute('aria-label')),
+      ).toEqual([expect.stringMatching(/^Temperature over the last 24 hours/), expect.stringMatching(/^Humidity over the last 24 hours/)]),
+    );
+    expect(asked()).toEqual(['GET /spaces/space-2/timeline', 'GET /spaces/space-1/timeline']);
+  });
+
+  /** A record of two hours stood under "24 h": the curve begins where the record does, and its caption says since when, as its tile does. */
+  it('says since when under the curve of a record younger than a day', async () => {
+    const young = (from: number) => Array.from({ length: 12 }, (_, index) => ({ measuredAt: ago(120 - index * 10), value: from + (index % 2) }));
+    server.timeline = {
+      spaceId: 'space-2',
+      range: '24h',
+      startsAt: ago(24 * 60),
+      endsAt: ago(0),
+      panels: [
+        { metric: 'temperature', points: young(24), targets: [] },
+        { metric: 'humidity', points: young(60), targets: [] },
+      ],
+      nights: [],
+      transitions: [],
+    } as unknown as SpaceTimeline;
+    draw();
+
+    const card = (await screen.findByText(/Dehumidifier running/)).closest('a')!;
+    await waitFor(() => expect(card).toHaveTextContent(`Temperature · since ${hhmm(ago(120))}Humidity · since ${hhmm(ago(120))}`));
+    expect(card).not.toHaveTextContent('24 h');
+    // A reader who hears the curve is told the same reach as the one who sees its caption.
+    expect(within(card).getAllByRole('img')[0]).toHaveAccessibleName(new RegExp(`^Temperature since ${hhmm(ago(120))}, between `));
+  });
+
   /** In the order every page leads with them: the card's answer carries the newer, the mothers have stood there longer. */
   it('names both grows on the card of a place that holds two, the one standing there longest first', async () => {
     const here = (hoursAgo: number) => ({
@@ -2387,6 +2497,42 @@ describe('Start with several places', () => {
 
     const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-2');
     await waitFor(() => expect(card()).toHaveTextContent('Mothers, Autumn cuttings'));
+  });
+
+  /** As the grow's own row and page say it: "Flower" alone read as if every plant here flowered. */
+  it('names a split by the plants in the stage at its head, and says of plants all cut that they are', async () => {
+    const split = growOf({
+      growId: 'grow-2',
+      name: 'Autumn cuttings',
+      dayNumber: 9,
+      plantCount: 3,
+      standingCount: 3,
+      allCut: false,
+      stageGroups: [
+        { stage: 'flowering', plantCount: 1 },
+        { stage: 'vegetative', plantCount: 2 },
+      ],
+    });
+    server.home = homeOf([cardOf({ grow: growOf({ plantCount: 2, standingCount: 0, allCut: true }) }), { ...tent(), grow: split }], true);
+    draw();
+
+    const card = (spaceId: string) => screen.getAllByRole('link').find(link => link.getAttribute('href') === `/spaces/${spaceId}`);
+    await waitFor(() => expect(card('space-2')).toHaveTextContent('Autumn cuttings · Day 9 · Flower · 1 of 3 plants'));
+    expect(card('space-1')).toHaveTextContent('Every plant harvested');
+  });
+
+  it('says of a grow on a card whose it is where that is somebody else, beside its name where the place holds two', async () => {
+    const here = { endedAt: null, summary: { locations: [{ spaceId: 'space-2' }] } };
+    const theirs = standing('space-2', { id: 'grow-2', name: 'Autumn cuttings', owner: { id: 'user-guest', handle: 'lea' }, ...here });
+    server.grows = [theirs];
+    const { unmount } = draw();
+    const card = () => screen.getAllByRole('link').find(link => link.getAttribute('href') === '/spaces/space-2');
+    await waitFor(() => expect(card()).toHaveTextContent('Autumn cuttings · Day 9 · Veg · by @lea'));
+
+    unmount();
+    server.grows = [theirs, standing('space-2', { id: 'grow-3', name: 'Mothers', owner: null, ...here })];
+    draw();
+    await waitFor(() => expect(card()).toHaveTextContent(/Autumn cuttings by @lea, Mothers(?! by)|Mothers, Autumn cuttings by @lea/));
   });
 
   it('counts a step of the grow plan waiting for its word among what is due at a place', async () => {

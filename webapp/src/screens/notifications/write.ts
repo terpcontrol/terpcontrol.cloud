@@ -31,13 +31,15 @@ export const useWriteNotifications = (me: Me) => {
      * Writes `change` and answers with `label`. Taken back by what the changed parts held before - or by `back`,
      * where a part is a table and only one cell of it moved - and `undone` is what the toast says holds again. The
      * quiet hours are one control whichever end moved, so their next answer takes the last one's place. Without
-     * `undone` there is no way back: a chat that was unlinked is linked again by its link alone.
+     * `undone` there is no way back: a chat that was unlinked is linked again by its link alone. `done` closes a form
+     * once it is stored: closed before, a refused save took what was typed with it.
      */
     write: (
       change: Partial<NotificationSettings>,
       label: string,
       undone: string | null,
       back?: (now: NotificationSettings) => Partial<NotificationSettings>,
+      done?: () => void,
     ) => {
       const before = Object.fromEntries(Object.keys(change).map(key => [key, me.notifications[key as keyof NotificationSettings]]));
       const from = 'quietHours' in change ? 'notifications.quietHours' : undefined;
@@ -45,7 +47,7 @@ export const useWriteNotifications = (me: Me) => {
         { notifications: notificationsWith(me.notifications, change) },
         label,
         undone === null ? null : { to: within(back ?? (() => before)), undone },
-        undefined,
+        done,
         from,
       );
     },

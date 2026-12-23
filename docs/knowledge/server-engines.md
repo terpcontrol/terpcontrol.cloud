@@ -16,6 +16,8 @@ paths:
   - shared-types/src/v1/configuration-fields.ts
   - shared-types/src/v1/climate-presets.ts
   - shared-types/src/v1/alert-routing.ts
+  - shared-types/src/v1/alarm-figures.ts
+  - shared-types/src/v1/called.ts
   - shared-types/src/v1/plan-clock.ts
 ---
 # Server engines
@@ -38,6 +40,40 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   every value: it is refused on create and on an update that brings a `watch`, 422 `limits_contradict`
   (`refuseContradiction`, `alarm-rule.service.ts`; the redesign session of 2026-11-13, after "über 70, unter 80"
   fired at once).
+- **A rule holds no figure that keeps it from ever firing** (`shared-types/src/v1/alarm-figures.ts`, the one table
+  the sheet and the server refuse by): each reading's limits between what a tent, a fridge or an unheated room can
+  read, an output's on the scale its series carries, `forSeconds` up to a day, `repeatSeconds` up to a week, neither
+  negative. Outside it: 400 `validation_failed`, `too_big` / `too_small` per field, as a target is refused. A figure
+  sent as it is stored passes, since the sheet sends a rule whole and older rules hold odd ones. A rule's name is
+  never blank (400 on create and update); the sheet names one saved without after what it watches (`nameOf`,
+  `alarms/rules.ts`).
+- **Readings a device kept while it was offline are judged by their own time** (`AlarmEngineService.onSample`,
+  `isReplayed`): how long a value was out of bounds, and when an episode began and ended, come from the readings'
+  stamps, not from their arrival, which is seconds for hours of them. **An alarm that is already over when they
+  arrive goes to the diary and Meldungen only** - no push, mail, Telegram or webhook (Chris, 2026-12-22). One that
+  still holds at the first current reading is said then, once, with "seit" and its start; until then its rule
+  carries `state.untold`. **An alarm people know of is not told "over" by the buffer**: one good reading in it says
+  nothing about now, and "over" went out for a tent that had long been out again.
+  Its end is written to the record at its own time, and the rule keeps the alert's id in `state.endHeld` - stored, so
+  a restart in between changes nothing - until a reading decides (`confirmEnd`):
+  - **In the band, and current**: it is said then.
+  - **Out of the band within `GAP_MS` (10 min) of the end**, in the buffer or after it: the alert is opened again
+    (`AlertService.reopen`, which takes the diary's "over" line back) and goes on as one, without a second patience.
+  - **Out of the band later than that**: the end was one and stays in the record. The next alarm rings after its own
+    patience and takes the place of the "over"; it says "neu seit" with its start, or whoever still waits would read a
+    repeat of the first. If the reading is back before that one rings, the "over" is said after all. Before this, a
+    warning that does not repeat was silent for good when the tent was too warm again hours later.
+  A device that never comes back leaves the end in the record and nobody told; switching the rule off, pointing it at
+  another reading or a rest in germination drops the message.
+- **What counts as out of the buffer** (`isReplayed`): a reading more than 15 s older than the device's readings
+  usually are when they arrive steadily one after the other, so a clock that is slow or fast does not matter, and times
+  out of the buffer are put right by how far it is off. That usual age moves only after six steady readings in a row:
+  a bad link can let a buffer out one message at a time for a moment, and its age is then no clock's. The drawback: once
+  a fast clock is put right on a link with uneven delays, an alarm can wait for minutes, until two readings in a row are
+  equally old. Moving it for six readings within 15 s of each other as well was tried and does not hold: the first
+  messages of a trickling buffer that come at once still fall into that span, and the rest of it is taken for now.
+  The usual age is in memory only: after a restart it is learned from the first two readings that are equally old, and
+  until then a buffer from a fast clock is recognised only where it is older than that clock is ahead.
 - The health loop (`alarm-health.service.ts`, every 60 s) raises what no reading reports: the `offline` rule every
   device carries (critical, repeating every 30 min) and a camera's stale warning (on unless the camera turns it off).
   Silence counts from `heardAt`, the later of `state.lastSeenAt` and the newest stored sample
@@ -182,10 +218,25 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   broker was away - mail takes 5 connections at a time, with 2 more for the mails about an account's access, the
   Telegram bot sends 3 messages, and an account gets 5 pushes at a time and 30 s for all of them. An account keeps 100
   push subscriptions; the oldest goes for a new one, and that browser's switch in the app stays on all the same.
+- **A notification is written in the account's language** (Chris, 2026-12-22; `preferences.locale`, times in
+  `preferences.timezone`), each person of a place in their own, a rule's own mail and a plan's mails in the device
+  owner's. It names the place, the rule and the device as the app does and gives a figure with its unit, never an id:
+  "Zelt 1: Zu warm" / "Temperatur 32,5 °C · über 31 °C · Controller". The server's few words are in
+  `server/src/common/v1/words.ts`, which `server-words.spec.ts` holds to the webapp's catalogues; what a thing is
+  called - the rule's title, "Kompressor" on a fridge - is decided in `shared-types/src/v1/called.ts` for both. A
+  message is a function of its reader (`News.words`, `notification.types.ts`) that `NotificationService` calls per
+  account; `NamesService` looks the names up. A webhook's fields and `{{placeholders}}` are a contract with somebody's
+  automation and stay as they are: only `title` and `body`, the text for people, follow the language.
+- A webhook switched on is given no row of the grid by itself - it may drive something at home -, and its card says
+  so, as the other channels' cards do.
 - The routing rules the alarm screens state too are `shared-types/src/v1/alert-routing.ts`, so a change there reaches
   both: `alertCategory`; `silenceOf` (a mute holds back everything, quiet hours never a critical alarm), with
   `inQuietWindow` on the account's clock; the 30-minute repeat a critical rule is written with; the mail floor (at
   most one mail per rule every 5 minutes, for a rule's own mail delivery only).
+- What concerns a grow is told to the people of the places it stands in; its owner is told only while they are one of
+  them, or while some of it stands in no place (`RecipientsService.forGrow`). A guest whose access ended hears nothing
+  more about the grow they left in a host's place, and a task given to them goes to the
+  people of the place (builder's reading of Chris's rule of 2026-12-22, ADR 0001, "Access").
 - The login address gets nothing unless the person asks: `POST /v1/me/email-alarms` routes to it in one tap. Channels
   (mail, webhook, Web Push, one Telegram bot per install) are off until configured; a Telegram reply under a message
   about an alert or a task becomes a diary entry - text only. Anything else a linked chat sends (a message of its own,
@@ -533,6 +584,17 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
   the new start under a report whose first chapter began at the old one. A phase or a placement that began later
   than the grow is a fact of its own and stays. The mirror of `startCarriedBy` in the phase writer, which moves
   the start with a first phase that is corrected.
+- **A chapter of the Bericht counts the lines of its grow days**, not of the hours since its phase was set
+  (`tellsOf`, `diary/report.service.ts`; Chris, 2026-12-22): what was watered in the morning of the day the grow went
+  into flower in the evening was in no chapter. Only a day two phases of the same plants began on is divided at the
+  moment the second did, so that nothing is counted twice. A line from before the grow's start is in no chapter.
+- **What a place, its device and a card say of a grow is about its plants there** (`plantsIn` before
+  `growCardOf`, `grow/grow-serialiser.ts`; Chris, 2026-12-22): of a grow split over two places the tent with the
+  flowering plants said "Trocknung", the stage of the rest of it elsewhere. Without plants in the record it is the
+  whole grow's.
+- **That every plant is cut is said as `allCut`, not worked out from the counts**: a reader the owner hides counts
+  from - every link by default - gets `standingCount: null` and was told the stage of plants long cut. A link whose
+  window has ended is told of the plants as they were at its end (`plantsUpTo`).
 - **A day's share is the 24-hour verdict asked of one date** (`day-climate.ts` calls `verdictOf`) over 5-minute
   means, judged by the target record alone: a day before the record's first row has no share (the verdict's own
   fallback, the first row standing for everything before it, is not used here), a day whose record begins inside it

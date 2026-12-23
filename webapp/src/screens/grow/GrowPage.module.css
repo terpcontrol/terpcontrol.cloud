@@ -108,6 +108,16 @@
   content: '';
 }
 
+/* Whose grow it is stands last and is what wraps on a phone: its tap area grows down and not up, over the terms above. */
+.whose button {
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.whose button::after {
+  top: 0;
+}
+
 .public {
   display: inline-flex;
   align-items: center;
@@ -129,11 +139,28 @@
   margin-top: var(--space-2);
 }
 
-/* Dense rows, a rule apart: the plants, the scheme's weeks. */
+/* What the menu does not offer on somebody else's grow, and who can. */
+.menuNote {
+  max-width: 260px;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Dense rows, a rule apart, on one card as every other list of the app stands (`ui/Rows.module.css`): the plants. */
 .rows {
   margin: 0;
   padding: 0;
+  overflow: hidden;
   list-style: none;
+  background: var(--card);
+  border: var(--rule-solid);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.rows:empty {
+  display: none;
 }
 
 .row {
@@ -141,8 +168,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-bottom: var(--rule-solid);
+  min-height: 58px;
+  padding: var(--space-2) var(--space-4);
+}
+
+.row + .row {
+  border-top: var(--rule-solid);
 }
 
 .row[data-current='true'] {
@@ -173,6 +204,25 @@
   flex-shrink: 0;
   font-size: var(--text-xs);
   text-align: right;
+}
+
+/* On a phone the two ways out of this grow - to every grow, to a new one - are words in the brand's blue, a finger
+   high and without a frame: the first framed thing on the page is then the grow's own name and bar, not two
+   buttons over it. */
+@media (max-width: 899px) {
+  .actions > .pill {
+    padding: 0;
+    background: none;
+    border-color: transparent;
+  }
+
+  .actions > .pill + .pill {
+    margin-left: var(--space-3);
+  }
+
+  .actions {
+    margin-bottom: 0;
+  }
 }
 
 @media (min-width: 900px) {

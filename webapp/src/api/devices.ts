@@ -28,7 +28,7 @@ import { heardAt } from '@fg2/shared-types/v1-schemas/value-age.js';
 import { LIVENESS_RANK } from '@/ui/age';
 import { api } from './client';
 import { serverNow } from './clock';
-import { invalidate, useWrite, useWriteSettled } from './write';
+import { invalidate, placeChanged, useWrite, useWriteSettled } from './write';
 
 /**
  * The pattern for every read: a key, a route, and a type that comes from the
@@ -243,7 +243,7 @@ export const useSaveConfiguration = () =>
         preset,
         bands,
       }),
-    client => invalidate(client, ['devices']),
+    placeChanged,
   );
 
 /**
@@ -262,11 +262,11 @@ export const useConfigure = (deviceId: string) =>
         page ? { ...page, items: page.items.map(one => (one.id === device.id ? device : one)) } : page,
       );
       client.setQueryData(['devices', device.id], device);
-      void invalidate(client, ['devices'], ['spaces'], ['home']);
+      void placeChanged(client);
     },
   );
 
-const deviceMoved = (client: QueryClient): void => void invalidate(client, ['devices'], ['spaces'], ['home'], ['cameras']);
+const deviceMoved = (client: QueryClient): void => void placeChanged(client);
 
 /**
  * What a person decides about a device: what it is called, and where it stands.

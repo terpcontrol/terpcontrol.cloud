@@ -57,6 +57,8 @@ interface EntryDraft extends EntrySubject {
   /** The build a device ran when it wrote the line. */
   firmware?: EntryFirmware | null;
   mediaIds?: string[];
+  /** The id a person's app gave the line; written twice under one it is refused as a duplicate key. */
+  sendId?: string;
 }
 
 /** One line off a device's log topic, with what the protocol module knows about where the device stands. */
@@ -82,6 +84,11 @@ export class EntryWriterService {
     @Optional() @InjectModel(MODEL_V1.firmware) private readonly firmwares: Model<StoredFirmware> | null = null,
   ) {}
 
+  /** Takes a line of an alert out again, because what it said did not hold. */
+  public async takeBack(alertId: string, messageKey: string): Promise<void> {
+    await this.entries.deleteMany({ alertId, 'message.key': messageKey });
+  }
+
   public async write(draft: EntryDraft): Promise<EntryDocument> {
     const createdAt = new Date();
     const entry: EntryDocument = {
@@ -91,6 +98,7 @@ export class EntryWriterService {
       occurredAt: draft.occurredAt ?? createdAt,
       source: draft.source,
       authorId: draft.authorId,
+      editedBy: null,
       growId: draft.growId ?? null,
       spaceId: draft.spaceId ?? null,
       deviceId: draft.deviceId ?? null,
@@ -105,6 +113,7 @@ export class EntryWriterService {
       firmware: draft.firmware ?? null,
       mediaIds: draft.mediaIds ?? [],
       undoUntil: undoUntil(draft, createdAt),
+      ...(draft.sendId ? { sendId: draft.sendId } : {}),
     };
 
     await this.entries.create(entry);

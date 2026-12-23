@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import type { Entry, GrowListItem, GrowSeries, MeasurementDefinition, Plant } from '@fg2/shared-types/v1';
@@ -15,7 +15,8 @@ import { useLog } from '@/log/log-context';
 import { Asking } from '@/ui/Asking';
 import { authorOf, growDayOf, headlineOf, KIND_ICON } from '@/ui/entries';
 import { LoadFailed, NoLongerHere, NothingHere, Refused, RefreshFailed, Waiting } from '@/ui/PageState';
-import { enough, growStanding, useMayWith } from '@/ui/session-access';
+import { enough, growStanding, useHosts, useMayWith } from '@/ui/session-access';
+import { Menu } from '@/ui/Menu';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
 import { zoned, NARROW_DAY, useZone } from '@/ui/zone';
@@ -60,8 +61,10 @@ export function PlantPage() {
   );
   const spaces = useSpaces();
   const mayWith = useMayWith();
+  const hosts = useHosts();
   const [sheet, setSheet] = useState<PlantSheet | null>(null);
   const [removing, setRemoving] = useState(false);
+  const more = useRef<HTMLDivElement>(null);
   const remove = useRemovePlant();
   // Asked of a plant that came down, which is what has a harvest's line to be weighed on.
   const harvests = useHarvests(growId, plants.data?.items.some(one => one.id === plantId && one.harvest !== null) === true);
@@ -130,6 +133,29 @@ export function PlantPage() {
           {' · '}
           {t('grow.plant.ofCount', { index: all.indexOf(plant) + 1, count: all.length })}
         </span>
+        {mayManage ? (
+          <div className={styles.more} ref={more}>
+            <Menu label={t('grow.plant.menuLabel', { name: plant.label })} words={t('grow.menu.more')}>
+              <button type="button" onClick={() => setSheet('move')}>
+                {t('grow.plant.move')}
+              </button>
+              {/* Splitting every plant out of a grow splits nothing - the sheet refuses it, so it is not offered. */}
+              {all.length > 1 ? (
+                <button type="button" onClick={() => setSheet('split')}>
+                  {t('grow.plant.split')}
+                </button>
+              ) : null}
+              <button type="button" onClick={() => setSheet('rename')}>
+                {t('grow.plant.rename')}
+              </button>
+              {hosts(grow.data) ? null : (
+                <button type="button" onClick={() => setRemoving(true)}>
+                  {t('grow.plant.remove')}
+                </button>
+              )}
+            </Menu>
+          </div>
+        ) : null}
       </header>
 
       <RefreshFailed failedAt={grow.isError ? grow.dataUpdatedAt : null} now={now} />
@@ -187,20 +213,10 @@ export function PlantPage() {
         </ul>
       )}
 
-      {/* One form for the plant's actions: words alone, as a grow's own. */}
-      {mayManage ? (
+      {/* What comes next for this plant stands under its record as the one button of the page: the cut while it stands,
+          the weights once it is down. Everything done to it now and then is behind the ⋯ beside its name. */}
+      {mayManage && (standing(plant) || (plant.harvest !== null && harvests.isSuccess)) ? (
         <div className={ui.wrap} role="group" aria-label={t('grow.plant.actionsLabel')}>
-          <button type="button" className={ui.button} onClick={() => setSheet('move')}>
-            {t('grow.plant.move')}
-          </button>
-          {/* Splitting every plant out of a grow splits nothing, and a plant
-              already down cannot come down again - the sheets refuse both, so
-              neither is offered. */}
-          {all.length > 1 ? (
-            <button type="button" className={ui.button} onClick={() => setSheet('split')}>
-              {t('grow.plant.split')}
-            </button>
-          ) : null}
           {standing(plant) ? (
             <button type="button" className={ui.button} onClick={() => setSheet('harvest')}>
               {t('grow.plant.harvest')}
@@ -212,12 +228,6 @@ export function PlantPage() {
               {t(Object.values(weighed).includes(null) ? 'grow.plant.weigh' : 'grow.plant.reweigh')}
             </button>
           ) : null}
-          <button type="button" className={ui.button} onClick={() => setSheet('rename')}>
-            {t('grow.plant.rename')}
-          </button>
-          <button type="button" className={ui.button} onClick={() => setRemoving(true)}>
-            {t('grow.plant.remove')}
-          </button>
         </div>
       ) : null}
       {/* A plant put in by mistake is taken out again. No one call brings it back - the phases and places that named
@@ -236,7 +246,11 @@ export function PlantPage() {
               },
             })
           }
-          onCancel={() => setRemoving(false)}
+          // The question goes, and what asked it is behind the menu: the focus returns to the ⋯ it was opened from.
+          onCancel={() => {
+            setRemoving(false);
+            more.current?.querySelector('button')?.focus();
+          }}
         >
           <Refused error={remove.error} />
         </Asking>
@@ -321,7 +335,10 @@ function Figures({ grow, plant, entries, definitions, series }: FiguresProps) {
   return (
     <dl className={ui.strip}>
       {newest && definition ? (
-        <Figure value={looseFigure(newest.value)} label={[definition.unit, movement(t, newest, before)].filter(Boolean).join(' · ')} />
+        <Figure
+          value={looseFigure(newest.value)}
+          label={[definition.name, definition.unit, movement(t, newest, before)].filter(Boolean).join(' · ')}
+        />
       ) : null}
       {training && trainedOn !== null ? <Figure value={t('grow.dayShort', { day: trainedOn })} label={t('grow.plant.lastTraining')} /> : null}
       {grow.summary.dayNumber !== null ? (
@@ -409,8 +426,9 @@ function Line({ entry, grow, plant, plants }: LineProps) {
 
   return (
     <li>
-      <button type="button" className={`${styles.line} ${styles.lineOpen}`} aria-label={t('grow.correctLine')} onClick={open}>
+      <button type="button" className={`${styles.line} ${styles.lineOpen}`} onClick={open}>
         {body}
+        <span className={ui.visuallyHidden}>{`, ${t('grow.correctLine')}`}</span>
       </button>
     </li>
   );

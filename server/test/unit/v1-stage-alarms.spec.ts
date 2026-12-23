@@ -1,6 +1,7 @@
 import type { PlanStep } from '@fg2/shared-types/v1';
 import { stageAlarmBands } from '@fg2/shared-types/v1-schemas';
 import { EntryWriterService } from '@common/v1/entry-writer.service';
+import { NamesService } from '@common/v1/names.service';
 import { MailService } from '@modules/mail/mail.service';
 import { PlanEngineService } from '@modules/v1/plan/plan-engine.service';
 import { PlanProgressService } from '@modules/v1/plan/plan-progress.service';
@@ -722,7 +723,16 @@ describe('every climate written moves the place´s bands', () => {
       });
       const mail = { send: async () => undefined } as unknown as MailService;
       const phases = new PhaseWriterService(db.grows, new EntryWriterService(db.entries), db.entries, db.devices, db.spaces, db.memberships, service);
-      const progress = new PlanProgressService(db.plans, db.devices, db.users, new EntryWriterService(db.entries), phases, mail);
+      const progress = new PlanProgressService(
+        db.plans,
+        db.devices,
+        db.users,
+        new EntryWriterService(db.entries),
+        phases,
+        mail,
+        null,
+        new NamesService(db.spaces, db.devices, db.cameras, db.users),
+      );
       await new PlanEngineService(db.plans, db.devices, configuration, progress).run(now);
     };
     const named = async () => (await db.devices.findOne({ id: DEVICE }).lean())!.appliedClimate;

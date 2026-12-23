@@ -2,7 +2,7 @@
 # Builds the Garmin app (garmin/) for one watch and starts it in the Connect IQ simulator on this Mac.
 #
 #   garmin-run.sh [<pr-number>|<branch>] [-d <device>] [--api <url>] [--token <tc_...>|--make-token]
-#                 [--user <email>] [--password <pw>]
+#                 [--user <email>] [--password <pw>] [--test]
 #
 # Without a source it runs the working tree of this checkout, uncommitted changes included; a PR number runs that
 # PR's head, a branch name that branch as origin has it (or the local one). The API defaults to API_URL_EXTERNAL from
@@ -15,15 +15,17 @@
 # device definition with its fonts - using the GARMIN_* variables. A worktree whose .env lacks them takes them from
 # the .env of the main checkout.
 #
+# --test runs the unit tests (garmin/test/) in the simulator instead of the app and ends with their result.
+#
 # Ends in the foreground with the simulator's console (the app's System.println output); Ctrl-C leaves the
 # simulator running.
 set -euo pipefail
 
 ROOT="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)"
 DEVICE=fenix8solar47mm
-SOURCE="" API="" USER_EMAIL="" USER_PASSWORD="" TOKEN="" MAKE_TOKEN=""
+SOURCE="" API="" USER_EMAIL="" USER_PASSWORD="" TOKEN="" MAKE_TOKEN="" TEST=""
 
-usage() { sed -n '2,18s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit "${1:-0}"; }
+usage() { sed -n '2,21s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit "${1:-0}"; }
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
@@ -34,6 +36,7 @@ while [ $# -gt 0 ]; do
         --password) USER_PASSWORD="$2"; shift 2 ;;
         --token) TOKEN="$2"; shift 2 ;;
         --make-token) MAKE_TOKEN=1; shift ;;
+        --test) TEST=1; shift ;;
         -h|--help) usage ;;
         -*) usage 1 ;;
         *) [ -z "$SOURCE" ] || usage 1; SOURCE="$1"; shift ;;
@@ -166,19 +169,37 @@ echo "API: ${API:-the default} - $([ -n "$TOKEN" ] && echo "signed in with an AP
 # Settings menu; the app then shows "Failed authentication (-1001)".
 [[ "$API" != http://* ]] || echo "WARNING: $API is plain HTTP; the simulator refuses it (error -1001) unless 'Settings > Use Device HTTPS Requirements' is off."
 
+# A server without the web app's address refuses the sign-in with a 503 that names what is missing.
+if [ -z "$TOKEN$TEST" ] && [ -n "$API" ]; then
+    SIGN_IN="$API/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=connectiq://oauth&state=abcdefgh12345678"
+    if curl -s -m 10 "$SIGN_IN" | grep -q APP_URL_EXTERNAL; then
+        echo "WARNING: the server has no APP_URL_EXTERNAL, so signing in will fail with a 503. Add it to the stack's .env with the web app's URL and recreate the server, or use --make-token."
+    fi
+fi
+
 PRG="$WORK/terp-control.prg"
+JUNGLE=monkey.jungle; [ -z "$TEST" ] || { JUNGLE=test.jungle; PRG="$WORK/terp-control-test.prg"; }
 echo "Compiling for $DEVICE with SDK $SDK_VERSION..."
-(cd "$WORK/app" && "$BIN/monkeyc" -d "$DEVICE" -f monkey.jungle -o "$PRG" -y "$KEY" -w 2>&1) > "$WORK/build.log" \
+(cd "$WORK/app" && "$BIN/monkeyc" -d "$DEVICE" -f "$JUNGLE" -o "$PRG" -y "$KEY" -w ${TEST:+--unit-test} 2>&1) > "$WORK/build.log" \
     || { grep -v '^WARNING' "$WORK/build.log" >&2; fail "build failed"; }
 echo "Built, $(grep -c '^WARNING' "$WORK/build.log" || true) warning(s)."
 
 # --- Run -------------------------------------------------------------------------------------------------------
-pgrep -qf ConnectIQ.app/Contents/MacOS/simulator || { echo "Starting the simulator..."; open -a "$BIN/ConnectIQ.app"; }
+# macOS would put a simulator in the background to sleep, and the next run would wait for it without end.
+pgrep -qf ConnectIQ.app/Contents/MacOS/simulator || { echo "Starting the simulator..."; open -a "$BIN/ConnectIQ.app" --args -NSAppSleepDisabled YES; }
 # monkeydo talks to the simulator on port 1234, which opens a few seconds after the app starts.
 for _ in $(seq 30); do nc -z 127.0.0.1 1234 2>/dev/null && break; sleep 1; done
 # The simulator keeps an app's settings and storage between runs, keyed by the .prg's name, and kept settings win
 # over the compiled defaults. Clearing them starts the app as freshly installed, on the account given here.
 APPS="${TMPDIR:-/tmp}/com.garmin.connectiq/GARMIN/APPS"
 rm -f "$APPS/SETTINGS/TERP-CONTROL.SET" "$APPS/DATA/TERP-CONTROL.DAT" "$APPS/DATA/TERP-CONTROL.IDX"
+if [ -n "$TEST" ]; then
+    # monkeydo's exit code says nothing about the tests, so the result is read from what it printed.
+    "$BIN/monkeydo" "$PRG" "$DEVICE" -t 2>&1 | tee "$WORK/test.log" || true
+    grep -q '^PASSED' "$WORK/test.log" || fail "the unit tests did not pass."
+    exit 0
+fi
 echo "Running on $DEVICE - the simulator's console follows (Ctrl-C to stop following)."
-"$BIN/monkeydo" "$PRG" "$DEVICE"
+STATUS=0; "$BIN/monkeydo" "$PRG" "$DEVICE" || STATUS=$?
+echo "monkeydo has ended, and the simulator drops the app with it (it shows the Connect IQ triangle): run this script again."
+exit "$STATUS"

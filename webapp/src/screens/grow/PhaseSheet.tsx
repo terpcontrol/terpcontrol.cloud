@@ -7,6 +7,7 @@ import { growWeekOfDay } from '@fg2/shared-types/v1-schemas/feeding.js';
 import { serverNow } from '@/api/clock';
 import { useGrowPlants } from '@/api/grows';
 import { useAddPhase, useCorrectPhase, useWithdrawPhase } from '@/api/lifecycle';
+import { useSession } from '@/api/session';
 import { controlPath } from '@/app/places';
 import type { Translate } from '@/i18n/i18n';
 import { Sheet } from '@/ui/Sheet';
@@ -15,7 +16,7 @@ import { useLog } from '@/log/log-context';
 import { instantOf } from '@/ui/age';
 import { Refused } from '@/ui/PageState';
 import { keptPreset, presetsOf } from '@/ui/presets';
-import { standsIn } from '@/ui/session-access';
+import { standsIn, useHosts } from '@/ui/session-access';
 import { Block, Choice, Choices, WhenField } from '@/ui/SheetParts';
 import { STAGES } from '@/ui/stages';
 import ui from '@/ui/ui.module.css';
@@ -227,6 +228,9 @@ function PhaseRow({
 }) {
   const { t } = useTranslation();
   const zone = useZone();
+  const { user } = useSession();
+  // In a guest's grow the host takes back only a phase they set themselves; one nobody is named for is left to the server.
+  const theirs = useHosts()(grow) && phase.setBy !== null && phase.setBy !== user?.id;
   // A phase some plants were split into is theirs, and says so: it is not the grow's.
   const of = plants.filter(plant => phase.plantIds?.includes(plant.id)).map(plant => plant.label);
 
@@ -248,9 +252,11 @@ function PhaseRow({
           <button type="button" className={ui.chip} onClick={() => onOpen('correct')}>
             {t('grow.lifecycle.phase.correct')}
           </button>
-          <button type="button" className={`${ui.chip} ${ui.danger}`} onClick={() => onOpen('withdraw')}>
-            {t('grow.lifecycle.phase.withdraw')}
-          </button>
+          {theirs ? null : (
+            <button type="button" className={`${ui.chip} ${ui.danger}`} onClick={() => onOpen('withdraw')}>
+              {t('grow.lifecycle.phase.withdraw')}
+            </button>
+          )}
         </div>
       ) : open === 'correct' ? (
         <PhaseEditor grow={grow} phase={phase} onDone={() => onOpen(null)} />

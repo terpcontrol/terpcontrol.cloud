@@ -1,5 +1,5 @@
 import { ExecutionContext } from '@nestjs/common';
-import type { EntryKind, EntrySource, MediaKind } from '@fg2/shared-types/v1';
+import type { EntryKind, EntrySource, GrowUpdate, MediaKind } from '@fg2/shared-types/v1';
 import { stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { growthStage } from '@fg2/shared-types/v1-schemas/common.js';
 import { Reflector } from '@nestjs/core';
@@ -288,6 +288,19 @@ describe('what a grow´s phases and placements mean', () => {
     ]);
   });
 
+  it('names the plants at its head, whose phases a feed for the whole grow goes by, also where one group is all that is left', () => {
+    const flowering = phase({ id: 'phase-flower', stage: 'flowering', startedAt: new Date('2026-05-06T08:00:00.000Z'), plantIds: ['a', 'b'] });
+    const grow = grown({ phases: [phase({ id: 'phase-veg' }), flowering] });
+    const head = (plants: PlantDocument[], hide = NOTHING_HIDDEN) => summaryOf(grow, plants, hide, null, TEN_DAYS_LATER).headPlantIds;
+    const cut = (id: string) => ({ id, status: 'harvested' }) as PlantDocument;
+    const standing = (id: string) => ({ id, status: 'active' }) as PlantDocument;
+
+    expect(head(planted('a', 'b', 'c'))).toEqual(['a', 'b']);
+    expect(head(planted('a', 'b'))).toEqual(['a', 'b']);
+    expect(head([cut('a'), cut('b'), standing('c')])).toEqual(['c']);
+    expect(head(planted('a', 'b'), { ...NOTHING_HIDDEN, counts: true })).toEqual([]);
+  });
+
   it('says where each plant stands, from the open placements', () => {
     const moved = placement({ id: 'placement-fridge', spaceId: FRIDGE, startedAt: TEN_DAYS_LATER, plantIds: ['c'] });
     const summary = summaryOf(grown({ placements: [placement({}), moved] }), planted('a', 'b', 'c'), NOTHING_HIDDEN, null, TEN_DAYS_LATER);
@@ -398,7 +411,7 @@ describe('entering a phase', () => {
     expect(applied).toEqual([{ spaceId: TENT, stage: 'seedling', preset: 'early_seedling' }]);
     expect(written).toMatchObject({ source: 'human', deviceId: DEVICE, setBy: OWNER });
     expect(written.targets?.day.temperature).toBe(26);
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).summary.isAuto).toBe(false);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).summary.isAuto).toBe(false);
     expect(await db.entries.findOne({ growId: grow.id, kind: 'phase' }).lean()).toMatchObject({ source: 'human', authorId: OWNER });
   });
 
@@ -457,7 +470,7 @@ describe('entering a phase', () => {
     const again = await grows.addPhase(grow.id, { stage: 'vegetative' }, OWNER, NOTHING_HIDDEN);
 
     expect(again.id).toBe(first.id);
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).phases).toHaveLength(1);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).phases).toHaveLength(1);
   });
 
   it('refuses a plant that belongs to another grow', async () => {
@@ -481,9 +494,64 @@ describe('moving plants', () => {
     const grow = await started();
     await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE }, OWNER, NOTHING_HIDDEN);
 
-    const moved = await grows.read(grow.id, NOTHING_HIDDEN);
+    const moved = await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN);
     expect(moved.placements.filter(row => row.endedAt === null)).toHaveLength(1);
     expect(moved.summary.locations.map(row => row.spaceId)).toEqual([FRIDGE]);
+  });
+
+  /** Dated back to before the plants came, the stay they leave ended before it began, and nothing could correct it. */
+  it('refuses a move, and a split, from before the stay it ends began, and writes nothing', async () => {
+    const grow = await started();
+    const plants = await plantsOfGrow(grow.id);
+    const before = new Date(STARTED_AT.getTime() - 60_000).toISOString();
+
+    for (const act of [
+      () => grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE, startedAt: before }, OWNER, NOTHING_HIDDEN),
+      () =>
+        grows.split(
+          session(OWNER),
+          grow.id,
+          { plantIds: [plants[0].id], stage: 'drying', spaceId: FRIDGE, startedAt: before },
+          OWNER,
+          NOTHING_HIDDEN,
+        ),
+    ]) {
+      const refused = await act().then(
+        () => null,
+        error => error as ProblemException,
+      );
+      expect(refused?.problem).toMatchObject({ status: 422, code: 'moved_before_it_stood_there', errors: [{ field: 'startedAt' }] });
+    }
+
+    const read = await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN);
+    expect(read.placements).toMatchObject([{ id: grow.placements[0].id, spaceId: TENT, endedAt: null }]);
+    expect(read.phases).toEqual(grow.phases);
+    expect(await db.entries.countDocuments({ growId: grow.id, kind: 'move' })).toBe(0);
+  });
+
+  it('takes a move dated to the very instant the plants came', async () => {
+    const grow = await started();
+
+    const moved = await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE, startedAt: STARTED_AT.toISOString() }, OWNER, NOTHING_HIDDEN);
+
+    expect(moved.startedAt).toBe(STARTED_AT.toISOString());
+  });
+
+  /** Of two moves made at once the later write took the other's stay away and left its line in the diary. */
+  it('makes one of two moves made at once and refuses the other, which leaves no line', async () => {
+    const grow = await started();
+    const [one, other] = await plantsOfGrow(grow.id);
+
+    const both = await Promise.allSettled(
+      [one, other].map(plant => grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE, plantIds: [plant.id] }, OWNER, NOTHING_HIDDEN)),
+    );
+
+    const made = both.flatMap(move => (move.status === 'fulfilled' ? [move.value.id] : []));
+    const refused = both.flatMap(move => (move.status === 'rejected' ? [(move.reason as ProblemException).problem.code] : []));
+    expect([made.length, refused]).toEqual([1, ['grow_moved_meanwhile']]);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements.map(row => row.id)).toContain(made[0]);
+    const lines = await db.entries.find({ growId: grow.id, kind: 'move' }).lean();
+    expect(lines.map(line => line.values)).toMatchObject([{ placementId: made[0] }]);
   });
 
   it('leaves the plants that did not move where they were', async () => {
@@ -491,7 +559,7 @@ describe('moving plants', () => {
     const plants = await plantsOfGrow(grow.id);
     await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE, plantIds: [plants[0].id] }, OWNER, NOTHING_HIDDEN);
 
-    const moved = await grows.read(grow.id, NOTHING_HIDDEN);
+    const moved = await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN);
     expect(moved.summary.locations).toEqual([
       { spaceId: TENT, plantIds: [plants[1].id, plants[2].id] },
       { spaceId: FRIDGE, plantIds: [plants[0].id] },
@@ -531,7 +599,7 @@ describe('moving plants', () => {
 
     // The whole grow into the fridge is a move for the two plants still in the tent.
     await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE }, OWNER, NOTHING_HIDDEN);
-    const read = await grows.read(grow.id, NOTHING_HIDDEN);
+    const read = await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN);
     expect([...new Set(read.summary.locations.map(row => row.spaceId))]).toEqual([FRIDGE]);
     expect(await db.entries.countDocuments({ growId: grow.id, kind: 'move' })).toBe(2);
   });
@@ -550,7 +618,7 @@ describe('moving plants', () => {
     const grow = await started({ plants: [] });
     await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE }, OWNER, NOTHING_HIDDEN);
 
-    const moved = await grows.read(grow.id, NOTHING_HIDDEN);
+    const moved = await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN);
     expect(moved.placements.filter(row => row.endedAt === null).map(row => row.spaceId)).toEqual([FRIDGE]);
   });
 });
@@ -585,19 +653,19 @@ describe('a place that has ended', () => {
   it('takes no grow: none started there, moved there, split off into it or corrected into it', async () => {
     const grow = await started();
     const plants = await plantsOfGrow(grow.id);
-    const open = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
+    const open = (await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements[0];
     await db.spaces.updateOne({ id: FRIDGE }, { $set: { archivedAt: new Date() } });
 
     await refused(() => started({ name: 'Too late', spaceId: FRIDGE }));
     await refused(() => grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE }, OWNER, NOTHING_HIDDEN));
     await refused(() => grows.split(session(OWNER), grow.id, { plantIds: [plants[0].id], spaceId: FRIDGE }, OWNER, NOTHING_HIDDEN));
     await refused(() => grows.updatePlacement(session(OWNER), grow.id, open.id, { spaceId: FRIDGE }, NOTHING_HIDDEN));
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).summary.locations.map(row => row.spaceId)).toEqual([TENT]);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).summary.locations.map(row => row.spaceId)).toEqual([TENT]);
     expect(await db.grows.countDocuments({})).toBe(1);
 
     await db.spaces.updateOne({ id: FRIDGE }, { $set: { archivedAt: null } });
     await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE }, OWNER, NOTHING_HIDDEN);
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).summary.locations.map(row => row.spaceId)).toEqual([FRIDGE]);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).summary.locations.map(row => row.spaceId)).toEqual([FRIDGE]);
   });
 
   it('leaves a grow that stands nowhere alone: no place is asked about', async () => {
@@ -636,7 +704,7 @@ describe('correcting a phase', () => {
 
     await grows.updatePhase(grow.id, entered.id, { startedAt: STARTED_AT.toISOString() }, NOTHING_HIDDEN);
 
-    const read = serialiseGrow(await grows.require(grow.id), await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, TEN_DAYS_LATER);
+    const read = serialiseGrow(await grows.require(grow.id), await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, null, TEN_DAYS_LATER);
     expect(read.summary.dayNumber).toBe(11);
     expect((await phaseLineOf(grow.id, entered.id))?.occurredAt).toEqual(STARTED_AT);
   });
@@ -650,7 +718,7 @@ describe('correcting a phase', () => {
 
     const stored = await grows.require(grow.id);
     expect(stored.startedAt).toEqual(twoDaysLater);
-    expect(serialiseGrow(stored, await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, TEN_DAYS_LATER).summary.dayNumber).toBe(9);
+    expect(serialiseGrow(stored, await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, null, TEN_DAYS_LATER).summary.dayNumber).toBe(9);
   });
 
   it('leaves a start of its own alone, one that came before every phase', async () => {
@@ -669,7 +737,7 @@ describe('correcting a phase', () => {
 
     await grows.updatePhase(grow.id, first.id, { startedAt: TEN_DAYS_LATER.toISOString() }, NOTHING_HIDDEN);
 
-    const read = await grows.read(grow.id, NOTHING_HIDDEN);
+    const read = await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN);
     expect(read.phases.map(row => row.stage)).toEqual(['vegetative', 'seedling']);
     expect(read.summary.stage).toBe('seedling');
   });
@@ -687,6 +755,32 @@ describe('correcting a phase', () => {
   });
 });
 
+describe('an autoflower that turns out to be photoperiodic', () => {
+  const grid = [3, 4].map(week => ({ week, stage: week < 4 ? ('vegetative' as const) : ('flowering' as const), amounts: [] }));
+  const scheme = {
+    origin: { type: 'asset' as const, assetId: 'x', version: '1' },
+    strength: 1,
+    waterEc: null,
+    plantType: 'soil',
+    edited: false,
+    grid,
+  };
+  const flipAfter = async (from: 'autoflower' | 'photoperiod', body: GrowUpdate) => {
+    const grow = await started();
+    await grows.update(session(OWNER), grow.id, { type: from, scheme: { ...scheme, flipWeek: null } }, NOTHING_HIDDEN);
+    return (await grows.update(session(OWNER), grow.id, body, NOTHING_HIDDEN)).scheme?.flipWeek;
+  };
+
+  it('takes the flip of its grid, so that its scheme follows it into flower', async () => {
+    expect(await flipAfter('autoflower', { type: 'photoperiod' })).toBe(4);
+  });
+
+  it('keeps "none" where it was photoperiodic already, and what a scheme sent along says', async () => {
+    expect(await flipAfter('photoperiod', { type: 'photoperiod', name: 'Renamed' })).toBeNull();
+    expect(await flipAfter('autoflower', { type: 'photoperiod', scheme: { ...scheme, flipWeek: 3 } })).toBe(3);
+  });
+});
+
 describe('moving a grow´s start', () => {
   const A_WEEK_EARLIER = new Date(STARTED_AT.getTime() - 7 * 86_400_000);
 
@@ -694,7 +788,7 @@ describe('moving a grow´s start', () => {
     const grow = await started();
     const first = await grows.addPhase(grow.id, { stage: 'vegetative', startedAt: STARTED_AT.toISOString() }, OWNER, NOTHING_HIDDEN);
 
-    await grows.update(grow.id, { startedAt: A_WEEK_EARLIER.toISOString() }, NOTHING_HIDDEN);
+    await grows.update(session(OWNER), grow.id, { startedAt: A_WEEK_EARLIER.toISOString() }, NOTHING_HIDDEN);
 
     const stored = await grows.require(grow.id);
     expect(stored.startedAt).toEqual(A_WEEK_EARLIER);
@@ -702,7 +796,7 @@ describe('moving a grow´s start', () => {
     expect((await phaseLineOf(grow.id, first.id))?.occurredAt).toEqual(A_WEEK_EARLIER);
     // The grow stood where it stands from its first day on, too.
     expect(stored.placements.map(placement => placement.startedAt)).toEqual([A_WEEK_EARLIER]);
-    expect(serialiseGrow(stored, await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, TEN_DAYS_LATER).summary).toMatchObject({
+    expect(serialiseGrow(stored, await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, null, TEN_DAYS_LATER).summary).toMatchObject({
       dayNumber: 18,
       phaseDay: 18,
     });
@@ -713,9 +807,29 @@ describe('moving a grow´s start', () => {
     const later = new Date(STARTED_AT.getTime() + 3 * 86_400_000);
     await grows.addPhase(grow.id, { stage: 'vegetative', startedAt: later.toISOString() }, OWNER, NOTHING_HIDDEN);
 
-    await grows.update(grow.id, { startedAt: A_WEEK_EARLIER.toISOString() }, NOTHING_HIDDEN);
+    await grows.update(session(OWNER), grow.id, { startedAt: A_WEEK_EARLIER.toISOString() }, NOTHING_HIDDEN);
 
     expect((await grows.require(grow.id)).phases.map(phase => phase.startedAt)).toEqual([later]);
+  });
+});
+
+describe('what a grow measures', () => {
+  const ec = { key: 'ec', name: 'EC', unit: 'mS/cm', perPlant: false, targetMin: 50, targetMax: 10, chart: true };
+  const runoff = { ...ec, key: 'runoff', name: 'ec' };
+
+  /** The list is sent whole: refused for what was stored before, a switch of any other measurement could not be saved. */
+  it('leaves a list stored with a target running downwards and one name twice open to every other change', async () => {
+    const grow = await started();
+    await db.grows.updateOne({ id: grow.id }, { $set: { measurements: [ec, runoff] } });
+
+    const changed = await grows.update(session(OWNER), grow.id, { measurements: [{ ...ec, chart: false }, runoff] }, NOTHING_HIDDEN);
+    expect(changed.measurements[0].chart).toBe(false);
+
+    await expect(grows.update(session(OWNER), grow.id, { measurements: [{ ...ec, targetMin: 60 }, runoff] }, NOTHING_HIDDEN)).rejects.toThrow(
+      'A target runs',
+    );
+    const third = { ...ec, key: 'third', targetMin: null };
+    await expect(grows.update(session(OWNER), grow.id, { measurements: [ec, runoff, third] }, NOTHING_HIDDEN)).rejects.toThrow('cannot share a name');
   });
 });
 
@@ -733,7 +847,7 @@ describe('a grow´s first phase, written a moment after the grow', () => {
     expect(first.startedAt).toBe(made.startedAt);
     // A week earlier, as the moment's pop-up moves a start: the phase goes with it.
     const earlier = new Date(Date.parse(made.startedAt) - 7 * 86_400_000);
-    await grows.update(made.id, { startedAt: earlier.toISOString() }, NOTHING_HIDDEN);
+    await grows.update(session(OWNER), made.id, { startedAt: earlier.toISOString() }, NOTHING_HIDDEN);
     expect((await grows.require(made.id)).phases.map(phase => phase.startedAt)).toEqual([earlier]);
   });
 
@@ -765,7 +879,7 @@ describe('taking a phase back', () => {
 
     await grows.removePhase(grow.id, entered.id);
 
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).phases).toEqual([]);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).phases).toEqual([]);
     expect(await phaseLineOf(grow.id, entered.id)).toBeNull();
   });
 
@@ -776,7 +890,7 @@ describe('taking a phase back', () => {
 
     await grows.removePhase(grow.id, tooEarly.id);
 
-    const read = serialiseGrow(await grows.require(grow.id), await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, TEN_DAYS_LATER);
+    const read = serialiseGrow(await grows.require(grow.id), await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, null, TEN_DAYS_LATER);
     expect(read.summary.dayNumber).toBe(6);
   });
 
@@ -789,12 +903,12 @@ describe('taking a phase back', () => {
 describe('correcting a placement', () => {
   it('closes one that was left open, on the day the plants really left', async () => {
     const grow = await started();
-    const open = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
+    const open = (await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements[0];
 
     const closed = await grows.updatePlacement(session(OWNER), grow.id, open.id, { endedAt: TEN_DAYS_LATER.toISOString() }, NOTHING_HIDDEN);
 
     expect(closed.endedAt).toBe(TEN_DAYS_LATER.toISOString());
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).summary.locations).toEqual([]);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).summary.locations).toEqual([]);
   });
 
   it('moves the line that announced the move with it', async () => {
@@ -808,9 +922,21 @@ describe('correcting a placement', () => {
     expect(line?.spaceId).toBeNull();
   });
 
+  it('refuses a start from before the grow began', async () => {
+    const grow = await started();
+    const startedAt = new Date(STARTED_AT.getTime() - 60_000).toISOString();
+
+    const refused = await grows.updatePlacement(session(OWNER), grow.id, grow.placements[0].id, { startedAt }, NOTHING_HIDDEN).then(
+      () => null,
+      error => error as ProblemException,
+    );
+
+    expect(refused?.problem).toMatchObject({ status: 422, code: 'before_the_grow_began', errors: [{ field: 'startedAt' }] });
+  });
+
   it('refuses an end that comes before the start', async () => {
     const grow = await started();
-    const open = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
+    const open = (await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements[0];
 
     await expect(
       grows.updatePlacement(
@@ -825,9 +951,27 @@ describe('correcting a placement', () => {
 
   it('refuses a space the caller may not manage', async () => {
     const grow = await started();
-    const open = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
+    const open = (await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements[0];
 
     await expect(grows.updatePlacement(session(MEMBER), grow.id, open.id, { spaceId: FRIDGE }, NOTHING_HIDDEN)).rejects.toThrow(ProblemException);
+  });
+});
+
+describe('a harvest', () => {
+  /** It ended the grow before it began: no day number, and a diary without a single day. */
+  it('is not taken from before the grow began', async () => {
+    const grow = await started();
+    const harvestedAt = new Date(STARTED_AT.getTime() - 60_000).toISOString();
+
+    const refused = await grows.harvest(grow.id, { harvestedAt }, OWNER, NOTHING_HIDDEN).then(
+      () => null,
+      error => error as ProblemException,
+    );
+
+    expect(refused?.problem).toMatchObject({ status: 422, code: 'before_the_grow_began', errors: [{ field: 'harvestedAt' }] });
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).endedAt).toBeNull();
+    expect((await plantsOfGrow(grow.id)).every(plant => plant.status === 'active')).toBe(true);
+    expect(await db.entries.countDocuments({ growId: grow.id, kind: 'harvest' })).toBe(0);
   });
 });
 
@@ -844,36 +988,40 @@ describe('taking a move back', () => {
 
     await grows.removePlacement(grow.id, moved.id);
 
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).placements.map(row => row.id)).not.toContain(moved.id);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements.map(row => row.id)).not.toContain(moved.id);
     expect(await moveLineOf(grow.id, moved.id)).toBeNull();
   });
 
   it('refuses the only placement that says where the grow is', async () => {
     const grow = await started();
-    const open = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
+    const open = (await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements[0];
 
     await expect(grows.removePlacement(grow.id, open.id)).rejects.toThrow(ProblemException);
   });
 
   it('puts the grow back where it stood when its newest stay is taken back', async () => {
     const grow = await started();
-    const first = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
+    const first = (await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements[0];
     const moved = await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE }, OWNER, NOTHING_HIDDEN);
 
     await grows.removePlacement(grow.id, moved.id);
 
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).placements).toMatchObject([{ id: first.id, spaceId: TENT, endedAt: null, plantIds: null }]);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements).toMatchObject([
+      { id: first.id, spaceId: TENT, endedAt: null, plantIds: null },
+    ]);
   });
 
   it('folds the plants that did not go back into the stay they stood in', async () => {
     const grow = await started();
-    const first = (await grows.read(grow.id, NOTHING_HIDDEN)).placements[0];
+    const first = (await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements[0];
     const one = (await plantsOfGrow(grow.id)).slice(0, 1).map(plant => plant.id);
     const moved = await grows.addPlacement(session(OWNER), grow.id, { spaceId: FRIDGE, plantIds: one }, OWNER, NOTHING_HIDDEN);
 
     await grows.removePlacement(grow.id, moved.id);
 
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).placements).toMatchObject([{ id: first.id, spaceId: TENT, endedAt: null, plantIds: null }]);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).placements).toMatchObject([
+      { id: first.id, spaceId: TENT, endedAt: null, plantIds: null },
+    ]);
   });
 });
 
@@ -997,11 +1145,11 @@ describe('harvesting', () => {
     await grows.harvest(harvested.id, { plantIds: [plants[0].id] }, OWNER, NOTHING_HIDDEN);
     expect((await resting())['of-the-harvested']).toBeNull();
     await grows.harvest(harvested.id, { plantIds: [plants[1].id, plants[2].id], harvestedAt: TEN_DAYS_LATER.toISOString() }, OWNER, NOTHING_HIDDEN);
-    await grows.update(byHand.id, { endedAt: TEN_DAYS_LATER.toISOString() }, NOTHING_HIDDEN);
+    await grows.update(session(OWNER), byHand.id, { endedAt: TEN_DAYS_LATER.toISOString() }, NOTHING_HIDDEN);
 
     expect(await resting()).toEqual({ 'of-the-harvested': TEN_DAYS_LATER, 'of-the-one-ended-by-hand': TEN_DAYS_LATER, 'of-the-place': null });
 
-    await grows.update(byHand.id, { endedAt: null }, NOTHING_HIDDEN);
+    await grows.update(session(OWNER), byHand.id, { endedAt: null }, NOTHING_HIDDEN);
     expect((await resting())['of-the-one-ended-by-hand']).toBeNull();
     expect((await db.reminders.findOne({ id: 'of-the-one-ended-by-hand' }).lean())?.resumedAt).toEqual(expect.any(Date));
   });
@@ -1025,7 +1173,7 @@ describe('splitting a grow', () => {
     expect(split.phase).toMatchObject({ stage: 'drying', plantIds: [plants[0].id] });
     expect(split.placement).toMatchObject({ spaceId: FRIDGE, plantIds: [plants[0].id] });
 
-    const read = await grows.read(grow.id, NOTHING_HIDDEN);
+    const read = await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN);
     expect(read.summary.stage).toBe('flowering');
     expect(read.summary.groups.map(group => group.stage)).toEqual(['flowering', 'drying']);
     expect(read.summary.locations).toEqual([
@@ -1127,7 +1275,7 @@ describe('plants', () => {
     await grows.remove(grow.id);
 
     expect(await plantsOfGrow(grow.id)).toEqual([]);
-    await expect(grows.read(grow.id, NOTHING_HIDDEN)).rejects.toThrow(ProblemException);
+    await expect(grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).rejects.toThrow(ProblemException);
   });
 
   /**
@@ -1218,7 +1366,7 @@ describe('plants', () => {
 
     await grows.removePlant(plants[0].id);
 
-    const read = await grows.read(grow.id, NOTHING_HIDDEN);
+    const read = await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN);
     expect(read.phases.flatMap(row => row.plantIds ?? [])).toEqual([plants[1].id]);
     expect(read.placements.flatMap(row => row.plantIds ?? [])).not.toContain(plants[0].id);
     expect(read.summary.locations.flatMap(where => where.plantIds)).not.toContain(plants[0].id);
@@ -1250,7 +1398,7 @@ describe('plants', () => {
 
     await grows.removePlant(plants[0].id);
 
-    expect((await grows.read(grow.id, NOTHING_HIDDEN)).phases).toEqual([]);
+    expect((await grows.read(session(OWNER), grow.id, NOTHING_HIDDEN)).phases).toEqual([]);
   });
 });
 
@@ -1281,7 +1429,7 @@ describe('what is left out for a stranger', () => {
     const plants = await plantsOfGrow(grow.id);
     await grows.addPhase(grow.id, { stage: 'drying', plantIds: [plants[0].id] }, OWNER, NOTHING_HIDDEN);
 
-    const read = await grows.read(grow.id, hidden);
+    const read = await grows.read(session(OWNER), grow.id, hidden);
     expect(read.phases[0].plantIds).toEqual([]);
     expect(read.summary.locations.every(row => row.plantIds.length === 0)).toBe(true);
   });

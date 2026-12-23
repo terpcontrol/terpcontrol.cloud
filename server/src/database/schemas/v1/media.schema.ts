@@ -53,6 +53,22 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
    * timelapse builder then encodes again once.
    */
   filmFormat?: number | null;
+  /**
+   * The end of the span a `custom` film was asked for, which with its start is what it is a film of: `endsAt` moves to
+   * the last frame where the span was still going. Null for every other row, a day's or a phase's film included: those
+   * are known by where they begin.
+   */
+  spanEndsAt?: Date | null;
+  /**
+   * The places a film shows, in the order the camera came to them; null in it for a stretch the camera stood in none. A
+   * film is for those who may see every one of them (`common/v1/camera-placements.ts`). Null for every row that is no
+   * film: a still's place is said by when it was taken.
+   */
+  filmedIn?: (string | null)[] | null;
+  /** The film this one takes the place of once it is made, which is kept until then; null once it stands alone. */
+  replaces?: string | null;
+  /** How often a render of this row was begun, which is how one that takes the server down with it is told. */
+  renderStarts?: number;
 };
 
 const overlaysSchema = new Schema<MediaOverlays>(
@@ -128,15 +144,25 @@ export const mediaSchema = new Schema<MediaDocument>(
     monochrome: { type: Boolean, default: null },
     orientation: { type: orientationSchema, default: null },
     filmFormat: { type: Number, default: null },
+    spanEndsAt: { type: Date, default: null },
+    filmedIn: { type: [String], default: null },
+    replaces: { type: String, default: null },
+    picturesGone: { type: Boolean },
+    renderStarts: { type: Number },
   },
   { collection: 'media', versionKey: false },
 );
 
 // One picture per camera, kind, window and instant: it is what makes a still
 // arriving twice one row, and what lets two cameras in one tent each keep a
-// daily film. Partial, because a photo and an avatar belong to no camera and
+// daily film. Two films of one's own choosing may begin at the same instant and
+// end at different ones, and a film being made may stand beside the one it
+// replaces. Partial, because a photo and an avatar belong to no camera and
 // several of them share the same nulls.
-mediaSchema.index({ cameraId: 1, kind: 1, window: 1, capturedAt: 1 }, { unique: true, partialFilterExpression: { cameraId: { $type: 'string' } } });
+mediaSchema.index(
+  { cameraId: 1, kind: 1, window: 1, capturedAt: 1, spanEndsAt: 1, replaces: 1 },
+  { unique: true, partialFilterExpression: { cameraId: { $type: 'string' } } },
+);
 // The frames and the timelapses of one camera, newest first, which is both the
 // read of `/frames` and how thinning and retention walk a camera's history.
 mediaSchema.index({ cameraId: 1, kind: 1, capturedAt: -1 });
@@ -146,6 +172,9 @@ mediaSchema.index({ spaceId: 1, capturedAt: -1 });
 // The films still to be encoded again, which a start asks for (`filmsToRepack`):
 // films only, so a start does not walk the stills to find none.
 mediaSchema.index({ filmFormat: 1 }, { partialFilterExpression: { kind: 'timelapse' } });
+// The films that show a camera as their second one, for retention and the deletion of stills. Partial on the kind, which
+// both ask for: a filter on the field itself is one MongoDB does not see fulfilled.
+mediaSchema.index({ 'render.secondCameraId': 1 }, { partialFilterExpression: { kind: 'timelapse' } });
 // The composer's queue: the hourly builder drains what is queued, oldest first.
 mediaSchema.index({ 'render.status': 1, createdAt: 1 });
 // The same for the export worker, and what answers "is there one already?" -

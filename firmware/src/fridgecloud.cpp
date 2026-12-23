@@ -452,13 +452,19 @@ namespace fg {
         Serial.println("loading firmware: " + firmwareVersion);
 #ifndef NO_FIRMWARE_UPDATE
         if(firmwareVersion.length() > 0 && firmwareVersion != FIRMWARE_VERSION) {
-          beginRadioWork();
-          update_subject.next(true);
           updateFirmware(firmwareVersion.c_str());
-          radio_work = false;
           // Only an attempt that did not end in a reboot gets here, so the
           // diary shows the updates that did not land.
           log("message-device-firmware-update");
+          ui.push<TextDisplay>(tr(Text::UPDATE_FAILED), 1, nullptr, UPDATE_FAILED_SHOWN_MS);
+          ui.wake();
+          // The server repeats the instruction, later each time. A repeat that
+          // came in meanwhile is left to the next one, so that regulation gets
+          // its turn before the outputs go off again.
+          BoxLock lock(box);
+          if(inbound_firmware_set && trimFirmwareVersion(inbound_firmware) == firmwareVersion) {
+            inbound_firmware_set = false;
+          }
         }
 #endif
         break;
@@ -815,6 +821,9 @@ namespace fg {
   }
 
   void Fridgecloud::updateFirmwareFromUrl(std::string update_url) {
+    beginRadioWork();
+    update_subject.next(true);
+
     WiFiClientSecure secure;
     HTTPClient http;
 
@@ -827,18 +836,15 @@ namespace fg {
     if (httpResponseCode == HTTP_CODE_OK) {
       Serial.print("HTTP Response code: ");
       Serial.println(httpResponseCode);
-      auto str = http.getStream();
 
-      // get length of document (is -1 when Server sends no Content-Length header)
-      int len = http.getSize();
+      // length of the image, -1 when the server sends no Content-Length header
+      const int len = http.getSize();
 
       // Erase only as much OTA partition as we will actually write. Passing
       // UPDATE_SIZE_UNKNOWN (0xFFFFFFFF) forces a ~5-10s upfront full-2MB
       // erase during which TCP can stall and the OTA download fails on flaky
       // links. When Content-Length is missing fall back to the full erase.
-      if (!Update.begin(len > 0 ? (size_t)len : UPDATE_SIZE_UNKNOWN)) {
-        Update.printError(Serial);
-      }
+      bool writable = Update.begin(len < 0 ? UPDATE_SIZE_UNKNOWN : (size_t)len);
 
       // create buffer for read
       uint8_t buff[128] = { 0 };
@@ -846,43 +852,55 @@ namespace fg {
       // get tcp stream
       WiFiClient * stream = http.getStreamPtr();
 
-      float percent = 0;
-      int maxlen = len;
+      size_t received = 0;
+      uint8_t percent = 0;
+      const uint32_t started = millis();
+      uint32_t last_byte = started;
+      uint32_t last_frame = 0;
       auto display = ui.push<UpdateDisplay>();
-      // read all data from server
-      while(http.connected() && (len > 0 || len == -1)) {
-        // get available data size
-        size_t size = stream->available();
-        ui.loop();
-        if(size) {
+      while(writable && http.connected() && (len < 0 || received < (size_t)len)) {
+        // A peer that vanished without closing leaves the connection up for
+        // good, and nothing regulates or answers the knob in here.
+        const uint32_t now = millis();
+        if(now - last_byte > DOWNLOAD_STALL_MS || now - started > DOWNLOAD_MAX_MS) {
+          Serial.printf("update: given up after %u bytes\n", (unsigned)received);
+          break;
+        }
+        // A frame takes longer to draw than many a packet to write.
+        if(now - last_frame >= DOWNLOAD_FRAME_MS) {
+          last_frame = now;
+          ui.loop();
+        }
+        if(const size_t size = stream->available()) {
           // read up to 128 byte
-          int c = stream->readBytes(buff, ((size > sizeof(buff)) ? sizeof(buff) : size));
-          if (Update.write(buff, c) != c) {
-            Update.printError(Serial);
+          const size_t c = stream->readBytes(buff, ((size > sizeof(buff)) ? sizeof(buff) : size));
+          writable = Update.write(buff, c) == c;
+          if(c > 0) {
+            received += c;
+            last_byte = millis();
           }
-          if(percent != 100 - (100 * len) / maxlen) {
-            percent = 100 - (100 * len) / maxlen;
-            Serial.print("update: ");
-            Serial.print(percent);
-            Serial.println("%");
+          if(len > 0 && percent != received * 100 / (size_t)len) {
+            percent = received * 100 / (size_t)len;
+            Serial.printf("update: %u%%\n", (unsigned)percent);
             display->setPercent(percent);
-            ui.next(); //prevent display blanking
-          }
-
-          if(len > 0) {
-            len -= c;
+            ui.wake(); // no step: one would reach the screen below
           }
         }
         delay(1);
         esp_task_wdt_reset();
       }
 
-      if (Update.end(true)) { //true to set the size to the current progress
+      // Only a whole image is handed over. Without a length the end of the
+      // connection has to do, and the image's own checksum, which
+      // Update.end() verifies, is what tells a cut one.
+      const bool whole = writable && (len < 0 ? received > 0 && !http.connected() : received == (size_t)len);
+      if (whole && Update.end(true)) { //true to set the size to the current progress
         Serial.println("Update done.\nRebooting...\n");
         ESP.restart();
-      } else {
-        Update.printError(Serial);
       }
+      Update.printError(Serial);
+      Update.abort();
+      ui.pop();
     }
     else {
       Serial.print("Error code: ");
@@ -891,6 +909,7 @@ namespace fg {
     // Free resources
     http.end();
     update_subject.next(false);
+    radio_work = false;
   }
 
   std::string Fridgecloud::requestPairingCode() {

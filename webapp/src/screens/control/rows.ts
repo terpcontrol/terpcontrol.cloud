@@ -26,6 +26,8 @@ export interface RowLine {
   /** The facts it is made of, where one holds a " · " of its own and stays whole: a lamp's "Licht · Lampenmodul 100 %". */
   facts?: string[];
   warn?: boolean;
+  /** Which of the facts need a person, where the others do not: those alone are amber. */
+  needs?: string[];
 }
 
 /** A row's line as the facts it is drawn in. */
@@ -171,29 +173,30 @@ export const outputsLine = (
   const lamps = all.filter(one => one.light).map(one => one.device);
   // Germination and drying are dark for every lamp of the place: one that burns says so, and why, in amber.
   const dark = darkSpellOf(all[0]?.device ?? null);
-  let waits = false;
-  let burns = false;
+  const needs: string[] = [];
+  const person = (said: string): string => {
+    needs.push(said);
+    return said;
+  };
   const facts = all.flatMap((one, index) => {
     const hold = held.get(one.device.id);
     const lamp = lampName(t, one.device, lamps);
     const set = (name: string, text: string): string => {
       const waiting = index === 0 ? pendingField(pending, one.device, name) : undefined;
-      waits ||= waiting !== undefined;
-      return waiting ? notTaken(t, text, waiting.savedAt, now, zone) : text;
+      return waiting ? person(notTaken(t, text, waiting.savedAt, now, zone)) : text;
     };
     const level = one.level?.percent ?? 0;
     const burning = dark !== null && one.light && (hold ? hold.state === 'on' : level > 0);
-    burns ||= burning;
     const reported = [
       // A light socket follows the lamp and is named "Licht" itself; the output is then said only while it is held.
       ...(burning
-        ? [`${lamp}${level > 0 ? ` ${percentLabel(level)}` : ''} ${litInTheDark(t, dark, one.device, hold ?? null, now, zone)}`]
+        ? [person(`${lamp}${level > 0 ? ` ${percentLabel(level)}` : ''} ${litInTheDark(t, dark, one.device, hold ?? null, now, zone)}`)]
         : hold
-          ? [`${lamp} ${heldWords(t, hold, now, zone)}`]
+          ? [person(`${lamp} ${heldWords(t, hold, now, zone)}`)]
           : one.light && !one.sockets.some(row => isLightRole(row.role))
             ? [one.level ? (one.level.percent > 0 ? `${lamp} ${percentLabel(one.level.percent)}` : t('start.card.lightOff', { lamp })) : lamp]
             : []),
-      ...one.sockets.map(row => socketFact(t, row, now)),
+      ...one.sockets.map(row => (forcedOf(row) ? person(socketFact(t, row, now)) : socketFact(t, row, now))),
     ];
     const stored = one.fans
       ? ['clipFan', 'innerFans'].flatMap(name => {
@@ -209,9 +212,8 @@ export const outputsLine = (
     const name = deviceName(one.device, t);
     return index > 0 && own.length > 0 && !own[0].includes(name) ? [name, ...own] : own;
   });
-  const byHand = all.some(one => held.has(one.device.id)) || sockets.some(row => forcedOf(row));
-  const allAuto = !byHand && sockets.length > 0 && !all.some(one => one.light || one.fans || one.speed);
+  const allAuto = needs.length === 0 && sockets.length > 0 && !all.some(one => one.light || one.fans || one.speed);
 
   const said = [...facts, ...(allAuto ? [t('control.rows.allAuto')] : [])];
-  return { text: said.join(' · '), facts: said, warn: byHand || waits || burns };
+  return { text: said.join(' · '), facts: said, warn: needs.length > 0, needs };
 };

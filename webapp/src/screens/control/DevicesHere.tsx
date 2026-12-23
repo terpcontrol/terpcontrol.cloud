@@ -60,6 +60,7 @@ export function DevicesHere({
   const now = useNow();
   const zone = useZone();
   const [adding, setAdding] = useState(false);
+  const here = encodeURIComponent(spaceId);
   const wide = useWideWindow();
   const ids = devices.map(device => device.id);
   const reads = useLiveReads(ids);
@@ -135,9 +136,9 @@ export function DevicesHere({
         <Sheet title={t('control.add.title')} onClose={() => setAdding(false)}>
           <div className={ui.sheetBody}>
             <Rows>
-              <Row to="/claim" title={t('control.add.device')} line={t('start.empty.deviceNote')} />
-              <Row to="/cameras/add" title={t('control.add.terpCam')} line={t('control.add.terpCamNote')} />
-              <Row to="/cameras/add?kind=rtsp" title={t('control.add.camera')} line={t('start.empty.cameraNote')} />
+              <Row to={`/claim?space=${here}`} title={t('control.add.device')} line={t('start.empty.deviceNote')} />
+              <Row to={`/cameras/add?space=${here}`} title={t('control.add.terpCam')} line={t('control.add.terpCamNote')} />
+              <Row to={`/cameras/add?kind=rtsp&space=${here}`} title={t('control.add.camera')} line={t('start.empty.cameraNote')} />
             </Rows>
           </div>
         </Sheet>

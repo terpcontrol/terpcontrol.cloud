@@ -128,14 +128,24 @@ from the network at the same time, so a single "0 of 1 found" does not prove the
   while samples were buffered but left the socket on for good once the sample buffer was full, about ten minutes after
   the connection was lost. `co2`, `pump` and `custom_timer` skip the 30 s send floor for the same reason.
 - **Firmware update**: before the download every socket is told OFF at once, overrides dropped, bounded at 20 s
-  ([device-protocol.md 10](../device-protocol.md#10-the-ota-path), step 5); a socket not reached switches itself off
-  by `PulseTime`.
+  ([device-protocol.md 10](../device-protocol.md#10-the-ota-path), step 5), a lost OFF sent up to twice more within
+  them; a socket not reached switches itself off by `PulseTime`, one added by address does not.
+- **An OFF counts only once the socket took it** (`off_confirmed`, since 2026-12-22). Until then it is sent again at
+  the role's send interval, 1 s for `co2`, with pauses of 10 s doubling to 300 s after every three tries - also when
+  the answer to the ON before it was dropped because the table changed meanwhile. Before, a lost OFF waited for the
+  60 s resend, and three of them for the 300 s backoff, so one lost packet left a CO2 valve open for a minute and
+  three for seven, with no `PulseTime` to end it on a socket added by address. A failed ON keeps the 300 s, which do
+  not hold up the OFF that follows.
+- **Another role or address ends a hold** (`assignSocket()`; [device-protocol.md 8.4](../device-protocol.md#84-the-socket-commands)): the
+  hold used to stay with the row, so a humidifier held on became a CO2 valve held open. A socket that is given up
+  with it - a `socket_set` with another address, or with no role - is sent one OFF where it was, unless it took one
+  already: nothing commands it from then on. If that one is lost, only its `PulseTime` ends it.
 - **`PulseTime` is written only at pairing.** A socket given another role later keeps the failsafe of the role it
   was paired with; pair it again to change it. `socket_pulse` (`pulseSeconds` in the API) is that failsafe, not a
   minimum on-time, and must never narrow the hold durations the app offers - a screen once read 1800 s as a lamp's
   minimum on-time.
 - **`message-smart-socket-cmd-failed` is told when three commands in a row failed, and once until one gets through**
-  (since 2026-12-10). Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
+  (since 2026-12-10); while an OFF is missed, which is repeated faster, after nine since it last answered, about a minute. Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
   and one unreachable socket wrote thousands of lines. The state in the socket report turns unknown with the first
   failure all the same. A socket that answers again at its address is not told.
 - **Open: `-address-lost` with `-readdressed` 8-9 s later** (hosted data, 2026-12-10: one controller, two sockets, four
@@ -151,6 +161,10 @@ from the network at the same time, so a single "0 of 1 found" does not prove the
 - `socket_set` and overrides go only to `SOCKET_HOST_TYPES` (controller, fridge); any other type gets 409
   `not_for_this_device`. Removing and testing need a row the device reported.
 - A socket is a view of `devices.state.hardware` and never stored twice.
+- **An address is a host name or a whole IPv4 address**, with a port where the socket needs one, and nothing else
+  (`socketAddressOf`, `shared-types/src/v1/socket-report.ts`, which the app and the route both ask). The firmware
+  checks length and spaces alone and answers no refusal, so `http://192.168.1.57/` or `999.1.1.1` was stored and
+  every command to it failed. The app takes the scheme, the slash and a name's closing dot off; the API refuses them.
 - Capabilities (`decodeCapabilities()`): the roles are `''` plus what the build announced, or the five deployed
   roles for a build that announces nothing. `''` (unassigned) has to stay in that list - no build can announce it
   in a comma-separated list, and without it a socket could be given a role but never handed back (a 409 until
@@ -228,8 +242,8 @@ Found reading the code on 2026-10-08, not seen on a device:
   every regulating mode and the relay (`checkLimits()`). Outside its temperatures the relay is off at once,
   whatever a least time says; least times only hold back a switch the mode asks for; all start disabled; the
   `timer` mode is not held to them. They count from when the relay really changed, whatever changed it - a lost
-  sensor, mode `off`, the timer, direct control (`switchRelay()`, the one place that sets the relay). Switching off
-  for a lost sensor or mode `off` never waits; the relay then rests its least off time before the mode has it back.
+  sensor, mode `off`, the timer, direct control, a firmware download (`switchRelay()`, the one place that sets the
+  relay). Switching off for them never waits; the relay then rests its least off time before the mode has it back.
   Until 2026-12-22 only the regulating modes' own switches counted, so a compressor was on again seconds after a
   lost sensor came back. Until 2026-10-04 the firmware read the limits and never applied them. A build that keeps
   them reports `hardware-info:protections=on`, and the app greys them out for any other.
@@ -260,6 +274,16 @@ Found reading the code on 2026-10-08, not seen on a device:
   starts with its factory settings.
 - The app sets it by named settings: `PATCH /v1/devices/{id}/configuration` with `set`; the names and ranges are
   `PLUG` in `shared-types/src/v1/configuration-fields.ts`.
+- **Two pairs of figures are refused together although each fits its range** (`settingConflict`, the same file; 422,
+  and said under the figure in the app): a CO2 window as long as its period, which doses without a pause
+  (`co2_never_pauses`), and an "off above" and "off below" no further apart than the smaller of their two
+  hystereses, after which a socket once off stays off for good (`protections_never_release`). Overlapping
+  hystereses alone do not: the firmware latches each limit for itself, and one that lets go before the other sets is
+  enough (26/2 with 23/1 works, 26/2 with 24/2 does not; the spec walks both against a model of the latches). Only a
+  change to one of those figures or switches is asked, so a plug that already holds such a pair can still be set
+  otherwise. A write of the whole document and the plug's own menu are not asked. The app shows a protection's
+  figures while its switch is off too, muted, since switching it on can be refused for them, and says why right
+  under that switch.
 - **CO2 and an AIR fan**: `PUT /v1/devices/{id}/co2-fan` (`manage` on both devices) names the fan a socket slows
   while it doses CO2, and the speed it slows to (`co2inject.speed`, set by the owner, not a fixed figure); only
   `periodic` dosing slows one. Neither firmware knows the other: the server writes the fan's `co2inject` section

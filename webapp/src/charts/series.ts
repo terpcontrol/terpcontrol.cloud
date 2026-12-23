@@ -31,6 +31,8 @@ export interface PlotLine {
   scale: PlotScale;
   /** An earlier run or another place laid over: drawn as an intention rather than as this place's measurement. */
   dashed?: boolean;
+  /** One of so many that only the lot of them can be read: thin, muted and without its dots. */
+  faint?: boolean;
 }
 
 export interface Plot {
@@ -43,10 +45,42 @@ export interface Plot {
   bands: readonly (PlotSpan & PlotScale)[];
   /** When an alarm on this reading was open. */
   alarms: readonly PlotSpan[];
+  /**
+   * Room in px at both ends, so the dot of a reading taken now is drawn whole. None where a cursor is laid over the
+   * plot by its share of the width.
+   */
+  inset?: number;
 }
 
-/** From this many points down each one is drawn as a dot on its line: a window zoomed that far is read sample by sample. */
-const DOTS_UNTIL = 130;
+/**
+ * From this many points down each one is drawn as a dot on its line: a window zoomed that far is read sample by
+ * sample. Every dot is a point of the answer, never drawing - but a day of them, a hundred on a phone's width, stood
+ * shoulder to shoulder and the line read as a string of beads, so the dots begin where they can be told apart.
+ */
+const DOTS_UNTIL = 40;
+
+/**
+ * A soft fall of the line's own colour under a curve that has the plot to itself, strongest at the line and gone at
+ * the floor. Decoration only: it follows the same straight strokes from point to point and breaks where they break,
+ * so it says nothing the line does not. Two curves on one plot get none - their fills would lie over each other.
+ */
+const fillUnder = (colour: string) =>
+  /^#[0-9a-f]{6}$/i.test(colour)
+    ? {
+        origin: 'start' as const,
+        color: {
+          type: 'linear' as const,
+          x: 0,
+          y: 0,
+          x2: 0,
+          y2: 1,
+          colorStops: [
+            { offset: 0, color: `${colour}24` },
+            { offset: 1, color: `${colour}00` },
+          ],
+        },
+      }
+    : undefined;
 
 /**
  * The option a plot comes to. The night goes behind the band and both behind
@@ -57,14 +91,15 @@ const DOTS_UNTIL = 130;
  */
 export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
   animation: false,
-  grid: { left: 0, right: 0, top: 2, bottom: 2 },
+  grid: { left: plot.inset ?? 0, right: plot.inset ?? 0, top: 2, bottom: 2 },
   xAxis: { type: 'time', min: plot.from, max: plot.to, show: false },
   yAxis: plot.lines.map(line => ({ type: 'value' as const, min: line.scale.low, max: line.scale.high, show: false })),
   series: plot.lines.flatMap((line, index) => {
-    const colour = palette[line.dashed ? 'muted' : line.colour];
+    const colour = palette[line.dashed || line.faint ? 'muted' : line.colour];
     const spread = line.points.some(point => point[2] !== undefined);
     const base = { type: 'line' as const, yAxisIndex: index, silent: true, connectNulls: false, showSymbol: false };
-    const dotted = line.shape === 'points' || line.points.length <= DOTS_UNTIL;
+    const dotted = !line.faint && (line.shape === 'points' || line.points.length <= DOTS_UNTIL);
+    const fall = plot.lines.length === 1 && line.shape === 'line' && !line.dashed ? fillUnder(colour) : undefined;
 
     return [
       ...(spread && !line.dashed
@@ -82,7 +117,7 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
               stackStrategy: 'all' as const,
               data: line.points.map(([time, value, min, max]) => [time, value === null ? null : (max ?? value) - (min ?? value)]),
               lineStyle: { opacity: 0 },
-              areaStyle: { color: colour, opacity: 0.22 },
+              areaStyle: { color: colour, opacity: 0.16 },
             },
           ]
         : []),
@@ -96,9 +131,16 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
         ),
         showSymbol: true,
         symbol: dotted ? 'circle' : 'none',
-        symbolSize: line.shape === 'points' ? 7 : 4,
-        itemStyle: line.shape === 'points' ? { color: palette.card, borderColor: colour, borderWidth: 1.5 } : { color: colour },
-        lineStyle: { width: line.dashed ? 1.2 : 1.6, type: line.dashed ? ('dashed' as const) : ('solid' as const), color: colour },
+        symbolSize: line.shape === 'points' && !line.faint ? 7 : 4,
+        ...(fall ? { areaStyle: fall } : {}),
+        itemStyle: line.shape === 'points' && !line.faint ? { color: palette.card, borderColor: colour, borderWidth: 1.5 } : { color: colour },
+        lineStyle: {
+          width: line.faint ? 1 : line.dashed ? 1.2 : 1.8,
+          type: line.dashed ? ('dashed' as const) : ('solid' as const),
+          color: colour,
+          join: 'round' as const,
+          cap: 'round' as const,
+        },
         markArea: {
           silent: true,
           data:
@@ -109,7 +151,7 @@ export const plotOption = (palette: ChartPalette, plot: Plot): ChartOption => ({
                     { xAxis: span.to },
                   ]),
                   ...plot.bands.map(band => [
-                    { xAxis: band.from, yAxis: band.low, itemStyle: { color: palette.band } },
+                    { xAxis: band.from, yAxis: band.low, itemStyle: { color: palette.band, opacity: 0.7 } },
                     { xAxis: band.to, yAxis: band.high },
                   ]),
                   ...plot.alarms.map(span => [{ xAxis: span.from, itemStyle: { color: `${palette.alarm}30` } }, { xAxis: span.to }]),
@@ -234,6 +276,11 @@ const measured = (points: readonly [number, number | null][], times: readonly nu
 
 /**
  * A name a grower gave a measurement may hold a comma, so every heading is quoted and its own quotes doubled - and
- * written without the soft hyphens a screen breaks a long word at, which a spreadsheet shows as a character.
+ * written without the soft hyphens a screen breaks a long word at, which a spreadsheet shows as a character. One that
+ * begins as a formula does stands behind an apostrophe, so a spreadsheet reads it as the words it is.
  */
-const quoted = (cell: string): string => `"${cell.replace(/\u00ad/g, '').replace(/"/g, '""')}"`;
+const quoted = (cell: string): string =>
+  `"${cell
+    .replace(/\u00ad/g, '')
+    .replace(/^[=+\-@\t\r]/, "'$&")
+    .replace(/"/g, '""')}"`;

@@ -540,6 +540,7 @@ export declare const growSummary: z.ZodObject<{
         phaseDay: z.ZodNumber;
         plantIds: z.ZodArray<z.ZodString>;
     }, z.core.$strip>>;
+    headPlantIds: z.ZodArray<z.ZodString>;
     locations: z.ZodArray<z.ZodObject<{
         spaceId: z.ZodNullable<z.ZodString>;
         plantIds: z.ZodArray<z.ZodString>;
@@ -653,6 +654,10 @@ export declare const growListItem: z.ZodObject<{
     endedAt: z.ZodNullable<z.ZodISODateTime>;
     createdAt: z.ZodISODateTime;
     updatedAt: z.ZodISODateTime;
+    owner: z.ZodNullable<z.ZodObject<{
+        id: z.ZodString;
+        handle: z.ZodString;
+    }, z.core.$strip>>;
     summary: z.ZodObject<{
         dayNumber: z.ZodNullable<z.ZodNumber>;
         stage: z.ZodNullable<z.ZodEnum<{
@@ -682,6 +687,7 @@ export declare const growListItem: z.ZodObject<{
             phaseDay: z.ZodNumber;
             plantIds: z.ZodArray<z.ZodString>;
         }, z.core.$strip>>;
+        headPlantIds: z.ZodArray<z.ZodString>;
         locations: z.ZodArray<z.ZodObject<{
             spaceId: z.ZodNullable<z.ZodString>;
             plantIds: z.ZodArray<z.ZodString>;
@@ -1527,6 +1533,10 @@ export declare const growPage: z.ZodObject<{
         endedAt: z.ZodNullable<z.ZodISODateTime>;
         createdAt: z.ZodISODateTime;
         updatedAt: z.ZodISODateTime;
+        owner: z.ZodNullable<z.ZodObject<{
+            id: z.ZodString;
+            handle: z.ZodString;
+        }, z.core.$strip>>;
         summary: z.ZodObject<{
             dayNumber: z.ZodNullable<z.ZodNumber>;
             stage: z.ZodNullable<z.ZodEnum<{
@@ -1556,6 +1566,7 @@ export declare const growPage: z.ZodObject<{
                 phaseDay: z.ZodNumber;
                 plantIds: z.ZodArray<z.ZodString>;
             }, z.core.$strip>>;
+            headPlantIds: z.ZodArray<z.ZodString>;
             locations: z.ZodArray<z.ZodObject<{
                 spaceId: z.ZodNullable<z.ZodString>;
                 plantIds: z.ZodArray<z.ZodString>;

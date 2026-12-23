@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, the network task, reconnecting and the daily recovery reboot, which settings copy wins after an offline change, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
 updated: 2026-12-22
-source: the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back); the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+source: the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back); a missing sensor zeroing the CO2 target in the settings (the audit session, 2026-12-22); the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -171,10 +171,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - The clock comes from SNTP; the fridge, controller, plug and light also have an MCP7940 battery RTC and start
   from it. The fan has none: after a boot without network its clock stands near 1970 until SNTP answers. Code that
   dates something by the wall clock checks it is plausible first (`Fridgecloud::CLOCK_SET`, 2026-01-01; the
-  sensor-fault stamps use 1e9).
-- A clock set at the knob keeps its date (`showClockEditor`, every type with a clock in its menu): readings from
-  1970 are never sent. Until 2026-12-22 the plug and the light put the date back, and sent nothing until the next
-  time from SNTP.
+  sensor-fault stamps use 1e9). A clock set at the knob keeps its date (`showClockEditor`, every type with a clock in
+  its menu): readings from 1970 are never sent.
+  Until 2026-12-22 the plug and the light put the date back, and sent nothing until the next time from SNTP.
 
 ## Connection and recovery
 
@@ -280,6 +279,13 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   later. A change the clock cannot date (see Time) is sent without an age, and the cloud's copy wins. Online, a
   change costs two small NVS writes more: the date, and clearing it when the echo arrives.
 
+- **A regulation input that is missing has to be skipped where it is read, not zeroed in the settings.** Tent
+  controller builds that zero it (`controller.cpp` writing `co2.target = 0` without a CO2 sensor, which is every
+  controller for the moment of its start) store that 0 with a save at the knob before the cloud has answered. Whatever
+  lets the device's copy win over the cloud's (settings changed at the knob during an outage) would carry such a 0 into
+  the cloud, so it may only trust builds without that write (host run of the control code, 2026-12-22): those that send
+  `configuration_age` are.
+
 ## Safety stops and failsafe
 
 - Heater: PID by day and by night. The hysteresis rework (#52) was reverted in #57 (2026-08-20) because its settings
@@ -290,7 +296,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   loop task can block for seconds on a bad uplink (a fridge losing its connection heated to 34 °C).
 - Before an OTA download, controller and fridge zero their outputs and push OFF to every socket synchronously.
   `wifiForceAllSmartSocketsOff()` loads the socket table first: an update that arrived before anything had loaded it
-  switched nothing off.
+  switched nothing off. An OFF that is lost is sent again within the same 20 s, because nothing sends during the
+  download. The plug switches its relay off.
 - The controller has no actuator but the light: heater, dehumidifier and CO2 are smart sockets since July 2026 (no
   relay pins, fans, test mode, direct control or custom MQTT). Its failsafe zeroes heater, dehumidifier, CO2 and light
   after 10 consecutive sensor failures (a failed read, an SCD tick without data, a failed re-init without a sensor).
@@ -348,6 +355,14 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   published only when an attempt returns without rebooting: an "Update asked for" line in the diary is an attempt
   that did not complete, and repeats are the clearest sign an update is not landing. Whether a build took is the
   firmware id the device reports afterwards.
+- **A download ends by itself** (`updateFirmwareFromUrl()`, since 2026-12-22): 30 s without a byte, 15 min in all or
+  a write the flash refuses give it up, and only a whole body reaches `Update.end()`. Before, `connected()` was the
+  only way out of the loop, and it stays true when the peer vanishes without closing: the device sat in it with its
+  outputs off and the watchdog fed, until somebody pulled the plug. The loop draws a frame every 100 ms, not at every
+  128 bytes: by the I2C clock a frame takes about 26 ms (computed, not measured), so the drawing was most of a
+  download's time, and with it of the time the outputs are off. It keeps the display lit with `ui.wake()`; a knob step (`ui.next()`) is kept for the next tick and
+  reached the screen below. `Update.end(true)` must not be called when nothing was received: it writes the header it
+  left out, which is then whatever its buffer held.
 - Rollout (`server/src/modules/v1/fleet/firmware-rollout.service.ts`): a sweep every 10 s per class and channel
   (`RELEASE_CHANNELS` in `shared-types/src/v1/firmware-channels.ts`, which the admin screens offer: `stable`, `beta`,
   `alpha`; never `manual`), at most `concurrentUpdates` devices at once, none once `maxFailures` updates have failed,
@@ -356,7 +371,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   device stays inside or outside the share. A device that owes an update is told 30 s after it is seen, and again with
   the delay doubling up to 24 h.
 - Channels (`firmware.channel` of a device): a new device starts on `stable`, pinned to the build it registers with
-  (Chris, 2026-10-02); registering again re-pins the class's stable build and keeps the channel. A `manual` device
+  (Chris, 2026-10-02); registering again re-pins the class's stable build and keeps the channel; giving the device up
+  puts it back on `stable` (Chris, 2026-12-22). A `manual` device
   gets exactly the build it is pinned to: a grower may pick any build that was ever stable, anything newer than the
   newest of those, and the running and targeted builds (`GET /v1/devices/{id}/firmwares`, `PATCH /v1/devices/{id}`;
   Chris, 2026-10-06). The list offers an administrator the same (Chris, 2026-12-18); only `PATCH` lets one put a

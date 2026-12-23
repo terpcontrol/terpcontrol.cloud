@@ -303,14 +303,15 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
 
     if (firmwareId) await this.firmwareReported(device, firmwareId);
     const running = asRecord(reported?.configuration);
-    const changedAt = changedOnDeviceAt(reported?.configuration_age, Date.now());
-    if (device.configuration === null && running) await this.configuration(device, running, { onlyIfNone: true });
-    else if (device.configuration !== null) {
-      if (running && changedAt !== null) await this.configuration(device, running, { changedAt });
-      else
-        await this.inTurn(device, async now => {
-          if (now.configuration) this.publisher.configuration(now, now.configuration);
-        });
+    if (device.configuration === null) {
+      if (running) await this.configuration(device, running, { onlyIfNone: true });
+    } else {
+      const changedAt = changedOnDeviceAt(reported?.configuration_age, Date.now());
+      await this.inTurn(device, async now => {
+        if (running && changedAt !== null && changedAt > (now.configurationChangedAt?.getTime() ?? -Infinity))
+          await this.adopt(now, running, { onlyIfUnchanged: true });
+        else if (now.configuration) this.publisher.configuration(now, now.configuration);
+      });
     }
 
     const left = (device.state.maintenanceUntil?.getTime() ?? 0) - Date.now();
@@ -437,28 +438,17 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    * figures is a dark tent at 18 °C. A spell begun there keeps what holds before
    * it and the climate's name, as one begun from the app does (`spellTurn`).
    *
-   * `onlyIfNone` and `changedAt` are the document a fetch carries: it is
-   * written only while the stored configuration is still empty, or where the
-   * device changed it (`changedAt`) later than the cloud's copy last changed -
-   * judged in the device's turn on the row as it then stands, and the write is
-   * still conditional on that copy, so a save from the app that lands between
-   * is kept. Taken from a fetch, it is always sent back: that reply is how the
-   * device learns the cloud has heard its change.
+   * `onlyIfNone` and `onlyIfUnchanged` are the document a fetch carries: it is
+   * written only while the stored configuration is still empty, or still the
+   * copy it was found newer than, decided by the write itself, so a save from
+   * the app that lands between reading the device and writing is kept. Taken
+   * from a fetch, it is always sent back: that reply is how the device learns
+   * the cloud has heard its change.
    */
-  private async configuration(
-    device: StoredDevice,
-    reported: Record<string, unknown>,
-    { onlyIfNone = false, changedAt = null as number | null } = {},
-  ): Promise<void> {
+  private async configuration(device: StoredDevice, reported: Record<string, unknown>, { onlyIfNone = false } = {}): Promise<void> {
     let first = false;
     await this.inTurn(device, async now => {
-      // A fetch's copy wins only where the device changed it later than the cloud's copy last changed; otherwise the
-      // device is sent the cloud's.
-      if (changedAt !== null && !(changedAt > (now.configurationChangedAt?.getTime() ?? -Infinity))) {
-        if (now.configuration) this.publisher.configuration(now, now.configuration);
-        return;
-      }
-      const written = await this.adopt(now, reported, { onlyIfNone, onlyIfUnchanged: changedAt !== null });
+      const written = await this.adopt(now, reported, { onlyIfNone });
       first = written && now.configuration === null && (!!now.awaitedClimate || now.type === 'light');
     });
     // The first settings it sends are what a climate chosen for its place before then can be written into - and what a
@@ -469,7 +459,7 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
   private async adopt(
     device: StoredDevice,
     reported: Record<string, unknown>,
-    { onlyIfNone, onlyIfUnchanged }: { onlyIfNone: boolean; onlyIfUnchanged: boolean },
+    { onlyIfNone = false, onlyIfUnchanged = false } = {},
   ): Promise<boolean> {
     const stored = device.configuration ?? null;
     const read = offTheWire(reported, stored);
@@ -512,7 +502,7 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
     const written = await this.devices.updateOne(filter, {
       $set: {
         configuration,
-        ...(isDeepStrictEqual(stored, configuration) ? {} : { configurationChangedAt: new Date() }),
+        ...(isDeepStrictEqual(device.configuration, configuration) ? {} : { configurationChangedAt: new Date() }),
         ...(retimed ? { scheduleClock: null } : {}),
         ...(base ? { baseWorkmode: base } : {}),
         ...(standardOf(base) ? { standardWorkmode: standardOf(base) } : {}),

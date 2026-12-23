@@ -7,7 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import jwt from 'jsonwebtoken';
 import { Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
-import { AuthToken, AutomationSession, Session, SessionResult, SessionTokens, SessionUser } from '@fg2/shared-types/v1';
+import { AuthToken, AutomationSession, DemoOffer, Session, SessionResult, SessionTokens, SessionUser } from '@fg2/shared-types/v1';
 import { DataStoredInToken } from '@common/auth/auth.interface';
 import { sameSecret } from '@common/same-secret';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
@@ -117,6 +117,10 @@ export class SessionsService {
 
     this.resent.set(user.id, Date.now());
     await this.mails.activation(user.email, user.activationCode);
+  }
+
+  public async demoOffer(): Promise<DemoOffer> {
+    return { available: await this.accounts.hasDemo() };
   }
 
   /** Anyone may open the demo. It reads what the demo account owns, redacted, and writes nothing. */
