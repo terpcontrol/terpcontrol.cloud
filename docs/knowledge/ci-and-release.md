@@ -1,7 +1,7 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
 updated: 2026-12-23
-source: Chris on the self-hosted runner and its setup (2026-12-18); the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
+source: the 502 of #301's staging-firmware job (2026-12-23); Chris on the self-hosted runner and its setup (2026-12-18); the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
   - docker-compose.yaml
@@ -217,6 +217,12 @@ header. A full green run went from 53,301 log lines to about 5,100; most of the 
   follow). A rerun uses the workflow files of the run's commit, not today's. A killed release leaves a firmware
   record with no binaries under the release's version (`create-fw` runs first). It sits on no channel, so it reaches
   no device.
+- **`Failed to upload firmware.bin: ... 502 Bad Gateway`** in `staging-firmware`: another push to `master` deployed
+  while the firmware was being built. Cloud and firmware jobs of two runs overlap ([Rules](#rules)), so the next
+  run's `staging-cloud` recreates the server under the upload, and an upload is not retried (2026-12-23, #301 and
+  #335 merged two minutes apart). The device types uploaded before it are on alpha, the rest are not. The next run
+  repeats all of them, because `detect` counts from the last run whose production firmware went through; with no
+  newer run, `gh run rerun <run> --failed`. To avoid it, merge the next pull request once `staging-firmware` is done.
 - **The deploy path has no `.git/`**, so `up.sh` there cannot read the commit the web app names on its About page.
   `deploy-cloud.yml` hands it over as `APP_COMMIT='${GITHUB_SHA}' ./up.sh`; without it the app is built and runs
   as before, just without a commit on that page ([webapp](webapp.md)).

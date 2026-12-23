@@ -1,7 +1,7 @@
 ---
 summary: Why every pull request that changes what a grower meets brings an English change note in changelog/, how a release finds a build's notes by commit, and where the app shows them (version picker, log lines, What's new for the app's own) - read before touching changelog/, scripts/changelog.mjs, the notes in the deploy, /news or the firmware on entries
-updated: 2026-12-17
-source: Chris (2026-12-17: changelog generated at build or deployment and found by commit sha, recorded by an agent hook in readable form, English, firmware versions and the selection logic unchanged, changes shown for alpha and beta builds too, app changes included, What's new as a notice and a page, one line per feature when several pull requests change it, the firmware back on log lines; later that day: What's new for the app only and short, an update's line opening everything since the last stable version, builds clickable); built the same day
+updated: 2026-12-23
+source: the server and its hosting are internal (Chris, 2026-12-23); Chris (2026-12-17: changelog generated at build or deployment and found by commit sha, recorded by an agent hook in readable form, English, firmware versions and the selection logic unchanged, changes shown for alpha and beta builds too, app changes included, What's new as a notice and a page, one line per feature when several pull requests change it, the firmware back on log lines; later that day: What's new for the app only and short, an update's line opening everything since the last stable version, builds clickable); built the same day
 paths:
   - changelog/**
   - scripts/changelog.mjs
@@ -26,7 +26,8 @@ compared, and builds are not ordered by anything but when they were made.
   `.claude/hooks/changelog.mjs` and the `changelog` job in `build.yml` refuse a branch that touches what a firmware
   release builds from (deploy.yml's shared and per-type filters, the build container included), `webapp/src/`,
   `webapp/public/`, `server/src/` or `shared-types/src/` without a note; `type: internal` is the way to say
-  nothing changes for a grower, or nothing notable: only notable changes are told. A note turned internal later is
+  nothing changes for a grower, or nothing notable: only notable changes are told. What concerns running the
+  server - migrations, `.env`, scripts - is internal too: What's new is read by the cloud's users. A note turned internal later is
   taken back at the next boot, from What's new and from every build. A firmware note names the firmware it is in
   (`devices`, mostly `all`); `plug` is the Plantalytix Socket, never the Tasmota smart sockets a device switches,
   and `check` refuses a note that mixes them up.
