@@ -7778,6 +7778,17 @@
         "format": "date-time",
         "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
       },
+      "owner": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/Person"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Whose grow it is, where it is not the reader’s own: a guest’s in the reader’s place, or one in a place they are a guest of. Null on their own, and wherever nobody is named."
+      },
       "summary": {
         "$ref": "#/components/schemas/GrowSummary"
       }
@@ -7800,6 +7811,7 @@
       "endedAt",
       "createdAt",
       "updatedAt",
+      "owner",
       "summary"
     ]
   },
@@ -9539,6 +9551,18 @@
         ],
         "description": "Who made this happen, whatever wrote it down. Null for what a device, an alarm or the plan engine's own clock did, and set for a plan line somebody drove: a transition carries the person who asked for it."
       },
+      "editedBy": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Who changed the line last, where that is not its author; null once its author corrected it again. The handle is among the `people` the answer names."
+      },
       "growId": {
         "anyOf": [
           {
@@ -9682,6 +9706,7 @@
       "occurredAt",
       "source",
       "authorId",
+      "editedBy",
       "growId",
       "spaceId",
       "deviceId",

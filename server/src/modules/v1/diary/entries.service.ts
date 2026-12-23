@@ -62,7 +62,9 @@ export class EntriesService {
     const conditions = [await this.about(scope, grant), withinRange('occurredAt', range), kindsOf(query.kinds), writtenFor(grant)];
     const page = await findPage(this.entries, conditions, query, { field: 'occurredAt' });
 
-    return mapPage(page, row => serialiseDiaryEntry(row, hide, grant));
+    const items = await this.access.seenLines(page.items, grant);
+
+    return mapPage({ ...page, items }, row => serialiseDiaryEntry(row, hide, grant));
   }
 
   /**
@@ -86,7 +88,8 @@ export class EntriesService {
       throw notFound('entry_not_found', 'There is no entry with that id.');
     }
 
-    return serialiseDiaryEntry(entry, await this.grows.redaction(grant), grant);
+    const [seen] = await this.access.seenLines([entry], grant);
+    return serialiseDiaryEntry(seen, await this.grows.redaction(grant), grant);
   }
 
   /**

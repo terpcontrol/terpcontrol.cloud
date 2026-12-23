@@ -15,7 +15,7 @@ import { useLog } from '@/log/log-context';
 import { Asking } from '@/ui/Asking';
 import { authorOf, growDayOf, headlineOf, KIND_ICON } from '@/ui/entries';
 import { LoadFailed, NoLongerHere, NothingHere, Refused, RefreshFailed, Waiting } from '@/ui/PageState';
-import { enough, growStanding, useMayWith } from '@/ui/session-access';
+import { enough, growStanding, useHosts, useMayWith } from '@/ui/session-access';
 import { Menu } from '@/ui/Menu';
 import ui from '@/ui/ui.module.css';
 import { useNow } from '@/ui/useNow';
@@ -61,6 +61,7 @@ export function PlantPage() {
   );
   const spaces = useSpaces();
   const mayWith = useMayWith();
+  const hosts = useHosts();
   const [sheet, setSheet] = useState<PlantSheet | null>(null);
   const [removing, setRemoving] = useState(false);
   const more = useRef<HTMLDivElement>(null);
@@ -147,9 +148,11 @@ export function PlantPage() {
               <button type="button" onClick={() => setSheet('rename')}>
                 {t('grow.plant.rename')}
               </button>
-              <button type="button" onClick={() => setRemoving(true)}>
-                {t('grow.plant.remove')}
-              </button>
+              {hosts(grow.data) ? null : (
+                <button type="button" onClick={() => setRemoving(true)}>
+                  {t('grow.plant.remove')}
+                </button>
+              )}
             </Menu>
           </div>
         ) : null}

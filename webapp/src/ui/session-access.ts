@@ -75,7 +75,9 @@ export const mayWithOf =
     if (user.isDemo) return DEMO_SHOWN;
     if (thing.ownerId !== null && thing.ownerId === user.id) return 'own';
 
-    return thing.spaceId === null ? undefined : spaces?.find(space => space.id === thing.spaceId)?.youMay;
+    const youMay = thing.spaceId === null ? undefined : spaces?.find(space => space.id === thing.spaceId)?.youMay;
+    // Owning the place runs what somebody else has in it and owns none of it: a guest's grow is theirs to delete and share.
+    return thing.ownerId !== null && youMay === 'own' ? 'manage' : youMay;
   };
 
 /** The same answer for a screen, read from the session and the list of places the shell already holds. */
@@ -100,6 +102,18 @@ export const growStanding = (grow: { ownerId: string | null; placements: Placeme
   ownerId: grow.ownerId,
   spaceId: standsIn(grow),
 });
+
+/**
+ * Whether a grow is a guest's in a place of one's own. Its host runs it, and takes neither a plant out of it nor a line
+ * somebody else wrote.
+ */
+export const useHosts = (): ((grow: { ownerId: string; placements: Placement[] }) => boolean) => {
+  const { user } = useSession();
+  const spaces = useSpaces();
+  const own = new Set(spaces.data?.items.flatMap(space => (space.ownerId === user?.id ? [space.id] : [])));
+
+  return grow => user !== null && grow.ownerId !== user.id && grow.placements.some(stay => stay.spaceId !== null && own.has(stay.spaceId));
+};
 
 /**
  * Whether this session reaches a given need in a given place.

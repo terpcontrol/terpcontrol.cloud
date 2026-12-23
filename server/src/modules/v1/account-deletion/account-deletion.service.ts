@@ -569,6 +569,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
       // The id a line was sent with is unique per author: without one, two that left could meet on the same.
       { $set: { authorId: null }, $unset: { sendId: '' } },
     );
+    await this.entries.updateMany({ editedBy: userId }, { $set: { editedBy: null } });
     await this.media.updateMany({ uploadedBy: userId, ...aboutSomething(['cameraId', 'growId', 'spaceId']) }, { $set: { uploadedBy: null } });
     await this.memberships.updateMany({ invitedBy: userId }, { $set: { invitedBy: null } });
     await this.reminders.updateMany({ assigneeId: userId }, { $set: { assigneeId: null } });

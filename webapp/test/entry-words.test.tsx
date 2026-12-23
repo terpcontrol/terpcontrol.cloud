@@ -30,6 +30,7 @@ const entryOf = (over: Partial<Entry>): Entry => ({
   occurredAt: '2026-09-15T21:56:00.000Z',
   source: 'human',
   authorId: 'user-1',
+  editedBy: null,
   growId: 'grow-1',
   spaceId: 'space-1',
   deviceId: null,

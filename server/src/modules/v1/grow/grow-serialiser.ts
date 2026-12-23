@@ -6,6 +6,7 @@ import type {
   GrowthStage,
   GrowLocation,
   GrowSummary,
+  Person,
   Phase,
   PhaseGroup,
   Placement,
@@ -367,6 +368,7 @@ export const serialiseGrow = (
   plants: PlantDocument[],
   hide: Redaction,
   zone: string | null,
+  owner: Person | null = null,
   now: Date = new Date(),
 ): GrowListItem => ({
   id: grow.id,
@@ -387,6 +389,7 @@ export const serialiseGrow = (
   endedAt: grow.endedAt?.toISOString() ?? null,
   createdAt: grow.createdAt.toISOString(),
   updatedAt: grow.updatedAt.toISOString(),
+  owner,
   summary: summaryOf(grow, plants, hide, zone, now),
 });
 
