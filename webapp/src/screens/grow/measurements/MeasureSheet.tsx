@@ -7,7 +7,7 @@ import type { EntryCreate, EntryReading, MeasurementDefinition, Plant } from '@f
 import { diaryChanged, useRecentEntries, writeEntry } from '@/api/entries';
 import { useGrow, useGrowPlants } from '@/api/grows';
 import type { Translate } from '@/i18n/i18n';
-import { dayAt } from '@/log/defaults';
+import { dayAt, useGrowBegins } from '@/log/defaults';
 import { about, lineLabel, occurredAt } from '@/log/lines';
 import { useLog, type LogTarget } from '@/log/log-context';
 import { Moment } from '@/log/Moment';
@@ -78,6 +78,8 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   const [failure, setFailure] = useState<unknown>(null);
   /** When the round was taken, or null for now. */
   const [at, setAt] = useState<Date | null>(given);
+  const begins = useGrowBegins(grow, target);
+  const [refusedMoment, setRefusedMoment] = useState(false);
 
   const perPlant = definitions.some(one => one.perPlant);
   const plantId = chosenPlant === undefined ? (perPlant ? (standing[0]?.id ?? null) : null) : chosenPlant;
@@ -126,6 +128,7 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   }, [press, rub]);
 
   const readings = readingsOf(typed, definitions);
+  const ready = readings.length > 0 && !refusedMoment;
   // Dated when it was written, so a line that only gets through later is still of this moment.
   const body = (): EntryCreate => ({
     kind: 'measurement',
@@ -168,7 +171,12 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
   const roundOfPlants = plantId !== null && standing.length > 1 && definition?.perPlant === true;
 
   return (
-    <Sheet title={t('grow.measurements.measure.title')} corner={<Moment at={at} onChange={setAt} />} onBack={onBack} onClose={onClose}>
+    <Sheet
+      title={t('grow.measurements.measure.title')}
+      corner={<Moment at={at} onChange={setAt} begins={begins} onRefused={setRefusedMoment} />}
+      onBack={onBack}
+      onClose={onClose}
+    >
       {standing.length > 0 && perPlant ? (
         <div className={styles.chips} role="group" aria-label={t('grow.measurements.measure.whichPlant')}>
           {standing.map(plant => (
@@ -236,11 +244,11 @@ export function MeasureSheet({ target, at: given = null, onBack, onClose }: Meas
 
       <div className={styles.actions}>
         {roundOfPlants ? (
-          <button type="button" className={ui.button} disabled={saving || readings.length === 0} onClick={() => void saveAndNext()}>
+          <button type="button" className={ui.button} disabled={saving || !ready} onClick={() => void saveAndNext()}>
             {saving ? t('grow.measurements.measure.saving') : t('grow.measurements.measure.saveAndNext')}
           </button>
         ) : null}
-        <button type="button" className={`${ui.button} ${ui.primary} ${styles.save}`} disabled={saving || readings.length === 0} onClick={save}>
+        <button type="button" className={`${ui.button} ${ui.primary} ${styles.save}`} disabled={saving || !ready} onClick={save}>
           {t('grow.measurements.measure.save')}
         </button>
       </div>

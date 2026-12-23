@@ -14,6 +14,8 @@ import type {
 } from '@fg2/shared-types/v1';
 import { AccessService, stayInside, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
+import { isAvatarOf } from '@common/v1/avatar';
+import { eyesOf, livedStays, shotDuring } from '@common/v1/grow-sight';
 import { CursorPage } from '@common/v1/pages';
 import { clampRange, isoRange, pictureOutsideRange, storyEndsAt } from '@common/v1/range';
 import { notFound } from '@common/v1/problem';
@@ -34,8 +36,17 @@ import { readingNamesOf } from '../diary/diary-entries';
 import { GrowReportService } from '../diary/report.service';
 import { GrowDiaryService } from '../diary/grow-diary.service';
 import { coveredBy, growsMoved } from '../grow/grow-moved';
-import { spacesDuring } from '../grow/grow-places';
-import { growUpTo, harvestLinesOf, harvestOf, labelOf, redactionOf, serialisePublicCard, summaryOf } from '../grow/grow-serialiser';
+import {
+  growUpTo,
+  harvestLinesOf,
+  harvestOf,
+  labelOf,
+  plantsUpTo,
+  redactionOf,
+  serialisePublicCard,
+  standingOf,
+  summaryOf,
+} from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { OverviewService } from '../overview/overview.service';
 import { CardCache, baseUrlOf, cardWords, growSentence, renderCard } from './link-card';
@@ -122,7 +133,9 @@ export class PublicPagesService {
       this.grows.zoneOf(grow),
     ]);
 
-    const summary = summaryOf(seen, plants, hide, zone, until);
+    const stood = plantsUpTo(plants, until);
+    const summary = summaryOf(seen, stood, hide, zone, until);
+    const { allCut, stageGroups } = standingOf(summary, stood, hide);
 
     return {
       slug: grow.slug,
@@ -145,6 +158,8 @@ export class PublicPagesService {
       // owner's own header states and the newest week of the diary carries,
       // worked out against the reader's window like everything else here.
       stageWeek: summary.stageWeek,
+      allCut,
+      stageGroups,
       plantCount: hide.counts ? null : plants.length,
       strains: [...new Set(plants.map(plant => plant.strain))],
       coverMediaId: grow.coverMediaId,
@@ -214,7 +229,9 @@ export class PublicPagesService {
 
     const [plants, moved] = await Promise.all([
       this.plants.find({ growId: { $in: grows.map(grow => grow.id) } }).lean<PlantDocument[]>(),
-      growsMoved(grows, { entries: this.entries, cameras: this.cameras, devices: this.devices, media: this.media }),
+      this.access
+        .seen(grows, null)
+        .then(seen => growsMoved(seen, { entries: this.entries, cameras: this.cameras, devices: this.devices, media: this.media })),
     ]);
     const hide = redactionOf(true, author.privacy);
 
@@ -313,8 +330,10 @@ export class PublicPagesService {
    */
   private async curvesOf(grow: GrowDocument, link: ShareLinkDocument): Promise<SharedCurves[]> {
     const window = { startsAt: link.range.startsAt, endsAt: link.range.endsAt };
-    const stood = [...new Set(grow.placements.flatMap(stay => (stay.spaceId === null ? [] : [stay.spaceId])))].flatMap(spaceId => {
-      const range = stayInside(grow.placements, spaceId, window);
+    const [seen] = await this.access.seen([grow], null);
+    const stays = livedStays(seen);
+    const stood = [...new Set(stays.flatMap(stay => (stay.spaceId === null ? [] : [stay.spaceId])))].flatMap(spaceId => {
+      const range = stayInside(stays, spaceId, window);
       return range ? [{ spaceId, range }] : [];
     });
     if (stood.length === 0) return [];
@@ -342,14 +361,17 @@ export class PublicPagesService {
 
     // Two lookups the decision needs and cannot make for itself: whose face is
     // beside the handle, and where the camera that took this was pointing.
-    const [owner, camera] = await Promise.all([
+    const [[seen], owner, camera] = await Promise.all([
+      this.access.seen([grow], eyesOf(grant)),
       this.ownerOf(grow.ownerId),
       picture.cameraId === null
         ? Promise.resolve(null)
         : this.cameras.findOne({ id: picture.cameraId }, { spaceId: 1 }).lean<Pick<CameraDocument, 'spaceId'>>(),
     ]);
 
-    if (!belongsToGrow(grow, grant, picture, owner?.avatarMediaId ?? null, camera?.spaceId ?? null)) {
+    const face = isAvatarOf(picture, grow.ownerId) ? (owner?.avatarMediaId ?? null) : null;
+
+    if (!belongsToGrow({ ...seen, placements: livedStays(seen) }, grant, picture, face, camera?.spaceId ?? null)) {
       throw notFound('media_not_found', 'There is no picture of that grow with that id.');
     }
 
@@ -476,8 +498,7 @@ export const belongsToGrow = (
 
   // A camera that has since been removed keeps its pictures, so its tombstone
   // counts here exactly as a camera still hanging in the tent does.
-  const takenAt = picture.capturedAt;
-  return spacesDuring(grow, takenAt, new Date(takenAt.getTime() + 1)).includes(cameraSpaceId);
+  return shotDuring(grow.placements, cameraSpaceId, picture);
 };
 
 /**

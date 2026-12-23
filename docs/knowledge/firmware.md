@@ -1,7 +1,7 @@
 ---
-summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
-updated: 2026-12-18
-source: a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, the network task, reconnecting and the daily recovery reboot, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
+updated: 2026-12-22
+source: the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -27,7 +27,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `rebootwatchdog.cpp`. `src_hwtype/<type>/` holds a type's regulation, menu and settings.
 - `lib/EspMQTTClient` is vendored with local fixes - `subscribe()` with a topic callback finds its slot by topic
   instead of overwriting the last one, which after a reconnect sent messages to the wrong handler; TLS; connection
-  attempts in a task of their own with backoff ([Connection and recovery](#connection-and-recovery)). So is
+  attempts in a task of their own with backoff, and `resetReconnectBackoff()` for a new Wi-Fi link
+  ([Connection and recovery](#connection-and-recovery)). The publish hook the display keeper used is gone again: no
+  publish runs on the loop task since the network task. So is
   `lib/PubSubClient`, whose wait for CONNACK sleeps between polls instead of spinning. Keep them.
 - Released types: `controller`, `fridge`, `plug`, `fan` (AIR), `light`. `light` and `fan` stay in every build and
   release, because devices in the field keep getting updates (Chris, 2026-08-23). `cam` (board `esp32cam`) and `dummy`
@@ -134,8 +136,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   largest-free-block check that skips the job with a log line. A 64 KB static buffer did not even link; a 48 KB one
   took most of the spare heap.
 - Opening and closing UDP sockets repeatedly fragments the heap for good (largest block 94,196 to 77,812 bytes).
-- `setup()` releases the Bluetooth controller's memory (~60 KB). `httpGet()` reuses one static `HTTPClient` without
-  keep-alive (socket commands alternate between hosts) and skips requests below `HTTP_MIN_FREE_HEAP` (`wifi.h`). The
+- `setup()` releases the Bluetooth controller's memory (~60 KB). The network task's 6 KB stack comes out of the heap
+  (`net_stack_free` in the serial `[health]` line is what it left untouched). `httpGet()` reuses one static
+  `HTTPClient` per task that sends requests, without keep-alive (socket commands alternate between hosts) and skips requests below `HTTP_MIN_FREE_HEAP` (`wifi.h`). The
   health check in `main.cpp` counts each minute below that, or with the largest block under 25,000 bytes, and
   reboots after three in a row - the same threshold, so skipped socket commands end in a reboot rather than in
   uncontrolled outputs. LWIP holds closed sockets in TIME_WAIT for ~120 s, out of the firmware's reach.
@@ -164,12 +167,43 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   compared with `<` once kept a fridge in maintenance for two days and could hold the CO2 valve open.
 - Devices run on UTC (`gmtime`); only the app converts time zones. A window across 00:00 UTC is the firmware's to
   handle: the plug timer is on while `t >= ontime || t < end - 24 h`, and its menu allows up to 1080 min.
-- The clock comes from SNTP; the controller also has an MCP7940 battery RTC and starts from it.
+- The clock comes from SNTP; the controller also has an MCP7940 battery RTC and starts from it. A clock set at the
+  knob keeps its date (`showClockEditor`, every type with a clock in its menu): readings from 1970 are never sent.
+  Until 2026-12-22 the plug and the light put the date back, and sent nothing until the next time from SNTP.
 
 ## Connection and recovery
 
-- Task watchdog 60 s (`main.cpp`): one MQTT publish can block ~10 s in `WiFiClient` retries. Feed it between
-  blocking calls.
+- Two tasks (since 2026-12-17). The **network task** (`net`, `netTask()` in `main.cpp`) runs `Fridgecloud::netLoop()`
+  - the MQTT client, every publish, the tunnels - and every 50 ms the smart-socket sync (`wifiNetTick()`). The **loop
+  task** keeps regulation, the UI, the Wi-Fi housekeeping, the camera and socket searches, and runs the handlers for
+  what arrived (`Fridgecloud::dispatch()`): configuration, control, commands, the OTA download. Between them:
+  - `Fridgecloud`'s queues under its own mutex (`box`) - the inbox, the log queue, the reading buffer, the pending
+    configuration and fetch message. Nothing that waits on the network runs under it. The fetch message is built by
+    the loop task, because the settings it carries are that task's; one per connection. The inbox can wait minutes
+    for the loop task (a menu flow, a download) while the connection stays up, so the latest configuration and
+    firmware id are kept in slots of their own and never dropped; commands and control values queue (6 and 8 KB at
+    most, the oldest goes - `cam_relay` repeats every 30 s). A remote reboot is taken on arrival, not queued: it is
+    what helps when the loop task is stuck.
+  - the `busyui` lock for everything else - screens, controller, settings, the socket table. The loop task holds it
+    except inside a marked call outside `ui.loop()` and once a pass when the network task waits (`letNetRun()`). The
+    network task takes it for a socket pass (`fg::busyui::Hold`) and lets go inside each of its own marked calls; it
+    waits at most 200 ms for it, also to get it back after a request, so a menu flow or a download that holds the
+    lock for minutes stops the socket sync but not the MQTT client. After a request the sync writes a row only if it
+    holds the lock again and `smart_sockets_epoch` has not moved: the loop task bumps it for every change it makes
+    to the table (rows added, removed, re-addressed, commanded by hand, overridden), and a running socket test
+    makes it drop its result too. From the start of an OTA (`wifiForceAllSmartSocketsOff()`) every socket's target
+    is off, timers and overrides included, until the hardware type reports outputs again - otherwise the sync, let
+    in by the flush's own requests, switched back on what the flush switched off. A request the sync already had
+    out when the flush began may land after the flush's OFF, so the flush waits for it and sends that row OFF again.
+    A socket pass that cannot get the lock tries again after a second, not every 50 ms, so that a long hold of the
+    loop task does not leave the MQTT client a few passes a second.
+  - Radio work (`Fridgecloud::beginRadioWork()`: a pairing flow from `switchLoadsOffForRadioWork()` on, and the
+    firmware download) stops new MQTT connection attempts and new tunnels until the loop task's next `dispatch()`:
+    a second TLS handshake beside it does not fit the heap. A connection that is up stays up. Leaving the Wi-Fi it
+    was on resets the MQTT backoff, so the reconnect at home is not delayed by what failed on a setup network.
+  - The `EspMQTTClient` belongs to the network task alone; nothing on the loop task may publish directly.
+- Task watchdog 60 s (`main.cpp`), both tasks subscribed: one MQTT publish can block ~10 s in `WiFiClient` retries.
+  Feed it between blocking calls.
 - Feeding it inside a wait loop is only safe when the loop ends by itself: `scanWifiNetworks` fed it while waiting
   for `n > 0`, so a scan that failed to start (`WIFI_SCAN_FAILED`), found nothing or timed out spun for good - no
   reboot, but a frozen display and no control loop, which a grower power-cycles and reports as "restarts" (found
@@ -245,12 +279,27 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   loop task can block for seconds on a bad uplink (a fridge losing its connection heated to 34 °C).
 - Before an OTA download, controller and fridge zero their outputs and push OFF to every socket synchronously.
   `wifiForceAllSmartSocketsOff()` loads the socket table first: an update that arrived before anything had loaded it
-  switched nothing off.
+  switched nothing off. An OFF that is lost is sent again within the same 20 s, because nothing sends during the
+  download. The plug switches its relay off.
 - The controller has no actuator but the light: heater, dehumidifier and CO2 are smart sockets since July 2026 (no
   relay pins, fans, test mode, direct control or custom MQTT). Its failsafe zeroes heater, dehumidifier, CO2 and light
   after 10 consecutive sensor failures (a failed read, an SCD tick without data, a failed re-init without a sensor).
-- The fridge takes the SCD4x readings once its SHT has failed 10 reads; its failsafe (heater, compressor, CO2, light)
+- The fridge takes the SCD4x readings once its SHT has failed 10 reads, and while the two are more than 15 °C apart -
+  all the time then, not only on the pass with a new SCD4x sample - until the SCD4x goes quiet. Apart, one of the two
+  is wrong and the firmware cannot tell which, so each load needs both to ask for it: it heats only with both below
+  the target, cools and dries only with both above (`state.warmest`, `coldest`, `dampest`, `driest`), and the lamp's
+  heat dimming goes by the warmer one, or it would run undimmed while the compressor is held back. A sensor broken
+  high therefore keeps the lamp dark until it is replaced. Display and chart show the SCD4x. It ends below 12 °C, so
+  readings at the border do not switch it back and forth. Its failsafe (heater, compressor, CO2, light)
   trips when the SCD4x fails 10 times.
+- An SCD4x that lost its supply for a moment answers on the bus but measures only once it is told to. The fridge used
+  to start it at boot only and stayed in the failsafe until a restart. It now starts it again when no sample came for
+  10 s, at most every 15 s and only while the CO2 valve is shut, because the start blocks the loop for about 500 ms.
+  The controller looks for its sensor anew once its failsafe has tripped.
+- The controller regulates from the first reading of its sensor on, after a boot as after a failure. Until the first
+  reading after a boot its outputs are off and its sockets are told nothing, so they stay as they were for those
+  seconds; the dehumidifier's rest therefore counts from the first reading. Without a sensor the failsafe trips after
+  10 passes and reports every socket off.
 - The light's overheat protection (`max_temperature`, menu `Overheat Protection`) dims the lamp from full at that
   temperature to dark 1 °C above it, on the light's own SHT. Until the SHT has given a reading since boot, the light
   reports no temperature or humidity and does not dim. Before 2026-10-08 a placeholder of 20 °C and 20 % stood in
@@ -271,14 +320,14 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   stored as readings and the regulation acted on: a fan without a sensor ran as if the air were 20 °C and 20 %,
   at `min_speed` under the default targets. A read that fails later holds the last good reading; the fan counts
   no failures and has no failsafe.
+- The Plantalytix Socket (`plug`) has its relay off until it has a reading and once its readings fail, in every
+  mode but `timer`, and reports no climate then ([smart-sockets.md](smart-sockets.md#the-plantalytix-socket-plug)).
 - A socket keeps the last target reported to it (`wifiReportSmartSocketOutputs()`) and has it re-sent every minute,
   so every branch that zeroes outputs has to report too. The controller's and the fridge's failsafes report every
   target off, `running` included, as the OFF mode does; cloud overrides and the timer roles still apply. Until #145
   they reported nothing, and a heater socket that was on when the sensor failed kept heating.
 - **Known gaps (code reading, 2026-10-08):** a fridge reports no socket targets in test mode or under direct MQTT
-  control. The controller counts its first passes after boot as valid before any reading has arrived
-  (`sensor_fails` < 10, `state` still 0 °C / 0 %): a controller booted with a dead sensor switches the heater and
-  humidifier sockets on until the failsafe turns them off again, after about the 30 s socket send interval. The
+  control. A fridge booted with a dead SHT regulates on 0 °C / 0 % for the seconds until the first SCD4x sample. The
   controller's failsafe writes no diary line (`sensor_fail_logged` in `controller.h` is never used) and keeps
   sending its last temperature and humidity; only `sensor_type` 0 tells the cloud.
 
@@ -289,6 +338,14 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   published only when an attempt returns without rebooting: an "Update asked for" line in the diary is an attempt
   that did not complete, and repeats are the clearest sign an update is not landing. Whether a build took is the
   firmware id the device reports afterwards.
+- **A download ends by itself** (`updateFirmwareFromUrl()`, since 2026-12-22): 30 s without a byte, 15 min in all or
+  a write the flash refuses give it up, and only a whole body reaches `Update.end()`. Before, `connected()` was the
+  only way out of the loop, and it stays true when the peer vanishes without closing: the device sat in it with its
+  outputs off and the watchdog fed, until somebody pulled the plug. The loop draws a frame every 100 ms, not at every
+  128 bytes: by the I2C clock a frame takes about 26 ms (computed, not measured), so the drawing was most of a
+  download's time, and with it of the time the outputs are off. It keeps the display lit with `ui.wake()`; a knob step (`ui.next()`) is kept for the next tick and
+  reached the screen below. `Update.end(true)` must not be called when nothing was received: it writes the header it
+  left out, which is then whatever its buffer held.
 - Rollout (`server/src/modules/v1/fleet/firmware-rollout.service.ts`): a sweep every 10 s per class and channel
   (`RELEASE_CHANNELS` in `shared-types/src/v1/firmware-channels.ts`, which the admin screens offer: `stable`, `beta`,
   `alpha`; never `manual`), at most `concurrentUpdates` devices at once, none once `maxFailures` updates have failed,
@@ -334,7 +391,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   part of a loop pass and logged passes over 200 ms): the encoder was **sampled once per pass of `loop()`**, so every
   pass that blocked froze it, the quadrature states it missed were steps lost, and `UserInterface` kept one action per
   100 ms tick, so even a quick turn on a free loop moved one entry per tick.
-- What blocked the loop task, measured: a `tunnel_write` to a host that does not answer - `WiFiClient::connect()`
+- What blocked the loop task, measured (before the network task took the MQTT client and the socket HTTP over): a `tunnel_write` to a host that does not answer - `WiFiClient::connect()`
   inside the MQTT callback, 3 s each, every few minutes on the development fridge; smart-socket HTTP, 0.2-0.7 s per
   command to a healthy Tasmota, up to 3 s connect plus 3 s read for one that does not answer, the sockets one after
   another until the 2 s budget is spent; the camera stream check (`terpCamTickStream`), 0.35-1 s per pass for about
@@ -349,14 +406,19 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   more per pass in case an edge interrupt is missed. `UserInterface` counts steps (`step()`, capped at 20) and applies
   all of them on its tick, then draws, so the screen shows what the knob just did. And `busyui`
   (`src/busyui.h`): while the loop task is inside a call marked `fg::busyui::Blocking` - `httpGet()`,
-  `delayWithWatchdog()`, the tunnel connect, every MQTT publish (`EspMQTTClient::setBlockingHook`), the camera's and
-  the sockets' LAN probes - a task of its own applies the counted steps to the screen on top and redraws it, after
-  100 ms and then every 100 ms. Presses wait for `loop()`: opening or closing a screen from another task is not safe.
-  A mutex the loop task holds everywhere else keeps the two apart.
-- **Rules for loop-task code:** mark a new call that can wait on the network with `fg::busyui::Blocking`; a marked
-  call must not push, pop or change screens (the keeper may be drawing the one on top); a call made from a screen's
-  own action, inside `ui.loop()`, is left unmarked by itself. `draw()` and the knob's `next()`/`prev()` must stay
-  free of side effects beyond the screen's own state - the keeper calls them from its task.
+  `delayWithWatchdog()`, the camera's and the sockets' LAN probes - a task of its own applies the counted steps to the
+  screen on top and redraws it, after 100 ms and then every 100 ms. Presses wait for `loop()`: opening or closing a
+  screen from another task is not safe. The lock the loop task holds everywhere else keeps the two apart.
+- Since the network task (see [Connection and recovery](#connection-and-recovery)) the MQTT publishes, the tunnel
+  connect and the socket commands of a control pass no longer run on the loop task; what the keeper still covers
+  there is the camera stream check, the LAN searches, the Wi-Fi reconnect and the cloud commands that talk to a
+  socket or a camera.
+- **Rules for code that waits on the network:** mark it with `fg::busyui::Blocking` - on the loop task the keeper
+  draws meanwhile, on the network task the lock goes to the loop task. A marked call touches none of the shared
+  state and must not push, pop or change screens; code that holds a reference into the shared state across one has
+  to expect it changed (the socket sync checks `smart_sockets_epoch`). A call made from a screen's own action, inside
+  `ui.loop()`, gives nothing up. `draw()` and the knob's `next()`/`prev()` must stay free of side effects beyond the
+  screen's own state - the keeper calls them from its task.
 - **The keeper's stack is 6 KB** (`busyui.cpp`), and everything a screen draws runs on it: `draw()`, the row values
   of a `SelectMenu`, the header's status. No `printf("%f")` there - newlib's float formatting alone takes about
   1.5 KB; numbers go through `fg::formatNumber()` (integer arithmetic, decimal comma in German). A stack overflow
@@ -368,8 +430,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `push<Dashboard>(*this, ui)` copied the whole `FridgeController`, and the copy's destructor freed the SHT driver the
   real one still used - a boot loop on the development fridge (2026-12-16). `AutomationController` is non-copyable
   since, so the compiler refuses that mistake.
-- What is not covered: blocking that is not marked - an I2C sensor read (~20 ms), a publish made from inside
-  `ui.loop()`, anything new nobody marked - still freezes the display for as long, but loses no step.
+- What is not covered: blocking that is not marked - an I2C sensor read (~20 ms), anything new nobody marked - still
+  freezes the display for as long, but loses no step.
 - To measure again: time each part of `loop()` with `esp_timer_get_time()` and log the passes over a threshold with
   their parts. That instrumentation costs ~1 KB of flash and is not kept in the firmware; build it into a measurement
   build only.
@@ -447,9 +509,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   sheet, Home with cards - is done now, in #302, rather than in a later phase; plug, fan and light, which never had
   a maintenance mode, keep their Home and menu plus the grow cards. What both share lives outside the types: `src/cardhome.*` is Home with its row of cards (each type says what
   its mode regulates and draws the top of Home), `src/devicemenu.*` the light window, the day/night editors and the
-  System menu. The controller's germination and drying keep no day (`checkDayCycle` holds them at night), so they
+  System menu. Germination and drying keep no day (`checkDayCycle` holds them at night), so on both they
   have no Tag/Nacht cards and their menu edits the night's targets as "Temperatur" and, in drying, "Luftfeuchte" -
-  the old list offered a day humidity in drying that nothing read. Home shows a humidity target only where the mode
+  the old list, and the fridge's until 2026-12-22, offered a day humidity in drying that nothing read. Home shows a humidity target only where the mode
   dehumidifies (`small`, `dry`), as the fridge's does: in `temp` and `breed` only a humidifier socket holds one, and
   in germination the server writes a night humidity of 0 while the humidifier rests (ADR 0007), so "Ziel 0%" would
   mislead (independent review of #302, 2026-12-17). CO2 appears only with a CO2 sensor, as before.

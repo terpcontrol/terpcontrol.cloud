@@ -4,12 +4,15 @@ import { Model } from 'mongoose';
 import { SeriesPoint } from '@fg2/shared-types/v1';
 import { growOriginOf } from '@fg2/shared-types/v1-schemas';
 import { stoodIn } from '@common/v1/device-placements';
+import { isCut, seenGrows } from '@common/v1/grow-sight';
 import { Span } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
+import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
+import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { logger } from '@utils/logger';
 import { spacesDuring } from '../grow/grow-places';
 import { steeringOf } from '../timeline/timeline-window';
@@ -62,6 +65,8 @@ export class TimelapseContextService {
     @InjectModel(MODEL_V1.grow) private readonly grows: Model<GrowDocument>,
     @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
     @InjectModel(MODEL_V1.device) private readonly devices: Model<StoredDevice>,
+    @InjectModel(MODEL_V1.space) private readonly spaces: Model<SpaceDocument>,
+    @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
     @Optional() @Inject(SERIES_READER) private readonly series: SeriesReader | null,
   ) {}
 
@@ -97,7 +102,15 @@ export class TimelapseContextService {
    */
   public async attachGrowFilm(camera: Pick<CameraDocument, 'spaceId'>, span: Span, mediaId: string): Promise<void> {
     const grow = (await this.growsIn(camera.spaceId, span)).find(one => beginsAt(one, span.startsAt));
-    if (grow) await this.grows.updateOne({ id: grow.id }, { $set: { filmMediaId: mediaId } });
+    if (!grow) return;
+
+    // A film that runs on past what the grow's owner may see of the camera's place is the place's and not the grow's.
+    // The place is asked of the stored stay: one nothing is seen of names none.
+    const [seen] = await seenGrows({ spaces: this.spaces, memberships: this.memberships }, [grow], null);
+    const here = seen.placements.filter((_, index) => grow.placements[index].spaceId === camera.spaceId);
+    if (here.some(stay => isCut(stay) && stay.seenUntil! < span.endsAt)) return;
+
+    await this.grows.updateOne({ id: grow.id }, { $set: { filmMediaId: mediaId } });
   }
 
   /**

@@ -88,7 +88,7 @@ namespace fg {
     uint8_t error;
 
     static unsigned sensor_fails = 0;
-    static TickType_t last_co2_sample;
+    bool reading = false;
 
     Wire.end();
     Wire.begin(PIN_SENSOR_I2CSDA, PIN_SENSOR_I2CSCL, SENSOR_I2C_FRQ);
@@ -112,6 +112,7 @@ namespace fg {
         state.temperature = temperature;
         state.humidity = humidity;
         sensor_fails = 0;
+        reading = true;
       }
       state.co2 = 0;
     }
@@ -149,14 +150,20 @@ namespace fg {
 			  state.co2 =  co2_avg.avg();
               state.temperature = temperature;
               state.humidity = humidity;
-			 // last_co2_sample = xTaskGetTickCount();
+              co2_sampled_at = xTaskGetTickCount();
               sensor_fails = 0;
+              reading = true;
             break;
           }
         }
       }
       if(!data_was_ready) {
         sensor_fails++;
+      }
+      // The average is what the valve is opened on: none is left of a sensor
+      // that has gone quiet.
+      if(xTaskGetTickCount() - co2_sampled_at > CO2_SAMPLE_MAX_AGE) {
+        co2_avg.clear();
       }
     }
     else {
@@ -177,11 +184,15 @@ namespace fg {
     Wire.end();
     Wire.begin(PIN_SDA, PIN_SCL);
 
-    if(sensor_fails < 10) {
+    // Valid from a reading on, not from finding the sensor: `state` is still 0
+    // at boot, and after a failure the last reading before it.
+    if(reading) {
       sensors_valid = true;
+      sensor_failsafe = false;
     }
-    else {
+    else if(sensor_fails >= 10) {
       sensors_valid = false;
+      sensor_failsafe = true;
       state.sensor_type = SENSOR_TYPE_NONE;
     }
   }
@@ -246,6 +257,13 @@ namespace fg {
       state.out_co2 += xTaskGetTickCount() - co2_inject_start;
     }
     co2_inject_start = xTaskGetTickCount();
+
+    // Without a reading of the CO2 the valve stays shut.
+    if(co2_avg.empty()) {
+      co2_valve_close = 0;
+      co2_valve_open = false;
+      return;
+    }
 
     if(state.is_day || settings.co2.night > 0) {
       if(tickPassed(co2_inject_end)) {
@@ -321,6 +339,18 @@ namespace fg {
     }
   }
 
+  // The output, so that every stop counts: the regulation, maintenance, mode
+  // off and the sensor failsafe. Between a boot and the first reading the
+  // socket is told nothing and may still be on: its rest starts once it is.
+  void ControllerController::trackDehumidifier() {
+    const bool waiting = !sensors_valid && !sensor_failsafe;
+    dehumidifier_rest.track(waiting || state.out_dehumidifier > 0);
+  }
+
+  bool ControllerController::dehumidifierMayRun() {
+    return dehumidifier_rest.mayRun(state.out_dehumidifier > 0, settings.daynight.minimalDehumidifierOffTime);
+  }
+
   void ControllerController::controlDehumidifier() {
     humidity_avg_short.push(state.humidity);
     humidity_avg_long.push(state.humidity);
@@ -332,8 +362,10 @@ namespace fg {
 
     static uint8_t dehumidify = 0;
     static uint8_t temperature_override = 1;
-    static uint32_t turn_off_time = 0;
-	static uint32_t dehumidify_start_time = 0;
+    // When the run began that maxDehumidifySeconds ends: the start itself, not
+    // the wish for it, or the rest it waits out first would come off the run.
+    static uint32_t dehumidify_start_time = 0;
+    const bool running = state.out_dehumidifier > 0;
 
     if(state.temperature < temp_limit) {
       temperature_override = 0;
@@ -343,34 +375,23 @@ namespace fg {
     }
 
     if(dehumidify) {
-      if((humidity_avg < target_humidity) || (settings.daynight.maxDehumidifySeconds > 0 && (state.timeofday - dehumidify_start_time) > settings.daynight.maxDehumidifySeconds)) {
+      if((humidity_avg < target_humidity) || (running && settings.daynight.maxDehumidifySeconds > 0 && (uptimeSeconds() - dehumidify_start_time) > settings.daynight.maxDehumidifySeconds)) {
         dehumidify = 0;
       }
     }
     else {
       if(state.humidity > (target_humidity + settings.daynight.targetHumidityDiff)) {
         dehumidify = 1;
-		dehumidify_start_time = state.timeofday;
+		dehumidify_start_time = uptimeSeconds();
 		humidity_avg_short.clear();
 		humidity_avg_long.clear();
       }
     }
 
-    if (isPaused()) {
-          state.out_dehumidifier = 0;
+    state.out_dehumidifier = !isPaused() && dehumidify && temperature_override && dehumidifierMayRun();
+    if(state.out_dehumidifier && !running) {
+      dehumidify_start_time = uptimeSeconds();
     }
-    else if(dehumidify && temperature_override) {
-      if(state.timeofday - turn_off_time > settings.daynight.minimalDehumidifierOffTime) {
-        state.out_dehumidifier = 1;
-      }
-    }
-    else {
-      if(state.out_dehumidifier) {
-        turn_off_time = state.timeofday;
-      }
-      state.out_dehumidifier = 0;
-    }
-	
   }
 
 
@@ -379,7 +400,6 @@ namespace fg {
     float target_temperature = state.is_day ? settings.day.temperature : settings.night.temperature;
 
     static uint8_t cool = 0;
-    static uint32_t turn_off_time = 0;
 
     if(state.temperature > target_temperature + 0.8) {
       cool = 1;
@@ -389,21 +409,7 @@ namespace fg {
     }
 
 
-    if (isPaused()) {
-      state.out_dehumidifier = 0;
-    }
-    else if(cool) {
-      if(state.timeofday - turn_off_time > settings.daynight.minimalDehumidifierOffTime) {
-        state.out_dehumidifier = 1;
-      }
-    }
-    else {
-      if(state.out_dehumidifier) {
-        turn_off_time = state.timeofday;
-      }
-      state.out_dehumidifier = 0;
-    }
-
+    state.out_dehumidifier = !isPaused() && cool && dehumidifierMayRun();
   }
 
   // The humidifier switches the way a plug's does: on once the air is drier
@@ -528,10 +534,6 @@ namespace fg {
     Serial.printf("#################################################\n\r");
 
     settings = new_settings;
-	if(!hasCo2Sensor())
-	{
-      settings.co2.target = 0;
-	}
   }
 
   std::string ControllerController::serializeSettings() {
@@ -637,10 +639,11 @@ namespace fg {
         state.out_co2 = 0;
         state.out_light = 0;
 
-        // The OTA download blocks the loop task until reboot, so loop() and
-        // wifiTick() will not run again to push the OFF command to the smart
-        // sockets. Flush it synchronously here, otherwise a socket-controlled
-        // output (e.g. the heater) stays on through the whole update.
+        // The OTA download keeps the loop task until reboot, so loop() will
+        // not report outputs again, and it holds the lock the socket sync
+        // needs. Flush the OFF command synchronously here, otherwise a
+        // socket-controlled output (e.g. the heater) stays on through the
+        // whole update.
         wifiForceAllSmartSocketsOff();
       }
     });
@@ -749,6 +752,8 @@ namespace fg {
 
       if(found_sensor) {
         state.sensor_type = SENSOR_TYPE_SCD;
+        co2_avg.clear();
+        co2_sampled_at = xTaskGetTickCount();
       }
     }
 
@@ -818,6 +823,7 @@ namespace fg {
 
   void ControllerController::loop() {
     grow::loop(cloud);
+    trackDehumidifier();
     updateSensors();
     checkDayCycle();
 
@@ -847,7 +853,7 @@ namespace fg {
     }
 
 	if(sensors_valid == false) {
-      Serial.println("SENSOR ERROR!!! FAILSAVE MODE!!!");
+      Serial.println(sensor_failsafe ? "SENSOR ERROR!!! FAILSAVE MODE!!!" : "Waiting for the first reading");
       state.out_heater = 0;
       state.out_dehumidifier = 0;
       state.out_humidifier = 0;
@@ -857,8 +863,12 @@ namespace fg {
       state.out_light = 0;
       // A socket keeps the last target it was given, resent every minute, so
       // without this a heater socket that was on when the sensor failed would
-      // go on heating with nothing measuring the air.
-      wifiReportSmartSocketOutputs(SmartSocketOutputStates());
+      // go on heating with nothing measuring the air. In the seconds between a
+      // boot and the first reading nothing is reported: the sockets stay as
+      // they are, or a restart would switch every lamp on one off and on.
+      if(sensor_failsafe) {
+        wifiReportSmartSocketOutputs(SmartSocketOutputStates());
+      }
     }
     else {
       if(settings.workmode == ControllerControllerSettings::MODE_SMALL) {
@@ -979,7 +989,9 @@ namespace fg {
           co2_warning_triggered = false;
         }
       }
-	}  
+	}
+    trackDehumidifier();
+
     Serial.printf(
       "%s T:%.2f°C H:%.0f%%",
       state.is_day ? "DAY" : "NIGHT",
@@ -1176,37 +1188,14 @@ namespace fg {
 
     // "Modus" rather than "Betriebsart" here: the short label leaves room for the mode beside it.
     menu->addOption(tr(Text::MODE), [ui, this]() {
-      uint32_t current = 0;
-      bool known = false;
-      std::vector<std::string> names;
-      for(size_t i = 0; i < modes.size(); i++) {
-        if(settings.workmode == modes[i]) {
-          current = i;
-          known = true;
-        }
-        names.push_back(tr(MODE_NAMES[i]));
-      }
-      // Its own pointer for the callback: only a press without a turn keeps the mode.
-      auto picker = std::make_shared<SelectInput*>(nullptr);
-      *picker = ui->push<SelectInput>(tr(Text::CONTROL_MODE), current, names, [ui, this, known, picker](uint32_t selected) {
-        // A mode this firmware does not know opens on the first, "aus":
-        // pressed through, it would switch the controller off.
-        if(!known && !(*picker)->changed) {
-          ui->pop();
-          return;
-        }
-        settings.workmode = modes[selected];
-        if(!hasCo2Sensor()) {
-          settings.co2.target = 0;
-        }
+      editWorkMode(ui, settings.workmode, modes.data(), MODE_NAMES.data(), modes.size(), [ui, this](const char* selected) {
+        settings.workmode = selected;
         saveAndUploadSettings();
         // Which settings there are depends on the mode: the list is built anew.
         ui->pop();
         ui->pop();
         showClimateMenu(ui);
       });
-      // The mode in force is not among the choices: none is ticked.
-      if(!known) (*picker)->markCurrent(false);
     }, [this](char* buf, size_t size) {
       for(size_t i = 0; i < modes.size(); i++) {
         if(settings.workmode == modes[i]) snprintf(buf, size, "%s", tr(MODE_NAMES[i]));
@@ -1240,7 +1229,7 @@ namespace fg {
         }, [this, day](char* buf, size_t size) { formatDayNight(day, buf, size); });
       }
 
-      // CO2 only with a sensor that measures it; without one the target is held at 0.
+      // CO2 only with a sensor that measures it.
       if(hasCo2Sensor()) {
         menu->addOption("CO2", [ui, this]() {
           ui->push<FloatInput>("CO2", settings.co2.target, "PPM", 100, 2000, 50, 0, [ui, this](float value) {

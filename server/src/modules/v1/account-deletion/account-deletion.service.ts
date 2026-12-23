@@ -3,6 +3,7 @@ import { ConfigType } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model, UpdateQuery } from 'mongoose';
 import { BackgroundWork } from '@common/background-work';
+import { endSightWith } from '@common/v1/grow-sight';
 import { conflict } from '@common/v1/problem';
 import { deleteStoredImages } from '@database/image-store';
 import { MODEL_V1 } from '@database/models';
@@ -17,6 +18,7 @@ import { InviteDocument } from '@database/schemas/v1/invites.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { StoredNotificationLogEntry } from '@database/schemas/v1/notification-log.schema';
+import { StoredPlan } from '@database/schemas/v1/plans.schema';
 import { StoredPlanTemplate } from '@database/schemas/v1/plan-templates.schema';
 import { PlantDocument } from '@database/schemas/v1/plants.schema';
 import { StoredPushSubscription } from '@database/schemas/v1/push-subscriptions.schema';
@@ -30,6 +32,7 @@ import { logger } from '@utils/logger';
 import { AccountsService } from '../account/accounts.service';
 import { PasswordResetService } from '../account/password-reset.service';
 import { DevicesService } from '../device/devices.service';
+import { removeGrowRemains } from '../grow/grow-remains';
 import { DataService } from '@modules/data/data.service';
 import { linesHeldOf, readsFromOf } from '@common/v1/device-placements';
 import { ApiTokensService } from '../api-tokens/api-tokens.service';
@@ -141,6 +144,7 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     @InjectModel(MODEL_V1.media) private readonly media: Model<MediaDocument>,
     @InjectModel(MODEL_V1.membership) private readonly memberships: Model<MembershipDocument>,
     @InjectModel(MODEL_V1.notificationLogEntry) private readonly notifications: Model<StoredNotificationLogEntry>,
+    @InjectModel(MODEL_V1.plan) private readonly plans: Model<StoredPlan>,
     @InjectModel(MODEL_V1.planTemplate) private readonly planTemplates: Model<StoredPlanTemplate>,
     @InjectModel(MODEL_V1.plant) private readonly plants: Model<PlantDocument>,
     @InjectModel(MODEL_V1.pushSubscription) private readonly pushSubscriptions: Model<StoredPushSubscription>,
@@ -364,21 +368,30 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
       const named = grows.flatMap(grow => [grow.coverMediaId, grow.filmMediaId]).filter((id): id is string => id !== null);
 
       tally.media += await this.purgeMedia({ growId: { $in: growIds } });
-      // Named pictures only where the account is the one who put them there:
-      // a grow's cover and its film are set to whatever the request named, and
-      // nothing checks whose picture that is, so a grow can point at somebody
-      // else's. What the account's own cameras took has already gone with them.
-      if (named.length > 0) tally.media += await this.purgeMedia({ id: { $in: named }, uploadedBy: userId });
-
-      tally.entries += await this.deleteEntries({ growId: { $in: growIds } });
-      // Somebody else's rows, and nothing else in the server ever takes them.
-      await this.follows.deleteMany({ growId: { $in: growIds } });
-      await this.reminders.deleteMany({ 'subject.type': 'grow', 'subject.id': { $in: growIds } });
-      await this.shareLinks.deleteMany({ 'subject.type': 'grow', 'subject.id': { $in: growIds } });
-      await this.plants.deleteMany({ growId: { $in: growIds } });
+      // Named pictures only where the account is the one who put them there and
+      // they are of nothing else: a picture it uploaded to somebody else's grow
+      // or place is in that diary, whatever this grow is told under. What the
+      // account's own cameras took has already gone with them.
+      if (named.length > 0) tally.media += await this.purgeMedia({ id: { $in: named }, uploadedBy: userId, growId: null, spaceId: null });
     }
 
     tally.grows += (await this.grows.deleteMany({ ownerId: userId })).deletedCount ?? 0;
+    // As a grow deleted on its own: what a host's devices and plan recorded while it stood in their place stays theirs.
+    // In the account's own places those lines go with the places. After the rows, as that rule wants it; a run that
+    // stops in between is finished by the daily sweep.
+    tally.entries += await removeGrowRemains(
+      {
+        entries: this.entries,
+        media: this.media,
+        follows: this.follows,
+        chartViews: this.chartViews,
+        plans: this.plans,
+        plants: this.plants,
+        shareLinks: this.shareLinks,
+        reminders: this.reminders,
+      },
+      growIds,
+    );
   }
 
   /**
@@ -410,6 +423,8 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
         cameraId: null,
         ...(theirLines.length > 0 ? { $nor: theirLines } : {}),
       });
+      // What stands here of a guest's keeps its days here, up to now.
+      await endSightWith({ spaces: this.spaces, grows: this.grows }, await this.memberships.find({ spaceId: { $in: spaceIds } }).lean());
       await this.memberships.deleteMany({ spaceId: { $in: spaceIds } });
       await this.invites.deleteMany({ spaceId: { $in: spaceIds } });
       await this.shareLinks.deleteMany({ 'subject.type': 'space', 'subject.id': { $in: spaceIds } });
@@ -471,9 +486,8 @@ export class AccountDeletionService implements OnModuleInit, OnApplicationShutdo
     await this.memberships.deleteMany({ userId });
     await this.shareLinks.deleteMany({ createdBy: userId });
 
-    if (user.avatarMediaId) tally.media += await this.purgeMedia({ id: user.avatarMediaId });
-
     tally.entries += await this.deleteEntries({ authorId: userId, growId: null, spaceId: null, deviceId: null, cameraId: null });
+    // The avatar with it, which hangs on nothing: a picture goes with whoever uploaded it.
     tally.media += await this.purgeMedia({ uploadedBy: userId, cameraId: null, growId: null, spaceId: null });
   }
 

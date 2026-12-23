@@ -405,6 +405,7 @@ describe('asking twice', () => {
 describe('a film of a whole grow', () => {
   it('becomes the film of the grow that stood in front of the camera, which the public diary plays', async () => {
     const startedAt = new Date('2026-08-01T00:00:00.000Z');
+    await db.spaces.create({ id: TENT, ownerId: OWNER, kind: 'tent', name: 'Tent' });
     await db.grows.create({
       id: 'grow-1',
       ownerId: OWNER,
@@ -415,10 +416,60 @@ describe('a film of a whole grow', () => {
       phases: [],
       placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null }],
     });
-    const context = new TimelapseContextService(db.grows, db.entries, db.devices, null);
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
 
     await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
     await context.attachGrowFilm({ spaceId: BALCONY }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-2');
+
+    expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId).toBe('film-1');
+  });
+
+  it('is not the grow´s where it runs on past the end of its keeper´s access to the place', async () => {
+    const startedAt = new Date('2026-08-01T00:00:00.000Z');
+    const seenUntil = new Date('2026-08-20T00:00:00.000Z');
+    await db.spaces.create({ id: TENT, ownerId: 'user-host', kind: 'tent', name: 'Tent' });
+    await db.grows.create({
+      id: 'grow-1',
+      ownerId: OWNER,
+      name: 'Autumn',
+      type: 'photoperiod',
+      slug: 'autumn',
+      startedAt,
+      placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null, seenUntil }],
+    });
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
+    const film = async () => (await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId ?? null;
+
+    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
+    expect(await film()).toBeNull();
+
+    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: seenUntil }, 'film-2');
+    expect(await film()).toBe('film-2');
+  });
+
+  it('is the grow´s in its keeper´s own place, though it stood in a place before that they have no access to any more', async () => {
+    const startedAt = new Date('2026-08-01T00:00:00.000Z');
+    const movedAt = new Date('2026-08-10T00:00:00.000Z');
+    const stay = { endedAt: null, plantIds: null };
+    await db.spaces.create([
+      { id: BALCONY, ownerId: 'user-host', kind: 'tent', name: 'Host´s' },
+      { id: TENT, ownerId: OWNER, kind: 'tent', name: 'Own' },
+    ]);
+    await db.grows.create({
+      id: 'grow-1',
+      ownerId: OWNER,
+      name: 'Autumn',
+      type: 'photoperiod',
+      slug: 'autumn',
+      startedAt,
+      placements: [
+        { ...stay, id: 'placement-1', spaceId: BALCONY, startedAt, endedAt: movedAt, seenUntil: movedAt },
+        { ...stay, id: 'placement-2', spaceId: TENT, startedAt: movedAt },
+      ],
+    });
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
+
+    await context.attachGrowFilm({ spaceId: TENT }, { startsAt: startedAt, endsAt: new Date('2026-09-01T00:00:00.000Z') }, 'film-1');
 
     expect((await db.grows.findOne({ id: 'grow-1' }).lean())?.filmMediaId).toBe('film-1');
   });
@@ -443,7 +494,7 @@ describe('a film of a whole grow', () => {
       phases: [phase('flowering', '2026-08-31T00:00:00.000Z'), phase('seedling', '2026-07-29T00:00:00.000Z')],
       placements: [{ id: 'placement-1', spaceId: TENT, startedAt, endedAt: null, plantIds: null }],
     });
-    const context = new TimelapseContextService(db.grows, db.entries, db.devices, null);
+    const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, null);
     const span = { startsAt: new Date('2026-08-30T00:00:00.000Z'), endsAt: new Date('2026-09-01T00:00:00.000Z') };
     const wants = { dayCounter: true, climate: false, captions: false, light: false };
 

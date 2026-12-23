@@ -63,7 +63,7 @@ let series: SeriesReader | null;
 const start = (): Builder => {
   const entitlement = new EntitlementService(premium);
   const cameras = new CamerasService(db.cameras, db.devices, db.memberships, entitlement, db.users, db.alerts);
-  const context = new TimelapseContextService(db.grows, db.entries, db.devices, series);
+  const context = new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, series);
   const started = new TimelapseService(cameras, media, entitlement, context) as unknown as Builder;
   started.renderQueued = () => undefined;
   started.writeFilm = async (_directory, path) => writeFile(path, `film ${++encoded}`);
@@ -106,6 +106,7 @@ beforeEach(async () => {
   premium = PREMIUM;
   series = null;
   media = new MediaService(db.media, db.grows, new ImageStore(db.connection), db.entries);
+  await db.spaces.create({ id: TENT, ownerId: 'an-owner', kind: 'tent', name: 'Tent' });
   await db.cameras.create([
     { id: 'a-camera', ownerId: 'an-owner', kind: 'rtsp', spaceId: TENT, name: 'Cam', entitlement: { validUntil: null, grant: null } },
   ]);
@@ -591,7 +592,11 @@ describe('the climate in a film of a camera that hangs off no device', () => {
         return { metrics: [], outputs: [] };
       },
     } as unknown as SeriesReader;
-    await new TimelapseContextService(db.grows, db.entries, db.devices, series).contextFor({ spaceId: TENT, deviceId: null }, span, wants);
+    await new TimelapseContextService(db.grows, db.entries, db.devices, db.spaces, db.memberships, series).contextFor(
+      { spaceId: TENT, deviceId: null },
+      span,
+      wants,
+    );
     return asked;
   };
 

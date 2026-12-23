@@ -38,6 +38,7 @@ import { firstStill } from './037-first-still';
 import { co2AlarmAt8000 } from './038-co2-alarm-at-8000';
 import { demoAccount } from './039-demo-account';
 import { buildsOfPastUpdates } from './040-builds-of-past-updates';
+import { endedAccess } from './041-ended-access';
 import { filmsByTheirSpan } from './043-films-by-their-span';
 
 /**
@@ -113,5 +114,6 @@ export const MIGRATION_STEPS: MigrationStep[] = [
   co2AlarmAt8000,
   demoAccount,
   buildsOfPastUpdates,
+  endedAccess,
   filmsByTheirSpan,
 ];

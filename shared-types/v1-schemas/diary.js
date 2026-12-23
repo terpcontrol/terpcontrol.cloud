@@ -982,11 +982,19 @@ exports.growCardStageGroup = (0, common_js_1.named)('GrowCardStageGroup', zod_1.
     stage: common_js_1.growthStage,
     plantCount: zod_1.z.number().int().nullable().describe('Null where the owner hides counts.'),
 }));
+const standingCount = zod_1.z
+    .number()
+    .int()
+    .nullable()
+    .describe('How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.');
+const allCut = zod_1.z.boolean().describe('Every plant is cut: a grow that runs on is in no stage any more. Said where counts are hidden too.');
+const stageGroups = zod_1.z.array(exports.growCardStageGroup).describe('Each stage the plants still standing are in, with how many; every plant’s where none stands.');
 /**
  * The grow as a card draws it: the day counter, the phase headline and the "auto"
  * tag, all computed from `phases[]` in the grow serialiser. `stageGroups` is
  * filled only when the plants are not all in the same phase, which is what a
- * split leaves behind.
+ * split leaves behind. On the card of a place all of it is about the plants
+ * standing in that place: the rest of a split grow stands somewhere else.
  */
 exports.growCard = (0, common_js_1.named)('GrowCard', zod_1.z.object({
     growId: (0, common_js_1.id)(),
@@ -1005,15 +1013,12 @@ exports.growCard = (0, common_js_1.named)('GrowCard', zod_1.z.object({
         .describe('The stages the grow as a whole has been through, oldest first, the one it is in included: what a phase bar fills. A grow started in veg never germinated here, so germination is not among them; a phase scoped to some plants is a split and is not either.'),
     preset: zod_1.z.string().nullable(),
     isAuto: zod_1.z.boolean().describe('The phase was set by a preset or the plan rather than by a person.'),
-    plantCount: zod_1.z.number().int().nullable().describe('Null where the owner hides counts.'),
-    standingCount: zod_1.z
-        .number()
-        .int()
-        .nullable()
-        .describe('How many of its plants still stand - neither harvested nor ended -, so a running grow cut down to the last plant is told as such. Null where the owner hides counts.'),
+    plantCount: zod_1.z.number().int().nullable().describe('On the card of a place the plants standing there. Null where the owner hides counts.'),
+    standingCount,
+    allCut,
     strains: zod_1.z.array(zod_1.z.string()).describe('Each strain once, in the order it was planted.'),
     coverMediaId: (0, common_js_1.id)().nullable(),
-    stageGroups: zod_1.z.array(exports.growCardStageGroup).describe('Each stage the plants still standing are in, with how many; every plant’s where none stands.'),
+    stageGroups,
 }));
 /**
  * Another device took over the climate of a place - a controller replaced by
@@ -1076,12 +1081,14 @@ exports.growDayEvent = (0, common_js_1.named)('GrowDayEvent', zod_1.z.discrimina
     zod_1.z.object({
         kind: zod_1.z.literal('maintenance'),
         at: (0, common_js_1.instant)().describe('When somebody put the devices of the place into maintenance, or the start of the day where they already were.'),
-        endedAt: (0, common_js_1.instant)().nullable().describe('Null while it is still on, or where the day ended first.'),
+        endedAt: (0, common_js_1.instant)().nullable().describe('Null while it is still on; the end of the day where it ran on past a day that is over.'),
     }),
     zod_1.z.object({
         kind: zod_1.z.literal('controlOff'),
         at: (0, common_js_1.instant)().describe('When a device of the place had its regulation switched off (its work mode to `off`), or the start of the day where it already was.'),
-        endedAt: (0, common_js_1.instant)().nullable().describe('When it was switched on again; null while it is still off, or where the day ended first.'),
+        endedAt: (0, common_js_1.instant)()
+            .nullable()
+            .describe('When it was switched on again; null while it is still off, and the end of the day where it ran on past a day that is over.'),
     }),
     deviceChange,
 ]));
@@ -1849,6 +1856,9 @@ exports.myGrowCard = (0, common_js_1.named)('MyGrowCard', zod_1.z.object({
         .describe('Where the plants stand now; for a grow whose placements are all closed, the place it stood in last. A place that is gone altogether, not even kept as a tombstone, is left out.'),
     owner: common_js_1.person.nullable().describe('Whose grow it is, where it is not the reader’s own; null for the reader’s own grows.'),
     plantCount: zod_1.z.number().int().nullable().describe('Null where the owner hides counts.'),
+    standingCount,
+    allCut,
+    stageGroups,
     strains: zod_1.z.array(exports.strainCount).describe('Each strain once, in the order it was sown.'),
     coverMediaId: (0, common_js_1.id)().nullable().describe('The picture the card is drawn over; null where the grow has none.'),
     harvest: exports.growHarvest.nullable().describe('What came down, where a harvest was recorded.'),
@@ -1934,6 +1944,8 @@ exports.publicGrowPage = (0, common_js_1.named)('PublicGrowPage', zod_1.z.object
         .int()
         .nullable()
         .describe('Which week of the stage above the diary is in, counted from the stage’s own start (days 1 to 7 are week 1) - the same figure `summary.stageWeek` answers the owner. It is here because it cannot be worked out from `dayNumber`, which counts the whole grow. Null where the grow has entered no phase, and, like the day number and the stage, counted up to the end of the reader’s window rather than to today.'),
+    allCut,
+    stageGroups,
     plantCount: zod_1.z.number().int().nullable(),
     strains: zod_1.z.array(zod_1.z.string()),
     coverMediaId: (0, common_js_1.id)().nullable(),

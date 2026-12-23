@@ -2,7 +2,5 @@
 area: firmware
 devices: all
 type: fixed
-date: 2026-12-16T08:49:13+01:00
-commit: 00da26dad510e6af4afb1c0531c4ac6fa2194f23
 ---
-The knob could do nothing for up to eight seconds and lose steps while the device waited on the network or a smart socket. It now reacts at once and the display follows it.
+The knob, the display and the climate control keep going while the device waits on the network, a smart socket or a poor internet connection; the knob no longer stalls for seconds or loses steps. A restart sent from the app now happens at once, also while the device is busy.

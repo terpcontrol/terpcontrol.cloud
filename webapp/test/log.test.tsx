@@ -64,6 +64,7 @@ const home: HomeAnswer = {
         isAuto: false,
         plantCount: 2,
         standingCount: 2,
+        allCut: false,
         strains: ['Amnesia', 'Gelato'],
         coverMediaId: null,
         stageGroups: [],

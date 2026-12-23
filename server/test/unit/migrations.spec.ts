@@ -50,6 +50,7 @@ import { co2FanWindows } from '@/migrations/steps/036-co2-fan-windows';
 import { firstStill } from '@/migrations/steps/037-first-still';
 import { co2AlarmAt8000 } from '@/migrations/steps/038-co2-alarm-at-8000';
 import { buildsOfPastUpdates } from '@/migrations/steps/040-builds-of-past-updates';
+import { endedAccess } from '@/migrations/steps/041-ended-access';
 import { filmsByTheirSpan } from '@/migrations/steps/043-films-by-their-span';
 import { demoAccount } from '@/migrations/steps/039-demo-account';
 import { LEGACY_DEVICE_IDS, LEGACY_USER_IDS, LegacyDatabase, seedLegacyDatabase } from '../fixtures/legacy-database';
@@ -3377,5 +3378,84 @@ describe('the builds named on past update lines', () => {
     await buildsOfPastUpdates.run(new MigrationContext(db(), false, new Date(AT)));
     expect(await firmwareOf('rerun')).toEqual({ id: 'rerun-done', version: '5d5d5d5-rerun', previousId: 'fw-old' });
     expect(await firmwareOf('twice')).toEqual({ id: 'twice-first', version: '6e6e6e6-twice', previousId: 'rerun-done' });
+  });
+});
+
+describe('the places past guests still read', () => {
+  const stay = (id: string, spaceId: string | null, more: Record<string, unknown> = {}) => ({
+    id,
+    spaceId,
+    startedAt: new Date(AT - 9 * DAY),
+    endedAt: null,
+    plantIds: null,
+    ...more,
+  });
+  const endsOf = async (id: string) =>
+    ((await one<Record<string, any>>('grows', { id }))!.placements as { seenUntil?: Date | null }[]).map(row => row.seenUntil ?? null);
+
+  it('closes the stays whose owner is no longer let in, with the time of the run, and nothing the second time', async () => {
+    const earlier = new Date(AT - DAY);
+    await collection('spaces').insertMany([
+      { id: 'own-tent', ownerId: 'guest', roomId: null },
+      { id: 'host-tent', ownerId: 'host', roomId: null },
+      { id: 'host-shared', ownerId: 'host', roomId: null },
+      { id: 'host-in-room', ownerId: 'host', roomId: 'host-room' },
+    ] as never[]);
+    await collection('memberships').insertMany([
+      { id: 'm-1', userId: 'guest', spaceId: 'host-shared' },
+      { id: 'm-2', userId: 'guest', spaceId: 'host-room' },
+    ] as never[]);
+    await collection('grows').insertMany([
+      { id: 'moved-about', ownerId: 'guest', placements: [stay('a', 'own-tent'), stay('b', 'host-tent'), stay('c', null), stay('d', 'gone-tent')] },
+      { id: 'let-in', ownerId: 'guest', placements: [stay('a', 'host-shared'), stay('b', 'host-in-room', { seenUntil: null })] },
+      { id: 'closed-before', ownerId: 'guest', placements: [stay('a', 'host-tent', { seenUntil: earlier })] },
+      { id: 'of-the-host', ownerId: 'host', placements: [stay('a', 'host-tent')] },
+    ] as never[]);
+
+    const rehearsal = new MigrationContext(db(), true, new Date(AT));
+    await endedAccess.run(rehearsal);
+    expect(rehearsal.stats).toEqual({ 'grows.staysClosed': 2, 'users.codesDropped': 0, rejected: 0 });
+    expect(await endsOf('moved-about')).toEqual([null, null, null, null]);
+
+    await endedAccess.run(new MigrationContext(db(), false, new Date(AT)));
+    expect(await endsOf('moved-about')).toEqual([null, new Date(AT), null, new Date(AT)]);
+    expect(await endsOf('let-in')).toEqual([null, null]);
+    expect(await endsOf('closed-before')).toEqual([earlier]);
+    expect(await endsOf('of-the-host')).toEqual([null]);
+
+    const again = new MigrationContext(db(), false, new Date(AT + DAY));
+    await endedAccess.run(again);
+    expect(again.stats).toEqual({ 'grows.staysClosed': 0, 'users.codesDropped': 0, rejected: 0 });
+    expect(await endsOf('moved-about')).toEqual([null, new Date(AT), null, new Date(AT)]);
+  });
+});
+
+describe('the codes of accounts an administrator switched off', () => {
+  it('go where the account was active once, and stay where it still waits for its own', async () => {
+    const account = (id: string, isActive: boolean, activationCode: string | null) => ({ id, isActive, activationCode });
+    await collection('users').insertMany([
+      account('switched-off', false, 'code-1'),
+      account('signed-in-once', false, 'code-2'),
+      account('still-waiting', false, 'code-3'),
+      account('active', true, 'code-4'),
+    ] as never[]);
+    await collection('spaces').insertMany([
+      { id: 'tent-off', ownerId: 'switched-off', roomId: null },
+      { id: 'tent-active', ownerId: 'active', roomId: null },
+    ] as never[]);
+    await collection('sessions').insertMany([{ id: 'session-1', userId: 'signed-in-once' }] as never[]);
+    const codes = async () => Object.fromEntries((await collection('users').find({}).toArray()).map(row => [row.id, row.activationCode]));
+
+    const rehearsal = new MigrationContext(db(), true, new Date(AT));
+    await endedAccess.run(rehearsal);
+    expect(rehearsal.stats).toMatchObject({ 'users.codesDropped': 2 });
+    expect((await codes())['switched-off']).toBe('code-1');
+
+    await endedAccess.run(new MigrationContext(db(), false, new Date(AT)));
+    expect(await codes()).toEqual({ 'switched-off': null, 'signed-in-once': null, 'still-waiting': 'code-3', active: 'code-4' });
+
+    const again = new MigrationContext(db(), false, new Date(AT + DAY));
+    await endedAccess.run(again);
+    expect(again.stats).toMatchObject({ 'users.codesDropped': 0 });
   });
 });
