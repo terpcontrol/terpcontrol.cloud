@@ -148,6 +148,14 @@ namespace fg {
     static constexpr uint8_t SENSOR_TYPE_SCD = 2;
     static constexpr uint8_t SENSOR_TYPE_SLAVE = 3;
 
+    static constexpr unsigned MAX_SENSOR_FAILS = 10;
+    // An SCD4x gives a sample every 5 s.
+    static constexpr TickType_t SCD_SAMPLE_TIMEOUT = configTICK_RATE_HZ * 20;
+
+    // As many timer windows as the app and the server take (MOST_TIMER_WINDOWS);
+    // from 20 on the stored settings no longer fit the document they are read into.
+    static constexpr size_t MAX_TIMEFRAMES = 8;
+
     static constexpr TickType_t CO2_INJECT_PERIOD = configTICK_RATE_HZ * 300.0;
     static constexpr TickType_t CO2_INJECT_DURATION = configTICK_RATE_HZ * 0.25;
     static constexpr TickType_t CO2_INJECT_DELAY = configTICK_RATE_HZ * 300.0;
@@ -191,6 +199,7 @@ namespace fg {
 
     bool is_legacy_board = false;
     bool sensors_valid = false;
+    TickType_t last_scd_sample = 0;
     bool co2_warning_triggered = false;
     uint8_t co2_low_count = 0;
 
@@ -227,6 +236,18 @@ namespace fg {
     bool initSensor();
 
     void checkLimits(uint8_t output);
+
+    // Every switch of the relay goes through here: the least times count from
+    // when it really changed, whoever changed it.
+    void switchRelay(uint8_t value);
+    TickType_t last_turn_on = 0;
+    TickType_t last_turn_off = 0;
+
+    // A timer window by its place in the list, null once the list is shorter:
+    // settings from the cloud replace it while the menu is open.
+    PlugControllerSettings::Timerslot* timerslot(size_t slot) {
+      return slot < settings.timer.timeframes.size() ? &settings.timer.timeframes[slot] : nullptr;
+    }
 
   public:
     PlugController(Fridgecloud& cloud);

@@ -351,7 +351,8 @@ is silently ignored, which is the safe way to add a sensor before the server kno
 
 The firmware's "there is nothing here" figures ([5.4](#54-which-keys-each-hardware-type-reports)) are not
 readings and are dropped at ingest: a `co2` at or below zero, and an `out_co2` below zero or at `4294967295`
-(`server/src/common/v1/sentinels.ts`, which also drops them again where older points are read).
+(`server/src/common/v1/sentinels.ts`, which also drops them again where older points are read). What a plug sends
+without a reading goes too (‡ in 5.4).
 
 ### 5.2 `status` in custom-MQTT mode
 
@@ -417,7 +418,7 @@ A payload that is not JSON carries no `firmware_id` and is dropped rather than r
   `leaf_temperature`\*, `lux`\*; outputs `dehumidifier`, `heater`, `light`, `co2`.
 - **fridge** (`fridge.cpp:1126-1150`) — sensors `temperature`, `humidity`, `co2`; outputs `co2`, `dehumidifier`,
   `heater`, `light`, `fan-internal`, `fan-external`, `fan-backwall`.
-- **plug** (`plug.cpp:825-841`) — sensors `temperature`, `humidity`, `co2`, `sensor_type`; output `relais`.
+- **plug** (`plug.cpp:825-841`) — sensors `temperature`‡, `humidity`‡, `co2`‡, `sensor_type`; output `relais`.
 - **fan** (`fan.cpp:190-209`) — sensors `temperature`†, `humidity`†, `rpm`, `day`; output `fan`.
 - **light** (`light.cpp:122-142`) — sensors `temperature`†, `humidity`†; output `light`.
 - **cam** — nothing; it never calls `updateStatus` (`cam.cpp:64-66`).
@@ -433,6 +434,13 @@ and sends no reading again until one succeeds (`light.cpp:39-57,104-110`). Light
 2026-10-08 send `20` and `20` in place of a reading, which the server stores like any other: no rule tells them
 from air.
 
+‡ sent only while the plug has a valid reading, its own or one from the plug it is wired to; without one `sensors`
+holds `sensor_type` alone. Builds from before 2026-12-22 always send all three: `0` and `0` until the first
+reading, and the last values with `sensor_type` `0` once the sensor failed. From a plug the server therefore keeps
+only `sensor_type` and the outputs of a message whose `sensor_type` is `0`, or whose temperature and humidity are
+both `0` (`socketSensors` in `device-ingest.service.ts`). Of no other type: a controller whose sensor failed also
+repeats its last values with `sensor_type` `0`, and its alarms go on judging them.
+
 Units and conventions:
 
 - `sensor_type` is an enumeration, not a measurement: `0` none, `1` SHT, `2` SCD, `3` a daisy-chained slave
@@ -440,7 +448,7 @@ Units and conventions:
   sets only the first three (`controller.cpp:180,681,720`).
 - When no SCD sensor is fitted, the controller reports the `co2` sensor as `-1` and the `co2` output as `4294967295`:
   the conditional that sends the output converts its `-1` to the `uint32_t` of `state.out_co2`
-  (`controller.cpp:1063,1080`). A plug without one reports `co2` as `0` (`plug.cpp:84`). None of these is a reading,
+  (`controller.cpp:1063,1080`). A plug with an SHT reports `co2` as `0` (`plug.cpp:84`). None of these is a reading,
   and the server drops them ([5.1](#51-bulk--the-normal-path)).
 - The `co2` **output** is not a level: it is the number of ticks the valve was open since the last sample, reset
   to zero after a successful publish (`controller.cpp:1083-1086`, `fridge.cpp:1148-1150`).
@@ -774,8 +782,10 @@ with 400 `validation_failed` naming each place - except a figure sent exactly as
 sends the whole document back never touched and so is not refused for. Anything else that would carry a bad
 figure to a device - a step stored before steps were checked, a document the device itself sent, the reply to a
 `fetch` - has digits turned into the number they spell, and anything else replaced by the figure the device ran
-or left out so the firmware keeps its default (`withFiguresHeld`, `document-figures.ts`). Every other key is kept
-as it came.
+or left out so the firmware keeps its default (`withFiguresHeld`, `document-figures.ts`). A range is not asked
+there, except of a figure the firmware divides by - a CO2 period below one minute (`co2.period`,
+`co2inject.period`), which restarts a plug and a fan with firmware from before 2026-12-22 on every boot. Every
+other key is kept as it came.
 
 `shared-types/src/v1/configuration-fields.ts` reads a document two ways, on purpose. `nestedAt` reads only the
 nested place the firmware reads, and whatever holds a document to its firmware uses it (`document-figures.ts`,
@@ -872,7 +882,8 @@ from a client, because it regulates nothing. The server writes a fridge's `dayni
 included, and keeps `minimalDehumidifierOffTime` at 240 s or more (`class-rules.ts`).
 
 **plug** (`plug.cpp:409-455`, echo `:502-560`): `mqttcontrol`; `workmode` ∈ `off`, `heater`, `cooler`,
-`humidify`, `dehumidify`, `co2`, `timer`, `watering` (`plug.h:23-30`); `usedaynight`; `daynight.day` /
+`humidify`, `dehumidify`, `co2`, `timer`, `watering` (`plug.h:23-30`; `watering` regulates nothing and is `off`,
+builds from before 2026-12-22 left the relay as it was); `usedaynight`; `daynight.day` /
 `daynight.night`; `timer.timeframes[]` of `{ ontime (seconds UTC), duration (minutes) }`;
 `<heater|cooler|humidify|dehumidify>.<day|night>.<on|off>` thresholds; `co2.mode` (`const` or `periodic`),
 `co2.period`, `co2.duration`, `co2.on`, `co2.off`; `limits.overtemperature.{enabled,limit,hysteresis}`,

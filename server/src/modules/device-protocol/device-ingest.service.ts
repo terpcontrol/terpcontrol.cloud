@@ -259,7 +259,7 @@ export class DeviceIngestService implements OnModuleInit, OnApplicationShutdown 
    * until somebody claims it, and its readings belong to no grow.
    */
   private async reading(device: StoredDevice, payload: string, dated: boolean): Promise<void> {
-    const sample = sampleOf(payload, dated);
+    const sample = sampleOf(payload, dated, device.type);
     if (!sample || !device.ownerId) return;
 
     await this.samples?.writeSample(device.id, sample);
@@ -543,15 +543,28 @@ const measurements = (reported: Record<string, number>, prefix = ''): Record<str
   Object.fromEntries(Object.entries(reported).filter(([name, value]) => !isSentinel(`${prefix}${name}`, value)));
 
 /**
+ * What a socket (`plug`) measured. Firmware from before 2026-12-22 goes on
+ * sending figures while it has no reading: the 0 °C and 0 % it starts with, or
+ * its last values with `sensor_type` 0 once the sensor failed. Neither is the
+ * air of the place, so only the sensor type is left of such a message.
+ */
+const socketSensors = (reported: Record<string, number>): Record<string, number> => {
+  const unread = reported.sensor_type === 0 || (reported.temperature === 0 && reported.humidity === 0);
+  if (!unread) return reported;
+  return 'sensor_type' in reported ? { sensor_type: reported.sensor_type } : {};
+};
+
+/**
  * One reading document. `dated` is what tells the two ways of sending one apart:
  * a `bulk` message carries the epoch seconds the device measured at, and a
  * reading that arrives on `status` is recorded at server time.
  */
-const sampleOf = (payload: string, dated: boolean): DeviceSample | null => {
+const sampleOf = (payload: string, dated: boolean, type: string): DeviceSample | null => {
   const document = asRecord(parsed(payload));
   if (!document) return null;
 
-  const sensors = measurements(numbers(document.sensors));
+  const reported = numbers(document.sensors);
+  const sensors = measurements(type === 'plug' ? socketSensors(reported) : reported);
   const outputs = measurements(numbers(document.outputs), 'out_');
   if (Object.keys(sensors).length === 0 && Object.keys(outputs).length === 0) return null;
 

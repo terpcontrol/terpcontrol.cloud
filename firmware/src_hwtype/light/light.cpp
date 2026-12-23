@@ -1,5 +1,6 @@
 #include "light.h"
 #include "dashboard.h"
+#include "devicetime.h"
 #include "grow.h"
 #include "growui.h"
 #include "wifi.h"
@@ -254,23 +255,7 @@ void LightController::saveAndUploadSettings() {
     addGrowRow(menu, ui);
 
     menu->addOption(tr(Text::SYSTEM_TIME_UTC), ICON8_SUN, [ui, this](){
-      ui->push<TimeEntry>(tr(Text::SYSTEM_TIME_UTC), state.timeofday, [ui, this, shown = state.timeofday / 60](uint32_t value) {
-        // Unchanged, the clock keeps its seconds: presses alone would hold it at the minute.
-        if(value / 60 == shown) {
-          ui->pop();
-          return;
-        }
-        struct timeval time_now;
-        time_now.tv_sec = value;
-        time_now.tv_usec = 0;
-        settimeofday(&time_now, NULL);
-
-        int hours = value / 3600;
-        int minutes = (value - hours * 3600) / 60;
-        DateTime now(2000, 1, 1, hours, minutes);
-        MCP7940.adjust(now);
-        ui->pop();
-      });
+      showClockEditor(ui, &state.timeofday, [](time_t changed) { MCP7940.adjust(DateTime((uint32_t)changed)); });
     });
 
     menu->addOption(tr(Text::DAYRISE), ICON8_SUN, [ui, this](){

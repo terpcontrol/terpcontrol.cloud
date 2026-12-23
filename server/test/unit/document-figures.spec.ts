@@ -202,6 +202,21 @@ describe('a document on its way to a device', () => {
     });
     expect(withFiguresHeld('cam', { anything: EJSON }, null).dropped).toEqual([]);
   });
+
+  it('never carries a CO2 period of nothing, which the firmware divides by', () => {
+    const dosing = (period: number) => ({ workmode: 'co2', co2: { mode: 'periodic', period, duration: 10 } });
+
+    expect(withFiguresHeld('plug', dosing(0), dosing(45))).toEqual({ configuration: dosing(45), dropped: ['co2.period'] });
+    // Without one to go back to it is left out, and the firmware keeps its own.
+    expect(withFiguresHeld('plug', dosing(0), dosing(0)).configuration).toEqual({ workmode: 'co2', co2: { mode: 'periodic', duration: 10 } });
+    // Read as whole minutes, so less than one is none.
+    expect(withFiguresHeld('plug', dosing(0.5), null).dropped).toEqual(['co2.period']);
+    expect(withFiguresHeld('fan', { co2inject: { device_id: 'plug-1', period: 0 } }, null).configuration).toEqual({
+      co2inject: { device_id: 'plug-1' },
+    });
+    // Every other range is still the device's own.
+    expect(withFiguresHeld('plug', dosing(300), null)).toEqual({ configuration: dosing(300), dropped: [] });
+  });
 });
 
 describe('every way a document reaches a device', () => {
@@ -296,5 +311,44 @@ describe('every way a document reaches a device', () => {
 
     await plans.replace(DEVICE, { ...body, steps: [step] });
     expect(await db.plans.countDocuments({ deviceId: DEVICE })).toBe(1);
+  });
+});
+
+describe('a CO2 period of nothing set in the menu of a socket with older firmware', () => {
+  const PLUG = 'sim-plug-period';
+  const FAN = 'sim-fan-period';
+  const db = useV1TestDatabase();
+  const dosing = (period: number) => ({
+    workmode: 'co2',
+    usedaynight: false,
+    daynight: { day: 21600, night: 64800 },
+    co2: { mode: 'periodic', period, duration: 10, on: 600, off: 1000 },
+    fan: '{"device_id":"none","speed":100}',
+  });
+
+  beforeEach(() => db.reset());
+
+  it('is not kept, and the socket is sent the period it had', async () => {
+    const { published, ingest } = deviceStackOn(db);
+    await db.devices.create({ id: PLUG, type: 'plug', ownerId: 'user-1', configuration: dosing(45) });
+
+    await ingest.handle(`/devices/${PLUG}/configuration`, JSON.stringify(dosing(0)));
+
+    expect((await db.devices.findOne({ id: PLUG }).lean<StoredDevice>())!.configuration).toMatchObject({ co2: { period: 45 } });
+    expect(documentsOf(published).at(-1)).toMatchObject({ co2: { period: 45 } });
+  });
+
+  it('is sent neither to the socket nor to the fan it slows where it was stored before', async () => {
+    const { published, configuration, ingest } = deviceStackOn(db);
+    await db.devices.create({ id: PLUG, type: 'plug', ownerId: 'user-1', configuration: dosing(0) });
+    await db.devices.create({ id: FAN, type: 'fan', ownerId: 'user-1', configuration: { mode: 0 } });
+
+    await ingest.handle(`/devices/${PLUG}/fetch`, JSON.stringify({}));
+    await configuration.coupleCo2Fan(PLUG, { fanId: FAN, speed: 25 });
+    await ingest.handle(`/devices/${FAN}/fetch`, JSON.stringify({}));
+
+    expect(published).toHaveLength(4);
+    for (const { message } of published) expect(message).not.toContain('"period"');
+    expect(documentsOf(published).at(-1)).toMatchObject({ co2inject: { device_id: PLUG, speed: 25, duration: 10 } });
   });
 });

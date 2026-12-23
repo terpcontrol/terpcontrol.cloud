@@ -514,6 +514,10 @@ std::string FanController::serializeSettings() {
         loadIfAvaliable(new_settings.co2inject.day, doc["co2inject"]["day"]);
         loadIfAvaliable(new_settings.co2inject.night, doc["co2inject"]["night"]);
         loadIfAvaliable(new_settings.co2inject.period, doc["co2inject"]["period"]);
+        // The slowing divides by the period; none at all is read as one left out.
+        if(new_settings.co2inject.period == 0) {
+          new_settings.co2inject.period = FanControllerSettings().co2inject.period;
+        }
         loadIfAvaliable(new_settings.co2inject.duration, doc["co2inject"]["duration"]);
       }
     }

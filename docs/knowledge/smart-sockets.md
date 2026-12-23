@@ -1,6 +1,6 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
-updated: 2026-12-13
+updated: 2026-12-22
 source: socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
@@ -222,8 +222,37 @@ Both found reading the code on 2026-10-08, neither seen on a device:
 - Protections - off above or below a temperature with a hysteresis, least on and off times in seconds - sit between
   every regulating mode and the relay (`checkLimits()`). Outside its temperatures the relay is off at once,
   whatever a least time says; least times only hold back a switch the mode asks for; all start disabled; the
-  `timer` mode is not held to them. Until 2026-10-04 the firmware read them and never applied them. A build that
-  keeps them reports `hardware-info:protections=on`, and the app greys them out for any other.
+  `timer` mode is not held to them. They count from when the relay really changed, whatever changed it - a lost
+  sensor, mode `off`, the timer, direct control (`switchRelay()`, the one place that sets the relay). Switching off
+  for a lost sensor or mode `off` never waits; the relay then rests its least off time before the mode has it back.
+  Until 2026-12-22 only the regulating modes' own switches counted, so a compressor was on again seconds after a
+  lost sensor came back. Until 2026-10-04 the firmware read the limits and never applied them. A build that keeps
+  them reports `hardware-info:protections=on`, and the app greys them out for any other.
+- **Without a reading the relay is off** in every mode but `timer`: from boot until the first reading, after ten
+  failed reads in a row, and once an SCD4x has given no sample for 20 s. A sensor that is found again counts only
+  with its next reading. Before 2026-12-22 a sensor merely missing at boot was no failure: the socket regulated on
+  the 0 °C and 0 % its state starts with, so a heater or a humidifier was on until a sensor was plugged in, and for
+  the first five seconds of every start with an SCD4x. An SCD4x that lost its supply for a moment answers without
+  measuring, which no read reports as an error; the socket went on with its last sample until it was restarted.
+  Firmware from before still does both. Direct control (`mqttcontrol`) overrides it, as on the fridge.
+- **Without a reading it reports none**, only `sensor_type` and its relay. Firmware from before 2026-12-22 sends 0 °C
+  and 0 % until its first reading, and its last values with `sensor_type` 0 once the sensor failed - all day long
+  for a socket used only as a timer, which needs no sensor. The server takes both out at ingest (`socketSensors`),
+  before the store and the alarms: they made a place's card show 0 °C and raised its climate alarms. For the plug
+  alone: a controller repeats its last values too, and without them its alarms would fall silent with its sensor
+  ([firmware.md](firmware.md#safety-stops-and-failsafe)). Zeros stored before then stay in old curves.
+- **Two sockets wired together** (daisy chain): a socket without a sensor of its own takes temperature, humidity
+  and CO2 from the one it is plugged into, over I2C (`daisychain.cpp`), and reports `sensor_type` 3. The feature
+  stays exactly as it is, on the wire and in what it regulates (Chris, 2026-12-22) - so neither its payload nor its
+  check byte is tidied up. A reading from the chain counts like one of a sensor. The feeding socket sends its state
+  whether it has a reading or not: one that started without a sensor passes on 0 °C and 0 %, which the next one
+  takes for air.
+- Without day and night the socket regulates by its `day` points. Its own menu wrote the `night` points instead
+  until 2026-12-22, so a point set there changed nothing; what older firmware wrote stays in `night`, unused until
+  day and night are switched on.
+- The menu adds up to eight timer windows, as many as the app and the server take (`MOST_TIMER_WINDOWS`). More from
+  older firmware go on running; from 20 on a document no longer fits the 2048 bytes it is read into, and the socket
+  starts with its factory settings.
 - The app sets it by named settings: `PATCH /v1/devices/{id}/configuration` with `set`; the names and ranges are
   `PLUG` in `shared-types/src/v1/configuration-fields.ts`.
 - **CO2 and an AIR fan**: `PUT /v1/devices/{id}/co2-fan` (`manage` on both devices) names the fan a socket slows
@@ -234,6 +263,10 @@ Both found reading the code on 2026-10-08, neither seen on a device:
   reverted by #154 (owner's decision, 2026-10-09) because the fan's control had worked before it. A fan that is gone
   does not fail the socket's write. A change on the fan's own menu ends the slowing until the socket is saved again
   in the app (the device loads its own upload back, [device-protocol.md](../device-protocol.md) §7).
+  Both firmwares divide by the CO2 period: a 0, which the socket's menu offered until 2026-12-22, restarted the
+  socket on every boot, before any message could reach it, and the fan the same once it was handed on. The menu
+  starts at 1, both read a 0 as a period left out (60 minutes), and the server neither keeps nor sends one, whoever
+  wrote it (`divides` in `document-figures.ts`), because firmware from before is still about.
   The pre-rewrite app (before #104) named these "Automatische Lüfter Dimmung" (the fan),
   "Lüftergeschwindigkeit während der Begasung" (`co2inject.speed`) and "Tag/Nacht Zyklus → Nur tagsüber aktivieren"
   (`usedaynight`, today "Nur tagsüber dosieren"); growers still use those words. With `usedaynight` the fan is
