@@ -1,6 +1,6 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-12-17
+updated: 2026-12-22
 source: the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign), on every type with a display (Chris, 2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
 paths:
   - firmware/src/**
@@ -1291,8 +1291,9 @@ carries it, with three slots (`TUNNEL_COUNT`, `fridgecloud.h:102`).
   slot that is not connected connects to `host:port`, then the decoded payload is written. `disconnected: true`
   closes the slot; one for an id no slot holds is ignored.
 - The server sends at most 128 raw bytes per message, drops the connection rather than send JSON over 1000
-  characters, runs one connection per device at a time (`PARALLEL_TUNNEL_CONNECTIONS = 1`), closes a connection
-  after 30 s without traffic, and stops accepting on a proxy after 300 s.
+  characters, runs one connection per device at a time (`PARALLEL_TUNNEL_CONNECTIONS = 1`), closes a connection after
+  30 s without traffic, and stops accepting on a proxy after 300 s. A connection that has waited 300 s for its turn, or
+  that finds 30 at the device already, is closed; the device never hears of one that had no turn.
 - `udp: true` makes the slot a UDP relay: each message sends one datagram to `host:port` from an ephemeral port, and
   only `disconnected` ends it. The server has no code for it any more and answers a datagram on `tunnel_read` with
   `disconnected`, as for any connection it does not know; the Terp Cam went to the relay ([9.1](#91-the-relay)).
@@ -1453,7 +1454,7 @@ A build compiled without `FIRMWARE_VERSION` defines `NO_FIRMWARE_UPDATE` and ign
 | Tunnel TCP frame | ≤ 127 raw bytes, base64-encoded | `fridgecloud.h:21`, `.cpp:821-838` |
 | Tunnel messages per loop | ≤ 6 TCP and ≤ 41 UDP, shared across slots | `fridgecloud.h:22,27`, `.cpp:782,794,824` |
 | Tunnel activity | only while the display is idle (30 s after the last input) | `fridgecloud.cpp:749-751,778-780` |
-| Tunnel frame / connection idle / proxy (cloud side) | 128 raw bytes / 30 s / 300 s | `tunnel.service.ts` |
+| Tunnel frame / connection idle / wait for a turn and proxy (cloud side) | 128 raw bytes / 30 s / 300 s | `tunnel.service.ts` |
 | Relay dial-in / header / close (cloud side) | 45 s / 20 s / 10 s | `terpcam-direct.service.ts` |
 | Login / transfer per attempt (cloud side) | 15 s / 60 s | `terpcam-direct.service.ts` |
 | One read of a camera, every attempt included (cloud side) | 3 min | `shared-types/src/v1/capture.ts` |
