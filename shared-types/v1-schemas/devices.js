@@ -346,7 +346,11 @@ exports.firmwarePage = (0, common_js_1.named)('FirmwarePage', (0, common_js_1.pa
 exports.deviceFirmware = (0, common_js_1.named)('DeviceFirmware', exports.firmware.extend({
     channels: zod_1.z.array(zod_1.z.enum(firmware_channels_js_1.RELEASE_CHANNELS)).describe('The release channels whose current build this is; empty for a build no channel points at.'),
 }));
-exports.deviceFirmwarePage = (0, common_js_1.named)('DeviceFirmwarePage', (0, common_js_1.page)(exports.deviceFirmware));
+exports.deviceFirmwarePage = (0, common_js_1.named)('DeviceFirmwarePage', (0, common_js_1.page)(exports.deviceFirmware).extend({
+    current: zod_1.z
+        .array(exports.deviceFirmware)
+        .describe('The builds the release channels of the device’s class point at, each once and on every page: what following a channel installs, also where `items` does not offer that build by hand.'),
+}));
 /**
  * `POST /admin/firmwares`: the build itself, without its files - a build is
  * several of them and each is uploaded on its own. `wasStable` is the rollout's

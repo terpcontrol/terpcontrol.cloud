@@ -1,11 +1,13 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Device, DeviceFirmware, FirmwareChannel } from '@fg2/shared-types/v1';
 import { RELEASE_CHANNELS } from '@fg2/shared-types/v1-schemas/firmware-channels.js';
 import { useUpdateDevice } from '@/api/devices';
 import { FirmwareChanges, FirmwareChangesSheet } from '@/ui/FirmwareChanges';
 import { useLog } from '@/log/log-context';
+import { LeaveGuard } from '@/screens/grow/scheme/LeaveGuard';
 import { ageLabel } from '@/ui/age';
+import { Unsaved } from '@/ui/Asking';
 import { Named } from '@/ui/Help';
 import { Refused } from '@/ui/PageState';
 import { Switch } from '@/ui/Switch';
@@ -25,8 +27,10 @@ import styles from './DevicePage.module.css';
  * it; off (the channel `manual`), it stays on its build until one is installed
  * here, which asks first, because the device restarts with it.
  *
- * No control is disabled while its change is on its way: the focus stays on
- * the one that was used, and a second change waits.
+ * Switch and channel are a draft until they are saved: following a channel
+ * installs its build within seconds, an older one included, so the card first
+ * says what that changes. For the same reason a save has no way back in its
+ * toast - that would install yet another build, unseen.
  */
 export function FirmwareCard({ device, offline, mayManage }: { device: Device; offline: boolean; mayManage: boolean }) {
   const { t } = useTranslation();
@@ -35,7 +39,11 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
   const firmware = useFirmware(device);
   const update = useUpdateDevice(device.id);
   const channelId = useId();
-  const channel = (update.isPending ? update.variables?.firmware?.channel : null) ?? device.firmware.channel;
+  const saved = device.firmware.channel;
+  const [draft, setDraft] = useState<FirmwareChannel | null>(null);
+  const channel = draft ?? saved;
+  const changed = channel !== saved;
+  const toggle = useRef<HTMLButtonElement>(null);
   const auto = channel !== 'manual';
   const maySet = mayManage;
 
@@ -68,22 +76,27 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
           ? t('device.firmware.coming', { day: firmware.madeOn(firmware.coming) })
           : null;
 
+  // A choice made while a save is on its way waits for its answer.
+  const choose = (to: FirmwareChannel) => {
+    if (update.isPending) return;
+    update.reset();
+    setDraft(to);
+  };
+  // The answers go with the draft, so the focus one of them holds goes back to the setting they were about.
+  const settle = (answer: HTMLElement) => {
+    if (document.activeElement === answer) toggle.current?.focus({ preventScroll: true });
+    setDraft(null);
+  };
   // The channel alone: the build it is to run stays the server's, which the rollout may have moved since this page last read it.
-  const set = (to: FirmwareChannel) => update.mutateAsync({ firmware: { channel: to } });
-  const change = (to: FirmwareChannel) => {
-    const before = device.firmware.channel;
-    if (to === before || update.isPending) return;
-    void set(to).then(
-      () =>
-        tell({
-          label: t(`device.firmware.told.${to}`),
-          undo: () => set(before),
-          undone: t(`device.firmware.told.${before}`),
-          from: `firmware-${device.id}`,
-        }),
+  const save = async (answer: HTMLElement) => {
+    if (update.isPending) return;
+    try {
+      await update.mutateAsync({ firmware: { channel } });
+      settle(answer);
+      tell({ label: t(`device.firmware.told.${channel}`), undo: null, from: `firmware-${device.id}` });
+    } catch {
       // Said under the controls, from the write that refused.
-      () => undefined,
-    );
+    }
   };
 
   return (
@@ -105,7 +118,12 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
             <span className={styles.settingName}>
               <Named label={t('autoUpdate.label')} topic="firmwareChannel" />
             </span>
-            <Switch label={t('autoUpdate.label')} on={auto} onChange={on => change(on ? 'stable' : 'manual')} />
+            <Switch
+              ref={toggle}
+              label={t('autoUpdate.label')}
+              on={auto}
+              onChange={on => choose(!on ? 'manual' : saved === 'manual' ? 'stable' : saved)}
+            />
           </div>
           {auto ? (
             <label className={styles.setting} htmlFor={channelId}>
@@ -116,7 +134,7 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
                 id={channelId}
                 className={`${ui.input} ${styles.select}`}
                 value={channel}
-                onChange={event => change(event.target.value as FirmwareChannel)}
+                onChange={event => choose(event.target.value as FirmwareChannel)}
               >
                 {RELEASE_CHANNELS.map(one => (
                   <option key={one} value={one}>
@@ -126,13 +144,117 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
               </select>
             </label>
           ) : null}
-          <Refused error={update.error} />
-          {!auto && device.classId !== null ? <VersionPick device={device} offline={offline} firmware={firmware} /> : null}
+          {changed ? (
+            <LeaveGuard dirty asking={held => <Unsaved onDiscard={held.proceed} onStay={held.stay} />}>
+              <ChannelDraft
+                device={device}
+                firmware={firmware}
+                channel={channel}
+                busy={update.isPending}
+                error={update.error}
+                onSave={answer => void save(answer)}
+                onDiscard={answer => {
+                  update.reset();
+                  settle(answer);
+                }}
+              />
+            </LeaveGuard>
+          ) : null}
+          {!auto && !changed && device.classId !== null ? <VersionPick device={device} offline={offline} firmware={firmware} /> : null}
         </>
       ) : (
         <p className={ui.note}>{t(`devices.panel.channel.${device.firmware.channel}`)}</p>
       )}
     </section>
+  );
+}
+
+/**
+ * What saving the chosen channel does to the device's firmware, and the save:
+ * the channel's current build against the one the device runs. Leaving the
+ * channels installs nothing, but does not call back a build already asked for.
+ */
+function ChannelDraft({
+  device,
+  firmware,
+  channel,
+  busy,
+  error,
+  onSave,
+  onDiscard,
+}: {
+  device: Device;
+  firmware: ReturnType<typeof useFirmware>;
+  channel: FirmwareChannel;
+  busy: boolean;
+  error: unknown;
+  /** Both are handed the button that was used. */
+  onSave: (answer: HTMLElement) => void;
+  onDiscard: (answer: HTMLElement) => void;
+}) {
+  const { t } = useTranslation();
+  // The build whose own notes were asked for, by its name in the changes.
+  const [shown, setShown] = useState<string | null>(null);
+  const head = firmware.headOf(channel);
+  const installs = head !== null && head.id !== device.state.firmwareId;
+  // Following a channel can only be judged by its builds; leaving them all needs none.
+  const unread = channel !== 'manual' && !head && (firmware.isPending || firmware.isError);
+
+  return (
+    <>
+      <div className={styles.pickChanges}>
+        {unread ? (
+          <p className={ui.note}>
+            {firmware.isPending ? (
+              t('home.waiting')
+            ) : (
+              <>
+                {t('firmware.changes.unread')}{' '}
+                <button type="button" className={ui.chip} onClick={firmware.refetch}>
+                  {t('home.retry')}
+                </button>
+              </>
+            )}
+          </p>
+        ) : installs ? (
+          <>
+            <FirmwareChanges deviceId={device.id} firmwareId={head.id} runningId={device.state.firmwareId} onBuild={setShown} />
+            <p className={`${ui.note} ${styles.draftNote}`}>{t('device.firmware.draft.installs')}</p>
+          </>
+        ) : (
+          <p className={ui.note}>
+            {t(
+              channel !== 'manual'
+                ? 'device.firmware.draft.same'
+                : firmware.owedId
+                  ? 'device.firmware.draft.staysAfter'
+                  : 'device.firmware.draft.stays',
+            )}
+          </p>
+        )}
+      </div>
+      <Refused error={error} />
+      <div className={ui.wrap}>
+        <button
+          type="button"
+          className={`${ui.button} ${ui.primary}`}
+          disabled={unread}
+          aria-disabled={busy || undefined}
+          onClick={event => onSave(event.currentTarget)}
+        >
+          {t('device.firmware.draft.save')}
+        </button>
+        <button
+          type="button"
+          className={ui.button}
+          aria-disabled={busy || undefined}
+          onClick={event => (busy ? undefined : onDiscard(event.currentTarget))}
+        >
+          {t('asking.discard')}
+        </button>
+      </div>
+      {shown ? <FirmwareChangesSheet deviceId={device.id} firmwareId={shown} range={{ since: 'own' }} onClose={() => setShown(null)} /> : null}
+    </>
   );
 }
 

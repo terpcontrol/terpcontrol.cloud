@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 import type { HelpTopic } from './explain';
 import { Help } from './Help';
 import ui from './ui.module.css';
@@ -10,6 +10,7 @@ export function Switch({
   on,
   disabled,
   describedBy,
+  ref,
   onChange,
 }: {
   label: string;
@@ -17,10 +18,12 @@ export function Switch({
   disabled?: boolean;
   /** The id of what the switch does in the position it is in, said after its name and state. */
   describedBy?: string;
+  ref?: Ref<HTMLButtonElement>;
   onChange: (on: boolean) => void;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       className={ui.switch}
       role="switch"

@@ -33,7 +33,8 @@ export interface DayDevice {
 const JUDGED_SHARE = 0.5;
 const MIN_JUDGED_SECONDS = 3600;
 
-const AVERAGED: readonly Metric[] = ['temperature', 'humidity'];
+/** What a day states the mean of. */
+export const AVERAGED: readonly Metric[] = ['temperature', 'humidity'];
 
 /** `running` says the day has not ended: it is read up to now, and what is still on then is on. */
 export const dayClimateOf = (
@@ -155,6 +156,17 @@ const judgedOf = (device: DayDevice, stretch: Span): Judging | null => {
   };
 };
 
+/** Where in samples, oldest first, the first one at or after an instant stands. */
+const firstFrom = (samples: readonly SeriesPoint[], at: number): number => {
+  let [low, high] = [0, samples.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (Date.parse(samples[middle].measuredAt) < at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+};
+
 /** One stretch a run outside the band is told as. */
 interface Piece {
   leftAt: number;
@@ -175,6 +187,10 @@ interface Piece {
  * - a day whose samples were summarised away - its windows' edges stand: the
  * verdict stamps a run at the end of its first window, and it began where that
  * window did.
+ *
+ * Only the run's own samples are looked at. A humidity that swings across its
+ * band's edge leaves it hundreds of times a week, and each of those runs walking
+ * all of the week's samples held the server's one thread for nine seconds.
  */
 const piecesOfRun = (judging: Judging, metric: Metric, excursion: ClimateExcursion): Piece[] => {
   const step = judging.verdict.stepSeconds * 1000;
@@ -195,9 +211,12 @@ const piecesOfRun = (judging: Judging, metric: Metric, excursion: ClimateExcursi
   let open: { leftAt: number; extremeValue: number } | null = null;
   // The first sample back inside since the open piece's last one outside.
   let backSince: number | null = null;
-  for (const sample of judging.samples.get(metric) ?? []) {
+  const samples = judging.samples.get(metric) ?? [];
+  for (let index = firstFrom(samples, first - 2 * step); index < samples.length; index += 1) {
+    const sample = samples[index];
     const at = Date.parse(sample.measuredAt);
-    if (at < first - 2 * step || (last !== null && at >= last + step) || sample.value === null) continue;
+    if (last !== null && at >= last + step) break;
+    if (sample.value === null) continue;
     const outside = outsideAt(at, sample.value);
     if (outside === false && open !== null && backSince === null) backSince = at;
     if (outside !== true) continue;

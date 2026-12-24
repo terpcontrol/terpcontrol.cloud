@@ -5556,6 +5556,13 @@
         "beta": "Automatic updates on · beta too",
         "alpha": "Automatic updates on · alpha too",
         "manual": "Automatic updates off"
+      },
+      "draft": {
+        "save": "Save",
+        "installs": "Once saved, the device installs this version by itself as soon as it is online. It switches its outputs off for a moment and restarts.",
+        "same": "The firmware does not change now. New versions of this channel then arrive on their own.",
+        "stays": "The firmware does not change: the device stays on its version until you install another one.",
+        "staysAfter": "The update under way is still installed. After that the device stays on that version until you install another one."
       }
     },
     "advanced": {
