@@ -1379,6 +1379,10 @@ export const seriesQuery = named(
     startsAt: instant(),
     endsAt: instant(),
     stepSeconds: z.number().int().optional().describe('The window each point summarises.'),
+    extremes: z
+      .boolean()
+      .optional()
+      .describe('Whether every point of a metric also says the lowest and the highest sample of its window. Read apart from the means, so only for whoever shows them.'),
   }),
 );
 

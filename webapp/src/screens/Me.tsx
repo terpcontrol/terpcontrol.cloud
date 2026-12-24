@@ -1,5 +1,6 @@
 import {
   Bell,
+  Bot,
   Info,
   KeyRound,
   Newspaper,
@@ -142,6 +143,7 @@ function AccountRows() {
         line={line([me], () => notificationsLine(t, me.data!, now, language))}
       />
       <Row to="/me/account" lead={mark(UserRound)} title={t('me.account.title')} line={t('me.door.account')} />
+      <Row to="/me/assistants" lead={mark(Bot)} title={t('me.assistants.title')} line={t('me.door.assistants')} />
       <Row to="/me/api-tokens" lead={mark(KeyRound)} title={t('me.apiTokens.title')} line={t('me.door.apiTokens')} />
       <Row to="/me/appearance" lead={mark(Palette)} title={t('me.appearance.title')} line={appearanceLine(t, choice, language)} />
       <Row to="/me/diary" lead={mark(NotebookPen)} title={t('me.diary.title')} line={line([me], () => diaryLine(t, me.data!))} />

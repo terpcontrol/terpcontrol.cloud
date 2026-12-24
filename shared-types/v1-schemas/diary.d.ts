@@ -610,8 +610,8 @@ export declare const entryValuesDraft: z.ZodDiscriminatedUnion<[z.ZodObject<{
 export declare const entryCreate: z.ZodObject<{
     text: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     cameraId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
-    spaceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     deviceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    spaceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     growId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     plantIds: z.ZodOptional<z.ZodArray<z.ZodString>>;
     occurredAt: z.ZodOptional<z.ZodISODateTime>;
@@ -677,8 +677,8 @@ export declare const entryCreate: z.ZodObject<{
 export declare const entryUpdate: z.ZodObject<{
     text: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     cameraId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
-    spaceId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     deviceId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
+    spaceId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     growId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     plantIds: z.ZodOptional<z.ZodOptional<z.ZodArray<z.ZodString>>>;
     occurredAt: z.ZodOptional<z.ZodOptional<z.ZodISODateTime>>;
@@ -1541,8 +1541,8 @@ export declare const cameraUpdate: z.ZodObject<{
         flipVertical: z.ZodBoolean;
     }, z.core.$strip>>>;
     password: z.ZodOptional<z.ZodOptional<z.ZodString>>;
-    spaceId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     deviceId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
+    spaceId: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     tunnel: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     plantIds: z.ZodOptional<z.ZodOptional<z.ZodArray<z.ZodString>>>;
     looksAt: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;

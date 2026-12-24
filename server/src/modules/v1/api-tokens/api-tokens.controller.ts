@@ -4,6 +4,7 @@ import type {
   ApiToken,
   ApiTokenAuthorization,
   ApiTokenAuthorizationResult,
+  ApiTokenClientInfo,
   ApiTokenCreate,
   ApiTokenCreated,
   ApiTokenPage,
@@ -13,21 +14,32 @@ import {
   apiToken,
   apiTokenAuthorization,
   apiTokenAuthorizationResult,
+  apiTokenClientInfo,
   apiTokenCreate,
   apiTokenCreated,
   apiTokenPage,
   apiTokenUpdate,
 } from '@fg2/shared-types/v1-schemas';
+import { z } from 'zod';
 import { AuthGuard } from '@common/auth/auth.guard';
 import { RateLimitGuard, RateLimited } from '@common/rate-limit.guard';
 import { CurrentUser } from '@common/auth/current-user.decorator';
 import { SessionOnly } from '@common/auth/session-only.decorator';
 import { AuthContext } from '@common/auth/token.service';
-import { PageQuery, V1Query, pageQuery } from '@common/v1/validation';
+import { V1Query, pageQuery } from '@common/v1/validation';
 import { V1Body } from '@common/zod-validation.pipe';
 import { V1Answer } from '../answer-shape';
 import { accountOf } from '../caller';
 import { ApiTokensService } from './api-tokens.service';
+
+const tokensQuery = pageQuery.extend({
+  assistants: z
+    .enum(['only', 'none'])
+    .optional()
+    .describe("`only` lists the AI assistants' tokens, `none` everybody else's; both together without it."),
+});
+
+const clientQuery = z.object({ clientId: z.string().min(1).max(3000) });
 
 /**
  * The account's API tokens. Every route needs a session: a token that could
@@ -43,7 +55,7 @@ export class ApiTokensController {
   @Get()
   @ApiOperation({ summary: "This account's API tokens, newest first" })
   @V1Answer(apiTokenPage)
-  public list(@CurrentUser() caller: AuthContext, @V1Query(pageQuery) query: PageQuery): Promise<ApiTokenPage> {
+  public list(@CurrentUser() caller: AuthContext, @V1Query(tokensQuery) query: z.infer<typeof tokensQuery>): Promise<ApiTokenPage> {
     return this.tokens.list(accountOf(caller), query);
   }
 
@@ -54,6 +66,14 @@ export class ApiTokensController {
   @V1Answer(apiTokenCreated, { status: HttpStatus.CREATED })
   public create(@CurrentUser() caller: AuthContext, @V1Body(apiTokenCreate) body: ApiTokenCreate): Promise<ApiTokenCreated> {
     return this.tokens.create(accountOf(caller), body.name);
+  }
+
+  /** Before the routes by id, like the one below. */
+  @Get('clients')
+  @ApiOperation({ summary: 'Who a client id of a sign-in request stands for' })
+  @V1Answer(apiTokenClientInfo)
+  public client(@V1Query(clientQuery) query: z.infer<typeof clientQuery>): ApiTokenClientInfo {
+    return this.tokens.clientInfo(query.clientId);
   }
 
   /**

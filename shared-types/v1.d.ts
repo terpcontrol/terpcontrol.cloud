@@ -390,7 +390,7 @@ export interface SeriesPoint {
   measuredAt: string;
   value: number | null;
   /**
-   * The lowest sample of the window, on a read that asks for the extremes (the Timeline). Left out where the window held one sample, where lowest and highest are the same figure, and for a day kept as its mean. Of a computed metric it is the least its inputs allow: the corner of the box they moved in.
+   * The lowest sample of the window, on a read that asks for the extremes. Left out where the window held one sample, where lowest and highest are the same figure, and for a day kept as its mean. Of a computed metric it is the least its inputs allow: the corner of the box they moved in.
    */
   min?: number;
   /**
@@ -893,7 +893,8 @@ export interface ApiToken {
    * The first characters of the secret, for telling tokens apart.
    */
   hint: string;
-  client: 'manual' | 'swagger' | 'garmin';
+  client: 'manual' | 'swagger' | 'garmin' | 'mcp';
+  access: 'read' | 'write';
   createdAt: string;
   /**
    * Recorded at most once a minute.
@@ -924,7 +925,8 @@ export interface ApiTokenCreated {
    * The first characters of the secret, for telling tokens apart.
    */
   hint: string;
-  client: 'manual' | 'swagger' | 'garmin';
+  client: 'manual' | 'swagger' | 'garmin' | 'mcp';
+  access: 'read' | 'write';
   createdAt: string;
   /**
    * Recorded at most once a minute.
@@ -937,19 +939,64 @@ export interface ApiTokenCreated {
 }
 
 export interface ApiTokenAuthorization {
-  clientId: 'swagger' | 'garmin';
+  /**
+   * A client the flow knows by name, or the id `POST /oauth/register` gave an assistant.
+   */
+  clientId: string;
   redirectUri: string;
   state?: string;
   codeChallenge?: string;
   codeChallengeMethod?: 'S256' | 'plain';
+  /**
+   * What an assistant may do; `read` where nothing is said. The other clients take no choice.
+   */
+  access?: 'read' | 'write';
   /**
    * false answers the client `access_denied`.
    */
   allow: boolean;
 }
 
+export interface ApiTokenClientInfo {
+  client: 'swagger' | 'garmin' | 'mcp';
+  name: string;
+}
+
 export interface ApiTokenAuthorizationResult {
   redirectTo: string;
+}
+
+export interface FeedbackCreate {
+  kind: 'bug' | 'feature' | 'question';
+  title: string;
+  text: string;
+  /**
+   * false leaves out the id and name of the account, which are published otherwise so that questions find their way.
+   */
+  withAccount?: boolean;
+  /**
+   * The device it is about: its type, firmware and last sign of life are added.
+   */
+  deviceId?: string;
+}
+
+export interface FeedbackPreview {
+  title: string;
+  /**
+   * The whole text as it will be published, with what is added about the account and the device.
+   */
+  text: string;
+  /**
+   * Where anybody will be able to read it.
+   */
+  publishedAt: string;
+}
+
+export interface FeedbackSent {
+  /**
+   * The public issue.
+   */
+  url: string;
 }
 
 export interface ChangeNote {
@@ -2197,6 +2244,10 @@ export interface SeriesQuery {
    * The window each point summarises.
    */
   stepSeconds?: number;
+  /**
+   * Whether every point of a metric also says the lowest and the highest sample of its window. Read apart from the means, so only for whoever shows them.
+   */
+  extremes?: boolean;
 }
 
 export interface DeviceSeries {

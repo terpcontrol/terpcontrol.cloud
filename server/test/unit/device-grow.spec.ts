@@ -255,12 +255,14 @@ describe('a line from the knob', () => {
   const epoch = () => Math.floor(Date.now() / 1000) - 60;
 
   it('writes a watering for the place, by nobody, and closes the watering that is due', async () => {
-    await grow.act(await device(), act(`act:ab.1,${epoch()},1,water,2.5`), now());
+    // Read once: a second may pass before the check.
+    const at = epoch();
+    await grow.act(await device(), act(`act:ab.1,${at},1,water,2.5`), now());
 
     const [entry] = await db.entries.find({ kind: 'water' }).lean();
     expect(entry).toMatchObject({ source: 'device', authorId: null, deviceId: DEVICE, spaceId: SPACE, growId: null, values: { litres: 2.5 } });
     expect(entry?.taskId).toMatch(/^reminder-water:/);
-    expect(entry?.occurredAt.getTime()).toBe(epoch() * 1000);
+    expect(entry?.occurredAt.getTime()).toBe(at * 1000);
   });
 
   it('takes a feed’s doses from the grow shown', async () => {
