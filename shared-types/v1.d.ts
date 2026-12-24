@@ -5327,7 +5327,7 @@ export interface LinkCard {
   dayNumber: number | null;
   stage: GrowthStage | null;
   /**
-   * The language of the owner's account, which the card's words are written in: `de` or `en`.
+   * The language of the owner's account, which the card's words are written in: `de`, `en` or `es`.
    */
   language: string;
 }

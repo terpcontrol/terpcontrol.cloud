@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { GrowListItem, Me, ShareLink, ShareLinkCreate, Space } from '@fg2/shared-types/v1';
+import { LANGUAGES } from '@/i18n/i18n';
 import { NewLinkSheet } from '@/screens/me/sharing/NewLinkSheet';
 import { ShareLinks } from '@/screens/me/sharing/ShareLinks';
 import type { Told } from '@/log/log-context';
@@ -567,7 +568,7 @@ describe('the button that starts a link', () => {
   });
 
   it('has its two parts in every language', () => {
-    for (const language of ['de', 'en']) {
+    for (const language of LANGUAGES) {
       const catalogue = JSON.parse(readFileSync(resolve(__dirname, `../public/assets/i18n/${language}.json`), 'utf8')) as {
         me: { shareLinks: { new: string } };
       };

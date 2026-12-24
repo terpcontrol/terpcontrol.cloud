@@ -692,7 +692,8 @@
       "languageLine": "gilt hier und in jedem Browser, in dem du keine andere gewählt hast",
       "languageNames": {
         "en": "English",
-        "de": "Deutsch"
+        "de": "Deutsch",
+        "es": "Español"
       }
     },
     "theme": {
@@ -4054,7 +4055,7 @@
     },
     "planMoves": {
       "title": "Starten und pausieren",
-      "text": "Starten schickt die Zielwerte von Schritt 1 innerhalb einer halben Minute an das Gerät, sofern es online ist, und setzt den Grow hier in die Phase des Schritts, falls er eine nennt – mit Tageszähler und Tagebuchzeile. Pausieren hält die Uhr des Schritts an und schickt nichts; das Gerät behält seine Zielwerte, bis der Plan wieder läuft. Später einsteigen geht unter dem Plan: „Plan bei Schritt fortsetzen“."
+      "text": "Starten schickt die Zielwerte von Schritt 1 innerhalb einer Minute an das Gerät, sofern es online ist, und setzt den Grow hier in die Phase des Schritts, falls er eine nennt – mit Tageszähler und Tagebuchzeile. Pausieren hält die Uhr des Schritts an und schickt nichts; das Gerät behält seine Zielwerte, bis der Plan wieder läuft. Später einsteigen geht unter dem Plan: „Plan bei Schritt fortsetzen“."
     },
     "dayNight": {
       "title": "Tag und Nacht",

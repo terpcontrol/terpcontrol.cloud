@@ -2,6 +2,7 @@ import i18next, { type i18n as I18n } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { LANGUAGES } from '@/i18n/i18n';
 import { configurationChange } from '@/i18n/configuration-change';
 import { entryDetail, entryHeadline, resolveDeviceMessage } from '@/i18n/device-message';
 import { catalogue } from './translations';
@@ -43,7 +44,7 @@ describe('device messages against the shipped catalogue', () => {
     );
     expect(words.length).toBeGreaterThan(20);
 
-    for (const language of ['de', 'en'] as const) {
+    for (const language of LANGUAGES) {
       const translation = await catalogue(language);
       const spoken = (key: string) =>
         key.split('.').reduce<unknown>((tree, step) => (tree as Record<string, unknown> | undefined)?.[step], translation);
@@ -384,19 +385,17 @@ describe('a span the firmware writes in minutes', () => {
  * firmware sends had never been written down.
  *
  * The server's table is the list of what firmware sends, so it is read here
- * rather than copied - a key added to it without words in both catalogues fails
+ * rather than copied - a key added to it without words in every catalogue fails
  * the build instead of reaching somebody's home screen as a slug. It is read as
  * text because a test of the webapp cannot import from the server's build.
  */
 describe('every key the firmware sends', () => {
-  const both = ['en', 'de'] as const;
-
   it('has a title and a body in every language the app ships', async () => {
     const table = await readFile(resolve(process.cwd(), '../server/src/common/v1/device-messages.ts'), 'utf8');
     const keys = [...table.matchAll(/'(message-[a-z0-9-]+)': OF_THE_/g)].map(found => found[1]);
     expect(keys.length).toBeGreaterThan(10);
 
-    for (const language of both) {
+    for (const language of LANGUAGES) {
       const messages = await catalogue(language);
       const missing = keys.flatMap(key =>
         ['title', 'text'].filter(part => typeof messages[`${key}-${part}`] !== 'string').map(part => `${key}-${part}`),

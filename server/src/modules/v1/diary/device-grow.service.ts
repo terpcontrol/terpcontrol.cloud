@@ -6,7 +6,7 @@ import type { EntryCreate, EntryValuesDraft, GrowthStage, ReminderKind } from '@
 import { MAX_LITRES } from '@fg2/shared-types/v1-schemas';
 import { localOf } from '@common/v1/local-time';
 import { zoneOfOwner } from '@common/v1/owner-zone';
-import { languageOf } from '@common/v1/words';
+import { Language, languageOf } from '@common/v1/words';
 import { logger } from '@utils/logger';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
@@ -50,14 +50,16 @@ const BELIEVED_BACK_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** The words of the canned entries, by their number on the device (1-based), in the owner's language. */
-const CANNED: Record<'training' | 'note', Record<'de' | 'en', readonly string[]>> = {
+const CANNED: Record<'training' | 'note', Record<Language, readonly string[]>> = {
   training: {
     de: ['Entlaubt', 'Getoppt', 'Heruntergebunden', 'Sonstiges'],
     en: ['Defoliated', 'Topped', 'Tied down', 'Other'],
+    es: ['Defoliación', 'Poda apical', 'Atado', 'Otro'],
   },
   note: {
     de: ['Alles gut', 'Schädlinge gesehen', 'Mangel gesehen', 'Später ergänzen'],
     en: ['All good', 'Pests seen', 'Deficiency seen', 'Add text later'],
+    es: ['Todo bien', 'Plagas vistas', 'Carencia vista', 'Completar luego'],
   },
 };
 
@@ -66,10 +68,10 @@ const ENTRY_KIND: Readonly<Record<ReminderKind, 'water' | 'feed' | 'note'>> = { 
 
 const KIND_LETTER: Readonly<Record<ReminderKind, GrowPushTask[1]>> = { water: 'w', feed: 'f', chore: 'c', custom: 'c' };
 
-/** The display's code page knows ASCII, the German letters, the degree sign and the middle dot; the rest is '?'. */
+/** The display knows ASCII, the German and Spanish letters, the degree sign and the middle dot; the rest is '?', as is Spanish on an older firmware. */
 const forDisplay = (text: string, chars: number): string =>
   [...text]
-    .map(char => (/^[\x20-\x7e]$/.test(char) || 'äöüÄÖÜß°·'.includes(char) ? char : '?'))
+    .map(char => (/^[\x20-\x7e]$/.test(char) || 'äöüÄÖÜßáéíóúñÁÉÍÓÚÑ¿¡°·'.includes(char) ? char : '?'))
     .slice(0, chars)
     .join('')
     // The command is comma-free on the way back only; on the way out JSON carries it, but a trailing space reads as
