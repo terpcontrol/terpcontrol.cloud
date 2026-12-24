@@ -293,7 +293,8 @@ beforeEach(() => {
 describe('the report tab', () => {
   // Getting a whole grow out as a zip is the owner's; the grow page works out
   // whose the grow is and hands the answer down.
-  const drawReport = (mayOwn = true) => draw(<Report grow={grow} spaces={[]} mayOwn={mayOwn} now={NOW} picturesTo="/grow/pictures" />);
+  const drawReport = (mayOwn = true) =>
+    draw(<Report grow={grow} spaces={[]} mayOwn={mayOwn} now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />);
 
   /** The Bericht of a grow split into flowering said only "Veg": a split's chapter names how many plants it is of. */
   it('names a split´s chapter by the plants it is of', async () => {
@@ -308,6 +309,7 @@ describe('the report tab', () => {
       dayCount: 11,
       spaceIds: [],
       coverMediaId: null,
+      films: [],
       climate: [],
       lightHours: null,
       inBandPercent: null,
@@ -327,20 +329,20 @@ describe('the report tab', () => {
       { id: 'plant-b', growId: 'grow-1', label: 'B' },
     ];
     wire.report = { ...REPORT, phases: [chapterOf('split', 'flowering'), chapterOf('veg', 'vegetative')] };
-    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" />);
+    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />);
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Flower · 1 of 2 plants' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Veg' })).toBeInTheDocument();
     // A chapter of one day is that day: "Day 1 to 1" named it twice.
     cleanup();
     wire.report = { ...REPORT, phases: [{ ...chapterOf('veg', 'vegetative'), endedAt: at(9), dayFrom: 1, dayTo: 1, dayCount: 1 }] };
-    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" />);
+    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />);
     expect(await screen.findByText(reading('Day 1 · 1 day'))).toBeInTheDocument();
   });
 
   it('says how long a grow ran that ended without a phase, rather than waiting for its first', async () => {
-    wire.report = { ...REPORT, dayCount: 19 };
-    draw(<Report grow={{ ...grow, phases: [], endedAt: at(0) }} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" />);
+    wire.report = { ...REPORT, dayCount: 19, endedAt: at(0) };
+    draw(<Report grow={{ ...grow, phases: [], endedAt: at(0) }} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />);
 
     expect(await screen.findByText('19 days without a phase · so the report has no chapters')).toBeInTheDocument();
     expect(screen.queryByText(/No phase yet/)).not.toBeInTheDocument();
@@ -367,6 +369,7 @@ describe('the report tab', () => {
           dayCount: 11,
           spaceIds: [],
           coverMediaId: null,
+          films: [],
           climate: [
             { metric: 'temperature', minValue: 20, maxValue: 27, averageValue: 23.6, dayAverage: 26.4, nightAverage: 20.8 },
             { metric: 'humidity', minValue: 55, maxValue: 66, averageValue: 60.2, dayAverage: 62, nightAverage: 58 },
@@ -411,6 +414,7 @@ describe('the report tab', () => {
       dayCount: 11,
       spaceIds: [],
       coverMediaId: null,
+      films: [],
       climate: [{ metric: 'temperature' as const, minValue: 20, maxValue: 27, averageValue: 23.6, dayAverage: 26.4, nightAverage: 20.8 }],
       lightHours: 18,
       inBandPercent,
@@ -1829,6 +1833,15 @@ describe('the pictures of a grow', () => {
     expect(screen.getByRole('button', { name: /^Weekly film · Flower, week 1/ })).toBeInTheDocument();
   });
 
+  it('reads a phase alone where one is chosen, and says so where it has no picture', async () => {
+    const early = { phaseId: 'phase-0', stage: 'seedling' as const, preset: null, dayFrom: 1, dayTo: 7, split: null, coverMediaId: null, films: [] };
+    wire.diary[''] = { items: [], nextCursor: null, people };
+    draw(<Pictures grow={grow} now={NOW} chapter={early} />);
+
+    expect(await screen.findByText('No pictures in this phase')).toBeInTheDocument();
+    expect(wire.asked).toContain('/grows/grow-1/pictures?dayFrom=1&dayTo=7&limit=8');
+  });
+
   it('shows the photos alone or the camera alone', async () => {
     drawPictures();
 
@@ -1875,8 +1888,23 @@ describe('the pictures of a grow', () => {
     expect(screen.queryByRole('button', { name: 'Camera' })).not.toBeInTheDocument();
   });
 
-  it('does not say of weeks without a picture that the grow has none, while earlier weeks are still to be asked for', async () => {
+  it('reads back to the newest weeks that have a picture, and says there is none only once it has read them all', async () => {
     wire.diary[''] = { items: [diaryWeek(5, [day(0)])], nextCursor: 'earlier', people };
+    wire.diary.earlier = { items: [diaryWeek(4, [day(7, { still: still(7) })])], nextCursor: 'first', people };
+    wire.diary.first = { items: [diaryWeek(3, [day(14)])], nextCursor: null, people };
+    drawPictures();
+
+    expect(await screen.findByRole('button', { name: /Day 28$/ })).toBeInTheDocument();
+    expect(wire.asked.filter(call => call.includes('cursor=first'))).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Your photos' }));
+    expect(await screen.findByText(/^No photos/)).toBeInTheDocument();
+    expect(wire.asked.filter(call => call.includes('cursor=first'))).toHaveLength(1);
+  });
+
+  it('does not say of weeks without a picture that the grow has none, while earlier weeks could not be read', async () => {
+    wire.diary[''] = { items: [diaryWeek(5, [day(0)])], nextCursor: 'earlier', people };
+    wire.refused = ['/grows/grow-1/pictures?cursor=earlier&limit=8'];
     drawPictures();
 
     expect(await screen.findByText('No pictures in these weeks')).toBeInTheDocument();

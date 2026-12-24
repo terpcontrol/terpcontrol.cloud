@@ -1,4 +1,5 @@
 import { ConfigType, registerAs } from '@nestjs/config';
+import { feedbackChannelOf } from '../modules/v1/feedback/feedback-channel';
 
 /**
  * The environment, read once and grouped by what it configures. Providers take
@@ -121,6 +122,9 @@ export const notificationsConfig = registerAs('notifications', () => ({
   telegramWebhookSecret: process.env.TELEGRAM_WEBHOOK_SECRET || null,
 }));
 
+/** Where reports about the software go: the feedback service the webapp's own markup loads, null where it loads none. */
+export const feedbackConfig = registerAs('feedback', () => ({ channel: feedbackChannelOf(process.env.CUSTOM_SCRIPT_TAG ?? '') }));
+
 /** Whether Web Push can send at all: a key pair with a half missing cannot sign anything. */
 export const pushAvailable = (config: ConfigType<typeof notificationsConfig>): boolean =>
   !!(config.pushPublicKey && config.pushPrivateKey && config.pushContact);
@@ -237,5 +241,6 @@ export const configNamespaces = [
   migrationConfig,
   retentionConfig,
   notificationsConfig,
+  feedbackConfig,
   storageConfig,
 ];

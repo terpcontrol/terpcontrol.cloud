@@ -390,7 +390,7 @@ export interface SeriesPoint {
   measuredAt: string;
   value: number | null;
   /**
-   * The lowest sample of the window, on a read that asks for the extremes (the Timeline). Left out where the window held one sample, where lowest and highest are the same figure, and for a day kept as its mean. Of a computed metric it is the least its inputs allow: the corner of the box they moved in.
+   * The lowest sample of the window, on a read that asks for the extremes. Left out where the window held one sample, where lowest and highest are the same figure, and for a day kept as its mean. Of a computed metric it is the least its inputs allow: the corner of the box they moved in.
    */
   min?: number;
   /**
@@ -893,7 +893,8 @@ export interface ApiToken {
    * The first characters of the secret, for telling tokens apart.
    */
   hint: string;
-  client: 'manual' | 'swagger' | 'garmin';
+  client: 'manual' | 'swagger' | 'garmin' | 'mcp';
+  access: 'read' | 'write';
   createdAt: string;
   /**
    * Recorded at most once a minute.
@@ -924,7 +925,8 @@ export interface ApiTokenCreated {
    * The first characters of the secret, for telling tokens apart.
    */
   hint: string;
-  client: 'manual' | 'swagger' | 'garmin';
+  client: 'manual' | 'swagger' | 'garmin' | 'mcp';
+  access: 'read' | 'write';
   createdAt: string;
   /**
    * Recorded at most once a minute.
@@ -937,19 +939,64 @@ export interface ApiTokenCreated {
 }
 
 export interface ApiTokenAuthorization {
-  clientId: 'swagger' | 'garmin';
+  /**
+   * A client the flow knows by name, or the id `POST /oauth/register` gave an assistant.
+   */
+  clientId: string;
   redirectUri: string;
   state?: string;
   codeChallenge?: string;
   codeChallengeMethod?: 'S256' | 'plain';
+  /**
+   * What an assistant may do; `read` where nothing is said. The other clients take no choice.
+   */
+  access?: 'read' | 'write';
   /**
    * false answers the client `access_denied`.
    */
   allow: boolean;
 }
 
+export interface ApiTokenClientInfo {
+  client: 'swagger' | 'garmin' | 'mcp';
+  name: string;
+}
+
 export interface ApiTokenAuthorizationResult {
   redirectTo: string;
+}
+
+export interface FeedbackCreate {
+  kind: 'bug' | 'feature' | 'question';
+  title: string;
+  text: string;
+  /**
+   * false leaves out the id and name of the account, which are published otherwise so that questions find their way.
+   */
+  withAccount?: boolean;
+  /**
+   * The device it is about: its type, firmware and last sign of life are added.
+   */
+  deviceId?: string;
+}
+
+export interface FeedbackPreview {
+  title: string;
+  /**
+   * The whole text as it will be published, with what is added about the account and the device.
+   */
+  text: string;
+  /**
+   * Where anybody will be able to read it.
+   */
+  publishedAt: string;
+}
+
+export interface FeedbackSent {
+  /**
+   * The public issue.
+   */
+  url: string;
 }
 
 export interface ChangeNote {
@@ -2197,6 +2244,10 @@ export interface SeriesQuery {
    * The window each point summarises.
    */
   stepSeconds?: number;
+  /**
+   * Whether every point of a metric also says the lowest and the highest sample of its window. Read apart from the means, so only for whoever shows them.
+   */
+  extremes?: boolean;
 }
 
 export interface DeviceSeries {
@@ -3471,6 +3522,10 @@ export interface Media {
    * True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.
    */
   picturesGone?: boolean;
+  /**
+   * True on a `week` film that shows only the part of the week a grow stood there, because it began, ended or moved in it. The week's own film stands beside it.
+   */
+  partOfWeek?: boolean;
   /**
    * Set on an `export` row and on nothing else; it is what the export is polled by.
    */
@@ -5029,6 +5084,45 @@ export interface GrowPicturesPage {
   nextCursor: string | null;
 }
 
+export interface ChapterFilm {
+  mediaId: string;
+  dayFrom: number;
+  dayTo: number;
+  lengthSeconds: number | null;
+}
+
+export interface GrowChapter {
+  phaseId: string;
+  stage: GrowthStage;
+  preset: string | null;
+  dayFrom: number;
+  /**
+   * Null while the phase runs on into today, as in `GrowReportPhase`.
+   */
+  dayTo: number | null;
+  /**
+   * Set on a phase only some of the plants entered, which lies over the chapters of the grow as a whole; null for those.
+   */
+  split: {
+    /**
+     * How many plants entered it; null where the counts are hidden.
+     */
+    plantCount: number | null;
+  } | null;
+  /**
+   * The lit still nearest the middle of the phase, else the photo written nearest it.
+   */
+  coverMediaId: string | null;
+  /**
+   * Oldest first, each one the reader may play; empty where no camera watched.
+   */
+  films: ChapterFilm[];
+}
+
+export interface GrowChapters {
+  items: GrowChapter[];
+}
+
 export interface GrowReportPhase {
   phaseId: string;
   stage: GrowthStage;
@@ -5037,7 +5131,7 @@ export interface GrowReportPhase {
   endedAt: string | null;
   dayFrom: number;
   /**
-   * Null while the phase is the one the grow is in, which is what "→ today" says.
+   * Null while the phase runs on into today, which is what "→ today" says; for a reader whose window has closed, the last day in it.
    */
   dayTo: number | null;
   dayCount: number;
@@ -5049,6 +5143,10 @@ export interface GrowReportPhase {
    * The still nearest the middle of the phase, which is the chapter’s picture.
    */
   coverMediaId: string | null;
+  /**
+   * As `GrowChapter.films`.
+   */
+  films: ChapterFilm[];
   climate: WeekClimate[];
   /**
    * Hours of light per day over the phase, from the controller’s light output; null over a stretch too short or too quiet to say.
@@ -5228,6 +5326,14 @@ export interface PublicAuthor {
   avatarMediaId: string | null;
 }
 
+export interface PublicPlant {
+  id: string;
+  label: string;
+  strain: string;
+  status: PlantStatus;
+  stage: GrowthStage | null;
+}
+
 export interface PublicGrowPage {
   slug: string;
   /**
@@ -5266,9 +5372,25 @@ export interface PublicGrowPage {
    */
   readingNames: ReadingName[];
   /**
-   * The grow’s plants, so a line about some of them names them; none where the counts are hidden.
+   * The grow’s plants by name, so a line about some of them names them, whatever the counts switch says.
    */
   plants: PlantLabel[];
+  /**
+   * The grow’s plants as a list; null where its owner hides how many there are.
+   */
+  plantList: PublicPlant[] | null;
+  /**
+   * What the grow is fed: the grid it carries. Null where it is fed by none.
+   */
+  scheme: GrowScheme | null;
+  /**
+   * The week of the scheme the grow is fed from; null without a scheme or once it has ended.
+   */
+  schemeWeek: number | null;
+  /**
+   * The phases of the grow the reader’s window reaches into, oldest first.
+   */
+  chapters: GrowChapter[];
   weeks: GrowDiaryWeek[];
   /**
    * Pass as `cursor` to the weeks route of the same address for the weeks before these; null where the page holds them all.

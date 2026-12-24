@@ -249,7 +249,7 @@
         ]
       },
       "min": {
-        "description": "The lowest sample of the window, on a read that asks for the extremes (the Timeline). Left out where the window held one sample, where lowest and highest are the same figure, and for a day kept as its mean. Of a computed metric it is the least its inputs allow: the corner of the box they moved in.",
+        "description": "The lowest sample of the window, on a read that asks for the extremes. Left out where the window held one sample, where lowest and highest are the same figure, and for a day kept as its mean. Of a computed metric it is the least its inputs allow: the corner of the box they moved in.",
         "type": "number"
       },
       "max": {
@@ -1944,7 +1944,15 @@
         "enum": [
           "manual",
           "swagger",
-          "garmin"
+          "garmin",
+          "mcp"
+        ]
+      },
+      "access": {
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
         ]
       },
       "createdAt": {
@@ -1971,6 +1979,7 @@
       "name",
       "hint",
       "client",
+      "access",
       "createdAt",
       "lastUsedAt"
     ]
@@ -2042,7 +2051,15 @@
         "enum": [
           "manual",
           "swagger",
-          "garmin"
+          "garmin",
+          "mcp"
+        ]
+      },
+      "access": {
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
         ]
       },
       "createdAt": {
@@ -2073,6 +2090,7 @@
       "name",
       "hint",
       "client",
+      "access",
       "createdAt",
       "lastUsedAt",
       "token"
@@ -2083,18 +2101,18 @@
     "properties": {
       "clientId": {
         "type": "string",
-        "enum": [
-          "swagger",
-          "garmin"
-        ]
+        "minLength": 1,
+        "maxLength": 3000,
+        "description": "A client the flow knows by name, or the id `POST /oauth/register` gave an assistant."
       },
       "redirectUri": {
         "type": "string",
+        "maxLength": 2000,
         "format": "uri"
       },
       "state": {
         "type": "string",
-        "maxLength": 500
+        "maxLength": 2000
       },
       "codeChallenge": {
         "type": "string",
@@ -2108,6 +2126,14 @@
           "plain"
         ]
       },
+      "access": {
+        "description": "What an assistant may do; `read` where nothing is said. The other clients take no choice.",
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
+        ]
+      },
       "allow": {
         "type": "boolean",
         "description": "false answers the client `access_denied`."
@@ -2119,6 +2145,26 @@
       "allow"
     ]
   },
+  "ApiTokenClientInfo": {
+    "type": "object",
+    "properties": {
+      "client": {
+        "type": "string",
+        "enum": [
+          "swagger",
+          "garmin",
+          "mcp"
+        ]
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "client",
+      "name"
+    ]
+  },
   "ApiTokenAuthorizationResult": {
     "type": "object",
     "properties": {
@@ -2128,6 +2174,76 @@
     },
     "required": [
       "redirectTo"
+    ]
+  },
+  "FeedbackCreate": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "type": "string",
+        "enum": [
+          "bug",
+          "feature",
+          "question"
+        ]
+      },
+      "title": {
+        "type": "string",
+        "minLength": 5,
+        "maxLength": 200
+      },
+      "text": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 5000
+      },
+      "withAccount": {
+        "description": "false leaves out the id and name of the account, which are published otherwise so that questions find their way.",
+        "type": "boolean"
+      },
+      "deviceId": {
+        "description": "The device it is about: its type, firmware and last sign of life are added.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "kind",
+      "title",
+      "text"
+    ]
+  },
+  "FeedbackPreview": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string",
+        "description": "The whole text as it will be published, with what is added about the account and the device."
+      },
+      "publishedAt": {
+        "type": "string",
+        "description": "Where anybody will be able to read it."
+      }
+    },
+    "required": [
+      "title",
+      "text",
+      "publishedAt"
+    ]
+  },
+  "FeedbackSent": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "description": "The public issue."
+      }
+    },
+    "required": [
+      "url"
     ]
   },
   "ChangeType": {
@@ -5867,6 +5983,10 @@
         "type": "integer",
         "minimum": -9007199254740991,
         "maximum": 9007199254740991
+      },
+      "extremes": {
+        "description": "Whether every point of a metric also says the lowest and the highest sample of its window. Read apart from the means, so only for whoever shows them.",
+        "type": "boolean"
       }
     },
     "required": [
@@ -10466,6 +10586,10 @@
       },
       "picturesGone": {
         "description": "True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.",
+        "type": "boolean"
+      },
+      "partOfWeek": {
+        "description": "True on a `week` film that shows only the part of the week a grow stood there, because it began, ended or moved in it. The week's own film stands beside it.",
         "type": "boolean"
       },
       "exportJob": {
@@ -15562,6 +15686,145 @@
       "nextCursor"
     ]
   },
+  "ChapterFilm": {
+    "type": "object",
+    "properties": {
+      "mediaId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "dayFrom": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "dayTo": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "lengthSeconds": {
+        "type": [
+          "number",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "mediaId",
+      "dayFrom",
+      "dayTo",
+      "lengthSeconds"
+    ]
+  },
+  "GrowChapter": {
+    "type": "object",
+    "properties": {
+      "phaseId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "stage": {
+        "$ref": "#/components/schemas/GrowthStage"
+      },
+      "preset": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "dayFrom": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+      },
+      "dayTo": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Null while the phase runs on into today, as in `GrowReportPhase`."
+      },
+      "split": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "plantCount": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How many plants entered it; null where the counts are hidden."
+              }
+            },
+            "required": [
+              "plantCount"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Set on a phase only some of the plants entered, which lies over the chapters of the grow as a whole; null for those."
+      },
+      "coverMediaId": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The lit still nearest the middle of the phase, else the photo written nearest it."
+      },
+      "films": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChapterFilm"
+        },
+        "description": "Oldest first, each one the reader may play; empty where no camera watched."
+      }
+    },
+    "required": [
+      "phaseId",
+      "stage",
+      "preset",
+      "dayFrom",
+      "dayTo",
+      "split",
+      "coverMediaId",
+      "films"
+    ]
+  },
+  "GrowChapters": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GrowChapter"
+        }
+      }
+    },
+    "required": [
+      "items"
+    ]
+  },
   "GrowReportPhase": {
     "type": "object",
     "properties": {
@@ -15611,7 +15874,7 @@
             "type": "null"
           }
         ],
-        "description": "Null while the phase is the one the grow is in, which is what \"→ today\" says."
+        "description": "Null while the phase runs on into today, which is what \"→ today\" says; for a reader whose window has closed, the last day in it."
       },
       "dayCount": {
         "type": "integer",
@@ -15644,6 +15907,13 @@
           }
         ],
         "description": "The still nearest the middle of the phase, which is the chapter’s picture."
+      },
+      "films": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChapterFilm"
+        },
+        "description": "As `GrowChapter.films`."
       },
       "climate": {
         "type": "array",
@@ -15694,6 +15964,7 @@
       "dayCount",
       "spaceIds",
       "coverMediaId",
+      "films",
       "climate",
       "lightHours",
       "inBandPercent",
@@ -16313,6 +16584,41 @@
       "avatarMediaId"
     ]
   },
+  "PublicPlant": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "minLength": 1
+      },
+      "label": {
+        "type": "string"
+      },
+      "strain": {
+        "type": "string"
+      },
+      "status": {
+        "$ref": "#/components/schemas/PlantStatus"
+      },
+      "stage": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/GrowthStage"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "label",
+      "strain",
+      "status",
+      "stage"
+    ]
+  },
   "PublicGrowPage": {
     "type": "object",
     "properties": {
@@ -16473,7 +16779,52 @@
         "items": {
           "$ref": "#/components/schemas/PlantLabel"
         },
-        "description": "The grow’s plants, so a line about some of them names them; none where the counts are hidden."
+        "description": "The grow’s plants by name, so a line about some of them names them, whatever the counts switch says."
+      },
+      "plantList": {
+        "anyOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicPlant"
+            }
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The grow’s plants as a list; null where its owner hides how many there are."
+      },
+      "scheme": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/GrowScheme"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What the grow is fed: the grid it carries. Null where it is fed by none."
+      },
+      "schemeWeek": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "The week of the scheme the grow is fed from; null without a scheme or once it has ended."
+      },
+      "chapters": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GrowChapter"
+        },
+        "description": "The phases of the grow the reader’s window reaches into, oldest first."
       },
       "weeks": {
         "type": "array",
@@ -16525,6 +16876,10 @@
       "includeCameras",
       "readingNames",
       "plants",
+      "plantList",
+      "scheme",
+      "schemeWeek",
+      "chapters",
       "weeks",
       "weeksCursor",
       "harvest",

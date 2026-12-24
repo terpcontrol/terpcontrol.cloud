@@ -3,12 +3,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { z } from 'zod';
 import type { Entry, GrowDayEvent, GrowDiaryDay, GrowDiaryPage, GrowDiaryWeek, GrowPicturesPage } from '@fg2/shared-types/v1';
-import { growDayAt, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
+import { growDayAt, growDayUpTo, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { everStoodIn } from '@common/v1/camera-placements';
 import { pageOf } from '@common/v1/pages';
 import { peopleNamed, peopleOf } from '@common/v1/people';
-import { Span, clampRange, overlapsRange, seenOf, withinRange } from '@common/v1/range';
+import { Span, clampRange, closedBefore, overlapsRange, seenOf, withinRange } from '@common/v1/range';
 import { pageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -35,8 +35,19 @@ import {
   toldOf,
   writtenFor,
 } from './diary-entries';
-import { DayStill, WeekFilm, stillsOfDays, viewsOf, weekFilmsOf } from './diary-pictures';
-import { DiaryDay, DiaryWeek, dateStartOf, diaryWeeksOf, headlinePhaseAt, horizonOf, linesOf, middayOf, weeksAfter } from './grow-calendar';
+import { DayStill, WeekFilm, daysShownBy, endOfFilm, middleOfFilm, stillsOfDays, viewsOf, watchableOf, weekFilmsOf } from './diary-pictures';
+import {
+  DiaryDay,
+  DiaryWeek,
+  dateStartOf,
+  diaryWeeksOf,
+  headlinePhaseAt,
+  horizonOf,
+  linesOf,
+  middayOf,
+  weeksAfter,
+  weeksBetween,
+} from './grow-calendar';
 import { GrowClimateService, RecordedController } from './grow-climate.service';
 import type { DeviceChange } from '../timeline/place-history';
 
@@ -64,6 +75,8 @@ import type { DeviceChange } from '../timeline/place-history';
 const DEFAULT_WEEKS = 3;
 const MAX_WEEKS = 12;
 
+const dayBound = z.coerce.number().int().positive().optional();
+
 export const diaryQuery = pageQuery.extend({
   limit: z.coerce
     .number()
@@ -73,16 +86,19 @@ export const diaryQuery = pageQuery.extend({
     .describe(
       `How many weeks one read answers: ${DEFAULT_WEEKS} when left out, and ${MAX_WEEKS} when more than that is asked for - each week is a read of every controller that stood with the grow.`,
     ),
+  dayFrom: dayBound.describe(
+    'Only the days of the grow from this one on, so a chapter of it can be read by itself; a week it cuts holds the rest of its days.',
+  ),
+  dayTo: dayBound.describe('Only the days of the grow up to and with this one.'),
 });
+
+export type DiaryQuery = z.infer<typeof diaryQuery>;
 
 /** A safety net, not a page size: a runaway alarm or a device restarting in a loop must not become a read of everything. */
 const MAX_ENTRIES_PER_PAGE = 2000;
 
 /** How many lines from before the grow began the last page carries. They are a slip of the date, not a diary of their own. */
 const MAX_EARLIER = 200;
-
-/** A film this short is the first frames of a week that has only begun: nothing to watch yet. */
-const SHORTEST_FILM_SECONDS = 2;
 
 /** What a controller recorded over a week, and the place it stands in. */
 
@@ -144,7 +160,7 @@ export class GrowDiaryService {
     private readonly climate: GrowClimateService,
   ) {}
 
-  public async page(growId: string, grant: Grant, query: z.infer<typeof diaryQuery>, now: Date = new Date()): Promise<GrowDiaryPage> {
+  public async page(growId: string, grant: Grant, query: DiaryQuery, now: Date = new Date()): Promise<GrowDiaryPage> {
     const frame = await this.frameOf(growId, grant, query, now);
     if (!frame) return { items: [], nextCursor: null, people: [], earlier: [], devices: [] };
     const { grow, zone, origin, range, life, spaceIds, named } = frame;
@@ -152,7 +168,7 @@ export class GrowDiaryService {
     const [pictured, earlier, controllers, changes, alongside] = await Promise.all([
       this.picturedIn(frame, grant, isOutsider(grant) ? [] : named),
       // What was dated to before the grow began has no day, and stands after the last of them.
-      frame.nextCursor === null ? this.earlierThan(grow, grant, dateStartOf(origin, zone), range) : Promise.resolve([]),
+      frame.nextCursor === null && (query.dayFrom ?? 1) <= 1 ? this.earlierThan(grow, grant, dateStartOf(origin, zone), range) : Promise.resolve([]),
       this.climate.controllersIn(spaceIds, life),
       isOutsider(grant) ? [] : this.climate.deviceChanges(grow.placements, life),
       // A reader from outside is told no device: the lines they read name none.
@@ -199,7 +215,7 @@ export class GrowDiaryService {
    * the measurement store is read - no climate, no device, nobody named - which
    * is most of what a page of the diary costs.
    */
-  public async pictures(growId: string, grant: Grant, query: z.infer<typeof diaryQuery>, now: Date = new Date()): Promise<GrowPicturesPage> {
+  public async pictures(growId: string, grant: Grant, query: DiaryQuery, now: Date = new Date()): Promise<GrowPicturesPage> {
     const frame = await this.frameOf(growId, grant, query, now);
     if (!frame) return { items: [], nextCursor: null };
 
@@ -217,15 +233,18 @@ export class GrowDiaryService {
     return { items, nextCursor: frame.nextCursor };
   }
 
-  private async frameOf(growId: string, grant: Grant, query: z.infer<typeof diaryQuery>, now: Date): Promise<PageFrame | null> {
+  private async frameOf(growId: string, grant: Grant, query: DiaryQuery, now: Date): Promise<PageFrame | null> {
     const grow = await this.grows.requireFor(growId, grant);
     const zone = await this.grows.zoneOf(grow);
     const origin = growOriginOf(grow);
     const horizon = horizonOf(grow, now);
     const range = clampRange(grant);
 
+    // A week the reader's window begins or closed in is the days of it that are theirs, and is named by those.
+    const dayFrom = Math.max(query.dayFrom ?? 1, range.startsAt ? growDayAt(origin, range.startsAt, zone) : 1);
+    const dayTo = Math.min(query.dayTo ?? Infinity, closedBefore(range, now) ? growDayUpTo(origin, range.endsAt!, zone) : Infinity);
     // Newest first, which is the order a diary is read in.
-    const lived = diaryWeeksOf(origin, horizon, zone).filter(week => overlapsRange(range, week.startsAt, week.endsAt));
+    const lived = weeksBetween(diaryWeeksOf(origin, horizon, zone), dayFrom, dayTo).filter(week => overlapsRange(range, week.startsAt, week.endsAt));
     const page = pageOf(weeksAfter(lived.reverse(), query.cursor), limitOf(query.limit), week => ({
       at: week.startsAt,
       id: String(week.weekNumber),
@@ -253,7 +272,7 @@ export class GrowDiaryService {
   ): Promise<{ world: PictureWorld; maintenance: Span[]; controlOff: Span[] }> {
     const { grow, origin, horizon, range, seen, life, named } = frame;
     // A link that was not made to carry pictures is not told that a camera exists either.
-    const views = grant.includeCameras && named.length > 0 ? viewsOf(grow.placements, await this.camerasIn(named), isOutsider(grant)) : [];
+    const views = grant.includeCameras && named.length > 0 ? viewsOf(grow, await this.camerasIn(named), isOutsider(grant)) : [];
     const days = frame.weeks.flatMap(week => week.days.map(day => ({ day, life: lifeOf(day, life) })).filter(one => one.life !== null));
 
     const [hide, { lines, maintenance, controlOff }, films, stills] = await Promise.all([
@@ -282,8 +301,11 @@ export class GrowDiaryService {
     const phase = headlinePhaseAt(grow, at);
     // A film is cut on the calendar's weeks, which are not the grow's: it is this week's where most of it lies here,
     // which is where its middle does.
-    const film =
-      world.films.find(one => (one.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS && within(week, middleOf(one, horizon))) ?? null;
+    // Two cameras, or a grow that moved within the week, leave it more than one film: the one with more days of the grow
+    // tells more of it, and of two with as many the one with more to watch.
+    const [film = null] = watchableOf(world.films, grow)
+      .filter(one => within(week, middleOfFilm(one, horizon)))
+      .sort((one, other) => daysShownBy(other, grow) - daysShownBy(one, grow) || (other.lengthSeconds ?? 0) - (one.lengthSeconds ?? 0));
     const last = week.days[week.days.length - 1]?.dayNumber ?? week.dayFrom;
 
     return {
@@ -299,7 +321,7 @@ export class GrowDiaryService {
             // Named by those of its days that are this week's.
             dayFrom: Math.max(week.dayFrom, growDayAt(origin, film.capturedAt, zone)),
             // A film's end is the first instant after its span, and no later than the grow has lived.
-            dayTo: Math.min(last, growDayAt(origin, new Date(endOf(film, horizon).getTime() - 1), zone)),
+            dayTo: Math.min(last, growDayAt(origin, new Date(endOfFilm(film, horizon).getTime() - 1), zone)),
             lengthSeconds: film.lengthSeconds ?? null,
           }
         : null,
@@ -486,11 +508,6 @@ const pictureOf = (day: DiaryDay, lived: Span, horizon: Date, grow: GrowDocument
   const midday = middayOf(day);
   return { nearest: running || midday > lived.endsAt ? lived.endsAt : midday, darkToo: !running };
 };
-
-/** Where a film ends: the first instant after its span, and no later than the grow has lived. */
-const endOf = (film: WeekFilm, horizon: Date): Date => laterOf(film.endsAt ?? film.capturedAt, horizon, false);
-
-const middleOf = (film: WeekFilm, horizon: Date): Date => new Date((film.capturedAt.getTime() + endOf(film, horizon).getTime()) / 2);
 
 const within = (span: Span, at: Date): boolean => at >= span.startsAt && at < span.endsAt;
 

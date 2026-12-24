@@ -1010,6 +1010,10 @@ exports.seriesQuery = (0, common_js_1.named)('SeriesQuery', zod_1.z.object({
     startsAt: (0, common_js_1.instant)(),
     endsAt: (0, common_js_1.instant)(),
     stepSeconds: zod_1.z.number().int().optional().describe('The window each point summarises.'),
+    extremes: zod_1.z
+        .boolean()
+        .optional()
+        .describe('Whether every point of a metric also says the lowest and the highest sample of its window. Read apart from the means, so only for whoever shows them.'),
 }));
 /** The range and step are answered back, because the server may have narrowed either. */
 exports.deviceSeries = (0, common_js_1.named)('DeviceSeries', zod_1.z.object({

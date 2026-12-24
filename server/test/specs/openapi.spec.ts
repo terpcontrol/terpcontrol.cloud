@@ -344,7 +344,8 @@ describe('the document', () => {
     // runs at - names none, and the document says so rather than demanding a
     // reading it would throw away.
     const series = declaredQuery('/v1/devices/{id}/series');
-    expect(Object.keys(series).sort()).toEqual(['endsAt', 'metrics', 'outputs', 'startsAt', 'stepSeconds']);
+    expect(Object.keys(series).sort()).toEqual(['endsAt', 'extremes', 'metrics', 'outputs', 'startsAt', 'stepSeconds']);
+    expect(series.extremes?.required).toBe(false);
     expect(series.metrics?.required).toBe(false);
     expect(series.startsAt?.required).toBe(true);
     expect(series.endsAt?.required).toBe(true);

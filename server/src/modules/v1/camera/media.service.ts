@@ -169,6 +169,26 @@ export class MediaService {
     return this.media.findOne(where(filter)).sort({ capturedAt: -1 }).lean<MediaDocument>();
   }
 
+  /** The first of the films that begin in a period and are of the whole of it, not of a grow's part (`spanEndsAt`). */
+  public oldestOfAPeriod(filter: Pick<MediaFilter, 'cameraId' | 'window' | 'from' | 'before' | 'showing'>): Promise<MediaDocument | null> {
+    return this.media
+      .findOne({ ...where({ ...filter, kind: 'timelapse' }), spanEndsAt: null })
+      .sort({ capturedAt: 1 })
+      .lean<MediaDocument>();
+  }
+
+  /** Whether a film of a whole period in one place begins before one of these instants and goes on past it. */
+  public async hasFilmAcross(cameraId: string, window: MediaWindow, spaceId: string, instants: readonly Date[]): Promise<boolean> {
+    return !!(await this.media.exists({
+      cameraId,
+      kind: 'timelapse',
+      window,
+      spanEndsAt: null,
+      filmedIn: [spaceId],
+      $or: instants.map(at => ({ capturedAt: { $lt: at }, endsAt: { $gt: at } })),
+    }));
+  }
+
   /**
    * The films of one span, the last asked for first: one, or beside it the
    * version that is to replace it and is still being made or has failed.
@@ -566,6 +586,7 @@ const serialise = (row: MediaDocument, redacted = false): Media => ({
   lengthSeconds: row.lengthSeconds,
   orientation: row.orientation ?? null,
   ...(row.picturesGone ? { picturesGone: true } : {}),
+  ...(row.window === 'week' && row.spanEndsAt ? { partOfWeek: true } : {}),
   exportJob: row.exportJob
     ? { ...row.exportJob, startedAt: row.exportJob.startedAt?.toISOString() ?? null, endedAt: row.exportJob.endedAt?.toISOString() ?? null }
     : null,

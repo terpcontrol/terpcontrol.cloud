@@ -1081,7 +1081,7 @@ describe('moving the login address', () => {
       resets,
       new AccountMailService(mail as never, app as never),
       { ...auth, requireActivation },
-      new ApiTokensService(database.apiTokens, database.apiTokenCodes, { apiUrlExternal: undefined, appUrlExternal: null } as never),
+      new ApiTokensService(database.apiTokens, database.apiTokenCodes, { apiUrlExternal: undefined, appUrlExternal: null } as never, {} as never),
     );
 
   const codeIn = (text: string): string => text.match(/\/confirm-email\/([\w-]+)/)?.[1] as string;

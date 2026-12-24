@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { ApiToken, ApiTokenCreate, ApiTokenUpdate } from '@fg2/shared-types/v1';
 import type { Told } from '@/log/log-context';
 import { ApiTokens } from '@/screens/me/api-tokens/ApiTokens';
+import { Assistants } from '@/screens/me/assistants/Assistants';
 import { drawAt, json, NOT_FOUND } from './harness';
 import { meWith } from './session';
 import { Toast } from './toast';
@@ -32,6 +33,7 @@ const token = (id: string, over: Partial<ApiToken> = {}): ApiToken => ({
   name: id,
   hint: 'tc_AbCd',
   client: 'manual',
+  access: 'write',
   createdAt: '2026-09-19T10:00:00.000Z',
   lastUsedAt: null,
   ...over,
@@ -48,11 +50,14 @@ const server = {
 };
 
 const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-  const { pathname } = new URL(String(input), 'http://localhost');
+  const { pathname, searchParams } = new URL(String(input), 'http://localhost');
   const method = init?.method ?? 'GET';
 
   if (pathname === '/v1/me' && method === 'GET') return json(meWith());
-  if (pathname === '/v1/api-tokens' && method === 'GET') return json({ items: server.tokens, nextCursor: server.nextCursor });
+  if (pathname === '/v1/api-tokens' && method === 'GET') {
+    const assistants = searchParams.get('assistants') === 'only';
+    return json({ items: server.tokens.filter(one => (one.client === 'mcp') === assistants), nextCursor: server.nextCursor });
+  }
   if (pathname === '/v1/api-tokens' && method === 'POST') {
     const body = JSON.parse(String(init?.body)) as ApiTokenCreate;
     server.created.push(body);
@@ -79,13 +84,7 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Pr
 
 const told: Told[] = [];
 
-const draw = () =>
-  drawAt(
-    <Toast told={told}>
-      <ApiTokens />
-    </Toast>,
-    { at: '/me/api-tokens' },
-  );
+const draw = (page = <ApiTokens />) => drawAt(<Toast told={told}>{page}</Toast>, { at: '/me/api-tokens' });
 
 beforeAll(() => translate());
 
@@ -230,5 +229,51 @@ describe('a token', () => {
 
     expect(within(rows[0]).queryByText(/now\?/)).not.toBeInTheDocument();
     expect(server.deleted).toEqual([]);
+  });
+});
+
+describe('the AI assistants', () => {
+  beforeEach(() => {
+    server.tokens.push(token('token-3', { name: 'Claude', client: 'mcp' }), token('token-4', { name: 'ChatGPT', client: 'mcp', access: 'read' }));
+  });
+
+  it('stand on a page of their own, with what each may do, under the address to give one', async () => {
+    draw(<Assistants />);
+
+    const rows = await screen.findAllByRole('listitem');
+    expect(rows.map(row => row.textContent)).toEqual([
+      expect.stringMatching(/^Claude.*may read and change/),
+      expect.stringMatching(/^ChatGPT.*may only read/),
+    ]);
+    expect(screen.getByText(/\/mcp$/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy the address' })).toBeInTheDocument();
+    expect(screen.getByText(/goes to the company that runs it/)).toBeInTheDocument();
+  });
+
+  it('are not among the API tokens', async () => {
+    draw();
+
+    expect(await screen.findAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText('Claude')).not.toBeInTheDocument();
+  });
+
+  it('are let go of by a question that says they can be connected again', async () => {
+    draw(<Assistants />);
+    const [row] = await screen.findAllByRole('listitem');
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Revoke “Claude”' }));
+    expect(within(row).getByText(/You can connect it again at any time/)).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Revoke' }));
+
+    await waitFor(() => expect(server.deleted).toEqual(['token-3']));
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+  });
+
+  it('are none in the demo, which asks for none', () => {
+    session.demo = true;
+    draw(<Assistants />);
+
+    expect(screen.getByText(/no AI assistant can be connected here/)).toBeInTheDocument();
+    expect(fetchStub.mock.calls.some(([input]) => String(input).includes('/api-tokens'))).toBe(false);
   });
 });

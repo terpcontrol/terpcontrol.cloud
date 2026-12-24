@@ -738,6 +738,7 @@
       },
       "account": "Correo, contraseña, zona horaria",
       "apiTokens": "Para scripts, la página de la API y el widget de Garmin",
+      "assistants": "Conecta Claude, ChatGPT y otros a tu cuenta",
       "about": "v{{version}} · {{build}}",
       "aboutCommit": "v{{version}} · {{commit}} · {{build}}",
       "grows": {
@@ -1084,6 +1085,25 @@
         "use": "El programa lo envía con cada solicitud en esta cabecera:",
         "done": "Listo"
       }
+    },
+    "assistants": {
+      "title": "Asistentes de IA",
+      "demo": "La demo no tiene cuenta propia, por eso aquí no se puede conectar ningún asistente de IA.",
+      "intro": "Conecta tu asistente de IA a Terp Control: podrá leer las lecturas, el historial, el diario y las imágenes de la cámara, explicarte qué está pasando y ajustar valores objetivo, planes y alarmas cuando se lo pidas.",
+      "connect": {
+        "title": "Conectar un asistente",
+        "line": "En Claude, ChatGPT u otro asistente compatible con MCP, añade un conector personalizado con esta dirección. Te traerá aquí para iniciar sesión, y tú decides qué puede hacer.",
+        "copy": "Copiar la dirección",
+        "example": "Después pregúntale, por ejemplo: «¿Qué tal ha ido la última noche en mi armario?» o «Baja un 5 % la humedad de la noche».",
+        "provider": "Lo que lee el asistente llega a la empresa que lo ofrece."
+      },
+      "list": "Asistentes conectados",
+      "none": "Aún no hay ningún asistente de IA conectado.",
+      "access": {
+        "read": "solo puede leer",
+        "write": "puede leer y cambiar"
+      },
+      "revokeAsk": "¿Retirar «{{name}}» ahora? El asistente dejará de tener acceso a tu cuenta. Puedes volver a conectarlo cuando quieras."
     },
     "about": {
       "title": "Acerca de",
@@ -1695,7 +1715,8 @@
       "which": {
         "all": "Todas",
         "photos": "Tus fotos",
-        "camera": "Cámara"
+        "camera": "Cámara",
+        "othersPhotos": "Fotos"
       },
       "none": {
         "all": "Aún no hay imágenes",
@@ -1704,7 +1725,12 @@
       },
       "thisWeek": "Esta semana · desde el día {{day}}",
       "add": "Hacer una foto",
-      "noneInWeeks": "No hay imágenes en estas semanas"
+      "noneInWeeks": "No hay imágenes en estas semanas",
+      "noneInPhase": {
+        "all": "No hay imágenes en esta fase",
+        "photos": "No hay fotos en esta fase",
+        "camera": "No hay imágenes de la cámara en esta fase"
+      }
     },
     "harvestedCount_one": "{{count}} cosechada",
     "harvestedCount_other": "{{count}} cosechadas",
@@ -1720,7 +1746,22 @@
       "reopenedNowhere": "{{name}} vuelve a estar en marcha · sin lugar fijo",
       "endedAgain": "{{name}} ha terminado"
     },
-    "alsoHere": "Aquí también crece:"
+    "alsoHere": "Aquí también crece:",
+    "phases": {
+      "label": "Fases del cultivo",
+      "whole": "Todo el cultivo",
+      "everything": "Todo",
+      "film": "Vídeo",
+      "playOf": "Reproducir vídeo: {{name}}",
+      "previousFilm": "Vídeo anterior",
+      "nextFilm": "Vídeo siguiente",
+      "openDiary": "Abrir en el diario",
+      "openDiaryOf": "Abrir en el diario: {{name}}",
+      "pictures": "Imágenes de esta fase",
+      "nothing": "No hay nada en el diario en esta fase",
+      "somePlants": "algunas plantas",
+      "filmFailed": "No se puede reproducir este vídeo"
+    }
   },
   "space": {
     "control": {
@@ -2774,8 +2815,6 @@
     "toLight": "Cambiar a modo claro",
     "toDark": "Cambiar a modo oscuro",
     "coverAlt": "{{name}}, imagen de portada",
-    "film": "Todo el cultivo en vídeo",
-    "weeks": "Semanas",
     "noCameras": "Las imágenes de la cámara no están incluidas",
     "nothingInWindow": "No hay nada en esta parte del diario",
     "asOf": "datos de hace {{age}}",
@@ -3614,16 +3653,33 @@
     "title": "¿Permitir el acceso?",
     "asks": {
       "swagger": "La página de la API (Swagger) quiere trabajar con tu cuenta.",
-      "garmin": "El widget de Garmin quiere trabajar con tu cuenta."
+      "garmin": "El widget de Garmin quiere trabajar con tu cuenta.",
+      "assistant": "Un asistente de IA que se hace llamar «{{name}}» quiere trabajar con tu cuenta.",
+      "someAssistant": "Un asistente de IA quiere trabajar con tu cuenta."
     },
     "back": "Después vuelves a",
     "backToApp": "Después vuelves a la app de tu móvil que ha pedido el acceso.",
+    "backToProgram": "Después vuelves al programa de este dispositivo que ha pedido el acceso.",
     "token": "Para ello se crea un token de API propio. Lo encuentras en Yo › Tokens de API y ahí puedes retirarlo cuando quieras.",
     "opens": "Con el token se puede hacer todo lo que tú puedes hacer en la app, salvo lo que hace que tu cuenta siga siendo tuya: la contraseña, la dirección con la que inicias sesión, tus sesiones y tokens y la eliminación de la cuenta quedan solo en tus manos.",
+    "claimed": "El nombre lo ha elegido el propio asistente. Permite el acceso solo si acabas de iniciar tú la conexión.",
+    "access": {
+      "label": "Qué puede hacer el asistente",
+      "write": "Leer y cambiar",
+      "read": "Solo leer",
+      "writeSays": "Lee todo lo que ves en la app y puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes, cultivos, el diario y las tareas, reiniciar dispositivos y ponerlos en mantenimiento. También puede enviar comentarios sobre la app con tu nombre de usuario, que son públicos en GitHub. No tiene acceso a tu contraseña, tu dirección de acceso, lo que compartes ni la eliminación de la cuenta.",
+      "readSays": "Lee todo lo que ves en la app, también el diario y las imágenes de la cámara, y no puede cambiar nada."
+    },
+    "assistantEnds": "Lo encuentras en Yo › Asistentes de IA y ahí puedes retirarle el acceso cuando quieras.",
     "allow": "Permitir",
     "cancel": "Cancelar",
     "demo": "La demo no tiene una cuenta propia a la que pueda pertenecer un token. Inicia sesión con tu cuenta para permitirlo.",
     "signIn": "Iniciar sesión con tu cuenta",
+    "done": {
+      "title": "Listo",
+      "why": "Puedes cerrar esta ventana. Si el programa no se ha abierto solo, ábrelo aquí.",
+      "open": "Abrir el programa"
+    },
     "broken": {
       "title": "No se puede responder a esta solicitud",
       "why": "El enlace que te ha traído aquí está incompleto o nombra un programa que Terp Control no conoce. Vuelve a iniciar sesión desde el programa."
@@ -4524,6 +4580,14 @@
     "apiTokens": {
       "title": "Tokens de API",
       "text": "Con un token, un programa puede usar tu cuenta igual que la app: todo lo que puedes hacer en ella, también invitar y compartir. Lo que hace que la cuenta siga siendo tuya exige iniciar sesión: la contraseña, la dirección de acceso, las sesiones, los tokens y eliminar la cuenta. Un token no caduca nunca y nunca tiene permisos de administración. Una contraseña nueva anula todos los tokens. Retira el que ya no necesites o el que haya caído en otras manos."
+    },
+    "assistants": {
+      "title": "Conectar asistentes de IA",
+      "text": "La dirección va en los ajustes de tu asistente, donde gestiona los conectores o servidores MCP. Bastan un nombre y la dirección; deja vacíos el ID de cliente y el secreto. Al conectarse se abre Terp Control y te pregunta si el asistente solo puede leer o también cambiar cosas. Además recibe una explicación de cómo regulan tus dispositivos, qué significan los ajustes y en qué debe fijarse."
+    },
+    "assistantAccess": {
+      "title": "Qué puede hacer un asistente",
+      "text": "«Solo leer» significa que ve lo que tú ves y no puede cambiar nada. «Leer y cambiar» significa que también puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes, cultivos, el diario y las tareas (incluso eliminar entradas y alarmas), reiniciar dispositivos, ponerlos en mantenimiento y enviar comentarios sobre la app, que son públicos en GitHub. Para pasar de una opción a otra, retira el acceso y vuelve a conectar el asistente. El acceso no caduca. Una contraseña o una dirección de acceso nueva lo anula."
     },
     "tasks": {
       "title": "Tareas",

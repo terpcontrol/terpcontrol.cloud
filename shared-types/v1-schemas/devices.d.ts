@@ -3074,6 +3074,7 @@ export declare const seriesQuery: z.ZodObject<{
     startsAt: z.ZodISODateTime;
     endsAt: z.ZodISODateTime;
     stepSeconds: z.ZodOptional<z.ZodNumber>;
+    extremes: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 /** The range and step are answered back, because the server may have narrowed either. */
 export declare const deviceSeries: z.ZodObject<{

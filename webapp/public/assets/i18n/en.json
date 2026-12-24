@@ -726,6 +726,7 @@
       },
       "account": "E-mail, password, time zone",
       "apiTokens": "For scripts, the API page and the Garmin widget",
+      "assistants": "Connect Claude, ChatGPT and others to your account",
       "about": "v{{version}} · {{build}}",
       "aboutCommit": "v{{version}} · {{commit}} · {{build}}",
       "grows": {
@@ -1072,6 +1073,25 @@
         "use": "A program sends it with every request, in this header:",
         "done": "Done"
       }
+    },
+    "assistants": {
+      "title": "AI assistants",
+      "demo": "The demo has no account of its own, so no AI assistant can be connected here.",
+      "intro": "Connect your AI assistant to Terp Control: it then reads your readings, history, diary and camera pictures, explains what is going on, and sets targets, plans and alarms when you ask it to.",
+      "connect": {
+        "title": "Connect an assistant",
+        "line": "In Claude, ChatGPT or another assistant that speaks MCP, add a custom connector with this address. It sends you here to sign in, and you decide what it may do.",
+        "copy": "Copy the address",
+        "example": "Then ask, for example: “How did last night go in my tent?” or “Lower the humidity at night by 5 %.”",
+        "provider": "What the assistant reads goes to the company that runs it."
+      },
+      "list": "Connected assistants",
+      "none": "No AI assistant connected yet.",
+      "access": {
+        "read": "may only read",
+        "write": "may read and change"
+      },
+      "revokeAsk": "Revoke “{{name}}” now? The assistant no longer gets into your account. You can connect it again at any time."
     },
     "about": {
       "title": "About",
@@ -1683,7 +1703,8 @@
       "which": {
         "all": "All",
         "photos": "Your photos",
-        "camera": "Camera"
+        "camera": "Camera",
+        "othersPhotos": "Photos"
       },
       "none": {
         "all": "No pictures yet",
@@ -1692,7 +1713,12 @@
       },
       "thisWeek": "This week · from day {{day}}",
       "add": "Take a photo",
-      "noneInWeeks": "No pictures in these weeks"
+      "noneInWeeks": "No pictures in these weeks",
+      "noneInPhase": {
+        "all": "No pictures in this phase",
+        "photos": "No photos in this phase",
+        "camera": "No camera pictures in this phase"
+      }
     },
     "harvestedCount_one": "{{count}} harvested",
     "harvestedCount_other": "{{count}} harvested",
@@ -1708,7 +1734,22 @@
       "reopenedNowhere": "{{name}} is running again · no fixed place",
       "endedAgain": "{{name}} has ended"
     },
-    "alsoHere": "Also growing here:"
+    "alsoHere": "Also growing here:",
+    "phases": {
+      "label": "Phases of the grow",
+      "whole": "Whole grow",
+      "everything": "Everything",
+      "film": "Film",
+      "playOf": "Play film: {{name}}",
+      "previousFilm": "Previous film",
+      "nextFilm": "Next film",
+      "openDiary": "Open in the diary",
+      "openDiaryOf": "Open in the diary: {{name}}",
+      "pictures": "Pictures of this phase",
+      "nothing": "Nothing in the diary in this phase",
+      "somePlants": "some plants",
+      "filmFailed": "This film cannot be played"
+    }
   },
   "space": {
     "control": {
@@ -2762,8 +2803,6 @@
     "toLight": "Switch to light",
     "toDark": "Switch to dark",
     "coverAlt": "{{name}}, cover picture",
-    "film": "The whole grow, as a film",
-    "weeks": "Weeks",
     "noCameras": "Camera pictures are not part of this",
     "nothingInWindow": "Nothing in this stretch of the diary",
     "asOf": "as of {{age}} ago",
@@ -3602,16 +3641,33 @@
     "title": "Allow access?",
     "asks": {
       "swagger": "The API page (Swagger) would like to work with your account.",
-      "garmin": "The Garmin widget would like to work with your account."
+      "garmin": "The Garmin widget would like to work with your account.",
+      "assistant": "An AI assistant that calls itself “{{name}}” would like to work with your account.",
+      "someAssistant": "An AI assistant would like to work with your account."
     },
     "back": "Afterwards you go back to",
     "backToApp": "Afterwards you go back to the app on your phone that asked.",
+    "backToProgram": "Afterwards you go back to the program on this device that asked.",
     "token": "For this, an API token of its own is made. You find it under Me › API tokens and can revoke it there at any time.",
     "opens": "The token can do everything you can do in the app, except what keeps your account yours: your password, your login address, your sessions and tokens, and deleting the account stay with you.",
+    "claimed": "The assistant chose that name itself. Allow access only if you have just started connecting it yourself.",
+    "access": {
+      "label": "What the assistant may do",
+      "write": "Read and change",
+      "read": "Only read",
+      "writeSays": "It reads everything you see in the app and can change targets, settings, plans, alarms, sockets, grows, the diary and tasks, restart devices and put them into maintenance. It can also send feedback about the app, which is public on GitHub and carries your username. It does not get to your password, your login address, what you share, or deleting the account.",
+      "readSays": "It reads everything you see in the app – diary and camera pictures included – and can change nothing."
+    },
+    "assistantEnds": "You find it under Me › AI assistants and can revoke its access there at any time.",
     "allow": "Allow",
     "cancel": "Cancel",
     "demo": "The demo has no account of its own that a token could belong to. Sign in with your own account to allow this.",
     "signIn": "Sign in with your own account",
+    "done": {
+      "title": "Done",
+      "why": "You can close this window. If the program did not open by itself, open it here.",
+      "open": "Open the program"
+    },
     "broken": {
       "title": "This request cannot be answered",
       "why": "The link that led here is incomplete, or it names a program Terp Control does not know. Start the sign-in again from the program."
@@ -4512,6 +4568,14 @@
     "apiTokens": {
       "title": "API tokens",
       "text": "With a token a program can use your account the way the app does – everything you can do there, inviting and sharing included. What keeps the account yours needs a sign-in: the password, the login address, the sessions, the tokens and deleting the account. A token never runs out and is never an administrator. A new password ends every token. Revoke one you no longer need, or one that has got into other hands."
+    },
+    "assistants": {
+      "title": "Connecting AI assistants",
+      "text": "The address goes into your assistant’s settings, where it keeps connectors or MCP servers. A name and the address are enough; leave client ID and secret empty. When it connects, Terp Control opens and asks you whether the assistant may only read or change things as well. It is told right away how your devices regulate, what the settings mean and what it has to look out for."
+    },
+    "assistantAccess": {
+      "title": "What an assistant may do",
+      "text": "“Only read” means it sees what you see and can change nothing. “Read and change” means it can also change targets, settings, plans, alarms, sockets, grows, the diary and tasks (deleting entries and alarms included), restart devices, put them into maintenance and send feedback about the app, which is public on GitHub. To switch between the two, revoke its access and connect the assistant again. Access does not run out. A new password or a new login address ends it."
     },
     "tasks": {
       "title": "Tasks",

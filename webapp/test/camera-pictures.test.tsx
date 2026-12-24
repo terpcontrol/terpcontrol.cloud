@@ -187,6 +187,8 @@ describe('what is picked', () => {
       40,
       [
         { ...film, id: 'w', window: 'week', startsAt: '2026-09-14T00:00:00.000Z', remade: true },
+        // The week's own and the one from the start of a grow that began in it.
+        { ...film, id: 'g', window: 'week', startsAt: '2026-09-16T08:00:00.000Z', remade: false },
         { ...film, id: 'm', window: 'month', startsAt: '2026-09-01T00:00:00.000Z', remade: true },
         { ...film, id: 'd', window: 'day', startsAt: '2026-09-19T00:00:00.000Z', remade: false },
       ],

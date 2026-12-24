@@ -110,7 +110,7 @@ const build = (): void => {
     db.spaces,
     accounts,
     sessions,
-    new ApiTokensService(db.apiTokens, db.apiTokenCodes, { apiUrlExternal: undefined, appUrlExternal: null } as never),
+    new ApiTokensService(db.apiTokens, db.apiTokenCodes, { apiUrlExternal: undefined, appUrlExternal: null } as never, {} as never),
     resets,
     devices,
     data as never,

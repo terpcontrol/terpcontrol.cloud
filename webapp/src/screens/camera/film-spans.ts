@@ -111,10 +111,10 @@ export const filmsOfEachSpan = (films: Media[]): Media[] => {
 /**
  * Whether a film is of the span chosen. A phase and a grow are known by where they begin, so the film of the phase
  * before is not this one's; where no grow stands here, any film of the kind is. A day the slider stands on is the film
- * whose span holds that day's picture.
+ * whose span holds that day's picture, and a film of a grow's part of a week is not that week's.
  */
 const isOf = (film: Media, { span, body }: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): boolean => {
-  if (film.window !== span) return false;
+  if (film.window !== span || film.partOfWeek) return false;
   if (span === 'phase' || span === 'grow') return !body.startsAt || Date.parse(film.capturedAt) === Date.parse(body.startsAt);
   if (span !== 'day' || dayAt === null) return true;
 

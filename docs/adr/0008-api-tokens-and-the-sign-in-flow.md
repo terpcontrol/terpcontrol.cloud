@@ -1,7 +1,7 @@
 ---
 summary: Why a program calls the API with one long-lived, revocable API token rather than a session, what a token may not do, and how the API page and the Garmin widget get one through an OAuth sign-in - read before touching API tokens, `/oauth`, the guards' token handling or the widget's login
-updated: 2026-12-16
-source: Chris (2026-12-16, kept tokens on the whole API rather than an allowlist of writes; asked for a token page, one token instead of three, a public API page that explains and makes tokens, the Garmin widget on tokens only, and a login button where one is possible, and an API page that shows only what a token is for); built the same day
+updated: 2026-12-24
+source: AI assistants over MCP (Chris, 2026-12-24); Chris (2026-12-16, kept tokens on the whole API rather than an allowlist of writes; asked for a token page, one token instead of three, a public API page that explains and makes tokens, the Garmin widget on tokens only, and a login button where one is possible, and an API page that shows only what a token is for); built the same day
 paths:
   - server/src/modules/v1/api-tokens/**
   - server/src/common/auth/**
@@ -47,7 +47,8 @@ password kept in the phone's widget settings, and it opened a new session on eve
   to the app's consent screen (`APP_URL_EXTERNAL` + `/connect`). The screen answers through
   `POST /v1/api-tokens/authorizations`, which redirects back with a five-minute single-use code
   (`api_token_codes`). `POST /oauth/token` trades the code for a token named after the client.
-- **The clients and their addresses are fixed in the server**, never taken from a link: `swagger` gets
+- **The clients and their addresses are fixed in the server**, never taken from a link (*amended 2026-12-24*: AI
+  assistants register themselves, [ADR 0010](0010-ai-assistants-over-mcp.md), and their tokens open `/mcp` only): `swagger` gets
   `API_URL_EXTERNAL` + `/api-docs/oauth2-redirect.html` with PKCE S256 required, and `garmin` gets
   `connectiq://oauth`, the one result address Garmin documents for `Authentication.makeOAuthRequest`. A flow that
   sent its code to any address a link named would hand a token to whoever wrote the link, behind a consent screen

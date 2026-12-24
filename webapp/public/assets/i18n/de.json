@@ -738,6 +738,7 @@
       },
       "account": "E-Mail, Passwort, Zeitzone",
       "apiTokens": "Für Skripte, die API-Seite und das Garmin-Widget",
+      "assistants": "Claude, ChatGPT und andere mit deinem Konto verbinden",
       "about": "v{{version}} · {{build}}",
       "aboutCommit": "v{{version}} · {{commit}} · {{build}}",
       "grows": {
@@ -1084,6 +1085,25 @@
         "use": "Ein Programm schickt es bei jeder Anfrage in diesem Header mit:",
         "done": "Fertig"
       }
+    },
+    "assistants": {
+      "title": "KI-Assistenten",
+      "demo": "Die Demo hat kein eigenes Konto, darum lässt sich hier kein KI-Assistent verbinden.",
+      "intro": "Verbinde deinen KI-Assistenten mit Terp Control: Er liest dann Messwerte, Verlauf, Tagebuch und Kamerabilder, erklärt dir, was los ist, und stellt auf Wunsch Zielwerte, Pläne und Alarme ein.",
+      "connect": {
+        "title": "Assistenten verbinden",
+        "line": "Füge in Claude, ChatGPT oder einem anderen Assistenten, der MCP kann, einen eigenen Connector mit dieser Adresse hinzu. Er schickt dich zum Anmelden hierher, und du entscheidest, was er darf.",
+        "copy": "Adresse kopieren",
+        "example": "Frag danach zum Beispiel: „Wie lief die letzte Nacht in meinem Zelt?“ oder „Senk die Luftfeuchte in der Nacht um 5 %.“",
+        "provider": "Was der Assistent liest, geht an den Anbieter, der ihn betreibt."
+      },
+      "list": "Verbundene Assistenten",
+      "none": "Noch kein KI-Assistent verbunden.",
+      "access": {
+        "read": "darf nur lesen",
+        "write": "darf lesen und ändern"
+      },
+      "revokeAsk": "„{{name}}“ jetzt zurückziehen? Der Assistent kommt ab dann nicht mehr an dein Konto. Du kannst ihn jederzeit neu verbinden."
     },
     "about": {
       "title": "Über",
@@ -1693,7 +1713,8 @@
       "which": {
         "all": "Alle",
         "photos": "Deine Fotos",
-        "camera": "Kamera"
+        "camera": "Kamera",
+        "othersPhotos": "Fotos"
       },
       "none": {
         "all": "Noch keine Bilder",
@@ -1702,7 +1723,12 @@
       },
       "thisWeek": "Diese Woche · ab Tag {{day}}",
       "add": "Foto aufnehmen",
-      "noneInWeeks": "Keine Bilder in diesen Wochen"
+      "noneInWeeks": "Keine Bilder in diesen Wochen",
+      "noneInPhase": {
+        "all": "Keine Bilder in dieser Phase",
+        "photos": "Keine Fotos in dieser Phase",
+        "camera": "Keine Kamerabilder in dieser Phase"
+      }
     },
     "harvestedCount_one": "{{count}} geerntet",
     "harvestedCount_other": "{{count}} geerntet",
@@ -1718,7 +1744,22 @@
       "reopenedNowhere": "{{name}} läuft wieder · kein fester Ort",
       "endedAgain": "{{name}} ist beendet"
     },
-    "alsoHere": "Hier wächst auch:"
+    "alsoHere": "Hier wächst auch:",
+    "phases": {
+      "label": "Phasen des Grows",
+      "whole": "Ganzer Grow",
+      "everything": "Alles",
+      "film": "Film",
+      "playOf": "Film abspielen: {{name}}",
+      "previousFilm": "Vorheriger Film",
+      "nextFilm": "Nächster Film",
+      "openDiary": "Im Tagebuch öffnen",
+      "openDiaryOf": "Im Tagebuch öffnen: {{name}}",
+      "pictures": "Bilder dieser Phase",
+      "nothing": "In dieser Phase steht nichts im Tagebuch",
+      "somePlants": "einige Pflanzen",
+      "filmFailed": "Dieser Film lässt sich nicht abspielen"
+    }
   },
   "space": {
     "control": {
@@ -2772,8 +2813,6 @@
     "toLight": "Auf hell umschalten",
     "toDark": "Auf dunkel umschalten",
     "coverAlt": "Titelbild von {{name}}",
-    "film": "Der ganze Grow als Film",
-    "weeks": "Wochen",
     "noCameras": "Kamerabilder gehören nicht dazu",
     "nothingInWindow": "In diesem Abschnitt des Tagebuchs steht nichts",
     "asOf": "Stand vor {{age}}",
@@ -3612,16 +3651,33 @@
     "title": "Zugriff erlauben?",
     "asks": {
       "swagger": "Die API-Seite (Swagger) möchte mit deinem Konto arbeiten.",
-      "garmin": "Das Garmin-Widget möchte mit deinem Konto arbeiten."
+      "garmin": "Das Garmin-Widget möchte mit deinem Konto arbeiten.",
+      "assistant": "Ein KI-Assistent, der sich „{{name}}“ nennt, möchte mit deinem Konto arbeiten.",
+      "someAssistant": "Ein KI-Assistent möchte mit deinem Konto arbeiten."
     },
     "back": "Danach geht es zurück zu",
     "backToApp": "Danach geht es zurück in die App auf deinem Handy, die gefragt hat.",
+    "backToProgram": "Danach geht es zurück in das Programm auf diesem Gerät, das gefragt hat.",
     "token": "Dafür entsteht ein eigenes API-Token. Du findest es unter Ich › API-Tokens und kannst es dort jederzeit zurückziehen.",
     "opens": "Mit dem Token geht alles, was du in der App kannst – außer dem, was dein Konto deins bleiben lässt: Passwort, Anmeldeadresse, deine Sitzungen und Tokens und das Löschen des Kontos bleiben dir vorbehalten.",
+    "claimed": "Den Namen gibt sich der Assistent selbst. Erlaube den Zugriff nur, wenn du die Verbindung gerade selbst gestartet hast.",
+    "access": {
+      "label": "Was der Assistent darf",
+      "write": "Lesen und ändern",
+      "read": "Nur lesen",
+      "writeSays": "Er liest alles, was du in der App siehst, und kann Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen, Grows, Tagebuch und Aufgaben ändern sowie Geräte neu starten und in Wartung setzen. Er kann auch Feedback zur App mit deinem Benutzernamen senden, das öffentlich auf GitHub steht. An Passwort, Anmeldeadresse, Freigaben und das Löschen des Kontos kommt er nicht.",
+      "readSays": "Er liest alles, was du in der App siehst – auch Tagebuch und Kamerabilder –, und kann nichts ändern."
+    },
+    "assistantEnds": "Du findest ihn unter Ich › KI-Assistenten und kannst den Zugriff dort jederzeit zurückziehen.",
     "allow": "Erlauben",
     "cancel": "Abbrechen",
     "demo": "Die Demo hat kein eigenes Konto, dem ein Token gehören könnte. Melde dich mit deinem eigenen Konto an, um das zu erlauben.",
     "signIn": "Mit eigenem Konto anmelden",
+    "done": {
+      "title": "Erledigt",
+      "why": "Du kannst dieses Fenster schließen. Falls sich das Programm nicht von selbst geöffnet hat, öffne es hier.",
+      "open": "Programm öffnen"
+    },
     "broken": {
       "title": "Diese Anfrage lässt sich nicht beantworten",
       "why": "Der Link, der hierher geführt hat, ist unvollständig oder nennt ein Programm, das Terp Control nicht kennt. Starte die Anmeldung noch einmal aus dem Programm."
@@ -4522,6 +4578,14 @@
     "apiTokens": {
       "title": "API-Tokens",
       "text": "Mit einem Token kann ein Programm dein Konto so nutzen wie die App – alles, was du dort kannst, Einladen und Teilen eingeschlossen. Was dein Konto deins bleiben lässt, braucht eine Anmeldung: das Passwort, die Anmeldeadresse, die Sitzungen, die Tokens und das Löschen des Kontos. Ein Token läuft nie ab und hat nie Admin-Rechte. Ein neues Passwort beendet alle Tokens. Zieh eines zurück, das du nicht mehr brauchst oder das in fremde Hände geraten ist."
+    },
+    "assistants": {
+      "title": "KI-Assistenten verbinden",
+      "text": "Die Adresse gehört in die Einstellungen deines Assistenten, dort, wo er Connectoren oder MCP-Server verwaltet. Name und Adresse reichen; Client-ID und Schlüssel bleiben leer. Beim Verbinden öffnet sich Terp Control und fragt dich, ob der Assistent nur lesen oder auch ändern darf. Er bekommt dabei gleich erklärt, wie deine Geräte regeln, was die Einstellungen bedeuten und worauf er achten muss."
+    },
+    "assistantAccess": {
+      "title": "Was ein Assistent darf",
+      "text": "„Nur lesen“ heißt: Er sieht, was du siehst, und kann nichts ändern. „Lesen und ändern“ heißt: Er kann auch Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen, Grows, das Tagebuch und Aufgaben ändern – dabei auch Einträge und Alarme löschen – sowie Geräte neu starten, in Wartung setzen und Feedback zur App senden, das öffentlich auf GitHub steht. Um das umzustellen, zieh den Zugriff zurück und verbinde den Assistenten neu. Der Zugriff läuft nicht ab. Ein neues Passwort oder eine neue Anmeldeadresse beendet ihn."
     },
     "tasks": {
       "title": "Aufgaben",

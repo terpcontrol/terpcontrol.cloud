@@ -134,3 +134,7 @@ export const withFlipWeek = (grid: readonly SchemeWeek[], flipWeek: number | nul
 };
 
 const beforeFlip = (stage: GrowthStage | null): GrowthStage | null => (stage === 'flowering' ? 'vegetative' : stage);
+
+/** What the water is, read off its own EC: osmosis water measures nothing, tap water measures something, and an empty field says nobody has looked. */
+export const waterKey = (waterEc: number | null): string =>
+  waterEc === null ? 'grow.scheme.waterUnknown' : waterEc === 0 ? 'grow.scheme.waterOsmosis' : 'grow.scheme.waterTap';

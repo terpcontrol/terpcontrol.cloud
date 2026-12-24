@@ -61,9 +61,11 @@ const ALLOWED_METHODS = ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE'];
  * browser's own clock - which can be an hour out, and would then age a sample
  * taken a second ago by an hour. The browser is only allowed to read a response
  * header from another origin when the answer says so, and `Date` is not one of
- * the handful it may read without being told.
+ * the handful it may read without being told. `WWW-Authenticate` is where the
+ * MCP endpoint says how to sign in, which an assistant running in a browser
+ * has to read.
  */
-const EXPOSED_HEADERS = ['Date'];
+const EXPOSED_HEADERS = ['Date', 'WWW-Authenticate'];
 
 /**
  * How long a browser may keep a preflight's answer, in seconds. Every call the

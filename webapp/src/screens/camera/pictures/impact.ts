@@ -4,14 +4,15 @@ import { DATED_CLOCK, DAY_IN_YEAR, zoned } from '@/ui/zone';
 
 /** What the question says: how many go, for good, and which films are made again without them or are gone. */
 export function sayImpact(t: Translate, stills: number, films: StillDeletionFilm[], zone: string | null): string {
-  const named = (list: StillDeletionFilm[]) => list.map(film => filmName(t, film, zone)).join(', ');
-  const remade = films.filter(film => film.remade);
-  const gone = films.filter(film => !film.remade);
+  const named = (list: StillDeletionFilm[]) => [...new Set(list.map(film => filmName(t, film, zone)))];
+  const remade = named(films.filter(film => film.remade));
+  // A week a grow stood there for only a part of has two films of one name; where one of them is made again, that week still has its film.
+  const gone = named(films.filter(film => !film.remade)).filter(name => !remade.includes(name));
 
   return [
     t('pictures.ask', { count: stills }),
-    remade.length > 0 ? t('pictures.remade', { films: named(remade) }) : null,
-    gone.length > 0 ? t('pictures.gone', { films: named(gone), count: gone.length }) : null,
+    remade.length > 0 ? t('pictures.remade', { films: remade.join(', ') }) : null,
+    gone.length > 0 ? t('pictures.gone', { films: gone.join(', '), count: gone.length }) : null,
   ]
     .filter(Boolean)
     .join(' ');

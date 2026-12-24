@@ -102,6 +102,7 @@ const seriesFromQuery = inOrder(
     metrics: repeated(metric).optional(),
     outputs: repeated(outputMetric).optional(),
     stepSeconds: z.coerce.number().int().positive().optional(),
+    extremes: z.enum(['true', 'false']).optional(),
   }),
   'startsAt',
   'endsAt',
@@ -364,6 +365,7 @@ export class DevicesController {
       startsAt,
       endsAt,
       stepSeconds: query.stepSeconds,
+      extremes: query.extremes === 'true',
     });
   }
 

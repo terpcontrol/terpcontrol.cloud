@@ -55,8 +55,9 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
   filmFormat?: number | null;
   /**
    * The end of the span a `custom` film was asked for, which with its start is what it is a film of: `endsAt` moves to
-   * the last frame where the span was still going. Null for every other row, a day's or a phase's film included: those
-   * are known by where they begin.
+   * the last frame where the span was still going. On a `week` film it says that the film is of a grow's part of the
+   * week and where that part ends; the week's own has none. Null for every other row, a day's or a phase's film
+   * included: those are known by where they begin.
    */
   spanEndsAt?: Date | null;
   /**
@@ -156,7 +157,7 @@ export const mediaSchema = new Schema<MediaDocument>(
 // One picture per camera, kind, window and instant: it is what makes a still
 // arriving twice one row, and what lets two cameras in one tent each keep a
 // daily film. Two films of one's own choosing may begin at the same instant and
-// end at different ones, and a film being made may stand beside the one it
+// end at different ones, as a week's own and a grow's part of it may, and a film being made may stand beside the one it
 // replaces. Partial, because a photo and an avatar belong to no camera and
 // several of them share the same nulls.
 mediaSchema.index(

@@ -704,6 +704,15 @@ describe('the weekly recap', () => {
     expect(said[0].body).toContain(`https://app.test.invalid/cameras/${CAMERA}?film=film-${lastWeek.getTime()}`);
   });
 
+  it('offers the week´s own film where a grow began in it and has one from there on', async () => {
+    await film(lastWeek);
+    await film(new Date(lastWeek.getTime() + 3 * 24 * 60 * 60 * 1000), { spanEndsAt: new Date(lastWeek.getTime() + WEEK_MS) });
+
+    await recaps.run();
+
+    expect(said.map(one => one.subject.id)).toEqual([`film-${lastWeek.getTime()}`, `film-${lastWeek.getTime()}`]);
+  });
+
   it('names a camera nobody has named as the app does', async () => {
     await db.devices.create({ id: 'carrier-1', type: 'controller', ownerId: OWNER, spaceId: SPACE });
     await db.cameras.updateOne({ id: CAMERA }, { $set: { name: 'controller', deviceId: 'carrier-1', did: 'TEST-0000-4XYZ' } });

@@ -1,4 +1,5 @@
 import { anonymous, createAccount, loginAsAdmin, Session, unique } from '../support/api';
+import { seedMeasurements } from '../support/control';
 import { claimCodeOf, DeviceSimulator, DeviceType, provisionDevice, registerDevice, settle, startSimulator } from '../support/device';
 import { setRow } from '../support/fixtures';
 
@@ -658,6 +659,32 @@ describe('what reaches the hardware', () => {
     expect(live.body.metrics.humidity).toMatchObject({ value: 55 });
     // A device that is heard holds whatever is stored.
     expect(live.body.pending).toBeNull();
+  });
+
+  it('says the lowest and the highest sample of a window only to a caller who asks for them', async () => {
+    const device = await provisionDevice(owner, 'controller');
+    const end = Math.floor(Date.now() / 3600_000) * 3600_000;
+    await seedMeasurements(
+      [20, 26].map((temperature, index) => ({ device_id: device.deviceId, time: end - (index + 1) * 600_000, fields: { temperature } })),
+    );
+    const asked = {
+      metrics: 'temperature',
+      startsAt: new Date(end - 2 * 3600_000).toISOString(),
+      endsAt: new Date(end).toISOString(),
+      stepSeconds: 3600,
+    };
+    const lastOf = async (more: object) =>
+      (
+        await owner.client
+          .get(`/v1/devices/${device.deviceId}/series`)
+          .query({ ...asked, ...more })
+          .expect(200)
+      ).body.metrics[0].points.at(-1);
+
+    expect(await lastOf({ extremes: true })).toMatchObject({ value: 23, min: 20, max: 26 });
+    const plain = await lastOf({});
+    expect(plain.value).toBe(23);
+    expect(plain).not.toHaveProperty('min');
   });
 
   /**

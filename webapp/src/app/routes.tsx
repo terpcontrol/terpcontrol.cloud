@@ -28,6 +28,7 @@ import { Me } from '@/screens/Me';
 import { About } from '@/screens/me/about/About';
 import { News } from '@/screens/me/news/News';
 import { ApiTokens } from '@/screens/me/api-tokens/ApiTokens';
+import { Assistants } from '@/screens/me/assistants/Assistants';
 import { Account } from '@/screens/me/account/Account';
 import { Appearance } from '@/screens/me/appearance/Appearance';
 import { DiarySetting } from '@/screens/me/diary/DiarySetting';
@@ -88,6 +89,7 @@ export const screens: RouteObject[] = [
   { path: 'me/diary', element: <DiarySetting /> },
   { path: 'me/account', element: <Account /> },
   { path: 'me/api-tokens', element: <ApiTokens /> },
+  { path: 'me/assistants', element: <Assistants /> },
   { path: 'me/news', element: <News /> },
   { path: 'me/about', element: <About /> },
   {
@@ -161,8 +163,8 @@ export const router = createBrowserRouter([
       { path: '/demo', element: <OpenDemo /> },
       { path: '/device/:deviceId/:page?', element: <OldDevice /> },
       { path: '/link-expired', element: <LinkEnded /> },
-      { path: '/g/:slug', element: <PublicGrowRoute /> },
-      { path: '/shared/:token', element: <SharedRoute /> },
+      { path: '/g/:slug/:tab?', element: <PublicGrowRoute /> },
+      { path: '/shared/:token/:tab?', element: <SharedRoute /> },
       { path: '/join', element: <JoinRoute /> },
       { path: '/join/:code', element: <JoinRoute /> },
       { path: '/:handle', element: <PublicProfileRoute /> },

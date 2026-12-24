@@ -690,13 +690,19 @@ export const pushPayload = named(
 /**
  * Which client an API token was handed to. `manual` is one a person made on the
  * account screen and copied somewhere themselves; the others came out of the
- * sign-in flow that client starts (`GET /oauth/authorize`), and the flow names
- * no other.
+ * sign-in flow that client starts (`GET /oauth/authorize`). `mcp` is every AI
+ * assistant: which one it is, is the token's name, as the assistant gave it.
  */
-export const apiTokenClient = z.enum(['manual', 'swagger', 'garmin']);
+export const apiTokenClient = z.enum(['manual', 'swagger', 'garmin', 'mcp']);
 
-/** The clients the sign-in flow knows: `client_id` of `GET /oauth/authorize`. */
-export const apiTokenFlowClient = apiTokenClient.exclude(['manual']);
+/**
+ * The clients the sign-in flow knows by name. Any other `client_id` of
+ * `GET /oauth/authorize` is an assistant's, handed out by `POST /oauth/register`.
+ */
+export const apiTokenFlowClient = apiTokenClient.exclude(['manual', 'mcp']);
+
+/** What a token may do: look, or look and change. Only an assistant's can be told to look alone. */
+export const apiTokenAccess = z.enum(['read', 'write']);
 
 /**
  * An API token, as the account screen lists it.
@@ -711,6 +717,9 @@ export const apiTokenFlowClient = apiTokenClient.exclude(['manual']);
  * A token opens what a session of its owner opens, minus what keeps the account
  * itself: the sessions, the tokens, the password, the login address and deleting
  * the account need a session. It is never an administrator.
+ *
+ * An assistant's token (`client: 'mcp'`) opens the MCP endpoint alone, not the
+ * routes themselves, and only looks where its `access` says so.
  */
 export const apiToken = named(
   'ApiToken',
@@ -719,6 +728,7 @@ export const apiToken = named(
     name: z.string(),
     hint: z.string().describe('The first characters of the secret, for telling tokens apart.'),
     client: apiTokenClient,
+    access: apiTokenAccess,
     createdAt: instant(),
     lastUsedAt: instant().nullable().describe('Recorded at most once a minute.'),
   }),
@@ -750,14 +760,55 @@ export const apiTokenCreated = named(
 export const apiTokenAuthorization = named(
   'ApiTokenAuthorization',
   z.object({
-    clientId: apiTokenFlowClient,
-    redirectUri: z.string().url(),
-    state: z.string().max(500).optional(),
+    clientId: z.string().min(1).max(3000).describe('A client the flow knows by name, or the id `POST /oauth/register` gave an assistant.'),
+    redirectUri: z.string().url().max(2000),
+    state: z.string().max(2000).optional(),
     codeChallenge: z.string().min(43).max(128).optional(),
     codeChallengeMethod: z.enum(['S256', 'plain']).optional(),
+    access: apiTokenAccess.optional().describe('What an assistant may do; `read` where nothing is said. The other clients take no choice.'),
     allow: z.boolean().describe('false answers the client `access_denied`.'),
   }),
 );
 
+/**
+ * `GET /api-tokens/clients?clientId=`: who is asking on the consent screen. An
+ * assistant's `name` is what it called itself when it registered - nobody has
+ * checked it, which is why the screen shows the address beside it.
+ */
+export const apiTokenClientInfo = named('ApiTokenClientInfo', z.object({ client: apiTokenClient.exclude(['manual']), name: z.string() }));
+
 /** Where the browser goes next: the client's address, with the code or the refusal. */
 export const apiTokenAuthorizationResult = named('ApiTokenAuthorizationResult', z.object({ redirectTo: z.string() }));
+
+/**
+ * `POST /feedback/previews` and `POST /feedback`: a report about the software
+ * for the people who make it. It is published - the feedback form of the app
+ * files the same public issue - so the preview says word for word what will
+ * stand there, for the person to agree to. The service adds the time and the
+ * app's address once more.
+ */
+export const feedbackCreate = named(
+  'FeedbackCreate',
+  z.object({
+    kind: z.enum(['bug', 'feature', 'question']),
+    title: z.string().trim().min(5).max(200),
+    text: z.string().trim().min(10).max(5000),
+    withAccount: z
+      .boolean()
+      .optional()
+      .describe('false leaves out the id and name of the account, which are published otherwise so that questions find their way.'),
+    deviceId: id().optional().describe('The device it is about: its type, firmware and last sign of life are added.'),
+  }),
+);
+
+export const feedbackPreview = named(
+  'FeedbackPreview',
+  z.object({
+    title: z.string(),
+    text: z.string().describe('The whole text as it will be published, with what is added about the account and the device.'),
+    publishedAt: z.string().describe('Where anybody will be able to read it.'),
+  }),
+);
+
+/** What `POST /feedback` answers. */
+export const feedbackSent = named('FeedbackSent', z.object({ url: z.string().describe('The public issue.') }));

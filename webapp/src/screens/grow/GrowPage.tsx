@@ -3,8 +3,9 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import type { GrowListItem, Plant, Space } from '@fg2/shared-types/v1';
-import { useGrow, useGrowPlants } from '@/api/grows';
+import { useGrow, useGrowChapters, useGrowPlants } from '@/api/grows';
 import { noLongerThere } from '@/api/problem';
+import { mediaUrl } from '@/api/session';
 import { useSpaces } from '@/api/spaces';
 import { ALL_GROWS, GROW, placePath, usePageOfGrow } from '@/app/places';
 import { Term } from '@/ui/Help';
@@ -21,6 +22,8 @@ import { Feeding } from './Feeding';
 import { GrowBar } from './GrowBar';
 import { GrowMenu } from './GrowMenu';
 import { GROW_TABS, growTabOf, growTabPath, type GrowTab } from './grow-tabs';
+import { atChapter, useChosenChapter, useNamesChapter } from './phases/chapters';
+import { PhaseStrip } from './phases/PhaseStrip';
 import { splitWords } from './progress';
 import { Pictures } from './pictures/Pictures';
 import { lastPlaceOf, placeName } from './placement';
@@ -56,6 +59,11 @@ export function GrowScreen({ growId, tab, current = false }: { growId: string; t
   const plants = useGrowPlants(growId);
   const spaces = useSpaces();
   const mayWith = useMayWith();
+  // The phases of the grow, which the diary and the pictures are entered by. Without them - on their way, or not to be
+  // read - both are the whole grow's, unless the address names one: then the page waits to know its days.
+  const chapters = useGrowChapters(growId);
+  const chosen = useChosenChapter(chapters.data?.items ?? []);
+  const namesChapter = useNamesChapter();
   // "Grow teilen" in a place's menu opens the grow on its share sheet, a rule resting with the phase on the phase's.
   const [params] = useSearchParams();
 
@@ -85,7 +93,12 @@ export function GrowScreen({ growId, tab, current = false }: { growId: string; t
   const mayManage = enough(youMay, 'manage');
   const mayOwn = enough(youMay, 'own');
   const base = current ? GROW : `/grows/${growId}`;
-  const tabs = GROW_TABS.map(key => ({ key, label: t(`grow.tabs.${key}`), to: growTabPath(base, key), end: key === 'diary' }));
+  const { chapter } = chosen;
+  // The phase goes along between the two tabs it narrows; a tab about the whole grow drops it.
+  const tabTo = (key: GrowTab) => atChapter(growTabPath(base, key), key === 'diary' || key === 'pictures' ? (chapter?.phaseId ?? null) : null);
+  const byPhase = tab === 'diary' || tab === 'pictures';
+  const waits = byPhase && namesChapter && chapters.isPending;
+  const tabs = GROW_TABS.map(key => ({ key, label: t(`grow.tabs.${key}`), to: tabTo(key), end: key === 'diary' }));
 
   return (
     <section className={`${ui.stack3} ${styles.page}`} data-tab={tab}>
@@ -103,12 +116,29 @@ export function GrowScreen({ growId, tab, current = false }: { growId: string; t
       <RefreshFailed failedAt={grow.isError ? grow.dataUpdatedAt : null} now={now} />
       <AlsoHere growId={growId} spaceId={grow.data.endedAt === null ? standsIn(grow.data) : null} />
       <Tabs items={tabs} label={t('grow.tabsLabel')} />
-      {tab === 'diary' ? <Diary grow={grow.data} now={now} picturesTo={growTabPath(base, 'pictures')} /> : null}
-      {tab === 'pictures' ? <Pictures grow={grow.data} now={now} /> : null}
+      {byPhase ? (
+        <PhaseStrip
+          chapters={chapters.data?.items ?? []}
+          chosen={chosen}
+          coverMediaId={grow.data.coverMediaId}
+          filmMediaId={grow.data.filmMediaId}
+          picture={mediaUrl}
+        />
+      ) : null}
+      {waits ? <Waiting lines={4} /> : null}
+      {tab === 'diary' && !waits ? <Diary grow={grow.data} now={now} picturesTo={tabTo('pictures')} chapter={chapter} /> : null}
+      {tab === 'pictures' && !waits ? <Pictures grow={grow.data} now={now} chapter={chapter} /> : null}
       {tab === 'plants' ? <Plants grow={grow.data} plants={plants} spaces={spaces.data?.items ?? []} mayManage={mayManage} /> : null}
       {tab === 'feeding' ? <Feeding grow={grow.data} mayManage={mayManage} /> : null}
       {tab === 'report' ? (
-        <Report grow={grow.data} spaces={spaces.data?.items ?? []} mayOwn={mayOwn} now={now} picturesTo={growTabPath(base, 'pictures')} />
+        <Report
+          grow={grow.data}
+          spaces={spaces.data?.items ?? []}
+          mayOwn={mayOwn}
+          now={now}
+          picturesTo={growTabPath(base, 'pictures')}
+          diaryTo={growTabPath(base, 'diary')}
+        />
       ) : null}
     </section>
   );

@@ -28,12 +28,15 @@ vi.mock('@/screens/connect/leave', () => ({ leaveFor: vi.fn() }));
 
 const server = {
   answers: [] as ApiTokenAuthorization[],
+  /** Whether the server knows nothing of the assistant that asks. */
+  unknown: false,
   refusal: null as { status: number; code: string; detail: string } | null,
 };
 
 const fetchStub = vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const { pathname } = new URL(String(input), 'http://localhost');
 
+  if (pathname === '/v1/api-tokens/clients') return server.unknown ? json(NOT_FOUND, 404) : json({ client: 'mcp', name: 'Claude' });
   if (pathname === '/v1/api-tokens/authorizations' && init?.method === 'POST') {
     const body = JSON.parse(String(init.body)) as ApiTokenAuthorization;
     server.answers.push(body);
@@ -61,6 +64,7 @@ beforeEach(() => {
   fetchStub.mockClear();
   session.demo = false;
   server.answers = [];
+  server.unknown = false;
   server.refusal = null;
 });
 
@@ -136,6 +140,78 @@ describe('a program asking for a token', () => {
   });
 });
 
+describe('an AI assistant asking', () => {
+  const asks = (over: Record<string, string> = {}) =>
+    `/connect?${new URLSearchParams({ client_id: 'mcp_abc.def', redirect_uri: 'https://assistant.example.test/cb', state: 's-3', ...over })}`;
+
+  it('is named as it names itself, said to be so, and let in to change things where it asked for no less', async () => {
+    draw(asks());
+
+    expect(await screen.findByText('An AI assistant that calls itself “Claude” would like to work with your account.')).toBeInTheDocument();
+    expect(screen.getByText('assistant.example.test')).toBeInTheDocument();
+    expect(screen.getByText(/The assistant chose that name itself/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Read and change' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    await waitFor(() =>
+      expect(server.answers).toEqual([
+        { clientId: 'mcp_abc.def', redirectUri: 'https://assistant.example.test/cb', state: 's-3', access: 'write', allow: true },
+      ]),
+    );
+  });
+
+  it('may be held to reading', async () => {
+    draw(asks({ scope: 'read write' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Only read' }));
+    expect(screen.getByText(/can change nothing/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+
+    await waitFor(() => expect(server.answers[0]?.access).toBe('read'));
+  });
+
+  it('starts from reading where it asked for no more', async () => {
+    draw(asks({ scope: 'read' }));
+
+    expect(await screen.findByRole('button', { name: 'Only read' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('on this very machine is called a program here, not an address', async () => {
+    draw(asks({ redirect_uri: 'http://localhost:51234/callback' }));
+
+    expect(await screen.findByText('Afterwards you go back to the program on this device that asked.')).toBeInTheDocument();
+    expect(screen.queryByText('localhost:51234')).not.toBeInTheDocument();
+  });
+
+  it('is not let in where the server does not know it', async () => {
+    server.unknown = true;
+    draw(asks());
+
+    expect(await screen.findByRole('heading', { name: 'This request cannot be answered' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument();
+  });
+
+  it('in an app of its own leaves a page that says it is done, with the way into the app again', async () => {
+    draw(asks({ redirect_uri: 'cursor://callback.example/cb' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }));
+
+    expect(await screen.findByRole('link', { name: 'Open the program' })).toHaveAttribute('href', expect.stringMatching(/^cursor:/));
+    expect(leaveFor).toHaveBeenCalledWith(expect.stringMatching(/^cursor:/));
+    expect(screen.getByText(/You can close this window/)).toHaveFocus();
+    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument();
+  });
+
+  it('tells the demo it has no account to connect, and asks the server nothing', () => {
+    session.demo = true;
+    draw(asks());
+
+    expect(screen.getByText('An AI assistant would like to work with your account.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument();
+    expect(fetchStub).not.toHaveBeenCalled();
+  });
+});
+
 describe('a request that cannot be answered', () => {
   it.each([
     ['names a program this app does not know', '/connect?client_id=other&redirect_uri=https%3A%2F%2Fexample.test%2Fcb'],
@@ -164,6 +240,8 @@ describe('reading the request', () => {
   it('keeps what the server passed on and leaves out what it did not', () => {
     expect(requestOf(new URLSearchParams('client_id=swagger&redirect_uri=https://x.example.test/a'))).toEqual({
       body: { clientId: 'swagger', redirectUri: 'https://x.example.test/a' },
+      known: 'swagger',
+      asksToChange: true,
       host: 'x.example.test',
     });
   });

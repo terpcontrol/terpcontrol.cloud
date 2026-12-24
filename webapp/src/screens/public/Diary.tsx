@@ -1,33 +1,55 @@
 import { ChevronRight, Leaf, NotebookPen } from 'lucide-react';
 import { DateTime } from 'luxon';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
-import type { GrowHarvest, PublicAuthor, PublicGrowPage } from '@fg2/shared-types/v1';
-import { PUBLIC_WIDTH, type EarlierWeeks, type Picture } from '@/api/public';
+import { Link, Navigate } from 'react-router';
+import type { GrowChapter, GrowDiaryWeek, GrowHarvest, PublicAuthor, PublicGrowPage } from '@fg2/shared-types/v1';
+import { itemsOf } from '@/api/pages';
+import {
+  PUBLIC_WIDTH,
+  usePublicChapterWeeks,
+  usePublicPictures,
+  usePublicReport,
+  type EarlierWeeks,
+  type Picture,
+  type PublicAddress,
+} from '@/api/public';
 import { initials } from '@/ui/handle';
 import ui from '@/ui/ui.module.css';
-import { Days } from '@/screens/grow/diary/Diary';
+import { DiaryView } from '@/screens/grow/diary/Diary';
+import { harvestWord, pictureCaption, picturesOfDay, type DiaryReader, type GrowPicture } from '@/screens/grow/diary/days';
+import { GROW_TABS, growTabPath, type GrowTab } from '@/screens/grow/grow-tabs';
+import { atChapter, chapterName, daysOfChapter, useChosenChapter } from '@/screens/grow/phases/chapters';
+import { PhaseStrip } from '@/screens/grow/phases/PhaseStrip';
+import { PicturesView } from '@/screens/grow/pictures/Pictures';
+import { PlantRows } from '@/screens/grow/Plants';
 import { insteadOfPhase } from '@/screens/grow/progress';
-import { harvestWord, picturesOfDay, type DiaryReader } from '@/screens/grow/diary/days';
-import { NothingHere } from '@/ui/PageState';
+import { ReportView } from '@/screens/grow/Report';
+import { SchemeView } from '@/screens/grow/scheme/SchemeView';
+import { LoadFailed, NothingHere, RefreshFailed, Waiting } from '@/ui/PageState';
 import { Photo } from '@/ui/Photo';
 import { PictureViewer } from '@/ui/PictureViewer';
+import { Tabs } from '@/ui/Tabs';
 import { calendarDay, DAY } from '@/ui/zone';
 import { stageLabel } from '@/ui/presets';
+import { useStartsAtTop } from '@/ui/starts-at-top';
 import { looseFigure } from '@/ui/figures';
 import styles from './Public.module.css';
 import { windowIsCurrent } from './window';
 
 interface DiaryProps {
   page: PublicGrowPage;
-  picture: Picture;
+  /** Where the page was read from, which its other tabs are read from too. */
+  address: PublicAddress;
   now: DateTime;
+  tab?: GrowTab;
+  /** The page's own address in the app, which its tabs hang under. */
+  base: string;
   /** Said above everything: the window a link puts its reader inside, where there is one. */
   banner?: ReactNode;
   /** Put beside the author, which is where a reader's one decision about the diary belongs. */
   aside?: ReactNode;
-  /** The curves a link for a stretch of days carries, drawn under the diary's head and above its days. */
+  /** The curves a link for a stretch of days carries, drawn over its days. */
   curves?: ReactNode;
   /**
    * The weeks from before the ones the page carried, and the way to ask for
@@ -37,45 +59,63 @@ interface DiaryProps {
   earlier?: EarlierWeeks;
 }
 
+/** The tabs this diary has for a reader from outside: a list its owner hides, or a scheme it is not fed by, is no tab. */
+const tabsOf = (page: PublicGrowPage): GrowTab[] =>
+  GROW_TABS.filter(tab => (tab === 'plants' ? (page.plantList ?? []).length > 0 : tab === 'feeding' ? page.scheme !== null : true));
+
 /**
- * A grow diary as somebody who is not in it reads it: the cover, who it is by,
- * what is growing, how far along it is, and then the diary day by day from
- * the newest back, drawn by the cards the grower's own page is made of.
+ * A grow as somebody who is not in it reads it: the cover, who it is by, what
+ * is growing and how far along it is, and under that the same tabs the
+ * grower's own page has - its diary, its pictures, its plants, its feeding and
+ * its report, entered by the same phases and drawn by the same views. What is
+ * missing is what changes something.
  *
- * It draws the answer and nothing else. Everything a reader may see has already
- * been clamped to their window and stripped by the owner's privacy before it
- * got here, so there is no id to look anything up by and nothing to ask a
- * second route for - which is what lets the same component serve a diary's own
- * address and a link onto it.
+ * It draws the answers and nothing else. Everything a reader may see has been
+ * clamped to their window and stripped by the owner's privacy before it got
+ * here, which is what lets the same component serve a diary's own address and
+ * a link onto it.
  */
-export function Diary({ page, picture, now, banner, aside, curves, earlier }: DiaryProps) {
+export function Diary({ page, address, now, tab = 'diary', base, banner, aside, curves, earlier }: DiaryProps) {
   const { t } = useTranslation();
-  const weeks = [...page.weeks, ...(earlier?.weeks ?? [])];
-  const pictures = weeks.flatMap(week => week.days).flatMap(picturesOfDay);
+  const { picture } = address;
+  useStartsAtTop();
+  // A server from before the phases says none, for the moments of an update.
+  const chapters = page.chapters ?? [];
+  const chosen = useChosenChapter(chapters);
+  const { chapter } = chosen;
   // The grow's cover, else its newest picture the reader may see; a diary with neither opens on its name, not on an empty frame.
-  const newest = pictures[0]?.mediaId ?? null;
+  const newest = page.weeks.flatMap(week => week.days).flatMap(picturesOfDay)[0]?.mediaId ?? null;
   const coverId = page.coverMediaId ?? newest;
-  const [viewing, setViewing] = useState<number | null>(null);
-  // A reader from outside is handed the days and their pictures, and no way into the account behind them.
-  const reader: DiaryReader = {
-    zone: null,
-    readingNames: page.readingNames,
-    picture,
-    cameras: [],
-    byline: false,
-    // By name whatever the counts switch says: a line about some of them says which.
-    plants: page.plants,
-    thumbnails: true,
-    correct: () => undefined,
-    curveOf: () => null,
-    curvesOf: () => null,
-  };
+  const tabs = tabsOf(page);
+  if (!tabs.includes(tab)) return <Navigate to={base} replace />;
+
+  // The phase goes along between the two tabs it narrows, as on the grower's own page.
+  const byPhase = (key: GrowTab) => key === 'diary' || key === 'pictures';
+  const tabTo = (key: GrowTab) => atChapter(growTabPath(base, key), byPhase(key) ? (chapter?.phaseId ?? null) : null);
+  const current = windowIsCurrent(page.range.endsAt, now);
+  // The newest day is today where the grow runs and the reader's window has not closed.
+  const running = page.endedAt === null && current && (chapter === null || chapter.dayTo === null);
+  const show = (pictures: GrowPicture[], opened: GrowPicture, close: () => void) => (
+    <PictureViewer
+      pictures={pictures.map(one => picture(one.mediaId, PUBLIC_WIDTH.cover))}
+      captions={pictures.map(one => pictureCaption(t, one, null))}
+      from={Math.max(
+        0,
+        pictures.findIndex(one => one.mediaId === opened.mediaId),
+      )}
+      onClose={close}
+    />
+  );
+  // A link for a stretch of days leads to those, and calls them no whole grow. One that ends after the grow did has its end.
+  const { startsAt } = page.range;
+  const wholeGrow = (current || page.endedAt !== null) && (startsAt === null || DateTime.fromISO(startsAt) <= DateTime.fromISO(page.startedAt));
+  const reading = { page, address, now, running, chapter, picturesTo: tabTo('pictures'), show };
 
   return (
     <article className={styles.diary}>
       {banner}
 
-      <header className={ui.stack3}>
+      <header className={styles.head} data-covered={coverId !== null}>
         {coverId ? (
           <Photo
             src={picture(coverId, PUBLIC_WIDTH.cover)}
@@ -92,61 +132,157 @@ export function Diary({ page, picture, now, banner, aside, curves, earlier }: Di
           />
         ) : null}
 
-        <div className={ui.rowTop}>
-          <div className={styles.titles}>
-            <h1 className={styles.title}>{page.name}</h1>
-            <Author author={page.author} picture={picture} aside={aside} />
-          </div>
-          {page.dayNumber !== null ? (
-            // Read in its order, "Tag 14": the word over the figure.
-            <div className={styles.day}>
-              {/* A grow that is over stopped counting on the day it ended, and
-                  the figure beside this word is frozen there - so "day" reads
-                  as a count still running on a diary the line underneath
-                  already dates to last August. The end is the reader's own:
-                  a link whose window closed before the grow did is inside a
-                  diary that had not ended, exactly as the days on this page
-                  are. */}
-              <span className="label">{t(page.endedAt ? 'grow.finalDay' : 'home.card.day')}</span>
-              <span className={`figure ${styles.dayFigure}`}>{page.dayNumber}</span>
+        <div className={`${ui.stack2} ${styles.headText}`}>
+          <div className={ui.rowTop}>
+            <div className={styles.titles}>
+              <h1 className={styles.title}>{page.name}</h1>
+              <Author author={page.author} picture={picture} aside={aside} />
             </div>
-          ) : null}
-        </div>
+            {page.dayNumber !== null ? (
+              // Read in its order, "Tag 14": the word over the figure.
+              <div className={styles.day}>
+                {/* A grow that is over stopped counting on the day it ended, and
+                    the figure beside this word is frozen there - so "day" reads
+                    as a count still running on a diary the line underneath
+                    already dates to last August. The end is the reader's own:
+                    a link whose window closed before the grow did is inside a
+                    diary that had not ended, exactly as the days on this page
+                    are. */}
+                <span className="label">{t(page.endedAt ? 'grow.finalDay' : 'home.card.day')}</span>
+                <span className={`figure ${styles.dayFigure}`}>{page.dayNumber}</span>
+              </div>
+            ) : null}
+          </div>
 
-        {page.description ? <p className={styles.description}>{page.description}</p> : null}
-        <Facts page={page} />
+          {page.description ? <p className={styles.description}>{page.description}</p> : null}
+          <Facts page={page} />
+          {page.harvest ? <Harvest harvest={page.harvest} plants={page.plants} /> : null}
+        </div>
       </header>
 
-      {curves}
+      <Tabs
+        label={t('grow.tabsLabel')}
+        items={tabs.map(key => ({ key, label: t(`grow.tabs.${key}`), to: tabTo(key), end: key === 'diary' }))}
+      />
 
-      {page.filmMediaId ? (
-        <figure className={styles.film}>
-          <video src={picture(page.filmMediaId)} controls preload="metadata" playsInline />
-          <figcaption className={styles.filmCaption}>{t('publicPage.film')}</figcaption>
-        </figure>
+      {byPhase(tab) ? (
+        <PhaseStrip chapters={chapters} chosen={chosen} wholeGrow={wholeGrow} coverMediaId={page.coverMediaId} filmMediaId={page.filmMediaId} picture={picture} />
       ) : null}
 
-      <Totals page={page} />
-      {page.harvest ? <Harvest harvest={page.harvest} plants={page.plants} /> : null}
-
-      <section className={ui.stack3} aria-label={t('publicPage.weeks')}>
-        {weeks.length === 0 ? <NothingHere icon={NotebookPen}>{t('publicPage.nothingInWindow')}</NothingHere> : null}
-        {weeks.length > 0 ? (
-          <Days
-            weeks={weeks}
-            reader={reader}
-            now={now}
-            // The newest day is today where the grow runs and the reader's window has not closed.
-            running={page.endedAt === null && windowIsCurrent(page.range.endsAt, now)}
-            more={earlier?.more ? { load: earlier.more, pending: earlier.pending } : null}
-            onPicture={shown => setViewing(pictures.findIndex(one => one.mediaId === shown.mediaId))}
-          />
-        ) : null}
-        {viewing !== null && viewing >= 0 ? (
-          <PictureViewer pictures={pictures.map(one => picture(one.mediaId, PUBLIC_WIDTH.cover))} from={viewing} onClose={() => setViewing(null)} />
-        ) : null}
-      </section>
+      {tab === 'diary' && chapter === null ? curves : null}
+      {tab === 'diary' && chapter === null ? (
+        <WeeksView {...reading} weeks={[...page.weeks, ...(earlier?.weeks ?? [])]} more={earlier?.more ? { load: earlier.more, pending: earlier.pending } : null} />
+      ) : null}
+      {tab === 'diary' && chapter !== null ? <ChapterWeeks key={chapter.phaseId} {...reading} /> : null}
+      {tab === 'pictures' ? <PublicPictures key={chapter?.phaseId ?? 'whole'} {...reading} /> : null}
+      {tab === 'plants' ? (
+        <PlantRows
+          rows={(page.plantList ?? []).map(({ stage, ...plant }) => ({ plant, stage, place: null, to: null }))}
+          ended={page.endedAt !== null}
+        />
+      ) : null}
+      {tab === 'feeding' ? <SchemeView scheme={page.scheme} week={current ? page.schemeWeek : null} autoflower={page.type === 'autoflower'} /> : null}
+      {tab === 'report' ? <PublicReport page={page} address={address} base={base} /> : null}
     </article>
+  );
+}
+
+interface Reading {
+  page: PublicGrowPage;
+  address: PublicAddress;
+  now: DateTime;
+  running: boolean;
+  chapter: GrowChapter | null;
+  picturesTo: string;
+  show: (pictures: GrowPicture[], opened: GrowPicture, close: () => void) => ReactNode;
+}
+
+type More = { load: () => void; pending: boolean } | null;
+
+/** The days, for a reader who is handed them and their pictures, and no way into the account behind them. */
+function WeeksView({ page, address, now, running, chapter, picturesTo, show, weeks, more, failed }: Reading & { weeks: GrowDiaryWeek[]; more: More; failed?: ReactNode }) {
+  const { t } = useTranslation();
+  if (weeks.length === 0 && more === null) return <NothingHere icon={NotebookPen}>{t(chapter ? 'grow.phases.nothing' : 'publicPage.nothingInWindow')}</NothingHere>;
+
+  const reader: DiaryReader = {
+    zone: null,
+    readingNames: page.readingNames,
+    picture: address.picture,
+    cameras: [],
+    byline: false,
+    // By name whatever the counts switch says: a line about some of them says which.
+    plants: page.plants,
+    thumbnails: true,
+    correct: () => undefined,
+    curveOf: () => null,
+    curvesOf: () => null,
+  };
+
+  return <DiaryView weeks={weeks} reader={reader} chapter={chapter} picturesTo={picturesTo} failed={failed} show={show} days={{ now, running, more }} />;
+}
+
+function ChapterWeeks(reading: Reading) {
+  const read = usePublicChapterWeeks(reading.address, daysOfChapter(reading.chapter));
+
+  if (read.isPending) return <Waiting lines={4} />;
+  if (!read.data) return <LoadFailed retry={() => void read.refetch()} />;
+
+  return (
+    <WeeksView
+      {...reading}
+      failed={<RefreshFailed failedAt={read.isError ? read.dataUpdatedAt : null} now={reading.now} />}
+      weeks={itemsOf(read.data)}
+      more={read.hasNextPage ? { load: () => void read.fetchNextPage(), pending: read.isFetchingNextPage } : null}
+    />
+  );
+}
+
+function PublicPictures({ address, now, running, chapter, show }: Reading) {
+  const read = usePublicPictures(address, daysOfChapter(chapter));
+
+  if (read.isPending) return <Waiting lines={4} />;
+  if (!read.data) return <LoadFailed retry={() => void read.refetch()} />;
+
+  return (
+    <PicturesView
+      weeks={itemsOf(read.data)}
+      chapter={chapter}
+      picture={address.picture}
+      userId={null}
+      running={running}
+      watched={false}
+      failed={<RefreshFailed failedAt={read.isError ? read.dataUpdatedAt : null} now={now} />}
+      more={read.hasNextPage ? { load: () => void read.fetchNextPage(), pending: read.isFetchingNextPage, failed: read.isFetchNextPageError } : null}
+      show={show}
+    />
+  );
+}
+
+function PublicReport({ page, address, base }: { page: PublicGrowPage; address: PublicAddress; base: string }) {
+  const { t } = useTranslation();
+  const report = usePublicReport(address);
+
+  if (report.isPending) return <Waiting lines={4} />;
+  if (!report.data) return <LoadFailed retry={() => void report.refetch()} />;
+
+  return (
+    <ReportView
+      report={report.data}
+      plants={page.plants}
+      picturesTo={growTabPath(base, 'pictures')}
+      diaryTo={base}
+      picture={address.picture}
+      zone={null}
+      measurements={page.readingNames}
+      byline={false}
+      nameOf={({ phaseId, stage, preset }) =>
+        chapterName(t, page.chapters?.find(chapter => chapter.phaseId === phaseId) ?? { stage, preset, split: null })
+      }
+      whereOf={() => null}
+      // The calendar the days are counted on is the grower's, whose zone a reader from outside is not told.
+      dayOf={() => null}
+      correct={() => undefined}
+    />
   );
 }
 
@@ -217,31 +353,6 @@ function Facts({ page }: { page: PublicGrowPage }) {
   ].filter((part): part is string => Boolean(part));
 
   return <p className={styles.facts}>{parts.join(' · ')}</p>;
-}
-
-/** The same five figures the owner's own Report tab counts, so a diary reads alike from both sides. */
-function Totals({ page }: { page: PublicGrowPage }) {
-  const { t } = useTranslation();
-  const { totals } = page;
-
-  return (
-    <dl className={`${ui.strip} ${ui.stripEven} ${styles.totals}`}>
-      {page.dayNumber !== null ? <Total value={page.dayNumber} label={t('grow.report.days', { count: page.dayNumber })} /> : null}
-      <Total value={totals.entryCount} label={t('grow.report.entries', { count: totals.entryCount })} />
-      <Total value={totals.waterCount} label={t('grow.report.waters', { count: totals.waterCount })} />
-      <Total value={totals.feedCount} label={t('grow.report.feeds', { count: totals.feedCount })} />
-      <Total value={totals.photoCount} label={t('grow.report.photos', { count: totals.photoCount })} />
-    </dl>
-  );
-}
-
-function Total({ value, label }: { value: number; label: string }) {
-  return (
-    <div>
-      <dd className={`figure ${ui.stripValue}`}>{value}</dd>
-      <dt className="caption">{label}</dt>
-    </div>
-  );
 }
 
 /**
