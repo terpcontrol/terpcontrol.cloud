@@ -1,17 +1,5 @@
 import { z } from 'zod';
-import {
-  accountLayers,
-  diaryChoice,
-  id,
-  instant,
-  named,
-  notificationChannel,
-  page,
-  severity,
-  subjectRef,
-  unitPreference,
-  webhookMethod,
-} from './common.js';
+import { accountLayers, diaryChoice, id, instant, named, notificationChannel, page, severity, subjectRef, unitPreference, webhookMethod } from './common.js';
 
 /**
  * The account half of `/v1`: who somebody is, how they are signed in, and how
@@ -86,9 +74,7 @@ export const userPreferences = named(
     newsSeenAt: instant()
       .nullable()
       .optional()
-      .describe(
-        "When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored.",
-      ),
+      .describe("When this person last opened What's new; newer items count as unread. Null until they first do, and then what came after the account was made counts, from 2026-12-01 at the earliest. A body that leaves it out keeps what is stored."),
     deviceOfferDeclined: z
       .boolean()
       .optional()
@@ -207,9 +193,7 @@ export const user = named(
     email: z.string(),
     isAdmin: z.boolean(),
     isActive: z.boolean(),
-    isDemo: z
-      .boolean()
-      .describe('Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is.'),
+    isDemo: z.boolean().describe('Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is.'),
     // Only an account that signed itself up is sent one; an account an
     // administrator created has none. Serialised to an administrator alone,
     // because handing the code over is how such an account is activated.
@@ -240,8 +224,8 @@ export const user = named(
 export const premiumFree = named(
   'PremiumFree',
   z.object({
-    stillWidth: z.number().int().positive().nullable().describe("The width a free camera's stills are served at; null is the stored picture whole."),
-    stillDays: z.number().int().positive().nullable().describe("How long a free camera's stills are kept; null is for as long as an entitled one's."),
+    stillWidth: z.number().int().positive().nullable().describe('The width a free camera\'s stills are served at; null is the stored picture whole.'),
+    stillDays: z.number().int().positive().nullable().describe('How long a free camera\'s stills are kept; null is for as long as an entitled one\'s.'),
     timelapseDays: z.number().int().positive().nullable(),
   }),
 );
@@ -287,16 +271,14 @@ export const meClimateRetention = named(
       .int()
       .positive()
       .nullable()
-      .describe(
-        "The install's own window, which applies where the account has named none. Null where the install has named none either, and then nothing is ever swept.",
-      ),
+      .describe('The install\'s own window, which applies where the account has named none. Null where the install has named none either, and then nothing is ever swept.'),
     appliesDays: z
       .number()
       .int()
       .positive()
       .nullable()
       .describe(
-        "What will actually happen to this account's raw samples: its own window where it named one, otherwise the install's. Null keeps them for ever. A tent may name a window of its own, which wins for the devices standing in it.",
+        'What will actually happen to this account\'s raw samples: its own window where it named one, otherwise the install\'s. Null keeps them for ever. A tent may name a window of its own, which wins for the devices standing in it.',
       ),
   }),
 );
@@ -315,26 +297,20 @@ export const me = named(
     climateRetention: meClimateRetention,
     pushPublicKey: z.string().nullable().describe('VAPID public key; null until the install configures a key pair.'),
     telegramAvailable: z.boolean(),
-    pushSubscribed: z
-      .boolean()
-      .describe('Whether any browser of this account is subscribed to push, so a screen can say whether the push row of the grid goes anywhere.'),
+    pushSubscribed: z.boolean().describe('Whether any browser of this account is subscribed to push, so a screen can say whether the push row of the grid goes anywhere.'),
     layers: accountLayers,
     pendingEmail: z
       .string()
       .nullable()
-      .describe(
-        'The login address this account asked to move to and that waits for the code mailed to it. Null where no change waits; until it is confirmed, the address above is still the one to sign in with.',
-      ),
+      .describe('The login address this account asked to move to and that waits for the code mailed to it. Null where no change waits; until it is confirmed, the address above is still the one to sign in with.'),
     emailKept: z
       .boolean()
-      .describe(
-        'Whether this is the account the install is configured with, whose address is how the install finds it at every start and so is not changed from here.',
-      ),
+      .describe('Whether this is the account the install is configured with, whose address is how the install finds it at every start and so is not changed from here.'),
     termsToAccept: z
       .string()
       .nullable()
       .describe(
-        "The terms of use this account still has to accept before it goes on, as the address they are published at: the install's current terms where the account has not accepted that very address. Null where the install has none, where they are accepted, and for an administrator.",
+        'The terms of use this account still has to accept before it goes on, as the address they are published at: the install\'s current terms where the account has not accepted that very address. Null where the install has none, where they are accepted, and for an administrator.',
       ),
   }),
 );
@@ -442,10 +418,7 @@ export const userCreate = named(
     // The one address nobody has vouched for yet, and the only way back in: it has to be one a mail can reach. Signing
     // in and what an administrator creates stay free text, for the accounts whose login never was an address.
     email: z.string().trim().pipe(z.email()),
-    acceptTerms: z
-      .literal(true)
-      .optional()
-      .describe("Confirms being at least 18 and accepting the install's terms of use, which it asks for where it has any."),
+    acceptTerms: z.literal(true).optional().describe('Confirms being at least 18 and accepting the install\'s terms of use, which it asks for where it has any.'),
   }),
 );
 
@@ -680,7 +653,10 @@ export const adminUserPage = named('AdminUserPage', page(user));
  * set; both are optional, and an account made this way is active at once and has
  * no activation code, because whoever created it can hand the password over.
  */
-export const adminUserCreate = named('AdminUserCreate', accountCreate.extend(user.pick({ isAdmin: true, isActive: true }).partial().shape));
+export const adminUserCreate = named(
+  'AdminUserCreate',
+  accountCreate.extend(user.pick({ isAdmin: true, isActive: true }).partial().shape),
+);
 
 /**
  * `PATCH /admin/users/{id}`: the same fields, each only if it changes. `password`
