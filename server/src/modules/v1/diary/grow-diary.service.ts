@@ -35,7 +35,7 @@ import {
   toldOf,
   writtenFor,
 } from './diary-entries';
-import { DayStill, WeekFilm, endOfFilm, middleOfFilm, stillsOfDays, viewsOf, watchableOf, weekFilmsOf } from './diary-pictures';
+import { DayStill, WeekFilm, daysShownBy, endOfFilm, middleOfFilm, stillsOfDays, viewsOf, watchableOf, weekFilmsOf } from './diary-pictures';
 import {
   DiaryDay,
   DiaryWeek,
@@ -301,13 +301,11 @@ export class GrowDiaryService {
     const phase = headlinePhaseAt(grow, at);
     // A film is cut on the calendar's weeks, which are not the grow's: it is this week's where most of it lies here,
     // which is where its middle does.
-    // Two cameras, or a grow that moved within the week, leave it more than one film: the longer tells more of it.
-    const film = watchableOf(world.films, grow)
+    // Two cameras, or a grow that moved within the week, leave it more than one film: the one with more days of the grow
+    // tells more of it, and of two with as many the one with more to watch.
+    const [film = null] = watchableOf(world.films, grow)
       .filter(one => within(week, middleOfFilm(one, horizon)))
-      .reduce<(typeof world.films)[number] | null>(
-        (best, one) => (best === null || (one.lengthSeconds ?? 0) > (best.lengthSeconds ?? 0) ? one : best),
-        null,
-      );
+      .sort((one, other) => daysShownBy(other, grow) - daysShownBy(one, grow) || (other.lengthSeconds ?? 0) - (one.lengthSeconds ?? 0));
     const last = week.days[week.days.length - 1]?.dayNumber ?? week.dayFrom;
 
     return {

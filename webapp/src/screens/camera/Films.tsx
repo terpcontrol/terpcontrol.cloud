@@ -186,7 +186,7 @@ export function FilmsSheet({
         <ul className={ui.group} aria-label={t('camera.allFilms')}>
           {made.map(film => (
             <li key={film.id}>
-              {/* A grow's part of a week cannot be asked for: the server makes it again by itself. */}
+              {/* A grow's part of a week cannot be asked for: the answer would be the week's own film. */}
               <Film
                 mediaId={film.id}
                 mayOwn={mayOwn}

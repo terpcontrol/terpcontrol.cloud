@@ -337,7 +337,7 @@ way and what the code has to respect. Internal notes on the camera exist.
   own runs across one of its ends. A day and a month have none, which no diary plays. A stay cut because its owner lost
   the access to the place (`seenUntil`) has none either: that is worked out per read and may end again. The grow's own
   diary and report tell such a week by the parts for its owner as well, unless the films of the grow alone, of any
-  camera, leave a day of what the week's own shows of it out, or half of that; and they leave out the part of another
+  camera, leave out a day the week's own shows of it, or most of it and tell nothing else of that week; and they leave out the part of another
   grow that stood beside it (`watchableOf`). The measure is the time a film shows of the grow, never its length: the
   whole week of a tent the grow left on its first morning is longer than the part of the tent it moved to.
 - The open period is rebuilt only after 1 h (day), 4 h (week) or 12 h (month) of new stills past the film's end, a

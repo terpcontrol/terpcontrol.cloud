@@ -1145,8 +1145,11 @@ describe('the chapters a diary is entered by', () => {
 
     expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-before', 'film-after']);
 
-    // Too short there to be watched, the week of a tent the grow had almost left is still no film of it.
+    // Without the part of the place it left, only that week´s own shows those three days.
     await db.media.updateOne({ id: 'film-before' }, { $set: { lengthSeconds: 1 } });
+    expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-week']);
+
+    // Too short there to be watched, the week of a tent the grow had almost left is still no film of it.
     await db.grows.updateOne({ id: GROW }, { $set: { 'placements.0.endedAt': onDay(25, 0), 'placements.1.startedAt': onDay(25, 0) } });
     await db.media.updateOne({ id: 'film-after' }, { $set: { capturedAt: onDay(25, 0) } });
     expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-after']);

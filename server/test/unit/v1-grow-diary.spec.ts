@@ -1118,6 +1118,40 @@ describe('the pictures of a diary', () => {
     expect(page.items[1].film).toBeNull();
   });
 
+  it('tell a week the grow moved in by the film that shows more of it, however long the other plays', async () => {
+    const moved = berlin(10, '00:00');
+    const [stay] = (await db.grows.findOne({ id: GROW }).lean())!.placements;
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { ...stay, endedAt: moved },
+            { ...stay, id: 'placement-spare', spaceId: SPARE_TENT, startedAt: moved },
+          ],
+        },
+      },
+    );
+    await db.cameras.create({ id: 'camera-2', ownerId: OWNER, kind: 'rtsp', spaceId: SPARE_TENT, name: 'Cam 2' });
+    const own = (await db.media.findOne({ id: 'film-week' }, { _id: 0 }).lean())!;
+    await db.media.create([
+      // Made again after pictures of it were deleted, which cuts it more closely.
+      { ...own, id: 'film-before', endsAt: moved, spanEndsAt: moved, lengthSeconds: 60 },
+      {
+        ...own,
+        id: 'film-after',
+        cameraId: 'camera-2',
+        filmedIn: [SPARE_TENT],
+        capturedAt: moved,
+        endsAt: NOW,
+        spanEndsAt: own.endsAt,
+        lengthSeconds: 10,
+      },
+    ]);
+
+    expect((await read()).items[0].film).toEqual({ mediaId: 'film-after', dayFrom: 9, dayTo: 11, lengthSeconds: 10 });
+  });
+
   it('offer no film that is over before it has begun', async () => {
     await db.media.updateOne({ id: 'film-week' }, { $set: { lengthSeconds: 1 } });
 

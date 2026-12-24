@@ -214,45 +214,44 @@ const filmsOf = async (
     .lean<WeekFilm[]>();
 };
 
+const A_DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
  * The films with something to watch, and none beside others that show as much of the grow. A week the grow stood in a
  * place for only a part of has a film of that part beside its own, which shows the days around the grow too: that one is
- * told only where the films of the grow alone, of any camera, leave a good deal of what it shows of the grow out. Of
- * those a camera's longer one is told: the part of a grow beside this one is nothing new next to the whole week.
+ * told only where the films of the grow alone leave a day of it out that this one shows, or most of it and tell nothing
+ * else of the week. Of the films of the grow alone a camera's longer one is told: the part of a grow beside this one is
+ * nothing new next to the whole week. Two films of one week are made at different times of its last day, so what is left
+ * out is measured generously.
  */
 export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument, 'placements' | 'endedAt'>): WeekFilm[] => {
   const watchable = films.filter(film => (film.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS);
   const ofTheGrow = watchable
     .filter(film => film.window === 'week' && timesBeside(film, grow).some(time => time.startsAt <= film.capturedAt && endOf(film) <= time.endsAt))
     .sort((one, other) => lengthOf([spanOf(other)]) - lengthOf([spanOf(one)]));
-  const told = ofTheGrow.filter(
-    (film, index) =>
-      !showAsMuch(
-        ofTheGrow.slice(0, index).filter(longer => longer.cameraId === film.cameraId),
-        film,
-        [spanOf(film)],
-      ),
-  );
+  const told = ofTheGrow.filter((film, index) => {
+    const longer = ofTheGrow.slice(0, index).filter(one => one.cameraId === film.cameraId);
+    const length = lengthOf([spanOf(film)]);
+    return length === 0 || length - lengthOf(shownBy(longer, spanOf(film))) > Math.min(A_DAY_MS, length / 2);
+  });
 
   return watchable.filter(film => {
     if (film.window !== 'week' || told.includes(film)) return true;
     if (ofTheGrow.includes(film)) return false;
 
     const times = clipped(timesBeside(film, grow), spanOf(film));
-    return times.length === 0 || !showAsMuch(told, film, times);
+    const length = lengthOf(times);
+    const leftOut = length - times.reduce((sum, time) => sum + lengthOf(shownBy(told, time)), 0);
+    return leftOut >= A_DAY_MS || (leftOut >= length / 2 && shownBy(told, spanOf(film)).length === 0);
   });
 };
 
-const A_DAY_MS = 24 * 60 * 60 * 1000;
+/** How many days of the grow a film shows, which is what one is chosen by: how long it plays says how closely it was cut. */
+export const daysShownBy = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'endedAt'>): number =>
+  Math.round(lengthOf(clipped(timesBeside(film, grow), spanOf(film))) / A_DAY_MS);
 
-/**
- * Whether some films show as much, inside the span of another, as that one shows of the grow. Two films of one week are
- * made at different times of its last day, so up to a day may be missing, and never half of it.
- */
-const showAsMuch = (films: readonly WeekFilm[], film: WeekFilm, times: readonly Span[]): boolean => {
-  const length = lengthOf(times);
-  return lengthOf(clipped(joined(films.map(spanOf)), spanOf(film))) >= length - Math.min(A_DAY_MS, length / 2);
-};
+/** What some films show of a stretch. */
+const shownBy = (films: readonly WeekFilm[], stretch: Span): Span[] => clipped(joined(films.map(spanOf)), stretch);
 
 /** When the grow stood where a film shows. */
 const timesBeside = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'endedAt'>): Span[] =>
