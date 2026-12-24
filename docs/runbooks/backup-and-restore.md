@@ -1,7 +1,7 @@
 ---
 summary: Backing up and restoring a stack beyond the README's commands - what a backup holds and misses, one-database backups, deploy hosts, restoring into a migrated database or from another install
-updated: 2026-12-23
-source: the S3 bucket for pictures (2026-11-27); backup.sh, restore.sh, scripts/compose.sh and server/src/migrations/README.md as of 2026-10-08; commits 2025-10-30..2026-10-06; the production hotfix of 2026-09-23 (backup on a deploy host); a failed scheduled backup and the disk peak measured on 2026-11-26; the full disk the nightly backup caused on 2026-11-27
+updated: 2026-12-24
+source: nightly backups the space check refused unseen, and the scheduled jobs' log and retention (Chris, 2026-12-24); the S3 bucket for pictures (2026-11-27); backup.sh, restore.sh, scripts/compose.sh and server/src/migrations/README.md as of 2026-10-08; commits 2025-10-30..2026-10-06; the production hotfix of 2026-09-23 (backup on a deploy host); a failed scheduled backup and the disk peak measured on 2026-11-26; the full disk the nightly backup caused on 2026-11-27
 paths:
   - backup.sh
   - restore.sh
@@ -40,18 +40,19 @@ needs beyond them.
 | `./restore.sh <name>.mongodump` (or `.influxdump`) | that one only |
 
 The Mongo dump is streamed straight to the host. The InfluxDB backup has to be a directory in the container first;
-its tar is streamed out and the directory removed before the Mongo dump starts. So the peak is about twice the
-InfluxDB backup, or the InfluxDB file plus the Mongo dump, whichever is larger - about 33 GB for a 17.7 GB Mongo and a
-15 GB Influx backup (2026-11-27; the version before streamed nothing and peaked at about 63 GB). A scheduled backup
-that keeps earlier files until the new ones are written needs that on top of them, and a cleanup by age
-(`find -mtime +0`) keeps a manual backup from the day before as well.
+`tar --remove-files` deletes each file there once it is streamed out, so the two copies never add up. The peak is the
+InfluxDB file plus the Mongo dump (or plus one shard, if that is larger). Until 2026-12-24 the directory stayed until
+the tar was complete, and the peak was twice the InfluxDB backup. A scheduled backup that keeps earlier files until
+the new ones are written needs that on top of them, and a cleanup by age (`find -mtime +0`) keeps a manual backup
+from the day before as well.
 
 Before each step `backup.sh` estimates the size from the database (the data size of all MongoDB databases, the size
-of InfluxDB's engine directory - both a little above the real files) and stops with `not enough disk space` when the
-free space minus `BACKUP_RESERVE_GB` (default 5) would not hold it: a backup that runs the disk full takes down the
-databases of every stack on it ([data-operations.md](../knowledge/data-operations.md#disk-space)). On any failure it
-removes what it left in the containers and its unfinished `*.partial` file, and ends with `BACKUP FAILED` on stderr;
-only complete files carry the backup's name.
+of InfluxDB's engine directory; the first is close to the real file, the second about half as much again, because the
+backup is compressed) and stops with `not enough disk space` when the free space minus `BACKUP_RESERVE_GB` (default
+5) would not hold it: a backup that runs the disk full takes down the databases of every stack on it
+([data-operations.md](../knowledge/data-operations.md#disk-space)). On any failure it removes what it left in the
+containers and its unfinished `*.partial` file, and ends with `BACKUP FAILED` on stderr; only complete files carry
+the backup's name.
 
 ## On a deploy host
 
@@ -66,10 +67,22 @@ only complete files carry the backup's name.
   file through `xargs` (before December 2026) stops at its first line, or loads nothing, once a value holds a space or
   a quote. It happened with `CUSTOM_SCRIPT_TAG`: cron's output went nowhere, so the backup failed silently
   (2026-11-26). Today's reads the file line by line and stops only at a line it cannot read, naming its number. Check
-  that the newest backup carries today's date: a backup the space check refuses is just as silent there.
-- Production's scheduled copy got the `backup.sh` of PR #198 before it was merged (Chris, 2026-11-27: the old
-  script would have run the disk full again the next night); the replaced one is kept beside it with a `.bak-<date>`
-  suffix. After the merge, compare the copy with master's `backup.sh` and copy again if review changed it.
+  that the newest backup carries today's date.
+- **Send a scheduled job's output to a file** (`>> <backup-dir>/backup.log 2>&1` at the end of the cron line). Cron
+  mails it, and without a mail server on the host it drops it (`No MTA installed, discarding output` in cron's
+  journal). So the space check refused 4 of 27 nightly backups before anybody noticed (found 2026-12-24). The signs: a
+  run that ends after a second or two instead of minutes, and no dump of either database for that night, since a
+  refused InfluxDB backup ends the script before the Mongo dump.
+- **Kept dumps count against the space check**: it wants the size of InfluxDB's engine directory plus the reserve
+  free beside them, and the need grows with the readings. When it starts to refuse, keep fewer dumps: the reserve is
+  for what else writes to the disk meanwhile, and pictures moved to S3 shrink only the Mongo dump. Production went from
+  four days of four-hourly Mongo dumps to two for that reason (`-mtime +1`; Chris, 2026-12-24), when the check still
+  wanted twice the engine directory.
+- `find -mtime +0` before a nightly backup spares last night's file (minutes short of 24 hours old) and deletes the one
+  before. After a refused night, the next run therefore deletes the only InfluxDB dump left before it writes a new
+  one: make one by hand first (`./backup.sh influx`).
+- Production's scheduled jobs run the deploy directory's `backup.sh` (seen 2026-12-24), so a change reaches them with
+  the next deploy, not with the merge.
 - A tree from before 2026-09-18 (a hotfix on an old base) has a `backup.sh` that ignores `COMPOSE_OPTIONS`. Where the
   project name comes from a `-p` flag there, run `mongodump` in the container directly.
 

@@ -5,8 +5,8 @@
 # backup that fills it takes down MongoDB and InfluxDB of every stack there, so
 # this script keeps its peak low and refuses rather than run the disk full:
 # - the Mongo dump is streamed out of the container, never written inside it;
-# - the InfluxDB backup has to be a directory in the container first, its tar is
-#   streamed out, and the directory is removed before the Mongo dump starts;
+# - the InfluxDB backup has to be a directory in the container first; tar removes
+#   each file there once it is streamed out, so the two copies never add up;
 # - before each step it estimates the size from the database and stops when the
 #   free space minus BACKUP_RESERVE_GB (default 5) would not hold it;
 # - whatever happens, it removes what it left in the containers, and a file it
@@ -61,19 +61,18 @@ require_space() {
 TARGET_DIR="$(dirname "$BACKUP_FILENAME")"
 
 if [ "$BACKUP_TARGET" != "mongo" ]; then
-    # The backup copies the TSM files, so the engine directory is an upper bound.
+    # The backup holds the TSM files compressed, so the engine directory is an upper bound.
     influx_kb="$(terpcontrol_compose exec -T influxdb du -sk /var/lib/influxdb2/engine | awk '{ print $1 }')"
     require_space "the InfluxDB backup in its container" "$influx_kb" "$(free_kb_in influxdb)"
-    # Container and host file are usually on the same disk: both count there.
-    require_space "the InfluxDB backup" "$(( influx_kb * 2 ))" "$(free_kb_host "$TARGET_DIR")"
+    # Not twice that where container and host file share a disk: the one shrinks as the other grows.
+    require_space "the InfluxDB backup" "$influx_kb" "$(free_kb_host "$TARGET_DIR")"
 
     terpcontrol_compose exec -T influxdb rm -rf /influxdb-backup.tar /influxdb-backup/
     terpcontrol_compose exec -T influxdb influx backup --token "$INFLUXDB_TOKEN" /influxdb-backup
     PARTIAL="${BACKUP_FILENAME}.influxdump.partial"
-    terpcontrol_compose exec -T influxdb tar cf - /influxdb-backup > "$PARTIAL"
+    terpcontrol_compose exec -T influxdb tar cf - --remove-files /influxdb-backup > "$PARTIAL"
     mv "$PARTIAL" "${BACKUP_FILENAME}.influxdump"
     PARTIAL=""
-    terpcontrol_compose exec -T influxdb rm -rf /influxdb-backup/
 fi
 
 if [ "$BACKUP_TARGET" != "influx" ]; then
