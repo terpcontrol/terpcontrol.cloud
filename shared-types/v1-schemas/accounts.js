@@ -591,7 +591,7 @@ exports.apiTokenAuthorization = (0, common_js_1.named)('ApiTokenAuthorization', 
     state: zod_1.z.string().max(2000).optional(),
     codeChallenge: zod_1.z.string().min(43).max(128).optional(),
     codeChallengeMethod: zod_1.z.enum(['S256', 'plain']).optional(),
-    access: exports.apiTokenAccess.optional().describe('What an assistant may do; `write` where nothing is said. The other clients take no choice.'),
+    access: exports.apiTokenAccess.optional().describe('What an assistant may do; `read` where nothing is said. The other clients take no choice.'),
     allow: zod_1.z.boolean().describe('false answers the client `access_denied`.'),
 }));
 /**

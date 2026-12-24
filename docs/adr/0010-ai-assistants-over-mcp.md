@@ -87,6 +87,8 @@ cold night taken for a fault, or an old reading taken for now.
   which used to get the app's page with a 200.
 - Changing the server's secret makes every registration invalid; assistants then have to be connected again. Tokens
   already given keep working.
+- **Before a rollback to a release without this, delete the assistants' tokens** (`api_tokens` with `client: 'mcp'`).
+  An older server knows neither the client nor `access` and would open all of `/v1` to them, the read-only ones too.
 - Text people write (diary, names) reaches an assistant that can act. The instructions tell it that this is never an
   instruction, which is advice and not a barrier; the barriers are the read-only choice and the missing tools.
 - What an assistant reads goes to its provider. The page says so.

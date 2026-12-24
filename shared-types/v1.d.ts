@@ -948,7 +948,7 @@ export interface ApiTokenAuthorization {
   codeChallenge?: string;
   codeChallengeMethod?: 'S256' | 'plain';
   /**
-   * What an assistant may do; `write` where nothing is said. The other clients take no choice.
+   * What an assistant may do; `read` where nothing is said. The other clients take no choice.
    */
   access?: 'read' | 'write';
   /**

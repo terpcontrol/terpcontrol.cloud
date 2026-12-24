@@ -765,7 +765,7 @@ export const apiTokenAuthorization = named(
     state: z.string().max(2000).optional(),
     codeChallenge: z.string().min(43).max(128).optional(),
     codeChallengeMethod: z.enum(['S256', 'plain']).optional(),
-    access: apiTokenAccess.optional().describe('What an assistant may do; `write` where nothing is said. The other clients take no choice.'),
+    access: apiTokenAccess.optional().describe('What an assistant may do; `read` where nothing is said. The other clients take no choice.'),
     allow: z.boolean().describe('false answers the client `access_denied`.'),
   }),
 );

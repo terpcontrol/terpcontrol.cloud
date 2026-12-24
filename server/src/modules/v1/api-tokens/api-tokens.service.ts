@@ -245,7 +245,7 @@ export class ApiTokensService {
         codeHash: hashSecret(code),
         userId,
         clientId: request.clientId,
-        access: client === 'mcp' ? (request.access ?? 'write') : 'write',
+        access: client === 'mcp' ? (request.access ?? 'read') : 'write',
         redirectUri: request.redirectUri,
         codeChallenge: request.codeChallenge ?? null,
         codeChallengeMethod: request.codeChallenge ? (request.codeChallengeMethod ?? 'plain') : null,

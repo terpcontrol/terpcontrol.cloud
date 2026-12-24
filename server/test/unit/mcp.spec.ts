@@ -288,6 +288,18 @@ describe('a history as a table', () => {
       ['2026-01-03 00:00', 11],
       ['2026-01-04 00:00', 12],
     ]);
+
+    // A later day without extremes is one that was sampled once.
+    points.push({ measuredAt: at(5), value: 13 });
+    const longer = {
+      deviceId: 'a',
+      startsAt: at(1),
+      endsAt: at(5),
+      stepSeconds: 86400,
+      metrics: [{ metric: 'temperature' as const, points }],
+      outputs: [],
+    };
+    expect(tableOf(longer, 'UTC').rows.at(-1)).toEqual(['2026-01-05 00:00', 13]);
   });
 });
 

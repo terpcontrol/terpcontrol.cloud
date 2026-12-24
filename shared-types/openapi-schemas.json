@@ -2127,7 +2127,7 @@
         ]
       },
       "access": {
-        "description": "What an assistant may do; `write` where nothing is said. The other clients take no choice.",
+        "description": "What an assistant may do; `read` where nothing is said. The other clients take no choice.",
         "type": "string",
         "enum": [
           "read",

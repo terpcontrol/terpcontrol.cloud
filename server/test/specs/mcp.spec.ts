@@ -23,7 +23,7 @@ const register = async (body: Record<string, unknown> = {}) =>
       .expect(201)
   ).body;
 
-const signIn = async (session: Session, access?: 'read' | 'write') => {
+const signIn = async (session: Session, access: 'read' | 'write' = 'write') => {
   const { client_id: clientId } = await register();
   const verifier = randomBytes(32).toString('base64url');
   const { redirectTo } = (
@@ -140,6 +140,14 @@ describe('finding and signing in', () => {
     expect((await ask({ ...proof, codeChallengeMethod: 'plain' }).expect(400)).body.code).toBe('pkce_required');
     expect((await ask({ ...proof, redirectUri: 'https://attacker.example/' }).expect(400)).body.code).toBe('redirect_uri_mismatch');
     expect(new URL((await ask({ allow: false, ...proof }).expect(200)).body.redirectTo).searchParams.get('error')).toBe('access_denied');
+
+    // Nobody who said nothing about changes has allowed any.
+    const verifier = randomBytes(32).toString('base64url');
+    const codeChallenge = createHash('sha256').update(verifier).digest('base64url');
+    const { redirectTo } = (await ask({ codeChallenge, codeChallengeMethod: 'S256' }).expect(200)).body;
+    const code = new URL(redirectTo).searchParams.get('code');
+    const exchange = { grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: REDIRECT, code_verifier: verifier };
+    expect((await anonymous().post('/oauth/token').type('form').send(exchange).expect(200)).body.scope).toBe('read');
 
     // A token for another server is not asked for here.
     await anonymous()

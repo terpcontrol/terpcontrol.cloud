@@ -55,7 +55,9 @@ const meanOf = (values: { value: number; weight: number }[]): number => {
  * stamped at the start of their UTC day, while every other point is stamped at
  * the end of its window. In windows shorter than a day such a point stands
  * alone: nothing else was kept of the day before it or of its own. In longer
- * ones it is told by its missing extremes, which every window of samples has.
+ * ones it is told by its missing extremes, and by lying before every window
+ * that has some: a window of one sample has none either, but only the oldest
+ * days are kept as means.
  */
 const keptDaysOf = (series: DeviceSeries, stepMs: number): Set<number> => {
   const points = [...series.metrics, ...series.outputs].flatMap(column => column.points).filter(point => point.value !== null);
@@ -74,9 +76,9 @@ const keptDaysOf = (series: DeviceSeries, stepMs: number): Set<number> => {
   }
 
   const measured = series.metrics.flatMap(column => column.points).filter(point => point.value !== null);
-  const sampled = new Set(measured.filter(point => point.min !== undefined).map(point => Date.parse(point.measuredAt)));
+  const sampledFrom = Math.min(...measured.filter(point => point.min !== undefined).map(point => Date.parse(point.measuredAt)));
   const ofReadings = new Set(measured.map(point => Date.parse(point.measuredAt)));
-  return new Set(midnights.filter(at => ofReadings.has(at) && !sampled.has(at)));
+  return new Set(midnights.filter(at => ofReadings.has(at) && at < sampledFrom));
 };
 
 export const tableOf = (series: DeviceSeries, zone: string) => {

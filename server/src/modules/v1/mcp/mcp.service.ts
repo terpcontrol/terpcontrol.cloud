@@ -28,6 +28,8 @@ export class McpService {
     // Every tool answers once and nothing announces changes, so an answer is one JSON body. Clients of the protocol from
     // before 2026 get the same as an event stream, which the SDK does not let us choose; it ends with the answer, too.
     responseMode: 'json',
+    // The SDK warns at every start that this drops notifications sent before an answer. No tool sends any.
+    logger: { warn: (...args: unknown[]) => logger.debug(`MCP: ${args.join(' ')}`) },
     // A client may ask to be told of changes, which is a stream held open for good. There are none to tell.
     maxSubscriptions: 0,
     onerror: error => logger.debug(`MCP: ${errorText(error)}`),
