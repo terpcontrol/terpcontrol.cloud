@@ -195,7 +195,9 @@ describe('drying started with 24 hours of light', () => {
       const asked = { temperature: 18, humidity: 58 };
       const drying = await write(fridge, { ...always, day: asked, night: asked }, true);
       expect(drying).toMatchObject({ workmode: 'dry', night: asked });
-      expect(JSON.parse((await simulator.waitFor('configuration')).payload)).toMatchObject({ workmode: 'dry', night: asked });
+      // The document written before may still be on its way when the messages are cleared, on a busy machine.
+      const sent = await simulator.waitFor('configuration', undefined, payload => JSON.parse(payload).workmode === 'dry');
+      expect(JSON.parse(sent.payload)).toMatchObject({ workmode: 'dry', night: asked });
       expect((await live(fridge)).setpoints).toMatchObject({ active: 'night', cycle: 'drying', night: asked });
 
       await owner.client
