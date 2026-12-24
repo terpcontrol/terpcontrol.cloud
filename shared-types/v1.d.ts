@@ -5025,6 +5025,45 @@ export interface GrowPicturesPage {
   nextCursor: string | null;
 }
 
+export interface ChapterFilm {
+  mediaId: string;
+  dayFrom: number;
+  dayTo: number;
+  lengthSeconds: number | null;
+}
+
+export interface GrowChapter {
+  phaseId: string;
+  stage: GrowthStage;
+  preset: string | null;
+  dayFrom: number;
+  /**
+   * Null while the phase is the one the grow is in, as in `GrowReportPhase`.
+   */
+  dayTo: number | null;
+  /**
+   * Set on a phase only some of the plants entered, which lies over the chapters of the grow as a whole; null for those.
+   */
+  split: {
+    /**
+     * How many plants entered it; null where the counts are hidden.
+     */
+    plantCount: number | null;
+  } | null;
+  /**
+   * The lit still nearest the middle of the phase, else the photo written nearest it.
+   */
+  coverMediaId: string | null;
+  /**
+   * Oldest first, each one the reader may play; empty where no camera watched.
+   */
+  films: ChapterFilm[];
+}
+
+export interface GrowChapters {
+  items: GrowChapter[];
+}
+
 export interface GrowReportPhase {
   phaseId: string;
   stage: GrowthStage;
@@ -5045,6 +5084,10 @@ export interface GrowReportPhase {
    * The still nearest the middle of the phase, which is the chapter’s picture.
    */
   coverMediaId: string | null;
+  /**
+   * As `GrowChapter.films`.
+   */
+  films: ChapterFilm[];
   climate: WeekClimate[];
   /**
    * Hours of light per day over the phase, from the controller’s light output; null over a stretch too short or too quiet to say.
@@ -5224,6 +5267,14 @@ export interface PublicAuthor {
   avatarMediaId: string | null;
 }
 
+export interface PublicPlant {
+  id: string;
+  label: string;
+  strain: string;
+  status: PlantStatus;
+  stage: GrowthStage | null;
+}
+
 export interface PublicGrowPage {
   slug: string;
   /**
@@ -5262,9 +5313,25 @@ export interface PublicGrowPage {
    */
   readingNames: ReadingName[];
   /**
-   * The grow’s plants, so a line about some of them names them; none where the counts are hidden.
+   * The grow’s plants by name, so a line about some of them names them, whatever the counts switch says.
    */
   plants: PlantLabel[];
+  /**
+   * The grow’s plants as a list; null where its owner hides how many there are.
+   */
+  plantList: PublicPlant[] | null;
+  /**
+   * What the grow is fed: the grid it carries. Null where it is fed by none.
+   */
+  scheme: GrowScheme | null;
+  /**
+   * The week of the scheme the grow is fed from; null without a scheme or once it has ended.
+   */
+  schemeWeek: number | null;
+  /**
+   * The phases of the grow the reader’s window reaches into, oldest first.
+   */
+  chapters: GrowChapter[];
   weeks: GrowDiaryWeek[];
   /**
    * Pass as `cursor` to the weeks route of the same address for the weeks before these; null where the page holds them all.

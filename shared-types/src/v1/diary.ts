@@ -29,6 +29,7 @@ import {
   shareKind,
   spaceKind,
 } from './common.js';
+import { growScheme, plantStatus } from './growing.js';
 
 /**
  * The timeline and everything that is looked at: entries, pictures, cameras,
@@ -36,8 +37,9 @@ import {
  * open on.
  *
  * Shapes that belong to another domain (a grow, a space, a device, a plant) are
- * referred to by `<resource>Id` only, so this file and its siblings can be read
- * and generated independently.
+ * referred to by `<resource>Id`, so this file and its siblings can be read
+ * independently. The one exception is the page read from outside, which has no
+ * route to a grow of its own and carries what it shows of one.
  */
 
 // ---------------------------------------------------------------------------
@@ -2349,6 +2351,49 @@ export const growPicturesWeek = named(
 export const growPicturesPage = named('GrowPicturesPage', page(growPicturesWeek));
 
 /**
+ * One film of a chapter of the grow, by the days it shows. A film somebody had
+ * made of the whole phase comes first; the days it does not reach, and every
+ * chapter without one, are told by the week films a camera's weeks are cut
+ * into by themselves - so a chapter a camera watched always has something to
+ * play, one after the other.
+ */
+export const chapterFilm = named(
+  'ChapterFilm',
+  z.object({
+    mediaId: id(),
+    dayFrom: z.number().int(),
+    dayTo: z.number().int(),
+    lengthSeconds: z.number().nullable(),
+  }),
+);
+
+/**
+ * A stretch of the grow at one stage, as the way into its diary: what it is
+ * called, which days it covers, a picture of it and its films. It is a
+ * chapter of the report without what costs a read of the time series, so a
+ * page can offer every phase of a long grow before a week of it is read.
+ */
+export const growChapter = named(
+  'GrowChapter',
+  z.object({
+    phaseId: id(),
+    stage: growthStage,
+    preset: z.string().nullable(),
+    dayFrom: z.number().int(),
+    dayTo: z.number().int().nullable().describe('Null while the phase is the one the grow is in, as in `GrowReportPhase`.'),
+    split: z
+      .object({ plantCount: z.number().int().nullable().describe('How many plants entered it; null where the counts are hidden.') })
+      .nullable()
+      .describe('Set on a phase only some of the plants entered, which lies over the chapters of the grow as a whole; null for those.'),
+    coverMediaId: id().nullable().describe('The lit still nearest the middle of the phase, else the photo written nearest it.'),
+    films: z.array(chapterFilm).describe('Oldest first, each one the reader may play; empty where no camera watched.'),
+  }),
+);
+
+/** `GET /grows/{id}/chapters`: oldest first, the order a grow is lived in. */
+export const growChapters = named('GrowChapters', z.object({ items: z.array(growChapter) }));
+
+/**
  * One stretch of the grow at one stage, as the report tells its story: a
  * chapter with its cover, its day range, how it was kept and what was done to
  * the plants in it.
@@ -2371,6 +2416,7 @@ export const growReportPhase = named(
         'Where the plants stood during it, in the order they arrived; null on a shared or public read, which is told the story and not the address.',
       ),
     coverMediaId: id().nullable().describe('The still nearest the middle of the phase, which is the chapter’s picture.'),
+    films: z.array(chapterFilm).describe('As `GrowChapter.films`.'),
     climate: z.array(weekClimate),
     lightHours: z
       .number()
@@ -2577,6 +2623,18 @@ export const publicAuthor = named(
   }),
 );
 
+/** A plant as a page read from outside lists it: what it is and the stage it is in, never where it stands. */
+export const publicPlant = named(
+  'PublicPlant',
+  z.object({
+    id: id(),
+    label: z.string(),
+    strain: z.string(),
+    status: plantStatus,
+    stage: growthStage.nullable(),
+  }),
+);
+
 /**
  * A public diary, whether it was reached by its slug or through a share link.
  *
@@ -2621,7 +2679,11 @@ export const publicGrowPage = named(
     readingNames: z
       .array(readingName)
       .describe('What the grow calls its measurements, so a reading in a line of the diary is named rather than keyed.'),
-    plants: z.array(plantLabel).describe('The grow’s plants, so a line about some of them names them; none where the counts are hidden.'),
+    plants: z.array(plantLabel).describe('The grow’s plants by name, so a line about some of them names them, whatever the counts switch says.'),
+    plantList: z.array(publicPlant).nullable().describe('The grow’s plants as a list; null where its owner hides how many there are.'),
+    scheme: growScheme.nullable().describe('What the grow is fed: the grid it carries. Null where it is fed by none.'),
+    schemeWeek: z.number().int().nullable().describe('The week of the scheme the grow is fed from; null without a scheme or once it has ended.'),
+    chapters: z.array(growChapter).describe('The phases of the grow the reader’s window reaches into, oldest first.'),
     weeks: z.array(growDiaryWeek),
     weeksCursor: z
       .string()

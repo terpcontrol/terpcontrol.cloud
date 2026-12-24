@@ -5,8 +5,9 @@ import { z } from 'zod';
  * open on.
  *
  * Shapes that belong to another domain (a grow, a space, a device, a plant) are
- * referred to by `<resource>Id` only, so this file and its siblings can be read
- * and generated independently.
+ * referred to by `<resource>Id`, so this file and its siblings can be read
+ * independently. The one exception is the page read from outside, which has no
+ * route to a grow of its own and carries what it shows of one.
  */
 /**
  * One reading of one measurement. `key` names a definition in the grow's
@@ -7004,6 +7005,76 @@ export declare const growPicturesPage: z.ZodObject<{
     nextCursor: z.ZodNullable<z.ZodString>;
 }, z.core.$strip>;
 /**
+ * One film of a chapter of the grow, by the days it shows. A film somebody had
+ * made of the whole phase comes first; the days it does not reach, and every
+ * chapter without one, are told by the week films a camera's weeks are cut
+ * into by themselves - so a chapter a camera watched always has something to
+ * play, one after the other.
+ */
+export declare const chapterFilm: z.ZodObject<{
+    mediaId: z.ZodString;
+    dayFrom: z.ZodNumber;
+    dayTo: z.ZodNumber;
+    lengthSeconds: z.ZodNullable<z.ZodNumber>;
+}, z.core.$strip>;
+/**
+ * A stretch of the grow at one stage, as the way into its diary: what it is
+ * called, which days it covers, a picture of it and its films. It is a
+ * chapter of the report without what costs a read of the time series, so a
+ * page can offer every phase of a long grow before a week of it is read.
+ */
+export declare const growChapter: z.ZodObject<{
+    phaseId: z.ZodString;
+    stage: z.ZodEnum<{
+        germination: "germination";
+        seedling: "seedling";
+        vegetative: "vegetative";
+        flowering: "flowering";
+        drying: "drying";
+        curing: "curing";
+    }>;
+    preset: z.ZodNullable<z.ZodString>;
+    dayFrom: z.ZodNumber;
+    dayTo: z.ZodNullable<z.ZodNumber>;
+    split: z.ZodNullable<z.ZodObject<{
+        plantCount: z.ZodNullable<z.ZodNumber>;
+    }, z.core.$strip>>;
+    coverMediaId: z.ZodNullable<z.ZodString>;
+    films: z.ZodArray<z.ZodObject<{
+        mediaId: z.ZodString;
+        dayFrom: z.ZodNumber;
+        dayTo: z.ZodNumber;
+        lengthSeconds: z.ZodNullable<z.ZodNumber>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+/** `GET /grows/{id}/chapters`: oldest first, the order a grow is lived in. */
+export declare const growChapters: z.ZodObject<{
+    items: z.ZodArray<z.ZodObject<{
+        phaseId: z.ZodString;
+        stage: z.ZodEnum<{
+            germination: "germination";
+            seedling: "seedling";
+            vegetative: "vegetative";
+            flowering: "flowering";
+            drying: "drying";
+            curing: "curing";
+        }>;
+        preset: z.ZodNullable<z.ZodString>;
+        dayFrom: z.ZodNumber;
+        dayTo: z.ZodNullable<z.ZodNumber>;
+        split: z.ZodNullable<z.ZodObject<{
+            plantCount: z.ZodNullable<z.ZodNumber>;
+        }, z.core.$strip>>;
+        coverMediaId: z.ZodNullable<z.ZodString>;
+        films: z.ZodArray<z.ZodObject<{
+            mediaId: z.ZodString;
+            dayFrom: z.ZodNumber;
+            dayTo: z.ZodNumber;
+            lengthSeconds: z.ZodNullable<z.ZodNumber>;
+        }, z.core.$strip>>;
+    }, z.core.$strip>>;
+}, z.core.$strip>;
+/**
  * One stretch of the grow at one stage, as the report tells its story: a
  * chapter with its cover, its day range, how it was kept and what was done to
  * the plants in it.
@@ -7026,6 +7097,12 @@ export declare const growReportPhase: z.ZodObject<{
     dayCount: z.ZodNumber;
     spaceIds: z.ZodNullable<z.ZodArray<z.ZodString>>;
     coverMediaId: z.ZodNullable<z.ZodString>;
+    films: z.ZodArray<z.ZodObject<{
+        mediaId: z.ZodString;
+        dayFrom: z.ZodNumber;
+        dayTo: z.ZodNumber;
+        lengthSeconds: z.ZodNullable<z.ZodNumber>;
+    }, z.core.$strip>>;
     climate: z.ZodArray<z.ZodObject<{
         metric: z.ZodEnum<{
             offline: "offline";
@@ -7234,6 +7311,12 @@ export declare const growReport: z.ZodObject<{
         dayCount: z.ZodNumber;
         spaceIds: z.ZodNullable<z.ZodArray<z.ZodString>>;
         coverMediaId: z.ZodNullable<z.ZodString>;
+        films: z.ZodArray<z.ZodObject<{
+            mediaId: z.ZodString;
+            dayFrom: z.ZodNumber;
+            dayTo: z.ZodNumber;
+            lengthSeconds: z.ZodNullable<z.ZodNumber>;
+        }, z.core.$strip>>;
         climate: z.ZodArray<z.ZodObject<{
             metric: z.ZodEnum<{
                 offline: "offline";
@@ -7611,6 +7694,25 @@ export declare const publicAuthor: z.ZodObject<{
     bio: z.ZodNullable<z.ZodString>;
     avatarMediaId: z.ZodNullable<z.ZodString>;
 }, z.core.$strip>;
+/** A plant as a page read from outside lists it: what it is and the stage it is in, never where it stands. */
+export declare const publicPlant: z.ZodObject<{
+    id: z.ZodString;
+    label: z.ZodString;
+    strain: z.ZodString;
+    status: z.ZodEnum<{
+        active: "active";
+        ended: "ended";
+        harvested: "harvested";
+    }>;
+    stage: z.ZodNullable<z.ZodEnum<{
+        germination: "germination";
+        seedling: "seedling";
+        vegetative: "vegetative";
+        flowering: "flowering";
+        drying: "drying";
+        curing: "curing";
+    }>>;
+}, z.core.$strip>;
 /**
  * A public diary, whether it was reached by its slug or through a share link.
  *
@@ -7676,6 +7778,82 @@ export declare const publicGrowPage: z.ZodObject<{
         id: z.ZodString;
         growId: z.ZodString;
         label: z.ZodString;
+    }, z.core.$strip>>;
+    plantList: z.ZodNullable<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        label: z.ZodString;
+        strain: z.ZodString;
+        status: z.ZodEnum<{
+            active: "active";
+            ended: "ended";
+            harvested: "harvested";
+        }>;
+        stage: z.ZodNullable<z.ZodEnum<{
+            germination: "germination";
+            seedling: "seedling";
+            vegetative: "vegetative";
+            flowering: "flowering";
+            drying: "drying";
+            curing: "curing";
+        }>>;
+    }, z.core.$strip>>>;
+    scheme: z.ZodNullable<z.ZodObject<{
+        origin: z.ZodDiscriminatedUnion<[z.ZodObject<{
+            type: z.ZodLiteral<"asset">;
+            assetId: z.ZodString;
+            version: z.ZodString;
+        }, z.core.$strip>, z.ZodObject<{
+            type: z.ZodLiteral<"own">;
+            schemeId: z.ZodString;
+        }, z.core.$strip>], "type">;
+        strength: z.ZodNumber;
+        waterEc: z.ZodNullable<z.ZodNumber>;
+        plantType: z.ZodString;
+        flipWeek: z.ZodNullable<z.ZodNumber>;
+        edited: z.ZodBoolean;
+        grid: z.ZodArray<z.ZodObject<{
+            week: z.ZodNumber;
+            stage: z.ZodNullable<z.ZodEnum<{
+                germination: "germination";
+                seedling: "seedling";
+                vegetative: "vegetative";
+                flowering: "flowering";
+                drying: "drying";
+                curing: "curing";
+            }>>;
+            ecTarget: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+            amounts: z.ZodArray<z.ZodObject<{
+                productKey: z.ZodString;
+                name: z.ZodString;
+                value: z.ZodNullable<z.ZodNumber>;
+                unit: z.ZodString;
+            }, z.core.$strip>>;
+        }, z.core.$strip>>;
+    }, z.core.$strip>>;
+    schemeWeek: z.ZodNullable<z.ZodNumber>;
+    chapters: z.ZodArray<z.ZodObject<{
+        phaseId: z.ZodString;
+        stage: z.ZodEnum<{
+            germination: "germination";
+            seedling: "seedling";
+            vegetative: "vegetative";
+            flowering: "flowering";
+            drying: "drying";
+            curing: "curing";
+        }>;
+        preset: z.ZodNullable<z.ZodString>;
+        dayFrom: z.ZodNumber;
+        dayTo: z.ZodNullable<z.ZodNumber>;
+        split: z.ZodNullable<z.ZodObject<{
+            plantCount: z.ZodNullable<z.ZodNumber>;
+        }, z.core.$strip>>;
+        coverMediaId: z.ZodNullable<z.ZodString>;
+        films: z.ZodArray<z.ZodObject<{
+            mediaId: z.ZodString;
+            dayFrom: z.ZodNumber;
+            dayTo: z.ZodNumber;
+            lengthSeconds: z.ZodNullable<z.ZodNumber>;
+        }, z.core.$strip>>;
     }, z.core.$strip>>;
     weeks: z.ZodArray<z.ZodObject<{
         weekNumber: z.ZodNumber;
@@ -8247,6 +8425,82 @@ export declare const sharedGrow: z.ZodObject<{
             id: z.ZodString;
             growId: z.ZodString;
             label: z.ZodString;
+        }, z.core.$strip>>;
+        plantList: z.ZodNullable<z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            label: z.ZodString;
+            strain: z.ZodString;
+            status: z.ZodEnum<{
+                active: "active";
+                ended: "ended";
+                harvested: "harvested";
+            }>;
+            stage: z.ZodNullable<z.ZodEnum<{
+                germination: "germination";
+                seedling: "seedling";
+                vegetative: "vegetative";
+                flowering: "flowering";
+                drying: "drying";
+                curing: "curing";
+            }>>;
+        }, z.core.$strip>>>;
+        scheme: z.ZodNullable<z.ZodObject<{
+            origin: z.ZodDiscriminatedUnion<[z.ZodObject<{
+                type: z.ZodLiteral<"asset">;
+                assetId: z.ZodString;
+                version: z.ZodString;
+            }, z.core.$strip>, z.ZodObject<{
+                type: z.ZodLiteral<"own">;
+                schemeId: z.ZodString;
+            }, z.core.$strip>], "type">;
+            strength: z.ZodNumber;
+            waterEc: z.ZodNullable<z.ZodNumber>;
+            plantType: z.ZodString;
+            flipWeek: z.ZodNullable<z.ZodNumber>;
+            edited: z.ZodBoolean;
+            grid: z.ZodArray<z.ZodObject<{
+                week: z.ZodNumber;
+                stage: z.ZodNullable<z.ZodEnum<{
+                    germination: "germination";
+                    seedling: "seedling";
+                    vegetative: "vegetative";
+                    flowering: "flowering";
+                    drying: "drying";
+                    curing: "curing";
+                }>>;
+                ecTarget: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+                amounts: z.ZodArray<z.ZodObject<{
+                    productKey: z.ZodString;
+                    name: z.ZodString;
+                    value: z.ZodNullable<z.ZodNumber>;
+                    unit: z.ZodString;
+                }, z.core.$strip>>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>>;
+        schemeWeek: z.ZodNullable<z.ZodNumber>;
+        chapters: z.ZodArray<z.ZodObject<{
+            phaseId: z.ZodString;
+            stage: z.ZodEnum<{
+                germination: "germination";
+                seedling: "seedling";
+                vegetative: "vegetative";
+                flowering: "flowering";
+                drying: "drying";
+                curing: "curing";
+            }>;
+            preset: z.ZodNullable<z.ZodString>;
+            dayFrom: z.ZodNumber;
+            dayTo: z.ZodNullable<z.ZodNumber>;
+            split: z.ZodNullable<z.ZodObject<{
+                plantCount: z.ZodNullable<z.ZodNumber>;
+            }, z.core.$strip>>;
+            coverMediaId: z.ZodNullable<z.ZodString>;
+            films: z.ZodArray<z.ZodObject<{
+                mediaId: z.ZodString;
+                dayFrom: z.ZodNumber;
+                dayTo: z.ZodNumber;
+                lengthSeconds: z.ZodNullable<z.ZodNumber>;
+            }, z.core.$strip>>;
         }, z.core.$strip>>;
         weeks: z.ZodArray<z.ZodObject<{
             weekNumber: z.ZodNumber;
@@ -9213,6 +9467,82 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
             id: z.ZodString;
             growId: z.ZodString;
             label: z.ZodString;
+        }, z.core.$strip>>;
+        plantList: z.ZodNullable<z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            label: z.ZodString;
+            strain: z.ZodString;
+            status: z.ZodEnum<{
+                active: "active";
+                ended: "ended";
+                harvested: "harvested";
+            }>;
+            stage: z.ZodNullable<z.ZodEnum<{
+                germination: "germination";
+                seedling: "seedling";
+                vegetative: "vegetative";
+                flowering: "flowering";
+                drying: "drying";
+                curing: "curing";
+            }>>;
+        }, z.core.$strip>>>;
+        scheme: z.ZodNullable<z.ZodObject<{
+            origin: z.ZodDiscriminatedUnion<[z.ZodObject<{
+                type: z.ZodLiteral<"asset">;
+                assetId: z.ZodString;
+                version: z.ZodString;
+            }, z.core.$strip>, z.ZodObject<{
+                type: z.ZodLiteral<"own">;
+                schemeId: z.ZodString;
+            }, z.core.$strip>], "type">;
+            strength: z.ZodNumber;
+            waterEc: z.ZodNullable<z.ZodNumber>;
+            plantType: z.ZodString;
+            flipWeek: z.ZodNullable<z.ZodNumber>;
+            edited: z.ZodBoolean;
+            grid: z.ZodArray<z.ZodObject<{
+                week: z.ZodNumber;
+                stage: z.ZodNullable<z.ZodEnum<{
+                    germination: "germination";
+                    seedling: "seedling";
+                    vegetative: "vegetative";
+                    flowering: "flowering";
+                    drying: "drying";
+                    curing: "curing";
+                }>>;
+                ecTarget: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+                amounts: z.ZodArray<z.ZodObject<{
+                    productKey: z.ZodString;
+                    name: z.ZodString;
+                    value: z.ZodNullable<z.ZodNumber>;
+                    unit: z.ZodString;
+                }, z.core.$strip>>;
+            }, z.core.$strip>>;
+        }, z.core.$strip>>;
+        schemeWeek: z.ZodNullable<z.ZodNumber>;
+        chapters: z.ZodArray<z.ZodObject<{
+            phaseId: z.ZodString;
+            stage: z.ZodEnum<{
+                germination: "germination";
+                seedling: "seedling";
+                vegetative: "vegetative";
+                flowering: "flowering";
+                drying: "drying";
+                curing: "curing";
+            }>;
+            preset: z.ZodNullable<z.ZodString>;
+            dayFrom: z.ZodNumber;
+            dayTo: z.ZodNullable<z.ZodNumber>;
+            split: z.ZodNullable<z.ZodObject<{
+                plantCount: z.ZodNullable<z.ZodNumber>;
+            }, z.core.$strip>>;
+            coverMediaId: z.ZodNullable<z.ZodString>;
+            films: z.ZodArray<z.ZodObject<{
+                mediaId: z.ZodString;
+                dayFrom: z.ZodNumber;
+                dayTo: z.ZodNumber;
+                lengthSeconds: z.ZodNullable<z.ZodNumber>;
+            }, z.core.$strip>>;
         }, z.core.$strip>>;
         weeks: z.ZodArray<z.ZodObject<{
             weekNumber: z.ZodNumber;
@@ -10190,6 +10520,82 @@ export declare const sharedResolution: z.ZodObject<{
                 id: z.ZodString;
                 growId: z.ZodString;
                 label: z.ZodString;
+            }, z.core.$strip>>;
+            plantList: z.ZodNullable<z.ZodArray<z.ZodObject<{
+                id: z.ZodString;
+                label: z.ZodString;
+                strain: z.ZodString;
+                status: z.ZodEnum<{
+                    active: "active";
+                    ended: "ended";
+                    harvested: "harvested";
+                }>;
+                stage: z.ZodNullable<z.ZodEnum<{
+                    germination: "germination";
+                    seedling: "seedling";
+                    vegetative: "vegetative";
+                    flowering: "flowering";
+                    drying: "drying";
+                    curing: "curing";
+                }>>;
+            }, z.core.$strip>>>;
+            scheme: z.ZodNullable<z.ZodObject<{
+                origin: z.ZodDiscriminatedUnion<[z.ZodObject<{
+                    type: z.ZodLiteral<"asset">;
+                    assetId: z.ZodString;
+                    version: z.ZodString;
+                }, z.core.$strip>, z.ZodObject<{
+                    type: z.ZodLiteral<"own">;
+                    schemeId: z.ZodString;
+                }, z.core.$strip>], "type">;
+                strength: z.ZodNumber;
+                waterEc: z.ZodNullable<z.ZodNumber>;
+                plantType: z.ZodString;
+                flipWeek: z.ZodNullable<z.ZodNumber>;
+                edited: z.ZodBoolean;
+                grid: z.ZodArray<z.ZodObject<{
+                    week: z.ZodNumber;
+                    stage: z.ZodNullable<z.ZodEnum<{
+                        germination: "germination";
+                        seedling: "seedling";
+                        vegetative: "vegetative";
+                        flowering: "flowering";
+                        drying: "drying";
+                        curing: "curing";
+                    }>>;
+                    ecTarget: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+                    amounts: z.ZodArray<z.ZodObject<{
+                        productKey: z.ZodString;
+                        name: z.ZodString;
+                        value: z.ZodNullable<z.ZodNumber>;
+                        unit: z.ZodString;
+                    }, z.core.$strip>>;
+                }, z.core.$strip>>;
+            }, z.core.$strip>>;
+            schemeWeek: z.ZodNullable<z.ZodNumber>;
+            chapters: z.ZodArray<z.ZodObject<{
+                phaseId: z.ZodString;
+                stage: z.ZodEnum<{
+                    germination: "germination";
+                    seedling: "seedling";
+                    vegetative: "vegetative";
+                    flowering: "flowering";
+                    drying: "drying";
+                    curing: "curing";
+                }>;
+                preset: z.ZodNullable<z.ZodString>;
+                dayFrom: z.ZodNumber;
+                dayTo: z.ZodNullable<z.ZodNumber>;
+                split: z.ZodNullable<z.ZodObject<{
+                    plantCount: z.ZodNullable<z.ZodNumber>;
+                }, z.core.$strip>>;
+                coverMediaId: z.ZodNullable<z.ZodString>;
+                films: z.ZodArray<z.ZodObject<{
+                    mediaId: z.ZodString;
+                    dayFrom: z.ZodNumber;
+                    dayTo: z.ZodNumber;
+                    lengthSeconds: z.ZodNullable<z.ZodNumber>;
+                }, z.core.$strip>>;
             }, z.core.$strip>>;
             weeks: z.ZodArray<z.ZodObject<{
                 weekNumber: z.ZodNumber;

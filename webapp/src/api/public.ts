@@ -1,8 +1,16 @@
 import { useRead, useReadPages } from './read';
-import type { GrowDiaryWeek, PublicGrowPage, PublicUserPage, PublicWeekPage, SharedResolution } from '@fg2/shared-types/v1';
+import type {
+  GrowDiaryWeek,
+  GrowPicturesPage,
+  GrowReport,
+  PublicGrowPage,
+  PublicUserPage,
+  PublicWeekPage,
+  SharedResolution,
+} from '@fg2/shared-types/v1';
 import { api } from './client';
 import { v1 } from './config';
-import { EARLIER_WEEKS } from './grows';
+import { EARLIER_WEEKS, rangeKey, weeksAsked, type DayRange } from './grows';
 import { itemsOf } from './pages';
 
 /**
@@ -60,10 +68,10 @@ export interface EarlierWeeks {
  * it from, and the cursor the diary itself carried is what says whether there
  * is anything earlier at all.
  */
-const useEarlierWeeks = (queryKey: unknown[], path: string, from: string | null): EarlierWeeks => {
+export const useEarlierWeeks = (address: PublicAddress, from: string | null): EarlierWeeks => {
   const query = useReadPages({
-    queryKey: [...queryKey, 'weeks', from],
-    queryFn: ({ pageParam, signal }) => api.get<PublicWeekPage>(path, { cursor: pageParam, limit: EARLIER_WEEKS }, signal),
+    queryKey: [...address.key, 'weeks', from],
+    queryFn: ({ pageParam, signal }) => api.get<PublicWeekPage>(`${address.path}/weeks`, { cursor: pageParam, limit: EARLIER_WEEKS }, signal),
     initialPageParam: from,
     getNextPageParam: last => last.nextCursor,
     enabled: false,
@@ -79,11 +87,29 @@ const useEarlierWeeks = (queryKey: unknown[], path: string, from: string | null)
   };
 };
 
-export const usePublicGrowWeeks = (slug: string, from: string | null) =>
-  useEarlierWeeks(['public', 'grow', slug], `/public/grows/${encodeURIComponent(slug)}/weeks`, from);
+/** The weeks of one phase of the diary, which the page itself does not carry: read when a reader enters it. */
+export const usePublicChapterWeeks = (address: PublicAddress, days: DayRange) =>
+  useReadPages({
+    queryKey: [...address.key, 'weeks', ...rangeKey(days)],
+    queryFn: ({ pageParam, signal }) => api.get<PublicWeekPage>(`${address.path}/weeks`, weeksAsked(pageParam, days), signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.nextCursor,
+  });
 
-export const useSharedWeeks = (token: string, from: string | null) =>
-  useEarlierWeeks(['shared', token], `/shared/${encodeURIComponent(token)}/weeks`, from);
+/** The pictures of the diary, as `useGrowPictures` reads the grower's own. */
+export const usePublicPictures = (address: PublicAddress, days: DayRange) =>
+  useReadPages({
+    queryKey: [...address.key, 'pictures', ...rangeKey(days)],
+    queryFn: ({ pageParam, signal }) => api.get<GrowPicturesPage>(`${address.path}/pictures`, weeksAsked(pageParam, days), signal),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.nextCursor,
+  });
+
+export const usePublicReport = (address: PublicAddress) =>
+  useRead({
+    queryKey: [...address.key, 'report'],
+    queryFn: ({ signal }) => api.get<GrowReport>(`${address.path}/report`, undefined, signal),
+  });
 
 /**
  * A link, resolved. A token that was revoked, has expired or never existed is
@@ -117,6 +143,29 @@ export const sharedPicture =
   (token: string): Picture =>
   (mediaId, width) =>
     withWidth(`${v1(`/media/${encodeURIComponent(mediaId)}/content`)}?share=${encodeURIComponent(token)}`, width, '&');
+
+/**
+ * Where a diary is read from outside: at its own address or through a link.
+ * The tabs of both are the same reads under two paths, so a page is handed
+ * this and never knows which of the two it is.
+ */
+export interface PublicAddress {
+  key: readonly unknown[];
+  path: string;
+  picture: Picture;
+}
+
+export const publicAddress = (slug: string): PublicAddress => ({
+  key: ['public', 'grow', slug],
+  path: `/public/grows/${encodeURIComponent(slug)}`,
+  picture: publicPicture(slug),
+});
+
+export const sharedAddress = (token: string): PublicAddress => ({
+  key: ['shared', token],
+  path: `/shared/${encodeURIComponent(token)}`,
+  picture: sharedPicture(token),
+});
 
 /** The widths the public page asks its pictures for: twice what they are drawn at, for a phone's screen. */
 export const PUBLIC_WIDTH = { avatar: 96, dayTile: 200, card: 480, cover: 1200 } as const;

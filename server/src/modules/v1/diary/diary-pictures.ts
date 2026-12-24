@@ -185,19 +185,56 @@ export const weekFilmsOf = (
   spaceIds: readonly string[],
   span: Span,
   range: AccessRange,
-): Promise<WeekFilm[]> => {
-  if (views.length === 0) return Promise.resolve([]);
+): Promise<WeekFilm[]> => filmsOf<WeekFilm>(media, ['week'], views, spaceIds, span, range);
+
+/** One still being made, or that failed to be, has nothing to play and is left out. */
+const filmsOf = async <F extends WeekFilm>(
+  media: Model<MediaDocument>,
+  windows: NonNullable<MediaDocument['window']>[],
+  views: readonly GrowView[],
+  spaceIds: readonly string[],
+  span: Span,
+  range: AccessRange,
+): Promise<F[]> => {
+  if (views.length === 0) return [];
   const held = picturesWithinRange(range);
 
   return media
     .find(
       {
         kind: 'timelapse',
-        window: 'week',
+        window: { $in: windows },
+        'render.status': { $nin: ['queued', 'rendering', 'failed'] },
         capturedAt: { $lt: span.endsAt },
         $and: [reaches(span), filmsSeen(views), filmedOnlyIn(spaceIds), ...held],
       },
-      { id: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1 },
+      { id: 1, cameraId: 1, window: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1 },
     )
-    .lean<WeekFilm[]>();
+    .lean<F[]>();
 };
+
+/** A film this short is the first frames of a week that has only begun: nothing to watch yet. */
+export const SHORTEST_FILM_SECONDS = 2;
+
+/** Where a film ends: the first instant after its span, and no later than the grow has lived. */
+export const endOfFilm = (film: Pick<MediaDocument, 'capturedAt' | 'endsAt'>, horizon: Date): Date => {
+  const endsAt = film.endsAt ?? film.capturedAt;
+  return endsAt < horizon ? endsAt : horizon;
+};
+
+export const middleOfFilm = (film: Pick<MediaDocument, 'capturedAt' | 'endsAt'>, horizon: Date): Date =>
+  new Date((film.capturedAt.getTime() + endOfFilm(film, horizon).getTime()) / 2);
+
+export type ChapterFilmRow = WeekFilm & Pick<MediaDocument, 'cameraId' | 'window'>;
+
+/**
+ * The films a chapter of the grow may be told by: its weeks', and those made of
+ * a phase, by the same rules as `weekFilmsOf`.
+ */
+export const chapterFilmsOf = (
+  media: Model<MediaDocument>,
+  views: readonly GrowView[],
+  spaceIds: readonly string[],
+  span: Span,
+  range: AccessRange,
+): Promise<ChapterFilmRow[]> => filmsOf<ChapterFilmRow>(media, ['week', 'phase'], views, spaceIds, span, range);

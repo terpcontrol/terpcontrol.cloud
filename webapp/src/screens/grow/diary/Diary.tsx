@@ -3,7 +3,7 @@ import type { DateTime } from 'luxon';
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
-import type { Entry, GrowDiaryDay, GrowDiaryWeek, GrowListItem, Person } from '@fg2/shared-types/v1';
+import type { Entry, GrowChapter, GrowDiaryDay, GrowDiaryWeek, GrowListItem, Person } from '@fg2/shared-types/v1';
 import { useCamerasToOpen } from '@/api/cameras';
 import { useDevicesShape } from '@/api/devices';
 import { useGrowDiary, useGrowPlants } from '@/api/grows';
@@ -22,6 +22,7 @@ import { LoadFailed, NothingHere, RefreshFailed, Waiting } from '@/ui/PageState'
 import { growStanding } from '@/ui/session-access';
 import ui from '@/ui/ui.module.css';
 import { useZone } from '@/ui/zone';
+import { daysOfChapter } from '../phases/chapters';
 import { PictureShow } from '../pictures/PictureShow';
 import { dayWindow } from '@/screens/timeline/view';
 import { DayCard } from './DayCard';
@@ -54,15 +55,24 @@ const RECENT_PICTURES = 6;
  * opened, the pages loaded and how far it was scrolled. A link that names a
  * day (`?day=`, the camera's "Im Tagebuch zeigen") opens the diary on it.
  */
-export function Diary({ grow, now, picturesTo }: { grow: GrowListItem; now: DateTime; picturesTo: string }) {
-  const { t } = useTranslation();
+export function Diary({
+  grow,
+  now,
+  picturesTo,
+  chapter = null,
+}: {
+  grow: GrowListItem;
+  now: DateTime;
+  picturesTo: string;
+  /** The phase the page is narrowed to; null is the whole grow. */
+  chapter?: GrowChapter | null;
+}) {
   const zone = useZone();
-  const diary = useGrowDiary(grow.id);
+  const diary = useGrowDiary(grow.id, daysOfChapter(chapter));
   const plants = useGrowPlants(grow.id);
   const { user } = useSession();
   const correcting = useCorrecting();
   const cameras = useCamerasToOpen();
-  const [viewing, setViewing] = useState<GrowPicture | null>(null);
   const named = dayNamed(useSearchParams()[0]);
   useReadBackTo(diary, named);
   useKeptScroll(diary.data !== undefined);
@@ -102,24 +112,70 @@ export function Diary({ grow, now, picturesTo }: { grow: GrowListItem; now: Date
       return spaceId ? timelinePath(spaceId, null, null, grow.id, named) : null;
     },
   };
+
+  return (
+    <DiaryView
+      weeks={weeks}
+      reader={reader}
+      chapter={chapter}
+      picturesTo={picturesTo}
+      failed={<RefreshFailed failedAt={diary.isError ? diary.dataUpdatedAt : null} now={now} />}
+      show={(pictures, opened, close) => <PictureShow grow={grow} pictures={pictures} opened={opened} onClose={close} />}
+      days={{
+        earlier: diary.data.pages.at(-1)?.earlier ?? [],
+        people: diary.data.pages.flatMap(page => page.people),
+        now,
+        named,
+        running: grow.endedAt === null && (chapter === null || chapter.dayTo === null),
+        opensOnToday: true,
+        calendar: grow.summary.zone,
+        more: diary.hasNextPage ? { load: () => void diary.fetchNextPage(), pending: diary.isFetchingNextPage } : null,
+      }}
+    />
+  );
+}
+
+/**
+ * The diary as a page, whoever reads it: the days, and on a desktop the newest
+ * pictures and the week's film beside them. What differs between the grower
+ * and somebody reading from outside is the reader's and what a picture opens
+ * in (`show`), and nothing about the page.
+ */
+export function DiaryView({
+  weeks,
+  reader,
+  chapter,
+  picturesTo,
+  failed = null,
+  days,
+  show,
+}: {
+  weeks: GrowDiaryWeek[];
+  reader: DiaryReader;
+  /** The phase the weeks are those of; null is the whole grow. */
+  chapter: GrowChapter | null;
+  picturesTo: string;
+  failed?: ReactNode;
+  days: Omit<Parameters<typeof Days>[0], 'weeks' | 'reader' | 'onPicture' | 'empty'>;
+  show: (pictures: GrowPicture[], opened: GrowPicture, close: () => void) => ReactNode;
+}) {
+  const { t } = useTranslation();
+  const [viewing, setViewing] = useState<GrowPicture | null>(null);
   const pictures = weeks.flatMap(week => week.days).flatMap(picturesOfDay);
-  const film = weeks.find(hasFilm) ?? null;
+  // A phase's films are on its card over the days, all of them and by their own days.
+  const film = chapter ? null : (weeks.find(hasFilm) ?? null);
 
   return (
     <div className={`${ui.stack3} ${styles.diary}`}>
       <div className={`${ui.stack3} ${styles.days}`}>
-        <RefreshFailed failedAt={diary.isError ? diary.dataUpdatedAt : null} now={now} />
+        {failed}
+        {/* A phase is a page of its own: what was opened in one stays with it. */}
         <Days
+          key={chapter?.phaseId ?? 'whole'}
+          {...days}
           weeks={weeks}
-          earlier={diary.data.pages.at(-1)?.earlier ?? []}
-          people={diary.data.pages.flatMap(page => page.people)}
           reader={reader}
-          now={now}
-          named={named}
-          running={grow.endedAt === null}
-          opensOnToday
-          calendar={grow.summary.zone}
-          more={diary.hasNextPage ? { load: () => void diary.fetchNextPage(), pending: diary.isFetchingNextPage } : null}
+          empty={t(chapter ? 'grow.phases.nothing' : 'grow.diary.empty')}
           onPicture={setViewing}
         />
       </div>
@@ -130,7 +186,7 @@ export function Diary({ grow, now, picturesTo }: { grow: GrowListItem; now: Date
             <section className={ui.panel} aria-labelledby="grow-recent-pictures">
               <div className={styles.recentHead}>
                 <h2 id="grow-recent-pictures" className={ui.cardHeading}>
-                  {t('grow.diary.recentPictures')}
+                  {t(chapter ? 'grow.phases.pictures' : 'grow.diary.recentPictures')}
                 </h2>
                 <Link to={picturesTo} replace>
                   {t('grow.diary.allPictures')}
@@ -142,7 +198,7 @@ export function Diary({ grow, now, picturesTo }: { grow: GrowListItem; now: Date
                   <button key={picture.mediaId} type="button" onClick={() => setViewing(picture)}>
                     <img
                       className={ui.cover}
-                      src={mediaUrl(picture.mediaId, THUMBNAIL_WIDTH.still) ?? ''}
+                      src={reader.picture(picture.mediaId, THUMBNAIL_WIDTH.still) ?? ''}
                       alt={t(picture.entry ? 'grow.diary.photoAlt' : 'grow.diary.stillAlt', { day: picture.dayNumber })}
                       loading="lazy"
                     />
@@ -151,11 +207,11 @@ export function Diary({ grow, now, picturesTo }: { grow: GrowListItem; now: Date
               </div>
             </section>
           ) : null}
-          {film ? <FilmCard week={film} picture={mediaUrl} /> : null}
+          {film ? <FilmCard key={film.film.mediaId} week={film} picture={reader.picture} /> : null}
         </aside>
       ) : null}
 
-      {viewing ? <PictureShow grow={grow} pictures={pictures} opened={viewing} onClose={() => setViewing(null)} /> : null}
+      {viewing ? show(pictures, viewing, () => setViewing(null)) : null}
     </div>
   );
 }
@@ -183,6 +239,7 @@ export function Days({
   opensOnToday = false,
   calendar = null,
   more,
+  empty,
   onPicture,
 }: {
   weeks: GrowDiaryWeek[];
@@ -200,6 +257,8 @@ export function Days({
   calendar?: string | null;
   /** The weeks before these, where there are any to ask for. */
   more: { load: () => void; pending: boolean } | null;
+  /** What is said where these weeks hold nothing. */
+  empty: string;
   onPicture: (picture: GrowPicture) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -247,7 +306,7 @@ export function Days({
 
   return (
     <>
-      {days.length === 0 && earlier.length === 0 ? <NothingHere icon={NotebookPen}>{t('grow.diary.empty')}</NothingHere> : null}
+      {days.length === 0 && earlier.length === 0 ? <NothingHere icon={NotebookPen}>{empty}</NothingHere> : null}
       {open.map(card)}
       {folded.map(({ week, covered, days: inWeek }) => (
         <WeekRow

@@ -5,6 +5,7 @@ import { ProblemException } from '@common/v1/problem';
 import { DataService, DeviceHistory } from '@modules/data/data.service';
 import { EntriesService } from '@modules/v1/diary/entries.service';
 import { GrowClimateService } from '@modules/v1/diary/grow-climate.service';
+import { GrowChaptersService } from '@modules/v1/diary/grow-chapters.service';
 import { GrowReportService } from '@modules/v1/diary/report.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { anonymous, session, visitor } from './support/callers';
@@ -54,6 +55,7 @@ const onDay = (dayNumber: number, hours = 10): Date => new Date(ORIGIN.getTime()
 const db = useV1TestDatabase();
 let entries: EntriesService;
 let report: GrowReportService;
+let chapters: GrowChaptersService;
 let access: AccessService;
 
 /** What the fake store answers with. A test that cares about the climate replaces it. */
@@ -141,7 +143,8 @@ const build = (): void => {
   const climate = new GrowClimateService(db.devices, db.targetChanges, fakeData);
 
   entries = new EntriesService(db.entries, db.devices, access, grows);
-  report = new GrowReportService(db.entries, db.cameras, db.media, db.users, grows, climate);
+  chapters = new GrowChaptersService(db.entries, db.cameras, db.media, grows);
+  report = new GrowReportService(db.entries, db.users, grows, climate, chapters);
 };
 
 const entry = (over: Partial<EntryDocument>): EntryDocument =>
@@ -941,5 +944,161 @@ describe('the report', () => {
     await report.read(GROW, await grantFor(session(OWNER)), NOW);
 
     expect(readWindows).toHaveLength(3);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The chapters
+// ---------------------------------------------------------------------------
+
+describe('the chapters a diary is entered by', () => {
+  const film = (id: string, window: 'week' | 'phase', from: Date, to: Date, over: Record<string, unknown> = {}) => ({
+    id,
+    kind: 'timelapse' as const,
+    mime: 'video/mp4',
+    bytes: 1,
+    cameraId: CAMERA,
+    window,
+    capturedAt: from,
+    endsAt: to,
+    lengthSeconds: 20,
+    filmedIn: [TENT],
+    ...over,
+  });
+  const still = (id: string, dayNumber: number) => ({
+    id,
+    kind: 'still' as const,
+    mime: 'image/jpeg',
+    bytes: 1,
+    cameraId: CAMERA,
+    capturedAt: onDay(dayNumber, 4),
+  });
+  const read = async (ctx: AccessContext = session(OWNER)) => chapters.read(GROW, await grantFor(ctx), NOW);
+  const linked = async (range: { startsAt: Date | null; endsAt: Date | null }, includeCameras = true): Promise<AccessContext> => {
+    await db.shareLinks.create({
+      id: 'share-chapters',
+      token: 'chapters',
+      kind: 'view',
+      subject: { type: 'grow', id: GROW },
+      range,
+      includeCameras,
+      createdBy: OWNER,
+      expiresAt: null,
+      revokedAt: null,
+    });
+    return { ...anonymous, shareToken: 'chapters' };
+  };
+
+  it('are its phases, oldest first, and read nothing of the measurement store', async () => {
+    const read1 = await read();
+
+    expect(read1.map(chapter => [chapter.phaseId, chapter.stage, chapter.dayFrom, chapter.dayTo, chapter.split])).toEqual([
+      ['phase-seedling', 'seedling', 1, 7, null],
+      ['phase-veg', 'vegetative', 8, 22, null],
+      ['phase-flower', 'flowering', 23, null, null],
+    ]);
+    expect(readWindows).toEqual([]);
+  });
+
+  it('are told under the still nearest their middle, else a photo, else any still of them', async () => {
+    await db.media.create([still('still-first', 1), still('still-veg-middle', 15), still('still-veg-late', 21)]);
+
+    const [seedling, vegetative, flowering] = await read();
+    expect([seedling.coverMediaId, vegetative.coverMediaId, flowering.coverMediaId]).toEqual(['still-first', 'still-veg-middle', null]);
+
+    await db.entries.create(entry({ id: 'entry-photo', growId: GROW, kind: 'photo', occurredAt: onDay(2), mediaIds: ['photo-phone'] }));
+    expect((await read())[0].coverMediaId).toBe('photo-phone');
+  });
+
+  it('play the week films most of whose days are theirs, and a phase shorter than one the film that shows the most of it', async () => {
+    // Cut at midnight, as the timelapse builder cuts them; the grow began at eight.
+    await db.media.create([
+      film('film-1', 'week', onDay(4, -8), onDay(11, -8)),
+      film('film-2', 'week', onDay(11, -8), onDay(18, -8)),
+      film('film-3', 'week', onDay(18, -8), onDay(25, -8)),
+      film('film-4', 'week', onDay(25, -8), onDay(32, -8)),
+      film('film-blink', 'week', onDay(32, -8), onDay(39, -8), { lengthSeconds: 1 }),
+    ]);
+
+    const played = (await read()).map(chapter => chapter.films.map(one => [one.mediaId, one.dayFrom, one.dayTo]));
+    expect(played).toEqual([
+      [['film-1', 4, 10]],
+      [
+        ['film-2', 11, 17],
+        ['film-3', 18, 24],
+      ],
+      [['film-4', 25, 31]],
+    ]);
+  });
+
+  it('play the film made of the phase first, and only the weeks it does not reach after it', async () => {
+    await db.media.create([
+      film('film-phase', 'phase', onDay(8, 0), onDay(18, 0)),
+      film('film-phase-in-the-making', 'phase', onDay(23, 0), onDay(30, 0), { render: { status: 'queued', framesPerSecond: 30, watermark: false } }),
+      film('film-2', 'week', onDay(11, 0), onDay(18, 0)),
+      film('film-3', 'week', onDay(18, 0), onDay(25, 0)),
+    ]);
+
+    const [, vegetative, flowering] = await read();
+    expect(vegetative.films.map(one => one.mediaId)).toEqual(['film-phase', 'film-3']);
+    expect(flowering.films.map(one => one.mediaId)).toEqual(['film-3']);
+  });
+
+  it('play one film a week where two cameras watched: the camera´s that has more of them', async () => {
+    await db.cameras.create({ id: 'camera-2', ownerId: OWNER, kind: 'terpcam_controller', deviceId: CONTROLLER, spaceId: TENT, name: 'Cam 2' });
+    await db.media.create([
+      film('film-one', 'week', onDay(8, 0), onDay(15, 0)),
+      film('film-two-a', 'week', onDay(8, 0), onDay(15, 0), { cameraId: 'camera-2' }),
+      film('film-two-b', 'week', onDay(15, 0), onDay(22, 0), { cameraId: 'camera-2' }),
+    ]);
+
+    expect((await read())[1].films.map(one => one.mediaId)).toEqual(['film-two-a', 'film-two-b']);
+  });
+
+  it('say of a split that it is one, over the chapters of the whole grow', async () => {
+    await db.grows.updateOne({ id: GROW }, { $push: { phases: phase('phase-split', 'drying', 30, { plantIds: [PLANT] }) } });
+
+    expect((await read()).map(chapter => [chapter.phaseId, chapter.split])).toEqual([
+      ['phase-seedling', null],
+      ['phase-veg', null],
+      ['phase-flower', null],
+      ['phase-split', { plantCount: 1 }],
+    ]);
+  });
+
+  it('are held inside a link´s window: its phases, its pictures and its films', async () => {
+    await db.media.create([
+      still('still-before', 9),
+      still('still-inside', 18),
+      still('still-after', 26),
+      film('film-before', 'week', onDay(8, 0), onDay(15, 0)),
+      film('film-inside', 'week', onDay(15, 0), onDay(22, 0)),
+      film('film-across', 'week', onDay(20, 0), onDay(27, 0)),
+    ]);
+
+    const seen = await read(await linked({ startsAt: onDay(14, 0), endsAt: onDay(22, 12) }));
+
+    expect(seen.map(chapter => chapter.phaseId)).toEqual(['phase-veg']);
+    expect(seen[0].coverMediaId).toBe('still-inside');
+    expect(seen[0].films.map(one => one.mediaId)).toEqual(['film-inside']);
+  });
+
+  it('show no picture and no film through a link that carries no cameras', async () => {
+    await db.media.create([still('still-veg', 15), film('film-veg', 'week', onDay(8, 0), onDay(15, 0))]);
+
+    const seen = await read(await linked({ startsAt: null, endsAt: null }, false));
+
+    expect(seen).toHaveLength(3);
+    expect(seen.every(chapter => chapter.coverMediaId === null && chapter.films.length === 0)).toBe(true);
+  });
+
+  it('are the report´s too, with the same pictures', async () => {
+    await db.media.create([still('still-veg', 15), film('film-veg', 'week', onDay(8, 0), onDay(15, 0))]);
+
+    const told = (await report.read(GROW, await grantFor(session(OWNER)), NOW)).phases.find(chapter => chapter.phaseId === 'phase-veg');
+    const entered = (await read()).find(chapter => chapter.phaseId === 'phase-veg');
+
+    expect(told?.films).toEqual(entered?.films);
+    expect(told?.coverMediaId).toBe('still-veg');
   });
 });

@@ -1,8 +1,9 @@
 import { Leaf } from 'lucide-react';
 import type { DateTime } from 'luxon';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { GrowListItem, GrowReportPhase, Person, Space } from '@fg2/shared-types/v1';
+import type { Entry, GrowListItem, GrowReport, GrowReportPhase, Person, Plant, ReadingName, Space } from '@fg2/shared-types/v1';
 import { useExport } from '@/api/exports';
 import { useGrowPlants, useGrowReport } from '@/api/grows';
 import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
@@ -12,6 +13,7 @@ import { dayNightFigure, decimalFigure, looseFigure } from '@/ui/figures';
 import { growDayOf } from '@/ui/entries';
 import { ExportButtons, ExportLines } from '@/ui/Export';
 import { Facts } from '@/ui/Facts';
+import { FilmViewer } from '@/ui/FilmViewer';
 import { Term } from '@/ui/Help';
 import { Lines } from '@/ui/Lines';
 import { LoadFailed, RefreshFailed, Waiting } from '@/ui/PageState';
@@ -23,13 +25,16 @@ import { useNow } from '@/ui/useNow';
 import { DAY_IN_YEAR, useZone, zoned } from '@/ui/zone';
 import { harvestWord, writtenLine } from './diary/days';
 import { DiaryLine } from './diary/DiaryLine';
+import { atChapter, chapterDays, filmsOf } from './phases/chapters';
+import { PlayButton } from './phases/PhaseStrip';
 import { placeName } from './placement';
 import styles from './Report.module.css';
 
 /**
  * The Report tab: the grow as chapters, one per phase, newest first. Each
  * chapter is its cover, its day range, how the tent was kept during it and
- * what was done to the plants - the same story the public page will tell.
+ * what was done to the plants, with its film and the way to its days in the
+ * diary - the same story the public page tells.
  *
  * It is also where the whole grow is taken away. A grower who wants everything
  * wants it as the record rather than as a screen, and the record of a grow is
@@ -41,6 +46,7 @@ export function Report({
   mayOwn,
   now,
   picturesTo,
+  diaryTo,
 }: {
   grow: GrowListItem;
   spaces: Space[];
@@ -48,23 +54,80 @@ export function Report({
   now: DateTime;
   /** The grow's pictures, which the count of them leads to. */
   picturesTo: string;
+  /** The grow's diary, which each chapter leads into at its own days. */
+  diaryTo: string;
 }) {
   const { t } = useTranslation();
+  const zone = useZone();
+  const correcting = useCorrecting();
   const report = useGrowReport(grow.id);
   const plants = useGrowPlants(grow.id);
 
   if (report.isPending) return <Waiting lines={4} />;
   if (!report.data) return <LoadFailed retry={() => void report.refetch()} />;
 
-  const { totals, harvest } = report.data;
+  const count = plants.data?.items.length ?? null;
+
+  return (
+    <ReportView
+      report={report.data}
+      plants={plants.data?.items ?? []}
+      picturesTo={picturesTo}
+      diaryTo={diaryTo}
+      picture={mediaUrl}
+      zone={zone}
+      measurements={grow.measurements}
+      byline
+      failed={<RefreshFailed failedAt={report.isError ? report.dataUpdatedAt : null} now={now} />}
+      nameOf={chapter => {
+        // A phase only some of the plants entered is a chapter of its own, named by how many of them: "Blüte · 1 von 2 Pflanzen".
+        const split = grow.phases.find(phase => phase.id === chapter.phaseId)?.plantIds ?? null;
+        const stage = stageLabel(t, chapter.stage, chapter.preset);
+        return split && count ? t('grow.splitOf', { stage, part: split.length, count }) : stage;
+      }}
+      whereOf={chapter => (chapter.spaceIds ?? []).map(id => placeName(t, spaces, id)).join(', ')}
+      dayOf={at => growDayOf(grow, at)}
+      correct={(entry, dayNumber) => correcting(entry, { label: grow.name, dayNumber, ...growStanding(grow) })}
+    >
+      <Export growId={grow.id} mayOwn={mayOwn} owner={grow.owner} />
+    </ReportView>
+  );
+}
+
+interface ReportViewProps {
+  report: GrowReport;
+  /** The grow's plants by name, which a harvest of some of them is told by. */
+  plants: readonly Pick<Plant, 'id' | 'label'>[];
+  picturesTo: string;
+  diaryTo: string;
+  picture: (mediaId: string, width?: number) => string | null;
+  zone: string | null;
+  measurements: ReadingName[];
+  byline: boolean;
+  failed?: ReactNode;
+  nameOf: (chapter: GrowReportPhase) => string;
+  /** Where the plants stood during a chapter; nothing where the reader is not told. */
+  whereOf: (chapter: GrowReportPhase) => string | null;
+  /** The day of the grow an instant falls on, where the reader knows the calendar it is counted on. */
+  dayOf: (at: string) => number | null;
+  /** The sheet that corrects a line, where the reader has one. */
+  correct: (entry: Entry, dayNumber: number | null) => (() => void) | undefined;
+  children?: ReactNode;
+}
+
+/** The report as a page, whoever reads it: the counts, the harvest and the chapters. */
+export function ReportView(props: ReportViewProps) {
+  const { report, plants, picturesTo, failed = null, children = null } = props;
+  const { t } = useTranslation();
+  const { totals, harvest } = report;
 
   return (
     <div className={styles.report}>
-      <RefreshFailed failedAt={report.isError ? report.dataUpdatedAt : null} now={now} />
+      {failed}
 
       <dl className={`${ui.strip} ${ui.stripEven} ${styles.totals}`}>
         {/* Each label counts its own figure: "1 day", not "1 days". */}
-        <Total value={report.data.dayCount} label={t('grow.report.days', { count: report.data.dayCount })} />
+        <Total value={report.dayCount} label={t('grow.report.days', { count: report.dayCount })} />
         <Total value={totals.entryCount} label={t('grow.report.entries', { count: totals.entryCount })} />
         <Total value={totals.waterCount} label={t('grow.report.waters', { count: totals.waterCount })} />
         <Total value={totals.feedCount} label={t('grow.report.feeds', { count: totals.feedCount })} />
@@ -77,29 +140,22 @@ export function Report({
 
       {harvest ? (
         <p className={styles.harvest}>
-          {harvestWord(t, harvest, plants.data?.items ?? [])}
+          {harvestWord(t, harvest, plants)}
           {harvest.wetWeightG !== null ? ` · ${t('grow.report.wet', { grams: looseFigure(harvest.wetWeightG) })}` : ''}
           {harvest.dryWeightG !== null ? ` · ${t('grow.report.dry', { grams: looseFigure(harvest.dryWeightG) })}` : ''}
         </p>
       ) : null}
 
       {/* A grow that ended without a phase has none coming: said as how long it ran, which its chapters would have told. */}
-      {report.data.phases.length === 0 ? (
-        <p className={styles.empty}>{grow.endedAt ? t('grow.report.noPhaseEnded', { count: report.data.dayCount }) : t('grow.report.noPhase')}</p>
+      {report.phases.length === 0 ? (
+        <p className={styles.empty}>{report.endedAt ? t('grow.report.noPhaseEnded', { count: report.dayCount }) : t('grow.report.noPhase')}</p>
       ) : null}
 
-      {report.data.phases.map(chapter => (
-        <Chapter
-          key={chapter.phaseId}
-          chapter={chapter}
-          grow={grow}
-          plantCount={plants.data?.items.length ?? null}
-          people={report.data.people}
-          spaces={spaces}
-        />
+      {report.phases.map(chapter => (
+        <Chapter key={chapter.phaseId} chapter={chapter} {...props} />
       ))}
 
-      <Export growId={grow.id} mayOwn={mayOwn} owner={grow.owner} />
+      {children}
     </div>
   );
 }
@@ -162,29 +218,24 @@ function Total({ value, label, to }: { value: number; label: string; to?: string
 
 function Chapter({
   chapter,
-  grow,
-  plantCount,
-  people,
-  spaces,
-}: {
-  chapter: GrowReportPhase;
-  grow: GrowListItem;
-  /** How many plants the grow has, which a split's chapter says its own of. */
-  plantCount: number | null;
-  people: { id: string; handle: string }[];
-  spaces: Space[];
-}) {
+  report: { people },
+  picture,
+  diaryTo,
+  zone,
+  measurements,
+  byline,
+  nameOf,
+  whereOf,
+  dayOf,
+  correct,
+}: ReportViewProps & { chapter: GrowReportPhase }) {
   const { t } = useTranslation();
-  const zone = useZone();
   const now = useNow();
-  const correcting = useCorrecting();
-  const cover = chapter.coverMediaId ? mediaUrl(chapter.coverMediaId, THUMBNAIL_WIDTH.cover * 2) : null;
+  const [playing, setPlaying] = useState(false);
+  const cover = chapter.coverMediaId ? picture(chapter.coverMediaId, THUMBNAIL_WIDTH.cover * 2) : null;
+  const name = nameOf(chapter);
   const temperature = chapter.climate.find(row => row.metric === 'temperature');
   const humidity = chapter.climate.find(row => row.metric === 'humidity');
-  const where = (chapter.spaceIds ?? []).map(id => placeName(t, spaces, id)).join(', ');
-  const stage = stageLabel(t, chapter.stage, chapter.preset);
-  // A phase only some of the plants entered is a chapter of its own, named by how many of them: "Blüte · 1 von 2 Pflanzen".
-  const split = grow.phases.find(phase => phase.id === chapter.phaseId)?.plantIds ?? null;
 
   return (
     <article className={styles.chapter}>
@@ -192,19 +243,8 @@ function Chapter({
         {cover ? <img className={ui.cover} src={cover} alt="" loading="lazy" /> : <Leaf size={22} strokeWidth={1.5} aria-hidden />}
       </span>
       <div className={styles.chapterText}>
-        <h2 className={styles.chapterTitle}>{split && plantCount ? t('grow.splitOf', { stage, part: split.length, count: plantCount }) : stage}</h2>
-        <Facts
-          className={styles.chapterMeta}
-          facts={[
-            chapter.dayTo === null
-              ? t('grow.report.dayFromToToday', { from: chapter.dayFrom })
-              : chapter.dayTo === chapter.dayFrom
-                ? t('home.card.dayN', { day: chapter.dayFrom })
-                : t('grow.dayRange', { from: chapter.dayFrom, to: chapter.dayTo }),
-            t('grow.days', { count: chapter.dayCount }),
-            where,
-          ]}
-        />
+        <h2 className={styles.chapterTitle}>{name}</h2>
+        <Facts className={styles.chapterMeta} facts={[chapterDays(t, chapter), t('grow.days', { count: chapter.dayCount }), whereOf(chapter)]} />
         {/* The same three figures a day card of this grow carries, in the same
             order - the temperatures, the humidity and the hours of light - and
             then how much of the chapter sat inside its own band. The light was
@@ -227,12 +267,25 @@ function Chapter({
           facts={[t('grow.report.waterCount', { count: chapter.waterCount }), t('grow.report.feedCount', { count: chapter.feedCount })]}
         />
       </div>
+      {/* What the chapter was like to look at: its film, and its days. */}
+      <div className={styles.chapterWays} data-print="omit">
+        {chapter.films.length > 0 ? <PlayButton of={name} onPlay={() => setPlaying(true)} className={ui.button} /> : null}
+        <Link to={atChapter(diaryTo, chapter.phaseId)} className={ui.button} aria-label={t('grow.phases.openDiaryOf', { name })}>
+          {t('grow.phases.openDiary')}
+        </Link>
+      </div>
+      {playing ? (
+        <FilmViewer
+          films={filmsOf(t, name, chapter.films).map(film => ({ ...film, src: picture(film.mediaId) }))}
+          onClose={() => setPlaying(false)}
+        />
+      ) : null}
       {/* Under the cover and the story, across the card: a line of training has the card's width to be read in. */}
       {chapter.training.length > 0 ? (
         <div className={styles.training}>
           <Lines>
             {chapter.training.map(entry => {
-              const day = growDayOf(grow, entry.occurredAt);
+              const day = dayOf(entry.occurredAt);
               return (
                 <DiaryLine
                   key={entry.id}
@@ -243,9 +296,9 @@ function Chapter({
                   zone={zone}
                   now={now}
                   people={people}
-                  measurements={grow.measurements}
-                  byline
-                  onOpen={correcting(entry, { label: grow.name, dayNumber: day, ...growStanding(grow) })}
+                  measurements={measurements}
+                  byline={byline}
+                  onOpen={correct(entry, day)}
                 />
               );
             })}

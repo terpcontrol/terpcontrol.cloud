@@ -4,6 +4,8 @@
    colour is a token, so both modes are the token file and nothing here. */
 
 .page {
+  --public-width: var(--reading-width);
+
   display: flex;
   min-height: 100%;
   flex-direction: column;
@@ -11,6 +13,11 @@
      from a message is plainly the same place. */
   background:
     var(--bg);
+}
+
+/* A grow is read on the app's own tabs, whose pictures and chapters stand side by side where there is room. */
+.page[data-wide='true'] {
+  --public-width: var(--page-width);
 }
 
 /* The bar heads the column it sits over: the logo on the column's left
@@ -21,7 +28,7 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  max-width: var(--reading-width);
+  max-width: var(--public-width);
   min-height: calc(var(--topbar-height) + env(safe-area-inset-top));
   margin: 0 auto;
   padding: env(safe-area-inset-top) max(var(--space-4), env(safe-area-inset-right)) 0 max(var(--space-4), env(safe-area-inset-left));
@@ -48,7 +55,7 @@
 
 .column {
   width: 100%;
-  max-width: var(--reading-width);
+  max-width: var(--public-width);
   margin: 0 auto;
   padding: 0 max(var(--space-4), env(safe-area-inset-left)) var(--space-6) max(var(--space-4), env(safe-area-inset-right));
 }
@@ -62,7 +69,7 @@
   justify-content: center;
   gap: var(--space-2);
   width: calc(100% - 2 * var(--space-4));
-  max-width: calc(var(--reading-width) - 2 * var(--space-4));
+  max-width: calc(var(--public-width) - 2 * var(--space-4));
   margin: auto auto 0;
   padding: var(--space-5) 0 calc(var(--space-5) + env(safe-area-inset-bottom));
   border-top: var(--rule-solid);
@@ -112,11 +119,22 @@
   padding-top: var(--space-2);
 }
 
+.head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.headText {
+  min-width: 0;
+}
+
 .cover {
   display: grid;
   place-items: center;
   margin: 0;
-  aspect-ratio: 16 / 9;
+  /* Low enough that the tabs and the phases under the head are on a phone's first screen. */
+  aspect-ratio: 2 / 1;
   overflow: hidden;
   border: var(--rule-solid);
   border-radius: var(--radius);
@@ -210,39 +228,6 @@
   color: var(--muted);
 }
 
-.film {
-  width: 100%;
-  margin: 0;
-  overflow: hidden;
-  border: var(--rule-solid);
-  border-radius: var(--radius);
-  background: var(--card-2);
-}
-
-.film video {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  background: var(--card-2);
-}
-
-.filmCaption {
-  padding: var(--space-2) var(--space-3);
-  border-top: var(--rule-solid);
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-
-/* The five counts as one strip on a card - the owner's own Report tab counts
-   the same five the same way. */
-.totals {
-  padding: var(--space-3) var(--space-4);
-  border: var(--rule-solid);
-  border-radius: var(--radius);
-  background: var(--card);
-  box-shadow: var(--shadow);
-}
-
 .harvest {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
@@ -268,8 +253,6 @@
   color: var(--muted);
   border-color: var(--rule);
 }
-
-/* --------------------------------------------------------------------- days */
 
 /* ------------------------------------------------------------------ profile */
 
@@ -470,7 +453,19 @@
   /* The foot's rule keeps to the text column at the wider gutter too. */
   .foot {
     width: calc(100% - 2 * var(--space-5));
-    max-width: calc(var(--reading-width) - 2 * var(--space-5));
+    max-width: calc(var(--public-width) - 2 * var(--space-5));
+  }
+
+  /* The cover beside what the grow is, so the diary begins on the first screen. */
+  .head[data-covered='true'] {
+    display: grid;
+    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-5);
+  }
+
+  .head .cover:not([data-empty='true']) {
+    aspect-ratio: 16 / 9;
   }
 
   .title {

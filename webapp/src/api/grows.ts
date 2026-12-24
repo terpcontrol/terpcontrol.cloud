@@ -3,6 +3,7 @@ import { useRead, useReadPages } from './read';
 import type {
   EntryPage,
   GrowCreate,
+  GrowChapters,
   GrowDiaryPage,
   GrowListItem,
   GrowPage,
@@ -56,17 +57,33 @@ export const useGrowPlants = (growId: string | null) => useRead({ ...growPlantsQ
 /** How many weeks "Frühere Wochen" asks for: two months, which is what somebody looking back wants in one step. */
 export const EARLIER_WEEKS = 8;
 
+/** The days of the grow a read is narrowed to - a phase of it; none is the whole grow. */
+export interface DayRange {
+  dayFrom?: number;
+  dayTo?: number;
+}
+
+const isNarrowed = (days: DayRange): boolean => days.dayFrom !== undefined || days.dayTo !== undefined;
+
+export const rangeKey = (days: DayRange): unknown[] => (isNarrowed(days) ? [days] : []);
+
+/** What a page of weeks is asked with: a whole grow opens on its newest few, a phase on all of it that one step answers. */
+export const weeksAsked = (cursor: string | null, days: DayRange) => ({
+  ...days,
+  cursor,
+  limit: cursor !== null || isNarrowed(days) ? EARLIER_WEEKS : undefined,
+});
+
 /**
  * The diary, a card per day, a few weeks at a time. A line written, moved or taken back reads it again with
  * everything under the grow's key. Not read while no grow is named: a page that learns of the grow a moment
  * later stays the page it was.
  */
-export const useGrowDiary = (growId: string | null) =>
+export const useGrowDiary = (growId: string | null, days: DayRange = {}) =>
   useReadPages({
-    queryKey: ['grow', growId, 'diary'],
+    queryKey: ['grow', growId, 'diary', ...rangeKey(days)],
     enabled: growId !== null,
-    queryFn: ({ pageParam, signal }) =>
-      api.get<GrowDiaryPage>(`/grows/${growId}/diary`, { cursor: pageParam, limit: pageParam ? EARLIER_WEEKS : undefined }, signal),
+    queryFn: ({ pageParam, signal }) => api.get<GrowDiaryPage>(`/grows/${growId}/diary`, weeksAsked(pageParam, days), signal),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.nextCursor,
   });
@@ -75,14 +92,20 @@ export const useGrowDiary = (growId: string | null) =>
  * The pictures of the diary, the same weeks without their climate: what the pictures tab shows, and so the read it
  * makes. The diary's weeks each cost a read of the time series, which a screen of pictures has no use for.
  */
-export const useGrowPictures = (growId: string | null) =>
+export const useGrowPictures = (growId: string | null, days: DayRange = {}) =>
   useReadPages({
-    queryKey: ['grow', growId, 'pictures'],
+    queryKey: ['grow', growId, 'pictures', ...rangeKey(days)],
     enabled: growId !== null,
-    queryFn: ({ pageParam, signal }) =>
-      api.get<GrowPicturesPage>(`/grows/${growId}/pictures`, { cursor: pageParam, limit: pageParam ? EARLIER_WEEKS : undefined }, signal),
+    queryFn: ({ pageParam, signal }) => api.get<GrowPicturesPage>(`/grows/${growId}/pictures`, weeksAsked(pageParam, days), signal),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.nextCursor,
+  });
+
+/** The phases of the grow with a picture and the films of each: the way into its diary and its pictures. */
+export const useGrowChapters = (growId: string) =>
+  useRead({
+    queryKey: ['grow', growId, 'chapters'],
+    queryFn: ({ signal }) => api.get<GrowChapters>(`/grows/${growId}/chapters`, undefined, signal),
   });
 
 export const useGrowReport = (growId: string) =>

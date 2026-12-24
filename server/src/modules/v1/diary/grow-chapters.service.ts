@@ -1,0 +1,326 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import type { ChapterFilm, GrowChapter } from '@fg2/shared-types/v1';
+import { type StageSpan, growDayAt, growDayUpTo, growOriginOf, stageSpansOf } from '@fg2/shared-types/v1-schemas';
+import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
+import { everStoodIn, stillsSeen } from '@common/v1/camera-placements';
+import { Span, clampRange, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
+import { MODEL_V1 } from '@database/models';
+import { CameraDocument } from '@database/schemas/v1/cameras.schema';
+import { EntryDocument } from '@database/schemas/v1/entries.schema';
+import { GrowDocument, PhaseDocument } from '@database/schemas/v1/grows.schema';
+import { MediaDocument } from '@database/schemas/v1/media.schema';
+import { spacesDuring } from '../grow/grow-places';
+import { growUpTo } from '../grow/grow-serialiser';
+import { GrowsService } from '../grow/grows.service';
+import { ChapterFilmRow, GrowView, SHORTEST_FILM_SECONDS, chapterFilmsOf, endOfFilm, middleOfFilm, viewsOf } from './diary-pictures';
+import { DIARY_KINDS, writtenFor } from './diary-entries';
+import { dateStartOf, horizonOf } from './grow-calendar';
+
+/**
+ * The chapters of a grow - a phase each, a split's too - with the picture each
+ * is told under and the films of it.
+ *
+ * It is what the report tells its story by and what the diary and its pictures
+ * are entered by: a reader who wants the first weeks of a long grow picks its
+ * first phase rather than paging back to it. None of it reads the measurement
+ * store, so it can stand at the top of a page: the grow, its cameras, the lines
+ * that carry a picture, and per chapter a few indexed reads of the pictures.
+ */
+
+/** How far from the middle of a chapter its cover is looked for first. A phase is weeks long; half a day of slack is nothing. */
+const COVER_WINDOW_MS = 12 * 60 * 60 * 1000;
+
+/** A safety net, as the report's own. */
+const MAX_ENTRIES = 5000;
+
+/** One stretch of the grow at one stage: the shared span with its phase. */
+export type Chapter = StageSpan<PhaseDocument>;
+
+/** What the chapters of one grow are told from, for one reader. */
+export interface ChapterWorld {
+  /** The grow as far as the reader's window lets its story run (`growUpTo`). */
+  grow: GrowDocument;
+  grant: Grant;
+  /** The window everything a chapter is built from is clamped to. */
+  range: AccessRange;
+  horizon: Date;
+  zone: string | null;
+  /** Every chapter the window reaches into, oldest first. */
+  chapters: Chapter[];
+}
+
+@Injectable()
+export class GrowChaptersService {
+  constructor(
+    @InjectModel(MODEL_V1.entry) private readonly entries: Model<EntryDocument>,
+    @InjectModel(MODEL_V1.camera) private readonly cameras: Model<CameraDocument>,
+    @InjectModel(MODEL_V1.media) private readonly media: Model<MediaDocument>,
+    private readonly grows: GrowsService,
+  ) {}
+
+  public async read(growId: string, grant: Grant, now: Date = new Date()): Promise<GrowChapter[]> {
+    const world = await this.worldOf(growId, grant, now);
+    if (world.chapters.length === 0) return [];
+
+    const [hide, pictured, cameras] = await Promise.all([this.grows.redaction(grant), this.picturedLines(growId, grant), this.camerasOf(world)]);
+
+    return Promise.all(
+      world.chapters.map(async chapter => ({
+        phaseId: chapter.phase.id,
+        stage: chapter.phase.stage,
+        preset: chapter.phase.preset,
+        dayFrom: chapter.dayFrom,
+        dayTo: chapter.endsAt ? chapter.dayTo : null,
+        split: chapter.phase.plantIds === null ? null : { plantCount: hide.counts ? null : chapter.phase.plantIds.length },
+        ...(await this.picturesOf(chapter, world, linesOfChapter(chapter, pictured, world), cameras)),
+      })),
+    );
+  }
+
+  /** The grow narrowed to the reader's window, and its chapters there. */
+  public async worldOf(growId: string, grant: Grant, now: Date): Promise<ChapterWorld> {
+    const range = clampRange(grant);
+    const until = storyEndsAt(range, now);
+    const grow = growUpTo(await this.grows.requireFor(growId, grant), until);
+    const horizon = horizonOf(grow, until);
+    const zone = await this.grows.zoneOf(grow);
+    const chapters = [...stageSpansOf(grow, horizon, zone), ...splitSpansOf(grow, horizon, zone)]
+      .sort((one, other) => one.startsAt.getTime() - other.startsAt.getTime())
+      .filter(chapter => overlapsRange(range, chapter.startsAt, chapter.endsAt ?? horizon));
+
+    return { grow, grant, range, horizon, zone, chapters };
+  }
+
+  /**
+   * The cameras that ever stood where the grow did. A camera that has since been removed is a tombstone and its pictures
+   * keep their link, so a chapter that is over still has the cover it was taken with. A link that was not made to carry
+   * pictures is not told that a camera exists either.
+   */
+  public async camerasOf({ grow, grant }: ChapterWorld): Promise<CameraDocument[]> {
+    const places = grow.placements.map(stay => stay.spaceId).filter((id): id is string => id !== null);
+    if (!grant.includeCameras || places.length === 0) return [];
+
+    return this.cameras.find(everStoodIn(places), { id: 1, spaceId: 1, placements: 1 }).lean<CameraDocument[]>();
+  }
+
+  /**
+   * What a chapter is seen by: its cover and its films. `lines` are the lines it tells.
+   *
+   * The cover is the lit still nearest the middle of the chapter as its reader
+   * can see it, which is why the owner and somebody holding a link into the same
+   * phase are covered by different pictures; where the cameras did not see that
+   * middle lit, the photo written nearest it, as the days of the diary already
+   * are; and where nobody took one either, any lit still of the chapter.
+   */
+  public async picturesOf(
+    chapter: Chapter,
+    world: ChapterWorld,
+    lines: readonly EntryDocument[],
+    cameras: readonly CameraDocument[],
+  ): Promise<{ coverMediaId: string | null; films: ChapterFilm[] }> {
+    const { grow, grant, horizon, range } = world;
+    const seen = seenOf({ startsAt: chapter.startsAt, endsAt: chapter.endsAt ?? horizon }, range);
+    const middle = new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2);
+    const stood = placementsOf(chapter, grow);
+    const spaceIds = spacesDuring({ ...grow, placements: stood }, seen.startsAt, seen.endsAt).filter((id): id is string => id !== null);
+    const views = spaceIds.length > 0 ? viewsOf(stood, cameras, isOutsider(grant)) : [];
+
+    const around = seenOf({ startsAt: new Date(middle.getTime() - COVER_WINDOW_MS), endsAt: new Date(middle.getTime() + COVER_WINDOW_MS) }, range);
+    const [cover, films] = await Promise.all([
+      this.stillNearest(middle, views, around).then(
+        async still => still ?? photoOf(lines, middle, grant) ?? (await this.stillNearest(middle, views, seen)),
+      ),
+      chapterFilmsOf(this.media, views, spaceIds, seen, range),
+    ]);
+
+    return { coverMediaId: cover, films: filmsToldOf(chapter, films, world) };
+  }
+
+  /** The still taken in the light nearest an instant: a chapter is told under a picture of the tent lit, never of it dark. */
+  private async stillNearest(middle: Date, views: readonly GrowView[], searched: Span): Promise<string | null> {
+    if (views.length === 0 || searched.startsAt > searched.endsAt) return null;
+
+    const nearest = (span: Span, direction: 1 | -1) =>
+      span.startsAt > span.endsAt
+        ? null
+        : this.media
+            .findOne({ lit: { $ne: false }, ...stillsSeen(views, span) }, { id: 1, capturedAt: 1 })
+            .sort({ capturedAt: direction })
+            .lean<Pick<MediaDocument, 'id' | 'capturedAt'>>();
+    const [before, after] = await Promise.all([
+      nearest({ startsAt: searched.startsAt, endsAt: middle < searched.endsAt ? middle : searched.endsAt }, -1),
+      nearest({ startsAt: middle > searched.startsAt ? middle : searched.startsAt, endsAt: searched.endsAt }, 1),
+    ]);
+    if (!before || !after) return (before ?? after)?.id ?? null;
+
+    return middle.getTime() - before.capturedAt.getTime() <= after.capturedAt.getTime() - middle.getTime() ? before.id : after.id;
+  }
+
+  /** The lines of the grow that carry a picture, oldest first, as far as the reader may see them. */
+  private async picturedLines(growId: string, grant: Grant): Promise<EntryDocument[]> {
+    const lines = await this.entries
+      .find({
+        $and: [
+          { growId, kind: { $in: DIARY_KINDS }, 'mediaIds.0': { $exists: true } },
+          withinRange('occurredAt', clampRange(grant)),
+          writtenFor(grant),
+        ],
+      })
+      .sort({ occurredAt: 1, id: 1 })
+      .limit(MAX_ENTRIES)
+      .lean<EntryDocument[]>();
+    return this.grows.linesFor(lines, grant);
+  }
+}
+
+/** Where the plants of a chapter stood: a split's own, everybody's otherwise. */
+export const placementsOf = (chapter: Chapter, grow: GrowDocument): GrowDocument['placements'] => {
+  const split = chapter.phase.plantIds;
+  return split ? grow.placements.filter(one => one.plantIds === null || one.plantIds.some(id => split.includes(id))) : grow.placements;
+};
+
+/**
+ * The lines a chapter tells. A split's chapter counts the lines about its own plants and those about the whole grow,
+ * never the other plants'.
+ */
+export const linesOfChapter = (chapter: Chapter, lines: readonly EntryDocument[], world: ChapterWorld): EntryDocument[] => {
+  const split = chapter.phase.plantIds;
+  return lines.filter(
+    entry => tellsOf(chapter, entry.occurredAt, world) && (!split || entry.plantIds.length === 0 || entry.plantIds.some(id => split.includes(id))),
+  );
+};
+
+/**
+ * The films a chapter plays, one after another.
+ *
+ * The film somebody had made of the phase begins where the phase does, and
+ * leads. What it does not reach, and every chapter nobody had a film made of,
+ * is told by the week films: each one most of whose days lie in the chapter,
+ * one for a stretch - where two cameras watched, the one with more of them. A
+ * phase shorter than a week may be the most of no film at all, and then plays
+ * the one that shows the most of it. A film says the days it shows, also where
+ * they reach past the chapter's own.
+ */
+const filmsToldOf = (chapter: Chapter, films: readonly ChapterFilmRow[], { grow, horizon, zone }: ChapterWorld): ChapterFilm[] => {
+  const watchable = films.filter(film => (film.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS);
+  const startsAt = chapter.startsAt.getTime();
+  const endsAt = (chapter.endsAt ?? horizon).getTime();
+  const endOf = (film: ChapterFilmRow): number => endOfFilm(film, horizon).getTime();
+  const middleOf = (film: ChapterFilmRow): number => middleOfFilm(film, horizon).getTime();
+
+  const ofPhase = watchable
+    .filter(film => film.window === 'phase' && film.capturedAt.getTime() === startsAt)
+    .reduce<ChapterFilmRow | null>((best, film) => (best === null || endOf(film) > endOf(best) ? film : best), null);
+  const told = ofPhase ? [ofPhase] : [];
+
+  const weeks = watchable.filter(film => film.window === 'week');
+  const mostlyHere = weeks.filter(film => middleOf(film) >= startsAt && middleOf(film) < endsAt);
+  const filmsOf = new Map<string | null, number>();
+  for (const film of mostlyHere) filmsOf.set(film.cameraId, (filmsOf.get(film.cameraId) ?? 0) + 1);
+  const byCamera = [...mostlyHere].sort(
+    (one, other) =>
+      filmsOf.get(other.cameraId)! - filmsOf.get(one.cameraId)! ||
+      String(one.cameraId).localeCompare(String(other.cameraId)) ||
+      one.capturedAt.getTime() - other.capturedAt.getTime(),
+  );
+  for (const film of byCamera) {
+    if (!told.some(one => middleOf(film) >= one.capturedAt.getTime() && middleOf(film) < endOf(one))) told.push(film);
+  }
+
+  if (told.length === 0) {
+    const shown = (film: ChapterFilmRow): number => Math.min(endOf(film), endsAt) - Math.max(film.capturedAt.getTime(), startsAt);
+    const most = weeks.reduce<ChapterFilmRow | null>((best, film) => (best === null || shown(film) > shown(best) ? film : best), null);
+    if (most && shown(most) > 0) told.push(most);
+  }
+
+  const origin = growOriginOf(grow);
+  return told
+    .sort((one, other) => one.capturedAt.getTime() - other.capturedAt.getTime())
+    .map(film => ({
+      mediaId: film.id,
+      dayFrom: Math.max(1, growDayAt(origin, film.capturedAt, zone)),
+      // A film's end is the first instant after its span.
+      dayTo: Math.max(1, growDayAt(origin, new Date(endOf(film) - 1), zone)),
+      lengthSeconds: film.lengthSeconds ?? null,
+    }));
+};
+
+/**
+ * The chapters of a split: a phase only some of the plants entered - two of four
+ * gone into flowering while the rest stays in veg - is a chapter of its own, from
+ * its start to the next phase any of its plants entered or the grow's end. The
+ * grow's own chapters (`stageSpansOf`) leave it out, as a span of half the plants
+ * would say the grow flowered; told nowhere, the Bericht of a grow split into
+ * flowering said only "Veg". It lies over the grow's chapters rather than in
+ * their partition.
+ */
+const splitSpansOf = (grow: GrowDocument, horizon: Date, zone: string | null): Chapter[] => {
+  const origin = growOriginOf(grow);
+  const lastDay = growDayUpTo(origin, horizon, zone);
+  const phases = grow.phases.filter(phase => phase.startedAt.getTime() <= horizon.getTime());
+
+  return phases.flatMap(phase => {
+    const plantIds = phase.plantIds;
+    if (plantIds === null) return [];
+    const next = phases
+      .filter(other => other.startedAt > phase.startedAt && (other.plantIds === null || other.plantIds.some(id => plantIds.includes(id))))
+      .sort((one, other) => one.startedAt.getTime() - other.startedAt.getTime())[0];
+    const dayFrom = growDayAt(origin, phase.startedAt, zone);
+    const dayTo = next ? Math.max(dayFrom, growDayAt(origin, next.startedAt, zone) - 1) : Math.max(dayFrom, lastDay);
+
+    return [
+      {
+        phase,
+        stage: phase.stage,
+        startsAt: phase.startedAt,
+        endsAt: next?.startedAt ?? grow.endedAt,
+        dayFrom,
+        dayTo,
+        dayCount: dayTo - dayFrom + 1,
+      },
+    ];
+  });
+};
+
+/**
+ * Whether a chapter tells what happened at an instant. A chapter states the days it covers and the diary beside it
+ * files its lines under those same days, so its lines are the ones of its days and not of the hours its phase ran: a
+ * watering in the morning of the day the grow went into flower in the evening is on the first day of the flowering
+ * chapter. Where two phases of the same plants began on one day, that day's lines are divided at the hour the second
+ * began. The harvest that ends a grow at midnight is on its last day, as in the diary, and a line from before the grow
+ * began is in no chapter: the diary keeps those under a heading of their own.
+ */
+const tellsOf = (chapter: Chapter, at: Date, { grow, horizon, zone, chapters }: ChapterWorld): boolean => {
+  if (at > horizon) return false;
+  const origin = growOriginOf(grow);
+  if (at < dateStartOf(origin, zone)) return false;
+  const day = Math.min(growDayAt(origin, at, zone), growDayUpTo(origin, horizon, zone));
+  const plantIds = chapter.phase.plantIds;
+  const thatDay = chapters.filter(
+    one =>
+      day >= one.dayFrom &&
+      day <= one.dayTo &&
+      (plantIds === null ? one.phase.plantIds === null : one.phase.plantIds?.some(id => plantIds.includes(id))),
+  );
+
+  return (thatDay.filter(one => one.startsAt <= at).pop() ?? thatDay[0]) === chapter;
+};
+
+/**
+ * A chapter the cameras did not see lit around its middle is told under the
+ * photo written into it nearest that middle, as the days of its diary already are -
+ * a picture of a cam taken into a photo line only where the reader may see the
+ * cameras.
+ */
+const photoOf = (entries: readonly EntryDocument[], middle: Date, grant: Grant): string | null =>
+  entries
+    .filter(entry => entry.mediaIds.length > 0 && (grant.includeCameras || entry.cameraId === null))
+    .reduce<EntryDocument | null>(
+      (best, entry) =>
+        best === null || Math.abs(entry.occurredAt.getTime() - middle.getTime()) < Math.abs(best.occurredAt.getTime() - middle.getTime())
+          ? entry
+          : best,
+      null,
+    )?.mediaIds[0] ?? null;

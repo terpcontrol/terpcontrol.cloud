@@ -28,7 +28,7 @@
       "forInvitation": "An invitation is waiting: {{name}}. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "forInvitationUnnamed": "An invitation is waiting. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "handle": "Username",
-      "handleNote": "The only name anybody here ever sees. Allowed: a–\u2060z, 0–\u20609 and . _ -",
+      "handleNote": "The only name anybody here ever sees. Allowed: a–⁠z, 0–⁠9 and . _ -",
       "needed": {
         "email": "Enter your e-mail address.",
         "handle": "Choose a username.",
@@ -1683,7 +1683,8 @@
       "which": {
         "all": "All",
         "photos": "Your photos",
-        "camera": "Camera"
+        "camera": "Camera",
+        "othersPhotos": "Photos"
       },
       "none": {
         "all": "No pictures yet",
@@ -1692,7 +1693,8 @@
       },
       "thisWeek": "This week · from day {{day}}",
       "add": "Take a photo",
-      "noneInWeeks": "No pictures in these weeks"
+      "noneInWeeks": "No pictures in these weeks",
+      "noneInPhase": "No pictures in this phase"
     },
     "harvestedCount_one": "{{count}} harvested",
     "harvestedCount_other": "{{count}} harvested",
@@ -1708,7 +1710,19 @@
       "reopenedNowhere": "{{name}} is running again · no fixed place",
       "endedAgain": "{{name}} has ended"
     },
-    "alsoHere": "Also growing here:"
+    "alsoHere": "Also growing here:",
+    "phases": {
+      "label": "Phases of the grow",
+      "whole": "Whole grow",
+      "film": "Film",
+      "playOf": "Play film: {{name}}",
+      "previousFilm": "Previous film",
+      "nextFilm": "Next film",
+      "openDiary": "Open in the diary",
+      "openDiaryOf": "Open in the diary: {{name}}",
+      "pictures": "Pictures of this phase",
+      "nothing": "Nothing in the diary in this phase"
+    }
   },
   "space": {
     "control": {
@@ -2762,7 +2776,6 @@
     "toLight": "Switch to light",
     "toDark": "Switch to dark",
     "coverAlt": "{{name}}, cover picture",
-    "film": "The whole grow, as a film",
     "weeks": "Weeks",
     "noCameras": "Camera pictures are not part of this",
     "nothingInWindow": "Nothing in this stretch of the diary",
@@ -3953,7 +3966,7 @@
       "account_not_active": "An account nobody can sign in to cannot be the demo account.",
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
-      "handle_invalid": "A username is made of the letters a–\u2060z, digits and . _ - and has at most 30 characters.",
+      "handle_invalid": "A username is made of the letters a–⁠z, digits and . _ - and has at most 30 characters.",
       "co2_never_pauses": "The Plantalytix Socket has to dose for less than the interval – otherwise it doses throughout.",
       "protections_never_release": "Once off, the Plantalytix Socket would never come on again: “Off above” has to be higher than “Off below” by more than the smaller of the two gaps.",
       "name_taken": "Another place or room already carries that name. Choose another.",

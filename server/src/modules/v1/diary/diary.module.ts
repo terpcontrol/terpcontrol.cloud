@@ -12,6 +12,7 @@ import { EntryWritesService } from './entry-writes.service';
 import { GrowClimateService } from './grow-climate.service';
 import { GrowDiaryController } from './grow-diary.controller';
 import { GrowDiaryService } from './grow-diary.service';
+import { GrowChaptersService } from './grow-chapters.service';
 import { GrowReportService } from './report.service';
 import { RemindersController } from './reminders.controller';
 import { RemindersService } from './reminders.service';
@@ -51,6 +52,7 @@ import { VisibleSubjectsService } from './visible-subjects.service';
     TasksService,
     VisibleSubjectsService,
     GrowDiaryService,
+    GrowChaptersService,
     GrowReportService,
     GrowClimateService,
     DeviceGrowService,
@@ -58,6 +60,6 @@ import { VisibleSubjectsService } from './visible-subjects.service';
   // The diary and the two figures above the chapters are what a public
   // diary is made of as well, so the sharing slice reads them from here rather
   // than assembling a grow's story a second way.
-  exports: [GrowDiaryService, GrowReportService, DeviceGrowService],
+  exports: [GrowChaptersService, GrowDiaryService, GrowReportService, DeviceGrowService],
 })
 export class DiaryModule {}

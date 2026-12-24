@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
 import { Route, Routes } from 'react-router';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Entry, GrowDiaryDay, GrowDiaryWeek, PublicGrowPage, SpaceOverview } from '@fg2/shared-types/v1';
-import { publicPicture } from '@/api/public';
+import type { Entry, GrowChapter, GrowDiaryDay, GrowDiaryWeek, PublicGrowPage, SpaceOverview } from '@fg2/shared-types/v1';
+import { publicAddress, publicPicture } from '@/api/public';
 import { session } from '@/api/session';
 import { Diary } from '@/screens/public/Diary';
 import { FollowButton } from '@/screens/public/FollowButton';
@@ -119,10 +119,115 @@ const page: PublicGrowPage = {
   includeCameras: true,
   readingNames: [{ key: 'runoff_ec', name: 'Runoff EC', unit: 'mS/cm' }],
   plants: [],
+  plantList: null,
+  scheme: null,
+  schemeWeek: null,
+  chapters: [],
   weeks: [week],
   weeksCursor: null,
   harvest: null,
   totals: { entryCount: 37, waterCount: 9, feedCount: 9, photoCount: 2 },
+};
+
+const chapter = (over: Partial<GrowChapter>): GrowChapter => ({
+  phaseId: 'phase-1',
+  stage: 'vegetative',
+  preset: null,
+  dayFrom: 1,
+  dayTo: 20,
+  split: null,
+  coverMediaId: 'veg-cover',
+  films: [],
+  ...over,
+});
+
+/** The same diary with two phases behind it, its plants and its scheme shown. */
+const phased: PublicGrowPage = {
+  ...page,
+  slug: 'phased',
+  plantList: [{ id: 'plant-1', label: 'B1', strain: 'Amnesia', status: 'active', stage: 'flowering' }],
+  scheme: {
+    origin: { type: 'own', schemeId: 'scheme-1' },
+    plantType: '',
+    strength: 0.8,
+    waterEc: null,
+    flipWeek: 4,
+    edited: false,
+    grid: [{ week: 5, targetEc: null, amounts: [{ productKey: 'bloom', name: 'Bloom', amount: 2, unit: 'ml/l' }] }],
+  } as unknown as PublicGrowPage['scheme'],
+  schemeWeek: 5,
+  chapters: [
+    chapter({ films: [{ mediaId: 'veg-film', dayFrom: 1, dayTo: 7, lengthSeconds: 20 }] }),
+    chapter({ phaseId: 'phase-2', stage: 'flowering', preset: 'late_flowering', dayFrom: 21, dayTo: null, coverMediaId: null }),
+  ],
+};
+
+/** What the tabs of a diary read from outside ask for, each under the diary's own address - or the link's. */
+const asked: string[] = [];
+const inside = {
+  weeks: {
+    items: [
+      {
+        ...week,
+        weekNumber: 1,
+        dayFrom: 1,
+        dayTo: 7,
+        days: [{ ...day(34), entries: [entry({ id: 'first', authorId: null, text: 'First leaves' })] }],
+      },
+    ],
+    nextCursor: null,
+  },
+  pictures: {
+    items: [
+      {
+        ...week,
+        weekNumber: 1,
+        dayFrom: 1,
+        dayTo: 7,
+        days: [{ ...day(34), still: { mediaId: 'first-still', cameraId: 'cam-1', capturedAt: at(34) } }],
+      },
+    ],
+    nextCursor: null,
+  },
+  report: {
+    startedAt: at(34),
+    endedAt: null,
+    dayCount: 35,
+    totals: { entryCount: 37, waterCount: 9, feedCount: 8, photoCount: 2 },
+    harvest: null,
+    people: [],
+    phases: [
+      {
+        phaseId: 'phase-1',
+        stage: 'vegetative',
+        preset: null,
+        startedAt: at(34),
+        endedAt: at(14),
+        dayFrom: 1,
+        dayTo: 20,
+        dayCount: 20,
+        spaceIds: null,
+        coverMediaId: 'veg-cover',
+        films: [{ mediaId: 'veg-film', dayFrom: 1, dayTo: 7, lengthSeconds: 20 }],
+        climate: [],
+        lightHours: null,
+        inBandPercent: null,
+        waterCount: 3,
+        feedCount: 2,
+        training: [],
+      },
+    ],
+  },
+};
+const readInside = (url: URL): Response | null => {
+  const path = url.pathname.replace(/^\/v1/, '');
+  const tab = /^\/(?:public\/grows\/phased|shared\/phased-token)(?:\/(weeks|pictures|report))?$/.exec(path);
+  if (!tab) return null;
+  asked.push(`${path}${url.search}`);
+  if (tab[1]) return json(inside[tab[1] as keyof typeof inside]);
+  return path.startsWith('/shared')
+    ? json({ kind: 'view', range: page.range, includeCameras: true, expiresAt: null, subject: { type: 'grow', grow: phased, curves: [] } })
+    : json(phased);
 };
 
 /**
@@ -203,6 +308,8 @@ const fetchStub = vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
     return json({ ...sharedTimeline, range: url.searchParams.get('range'), ...(from && to ? { startsAt: from, endsAt: to } : {}) });
   }
 
+  const inside = readInside(url);
+  if (inside) return inside;
   if (path === `/public/grows/${page.slug}`) return json(page);
   if (path === '/shared/a-token') {
     return json({
@@ -293,7 +400,7 @@ beforeAll(async () => {
 
 describe('a public diary', () => {
   it('stands on its own for a reader with no session: what it is, who it is by, and what has been done to it', () => {
-    drawAt(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(<Diary page={page} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
 
     expect(screen.getByRole('heading', { name: 'Spring run' })).toBeInTheDocument();
     expect(screen.getByText('@mia')).toBeInTheDocument();
@@ -301,9 +408,6 @@ describe('a public diary', () => {
     expect(screen.getByText('Three plants under 400 W.')).toBeInTheDocument();
     expect(screen.getByText(/Late flower · week 2 · Amnesia, Gelato · 3 plants · photoperiod · since/)).toBeInTheDocument();
 
-    // The same five figures the owner's own Report counts.
-    expect(screen.getByText('37')).toBeInTheDocument();
-    expect(screen.getAllByText('9')).toHaveLength(2);
     // And the diary by the day, as the grower's own page draws it: how each day was.
     expect(screen.getByRole('article', { name: 'Today · Day 35' })).toHaveTextContent('Ø 23.6 °C · 60 %');
     // The page opens on its cover, which is the newest picture: today's card keeps its picture small rather than showing it wide a second time.
@@ -313,7 +417,7 @@ describe('a public diary', () => {
   /** A diary whose last plant hung in the dryer read "Late flower · week 2" to everybody but its owner. */
   it('says of a running grow that it is split or all cut, as its owner reads it, and nothing of the sort once it ended', () => {
     const facts = (over: Partial<PublicGrowPage>) => {
-      const drawn = drawAt(<Diary page={{ ...page, ...over }} picture={publicPicture(page.slug)} now={NOW} />);
+      const drawn = drawAt(<Diary page={{ ...page, ...over }} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
       const said = screen.getByText(/Amnesia, Gelato · /).textContent;
       drawn.unmount();
       return said;
@@ -331,7 +435,7 @@ describe('a public diary', () => {
   });
 
   it('opens on the newest picture where the grow has no cover, and on no picture box where it has no picture', () => {
-    const { unmount } = drawAt(<Diary page={{ ...page, coverMediaId: null }} picture={publicPicture(page.slug)} now={NOW} />);
+    const { unmount } = drawAt(<Diary page={{ ...page, coverMediaId: null }} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
     expect(screen.getByRole('img', { name: 'Spring run, cover picture' })).toHaveAttribute(
       'src',
       expect.stringContaining('/v1/public/grows/spring-run/media/media-1'),
@@ -339,14 +443,16 @@ describe('a public diary', () => {
     unmount();
 
     const bare = { ...week, days: week.days.map(one => ({ ...one, still: null })) };
-    const { container } = drawAt(<Diary page={{ ...page, coverMediaId: null, weeks: [bare] }} picture={publicPicture(page.slug)} now={NOW} />);
+    const { container } = drawAt(
+      <Diary page={{ ...page, coverMediaId: null, weeks: [bare] }} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />,
+    );
     expect(screen.queryByRole('img', { name: 'Spring run, cover picture' })).not.toBeInTheDocument();
     // Not an empty frame with a leaf either: the avatar is the only frame the page draws.
     expect(container.querySelectorAll('[data-empty="true"]')).toHaveLength(0);
   });
 
   it('addresses every picture by the diary’s own public route, which carries no token of any kind', () => {
-    drawAt(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(<Diary page={page} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
 
     const sources = screen.getAllByRole('img').map(image => image.getAttribute('src') ?? '');
     expect(sources.some(source => source.includes('/v1/public/grows/spring-run/media/cover-1'))).toBe(true);
@@ -355,7 +461,7 @@ describe('a public diary', () => {
   });
 
   it('names nobody on its lines: the diary has one author, and the people an answer names are not a stranger’s', () => {
-    drawAt(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(<Diary page={page} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
 
     expect(screen.getByText('Defoliated')).toBeInTheDocument();
     expect(screen.queryByText('someone')).not.toBeInTheDocument();
@@ -366,7 +472,8 @@ describe('a public diary', () => {
     drawAt(
       <Diary
         page={{ ...page, harvest: { harvestedAt: at(1), wetWeightG: null, dryWeightG: 412, plantIds: [] } }}
-        picture={publicPicture(page.slug)}
+        address={publicAddress(page.slug)}
+        base="/g/spring-run"
         now={NOW}
       />,
     );
@@ -379,17 +486,17 @@ describe('a public diary', () => {
   it('names the plants a harvest is of while others still grow, and says only that it is a part where it may not name them', () => {
     const cut = { harvestedAt: at(1), wetWeightG: 60, dryWeightG: null, plantIds: ['plant-2'] };
     const plants = [1, 2, 3].map(n => ({ id: `plant-${n}`, growId: 'grow-1', label: `B${n}` }));
-    const { unmount } = drawAt(<Diary page={{ ...page, plants, harvest: cut }} picture={publicPicture(page.slug)} now={NOW} />);
+    const { unmount } = drawAt(<Diary page={{ ...page, plants, harvest: cut }} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
     expect(screen.getByText(/^B2 harvested · /)).toBeInTheDocument();
     unmount();
 
-    drawAt(<Diary page={{ ...page, plants: [], harvest: cut }} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(<Diary page={{ ...page, plants: [], harvest: cut }} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
     expect(screen.getByText(/^Partly harvested · /)).toBeInTheDocument();
     expect(screen.queryByText(/^Harvested/)).not.toBeInTheDocument();
   });
 
   it('says its day as it is read, the word before the figure', () => {
-    drawAt(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(<Diary page={page} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
 
     expect(screen.getAllByText('35')[0].previousElementSibling).toHaveTextContent(/^day$/);
   });
@@ -404,10 +511,18 @@ describe('a public diary', () => {
       days: [day(8, { entries: [entry({ id: 'e8', authorId: null })] })],
     };
 
-    const { rerender } = drawAt(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} />);
+    const { rerender } = drawAt(<Diary page={page} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
     expect(screen.queryByRole('button', { name: 'Earlier weeks' })).not.toBeInTheDocument();
 
-    rerender(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} earlier={{ weeks: [older], more: asked, pending: false }} />);
+    rerender(
+      <Diary
+        page={page}
+        address={publicAddress(page.slug)}
+        base="/g/spring-run"
+        now={NOW}
+        earlier={{ weeks: [older], more: asked, pending: false }}
+      />,
+    );
 
     // The weeks the page carried and the ones asked for afterwards read as one
     // diary, newest first, and the control is still there because there is more.
@@ -425,13 +540,13 @@ describe('a public diary', () => {
     // The figure is frozen at the day the grow ended, and the facts line right
     // under it already says the diary ran to August: "day" there reads as a
     // count still going up.
-    const { unmount } = drawAt(<Diary page={{ ...page, endedAt: at(0) }} picture={publicPicture(page.slug)} now={NOW} />);
+    const { unmount } = drawAt(<Diary page={{ ...page, endedAt: at(0) }} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
     expect(screen.getByText('final day')).toBeInTheDocument();
     unmount();
 
     // A link whose window closed before the grow did is inside a diary that has
     // not ended, which is the same end the week cards on the page are drawn to.
-    drawAt(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(<Diary page={page} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
     expect(screen.getByText('day')).toBeInTheDocument();
     expect(screen.queryByText('final day')).not.toBeInTheDocument();
   });
@@ -440,14 +555,28 @@ describe('a public diary', () => {
     // The line reads "<stage> · week N", and the card two hundred pixels below
     // it repeats the stage week in its own pill: a reader given the grow week
     // there is told a grow has been curing for as long as it has been alive.
-    drawAt(<Diary page={{ ...page, stage: 'curing', preset: null, dayNumber: 218, stageWeek: 12 }} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(
+      <Diary
+        page={{ ...page, stage: 'curing', preset: null, dayNumber: 218, stageWeek: 12 }}
+        address={publicAddress(page.slug)}
+        base="/g/spring-run"
+        now={NOW}
+      />,
+    );
 
     expect(screen.getByText(/Curing · week 12 ·/)).toBeInTheDocument();
     expect(screen.queryByText(/Curing · week 32/)).not.toBeInTheDocument();
   });
 
   it('says the stage alone where the grow has entered no phase, rather than a week of nothing', () => {
-    drawAt(<Diary page={{ ...page, stage: null, preset: null, dayNumber: null, stageWeek: null }} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(
+      <Diary
+        page={{ ...page, stage: null, preset: null, dayNumber: null, stageWeek: null }}
+        address={publicAddress(page.slug)}
+        base="/g/spring-run"
+        now={NOW}
+      />,
+    );
 
     expect(screen.getByText(/^No phase yet · Amnesia, Gelato/)).toBeInTheDocument();
   });
@@ -456,7 +585,8 @@ describe('a public diary', () => {
     drawAt(
       <Diary
         page={{ ...page, stage: null, preset: null, dayNumber: 19, stageWeek: null, endedAt: NOW.toISO() }}
-        picture={publicPicture(page.slug)}
+        address={publicAddress(page.slug)}
+        base="/g/spring-run"
         now={NOW}
       />,
     );
@@ -467,39 +597,136 @@ describe('a public diary', () => {
 
   it('names a reading by what the grow calls it, not by its key', () => {
     const measured = entry({ authorId: null, values: { kind: 'water', litres: 2, readings: [{ key: 'runoff_ec', value: 1.8, plantId: null }] } });
-    drawAt(<Diary page={{ ...page, weeks: [{ ...week, days: [day(0, { entries: [measured] })] }] }} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(
+      <Diary
+        page={{ ...page, weeks: [{ ...week, days: [day(0, { entries: [measured] })] }] }}
+        address={publicAddress(page.slug)}
+        base="/g/spring-run"
+        now={NOW}
+      />,
+    );
 
     expect(screen.getByRole('article', { name: 'Today · Day 35' })).toHaveTextContent(/Runoff EC 1\.8 mS\/cm/);
     expect(screen.queryByText(/runoff_ec/)).not.toBeInTheDocument();
   });
 
   it('leaves its lines inert, because a stranger corrects nothing and has no sheet to be offered one in', () => {
-    drawAt(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(<Diary page={page} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
 
     expect(screen.getByText('Defoliated')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Defoliated/ })).not.toBeInTheDocument();
     // Nor does a picture lead into the account: it opens where it stands.
     expect(screen.queryByRole('link', { name: /Camera picture/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Camera picture of day 35/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Camera picture of day 35/ })[0]);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
   it('has no today in a diary that is over, or that a link stopped short of: its days are dates', () => {
-    const { unmount } = drawAt(<Diary page={{ ...page, endedAt: at(0) }} picture={publicPicture(page.slug)} now={NOW} />);
+    const { unmount } = drawAt(<Diary page={{ ...page, endedAt: at(0) }} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
     expect(screen.queryByRole('article', { name: /^Today/ })).not.toBeInTheDocument();
     expect(screen.getByRole('article', { name: 'Sat 19 Sep · Day 35' })).toBeInTheDocument();
     unmount();
 
-    drawAt(<Diary page={{ ...page, range: { startsAt: at(34), endsAt: at(1, 12) } }} picture={publicPicture(page.slug)} now={NOW} />);
+    drawAt(
+      <Diary page={{ ...page, range: { startsAt: at(34), endsAt: at(1, 12) } }} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />,
+    );
     expect(screen.queryByRole('article', { name: /^Today/ })).not.toBeInTheDocument();
   });
 
   it('links to the author only where they published a profile, because a handle with none leads nowhere', () => {
-    const { rerender } = drawAt(<Diary page={page} picture={publicPicture(page.slug)} now={NOW} />);
+    const { rerender } = drawAt(<Diary page={page} address={publicAddress(page.slug)} base="/g/spring-run" now={NOW} />);
     expect(screen.getByRole('link', { name: /@mia/ })).toHaveAttribute('href', '/@mia');
 
-    rerender(<Diary page={{ ...page, author: { handle: 'mia', bio: null, avatarMediaId: null } }} picture={publicPicture(page.slug)} now={NOW} />);
+    rerender(
+      <Diary
+        page={{ ...page, author: { handle: 'mia', bio: null, avatarMediaId: null } }}
+        address={publicAddress(page.slug)}
+        base="/g/spring-run"
+        now={NOW}
+      />,
+    );
     expect(screen.queryByRole('link', { name: /@mia/ })).not.toBeInTheDocument();
+  });
+});
+
+/** The page a stranger opens is the grower's own page, less what changes something: every tab, entered by the phases. */
+describe('the tabs of a diary read from outside', () => {
+  const open = (at: string) => {
+    asked.length = 0;
+    return at.startsWith('/g/') ? drawRoute(at, '/g/:slug/:tab?', <PublicGrowRoute />) : drawRoute(at, '/shared/:token/:tab?', <SharedRoute />);
+  };
+
+  it('are the grower´s own, under the diary´s address and under a link', async () => {
+    const { unmount } = open('/g/phased');
+    const names = async () => within(await screen.findByRole('navigation', { name: 'Grow page' })).getAllByRole('link');
+    expect((await names()).map(tab => tab.getAttribute('href'))).toEqual([
+      '/g/phased',
+      '/g/phased/pictures',
+      '/g/phased/plants',
+      '/g/phased/feeding',
+      '/g/phased/report',
+    ]);
+    unmount();
+
+    open('/shared/phased-token');
+    expect((await names()).map(tab => tab.getAttribute('href'))[1]).toBe('/shared/phased-token/pictures');
+  });
+
+  it('leave out what the owner hides, and lead an address to it back to the diary', async () => {
+    drawRoute('/g/spring-run/plants', '/g/:slug/:tab?', <PublicGrowRoute />);
+
+    expect(await screen.findByRole('article', { name: /Day 35/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Plants' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Feeding' })).not.toBeInTheDocument();
+  });
+
+  it('reach the first weeks in one tap, and take the phase along to its pictures', async () => {
+    open('/g/phased');
+    fireEvent.click(await screen.findByRole('button', { name: 'Veg Day 1 to 20' }));
+
+    expect(await screen.findByText('First leaves')).toBeInTheDocument();
+    expect(asked).toContain('/public/grows/phased/weeks?dayFrom=1&dayTo=20&limit=8');
+    expect(screen.getByRole('button', { name: 'Veg Day 1 to 20' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Pictures' }));
+    await waitFor(() => expect(asked).toContain('/public/grows/phased/pictures?dayFrom=1&dayTo=20&limit=8'));
+    // Nobody's photos are the stranger's own.
+    expect(await screen.findByRole('button', { name: 'Photos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Your photos' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /day 1$/i }));
+    expect(screen.getByRole('dialog').querySelector('img')).toHaveAttribute('src', publicPicture('phased')('first-still', 1200));
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /cover|entry/i })).not.toBeInTheDocument();
+  });
+
+  it('play a phase´s film through the address the page was read at', async () => {
+    open('/shared/phased-token');
+    fireEvent.click(await screen.findByRole('button', { name: 'Play film: Veg' }));
+
+    const film = screen.getByRole('dialog', { name: 'Veg · Day 1 to 7' }).querySelector('video');
+    expect(film?.getAttribute('src')).toContain('/v1/media/veg-film/content?share=phased-token');
+  });
+
+  it('list the plants and the scheme with nothing to change on them', async () => {
+    const { unmount } = open('/g/phased/plants');
+    expect(await screen.findByText('B1')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /B1/ })).not.toBeInTheDocument();
+    unmount();
+
+    open('/g/phased/feeding');
+    expect(await screen.findByText('Bloom')).toBeInTheDocument();
+    expect(screen.getByText(/strength 80 %/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add product' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
+  it('tell the report with the owner´s five figures, each chapter with its film and the way to its days, and no export', async () => {
+    open('/g/phased/report');
+
+    expect(await screen.findByText('37')).toBeInTheDocument();
+    expect(screen.getByText('9')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open in the diary: Veg' })).toHaveAttribute('href', '/g/phased?chapter=phase-1');
+    expect(screen.getByRole('button', { name: 'Play film: Veg' })).toBeInTheDocument();
+    expect(screen.queryByText('Export')).not.toBeInTheDocument();
   });
 });
 
