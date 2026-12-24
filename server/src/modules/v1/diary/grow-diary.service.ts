@@ -165,6 +165,7 @@ export class GrowDiaryService {
       controllers,
       grow.placements,
       stretches.filter((stretch): stretch is Span => stretch !== null),
+      isOutsider(grant),
     );
     const recordedOf = new Map(
       frame.weeks.filter((_week, index) => stretches[index] !== null).map((week, index) => [week.weekNumber, recorded[index]] as const),
