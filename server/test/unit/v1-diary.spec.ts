@@ -1144,6 +1144,32 @@ describe('the chapters a diary is entered by', () => {
     ]);
 
     expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-before', 'film-after']);
+
+    // Too short there to be watched, the week of a tent the grow had almost left is still no film of it.
+    await db.media.updateOne({ id: 'film-before' }, { $set: { lengthSeconds: 1 } });
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.0.endedAt': onDay(25, 0), 'placements.1.startedAt': onDay(25, 0) } });
+    await db.media.updateOne({ id: 'film-after' }, { $set: { capturedAt: onDay(25, 0) } });
+    expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-after']);
+  });
+
+  it('play a part of less than a day beside the week next to it, which shows nothing of it', async () => {
+    // Day 1 is a Sunday here, as the weeks are cut.
+    const { startedAt } = (await db.grows.findOne({ id: GROW }))!;
+    await db.media.create([
+      film('film-week-0', 'week', onDay(-5, -8), onDay(2, -8)),
+      part('film-first-day', startedAt, onDay(2, -8), { lengthSeconds: 3 }),
+      film('film-week-1', 'week', onDay(2, -8), onDay(9, -8)),
+    ]);
+    expect((await read())[0].films.map(one => one.mediaId)).toEqual(['film-first-day', 'film-week-1']);
+
+    await db.media.deleteMany({});
+    await db.grows.updateOne({ id: GROW }, { $set: { endedAt: onDay(25, 10) } });
+    await db.media.create([
+      film('film-week-3', 'week', onDay(18, -8), onDay(25, -8)),
+      part('film-last-day', onDay(25, -8), onDay(25, 10), { lengthSeconds: 3 }),
+      film('film-week-4', 'week', onDay(25, -8), onDay(32, -8)),
+    ]);
+    expect((await read()).slice(1).map(chapter => chapter.films.map(one => one.mediaId))).toEqual([['film-week-3'], ['film-last-day']]);
   });
 
   it('leave out the part of another grow in the same place, and keep the week´s own where part of the plants stayed', async () => {
@@ -1164,6 +1190,16 @@ describe('the chapters a diary is entered by', () => {
     );
     await db.media.create([part('film-until-then', onDay(25, -8), split), part('film-from-then', split, onDay(32, -8))]);
     expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-week']);
+
+    // In the week it began, those parts tell all of it, and the days before it stay out.
+    const began = onDay(26, 0);
+    await db.grows.updateOne(
+      { id: GROW },
+      { $set: { startedAt: began, 'placements.0.startedAt': began, phases: [phase('phase-veg', 'vegetative', 26)] } },
+    );
+    await db.media.updateOne({ id: 'film-until-then' }, { $set: { capturedAt: began } });
+    await db.media.deleteOne({ id: 'film-of-another' });
+    expect((await read())[0].films.map(one => one.mediaId)).toEqual(['film-until-then', 'film-from-then']);
   });
 
   it('keep the week´s own film beside one of the phase, and one that goes on past the week', async () => {

@@ -336,8 +336,10 @@ way and what the code has to respect. Internal notes on the camera exist.
   stills; one whose start or end was corrected gets a new one and the old one stays. A part is only made where the week's
   own runs across one of its ends. A day and a month have none, which no diary plays. A stay cut because its owner lost
   the access to the place (`seenUntil`) has none either: that is worked out per read and may end again. The grow's own
-  diary and report tell such a week by the parts for its owner as well, unless they leave a day of the grow out, and
-  leave out the part of another grow that stood beside it (`watchableOf`).
+  diary and report tell such a week by the parts for its owner as well, unless the films of the grow alone, of any
+  camera, leave a day of what the week's own shows of it out, or half of that; and they leave out the part of another
+  grow that stood beside it (`watchableOf`). The measure is the time a film shows of the grow, never its length: the
+  whole week of a tent the grow left on its first morning is longer than the part of the tent it moved to.
 - The open period is rebuilt only after 1 h (day), 4 h (week) or 12 h (month) of new stills past the film's end, a
   closed one once - it counts as unfinished only while a still lies a whole frame interval past its film's end, since
   that end is the last frame and stills come closer together than frames do. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg
