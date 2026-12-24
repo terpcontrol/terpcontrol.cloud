@@ -408,9 +408,9 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   week films, which are the only ones made without being asked for, fill the stretches it leaves, each told by the
   phase its middle lies in - a phase too short to hold a middle takes the film that shows most of it. A reader from
   outside is played only films wholly inside a stay. Week films are cut on Mondays, so the first one began before the
-  grow did and its first phase had no film for them; it is now cut at the grow's start (Chris, 2026-12-24;
-  [terp-cam.md](terp-cam.md)). Not cut are the week a grow ends in, where the camera films on, and the one it moves
-  to another tent in: there they still lack one its owner has.
+  grow did and its first phase had no film for them; that week now has a second film, from the grow's start (Chris,
+  2026-12-24; [terp-cam.md](terp-cam.md)). The week a grow ends in, where the camera films on, and the one it moves to
+  another tent in have none: there they still lack one its owner has.
 - **A reader's window is closed only once it ended longer ago than a reading stays current** (`closedBefore`,
   `common/v1/range.ts`; the agent's fix after a review, 2026-12-24). The window of a running public grow ends at the
   instant it was asked for, so a plain `endsAt < now` calls every such page closed. In a closed window the last phase

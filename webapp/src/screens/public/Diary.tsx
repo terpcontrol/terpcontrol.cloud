@@ -32,6 +32,7 @@ import { PictureViewer } from '@/ui/PictureViewer';
 import { Tabs } from '@/ui/Tabs';
 import { calendarDay, DAY } from '@/ui/zone';
 import { stageLabel } from '@/ui/presets';
+import { useStartsAtTop } from '@/ui/starts-at-top';
 import { looseFigure } from '@/ui/figures';
 import styles from './Public.module.css';
 import { windowIsCurrent } from './window';
@@ -77,6 +78,7 @@ const tabsOf = (page: PublicGrowPage): GrowTab[] =>
 export function Diary({ page, address, now, tab = 'diary', base, banner, aside, curves, earlier }: DiaryProps) {
   const { t } = useTranslation();
   const { picture } = address;
+  useStartsAtTop();
   // A server from before the phases says none, for the moments of an update.
   const chapters = page.chapters ?? [];
   const chosen = useChosenChapter(chapters);

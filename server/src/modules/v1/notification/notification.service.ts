@@ -83,7 +83,7 @@ export class NotificationService implements AlarmRouting {
       const delivered = await channel.send(user, message);
       if (!delivered) return false;
 
-      await this.log.record(user.id, channel.name, message, delivered.externalMessageId);
+      await this.log.record(user.id, channel.name, message.category, message.subject, delivered.externalMessageId);
       return true;
     } catch (error) {
       logger.error(`Failed to notify ${user.id} on ${channel.name}: ${error}`);
@@ -94,7 +94,6 @@ export class NotificationService implements AlarmRouting {
   /** The same, unless this person has already been told about this thing. */
   public async tellOnce(userId: string, message: News): Promise<NotificationChannel[]> {
     if (await this.told(userId, message.subject)) return [];
-    if (message.news && (await this.log.toldNews(userId, message.news))) return [];
 
     return this.tell(userId, message);
   }

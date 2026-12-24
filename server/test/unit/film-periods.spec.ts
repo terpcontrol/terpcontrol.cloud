@@ -1,4 +1,4 @@
-import { cutAt, periodAround, periodBefore } from '@modules/v1/camera/film-periods';
+import { periodAround, periodBefore } from '@modules/v1/camera/film-periods';
 
 /**
  * The rolling films are cut on the owner's calendar: a day from their
@@ -40,23 +40,5 @@ describe('the periods a rolling film covers', () => {
       startsAt: new Date('2026-09-24T00:00:00.000Z'),
       endsAt: new Date('2026-09-25T00:00:00.000Z'),
     });
-  });
-});
-
-describe('a period cut where grows began in it', () => {
-  const [monday, wednesday, friday, nextMonday] = [21, 23, 25, 28].map(day => new Date(Date.UTC(2026, 8, day)));
-  const week = { startsAt: monday, endsAt: nextMonday };
-
-  it('is whole where none did, also where one began with it or as it ended', () => {
-    expect(cutAt(week, [])).toEqual([week]);
-    expect(cutAt(week, [monday, nextMonday])).toEqual([week]);
-  });
-
-  it('is cut once an instant, in order, however many began then', () => {
-    expect(cutAt(week, [friday, wednesday, new Date(friday)])).toEqual([
-      { startsAt: monday, endsAt: wednesday },
-      { startsAt: wednesday, endsAt: friday },
-      { startsAt: friday, endsAt: nextMonday },
-    ]);
   });
 });

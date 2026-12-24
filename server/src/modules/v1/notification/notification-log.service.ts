@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { v4 as uuidv4 } from 'uuid';
-import type { NotificationChannel } from '@fg2/shared-types/v1';
+import type { NotificationCategory, NotificationChannel } from '@fg2/shared-types/v1';
 import { MODEL_V1 } from '@database/models';
 import { StoredNotificationLogEntry } from '@database/schemas/v1/notification-log.schema';
 import { Announcement } from './notification.types';
@@ -30,7 +30,8 @@ export class NotificationLogService {
   public async record(
     userId: string,
     channel: NotificationChannel,
-    { category, subject, news }: Pick<Announcement, 'category' | 'subject' | 'news'>,
+    category: NotificationCategory,
+    subject: Announcement['subject'],
     externalMessageId: string | null,
   ): Promise<void> {
     const sentAt = new Date();
@@ -42,7 +43,6 @@ export class NotificationLogService {
       channel,
       category,
       subject,
-      news: news ?? null,
       externalMessageId,
       sentAt,
       expiresAt: new Date(sentAt.getTime() + KEPT_DAYS * 24 * 60 * 60 * 1000),
@@ -52,11 +52,6 @@ export class NotificationLogService {
   /** Whether this person has already been told about this, on any channel. */
   public async told(userId: string, subject: Announcement['subject']): Promise<boolean> {
     return !!(await this.log.exists({ userId, 'subject.type': subject.type, 'subject.id': subject.id }));
-  }
-
-  /** The same of news whose subject may have had another id then. */
-  public async toldNews(userId: string, news: string): Promise<boolean> {
-    return !!(await this.log.exists({ userId, news }));
   }
 
   /** What a reply answers: the message the channel gave that id to. */

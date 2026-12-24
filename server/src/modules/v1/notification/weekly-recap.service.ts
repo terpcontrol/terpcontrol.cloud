@@ -77,9 +77,7 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
       if (!film) continue;
 
       const called = { id: camera.id, name: (await this.names.of({ cameraId: camera.id })).camera ?? camera.name };
-      // A week cut anew, because a grow was dated back into it, is a film of another id and the same news.
-      const news = `week:${camera.id}:${film.filmedIn?.join('+') ?? ''}:${last.startsAt.toISOString()}`;
-      const message = { ...weeklyTimelapseAnnouncement(film, called, this.linkTo(camera.id, film.id), zone), news };
+      const message = weeklyTimelapseAnnouncement(film, called, this.linkTo(camera.id, film.id), zone);
       // The film of a place the camera has since left opens on its page for its owner alone.
       const stillThere = isDeepStrictEqual(film.filmedIn, [camera.spaceId]);
       const readers = stillThere ? await this.recipients.forCamera(camera.id) : [camera.ownerId];
@@ -94,13 +92,16 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
    * another under another id, and announcing that one would mean announcing the
    * week twice. So the builder's own test is read from this end: a film covers
    * its week once it reaches the last picture taken in it. A week the camera
-   * moved in has a film per place, and the last of them is told about.
+   * moved in has a film per place, and the last of them is told about; one a
+   * grow began in has another from there on, and the week's own is told.
    */
   private async filmOfTheWeek(camera: CameraDocument, week: Span): Promise<MediaDocument | null> {
-    const film = await this.media
-      .findOne({ cameraId: camera.id, kind: 'timelapse', window: 'week', capturedAt: { $gte: week.startsAt, $lt: week.endsAt } })
-      .sort({ capturedAt: -1 })
-      .lean<MediaDocument>();
+    const films = await this.media
+      .find({ cameraId: camera.id, kind: 'timelapse', window: 'week', capturedAt: { $gte: week.startsAt, $lt: week.endsAt } })
+      .sort({ capturedAt: 1 })
+      .lean<MediaDocument[]>();
+    const last = films.at(-1);
+    const film = last && films.find(one => isDeepStrictEqual(one.filmedIn, last.filmedIn));
     if (!film) return null;
 
     const newest = await this.media

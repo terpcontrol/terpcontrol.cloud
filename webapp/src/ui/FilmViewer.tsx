@@ -34,6 +34,8 @@ export function FilmViewer({ films, onClose }: { films: { src: string | null; ca
           <video
             src={film.src}
             controls
+            // Said, so that the dialog's round of the Tab key counts it.
+            tabIndex={0}
             autoPlay
             muted
             playsInline

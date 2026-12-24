@@ -14,7 +14,7 @@ import { Span } from '@common/v1/range';
 import { isDuplicateKey } from '@database/duplicate-key';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
-import { cutAt, isRolling, periodAround, periodBefore, RollingWindow } from './film-periods';
+import { isRolling, periodAround, periodBefore, RollingWindow } from './film-periods';
 import { CamerasService } from './cameras.service';
 import { EntitlementService } from './entitlement.service';
 import { runFfmpeg } from './ffmpeg';
@@ -47,9 +47,10 @@ import {
  * anew, because a film shows a place to the people of that place. Only a film
  * somebody asked for may show several, and is then for whoever has them all.
  *
- * A week film begins anew where a grow does, too (Chris, 2026-12-24): whoever
- * reads a grow from outside is played only what lies wholly inside it, and had
- * no film of its first days while the Monday before it was in the same one.
+ * The week a grow began in has a second film, from the grow's start (Chris,
+ * 2026-12-24): whoever reads a grow from outside is played only what lies
+ * wholly inside it, and the week's own begins on the Monday before. That one
+ * is left as it is, so nothing it shows can be lost by it.
  */
 
 const MS_IN_A_DAY = 24 * 60 * 60 * 1000;
@@ -95,9 +96,6 @@ const ROLLING: { window: RollingWindow; frameIntervalMs: number; refreshMs: numb
 ];
 
 const WEEKLY = ROLLING.find(rolling => rolling.window === 'week')!;
-
-/** From this age on thinning leaves fewer stills than a week film has frames, so one made again would be the poorer. */
-const THINNED_BELOW_A_WEEK_FILM_MS = THINNING_TIERS.find(tier => tier.minIntervalMs > 2 * WEEKLY.frameIntervalMs)!.afterMs;
 
 /** How many queued renders one pass takes on: a render is minutes of ffmpeg, and the rolling films wait behind it. */
 const RENDERS_PER_PASS = 3;
@@ -204,7 +202,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     for (const camera of await this.cameras.all()) {
       if (this.work.isStopped) break;
-      if (camera.removedAt === null) await this.cutForGrows(camera);
+      if (camera.removedAt === null) await this.filmFirstWeeks(camera);
     }
 
     // Last: encoding the stored films again takes hours on a large install the
@@ -232,92 +230,46 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     for (let period = open; ; period = periodBefore(rolling.window, period, zone)) {
       let built = false;
       for (const spaceId of placesOf(staysOf(camera, period))) {
-        if (await this.buildPeriodIn(spaceId, camera, rolling, period, period === open)) built = true;
+        if (this.work.isStopped) return;
+        if (await this.buildRollingIn(spaceId, camera, rolling, period, period === open)) built = true;
       }
       if (!built) return;
     }
   }
 
   /**
-   * The films of one period in one place: one, or one before and one from each grow that began there in it. The last
-   * goes first, so a server stopped in between leaves the uncut film for the next pass to find.
+   * The film of each grow's first week, from its start to the end of the calendar's week, beside the week's own. Every
+   * grow is looked at on every pass, as its start may have been put into another week. Only where a film runs across the
+   * start: where there is none the week was not filmed, or its films were swept.
    */
-  private async buildPeriodIn(
-    spaceId: string | null,
-    camera: CameraDocument,
-    rolling: (typeof ROLLING)[number],
-    period: Span,
-    isOpen: boolean,
-  ): Promise<boolean> {
-    const parts = await this.partsOf(camera, period, rolling.window, spaceId);
-    let built = false;
-    for (const part of [...parts].reverse()) {
-      if (this.work.isStopped) break;
-      const goesOn = isOpen && part.endsAt.getTime() === period.endsAt.getTime();
-      if (await this.buildRollingIn(spaceId, camera, rolling, part, goesOn, parts.length > 1 ? period : null)) built = true;
-    }
-    return built;
-  }
-
-  /**
-   * The parts a period of a place is filmed in: a week is cut where a grow began there, a day and a month are not. Nor
-   * is a week that is over cut so near its end that nothing could be filmed of the rest: those hours would be in no film.
-   */
-  private async partsOf(camera: CameraDocument, period: Span, window: RollingWindow, spaceId: string | null): Promise<Span[]> {
-    if (window !== 'week' || spaceId === null) return [period];
-
-    const parts = cutAt(period, await this.context.growStartsIn(spaceId, period));
-    const isOver = period.endsAt.getTime() <= Date.now();
-    while (isOver && parts.length > 1 && !(await this.holdsWeekFilm(camera, spaceId, parts[parts.length - 1]))) {
-      const [before, last] = parts.splice(-2);
-      parts.push({ startsAt: before.startsAt, endsAt: last.endsAt });
-    }
-    return parts;
-  }
-
-  /** Whether a part of a week has the frames a film needs, as far apart as the builder takes them. */
-  private async holdsWeekFilm(camera: CameraDocument, spaceId: string | null, part: Span): Promise<boolean> {
-    const kept = spacedBy(WEEKLY.frameIntervalMs);
-    let frames = 0;
-    for await (const still of this.media.positions({ cameraId: camera.id, kind: 'still', stays: staysIn(camera, [spaceId], part) })) {
-      if (kept(still) && ++frames >= MINIMUM_FRAMES) return true;
-    }
-    return false;
-  }
-
-  /**
-   * The week films a grow begins in the middle of, cut there: those made before films were, and those of a grow whose
-   * start was put into another week since. The builder's walk ends at the first film that is up to date and never
-   * reaches them. Left as it is is one that would come out poorer: whose stills retention may have taken or thinning
-   * left too few of, and one from before the weeks were the calendar's, which holds days of the week after as well.
-   */
-  private async cutForGrows(camera: CameraDocument): Promise<void> {
+  private async filmFirstWeeks(camera: CameraDocument): Promise<void> {
     const zone = await this.cameras.zoneOf(camera);
-    const keptSince = Math.max(this.stillsKeptSince(camera).getTime(), Date.now() - THINNED_BELOW_A_WEEK_FILM_MS);
+    const keptSince = this.stillsKeptSince(camera);
 
     for (const spaceId of placesOf(staysOf(camera))) {
       if (spaceId === null) continue;
-      for (const startedAt of await this.context.growStartsIn(spaceId)) {
+      for (const startsAt of await this.context.growStartsIn(spaceId)) {
         if (this.work.isStopped) return;
-        const period = periodAround('week', startedAt, zone);
-        if (period.startsAt.getTime() <= keptSince) continue;
-        const film = await this.media.filmAcross(camera.id, 'week', spaceId, startedAt);
-        if (!film || film.capturedAt < period.startsAt || film.endsAt! > period.endsAt) continue;
-        if (Date.now() - (this.retried.get(film.id) ?? 0) < RETRY_INTERVAL_MS) continue;
+        const { endsAt } = periodAround('week', startsAt, zone);
+        const isOpen = endsAt.getTime() > Date.now();
+        // A week that is over is looked at once a day: what could not be filmed of it is not tried every hour.
+        const tried = `${camera.id} ${spaceId} ${startsAt.toISOString()}`;
+        if (startsAt <= keptSince || (!isOpen && Date.now() - (this.retried.get(tried) ?? 0) < RETRY_INTERVAL_MS)) continue;
+        if (!(await this.media.hasFilmAcross(camera.id, 'week', spaceId, startsAt))) continue;
 
-        this.retried.set(film.id, Date.now());
+        if (!isOpen) this.retried.set(tried, Date.now());
         try {
-          await this.buildPeriodIn(spaceId, camera, WEEKLY, period, period.endsAt.getTime() > Date.now());
+          await this.buildRollingIn(spaceId, camera, WEEKLY, { startsAt, endsAt }, isOpen, true);
         } catch (error) {
-          logger.error(`The week film ${film.id} could not be cut where a grow begins: ${error}`);
+          logger.error(`The film of a grow's first week could not be made for camera ${camera.id}: ${error}`);
         }
       }
     }
   }
 
   /**
-   * The film of one period, or of a part of one that is cut (`cutPeriod`), in one of the places the camera stood in,
-   * from when it came there; whether it had to be made.
+   * The film of one period in one of the places the camera stood in, from when it came there; whether it had to be made.
+   * `ofAGrow` is the film of a grow's first week, known by where it begins; the period's own is the first that does.
    */
   private async buildRollingIn(
     spaceId: string | null,
@@ -325,7 +277,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     rolling: (typeof ROLLING)[number],
     period: Span,
     isOpen: boolean,
-    cutPeriod: Span | null,
+    ofAGrow = false,
   ): Promise<boolean> {
     for (let again = true; again;) {
       if (this.work.isStopped) return false;
@@ -333,13 +285,14 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
       const { startsAt, endsAt } = period;
       const stays = staysIn(camera, [spaceId], period);
-      if (stays.length === 0) return false;
-      const existing = await this.media.newest({
+      // A camera that came after the grow began has the week's own film from then on.
+      if (stays.length === 0 || (ofAGrow && stays[0].startsAt.getTime() !== startsAt.getTime())) return false;
+      const existing = await this.media.oldest({
         cameraId: camera.id,
         kind: 'timelapse',
         window: rolling.window,
         from: startsAt,
-        before: endsAt,
+        before: ofAGrow ? new Date(startsAt.getTime() + 1) : endsAt,
         showing: [spaceId],
       });
       const [newest] = await this.media.latestPositions({ cameraId: camera.id, kind: 'still', stays }, 1);
@@ -353,20 +306,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       const failed = existing !== null && existing.render?.status === 'failed';
       // One given up may be what stopped the server: only a tap tries it again.
       if (existing?.render?.error === RENDER_FAILURE_TEXT.gaveUp) return false;
-      const working = existing?.render?.status === 'queued' || existing?.render?.status === 'rendering';
-      // Made before the grow it is cut for, or before that grow's start was moved. One that goes on past the period is
-      // of days no film made here would show again.
-      const miscut =
-        cutPeriod !== null &&
-        existing !== null &&
-        existing.endsAt !== null &&
-        !working &&
-        !failed &&
-        existing.endsAt <= cutPeriod.endsAt &&
-        (existing.capturedAt.getTime() !== stays[0].startsAt.getTime() || existing.endsAt > endsAt);
       const stale =
         !existing ||
-        miscut ||
         (failed && Date.now() - (this.retried.get(existing.id) ?? 0) >= RETRY_INTERVAL_MS) ||
         (!failed &&
           coveredUntil !== null &&
@@ -432,7 +373,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     beside: () => Promise<string | null>,
     seen?: readonly CameraStay[],
   ): Promise<{ film: MediaDocument; queued: boolean }> {
-    const period = spanOf(body, await this.cameras.zoneOf(camera));
+    const span = spanOf(body, await this.cameras.zoneOf(camera));
     const entitled = this.entitlement.isEntitled(camera);
 
     // Refused rather than quietly rendered smaller: somebody who asked for HD
@@ -464,8 +405,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     // A day, a phase and a grow are known by where they begin; a range of
     // somebody's choosing by both its ends.
-    const filmedIn = await this.placesToFilm(body, camera, period, seen ? staysIn(camera, placesOf(seen), period) : staysOf(camera, period));
-    const span = isRolling(window) ? await this.partToFilm(body, camera, filmedIn, period) : period;
+    const filmedIn = await this.placesToFilm(body, camera, span, seen ? staysIn(camera, placesOf(seen), span) : staysOf(camera, span));
     const stays = staysIn(camera, filmedIn, span);
     const ofThisSpan = {
       cameraId: camera.id,
@@ -581,19 +521,6 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     const places = placesOf(pictured);
     return window === 'custom' ? places : this.context.placesOfGrow(places, span);
-  }
-
-  /** The part of a period a film somebody asked for shows, as the builder cuts it: the one of the instant asked for, else the last with pictures enough. */
-  private async partToFilm({ window, startsAt }: TimelapseCreate, camera: CameraDocument, [spaceId]: (string | null)[], period: Span): Promise<Span> {
-    if (!isRolling(window) || spaceId === undefined) return period;
-    const parts = await this.partsOf(camera, period, window, spaceId);
-    if (parts.length === 1) return period;
-    if (startsAt) return partAt(parts, new Date(startsAt));
-
-    for (const part of parts.reverse()) {
-      if (await this.holdsWeekFilm(camera, spaceId, part)) return part;
-    }
-    return period;
   }
 
   /** The stays a still is left of, or all of them where none is left of any. */
@@ -769,19 +696,16 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * The stretches a film covers, which is what it is made again of: the time
-   * its camera stood where it shows, inside a rolling window's whole period or
-   * the part of it that film is of, else the span it was asked for. None for a film that never said where it
+   * its camera stood where it shows, from its start to the end of a rolling
+   * window's period, else the span it was asked for. None for a film that never said where it
    * ends, or whose camera is gone.
    */
   public async stretchesOf(film: MediaDocument): Promise<Span[]> {
     const camera = film.cameraId ? await this.cameras.byId(film.cameraId) : null;
     if (!camera) return [];
     if (film.window && isRolling(film.window)) {
-      const period = periodAround(film.window, film.capturedAt, await this.cameras.zoneOf(camera));
-      const parts = await this.partsOf(camera, period, film.window, film.filmedIn?.[0] ?? null);
-      const part = partAt(parts, film.capturedAt);
-      // One that goes on past the cut was made before it, and is of the whole period.
-      return filmedDuring(camera, film, film.endsAt && film.endsAt > part.endsAt ? period : part);
+      const { endsAt } = periodAround(film.window, film.capturedAt, await this.cameras.zoneOf(camera));
+      return filmedDuring(camera, film, { startsAt: film.capturedAt, endsAt });
     }
 
     return film.endsAt ? filmedDuring(camera, film, { startsAt: film.capturedAt, endsAt: film.endsAt }) : [];
@@ -1216,9 +1140,6 @@ const sizeOf = async (path: string): Promise<FrameSize | null> => {
     .catch(() => ({ width: undefined, height: undefined }));
   return width && height ? { width, height } : null;
 };
-
-/** The part of a period an instant lies in. */
-const partAt = (parts: readonly Span[], at: Date): Span => parts.find(part => at >= part.startsAt && at < part.endsAt) ?? parts[parts.length - 1];
 
 /** The time a camera stood where a film shows, inside a span; a film nothing says it of shows wherever it stood. */
 const filmedDuring = (camera: CameraDocument, film: Pick<MediaDocument, 'filmedIn'>, span: Span): CameraStay[] =>

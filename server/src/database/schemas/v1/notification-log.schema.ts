@@ -11,8 +11,6 @@ export interface StoredNotificationLogEntry extends Omit<NotificationLogEntry, '
   createdAt: Date;
   sentAt: Date;
   expiresAt: Date;
-  /** The news itself, where its subject may be made anew under another id. */
-  news?: string | null;
 }
 
 const subjectSchema = new Schema<NotificationLogEntry['subject']>(
@@ -31,7 +29,6 @@ export const notificationLogSchema = new Schema<StoredNotificationLogEntry>(
     channel: { type: String, enum: [...notificationChannel.options], required: true },
     category: { type: String, enum: [...notificationCategory.options], required: true },
     subject: { type: subjectSchema, required: true },
-    news: { type: String, default: null },
     externalMessageId: { type: String, default: null },
     sentAt: { type: Date, required: true, default: () => new Date() },
     expiresAt: { type: Date, required: true },

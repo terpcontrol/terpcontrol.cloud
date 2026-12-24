@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
 import { Route, Routes } from 'react-router';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { Entry, GrowChapter, GrowDiaryDay, GrowDiaryWeek, PublicGrowPage, SpaceOverview } from '@fg2/shared-types/v1';
 import { publicAddress, publicPicture } from '@/api/public';
 import { session } from '@/api/session';
@@ -741,6 +741,10 @@ describe('the tabs of a diary read from outside', () => {
 
     const film = screen.getByRole('dialog', { name: 'Veg · Day 1 to 7' }).querySelector('video');
     expect(film?.getAttribute('src')).toContain('/v1/media/veg-film/content?share=phased-token');
+    // One film has no arrows beside it, and is still reached with the keyboard, to pause and wind it.
+    within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }).focus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+    expect(film).toHaveFocus();
   });
 
   it('list the plants and the scheme with nothing to change on them', async () => {
@@ -764,6 +768,20 @@ describe('the tabs of a diary read from outside', () => {
     expect(screen.getByRole('link', { name: 'Open in the diary: Veg' })).toHaveAttribute('href', '/g/phased?chapter=phase-1');
     expect(screen.getByRole('button', { name: 'Play film: Veg' })).toBeInTheDocument();
     expect(screen.queryByText('Export')).not.toBeInTheDocument();
+  });
+
+  it('open the diary at its top from a chapter far down the report', async () => {
+    const scrolled = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    onTestFinished(() => {
+      scrolled.mockRestore();
+      window.scrollY = 0;
+    });
+    open('/g/phased/report');
+    const link = await screen.findByRole('link', { name: 'Open in the diary: Veg' });
+    window.scrollY = 600;
+    fireEvent.click(link);
+
+    await waitFor(() => expect(scrolled).toHaveBeenCalledWith(0, 0));
   });
 });
 

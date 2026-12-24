@@ -169,27 +169,29 @@ export class MediaService {
     return this.media.findOne(where(filter)).sort({ capturedAt: -1 }).lean<MediaDocument>();
   }
 
+  /** The oldest row of a kind, which among the films that begin in a period is the period's own. */
+  public oldest(filter: MediaFilter): Promise<MediaDocument | null> {
+    return this.media.findOne(where(filter)).sort({ capturedAt: 1 }).lean<MediaDocument>();
+  }
+
+  /** Whether a film of one place begins before an instant and goes on past it. */
+  public async hasFilmAcross(cameraId: string, window: MediaWindow, spaceId: string, at: Date): Promise<boolean> {
+    return !!(await this.media.exists({
+      cameraId,
+      kind: 'timelapse',
+      window,
+      filmedIn: [spaceId],
+      capturedAt: { $lt: at },
+      endsAt: { $gt: at },
+    }));
+  }
+
   /**
    * The films of one span, the last asked for first: one, or beside it the
    * version that is to replace it and is still being made or has failed.
    */
   public filmsOfSpan({ cameraId, window, capturedAt, spanEndsAt }: FilmSpan): Promise<MediaDocument[]> {
     return this.media.find({ cameraId, kind: 'timelapse', window, capturedAt, spanEndsAt }).sort({ createdAt: -1 }).lean<MediaDocument[]>();
-  }
-
-  /** A made film of one place that begins before an instant and goes on past it. */
-  public filmAcross(cameraId: string, window: MediaWindow, spaceId: string, at: Date): Promise<MediaDocument | null> {
-    return this.media
-      .findOne({
-        cameraId,
-        kind: 'timelapse',
-        window,
-        filmedIn: [spaceId],
-        capturedAt: { $lt: at },
-        endsAt: { $gt: at },
-        'render.status': { $nin: ['queued', 'rendering'] },
-      })
-      .lean<MediaDocument>();
   }
 
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {

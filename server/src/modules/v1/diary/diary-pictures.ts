@@ -4,7 +4,7 @@ import { CameraView, EVER, PlacedCamera, filmedOnlyIn, staysIn, stillsSeen } fro
 import { isCut } from '@common/v1/grow-sight';
 import { Span, picturesWithinRange } from '@common/v1/range';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
-import { PlacementDocument } from '@database/schemas/v1/grows.schema';
+import { GrowDocument, PlacementDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 
 /**
@@ -169,7 +169,7 @@ const reaches = (span: Pick<Span, 'startsAt'>): QueryFilter<MediaDocument> => ({
   $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }],
 });
 
-export type WeekFilm = Pick<MediaDocument, 'id' | 'capturedAt' | 'endsAt' | 'lengthSeconds'>;
+export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'capturedAt' | 'endsAt' | 'lengthSeconds'>;
 
 /**
  * The week films the timelapse builder has already made that reach into a
@@ -213,6 +213,18 @@ const filmsOf = async <F extends WeekFilm>(
     .lean<F[]>();
 };
 
+/**
+ * The films with something to watch, and of a grow's first week the one from its start: the week's own, which begins on
+ * the Monday before it, is told only where the camera has no other.
+ */
+export const watchableOf = <F extends WeekFilm>(films: readonly F[], grow: Pick<GrowDocument, 'startedAt'>): F[] => {
+  const watchable = films.filter(film => (film.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS);
+  const start = grow.startedAt.getTime();
+  const fromTheStart = new Set(watchable.filter(film => film.capturedAt.getTime() === start).map(film => film.cameraId));
+
+  return watchable.filter(film => film.capturedAt.getTime() >= start || !fromTheStart.has(film.cameraId));
+};
+
 /** A film this short is the first frames of a week that has only begun: nothing to watch yet. */
 export const SHORTEST_FILM_SECONDS = 2;
 
@@ -225,7 +237,7 @@ export const endOfFilm = (film: Pick<MediaDocument, 'capturedAt' | 'endsAt'>, ho
 export const middleOfFilm = (film: Pick<MediaDocument, 'capturedAt' | 'endsAt'>, horizon: Date): Date =>
   new Date((film.capturedAt.getTime() + endOfFilm(film, horizon).getTime()) / 2);
 
-export type ChapterFilmRow = WeekFilm & Pick<MediaDocument, 'cameraId' | 'window'>;
+export type ChapterFilmRow = WeekFilm & Pick<MediaDocument, 'window'>;
 
 /**
  * The films a chapter of the grow may be told by: its weeks', and those made of

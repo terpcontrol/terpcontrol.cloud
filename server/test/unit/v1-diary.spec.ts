@@ -1078,9 +1078,23 @@ describe('the chapters a diary is entered by', () => {
 
     const seen = await read(await linked({ startsAt: onDay(14, 0), endsAt: onDay(22, 12) }));
 
-    expect(seen.map(chapter => chapter.phaseId)).toEqual(['phase-veg']);
+    // Cut to the window at both its ends.
+    expect(seen.map(chapter => [chapter.phaseId, chapter.dayFrom, chapter.dayTo])).toEqual([['phase-veg', 14, 22]]);
     expect(seen[0].coverMediaId).toBe('still-inside');
     expect(seen[0].films.map(one => one.mediaId)).toEqual(['film-inside']);
+  });
+
+  it('play the grow´s first week from its start where that film is there, and the week´s own where it is not', async () => {
+    const week = film('film-week', 'week', onDay(-1, -8), onDay(6, -8));
+    await db.media.create([week]);
+    expect((await read())[0].films.map(one => one.mediaId)).toEqual(['film-week']);
+
+    const grow = (await db.grows.findOne({ id: GROW }))!;
+    await db.media.create([film('film-of-the-grow', 'week', grow.startedAt, onDay(6, -8), { lengthSeconds: 12 })]);
+    expect((await read())[0].films).toEqual([{ mediaId: 'film-of-the-grow', dayFrom: 1, dayTo: 5, lengthSeconds: 12 }]);
+
+    const stranger = await linked({ startsAt: null, endsAt: null });
+    expect((await read(stranger))[0].films.map(one => one.mediaId)).toEqual(['film-of-the-grow']);
   });
 
   it('show no picture and no film through a link that carries no cameras', async () => {

@@ -14,7 +14,7 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { spacesDuring } from '../grow/grow-places';
 import { growUpTo } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
-import { ChapterFilmRow, GrowView, SHORTEST_FILM_SECONDS, chapterFilmsOf, endOfFilm, middleOfFilm, viewsOf } from './diary-pictures';
+import { ChapterFilmRow, GrowView, chapterFilmsOf, endOfFilm, middleOfFilm, viewsOf, watchableOf } from './diary-pictures';
 import { DIARY_KINDS, writtenFor } from './diary-entries';
 import { dateStartOf, horizonOf } from './grow-calendar';
 
@@ -90,7 +90,8 @@ export class GrowChaptersService {
     const zone = await this.grows.zoneOf(grow);
     const chapters = [...stageSpansOf(grow, horizon, zone), ...splitSpansOf(grow, horizon, zone)]
       .sort((one, other) => one.startsAt.getTime() - other.startsAt.getTime())
-      .filter(chapter => overlapsRange(range, chapter.startsAt, chapter.endsAt ?? horizon));
+      .filter(chapter => overlapsRange(range, chapter.startsAt, chapter.endsAt ?? horizon))
+      .map(chapter => fromTheWindowOn(chapter, range.startsAt && growDayAt(growOriginOf(grow), range.startsAt, zone)));
 
     return { grow, grant, range, horizon, zone, closed: closedBefore(range, now), chapters };
   }
@@ -189,6 +190,12 @@ export class GrowChaptersService {
   }
 }
 
+/** A chapter whose first days lie before the reader's window begins with the window, as the last ends with it. */
+const fromTheWindowOn = (chapter: Chapter, firstDay: number | null): Chapter =>
+  firstDay === null || firstDay <= chapter.dayFrom
+    ? chapter
+    : { ...chapter, dayFrom: firstDay, dayCount: chapter.dayCount - (firstDay - chapter.dayFrom) };
+
 /** The last day a chapter states; null while it runs on into today, which is what "→ today" says. */
 export const lastDayOf = (chapter: Chapter, { closed }: Pick<ChapterWorld, 'closed'>): number | null =>
   chapter.endsAt || closed ? chapter.dayTo : null;
@@ -222,7 +229,7 @@ export const linesOfChapter = (chapter: Chapter, lines: readonly EntryDocument[]
  * they reach past the chapter's own.
  */
 const filmsToldOf = (chapter: Chapter, films: readonly ChapterFilmRow[], { grow, horizon, zone }: ChapterWorld): ChapterFilm[] => {
-  const watchable = films.filter(film => (film.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS);
+  const watchable = watchableOf(films, grow);
   const startsAt = chapter.startsAt.getTime();
   const endsAt = (chapter.endsAt ?? horizon).getTime();
   const endOf = (film: ChapterFilmRow): number => endOfFilm(film, horizon).getTime();

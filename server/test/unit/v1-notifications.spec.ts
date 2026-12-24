@@ -704,17 +704,13 @@ describe('the weekly recap', () => {
     expect(said[0].body).toContain(`https://app.test.invalid/cameras/${CAMERA}?film=film-${lastWeek.getTime()}`);
   });
 
-  it('says it once also where the week was cut anew since, for a grow dated back into it', async () => {
+  it('offers the week´s own film where a grow began in it and has one from there on', async () => {
     await film(lastWeek);
-    await recaps.run();
-    expect(sent).toHaveLength(2);
-
-    await db.media.deleteMany({ kind: 'timelapse' });
-    await film(lastWeek, { id: 'before-the-grow', endsAt: new Date(lastWeek.getTime() + 2 * 24 * 60 * 60 * 1000) });
     await film(new Date(lastWeek.getTime() + 3 * 24 * 60 * 60 * 1000));
+
     await recaps.run();
 
-    expect(sent).toHaveLength(2);
+    expect(said.map(one => one.subject.id)).toEqual([`film-${lastWeek.getTime()}`, `film-${lastWeek.getTime()}`]);
   });
 
   it('names a camera nobody has named as the app does', async () => {
