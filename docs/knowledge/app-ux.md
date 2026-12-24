@@ -2645,8 +2645,10 @@ that follows a channel is offered neither: the rollout hands it its builds.
 device within seconds, an older one included. The switch and the select are therefore a draft; under them stands what
 saving it changes against the build that runs ("Was du bekommst" / "Was du verlierst" with the notes, or that nothing
 changes), then "Speichern" and "Verwerfen", and leaving the page asks (`LeaveGuard`). Its toast has no "Widerrufen",
-which would install another build unseen. "Firmware-Version" appears once the switch is saved off. A channel whose
-build could not be read is not saved; switching off needs no build and always is.
+which would install another build unseen. "Firmware-Version" stands in the draft as soon as the switch is put off, on
+the build that runs, and "Speichern" sends switch and version in one (Chris, 2026-12-24, missing it there); once the
+updates are off it is installed with "Installieren …". A channel whose build could not be read is not saved; switching
+off needs no build and always is.
 
 ## 12. Screen readers
 The app has to be usable by somebody who cannot see it, above all the place's current state and Steuerung (Chris,
