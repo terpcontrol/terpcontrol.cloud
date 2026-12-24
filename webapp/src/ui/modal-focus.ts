@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { ANNOUNCER } from './live-region';
 
 /** Everything inside a panel that a Tab can land on, in the order it would. */
@@ -49,6 +49,11 @@ const inertOutside = (panel: HTMLElement): (() => void) => {
  * reason, because callers write it inline and it is a new function on every
  * render. A panel that is only sometimes a dialog - the Verlauf in full screen -
  * is one while `active`.
+ *
+ * It all happens in a layout effect, so the page behind is given back in the
+ * very commit that takes the dialog away: a passive effect runs a moment later
+ * when something other than a click closed it - the server's answer - and a
+ * screen reader or a test reading the page in between finds it still inert.
  */
 export function useModalFocus<T extends HTMLElement>(onClose: () => void, active = true): RefObject<T | null> {
   const panel = useRef<T>(null);
@@ -58,7 +63,7 @@ export function useModalFocus<T extends HTMLElement>(onClose: () => void, active
     close.current = onClose;
   }, [onClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     const before = document.activeElement;
     panel.current?.focus();
