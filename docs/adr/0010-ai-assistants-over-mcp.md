@@ -22,16 +22,23 @@ cold night taken for a fault, or an old reading taken for now.
 
 ## Decision
 
-- **One endpoint, `/mcp`, beside `/v1`.** Streamable HTTP with the official SDK, a server per request and no
-  sessions, so a restart loses nothing. Answers are one JSON body, and a subscription is refused: a stream would be
-  held open for changes nobody announces. Only the `Authorization` header lets a caller in, never the cookie, which
-  is why any `Origin` may call.
+- **One endpoint, `/mcp`, beside `/v1`.** Streamable HTTP with the official SDK, a server per request and no sessions,
+  so a restart loses nothing. An answer ends with the call - clients from before 2026 get it as an event stream, which
+  the SDK decides - and a subscription is refused: a stream would be held open for changes nobody announces. So is a
+  body with several messages, which the SDK waits on forever once one cancels another, and a call ends with its
+  caller's connection, after a minute at the latest. Only the `Authorization` header lets a caller in, never the
+  cookie, which is why any `Origin` may call.
 - **A tool calls the routes of `/v1` in-process** (`route-calls.ts`, `fastify.inject`), with the caller's own token.
   Access, validation, diary lines, rate limits and device messages are the route's, and there is no second way to
   the data. A route's refusal goes to the assistant in the route's words.
 - **Tools are made for a task, not one per route**: few, named after what a person wants, answering with names, units,
   ages and local times instead of the wire's seconds in UTC. A history is a table with the mean, lowest and highest
   worked out, because an assistant is bad at working them out and clients cut long answers.
+- **What a tool does is all it does.** Where a route does more than its name says, the tool refuses and asks, or leaves
+  it to the app: saving targets starts a device that is off, a "visit" puts a space into maintenance, taking back the
+  diary line of a phase takes back the phase, ticking off a plan step starts the next one, and a running plan undoes
+  what its step sets. The answer reports what was stored, not what was sent, since a work mode keeps the figures it does
+  not use.
 - **Context comes in three layers.** The instructions every conversation starts with stay under 2,000 characters
   (clients cut there; a test holds it). `get_guide` explains one topic at a time. `get_device` puts a note and the
   allowed range beside each setting. Presets, ranges and settings are written from the tables in `shared-types`, and
@@ -43,10 +50,12 @@ cold night taken for a fault, or an old reading taken for now.
   [ADR 0008](0008-api-tokens-and-the-sign-in-flow.md), whose clients are fixed. The registration is kept in the
   `client_id` itself, signed with the server's secret, so an open door writes nothing to the database. The code only
   goes to a registered address: https, the own machine, or the scheme of a known editor. PKCE S256 is required.
-  Client ID Metadata Documents are left out: the server would have to fetch addresses strangers name.
-- **The consent screen says the name is the assistant's own claim**, shows the host the answer goes to, and asks to
-  allow it only if one started it oneself. There it is also decided whether the assistant **may change or only read**.
-  A reading token is refused every write by `TokenService`, and its assistant is not even offered the tools.
+  Client ID Metadata Documents are left out: the server would have to fetch addresses strangers name. So is
+  `openid-configuration`: clients read it as OpenID's, which needs keys this server has no use for, and fail on it.
+- **The consent screen says the name is the assistant's own claim**, shows the host the answer goes to (or that it is
+  a program on this device), and asks to allow it only if one started it oneself. There it is also decided whether the
+  assistant **may change or only read**. A reading token is refused every write by `TokenService`, and its assistant
+  is not even offered the tools.
 - **An assistant's token opens `/mcp` and nothing else.** On `/v1` it is refused unless the call comes from the
   endpoint itself, marked by a header with a secret made at every start. The resource a token is asked for
   (RFC 8707) is checked. A token made by hand works on `/mcp` as well, for clients that cannot sign in.
@@ -60,7 +69,8 @@ cold night taken for a fault, or an old reading taken for now.
   needs both to be reachable from the internet.
 - With the API under a path (`https://host/api`), clients look for its description at the root of the host
   (`/.well-known/oauth-authorization-server/api`), where the web app answers. `webapp/nginx.conf` redirects those to
-  the API's path and answers 404 to the rest of `/.well-known/`, which used to get the app's page with a 200.
+  the API's path, readable from any origin for clients in a browser, and answers 404 to the rest of `/.well-known/`,
+  which used to get the app's page with a 200.
 - Changing the server's secret makes every registration invalid; assistants then have to be connected again. Tokens
   already given keep working.
 - Text people write (diary, names) reaches an assistant that can act. The instructions tell it that this is never an

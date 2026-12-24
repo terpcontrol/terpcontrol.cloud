@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useAskingClient, useAuthorizeClient } from '@/api/api-tokens';
+import { ApiError } from '@/api/problem';
 import { session, useSession } from '@/api/session';
 import { Logo } from '@/ui/Logo';
 import { LoadFailed, Refused, Waiting } from '@/ui/PageState';
@@ -47,7 +48,8 @@ export function Connect() {
 
   // A page that hands out a key to the account is not answered inside another site's frame, where a click on
   // "Allow" could be lured out of somebody (clickjacking). The worker serves the page, so no header would reach it.
-  if (!asked || window.top !== window.self) {
+  // An assistant the server does not know is no failure to try again: the link is stale or was tampered with.
+  if (!asked || window.top !== window.self || (asking.error instanceof ApiError && asking.error.status === 404)) {
     return (
       <Frame title={t('connect.broken.title')}>
         <p className={ui.problem} role="alert">
@@ -57,6 +59,20 @@ export function Connect() {
           <Link to="/" className={ui.button}>
             {t('connect.toStart')}
           </Link>
+        </div>
+      </Frame>
+    );
+  }
+
+  // An address that opens an app leaves the browser on this page, which would go on asking what has been answered.
+  if (authorize.data && !/^https?:/i.test(authorize.data.redirectTo)) {
+    return (
+      <Frame title={t('connect.done.title')}>
+        <p className={styles.said}>{t('connect.done.why')}</p>
+        <div className={frame.actions}>
+          <a href={authorize.data.redirectTo} className={ui.button}>
+            {t('connect.done.open')}
+          </a>
         </div>
       </Frame>
     );

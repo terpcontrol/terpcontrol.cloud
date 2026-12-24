@@ -28,7 +28,7 @@
       "forInvitation": "Eine Einladung wartet: {{name}}. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "forInvitationUnnamed": "Eine Einladung wartet. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "handle": "Benutzername",
-      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–⁠z, 0–⁠9 und . _ -",
+      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–\u2060z, 0–\u20609 und . _ -",
       "needed": {
         "email": "Gib deine E-Mail-Adresse ein.",
         "handle": "Wähle einen Benutzernamen.",
@@ -3647,7 +3647,7 @@
       "label": "Was der Assistent darf",
       "write": "Lesen und ändern",
       "read": "Nur lesen",
-      "writeSays": "Er liest alles, was du in der App siehst, und kann Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen und Tagebuch ändern. An Passwort, Anmeldeadresse, Freigaben und das Löschen des Kontos kommt er nicht.",
+      "writeSays": "Er liest alles, was du in der App siehst, und kann Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen, Grows, Tagebuch und Aufgaben ändern sowie Geräte neu starten und in Wartung setzen. An Passwort, Anmeldeadresse, Freigaben und das Löschen des Kontos kommt er nicht.",
       "readSays": "Er liest alles, was du in der App siehst – auch Tagebuch und Kamerabilder –, und kann nichts ändern."
     },
     "assistantEnds": "Du findest ihn unter Ich › KI-Assistenten und kannst den Zugriff dort jederzeit zurückziehen.",
@@ -3655,6 +3655,11 @@
     "cancel": "Abbrechen",
     "demo": "Die Demo hat kein eigenes Konto, dem ein Token gehören könnte. Melde dich mit deinem eigenen Konto an, um das zu erlauben.",
     "signIn": "Mit eigenem Konto anmelden",
+    "done": {
+      "title": "Erledigt",
+      "why": "Du kannst dieses Fenster schließen. Falls sich das Programm nicht von selbst geöffnet hat, öffne es hier.",
+      "open": "Programm öffnen"
+    },
     "broken": {
       "title": "Diese Anfrage lässt sich nicht beantworten",
       "why": "Der Link, der hierher geführt hat, ist unvollständig oder nennt ein Programm, das Terp Control nicht kennt. Starte die Anmeldung noch einmal aus dem Programm."
@@ -3996,7 +4001,7 @@
       "account_not_active": "Ein Konto, mit dem sich niemand anmelden kann, kann nicht das Demo-Konto sein.",
       "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
-      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–⁠z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
+      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–\u2060z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
       "co2_never_pauses": "Der Plantalytix Socket muss kürzer dosieren, als das Intervall lang ist – sonst dosiert er durchgehend.",
       "protections_never_release": "Einmal aus, ginge der Plantalytix Socket nie wieder an: „Aus über“ muss um mehr als den kleineren der beiden Abstände über „Aus unter“ liegen.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
@@ -4562,7 +4567,7 @@
     },
     "assistantAccess": {
       "title": "Was ein Assistent darf",
-      "text": "„Nur lesen“ heißt: Er sieht, was du siehst, und kann nichts ändern. „Lesen und ändern“ heißt: Er kann auch Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen und das Tagebuch ändern. Um das umzustellen, zieh den Zugriff zurück und verbinde ihn neu. Der Zugriff läuft nicht ab. Ein neues Passwort beendet ihn."
+      "text": "„Nur lesen“ heißt: Er sieht, was du siehst, und kann nichts ändern. „Lesen und ändern“ heißt: Er kann auch Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen, Grows, das Tagebuch und Aufgaben ändern – dabei auch Einträge und Alarme löschen – sowie Geräte neu starten und in Wartung setzen. Um das umzustellen, zieh den Zugriff zurück und verbinde den Assistenten neu. Der Zugriff läuft nicht ab. Ein neues Passwort oder eine neue Anmeldeadresse beendet ihn."
     },
     "tasks": {
       "title": "Aufgaben",

@@ -25,8 +25,8 @@ interface Caller {
 @Injectable()
 export class McpService {
   private readonly handler = createMcpHandler(({ authInfo }) => this.serverFor(authInfo?.extra as unknown as Caller), {
-    // Every tool answers once and nothing announces changes, so an answer is one JSON body: a stream would only be
-    // buffered by the proxy in front.
+    // Every tool answers once and nothing announces changes, so an answer is one JSON body. Clients of the protocol from
+    // before 2026 get the same as an event stream, which the SDK does not let us choose; it ends with the answer, too.
     responseMode: 'json',
     // A client may ask to be told of changes, which is a stream held open for good. There are none to tell.
     maxSubscriptions: 0,

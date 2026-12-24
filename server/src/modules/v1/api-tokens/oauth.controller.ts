@@ -68,7 +68,8 @@ export class OAuthController {
    * worth nothing by itself - the id only names who asks, and a person answers.
    */
   @Post('register')
-  @RateLimited({ limit: 20, message: 'Too many registrations, please try again later.' })
+  // Everybody whose assistant runs in the same cloud comes from the same few addresses, and nothing is kept.
+  @RateLimited({ limit: 120, message: 'Too many registrations, please try again later.' })
   @ApiOperation({ summary: 'Register an AI assistant as a client of the sign-in flow (RFC 7591)', ...PUBLIC_OPERATION })
   @ApiResponse({
     status: HttpStatus.CREATED,
@@ -114,7 +115,8 @@ export class OAuthController {
   }
 
   @Post('token')
-  @RateLimited({ limit: 20, message: 'Too many token requests, please try again later.' })
+  // The same addresses again; a code is far too long to be found by trying.
+  @RateLimited({ limit: 120, message: 'Too many token requests, please try again later.' })
   @ApiOperation({
     summary: 'Trade the code from the sign-in flow for an API token (form-encoded, RFC 6749)',
     ...PUBLIC_OPERATION,

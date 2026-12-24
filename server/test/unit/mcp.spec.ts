@@ -4,8 +4,21 @@ import { clientIdOf, clientNameOf, isAcceptableRedirect, isRegisteredRedirect, r
 import { TOPICS, TOPIC_NAMES, instructions } from '@modules/v1/mcp/guide';
 import { MOST_ROWS, stepFor, tableOf } from '@modules/v1/mcp/history';
 import { segment } from '@modules/v1/mcp/route-calls';
-import { noteOf, settingToStore, settingsOf, targetsOf, withTargets } from '@modules/v1/mcp/settings';
+import {
+  noteOf,
+  settingToStore,
+  settingsHeldBy,
+  settingsOf,
+  stepRead,
+  stepToStore,
+  targetsHeldBy,
+  targetsOf,
+  withTargets,
+} from '@modules/v1/mcp/settings';
 import { clockOf, utcSecondsOf } from '@modules/v1/mcp/times';
+import { READ_TOOLS } from '@modules/v1/mcp/read-tools';
+import { WRITE_TOOLS, writtenValues } from '@modules/v1/mcp/write-tools';
+import type { PlanStep } from '@fg2/shared-types/v1';
 
 const SECRET = 'a-secret';
 const ZONE = 'Europe/Berlin';
@@ -162,7 +175,7 @@ describe('a history as a table', () => {
           {
             metric: 'temperature',
             points: [
-              { measuredAt: at(1), value: 20 },
+              { measuredAt: at(1), value: 20, min: 18 },
               { measuredAt: at(2), value: 25, max: 27 },
               { measuredAt: at(3), value: null },
             ],
@@ -172,12 +185,84 @@ describe('a history as a table', () => {
       },
       ZONE,
     );
-    expect(table.columns).toEqual(['time', 'temperature', 'output:heater']);
+    expect(table.columns).toEqual(['windowEnds', 'temperature', 'output:heater']);
     expect(table.rows).toEqual([
       ['2026-01-10 02:00', 20, 0.33],
       ['2026-01-10 03:00', 25, null],
     ]);
-    expect(table.summary.temperature).toEqual({ mean: 22.5, min: 20, max: 27, windowsWithoutValue: 1 });
+    expect(table.summary.temperature).toEqual({ mean: 22.5, min: 18, max: 27, windowsWithoutValue: 1 });
+    // The highest mean of an on/off output is not the most it did.
+    expect(table.summary['output:heater']).toEqual({ mean: 0.33, windowsWithoutValue: 0 });
+  });
+
+  it('brings the days kept as one mean each into the rows, however many days a row is', () => {
+    const day = (date: number) => `2026-01-0${date}T00:00:00.000Z`;
+    const table = tableOf(
+      {
+        deviceId: 'a',
+        startsAt: day(1),
+        endsAt: day(9),
+        stepSeconds: 4 * 24 * 3600,
+        metrics: [{ metric: 'temperature', points: [2, 3, 4, 5, 6, 7, 8].map(date => ({ measuredAt: day(date), value: date })) }],
+        outputs: [],
+      },
+      'UTC',
+    );
+    expect(table.rows.length).toBeLessThanOrEqual(3);
+    expect(table.rows.at(-1)?.[0]).toBe('2026-01-09 00:00');
+  });
+});
+
+describe("a plan's step beside a change by hand", () => {
+  const step = (given: Partial<PlanStep>): PlanStep => ({
+    id: 's',
+    name: 'S',
+    stage: null,
+    preset: null,
+    duration: { value: 1, unit: 'days' },
+    settings: {},
+    lightHours: null,
+    waitForConfirmation: false,
+    confirmationMessage: null,
+    germinationChoices: null,
+    ...given,
+  });
+
+  it('undoes the targets it sets, and leaves the others', () => {
+    const names = ['dayTemperature', 'co2', 'lightHours', 'lightsOnAt'];
+    expect(targetsHeldBy(step({ settings: { day: { temperature: 25 } } }), names)).toEqual(['dayTemperature']);
+    expect(targetsHeldBy(step({ lightHours: 12 }), names)).toEqual(['lightHours']);
+    expect(targetsHeldBy(step({ settings: { 'co2.target': 900, daynight: { day: 3600 } } }), names)).toEqual(['co2', 'lightHours', 'lightsOnAt']);
+  });
+
+  it('brings back a device that was switched off, dried or germinated beside it, and not one it says nothing to', () => {
+    const veg = step({ stage: 'vegetative', settings: { fans: { internal: 40 } } });
+    expect(settingsHeldBy(veg, 'controller', { control: false })).toEqual(['control']);
+    expect(settingsHeldBy(veg, 'controller', { control: true })).toEqual([]);
+    expect(settingsHeldBy(veg, 'controller', { drying: true })).toEqual(['drying']);
+    expect(settingsHeldBy(step({ stage: 'drying' }), 'controller', { drying: true })).toEqual([]);
+    expect(settingsHeldBy(step({ stage: 'drying' }), 'controller', { drying: false })).toEqual(['drying']);
+    expect(settingsHeldBy(veg, 'controller', { mode: 'germination' })).toEqual(['mode']);
+    expect(settingsHeldBy(veg, 'controller', { mode: 'greenhouse', sunrise: 10 })).toEqual([]);
+    expect(settingsHeldBy(step({}), 'controller', { control: false })).toEqual([]);
+  });
+
+  it("says its times on the account's clock and stores them as it was", () => {
+    const stored = step({ settings: { day: { temperature: 25 }, daynight: { day: 5 * 3600, linearChange: 1 } } });
+    const read = stepRead(stored, 'Asia/Tokyo');
+    expect(read.settings).toEqual({ day: { temperature: 25 }, daynight: { day: '14:00', linearChange: 1 } });
+    expect(stepToStore(read, 'Asia/Tokyo')).toEqual(stored);
+  });
+});
+
+describe('the tools', () => {
+  it('that change something are kept apart from those that look', () => {
+    expect(READ_TOOLS.filter(tool => !tool.readOnly)).toEqual([]);
+    expect(WRITE_TOOLS.filter(tool => tool.readOnly)).toEqual([]);
+  });
+
+  it('write nothing into the diary that stops the devices or needs a picture', () => {
+    expect(writtenValues.options.map(option => option.shape.kind.value).sort()).toEqual(['feed', 'measurement', 'note', 'training', 'water']);
   });
 });
 
@@ -198,6 +283,7 @@ describe('what an assistant is told', () => {
 });
 
 it('keeps an id an assistant made up inside its own segment of the path', () => {
-  expect(segment('../me')).toBe('%2E%2E%2Fme');
+  expect(segment('../me')).toBe('..%2Fme');
   expect(segment('a?b#c')).toBe('a%3Fb%23c');
+  for (const up of ['', '.', '..']) expect(() => segment(up)).toThrow('nothing with that id');
 });

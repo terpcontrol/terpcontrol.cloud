@@ -5,6 +5,9 @@ import { API_TOKEN_PREFIX, TokenService } from '@common/auth/token.service';
 import { ApiTokensService, MCP_SCOPES } from '../api-tokens/api-tokens.service';
 import { McpService } from './mcp.service';
 
+/** What a call may take at most. The slowest tool is a picture or years of readings, and those take seconds. */
+const LONGEST_MS = 60 * 1000;
+
 const BEARER = /^Bearer\s+(\S+)$/i;
 
 /**
@@ -33,10 +36,33 @@ export class McpController {
     const context = token?.startsWith(API_TOKEN_PREFIX) ? await this.tokens.resolveApiToken(token) : null;
     if (!token || !context) return this.challenge(reply, token !== undefined);
 
-    const answer = await this.mcp.serve(webRequestOf(request, this.apiTokens.issuer()), request.body, { token, context });
+    // Several calls in one body are of a protocol long gone. The SDK would still take a hundred at once, and wait for
+    // ever for the answer to one that the same body cancels.
+    if (Array.isArray(request.body)) {
+      void reply.status(400).send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Send one message per request.' } });
+      return;
+    }
+
+    // Nothing outlives its caller: the SDK lets go of a request's server when its signal says so.
+    const hungUp = new AbortController();
+    reply.raw.once('close', () => hungUp.abort());
+    const signal = AbortSignal.any([hungUp.signal, AbortSignal.timeout(LONGEST_MS)]);
+
+    const work = this.mcp.serve(webRequestOf(request, this.apiTokens.issuer(), signal), request.body, { token, context }).then(async answer => ({
+      status: answer.status,
+      headers: [...answer.headers],
+      body: answer.body ? Buffer.from(await answer.arrayBuffer()) : undefined,
+    }));
+    const answer = await Promise.race([work, over(signal)]);
+    if (!answer) {
+      work.catch(() => undefined);
+      void reply.status(504).send({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'This took too long.' } });
+      return;
+    }
+
     void reply.status(answer.status);
-    answer.headers.forEach((value, name) => void reply.header(name, value));
-    void reply.send(answer.body ? Buffer.from(await answer.arrayBuffer()) : undefined);
+    for (const [name, value] of answer.headers) void reply.header(name, value);
+    void reply.send(answer.body);
   }
 
   /** The 401 an assistant starts signing in from: where the description of that is (RFC 9728). */
@@ -54,10 +80,12 @@ export class McpController {
 }
 
 /** The request as the SDK reads it. The body goes beside it, parsed already. */
-const webRequestOf = (request: FastifyRequest, base: string): Request => {
+const webRequestOf = (request: FastifyRequest, base: string, signal: AbortSignal): Request => {
   const headers = new Headers();
   for (const [name, value] of Object.entries(request.headers)) {
     if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
   }
-  return new Request(`${base}/mcp`, { method: request.method, headers });
+  return new Request(`${base}/mcp`, { method: request.method, headers, signal });
 };
+
+const over = (signal: AbortSignal): Promise<null> => new Promise(resolve => signal.addEventListener('abort', () => resolve(null), { once: true }));

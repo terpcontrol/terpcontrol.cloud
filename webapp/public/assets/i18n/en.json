@@ -28,7 +28,7 @@
       "forInvitation": "An invitation is waiting: {{name}}. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "forInvitationUnnamed": "An invitation is waiting. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "handle": "Username",
-      "handleNote": "The only name anybody here ever sees. Allowed: a–⁠z, 0–⁠9 and . _ -",
+      "handleNote": "The only name anybody here ever sees. Allowed: a–\u2060z, 0–\u20609 and . _ -",
       "needed": {
         "email": "Enter your e-mail address.",
         "handle": "Choose a username.",
@@ -3637,7 +3637,7 @@
       "label": "What the assistant may do",
       "write": "Read and change",
       "read": "Only read",
-      "writeSays": "It reads everything you see in the app and can change targets, settings, plans, alarms, sockets and the diary. It does not get to your password, your login address, what you share, or deleting the account.",
+      "writeSays": "It reads everything you see in the app and can change targets, settings, plans, alarms, sockets, grows, the diary and tasks, restart devices and put them into maintenance. It does not get to your password, your login address, what you share, or deleting the account.",
       "readSays": "It reads everything you see in the app – diary and camera pictures included – and can change nothing."
     },
     "assistantEnds": "You find it under Me › AI assistants and can revoke its access there at any time.",
@@ -3645,6 +3645,11 @@
     "cancel": "Cancel",
     "demo": "The demo has no account of its own that a token could belong to. Sign in with your own account to allow this.",
     "signIn": "Sign in with your own account",
+    "done": {
+      "title": "Done",
+      "why": "You can close this window. If the program did not open by itself, open it here.",
+      "open": "Open the program"
+    },
     "broken": {
       "title": "This request cannot be answered",
       "why": "The link that led here is incomplete, or it names a program Terp Control does not know. Start the sign-in again from the program."
@@ -3986,7 +3991,7 @@
       "account_not_active": "An account nobody can sign in to cannot be the demo account.",
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
-      "handle_invalid": "A username is made of the letters a–⁠z, digits and . _ - and has at most 30 characters.",
+      "handle_invalid": "A username is made of the letters a–\u2060z, digits and . _ - and has at most 30 characters.",
       "co2_never_pauses": "The Plantalytix Socket has to dose for less than the interval – otherwise it doses throughout.",
       "protections_never_release": "Once off, the Plantalytix Socket would never come on again: “Off above” has to be higher than “Off below” by more than the smaller of the two gaps.",
       "name_taken": "Another place or room already carries that name. Choose another.",
@@ -4552,7 +4557,7 @@
     },
     "assistantAccess": {
       "title": "What an assistant may do",
-      "text": "“Only read” means it sees what you see and can change nothing. “Read and change” means it can also change targets, settings, plans, alarms, sockets and the diary. To switch between the two, revoke its access and connect it again. Access does not run out. A new password ends it."
+      "text": "“Only read” means it sees what you see and can change nothing. “Read and change” means it can also change targets, settings, plans, alarms, sockets, grows, the diary and tasks – deleting entries and alarms included –, restart devices and put them into maintenance. To switch between the two, revoke its access and connect the assistant again. Access does not run out. A new password or a new login address ends it."
     },
     "tasks": {
       "title": "Tasks",

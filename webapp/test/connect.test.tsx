@@ -187,8 +187,27 @@ describe('an AI assistant asking', () => {
     server.unknown = true;
     draw(asks());
 
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'This request cannot be answered' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument();
+  });
+
+  it('in an app of its own leaves a page that says it is done, with the way into the app again', async () => {
+    draw(asks({ redirect_uri: 'cursor://callback.example/cb' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }));
+
+    expect(await screen.findByRole('link', { name: 'Open the program' })).toHaveAttribute('href', expect.stringMatching(/^cursor:/));
+    expect(leaveFor).toHaveBeenCalledWith(expect.stringMatching(/^cursor:/));
+    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument();
+  });
+
+  it('tells the demo it has no account to connect, and asks the server nothing', () => {
+    session.demo = true;
+    draw(asks());
+
+    expect(screen.getByText('An AI assistant would like to work with your account.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument();
+    expect(fetchStub).not.toHaveBeenCalled();
   });
 });
 

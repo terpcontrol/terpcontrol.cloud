@@ -39,42 +39,60 @@ export const stepFor = (seconds: number, asked?: number): number => {
 
 const rounded = (value: number): number => Math.round(value * 100) / 100;
 
-const summaryOf = (points: SeriesPoint[]) => {
-  const known = points.filter((point): point is SeriesPoint & { value: number } => point.value !== null);
+type Known = SeriesPoint & { value: number };
+
+const meanOf = (points: Known[]): number => rounded(points.reduce((sum, point) => sum + point.value, 0) / points.length);
+
+/**
+ * What a series comes to. The lowest and highest are samples, not the lowest
+ * and highest mean: "how hot did it get" is asked about the one hot hour that
+ * a window of six averages away. An output has none - on for a moment is 1.
+ */
+const summaryOf = (points: SeriesPoint[], measured: boolean) => {
+  const known = points.filter((point): point is Known => point.value !== null);
   if (known.length === 0) return null;
-  const lows = known.map(point => point.min ?? point.value);
-  const highs = known.map(point => point.max ?? point.value);
   return {
-    mean: rounded(known.reduce((sum, point) => sum + point.value, 0) / known.length),
-    min: rounded(lows.reduce((a, b) => Math.min(a, b))),
-    max: rounded(highs.reduce((a, b) => Math.max(a, b))),
+    mean: meanOf(known),
+    ...(measured
+      ? {
+          min: rounded(known.map(point => point.min ?? point.value).reduce((a, b) => Math.min(a, b))),
+          max: rounded(known.map(point => point.max ?? point.value).reduce((a, b) => Math.max(a, b))),
+        }
+      : {}),
     windowsWithoutValue: points.length - known.length,
   };
 };
 
 export const tableOf = (series: DeviceSeries, zone: string) => {
   const columns = [
-    ...series.metrics.map(({ metric, points }) => ({ name: metric as string, points })),
-    ...series.outputs.map(({ output, points }) => ({ name: `output:${output}`, points })),
+    ...series.metrics.map(({ metric, points }) => ({ name: metric as string, points, measured: true })),
+    ...series.outputs.map(({ output, points }) => ({ name: `output:${output}`, points, measured: false })),
   ];
 
-  const byInstant = new Map<string, (number | null)[]>();
+  // Windows are cut on the step from the epoch and stamped at their end, the last at the end of the span. The days kept
+  // as one mean each stand between them at their own instants, and in a row of several days they are one figure.
+  const stepMs = series.stepSeconds * 1000;
+  const endsAt = Date.parse(series.endsAt);
+  const windowOf = (instant: string): number => Math.min(Math.ceil(Date.parse(instant) / stepMs) * stepMs, endsAt);
+
+  const cells = new Map<number, Known[][]>();
   columns.forEach(({ points }, index) => {
-    for (const { measuredAt, value } of points) {
-      const row = byInstant.get(measuredAt) ?? columns.map(() => null);
-      row[index] = value === null ? null : rounded(value);
-      byInstant.set(measuredAt, row);
+    for (const point of points) {
+      if (point.value === null) continue;
+      const end = windowOf(point.measuredAt);
+      const row = cells.get(end) ?? columns.map(() => []);
+      row[index].push(point as Known);
+      cells.set(end, row);
     }
   });
 
   return {
     stepSeconds: series.stepSeconds,
-    summary: Object.fromEntries(columns.map(({ name, points }) => [name, summaryOf(points)])),
-    columns: ['time', ...columns.map(({ name }) => name)],
-    rows: [...byInstant.entries()]
-      .sort(([a], [b]) => Date.parse(a) - Date.parse(b))
-      // Before the first value and after the last there is nothing to say, and a new device has weeks of it.
-      .filter(([, values]) => values.some(value => value !== null))
-      .map(([instant, values]) => [localOf(instant, zone), ...values]),
+    summary: Object.fromEntries(columns.map(({ name, points, measured }) => [name, summaryOf(points, measured)])),
+    columns: ['windowEnds', ...columns.map(({ name }) => name)],
+    // A window without any value has no row: before the first value there is nothing to say, and a new device has weeks of it.
+    rows: [...cells.entries()]
+      .sort(([a], [b]) => a - b)
+      .map(([end, row]) => [localOf(new Date(end).toISOString(), zone), ...row.map(points => (points.length > 0 ? meanOf(points) : null))]),
   };
 };

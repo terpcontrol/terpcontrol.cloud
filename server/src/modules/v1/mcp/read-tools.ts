@@ -27,8 +27,8 @@ import { entryKind, metric, outputMetric, vapourPressureDeficit } from '@fg2/sha
 import { TOPICS, TOPIC_NAMES } from './guide';
 import { MOST_ROWS, stepFor, tableOf } from './history';
 import { segment } from './route-calls';
-import { settingsOf, targetsOf } from './settings';
-import { instantOf, isoOf, localOf } from './times';
+import { CLOCK_PATHS, settingsOf, stepRead, targetsOf } from './settings';
+import { clockOf, instantOf, isoOf, localOf } from './times';
 import { Answer, Tool, ToolRefusal, allOf, deviceId, deviceOf, isOnline, nameOf, readTool, spaceId } from './tool-kit';
 
 const UNITS: Readonly<Record<string, string>> = {
@@ -106,6 +106,14 @@ const alertLine = (alert: Alert, zone: string) => ({
   value: rounded(alert.value),
   extremeValue: rounded(alert.extremeValue),
   watched: alert.watched?.watch ?? null,
+});
+
+const openAlertLine = (alert: HomeAnswer['spaces'][number]['openAlerts'][number], zone: string) => ({
+  name: alert.name ?? alert.kind,
+  severity: alert.severity,
+  metric: alert.metric,
+  value: rounded(alert.value),
+  startedAt: isoOf(alert.startedAt, zone),
 });
 
 const growLine = (grow: GrowListItem, zone: string) => ({
@@ -191,13 +199,7 @@ export const READ_TOOLS: readonly Tool[] = [
                 plants: space.grow.plantCount,
               }
             : null,
-          openAlerts: space.openAlerts.map(alert => ({
-            name: alert.name ?? alert.kind,
-            severity: alert.severity,
-            metric: alert.metric,
-            value: rounded(alert.value),
-            startedAt: isoOf(alert.startedAt, zone),
-          })),
+          openAlerts: space.openAlerts.map(alert => openAlertLine(alert, zone)),
         })),
         devices: devices.map(device => deviceLine(device, zone)),
         cameras: cameras.filter(camera => camera.removedAt === null).map(camera => cameraLine(camera, zone)),
@@ -272,7 +274,7 @@ export const READ_TOOLS: readonly Tool[] = [
           at: localOf(event.at, zone),
           ...('endedAt' in event ? { endedAt: localOf(event.endedAt, zone) } : {}),
         })),
-        openAlerts: view.openAlerts,
+        openAlerts: view.openAlerts.map(alert => openAlertLine(alert, zone)),
       };
     },
   }),
@@ -326,7 +328,13 @@ export const READ_TOOLS: readonly Tool[] = [
         },
         climatePreset: device.control?.preset ?? null,
         settings: device.configuration ? settingsOf(device, zone) : null,
-        waitingUntilOnline: live.pending,
+        waitingUntilOnline:
+          live.pending &&
+          live.pending.settings.map(({ field, held, savedAt }) => ({
+            setting: field,
+            deviceStillHas: CLOCK_PATHS.includes(field) && typeof held === 'number' ? clockOf(held, zone) : held,
+            savedAt: isoOf(savedAt, zone),
+          })),
         plan: plan && planLine(plan, zone),
         sockets: (sockets?.items ?? []).map(socket => ({
           slot: socket.slot,
@@ -343,7 +351,7 @@ export const READ_TOOLS: readonly Tool[] = [
     name: 'get_history',
     title: 'Readings over time',
     description:
-      'Past readings and outputs of one device as a table, with mean, minimum and maximum of each column over the whole span. Rows are averages over a window that fits the span; ask for a shorter span to see more detail. An output column averages how much it ran.',
+      'Past readings and outputs of one device as a table. Each row is the average over one window, named by the time the window ends (a 6-hour row of 06:00 is the time from 00:00); windows are cut on UTC. The summary has the mean, and for readings the lowest and highest single sample, over the whole span. Ask for a shorter span to see more detail. An output column averages how much it ran. Days older than the account keeps in detail are one mean a day, without extremes.',
     input: z.object({
       deviceId: deviceId(),
       metrics: z
@@ -371,6 +379,7 @@ export const READ_TOOLS: readonly Tool[] = [
       const series = await context.routes.get<DeviceSeries>(`/devices/${segment(input.deviceId)}/series`, {
         metrics: input.metrics,
         outputs: input.outputs,
+        extremes: true,
         startsAt: inUtc(startsAt),
         endsAt: inUtc(endsAt),
         stepSeconds: stepFor(endsAt.diff(startsAt).as('seconds'), input.stepMinutes === undefined ? undefined : input.stepMinutes * 60),
@@ -505,12 +514,14 @@ export const READ_TOOLS: readonly Tool[] = [
       const zone = await context.zone();
       if (!id) {
         const { items } = await context.routes.get<PlanTemplatePage>('/plan-templates', { limit: 50 });
-        return { templates: items.map(({ id: templateId, name, steps }) => ({ id: templateId, name, steps })) };
+        return {
+          templates: items.map(({ id: templateId, name, steps }) => ({ id: templateId, name, steps: steps.map(step => stepRead(step, zone)) })),
+        };
       }
       const plan = await context.routes.getOrNull<Plan>(`/devices/${segment(id)}/plan`);
       if (!plan) return { plan: null };
       // The address a plan mails to is the person's, and nothing an assistant needs to know.
-      return { plan: { ...planLine(plan, zone), loop: plan.loop, templateId: plan.templateId, steps: plan.steps } };
+      return { plan: { ...planLine(plan, zone), loop: plan.loop, templateId: plan.templateId, steps: plan.steps.map(step => stepRead(step, zone)) } };
     },
   }),
 

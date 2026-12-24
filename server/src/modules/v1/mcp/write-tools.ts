@@ -7,6 +7,7 @@ import type {
   DeviceConfigurationEnvelope,
   Entry,
   Plan,
+  PlanStep,
   PlanTransition,
   PresetApplication,
 } from '@fg2/shared-types/v1';
@@ -18,13 +19,16 @@ import {
   entryValuesDraft,
   growDecision,
   growthStage,
+  humanEntryKind,
   planStepInput,
   reminderKind,
+  repeatSecondsOf,
   severity,
   stepDuration,
 } from '@fg2/shared-types/v1-schemas';
 import { segment } from './route-calls';
-import { settingToStore, settingsOf, targetFiguresOf, targetsOf, withTargets } from './settings';
+import { parseTaskId } from '../diary/task-ids';
+import { settingToStore, settingsHeldBy, settingsOf, stepToStore, targetFiguresOf, targetsHeldBy, targetsOf, withTargets } from './settings';
 import { instantOf, isoOf } from './times';
 import { Tool, ToolContext, ToolRefusal, deviceId, deviceOf, isOnline, spaceId, writeTool } from './tool-kit';
 
@@ -58,26 +62,48 @@ const changesBetween = <T extends object>(before: T, after: T): Record<string, {
   );
 
 type IfPlanRuns = 'refuse' | 'pause' | 'leave_running';
+type PlanAfter = 'none' | 'running_but_not_setting_this' | 'paused' | 'left_running';
 
 /**
- * A running plan sends its step again every hour, so a target set beside it is
- * gone by the next one. Which of the two gives way is the person's to say: the
- * change is refused with that question unless the assistant brings an answer.
+ * A running plan sends its step again every hour, so what is changed beside it
+ * is gone by the next one where the step sets it (`heldBy`). Which of the two
+ * gives way is the person's to say: the change is refused with that question
+ * unless the assistant brings an answer. A change that is refused, or comes to
+ * nothing, leaves the plan running as it was.
  */
-const heedPlan = async ({ routes }: ToolContext, id: string, ifPlanRuns: IfPlanRuns): Promise<'none' | 'paused' | 'left_running'> => {
+const besidePlan = async <T extends { changed: object }>(
+  { routes }: ToolContext,
+  id: string,
+  ifPlanRuns: IfPlanRuns,
+  heldBy: (step: PlanStep) => string[],
+  change: () => Promise<T>,
+): Promise<T & { plan: PlanAfter }> => {
   const path = `/devices/${segment(id)}/plan`;
   const plan = await routes.getOrNull<Plan>(path);
-  if (plan?.state.status !== 'running') return 'none';
+  const step = plan?.steps[plan.state.activeStepIndex];
+  if (plan?.state.status !== 'running' || !step) return { ...(await change()), plan: 'none' };
+
+  const held = heldBy(step);
+  if (held.length === 0) return { ...(await change()), plan: 'running_but_not_setting_this' };
   if (ifPlanRuns === 'refuse') {
     throw new ToolRefusal(
-      `Nothing was changed. The plan "${plan.name}" is running on this device and would undo the change within the hour. ` +
-        'Ask the person: pause the plan (ifPlanRuns: "pause"), or change the step itself with set_plan? "leave_running" sets it only until the plan sends its step again.',
+      `Nothing was changed. The plan "${plan.name}" is running on this device, and its present step would undo this within the hour: ${held.join(', ')}. ` +
+        'Ask the person: pause the plan (ifPlanRuns: "pause"), or change the plan itself with set_plan or control_plan? "leave_running" sets it only until the plan sends its step again.',
     );
   }
-  if (ifPlanRuns === 'leave_running') return 'left_running';
-  const pause: PlanTransition = { kind: 'pause', reason: 'Changed by an AI assistant' };
-  await routes.post<Plan>(`${path}/transitions`, pause);
-  return 'paused';
+  if (ifPlanRuns === 'leave_running') return { ...(await change()), plan: 'left_running' };
+
+  const move = (transition: PlanTransition) => routes.post<Plan>(`${path}/transitions`, transition);
+  await move({ kind: 'pause', reason: 'Changed by an AI assistant' });
+  try {
+    const answer = await change();
+    if (Object.keys(answer.changed).length > 0) return { ...answer, plan: 'paused' };
+    await move({ kind: 'resume' });
+    return { ...answer, plan: 'left_running' };
+  } catch (error) {
+    await move({ kind: 'resume' });
+    throw error;
+  }
 };
 
 const ifPlanRuns = z
@@ -92,12 +118,45 @@ const planAfter = (plan: Plan) => ({
   steps: plan.steps.map(({ id, name, duration }) => ({ id, name, duration })),
 });
 
+/** What a device in a mode of its own does with targets, for the ones it did not take. */
+const whyKept = (device: Device): string => {
+  if (device.control?.drying) return 'The device is drying and holds the night targets round the clock; it takes the others again once drying ends.';
+  if (device.control?.mode === 'germination')
+    return 'The device is germinating in the dark and holds the night temperature round the clock; it takes the others again once germination ends.';
+  if (device.control?.mode === 'greenhouse')
+    return 'In greenhouse mode the device holds no humidity by drying the air, and keeps the humidity targets as they were.';
+  return 'With 24 or 0 hours of light there is no night or no day, and its targets stay as they were.';
+};
+
+/** What an assistant may write by hand. A visit is left out because it puts every device there into maintenance, and a photo because it has none to give. */
+const [waterEntry, feedEntry, measurementEntry, , noteEntry, trainingEntry] = entryValuesDraft.options;
+export const writtenValues = z.discriminatedUnion('kind', [waterEntry, feedEntry, measurementEntry, noteEntry, trainingEntry]);
+
+/** A step as an assistant writes it: the contract's, told in what the assistant knows. */
+const writtenStep = planStepInput.extend({
+  id: z.string().min(1).optional().describe('Of a step that stays: its id from get_plan. Left out for a new step.'),
+  settings: z
+    .record(z.string(), z.unknown())
+    .describe(
+      'What the step sets, by the sections of the device, see the guide topic "plans". {} for nothing. Times in "daynight" are HH:MM on the account\'s clock.',
+    ),
+  lightHours: z.number().min(0).max(24).nullable().optional().describe('Hours of light a day while the step runs. Null leaves them as they are.'),
+  germinationChoices: z
+    .object({
+      warnTooHumid: z.boolean().describe('Whether the "too humid" alarm goes on warning.'),
+      humidifierHolds: z.boolean().describe('Whether a humidifier socket holds the humidity.'),
+    })
+    .nullable()
+    .optional()
+    .describe('Only for a step of the stage germination: what it does about the humidity.'),
+});
+
 export const WRITE_TOOLS: readonly Tool[] = [
   writeTool({
     name: 'set_targets',
     title: 'Set climate targets',
     description:
-      'Set the targets a controller or fridge holds: temperature and humidity by day and night, CO2, the light limit, when the light comes on and for how long. An AIR fan takes temperature and humidity. Only what you name changes. For the figures of a growth stage use apply_climate_preset instead.',
+      'Set the targets a controller or fridge holds: temperature and humidity by day and night, CO2, the light limit, when the light comes on and for how long. An AIR fan takes temperature and humidity. Only what you name changes. For the figures of a growth stage use apply_climate_preset instead. A device that is drying, germinating or in greenhouse mode takes only the targets it uses there; the answer names the others.',
     destructive: true,
     idempotent: true,
     input: z.object({
@@ -110,9 +169,13 @@ export const WRITE_TOOLS: readonly Tool[] = [
       lightLimit: target('lights.limit', '% of the lamp at most'),
       lightsOnAt: z.string().optional().describe("When the light comes on, HH:MM on the account's clock."),
       lightHours: z.number().min(0).max(24).optional().describe('Hours the light stays on. Decides whether photoperiod plants flower.'),
+      switchOn: z
+        .boolean()
+        .default(false)
+        .describe('Saving targets on a device whose regulation is off starts it: heater, lamp, CO2. Only true if the person wants that.'),
       ifPlanRuns,
     }),
-    run: async ({ deviceId: id, ifPlanRuns: choice, ...wanted }, context) => {
+    run: async ({ deviceId: id, ifPlanRuns: choice, switchOn, ...wanted }, context) => {
       const zone = await context.zone();
       const device = await deviceOf(context, id);
       if (targetFiguresOf(device.type).length === 0) {
@@ -120,32 +183,41 @@ export const WRITE_TOOLS: readonly Tool[] = [
           `A ${device.type} holds no climate targets. Its switch points, times and brightness are settings: use change_settings.`,
         );
       }
-      if (Object.values(wanted).every(value => value === undefined)) throw new ToolRefusal('Name at least one target.');
+      const names = Object.keys(wanted).filter(name => wanted[name as keyof typeof wanted] !== undefined);
+      if (names.length === 0) throw new ToolRefusal('Name at least one target.');
+      if (device.control?.running === false && !switchOn) {
+        throw new ToolRefusal(
+          'Nothing was changed. The regulation of this device is switched off, and saving targets starts it: heater, lamp and CO2 may come on. ' +
+            'Ask the person whether it should start now, and call again with switchOn true if so.',
+        );
+      }
 
       // Worked out before the plan is touched, so that a figure that is refused pauses nothing.
       const configuration = asked(() => withTargets(device, wanted, zone));
       const before = targetsOf(device, zone);
-      const after = targetsOf({ ...device, configuration }, zone);
-      const changed = before && after ? changesBetween(before, after) : {};
-      if (Object.keys(changed).length === 0) return { changed, note: 'It is set to exactly that already.' };
+      const planned = targetsOf({ ...device, configuration }, zone);
+      if (!before || !planned) throw new ToolRefusal('This device has not sent its settings yet, so nothing can be changed.');
+      const starts = device.control?.running === false;
+      if (!starts && Object.keys(changesBetween(before, planned)).length === 0) return { changed: {}, note: 'It is set to exactly that already.' };
 
-      const plan = await heedPlan(context, id, choice);
-      try {
-        await context.routes.put<DeviceConfigurationEnvelope>(`/devices/${segment(id)}/configuration`, { configuration });
-      } catch (error) {
-        // A change that did not happen leaves the plan as it was, too.
-        if (plan === 'paused') await context.routes.post<Plan>(`/devices/${segment(id)}/plan/transitions`, { kind: 'resume' });
-        throw error;
-      }
-      return {
-        changed,
-        plan,
-        ...(device.control?.running === false ? { regulating: 'The device does not regulate at the moment (setting "control" is off).' } : {}),
-        ...(device.control?.drying
-          ? { drying: 'The device is drying: it holds the night targets round the clock and keeps the day for later.' }
-          : {}),
-        ...reaches(device),
-      };
+      return besidePlan(
+        context,
+        id,
+        choice,
+        step => targetsHeldBy(step, names),
+        async () => {
+          const stored = await context.routes.put<DeviceConfigurationEnvelope>(`/devices/${segment(id)}/configuration`, { configuration });
+          // What is stored is not always what was sent: a mode keeps the figures it does not use as they were.
+          const after = targetsOf({ ...device, configuration: stored.configuration }, zone) ?? before;
+          const notTaken = Object.keys(changesBetween(after, planned));
+          return {
+            changed: changesBetween(before, after),
+            ...(notTaken.length > 0 ? { notTaken, why: whyKept(device) } : {}),
+            ...(starts ? { regulating: 'The device was switched off and regulates again.' } : {}),
+            ...reaches(device),
+          };
+        },
+      );
     },
   }),
 
@@ -164,8 +236,9 @@ export const WRITE_TOOLS: readonly Tool[] = [
           z.union([z.number(), z.boolean(), z.string(), z.array(z.object({ at: z.string(), minutes: z.number().int().positive() }))]),
         )
         .describe('Setting name to its new value. Times of day are "HH:MM" on the account\'s clock.'),
+      ifPlanRuns,
     }),
-    run: async ({ deviceId: id, settings }, context) => {
+    run: async ({ deviceId: id, settings, ifPlanRuns: choice }, context) => {
       const zone = await context.zone();
       const device = await deviceOf(context, id);
       const offered = Object.keys(configurationFieldsOf(device.type));
@@ -174,9 +247,17 @@ export const WRITE_TOOLS: readonly Tool[] = [
       if (Object.keys(settings).length === 0) throw new ToolRefusal('Name at least one setting.');
 
       const set = asked(() => Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, settingToStore(name, value, zone)])));
-      const after = await context.routes.patch<Device>(`/devices/${segment(id)}/configuration`, { set });
       const plain = (of: Device) => Object.fromEntries(Object.entries(settingsOf(of, zone)).map(([name, { now }]) => [name, now]));
-      return { changed: changesBetween(plain(device), plain(after)), ...reaches(after) };
+      return besidePlan(
+        context,
+        id,
+        choice,
+        step => settingsHeldBy(step, device.type, settings),
+        async () => {
+          const after = await context.routes.patch<Device>(`/devices/${segment(id)}/configuration`, { set });
+          return { changed: changesBetween(plain(device), plain(after)), ...reaches(after) };
+        },
+      );
     },
   }),
 
@@ -184,13 +265,16 @@ export const WRITE_TOOLS: readonly Tool[] = [
     name: 'apply_climate_preset',
     title: 'Set a space to a growth stage',
     description:
-      'Put a whole space on the climate of a growth stage: writes the figures to its devices, moves the alarm limits, and records the phase of the grow there. A running plan moves on or is paused, see planEffect. If the answer says growDecisionNeeded, the climate is set but nothing is recorded yet: ask the person which of the decisions applies and call again with it.',
+      'Put a whole space on the climate of a growth stage: writes the figures to its devices, moves the alarm limits, and records the phase of the grow there. A device that is switched off starts, and drying or germination ends unless it is the stage. A running plan moves on or is paused, see planEffect; where several devices there run plans, only one is seen to, so check the others with get_plan and pause them. If the answer says growDecisionNeeded, the climate is set but nothing is recorded yet: ask the person which decision applies and call again with it. If they are starting a new grow, they create it in the app (Grows); no tool can.',
     destructive: true,
     input: z.object({
       spaceId: spaceId(),
       stage: growthStage,
       preset: presetInput,
-      decision: growDecision.optional().describe('Only after growDecisionNeeded.'),
+      decision: growDecision
+        .exclude(['start_grow'])
+        .optional()
+        .describe('Only after growDecisionNeeded: "move_grow" brings a grow from elsewhere here, "climate_only" records nothing.'),
       growId: z.string().min(1).optional().describe('With decision "move_grow": the grow to move here.'),
     }),
     run: ({ spaceId: id, ...body }, { routes }) => routes.post<PresetApplication>(`/spaces/${segment(id)}/preset-applications`, body),
@@ -223,7 +307,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
     name: 'control_plan',
     title: 'Move a plan',
     description:
-      'Confirm the waiting step, skip to the next, extend the present one, pause, resume (also starts a plan that is at rest), go to a step, or stop. Resuming, skipping and going to a step send that step to the device within a minute.',
+      'Confirm the waiting step, skip to the next, extend the present one, pause, resume (also starts a plan that is at rest), go to a step, or stop. Resuming a plan, and confirming, skipping or going to a step while it runs, sends that step to the device within a minute if it is online. A paused plan stays paused.',
     destructive: true,
     input: z.object({
       deviceId: deviceId(),
@@ -256,21 +340,27 @@ export const WRITE_TOOLS: readonly Tool[] = [
     name: 'set_plan',
     title: 'Write a plan',
     description:
-      'Set or replace the whole plan of a device. Read get_plan and the guide topic "plans" first, keep the ids of steps that stay, and show the person the new plan before you write it. It does not start the plan; control_plan "resume" does.',
+      'Set or replace the whole plan of a device. Read get_plan and the guide topic "plans" first, keep the ids of steps that stay, and show the person the new plan before you write it. A plan at rest stays at rest until control_plan "resume". A running plan goes on with the new steps at once, and the device gets the figures within a minute: pause it first to prepare a draft.',
     destructive: true,
     idempotent: true,
     input: z.object({
       deviceId: deviceId(),
       name: z.string().min(1).max(100),
       loop: z.boolean().default(false).describe('Start over after the last step.'),
-      steps: z.array(planStepInput).min(1).max(60),
+      steps: z.array(writtenStep).min(1).max(60),
     }),
-    run: async ({ deviceId: id, name, loop, steps }, { routes }) => {
+    run: async ({ deviceId: id, name, loop, steps }, context) => {
+      const { routes } = context;
+      const zone = await context.zone();
+      const stored = asked(() => steps.map(step => stepToStore(step, zone)));
       const path = `/devices/${segment(id)}/plan`;
       const before = await routes.getOrNull<Plan>(path);
       // Whom a plan tells is the person's and stays; a new one asks in the app and mails nobody.
       const notify = before?.notify ?? { mode: 'on_confirmation', email: null, writeEntries: true };
-      return planAfter(await routes.put<Plan>(path, { templateId: before?.templateId ?? null, name, loop, notify, steps }));
+      const after = planAfter(await routes.put<Plan>(path, { templateId: before?.templateId ?? null, name, loop, notify, steps: stored }));
+      return after.status === 'running'
+        ? { ...after, note: 'The plan was running and goes on with these steps: the device gets them within a minute.' }
+        : after;
     },
   }),
 
@@ -303,18 +393,21 @@ export const WRITE_TOOLS: readonly Tool[] = [
     name: 'device_command',
     title: 'Maintenance or restart',
     description:
-      'Start maintenance (heating, drying and CO2 pause, the light dims, alarms wait) for some minutes, end it, or restart the device. A controller or fridge only takes maintenance.',
+      'Start maintenance (heating, drying and CO2 pause, the light dims, alarms wait) for some minutes, end it, or restart the device. Every device restarts; only a controller or fridge knows maintenance.',
     destructive: true,
     input: z.object({
       deviceId: deviceId(),
       command: z.enum(['start_maintenance', 'end_maintenance', 'restart']),
       minutes: z.number().int().min(1).max(240).default(15).describe('With start_maintenance.'),
     }),
-    run: ({ deviceId: id, command, minutes }, { routes }) =>
-      routes.post<DeviceCommandResult>(
+    run: async ({ deviceId: id, command, minutes }, context) => {
+      const { type } = await deviceOf(context, id);
+      if (command !== 'restart' && type !== 'controller' && type !== 'fridge') throw new ToolRefusal(`A ${type} knows no maintenance.`);
+      return context.routes.post<DeviceCommandResult>(
         `/devices/${segment(id)}/commands`,
         command === 'restart' ? { kind: 'reboot' } : { kind: 'maintenance', forSeconds: command === 'end_maintenance' ? 0 : minutes * 60 },
-      ),
+      );
+    },
   }),
 
   writeTool({
@@ -330,7 +423,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
       watch: alarmWatch.optional().describe('What is watched: a reading over "upper" or under "lower", an output’s level, or an output running.'),
       forMinutes: z.number().min(0).max(1440).optional().describe('How long it has to last before it goes off. New rule: 10.'),
       severity: severity.optional().describe('New rule: warning.'),
-      repeatMinutes: z.number().min(0).max(10080).optional().describe('Say it again after this long; 0 for once. New rule: 0.'),
+      repeatMinutes: z.number().min(0).max(10080).optional().describe('Say it again after this long; 0 for once. New rule: 0, a critical one 30.'),
       enabled: z.boolean().optional(),
     }),
     run: async ({ ruleId, deviceId: id, forMinutes, repeatMinutes, ...given }, { routes }) => {
@@ -346,7 +439,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
         severity: given.severity ?? 'warning',
         enabled: given.enabled ?? true,
         forSeconds: 600,
-        repeatSeconds: 0,
+        repeatSeconds: repeatSecondsOf(given.severity ?? 'warning'),
         cooldownSeconds: 0,
         delivery: { mode: 'routing', custom: null },
         ...times,
@@ -394,7 +487,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
     input: z.object({
       growId: z.string().min(1).optional(),
       spaceId: spaceId().optional(),
-      values: entryValuesDraft.describe('What kind of entry, with its figures. A reading’s plantId is null when it is for all plants.'),
+      values: writtenValues.describe('What kind of entry, with its figures. A reading’s plantId is null when it is for all plants.'),
       text: z.string().max(5000).optional(),
       occurredAt: z.string().optional().describe("ISO 8601 on the account's clock. Default: now."),
       plantIds: z.array(z.string()).optional().describe('Only these plants.'),
@@ -418,11 +511,17 @@ export const WRITE_TOOLS: readonly Tool[] = [
   writeTool({
     name: 'delete_diary_entry',
     title: 'Delete a diary entry',
-    description: 'Remove one entry a person or you wrote, for instance to take back a mistake. It cannot be brought back.',
+    description:
+      'Remove one entry a person or you wrote - watering, feeding, a measurement, training, a note - for instance to take back a mistake. It cannot be brought back. Phases, moves and harvests are taken back in the app.',
     destructive: true,
     idempotent: true,
     input: z.object({ entryId: z.string().min(1).describe('From get_events or write_diary_entry.') }),
     run: async ({ entryId }, { routes }) => {
+      // Taking back the line of a phase, a move or a harvest takes back the thing itself.
+      const { kind } = await routes.get<Entry>(`/entries/${segment(entryId)}`);
+      if (!humanEntryKind.safeParse(kind).success) {
+        throw new ToolRefusal(`Nothing was deleted. An entry of the kind "${kind}" stands for something that happened and is taken back in the app.`);
+      }
       await routes.delete(`/entries/${segment(entryId)}`);
       return { deleted: true };
     },
@@ -456,10 +555,17 @@ export const WRITE_TOOLS: readonly Tool[] = [
   writeTool({
     name: 'complete_task',
     title: 'Tick off a task',
-    description: 'Mark a task of get_tasks as done, which writes its line into the diary. Only for something the person says is done.',
+    description:
+      'Mark a task of get_tasks as done, which writes its line into the diary. Only for something the person says is done. A plan step that waits is confirmed with control_plan instead.',
     destructive: false,
     input: z.object({ taskId: z.string().min(1), text: z.string().max(5000).optional() }),
     run: async ({ taskId, text }, { routes }) => {
+      // The tick would confirm the step and send the next one's climate to the device, which is control_plan's to ask about.
+      if (asked(() => parseTaskId(taskId)).source === 'plan_step') {
+        throw new ToolRefusal(
+          'Nothing was changed. This is a plan step that waits: confirming it starts the next step on the device. Use control_plan "confirm".',
+        );
+      }
       const entry = await routes.post<Entry>(`/tasks/${segment(taskId)}/completions`, text ? { text } : {});
       return { done: true, entryId: entry.id };
     },

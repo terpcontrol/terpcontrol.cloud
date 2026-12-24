@@ -260,7 +260,8 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   `modules/v1/api-tokens/` (`/oauth/authorize`, `/oauth/token`). It needs `API_URL_EXTERNAL` and `APP_URL_EXTERNAL`,
   and it answers 503 `sign_in_flow_unavailable` without them.
 - `/mcp` (`modules/v1/mcp/`, [ADR 0010](../adr/0010-ai-assistants-over-mcp.md)) is where AI assistants connect. Its tools
-  call `/v1` through `fastify.inject` with the caller's token, so a tool never needs a service or a check of its own. In
+  call `/v1` through `fastify.inject` with the caller's token, so a tool never needs a service or a check of its own. An
+  assistant's own token answers 401 on `/v1` when it comes from anywhere else. In
   the log those calls carry `mcp-<token id>` as address and `lightMyRequest` as agent. To try it: `claude mcp add
   --transport http terp <API_URL_EXTERNAL>/mcp`, or a token made by hand as the bearer. A new device setting needs a note
   in `settings.ts` (a test says which is missing), and a change to how a device regulates needs `guide.ts`.

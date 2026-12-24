@@ -28,7 +28,7 @@
       "forInvitation": "Tienes una invitación pendiente: {{name}}. Para aceptarla necesitas una cuenta propia: un correo electrónico, un nombre de usuario y una contraseña.",
       "forInvitationUnnamed": "Tienes una invitación pendiente. Para aceptarla necesitas una cuenta propia: un correo electrónico, un nombre de usuario y una contraseña.",
       "handle": "Nombre de usuario",
-      "handleNote": "Es el único nombre que ven los demás. Permitido: a–⁠z, 0–⁠9 y . _ -",
+      "handleNote": "Es el único nombre que ven los demás. Permitido: a–\u2060z, 0–\u20609 y . _ -",
       "needed": {
         "email": "Introduce tu correo electrónico.",
         "handle": "Elige un nombre de usuario.",
@@ -3649,7 +3649,7 @@
       "label": "Qué puede hacer el asistente",
       "write": "Leer y cambiar",
       "read": "Solo leer",
-      "writeSays": "Lee todo lo que ves en la app y puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes y el diario. No tiene acceso a tu contraseña, tu dirección de acceso, lo que compartes ni la eliminación de la cuenta.",
+      "writeSays": "Lee todo lo que ves en la app y puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes, cultivos, el diario y las tareas, reiniciar dispositivos y ponerlos en mantenimiento. No tiene acceso a tu contraseña, tu dirección de acceso, lo que compartes ni la eliminación de la cuenta.",
       "readSays": "Lee todo lo que ves en la app, también el diario y las imágenes de la cámara, y no puede cambiar nada."
     },
     "assistantEnds": "Lo encuentras en Yo › Asistentes de IA y ahí puedes retirarle el acceso cuando quieras.",
@@ -3657,6 +3657,11 @@
     "cancel": "Cancelar",
     "demo": "La demo no tiene una cuenta propia a la que pueda pertenecer un token. Inicia sesión con tu cuenta para permitirlo.",
     "signIn": "Iniciar sesión con tu cuenta",
+    "done": {
+      "title": "Listo",
+      "why": "Puedes cerrar esta ventana. Si el programa no se ha abierto solo, ábrelo aquí.",
+      "open": "Abrir el programa"
+    },
     "broken": {
       "title": "No se puede responder a esta solicitud",
       "why": "El enlace que te ha traído aquí está incompleto o nombra un programa que Terp Control no conoce. Vuelve a iniciar sesión desde el programa."
@@ -3998,7 +4003,7 @@
       "account_not_active": "Una cuenta con la que nadie puede iniciar sesión no puede ser la cuenta de demostración.",
       "demo_account_taken": "Otra cuenta acaba de convertirse en la cuenta de demostración. Recarga la página.",
       "handle_required": "El nombre de usuario no puede estar vacío.",
-      "handle_invalid": "Un nombre de usuario se compone de las letras a–⁠z, cifras y . _ - y tiene como máximo 30 caracteres.",
+      "handle_invalid": "Un nombre de usuario se compone de las letras a–\u2060z, cifras y . _ - y tiene como máximo 30 caracteres.",
       "co2_never_pauses": "El Plantalytix Socket tiene que dosificar durante menos tiempo del que dura el intervalo; si no, dosifica sin parar.",
       "protections_never_release": "Una vez apagado, el Plantalytix Socket no volvería a encenderse nunca: «Apagar por encima de» tiene que superar a «Apagar por debajo de» en más que el menor de los dos márgenes.",
       "name_taken": "Otro lugar u otra sala ya lleva ese nombre. Elige otro.",
@@ -4564,7 +4569,7 @@
     },
     "assistantAccess": {
       "title": "Qué puede hacer un asistente",
-      "text": "«Solo leer» significa que ve lo que tú ves y no puede cambiar nada. «Leer y cambiar» significa que también puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes y el diario. Para pasar de una opción a otra, retira el acceso y vuelve a conectarlo. El acceso no caduca. Una contraseña nueva lo anula."
+      "text": "«Solo leer» significa que ve lo que tú ves y no puede cambiar nada. «Leer y cambiar» significa que también puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes, cultivos, el diario y las tareas (incluso eliminar entradas y alarmas), reiniciar dispositivos y ponerlos en mantenimiento. Para pasar de una opción a otra, retira el acceso y vuelve a conectar el asistente. El acceso no caduca. Una contraseña o una dirección de acceso nueva lo anula."
     },
     "tasks": {
       "title": "Tareas",

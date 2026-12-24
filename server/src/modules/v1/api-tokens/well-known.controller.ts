@@ -5,7 +5,9 @@ import { ApiTokensService, MCP_SCOPES } from './api-tokens.service';
 /**
  * How an AI assistant that was given nothing but the address of the MCP
  * endpoint finds out how to sign in: what guards the endpoint (RFC 9728), and
- * what that server offers (RFC 8414, and the same under OpenID's name).
+ * what that server offers (RFC 8414). Not under OpenID's name as well: a
+ * client that asks for that expects keys to check identities with, and stops
+ * at an answer without them.
  *
  * The standards put the path of the thing described behind `/.well-known/…` at
  * the root of the host. This API is usually served under a prefix, where the
@@ -29,7 +31,7 @@ export class WellKnownController {
     };
   }
 
-  @Get(['oauth-authorization-server', 'openid-configuration'])
+  @Get('oauth-authorization-server')
   public authorizationServer(): object {
     const issuer = this.tokens.issuer();
     return {

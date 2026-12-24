@@ -1,4 +1,4 @@
-import type { Device } from '@fg2/shared-types/v1';
+import type { Device, PlanStep } from '@fg2/shared-types/v1';
 import {
   type ConfigurationField,
   type FieldSetting,
@@ -23,9 +23,10 @@ import { clockOf, utcSecondsOf } from './times';
 
 /** What each setting does. A test holds this list against the fields the contract offers. */
 export const SETTING_NOTES: Readonly<Record<string, string>> = {
-  control: 'Whether the device regulates at all. Off switches heating, light, CO2 and drying off.',
-  drying: 'Drying spell: night temperature and humidity round the clock, dark, no CO2. Off goes back to the mode before.',
-  mode: 'Work mode, see get_guide topic "climate_control". Changing it changes what light, CO2 and cooling do.',
+  control: 'Whether the device regulates at all. Off switches heating, light, CO2 and drying off; on starts them again.',
+  drying:
+    'Drying spell: night temperature and humidity round the clock, dark, no CO2. On keeps the present night targets - apply_climate_preset "drying" brings the ones for it - and starts a device that is off. Off goes back to the mode before.',
+  mode: 'Work mode, see get_guide topic "climate_control". Changing it changes what light, CO2 and cooling do, but brings no targets; apply_climate_preset sets a stage with its figures.',
   energySaving: 'The back-wall fan stands still while the compressor rests.',
   germinationWarnTooHumid: 'Whether the "too humid" alarm goes on warning during germination.',
   germinationHumidifier: 'Whether a humidifier socket holds the humidity during germination.',
@@ -240,4 +241,61 @@ export const withTargets = (device: Shape, wanted: Targets, zone: string): Recor
     put('daynight.night', times.night);
   }
   return next;
+};
+
+/* ------------------------------------------------------------- a plan's steps */
+
+/** The times of day every type of device keeps in its document, as UTC seconds. */
+export const CLOCK_PATHS: readonly string[] = ['daynight.day', 'daynight.night'];
+
+const withClocks = <T extends { settings: PlanStep['settings'] }>(step: T, turned: (value: unknown) => unknown): T => {
+  const own = sectionOf(step.settings, 'daynight');
+  if (!own) return step;
+  const daynight = Object.fromEntries(
+    Object.entries(own).map(([key, value]) => [key, CLOCK_PATHS.includes(`daynight.${key}`) ? turned(value) : value]),
+  );
+  return { ...step, settings: { ...step.settings, daynight } };
+};
+
+/** A step as an assistant reads it: its own times of day on the account's clock. */
+export const stepRead = <T extends { settings: PlanStep['settings'] }>(step: T, zone: string): T =>
+  withClocks(step, value => (typeof value === 'number' ? clockOf(value, zone) : value));
+
+/** And back, as the route stores it. */
+export const stepToStore = <T extends { settings: PlanStep['settings'] }>(step: T, zone: string): T =>
+  withClocks(step, value => (typeof value === 'string' ? timeToStore('settings.daynight', value, zone) : value));
+
+/** Every path of the document a target is kept under. */
+const pathsOfTarget = (name: string): readonly string[] =>
+  name in TARGET_PATHS ? [TARGET_PATHS[name as Figure]] : ['lightsOnAt', 'lightHours'].includes(name) ? CLOCK_PATHS : [];
+
+const states = (step: PlanStep, path: string): boolean => valueAt(step.settings, path) !== undefined;
+
+/** Which of these targets a plan's step sets itself, and so sends again every hour. */
+export const targetsHeldBy = (step: PlanStep, names: readonly string[]): string[] =>
+  names.filter(name => (name === 'lightHours' && step.lightHours !== null) || pathsOfTarget(name).some(path => states(step, path)));
+
+/**
+ * The same of settings by name. The work mode is not written in a step, but
+ * every step that writes a climate decides it: it brings a device back from
+ * being off, drying or germinating, unless the step is that stage itself.
+ */
+export const settingsHeldBy = (step: PlanStep, type: string, wanted: Readonly<Record<string, unknown>>): string[] => {
+  const fields = configurationFieldsOf(type);
+  const writes = Object.keys(step.settings).length > 0 || step.lightHours !== null || step.stage !== null;
+  const decidesMode = step.stage === 'germination' || step.stage === 'drying' || !['small', 'full', undefined].includes(workmodeIn(step));
+  return Object.keys(wanted).filter(name => {
+    if (name === 'control') return writes && wanted.control === false;
+    if (name === 'drying') return writes && (wanted.drying === true) !== (step.stage === 'drying');
+    if (name === 'mode') return writes && (decidesMode || wanted.mode === 'germination');
+    if (name === 'germinationWarnTooHumid' || name === 'germinationHumidifier')
+      return step.stage === 'germination' && step.germinationChoices !== null;
+    const field = fields[name];
+    return field !== undefined && typeof field.path === 'string' && states(step, field.path);
+  });
+};
+
+const workmodeIn = (step: PlanStep): string | undefined => {
+  const { workmode } = step.settings;
+  return typeof workmode === 'string' ? workmode : undefined;
 };

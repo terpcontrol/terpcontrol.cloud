@@ -213,9 +213,7 @@ export const device = named(
     firmware: deviceFirmwareTarget,
     configuration: deviceConfiguration.nullable().describe('null before the device has reported one.'),
     settings: deviceSettings,
-    control: deviceControl
-      .nullable()
-      .describe('null for hardware with no work mode - a plug, a light, a fan - and before the document has arrived.'),
+    control: deviceControl.nullable().describe('null for hardware with no work mode - a plug, a light, a fan - and before the document has arrived.'),
     state: deviceState,
   }),
 );
@@ -260,10 +258,7 @@ export const deviceFirmwareChange = named(
  */
 export const deviceUpdate = named(
   'DeviceUpdate',
-  device
-    .pick({ name: true, spaceId: true })
-    .extend({ firmware: deviceFirmwareChange, settings: deviceSettingsWritten })
-    .partial(),
+  device.pick({ name: true, spaceId: true }).extend({ firmware: deviceFirmwareChange, settings: deviceSettingsWritten }).partial(),
 );
 
 /**
@@ -329,7 +324,11 @@ export const timerWindow = named(
   'TimerWindow',
   z.object({
     ontime: z.number().int().min(0).max(86399),
-    duration: z.number().int().min(1).max(24 * 60),
+    duration: z
+      .number()
+      .int()
+      .min(1)
+      .max(24 * 60),
   }),
 );
 
@@ -380,10 +379,7 @@ export const deviceConfigurationReading = named(
  * flashed yet or that has to be put back after it was removed. It is unclaimed
  * until somebody claims it, like every other device.
  */
-export const adminDeviceCreate = named(
-  'AdminDeviceCreate',
-  device.pick({ id: true, type: true, classId: true, serialNumber: true }),
-);
+export const adminDeviceCreate = named('AdminDeviceCreate', device.pick({ id: true, type: true, classId: true, serialNumber: true }));
 
 /**
  * `POST /admin/devices/provisioned`: the row for factory-fresh hardware that is
@@ -464,14 +460,20 @@ export const firmware = named(
     name: z
       .string()
       .nullable()
-      .describe('The type of the device class the build is for, as the build container registers it ("fridge"). It does not tell two builds of one class apart.'),
+      .describe(
+        'The type of the device class the build is for, as the build container registers it ("fridge"). It does not tell two builds of one class apart.',
+      ),
     version: z
       .string()
-      .describe('What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.'),
+      .describe(
+        'What the release is called: the build container registers it from the release name it was given, the same on the build of every class, and an operator renames it. It is a label - it cannot be compared to say which build is newer.',
+      ),
     wasStable: z.boolean().describe('Once true it stays true, so a build can be rolled back to knowingly.'),
     changes: z
       .array(changeNote)
-      .describe('The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.'),
+      .describe(
+        'The notes of the changes this build brought for its class: those merged since the release before it. Empty for a build made by hand, one made before change notes, and one whose release could not attach them.',
+      ),
   }),
 );
 
@@ -637,7 +639,9 @@ export const deviceCapabilities = named(
     socketOverride: z.boolean(),
     socketTimer: z.boolean(),
     lightOverride: z.boolean().describe("Whether the controller's own light output takes an override."),
-    lightHold: z.boolean().describe('Whether the build reports the override holding its own light output, which `lightHold` on the page then carries.'),
+    lightHold: z
+      .boolean()
+      .describe('Whether the build reports the override holding its own light output, which `lightHold` on the page then carries.'),
     roles: z.array(socketRole).describe('The roles this build knows; a role outside it is never sent.'),
     // The failsafe the device programs into each socket: how long after the
     // last command a socket switches itself off, so a controller that goes
@@ -684,10 +688,7 @@ export const socketPage = named(
 
 export const rebootCommand = named('RebootCommand', z.object({ kind: z.literal('reboot') }));
 
-export const maintenanceCommand = named(
-  'MaintenanceCommand',
-  z.object({ kind: z.literal('maintenance'), forSeconds: z.number().int() }),
-);
+export const maintenanceCommand = named('MaintenanceCommand', z.object({ kind: z.literal('maintenance'), forSeconds: z.number().int() }));
 
 /**
  * Forces one socket, or the controller's own light output, for a while. The
@@ -735,7 +736,10 @@ export const socketSetCommand = named(
       .string()
       .min(1)
       .max(SOCKET_ADDRESS_MAX_LEN)
-      .refine(address => socketAddressOf(address) === address, 'A host name or an IPv4 address, with a port where it needs one: no scheme, no path, no closing dot, no spaces')
+      .refine(
+        address => socketAddressOf(address) === address,
+        'A host name or an IPv4 address, with a port where it needs one: no scheme, no path, no closing dot, no spaces',
+      )
       .describe('Host or IP the device reaches the socket at, over plain HTTP on the local network.'),
     credentials: socketCredentials.nullable(),
     timer: socketTimer.nullable().describe('Only `pump` and `custom_timer` run on one.'),
@@ -744,12 +748,7 @@ export const socketSetCommand = named(
 
 export const deviceCommand = named(
   'DeviceCommand',
-  z.discriminatedUnion('kind', [
-    rebootCommand,
-    maintenanceCommand,
-    socketOverrideCommand,
-    socketSetCommand,
-  ]),
+  z.discriminatedUnion('kind', [rebootCommand, maintenanceCommand, socketOverrideCommand, socketSetCommand]),
 );
 
 /**
@@ -782,20 +781,14 @@ export const deviceCommandResult = named(
 export const socketUpdate = named('SocketUpdate', socketSetCommand.omit({ kind: true, slot: true }));
 
 /** `PUT /devices/{id}/sockets/{slot}/override`. `DELETE` on the same path hands the socket back to its role. */
-export const socketOverrideUpdate = named(
-  'SocketOverrideUpdate',
-  socketOverrideCommand.pick({ state: true, forSeconds: true }),
-);
+export const socketOverrideUpdate = named('SocketOverrideUpdate', socketOverrideCommand.pick({ state: true, forSeconds: true }));
 
 /**
  * `POST /devices/{id}/sockets/{slot}/tests`. Switching a socket on for a moment
  * is how a person finds out which plug in the tent it is. The firmware puts it
  * back when the time is up, so a test that is never answered still ends.
  */
-export const socketTestCreate = named(
-  'SocketTestCreate',
-  z.object({ forSeconds: z.number().int().positive() }),
-);
+export const socketTestCreate = named('SocketTestCreate', z.object({ forSeconds: z.number().int().positive() }));
 
 /* --------------------------------------------------------------------- plan */
 
@@ -894,7 +887,7 @@ export const plan = named(
       .nullable()
       .optional()
       .describe(
-        "The grow whose phase its steps set: the one standing where the device stands when it was started, kept while it stands there - a grow begun beside it later is not moved. Null where none stood, or before it was first started.",
+        'The grow whose phase its steps set: the one standing where the device stands when it was started, kept while it stands there - a grow begun beside it later is not moved. Null where none stood, or before it was first started.',
       ),
     name: z.string(),
     steps: z.array(planStep),
@@ -973,7 +966,7 @@ export const planTemplateUpdate = named('PlanTemplateUpdate', planTemplateCreate
 const startedFor = id()
   .optional()
   .describe(
-    "For a plan at rest: the grow its steps move while it stands where the device stands - the one the screen named. Left out, or not standing there, the grow standing there longest.",
+    'For a plan at rest: the grow its steps move while it stands where the device stands - the one the screen named. Left out, or not standing there, the grow standing there longest.',
   );
 
 /**
@@ -1040,10 +1033,7 @@ export const alarmDeliveryCustom = named(
   }),
 );
 
-export const alarmDelivery = named(
-  'AlarmDelivery',
-  z.object({ mode: alarmDeliveryMode, custom: alarmDeliveryCustom.nullable() }),
-);
+export const alarmDelivery = named('AlarmDelivery', z.object({ mode: alarmDeliveryMode, custom: alarmDeliveryCustom.nullable() }));
 
 /**
  * A band around a reading: the rule most alarms are. `upper` and `lower` may
@@ -1082,10 +1072,7 @@ export const outputLevelWatch = named(
  * so there is no band to give - and `forSeconds` is what makes it an alarm
  * rather than a fact of every cycle.
  */
-export const outputRunningWatch = named(
-  'OutputRunningWatch',
-  z.object({ kind: z.literal('output_running'), output: outputMetric }),
-);
+export const outputRunningWatch = named('OutputRunningWatch', z.object({ kind: z.literal('output_running'), output: outputMetric }));
 
 /**
  * What a rule watches: a reading the device measures, or an output it drives.
@@ -1265,10 +1252,14 @@ export const setpointsTransition = named(
     from: z.enum(['day', 'night']),
     to: z.enum(['day', 'night']),
     until: instant().describe('When the device is judged against the half it went to alone again.'),
-    gliding: z.boolean().describe("Whether a fridge's targets are still moving along the ramp, rather than the climate following targets that have arrived."),
+    gliding: z
+      .boolean()
+      .describe("Whether a fridge's targets are still moving along the ramp, rather than the climate following targets that have arrived."),
     targets: z
       .partialRecord(metric, z.number())
-      .describe('What the device aims at this moment: the gliding figures on a fridge, the new half’s otherwise. A metric the new half holds no target for is absent.'),
+      .describe(
+        'What the device aims at this moment: the gliding figures on a fridge, the new half’s otherwise. A metric the new half holds no target for is absent.',
+      ),
   }),
 );
 
@@ -1297,8 +1288,14 @@ export const setpoints = named(
       .describe(
         'Why `period` is what it is: the light schedule, 24 or 0 hours of light, a work mode that holds the night round the clock, or an AIR fan going by its light sensor.',
       ),
-    since: instant().nullable().optional().describe('When the current half began by the schedule; null where nothing alternates or the fan says nothing of it.'),
-    until: instant().nullable().optional().describe('When the current half ends by the schedule; null where nothing alternates or the fan says nothing of it.'),
+    since: instant()
+      .nullable()
+      .optional()
+      .describe('When the current half began by the schedule; null where nothing alternates or the fan says nothing of it.'),
+    until: instant()
+      .nullable()
+      .optional()
+      .describe('When the current half ends by the schedule; null where nothing alternates or the fan says nothing of it.'),
     transition: setpointsTransition
       .nullable()
       .optional()
@@ -1379,6 +1376,12 @@ export const seriesQuery = named(
     startsAt: instant(),
     endsAt: instant(),
     stepSeconds: z.number().int().optional().describe('The window each point summarises.'),
+    extremes: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether every point of a metric also says the lowest and the highest sample of its window. Read apart from the means, so only for whoever shows them.',
+      ),
   }),
 );
 
@@ -1444,10 +1447,7 @@ export const fleet = named(
   }),
 );
 
-export const adminUserStats = named(
-  'AdminUserStats',
-  z.object({ total: z.number().int(), active: z.number().int(), admins: z.number().int() }),
-);
+export const adminUserStats = named('AdminUserStats', z.object({ total: z.number().int(), active: z.number().int(), admins: z.number().int() }));
 
 export const adminDeviceStats = named(
   'AdminDeviceStats',

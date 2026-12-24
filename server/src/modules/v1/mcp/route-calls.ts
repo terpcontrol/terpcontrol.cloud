@@ -24,8 +24,15 @@ const queryOf = (query: Query): Record<string, string | string[]> =>
       .map(([name, value]) => [name, Array.isArray(value) ? [...value] : String(value)]),
   );
 
-/** One path segment of an id an assistant gave, so that it can only ever name a row and never another route. */
-export const segment = (id: string): string => encodeURIComponent(id).replace(/\./g, '%2E');
+/**
+ * One path segment of an id an assistant gave, so that it can only ever name a
+ * row and never another route. A dot or two are refused rather than encoded: a
+ * URL reads `%2E%2E` as the way up all the same.
+ */
+export const segment = (id: string): string => {
+  if (id === '' || id === '.' || id === '..') throw new RouteRefusal(404, 'not_found', 'There is nothing with that id.');
+  return encodeURIComponent(id);
+};
 
 /**
  * The routes of `/v1`, called from inside the process with the assistant's own

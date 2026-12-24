@@ -107,16 +107,15 @@ describe('finding and signing in', () => {
     const resource = (await anonymous().get(new URL(pointer).pathname).expect(200)).body;
     expect(resource).toMatchObject({ resource: `${api}/mcp`, authorization_servers: [api] });
 
-    for (const name of ['oauth-authorization-server', 'openid-configuration']) {
-      const server = (await anonymous().get(`/.well-known/${name}`).expect(200)).body;
-      expect(server).toMatchObject({
-        issuer: api,
-        authorization_endpoint: `${api}/oauth/authorize`,
-        token_endpoint: `${api}/oauth/token`,
-        registration_endpoint: `${api}/oauth/register`,
-        code_challenge_methods_supported: ['S256'],
-      });
-    }
+    const server = (await anonymous().get('/.well-known/oauth-authorization-server').expect(200)).body;
+    expect(server).toMatchObject({
+      issuer: api,
+      authorization_endpoint: `${api}/oauth/authorize`,
+      token_endpoint: `${api}/oauth/token`,
+      registration_endpoint: `${api}/oauth/register`,
+      code_challenge_methods_supported: ['S256'],
+    });
+    await anonymous().get('/.well-known/openid-configuration').expect(404);
   });
 
   it('registers an assistant, and refuses an address a browser must not be sent to', async () => {
@@ -256,6 +255,42 @@ describe('the tools', () => {
     expect(await refusalOf(client, 'change_settings', { deviceId, settings: { sunrise: 500 } })).toContain('Refused');
   });
 
+  it('start no device that is switched off, and say which targets a mode did not take', async () => {
+    const deviceId = await aController(user);
+    await use(client, 'change_settings', { deviceId, settings: { control: false } });
+    expect(await refusalOf(client, 'set_targets', { deviceId, dayTemperature: 27 })).toContain('switched off');
+    expect(await documentOf(user, deviceId)).toMatchObject({ workmode: 'off', day: { temperature: 25 } });
+    expect((await use(client, 'set_targets', { deviceId, dayTemperature: 27, switchOn: true })).regulating).toContain('regulates again');
+    expect(await documentOf(user, deviceId)).toMatchObject({ workmode: 'small', day: { temperature: 27 } });
+
+    await use(client, 'change_settings', { deviceId, settings: { drying: true } });
+    const answer = await use(client, 'set_targets', { deviceId, dayTemperature: 30, nightTemperature: 18 });
+    expect(answer.changed).toEqual({ nightTemperature: { from: 21, to: 18 } });
+    expect(answer.notTaken).toEqual(['dayTemperature']);
+    expect(answer.why).toContain('drying');
+  });
+
+  it('do nothing in passing that stands for more: a visit, a phase taken back, a plan step confirmed', async () => {
+    const grow = (await user.client.post('/v1/grows').send({ name: 'Tent 2', type: 'photoperiod', plants: [] }).expect(201)).body;
+    await use(client, 'record_phase', { growId: grow.id, stage: 'vegetative' });
+    const { entries } = await use(client, 'get_events', { growId: grow.id, kinds: ['phase'] });
+    expect(entries.length).toBeGreaterThan(0);
+    expect(await refusalOf(client, 'delete_diary_entry', { entryId: entries[0].id })).toContain('taken back in the app');
+    expect((await use(client, 'get_events', { growId: grow.id, kinds: ['phase'] })).entries).toEqual(entries);
+
+    const visit = await client.callTool({ name: 'write_diary_entry', arguments: { growId: grow.id, values: { kind: 'visit' } } }).then(
+      result => result.isError,
+      () => true,
+    );
+    expect(visit).toBe(true);
+    expect(await refusalOf(client, 'complete_task', { taskId: 'plan:device:0:1' })).toContain('control_plan');
+  });
+
+  it('describe what they take in words every client knows', async () => {
+    const { tools } = await client.listTools();
+    expect(JSON.stringify(tools)).not.toMatch(/tsType|GERMINATION_TOO_HUMID/);
+  });
+
   it('leave a running plan alone until somebody says which of the two gives way', async () => {
     const deviceId = await aController(user);
     const step = {
@@ -271,6 +306,10 @@ describe('the tools', () => {
     expect(await refusalOf(client, 'set_targets', { deviceId, dayTemperature: 28 })).toContain('is running on this device');
     // The step's own figure comes with the engine's next round, so it is one of the two and not the one refused.
     expect([24, 25]).toContain((await documentOf(user, deviceId)).day.temperature);
+
+    expect(await refusalOf(client, 'change_settings', { deviceId, settings: { control: false } })).toContain('would undo this');
+    expect(await use(client, 'set_targets', { deviceId, nightHumidity: 50 })).toMatchObject({ plan: 'running_but_not_setting_this' });
+    expect((await use(client, 'set_plan', { deviceId, name: 'Veg', steps: [step] })).note).toContain('within a minute');
 
     expect((await use(client, 'set_targets', { deviceId, dayTemperature: 28, ifPlanRuns: 'pause' })).plan).toBe('paused');
     expect((await documentOf(user, deviceId)).day.temperature).toBe(28);
@@ -304,7 +343,7 @@ describe('the tools', () => {
   it("read no history without a series, and nothing of somebody else's", async () => {
     const mine = await aController(user);
     const history = await use(client, 'get_history', { deviceId: mine, hours: 6, outputs: ['heater'] });
-    expect(history).toMatchObject({ columns: ['time', 'temperature', 'humidity', 'output:heater'], rows: [] });
+    expect(history).toMatchObject({ columns: ['windowEnds', 'temperature', 'humidity', 'output:heater'], rows: [] });
     expect(await refusalOf(client, 'get_history', { deviceId: mine, from: '2026-02-02', to: '2026-01-01' })).toContain('ends before it starts');
 
     const theirs = await aController(stranger);
@@ -313,6 +352,7 @@ describe('the tools', () => {
       ['get_history', { deviceId: theirs }],
       ['set_targets', { deviceId: theirs, dayTemperature: 30 }],
       ['get_device', { deviceId: `../spaces` }],
+      ['get_device', { deviceId: '..' }],
     ] as const) {
       expect(await refusalOf(client, name, args)).toContain('Refused');
     }
@@ -334,6 +374,20 @@ describe('the tools', () => {
       .expect(200);
     expect(answer.text).toContain('terp-control');
     await anonymous().as(token).get('/mcp').expect(405);
+  });
+
+  it('takes one message at a time, so that none waits for the answer to a call the same body cancels', async () => {
+    const { access_token: token } = await signIn(user);
+    const { body } = await anonymous()
+      .as(token)
+      .post('/mcp')
+      .set('Accept', 'application/json, text/event-stream')
+      .send([
+        { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_overview', arguments: {} } },
+        { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 1 } },
+      ])
+      .expect(400);
+    expect(body.error.code).toBe(-32600);
   });
 
   it('holds no stream open for a client that wants to hear of changes', async () => {
