@@ -17,6 +17,8 @@ import { PublicPagesService } from './public-pages.service';
  * `LinkCard` that `card.png` is drawn from - the tags and the picture cannot
  * disagree, because there is only one of them.
  *
+ * A tab of a diary (`/g/{slug}/pictures`) is pasted as often as the diary itself and previewed as it.
+ *
  * Each carries a budget, as the routes under `/v1/public` do: these are the two
  * addresses that get pasted about, so they are the two that get hammered.
  */
@@ -46,7 +48,7 @@ const orNothing = async <T>(work: Promise<T>): Promise<T | null> => {
 export class LinkShellController {
   constructor(private readonly pages: PublicPagesService) {}
 
-  @Get('g/:slug')
+  @Get(['g/:slug', 'g/:slug/:tab'])
   @RateLimited({ limit: 60, message: 'Too many requests for shared diaries, please try again later.' })
   @ApiOperation({ summary: 'The shareable address of a public grow diary', ...PUBLIC_OPERATION })
   @ApiResponse({ status: HttpStatus.OK, description: 'A small HTML shell with the Open Graph tags of that diary.', content: HTML })

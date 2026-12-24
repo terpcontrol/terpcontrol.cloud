@@ -2,12 +2,19 @@
    runs on past the edge on a phone and, where they fit, stands whole. */
 
 .strip {
+  /* What `offsetLeft` of a card is measured from, when the chosen one is brought into view. */
+  position: relative;
   gap: var(--space-2);
   margin: 0;
   /* Room for the focus ring and the shadow, which a row that scrolls would cut. */
   padding: 3px;
   list-style: none;
   overscroll-behavior-x: contain;
+}
+
+/* The veil sticks inside the padding; pulled out over it, no strip of card shows past its end. */
+.strip::after {
+  right: -3px;
 }
 
 .card {

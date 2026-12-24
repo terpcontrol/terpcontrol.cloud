@@ -14,6 +14,7 @@ export function FilmViewer({ films, onClose }: { films: { src: string | null; ca
   const { t } = useTranslation();
   const panel = useModalFocus<HTMLDivElement>(onClose);
   const [shown, setShown] = useState(0);
+  const [failed, setFailed] = useState<number | null>(null);
   const film = films[shown];
   const last = shown >= films.length - 1;
   const caption = films.length > 1 ? `${film.caption} · ${shown + 1}/${films.length}` : film.caption;
@@ -28,7 +29,21 @@ export function FilmViewer({ films, onClose }: { films: { src: string | null; ca
           </button>
         </header>
         <span className={styles.frame}>
-          <video src={film.src ?? undefined} controls autoPlay muted playsInline onEnded={() => (last ? undefined : setShown(shown + 1))} />
+          {film.src === null || failed === shown ? (
+            <p className={styles.failed} role="alert">
+              {t('grow.phases.filmFailed')}
+            </p>
+          ) : (
+            <video
+              src={film.src}
+              controls
+              autoPlay
+              muted
+              playsInline
+              onEnded={() => (last ? undefined : setShown(shown + 1))}
+              onError={() => setFailed(shown)}
+            />
+          )}
         </span>
         {films.length > 1 ? (
           <footer className={styles.steps}>

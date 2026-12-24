@@ -50,9 +50,12 @@ export const useNamesChapter = (): boolean => useSearchParams()[0].has(CHAPTER);
 export const daysOfChapter = (chapter: GrowChapter | null): DayRange =>
   chapter === null ? {} : { dayFrom: chapter.dayFrom, ...(chapter.dayTo === null ? {} : { dayTo: chapter.dayTo }) };
 
-/** "Blüte", and of a phase only some of the plants entered how many: "Blüte · 2 Pflanzen". */
+/** "Blüte", and of a phase only some of the plants entered how many: "Blüte · 2 Pflanzen", or that it was some where the number is hidden. */
 export const chapterName = (t: Translate, chapter: Pick<GrowChapter, 'stage' | 'preset' | 'split'>): string =>
-  [stageLabel(t, chapter.stage, chapter.preset), chapter.split?.plantCount ? t('home.card.plants', { count: chapter.split.plantCount }) : null]
+  [
+    stageLabel(t, chapter.stage, chapter.preset),
+    chapter.split ? (chapter.split.plantCount ? t('home.card.plants', { count: chapter.split.plantCount }) : t('grow.phases.somePlants')) : null,
+  ]
     .filter(Boolean)
     .join(' · ');
 

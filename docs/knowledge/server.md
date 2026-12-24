@@ -28,7 +28,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   nothing (an unbound `ALARM_ROUTING` once dropped every routed alarm) and a provider cycle boots and never listens.
   After adding one, check the binding and that the server really listens.
 - Outside `/v1`: `/device/*` and `/auth/v0.0.1/device/*`, `/mqttauth/:secret/*`, `/healthz`, `/readyz`,
-  `/telegram/:secret`, `/terpcam/relay` (an HTTP upgrade), `/g/:slug` and `/@:handle` (Open Graph shells),
+  `/telegram/:secret`, `/terpcam/relay` (an HTTP upgrade), `/g/:slug`, its tabs and `/@:handle` (Open Graph shells),
   `/api-docs` with `/swagger.json`.
 - **The docs page names no absolute path** - not in its asset links, not in a redirect (`src/openapi.ts`). The hosted
   cloud serves the API under `/api` behind a reverse proxy, and an absolute `/api-docs` drops the prefix and lands on

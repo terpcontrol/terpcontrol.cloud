@@ -41,6 +41,7 @@ import { GrowChaptersService } from '../diary/grow-chapters.service';
 import { DiaryQuery, GrowDiaryService } from '../diary/grow-diary.service';
 import { coveredBy, growsMoved } from '../grow/grow-moved';
 import {
+  NOTHING_HIDDEN,
   growUpTo,
   harvestLinesOf,
   harvestOf,
@@ -67,7 +68,8 @@ import { ShareLinksService } from './share-links.service';
  * never from the caller, so a route cannot forget to clamp.
  *
  * **What a page costs.** The grow and its plants, its owner, the totals as one
- * aggregate, and then the newest weeks of the diary - which is where the real
+ * aggregate, a few indexed reads of the pictures per phase (`GrowChaptersService`),
+ * and then the newest weeks of the diary - which is where the real
  * cost is: one time-series read per week per controller. The page carries the
  * weeks the owner's own first page does, and says with a cursor that there are
  * more; the weeks before those are a page of their own, so a diary that ran a
@@ -185,10 +187,11 @@ export class PublicPagesService {
             stage: summary.groups.find(group => group.plantIds.includes(plant.id))?.stage ?? summary.stage,
           })),
       scheme: grow.scheme,
-      // Worked out here, because it is read from the phases and which plants went through them, which no page is told.
+      // Worked out here, because it is read from the phases and which plants went through them, which no page is told -
+      // and from the plants themselves, whose ids the summary above leaves out where the owner hides their number.
       schemeWeek:
         grow.scheme && seen.endedAt === null && summary.dayNumber !== null
-          ? growWeekOfDay(schemePlaceOf(seen, summary.dayNumber, zone, summary.headPlantIds).day)
+          ? growWeekOfDay(schemePlaceOf(seen, summary.dayNumber, zone, summaryOf(seen, stood, NOTHING_HIDDEN, zone, until).headPlantIds).day)
           : null,
       chapters,
       weeks: page.items,

@@ -26,7 +26,7 @@ import { PlantRows } from '@/screens/grow/Plants';
 import { insteadOfPhase } from '@/screens/grow/progress';
 import { ReportView } from '@/screens/grow/Report';
 import { SchemeView } from '@/screens/grow/scheme/SchemeView';
-import { LoadFailed, NothingHere, Waiting } from '@/ui/PageState';
+import { LoadFailed, NothingHere, RefreshFailed, Waiting } from '@/ui/PageState';
 import { Photo } from '@/ui/Photo';
 import { PictureViewer } from '@/ui/PictureViewer';
 import { Tabs } from '@/ui/Tabs';
@@ -192,9 +192,9 @@ interface Reading {
 type More = { load: () => void; pending: boolean } | null;
 
 /** The days, for a reader who is handed them and their pictures, and no way into the account behind them. */
-function WeeksView({ page, address, now, running, chapter, picturesTo, show, weeks, more }: Reading & { weeks: GrowDiaryWeek[]; more: More }) {
+function WeeksView({ page, address, now, running, chapter, picturesTo, show, weeks, more, failed }: Reading & { weeks: GrowDiaryWeek[]; more: More; failed?: ReactNode }) {
   const { t } = useTranslation();
-  if (weeks.length === 0 && more === null) return <NothingHere icon={NotebookPen}>{t('publicPage.nothingInWindow')}</NothingHere>;
+  if (weeks.length === 0 && more === null) return <NothingHere icon={NotebookPen}>{t(chapter ? 'grow.phases.nothing' : 'publicPage.nothingInWindow')}</NothingHere>;
 
   const reader: DiaryReader = {
     zone: null,
@@ -210,7 +210,7 @@ function WeeksView({ page, address, now, running, chapter, picturesTo, show, wee
     curvesOf: () => null,
   };
 
-  return <DiaryView weeks={weeks} reader={reader} chapter={chapter} picturesTo={picturesTo} show={show} days={{ now, running, more }} />;
+  return <DiaryView weeks={weeks} reader={reader} chapter={chapter} picturesTo={picturesTo} failed={failed} show={show} days={{ now, running, more }} />;
 }
 
 function ChapterWeeks(reading: Reading) {
@@ -222,13 +222,14 @@ function ChapterWeeks(reading: Reading) {
   return (
     <WeeksView
       {...reading}
+      failed={<RefreshFailed failedAt={read.isError ? read.dataUpdatedAt : null} now={reading.now} />}
       weeks={itemsOf(read.data)}
       more={read.hasNextPage ? { load: () => void read.fetchNextPage(), pending: read.isFetchingNextPage } : null}
     />
   );
 }
 
-function PublicPictures({ address, running, chapter, show }: Reading) {
+function PublicPictures({ address, now, running, chapter, show }: Reading) {
   const read = usePublicPictures(address, daysOfChapter(chapter));
 
   if (read.isPending) return <Waiting lines={4} />;
@@ -242,6 +243,7 @@ function PublicPictures({ address, running, chapter, show }: Reading) {
       userId={null}
       running={running}
       watched={false}
+      failed={<RefreshFailed failedAt={read.isError ? read.dataUpdatedAt : null} now={now} />}
       more={read.hasNextPage ? { load: () => void read.fetchNextPage(), pending: read.isFetchingNextPage } : null}
       show={show}
     />

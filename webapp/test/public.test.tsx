@@ -698,6 +698,12 @@ describe('the tabs of a diary read from outside', () => {
     expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /cover|entry/i })).not.toBeInTheDocument();
   });
 
+  it('say of a phase without photos that it has none of those, not that it has no pictures', async () => {
+    open('/g/phased/pictures?show=photos&chapter=phase-1');
+
+    expect(await screen.findByText('No photos in this phase')).toBeInTheDocument();
+  });
+
   it('play a phase´s film through the address the page was read at', async () => {
     open('/shared/phased-token');
     fireEvent.click(await screen.findByRole('button', { name: 'Play film: Veg' }));

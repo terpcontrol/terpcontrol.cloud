@@ -57,6 +57,24 @@ describe('the phases of a grow', () => {
     ]);
   });
 
+  it('say of a split that it is some of the plants where the owner hides how many', () => {
+    drawAt(<Strip chapters={[VEG, { ...VEG, phaseId: 'part', split: { plantCount: null } }]} />);
+    expect(screen.getAllByRole('button', { name: /^Veg/ }).map(card => card.textContent.trim())).toEqual([
+      'Veg Day 1 to 20',
+      'Veg · some plants Day 1 to 20',
+    ]);
+  });
+
+  it('say of a film that does not load that it cannot be played, and lead on to the next', () => {
+    drawAt(<Strip chapters={[VEG, FLOWER]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play film: Veg' }));
+    fireEvent.error(screen.getByRole('dialog').querySelector('video')!);
+    expect(screen.getByRole('alert').textContent).toBe('This film cannot be played');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next film' }));
+    expect(playing()[1]).toBe('/media/film-2');
+  });
+
   it('are chosen in the address, which keeps what else it says but the day it named', () => {
     drawAt(<Strip chapters={[VEG, FLOWER]} />, { at: '/grow/pictures?show=photos&day=30' });
 

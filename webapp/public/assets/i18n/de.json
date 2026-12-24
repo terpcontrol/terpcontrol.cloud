@@ -28,7 +28,7 @@
       "forInvitation": "Eine Einladung wartet: {{name}}. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "forInvitationUnnamed": "Eine Einladung wartet. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "handle": "Benutzername",
-      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–⁠z, 0–⁠9 und . _ -",
+      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–\u2060z, 0–\u20609 und . _ -",
       "needed": {
         "email": "Gib deine E-Mail-Adresse ein.",
         "handle": "Wähle einen Benutzernamen.",
@@ -1704,7 +1704,11 @@
       "thisWeek": "Diese Woche · ab Tag {{day}}",
       "add": "Foto aufnehmen",
       "noneInWeeks": "Keine Bilder in diesen Wochen",
-      "noneInPhase": "Keine Bilder in dieser Phase"
+      "noneInPhase": {
+        "all": "Keine Bilder in dieser Phase",
+        "photos": "Keine Fotos in dieser Phase",
+        "camera": "Keine Kamerabilder in dieser Phase"
+      }
     },
     "harvestedCount_one": "{{count}} geerntet",
     "harvestedCount_other": "{{count}} geerntet",
@@ -1731,7 +1735,9 @@
       "openDiary": "Im Tagebuch öffnen",
       "openDiaryOf": "Im Tagebuch öffnen: {{name}}",
       "pictures": "Bilder dieser Phase",
-      "nothing": "In dieser Phase steht nichts im Tagebuch"
+      "nothing": "In dieser Phase steht nichts im Tagebuch",
+      "somePlants": "einige Pflanzen",
+      "filmFailed": "Dieser Film lässt sich nicht abspielen"
     }
   },
   "space": {
@@ -2786,7 +2792,6 @@
     "toLight": "Auf hell umschalten",
     "toDark": "Auf dunkel umschalten",
     "coverAlt": "Titelbild von {{name}}",
-    "weeks": "Wochen",
     "noCameras": "Kamerabilder gehören nicht dazu",
     "nothingInWindow": "In diesem Abschnitt des Tagebuchs steht nichts",
     "asOf": "Stand vor {{age}}",
@@ -3976,7 +3981,7 @@
       "account_not_active": "Ein Konto, mit dem sich niemand anmelden kann, kann nicht das Demo-Konto sein.",
       "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
-      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–⁠z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
+      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–\u2060z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
       "co2_never_pauses": "Der Plantalytix Socket muss kürzer dosieren, als das Intervall lang ist – sonst dosiert er durchgehend.",
       "protections_never_release": "Einmal aus, ginge der Plantalytix Socket nie wieder an: „Aus über“ muss um mehr als den kleineren der beiden Abstände über „Aus unter“ liegen.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",

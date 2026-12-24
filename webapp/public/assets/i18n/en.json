@@ -28,7 +28,7 @@
       "forInvitation": "An invitation is waiting: {{name}}. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "forInvitationUnnamed": "An invitation is waiting. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "handle": "Username",
-      "handleNote": "The only name anybody here ever sees. Allowed: a–⁠z, 0–⁠9 and . _ -",
+      "handleNote": "The only name anybody here ever sees. Allowed: a–\u2060z, 0–\u20609 and . _ -",
       "needed": {
         "email": "Enter your e-mail address.",
         "handle": "Choose a username.",
@@ -1694,7 +1694,11 @@
       "thisWeek": "This week · from day {{day}}",
       "add": "Take a photo",
       "noneInWeeks": "No pictures in these weeks",
-      "noneInPhase": "No pictures in this phase"
+      "noneInPhase": {
+        "all": "No pictures in this phase",
+        "photos": "No photos in this phase",
+        "camera": "No camera pictures in this phase"
+      }
     },
     "harvestedCount_one": "{{count}} harvested",
     "harvestedCount_other": "{{count}} harvested",
@@ -1721,7 +1725,9 @@
       "openDiary": "Open in the diary",
       "openDiaryOf": "Open in the diary: {{name}}",
       "pictures": "Pictures of this phase",
-      "nothing": "Nothing in the diary in this phase"
+      "nothing": "Nothing in the diary in this phase",
+      "somePlants": "some plants",
+      "filmFailed": "This film cannot be played"
     }
   },
   "space": {
@@ -2776,7 +2782,6 @@
     "toLight": "Switch to light",
     "toDark": "Switch to dark",
     "coverAlt": "{{name}}, cover picture",
-    "weeks": "Weeks",
     "noCameras": "Camera pictures are not part of this",
     "nothingInWindow": "Nothing in this stretch of the diary",
     "asOf": "as of {{age}} ago",
@@ -3966,7 +3971,7 @@
       "account_not_active": "An account nobody can sign in to cannot be the demo account.",
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
-      "handle_invalid": "A username is made of the letters a–⁠z, digits and . _ - and has at most 30 characters.",
+      "handle_invalid": "A username is made of the letters a–\u2060z, digits and . _ - and has at most 30 characters.",
       "co2_never_pauses": "The Plantalytix Socket has to dose for less than the interval – otherwise it doses throughout.",
       "protections_never_release": "Once off, the Plantalytix Socket would never come on again: “Off above” has to be higher than “Off below” by more than the smaller of the two gaps.",
       "name_taken": "Another place or room already carries that name. Choose another.",

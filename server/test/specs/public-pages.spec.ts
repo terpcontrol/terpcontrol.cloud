@@ -364,7 +364,7 @@ describe('the tabs of a diary read from outside', () => {
     // The owner's own page is entered by the same chapters.
     const own = (await owner.client.get(`/v1/grows/${run.id}/chapters`).expect(200)).body.items;
     expect(own.map((chapter: { phaseId: string }) => chapter.phaseId)).toEqual(page.chapters.map((chapter: { phaseId: string }) => chapter.phaseId));
-    expect(phases.early).not.toBe(phases.late);
+    expect(page.chapters.map((chapter: { phaseId: string }) => chapter.phaseId)).toEqual([phases.early, phases.late]);
   });
 
   it('read one phase by itself: its days and its pictures and nobody else´s', async () => {
@@ -428,6 +428,42 @@ describe('the tabs of a diary read from outside', () => {
       await anonymous().get(`/v1/shared/${ontoTheTent.token}/${tab}`).expect(404);
     }
     await anonymous().get(`/v1/grows/${hidden.id}/chapters`).expect(404);
+  });
+
+  it('close with the link they were read through', async () => {
+    const link = await linkOnto({ type: 'grow', id: run.id });
+    for (const tab of ['weeks', 'pictures', 'report']) await anonymous().get(`/v1/shared/${link.token}/${tab}`).expect(200);
+
+    await owner.client.put(`/v1/share-links/${link.id}/revocation`).expect(200);
+    for (const tab of ['weeks', 'pictures', 'report']) await anonymous().get(`/v1/shared/${link.token}/${tab}`).expect(404);
+  });
+
+  it('tell the week of the scheme its plants are fed by, also where their number is hidden and they flowered as a split', async () => {
+    const fed = await startAGrow({ name: 'Flowered in a split', startedAt: daysAgo(50).toISOString() });
+    await owner.client
+      .post(`/v1/grows/${fed.id}/phases`)
+      .send({ stage: 'vegetative', startedAt: daysAgo(50).toISOString() })
+      .expect(201);
+    const plantIds = (await owner.client.get(`/v1/grows/${fed.id}/plants`).expect(200)).body.items.map((plant: { id: string }) => plant.id);
+    await owner.client
+      .post(`/v1/grows/${fed.id}/splits`)
+      .send({ stage: 'flowering', startedAt: daysAgo(14).toISOString(), plantIds, spaceId: tent })
+      .expect(201);
+    const scheme = {
+      origin: { type: 'asset', assetId: 'any', version: '1' },
+      strength: 1,
+      waterEc: null,
+      plantType: 'soil',
+      flipWeek: 4,
+      edited: false,
+      grid: [{ week: 4, stage: 'flowering', amounts: [{ productKey: 'bloom', name: 'Bloom', value: 2, unit: 'ml/l' }] }],
+    };
+    await owner.client.patch(`/v1/grows/${fed.id}`).send({ visibility: 'public', scheme }).expect(200);
+
+    const page = (await anonymous().get(`/v1/public/grows/${fed.slug}`).expect(200)).body;
+    expect(page.plantList).toBeNull();
+    // Three weeks of veg in the scheme, and the third week of its flower since.
+    expect(page.schemeWeek).toBe(6);
   });
 
   it('list the plants only where their number may be told', async () => {
@@ -766,6 +802,8 @@ describe('the card and the shell', () => {
     expect(shell.text).toContain(`/v1/public/grows/${diary.slug}/card.png`);
     expect(shell.text).toContain(`/g/${diary.slug}`);
     expect(shell.text).toContain('twitter:card');
+    // A tab of it is the same diary.
+    expect((await anonymous().get(`/g/${diary.slug}/pictures`).expect(200)).text).toBe(shell.text);
   });
 
   it('escapes what somebody typed rather than putting it into the markup', async () => {

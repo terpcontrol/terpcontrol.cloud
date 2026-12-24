@@ -25,7 +25,7 @@ import { useNow } from '@/ui/useNow';
 import { DAY_IN_YEAR, useZone, zoned } from '@/ui/zone';
 import { harvestWord, writtenLine } from './diary/days';
 import { DiaryLine } from './diary/DiaryLine';
-import { atChapter, chapterDays, filmsOf } from './phases/chapters';
+import { atChapter, chapterDays, filmsOf, type Film } from './phases/chapters';
 import { PlayButton } from './phases/PhaseStrip';
 import { placeName } from './placement';
 import styles from './Report.module.css';
@@ -231,7 +231,8 @@ function Chapter({
 }: ReportViewProps & { chapter: GrowReportPhase }) {
   const { t } = useTranslation();
   const now = useNow();
-  const [playing, setPlaying] = useState(false);
+  // The films as they were asked for: a refresh that knows fewer of them must not pull the one playing away.
+  const [playing, setPlaying] = useState<Film[] | null>(null);
   const cover = chapter.coverMediaId ? picture(chapter.coverMediaId, THUMBNAIL_WIDTH.cover * 2) : null;
   const name = nameOf(chapter);
   const temperature = chapter.climate.find(row => row.metric === 'temperature');
@@ -269,17 +270,12 @@ function Chapter({
       </div>
       {/* What the chapter was like to look at: its film, and its days. */}
       <div className={styles.chapterWays} data-print="omit">
-        {chapter.films.length > 0 ? <PlayButton of={name} onPlay={() => setPlaying(true)} className={ui.button} /> : null}
+        {chapter.films.length > 0 ? <PlayButton of={name} onPlay={() => setPlaying(filmsOf(t, name, chapter.films))} className={ui.button} /> : null}
         <Link to={atChapter(diaryTo, chapter.phaseId)} className={ui.button} aria-label={t('grow.phases.openDiaryOf', { name })}>
           {t('grow.phases.openDiary')}
         </Link>
       </div>
-      {playing ? (
-        <FilmViewer
-          films={filmsOf(t, name, chapter.films).map(film => ({ ...film, src: picture(film.mediaId) }))}
-          onClose={() => setPlaying(false)}
-        />
-      ) : null}
+      {playing ? <FilmViewer films={playing.map(film => ({ ...film, src: picture(film.mediaId) }))} onClose={() => setPlaying(null)} /> : null}
       {/* Under the cover and the story, across the card: a line of training has the card's width to be read in. */}
       {chapter.training.length > 0 ? (
         <div className={styles.training}>

@@ -166,7 +166,7 @@ export function PicturesView({
       {/* Weeks without a picture are not the whole grow without one, while earlier weeks are still to be asked for. */}
       {byWeek.length === 0 ? (
         <NothingHere icon={Images}>
-          {t(more ? 'grow.pictures.noneInWeeks' : chapter ? 'grow.pictures.noneInPhase' : `grow.pictures.none.${which}`)}
+          {t(more ? 'grow.pictures.noneInWeeks' : `grow.pictures.${chapter ? 'noneInPhase' : 'none'}.${which}`)}
         </NothingHere>
       ) : null}
       {byWeek.map(({ week, pictures: inWeek }) => (
