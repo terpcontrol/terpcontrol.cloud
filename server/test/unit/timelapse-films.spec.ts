@@ -886,6 +886,67 @@ describe('the film of the week a grow began in', () => {
     expect(await spans()).toEqual([[lastWeek, thisWeek - last]]);
   });
 
+  it('stays whole where thinning has left it fewer pictures than it has frames', async () => {
+    const old = periodAround('week', new Date(Date.now() - 100 * DAY), null).startsAt.getTime();
+    await media.storeBytes(
+      {
+        kind: 'timelapse',
+        mime: 'video/mp4',
+        cameraId: 'a-camera',
+        window: 'week',
+        filmedIn: [TENT],
+        capturedAt: new Date(old),
+        endsAt: new Date(old + 7 * DAY - last),
+      },
+      picture,
+    );
+    await week(old);
+    await began(old + 3 * DAY);
+
+    await builder.cutForGrows(camera);
+
+    expect(await spans()).toEqual([[old, old + 7 * DAY - last]]);
+  });
+
+  it('leaves alone a film that goes on into the week after, from before weeks began on Mondays', async () => {
+    const old = [weekBefore + 3 * DAY, lastWeek + 3 * DAY];
+    for (const from of old) {
+      await media.storeBytes(
+        {
+          kind: 'timelapse',
+          mime: 'video/mp4',
+          cameraId: 'a-camera',
+          window: 'week',
+          filmedIn: [TENT],
+          capturedAt: new Date(from),
+          endsAt: new Date(from + 7 * DAY - last),
+        },
+        picture,
+      );
+    }
+    await week(weekBefore);
+    await week(lastWeek);
+
+    // One began before such a film of its week, one within it.
+    await began(weekBefore + DAY);
+    await began(weekBefore + 5 * DAY, 'another');
+    await builder.cutForGrows(camera);
+
+    expect(await spans()).toEqual(expect.arrayContaining(old.map(from => [from, from + 7 * DAY - last])));
+  });
+
+  it('is not cut so near the end of the week that nothing could be filmed of the rest', async () => {
+    await week(lastWeek);
+    await builder.buildRolling(camera, WEEK_FILM, null);
+    await began(thisWeek - 9 * HOUR);
+
+    await builder.buildRolling(camera, WEEK_FILM, null);
+    await builder.cutForGrows(camera);
+
+    expect(await spans()).toEqual([[lastWeek, thisWeek - last]]);
+    expect((await make({ window: 'week', startsAt: iso(thisWeek - HOUR) })).capturedAt.getTime()).toBe(lastWeek);
+  });
+
   it('is the grow´s part where somebody asks for that week, and the other where they ask for a day before', async () => {
     const start = lastWeek + 3 * DAY;
     await week(lastWeek);

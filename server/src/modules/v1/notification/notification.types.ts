@@ -18,6 +18,8 @@ export interface Announcement {
   category: NotificationCategory;
   /** What it is about, which is what the log records so that nothing is said twice. */
   subject: { type: NotificationSubjectType; id: string };
+  /** The news itself, for a subject that may be made anew under another id. The log keeps it beside the subject. */
+  news?: string;
   /** Critical is the one thing quiet hours do not hold back. */
   severity: Severity;
   title: string;

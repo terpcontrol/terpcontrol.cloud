@@ -77,7 +77,9 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
       if (!film) continue;
 
       const called = { id: camera.id, name: (await this.names.of({ cameraId: camera.id })).camera ?? camera.name };
-      const message = weeklyTimelapseAnnouncement(film, called, this.linkTo(camera.id, film.id), zone);
+      // A week cut anew, because a grow was dated back into it, is a film of another id and the same news.
+      const news = `week:${camera.id}:${film.filmedIn?.join('+') ?? ''}:${last.startsAt.toISOString()}`;
+      const message = { ...weeklyTimelapseAnnouncement(film, called, this.linkTo(camera.id, film.id), zone), news };
       // The film of a place the camera has since left opens on its page for its owner alone.
       const stillThere = isDeepStrictEqual(film.filmedIn, [camera.spaceId]);
       const readers = stillThere ? await this.recipients.forCamera(camera.id) : [camera.ownerId];

@@ -325,9 +325,13 @@ way and what the code has to respect. Internal notes on the camera exist.
   played only films that lie wholly inside it, and had none of its first days). The week is then two films, one of
   what stood there before and one from the grow's start (`cutAt`, `partsOf`); a day and a month are not cut, which no
   diary plays. In a tent with an older grow, that one's week is two films too. Asked for, a week is the part of the
-  instant asked for, else the last with a picture. Films made whole before, and those of a grow whose start was moved,
-  are cut at the end of each pass (`cutForGrows`), since the builder's walk never reaches them - not where the
-  camera's retention may have taken their stills, and not where a part has too few for a film.
+  instant asked for, else the last with pictures enough. Films made whole before, and those of a grow whose start was
+  moved, are cut at the end of each pass (`cutForGrows`), since the builder's walk never reaches them. Cutting deletes
+  the whole film, so it must never leave a poorer one. Left alone are therefore weeks begun more than 90 days ago,
+  whose stills are thinned to one an hour or gone; films from before the app rewrite, whose weeks ran from Thursday to
+  Thursday; and, once the week is over, a cut with fewer than 13 frames after it, as the hours past it would be in no
+  film. The first phase of such a grow keeps lacking a film for outsiders. The weekly recap is one per camera, place
+  and week (`news` in the notification log), since a cut gives the week's film another id.
 - The open period is rebuilt only after 1 h (day), 4 h (week) or 12 h (month) of new stills past the film's end, a
   closed one once - it counts as unfinished only while a still lies a whole frame interval past its film's end, since
   that end is the last frame and stills come closer together than frames do. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg
