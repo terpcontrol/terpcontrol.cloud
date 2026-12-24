@@ -65,6 +65,13 @@ static SensorFaultStamps& sensorFaultStamps() {
   return g_sensor_fault_stamps;
 }
 
+// Partial pressure of the water vapour in the air, in hPa (Magnus formula).
+// Warming the air at a sensor changes its temperature and relative humidity,
+// but not this.
+static float vapourPressure(float temperature, float humidity) {
+  return humidity / 100.0f * 6.112f * expf(17.62f * temperature / (243.12f + temperature));
+}
+
 static double ntcToTemp(uint16_t adc_val) {
   double R1 = 100000.0;   // voltage divider resistor value
   double Beta = 4250.0;  // Beta value
@@ -238,7 +245,14 @@ namespace fg {
     bool sht_failed = sht_fails >= MAX_SENSOR_FAILS;
 
     if(scd_valid) {
-      sensors_deviate = !sht_failed && fabsf(temperature_scd - sht_temperature) > (sensors_deviate ? SENSOR_DEVIATION_OVER : MAX_SENSOR_DEVIATION);
+      // The SCD4x can be warmed by the device and read the same air 15 degrees
+      // too warm for as long as it runs. Then neither sensor is broken, and the
+      // SHT is the one that is right.
+      const float vapour_sht = vapourPressure(sht_temperature, sht_humidity);
+      const bool scd_warmed = temperature_scd > sht_temperature
+        && fabsf(vapourPressure(temperature_scd, humidity_scd) - vapour_sht) <= SAME_AIR_TOLERANCE * vapour_sht;
+      sensors_deviate = !sht_failed && !scd_warmed
+        && fabsf(temperature_scd - sht_temperature) > (sensors_deviate ? SENSOR_DEVIATION_OVER : MAX_SENSOR_DEVIATION);
       scd_climate = sht_failed || sensors_deviate || isnan(sht_temperature);
       if(scd_climate) {
         state.humidity = humidity_scd;

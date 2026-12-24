@@ -125,6 +125,11 @@ namespace fg {
 
     static constexpr float MAX_SENSOR_DEVIATION = 15.0;
     static constexpr float SENSOR_DEVIATION_OVER = 12.0;
+    // How far the water vapour the two sensors find may differ, as a share of
+    // the SHT's, for the SCD4x to be the same air read too warm. Within 20 % on
+    // the fridges where it happens; a temperature MAX_SENSOR_DEVIATION too high
+    // beside a right humidity makes it more than twice as much.
+    static constexpr float SAME_AIR_TOLERANCE = 0.3;
     static constexpr unsigned MAX_SENSOR_FAILS = 10;
     // The SCD4x gives a sample every 5 s. One this old is no reading any more.
     static constexpr TickType_t CO2_SAMPLE_MAX_AGE = configTICK_RATE_HZ * 10;

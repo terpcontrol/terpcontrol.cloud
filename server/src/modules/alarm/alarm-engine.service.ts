@@ -46,6 +46,9 @@ const MINIMUM_REPEAT_SECONDS = 60;
 /** A device quiet for this long is away rather than steady: what it reports next starts a new episode. */
 const GAP_MS = VALUE_AGE.staleSeconds * 1000;
 
+/** Longer than the slowest device leaves between two readings: nothing was measured meanwhile, so it is no time out of the band either. */
+const SILENCE_MS = VALUE_AGE.liveSeconds * 1000;
+
 /** A reading this much older than the device's usual ones may come out of the buffer it fills while it is offline. */
 const CURRENT_MS = 15_000;
 
@@ -426,7 +429,8 @@ export class AlarmEngineService implements MetricSampleSink {
    * and from the stored series where it cannot - a rule that has never seen a
    * good reading since the server started would otherwise have to wait its whole
    * duration again after every restart. Either way it is counted on the readings'
-   * own clock: a buffer arrives within a second, whatever it tells about.
+   * own clock: a buffer arrives within a second, whatever it tells about. Time without readings, such as a firmware
+   * update, is not part of it (`acrossSilence`).
    */
   private async isOutOfBand(rule: StoredAlarmRule, deviceId: string, value: number, at: number): Promise<boolean> {
     if (!Number.isFinite(value)) return rule.state.triggered;
@@ -447,11 +451,11 @@ export class AlarmEngineService implements MetricSampleSink {
 
     const seenBefore = this.lastSampleSeen.get(deviceId);
 
-    if (seenBefore !== undefined && at - seenBefore >= GAP_MS) {
-      // The reading either side of a gap is not a reading held for the duration
-      // of it: a device that was away starts its duration again.
-      this.insideSince.set(rule.id, at - 5000);
-    } else if (!this.insideSince.has(rule.id)) {
+    const known = this.insideSince.get(rule.id);
+
+    if (seenBefore !== undefined && (known !== undefined || at - seenBefore >= GAP_MS)) {
+      this.insideSince.set(rule.id, acrossSilence(known ?? at, seenBefore, at));
+    } else if (known === undefined) {
       // Nothing watched yet, and no gap to say the device was away either -
       // which is a server that has just started. The series is what remembers
       // the episode across that, and the answer has to be kept: a rule that
@@ -469,7 +473,8 @@ export class AlarmEngineService implements MetricSampleSink {
    * Since when the stored series says the value has been out of the band: the
    * instant it was last inside it, or - where the window holds nothing inside it
    * at all - the oldest point it holds, because that is how far back the episode
-   * demonstrably reaches.
+   * demonstrably reaches. Silences in the series, the one before this reading
+   * included, are left out as they are while watching.
    *
    * Null where the window holds no measurement at all. A device with no history
    * says nothing about how long anything has been wrong, and the rule's clock
@@ -489,8 +494,9 @@ export class AlarmEngineService implements MetricSampleSink {
     const measured = points.filter((point): point is SeriesPoint & { value: number } => point.value !== null);
     if (measured.length === 0) return null;
 
-    const inside = [...measured].reverse().find(point => !isOutOfBounds(rule.watch, point.value));
-    const since = Date.parse(inside?.measuredAt ?? measured[0].measuredAt);
+    const from = Math.max(0, measured.map(point => isOutOfBounds(rule.watch, point.value)).lastIndexOf(false));
+    const times = [...measured.slice(from).map(point => Date.parse(point.measuredAt)), at];
+    const since = times.reduce((counted, time, index) => (index === 0 ? time : acrossSilence(counted, times[index - 1], time)), times[0]);
 
     return isNaN(since) ? null : since;
   }
@@ -509,6 +515,18 @@ export class AlarmEngineService implements MetricSampleSink {
     return mutex.acquire();
   }
 }
+
+/**
+ * Since when a value counts as out of its band, once a reading at `at` follows the one at `before`. A silence between
+ * them moves the start by its own length, so what was measured on either side of it still adds up; after a gap the
+ * device was away, and the duration starts again.
+ */
+const acrossSilence = (since: number, before: number, at: number): number => {
+  const silence = at - before;
+  if (silence >= GAP_MS) return at - 5000;
+
+  return silence > SILENCE_MS ? since + silence : since;
+};
 
 const subjectOf = (rule: StoredAlarmRule, device: AlarmDevice): AlertSubject => ({
   name: rule.name,
