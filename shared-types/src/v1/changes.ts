@@ -3,12 +3,15 @@ import { id, instant, named } from './common.js';
 
 /**
  * What a change does for a grower, as its pull request wrote it down in
- * `changelog/`. Notes are English and written for the person at the tent, not
- * for a developer; `internal` notes never leave the repository, so they have no
- * type here.
+ * `changelog/`. Notes are written for the person at the tent, not for a
+ * developer, in English and translated into the app's other languages;
+ * `internal` notes never leave the repository, so they have no type here.
  */
 export const CHANGE_TYPES = ['new', 'changed', 'fixed', 'removed', 'security'] as const;
 export const changeType = named('ChangeType', z.enum(CHANGE_TYPES));
+
+/** The words of a change note in one language: its text, and what has to be done once. */
+export const changeNoteWords = named('ChangeNoteWords', z.object({ text: z.string(), action: z.string().nullable() }));
 
 export const changeNote = named(
   'ChangeNote',
@@ -18,6 +21,11 @@ export const changeNote = named(
     important: z.boolean().describe('A safety-relevant fault, a security fix or anything a grower should update for: said first.'),
     action: z.string().nullable().describe('What a grower has to do once, such as pairing their sockets again; null when nothing.'),
     text: z.string().describe('One or two sentences, English, from the grower’s side.'),
+    translations: z
+      .record(z.string(), changeNoteWords)
+      .nullable()
+      .optional()
+      .describe('The same words in the app’s other languages, by language ("de", "es"). A language missing here is read in English: the note is older than its translation, or was reworded since the build that carries it.'),
     devices: z
       .array(z.string())
       .nullable()

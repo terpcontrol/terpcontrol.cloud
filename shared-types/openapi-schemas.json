@@ -2256,6 +2256,24 @@
       "security"
     ]
   },
+  "ChangeNoteWords": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      },
+      "action": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "text",
+      "action"
+    ]
+  },
   "ChangeNote": {
     "type": "object",
     "properties": {
@@ -2280,6 +2298,23 @@
       "text": {
         "type": "string",
         "description": "One or two sentences, English, from the grower’s side."
+      },
+      "translations": {
+        "description": "The same words in the app’s other languages, by language (\"de\", \"es\"). A language missing here is read in English: the note is older than its translation, or was reworded since the build that carries it.",
+        "anyOf": [
+          {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ChangeNoteWords"
+            }
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "devices": {
         "description": "The device types a firmware note is for, every type where it is for all; null for an app note and a note attached before notes said it.",

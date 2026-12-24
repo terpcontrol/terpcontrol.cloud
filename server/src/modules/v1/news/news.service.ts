@@ -80,6 +80,8 @@ export class NewsService implements OnModuleInit {
     if (attached) logger.info(`Attached ${attached} firmware change notes written after the fact to their builds`);
     const given = await this.fleet.giveDevices(told.filter(note => note.area?.includes('firmware') && note.devices?.length));
     if (given) logger.info(`Gave ${given} builds the device types of their change notes`);
+    const translated = (await this.translate(told)) + (await this.fleet.giveTranslations(told.filter(note => note.area?.includes('firmware'))));
+    if (translated) logger.info(`Translated the change notes of ${translated} releases and builds`);
   }
 
   /**
@@ -106,6 +108,7 @@ export class NewsService implements OnModuleInit {
               important: note.important,
               action: note.action,
               text: note.text,
+              translations: note.translations ?? null,
               publishedAt: !stored.has(note.id) && note.date ? new Date(note.date) : now,
             },
           },
@@ -114,6 +117,19 @@ export class NewsService implements OnModuleInit {
       })),
     );
     return changed.length;
+  }
+
+  /**
+   * Takes a translation that came or was corrected after its note went live. The
+   * note says what it said, so it stays in its release and is not told again.
+   */
+  private async translate(bundled: readonly BundledNote[]): Promise<number> {
+    const told = bundled.filter(note => Object.keys(note.translations ?? {}).length > 0);
+    if (told.length === 0) return 0;
+    const { modifiedCount } = await this.notes.bulkWrite(
+      told.map(({ id, text, action, translations }) => ({ updateOne: { filter: { id, text, action }, update: { $set: { translations } } } })),
+    );
+    return modifiedCount;
   }
 
   /** Notes that went live in the same boot are one release. */
@@ -136,6 +152,7 @@ export class NewsService implements OnModuleInit {
         important: note.important,
         action: note.action ?? null,
         text: note.text,
+        translations: note.translations ?? null,
       })),
     }));
     return { items };

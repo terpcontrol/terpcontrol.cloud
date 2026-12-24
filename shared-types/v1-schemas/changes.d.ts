@@ -1,9 +1,9 @@
 import { z } from 'zod';
 /**
  * What a change does for a grower, as its pull request wrote it down in
- * `changelog/`. Notes are English and written for the person at the tent, not
- * for a developer; `internal` notes never leave the repository, so they have no
- * type here.
+ * `changelog/`. Notes are written for the person at the tent, not for a
+ * developer, in English and translated into the app's other languages;
+ * `internal` notes never leave the repository, so they have no type here.
  */
 export declare const CHANGE_TYPES: readonly ["new", "changed", "fixed", "removed", "security"];
 export declare const changeType: z.ZodEnum<{
@@ -13,6 +13,11 @@ export declare const changeType: z.ZodEnum<{
     removed: "removed";
     security: "security";
 }>;
+/** The words of a change note in one language: its text, and what has to be done once. */
+export declare const changeNoteWords: z.ZodObject<{
+    text: z.ZodString;
+    action: z.ZodNullable<z.ZodString>;
+}, z.core.$strip>;
 export declare const changeNote: z.ZodObject<{
     id: z.ZodString;
     type: z.ZodEnum<{
@@ -25,6 +30,10 @@ export declare const changeNote: z.ZodObject<{
     important: z.ZodBoolean;
     action: z.ZodNullable<z.ZodString>;
     text: z.ZodString;
+    translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+        text: z.ZodString;
+        action: z.ZodNullable<z.ZodString>;
+    }, z.core.$strip>>>>;
     devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
 }, z.core.$strip>;
 /** A build as a range of changes names it. */
@@ -89,6 +98,10 @@ export declare const firmwareChanges: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+            text: z.ZodString;
+            action: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>>>;
         devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -108,6 +121,10 @@ export declare const newsItem: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+            text: z.ZodString;
+            action: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>>>;
         devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -127,6 +144,10 @@ export declare const news: z.ZodObject<{
             important: z.ZodBoolean;
             action: z.ZodNullable<z.ZodString>;
             text: z.ZodString;
+            translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+                text: z.ZodString;
+                action: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>>>;
             devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;

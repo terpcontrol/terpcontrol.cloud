@@ -999,6 +999,11 @@ export interface FeedbackSent {
   url: string;
 }
 
+export interface ChangeNoteWords {
+  text: string;
+  action: string | null;
+}
+
 export interface ChangeNote {
   /**
    * The note's file name in `changelog/`, without `.md`. Stable across builds, so a note collected twice is one note.
@@ -1017,6 +1022,12 @@ export interface ChangeNote {
    * One or two sentences, English, from the grower’s side.
    */
   text: string;
+  /**
+   * The same words in the app’s other languages, by language ("de", "es"). A language missing here is read in English: the note is older than its translation, or was reworded since the build that carries it.
+   */
+  translations?: {
+    [k: string]: ChangeNoteWords;
+  } | null;
   /**
    * The device types a firmware note is for, every type where it is for all; null for an app note and a note attached before notes said it.
    */
