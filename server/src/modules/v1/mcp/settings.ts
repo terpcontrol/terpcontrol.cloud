@@ -1,10 +1,13 @@
-import type { Device, PlanStep } from '@fg2/shared-types/v1';
+import type { Device, Plan, PlanStep } from '@fg2/shared-types/v1';
 import {
   type ConfigurationField,
   type FieldSetting,
   TARGET_RANGES,
   type TargetPath,
+  activeStep,
   configurationFieldsOf,
+  durationMs,
+  elapsedMs,
   figureAt,
   isSection,
   lightWindowOf,
@@ -13,7 +16,7 @@ import {
   valueAt,
   workModeOf,
 } from '@fg2/shared-types/v1-schemas';
-import { clockOf, utcSecondsOf } from './times';
+import { clockOf, isoOf, utcSecondsOf } from './times';
 
 /**
  * A device's document in words an assistant can use, and what it wants changed
@@ -62,8 +65,8 @@ export const SETTING_NOTES: Readonly<Record<string, string>> = {
   mostDay: 'The most it runs at by day, in per cent.',
   mostNight: 'The most it runs at by night, in per cent.',
   least: 'The least it runs at, in per cent.',
-  lightsOn: 'When the light comes on.',
-  lightsOff: 'When the light goes off.',
+  lightsOn: 'When the light comes on. The same time as lightsOff leaves the lamp dark for good.',
+  lightsOff: 'When the light goes off. For light round the clock set it a minute before lightsOn.',
   brightness: 'The most the lamp gets to, in per cent.',
 };
 
@@ -356,4 +359,20 @@ export const settingsHeldBy = (step: PlanStep, type: string, wanted: Readonly<Re
 const workmodeIn = (step: PlanStep): string | undefined => {
   const { workmode } = step.settings;
   return typeof workmode === 'string' ? workmode : undefined;
+};
+
+/**
+ * When the present step is over, as the engine reads it: by the clock while the
+ * plan runs, as time left while it is paused. More time for a step moves its
+ * start, so the start alone says neither.
+ */
+export const stepClockOf = (plan: Plan, zone: string) => {
+  const step = activeStep(plan);
+  if (!step || (plan.state.status !== 'running' && plan.state.status !== 'paused')) return {};
+  const now = Date.now();
+  const left = durationMs(step.duration) - elapsedMs(plan.state, now);
+  if (!Number.isFinite(left)) return { stepEnds: 'never by itself' };
+  return plan.state.status === 'running'
+    ? { stepEnds: isoOf(new Date(now + left).toISOString(), zone) }
+    : { stepHoursLeft: Math.max(0, Math.round((left / 3600_000) * 10) / 10) };
 };

@@ -341,6 +341,47 @@ describe('the tools', () => {
     expect((await use(client, 'set_plan', plan({ 'day.temperature': 24 }))).steps).toMatchObject([{ sets: { day: { temperature: 24 } } }]);
   });
 
+  it('leave no lamp dark for good by two equal times, and refuse a name they do not know', async () => {
+    const lamp = (await provisionDevice(user, 'light')).deviceId;
+    await user.client
+      .put(`/v1/devices/${lamp}/configuration`)
+      .send({ configuration: { day: 18000, night: 64800, limit: 100 } })
+      .expect(200);
+    const set = (settings: object) => ({ deviceId: lamp, settings });
+    await use(client, 'change_settings', set({ lightsOn: '06:00', lightsOff: '18:00' }));
+    expect(await refusalOf(client, 'change_settings', set({ lightsOff: '06:00' }))).toContain('dark for good');
+    expect((await use(client, 'change_settings', set({ lightsOff: '05:59' }))).changed).toMatchObject({ lightsOff: { to: '05:59' } });
+
+    const deviceId = await aController(user);
+    expect(await refusalOf(client, 'set_targets', { deviceId, nightTemperature: 22, lightsOffAt: '22:00' })).toContain('lightsOffAt');
+    expect(
+      await refusalOf(client, 'save_alarm_rule', {
+        deviceId,
+        name: 'x',
+        watch: { kind: 'reading', metric: 'temperature', upper: null, lower: null },
+      }),
+    ).toContain('never goes off');
+  });
+
+  it('say when a step ends, more time included, and keep a plan looping that did', async () => {
+    const deviceId = await aController(user);
+    const step = { name: 'S', duration: { value: 2, unit: 'days' }, settings: {}, waitForConfirmation: false, confirmationMessage: null };
+    const written = await use(client, 'set_plan', { deviceId, name: 'P', loop: true, steps: [step] });
+    expect(written.loop).toBe(true);
+    const hoursTo = (text: string) => Math.round((Date.parse(text) - Date.now()) / 3600_000);
+    expect(hoursTo((await use(client, 'control_plan', { deviceId, move: 'resume' })).stepEnds)).toBe(48);
+    const more = await use(client, 'control_plan', { deviceId, move: 'extend', extendBy: { value: 1, unit: 'days' } });
+    expect(hoursTo(more.stepEnds)).toBe(72);
+    expect((await use(client, 'control_plan', { deviceId, move: 'pause' })).stepHoursLeft).toBe(72);
+    expect((await use(client, 'get_plan', { deviceId })).plan.stepHoursLeft).toBe(72);
+
+    await use(client, 'control_plan', { deviceId, move: 'resume' });
+    const same = await use(client, 'set_plan', { deviceId, name: 'P', steps: [{ ...step, id: written.steps[0].id }] });
+    expect(same.loop).toBe(true);
+    expect(same.note).not.toContain('counts from now');
+    expect((await use(client, 'set_plan', { deviceId, name: 'P', steps: [step] })).note).toContain('counts from now');
+  });
+
   it('describe what they take in words every client knows', async () => {
     const { tools } = await client.listTools();
     expect(JSON.stringify(tools)).not.toMatch(/tsType|GERMINATION_TOO_HUMID/);

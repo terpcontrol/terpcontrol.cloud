@@ -80,7 +80,8 @@ const defineTool = <S extends ZodRawShape>(spec: ToolSpec<S>, readOnly: boolean)
       {
         title: spec.title,
         description: spec.description,
-        inputSchema: spec.input as ZodObject,
+        // A write says so where it was given a name it does not know, instead of leaving that part of the change out.
+        inputSchema: (readOnly ? spec.input : spec.input.strict()) as ZodObject,
         annotations: { title: spec.title, ...spec.annotations },
       },
       run,

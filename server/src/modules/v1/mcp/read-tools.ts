@@ -28,7 +28,7 @@ import { entryKind, metric, outputMetric, vapourPressureDeficit } from '@fg2/sha
 import { TOPICS, TOPIC_NAMES } from './guide';
 import { MOST_ROWS, stepFor, tableOf } from './history';
 import { segment } from './route-calls';
-import { figureRead, lineRead, nameOfPath, settingsOf, stepRead, targetsOf } from './settings';
+import { figureRead, lineRead, nameOfPath, settingsOf, stepClockOf, stepRead, targetsOf } from './settings';
 import { instantOf, isoOf, localOf } from './times';
 import { Answer, Tool, ToolRefusal, allOf, deviceId, deviceOf, isOnline, nameOf, readTool, spaceId } from './tool-kit';
 
@@ -137,7 +137,7 @@ const planLine = (plan: Plan, zone: string) => ({
   status: plan.state.status,
   activeStep: plan.steps[plan.state.activeStepIndex]?.name ?? null,
   activeStepIndex: plan.state.activeStepIndex,
-  stepStartedAt: isoOf(plan.state.stepStartedAt, zone),
+  ...stepClockOf(plan, zone),
   pauseReason: plan.state.pauseReason,
   waitsForConfirmation: plan.state.confirmationNotifiedAt !== null || plan.state.confirmationAskedAt !== null,
 });
@@ -224,7 +224,7 @@ export const READ_TOOLS: readonly Tool[] = [
     name: 'get_space',
     title: 'One space in detail',
     description:
-      'A tent, fridge or other place: values now, day and night targets, how well the climate kept to them over the last 24 hours (time out of band, how long heater, light and others ran), what grows there, recent diary lines, light and maintenance events.',
+      'A tent, fridge or other place: values now, day and night targets, how well the climate kept to them over the last 24 hours (time out of band, how long heater, light and others ran), what grows there, recent diary lines, light and maintenance events. "devices" are those that measure or regulate the climate; get_overview names the others in the space, such as lamps.',
     input: z.object({ spaceId: spaceId() }),
     run: async ({ spaceId: id }, context) => {
       const zone = await context.zone();

@@ -38,6 +38,7 @@ import {
   settingToStore,
   settingsHeldBy,
   settingsOf,
+  stepClockOf,
   stepRead,
   stepToStore,
   targetFiguresOf,
@@ -96,7 +97,7 @@ const changesBetween = <T extends object>(before: T, after: T): Record<string, {
   );
 
 type IfPlanRuns = 'refuse' | 'pause' | 'leave_running';
-type PlanAfter = 'none' | 'running_but_not_setting_this' | 'paused' | 'left_running';
+type PlanAfter = 'none' | 'at_rest_and_may_undo_this_once_resumed' | 'running_but_not_setting_this' | 'paused' | 'left_running';
 
 /**
  * A running plan sends its step again every hour, so what is changed beside it
@@ -115,9 +116,11 @@ const besidePlan = async <T extends { changed: object }>(
   const path = `/devices/${segment(id)}/plan`;
   const plan = await routes.getOrNull<Plan>(path);
   const step = plan?.steps[plan.state.activeStepIndex];
-  if (plan?.state.status !== 'running' || !step) return { ...(await change()), plan: 'none' };
+  const held = step ? heldBy(step) : [];
+  if (plan?.state.status !== 'running' || !step) {
+    return { ...(await change()), plan: plan?.state.status === 'paused' && held.length > 0 ? 'at_rest_and_may_undo_this_once_resumed' : 'none' };
+  }
 
-  const held = heldBy(step);
   if (held.length === 0) return { ...(await change()), plan: 'running_but_not_setting_this' };
   if (ifPlanRuns === 'refuse') {
     throw new ToolRefusal(
@@ -147,17 +150,19 @@ const ifPlanRuns = z
   .default('refuse')
   .describe('What to do with a plan running on the device, which would undo the change. Ask the person before you choose anything but "refuse".');
 
-const planAfter = (plan: Plan, zone?: string) => ({
+const planAfter = (plan: Plan, zone: string, written = false) => ({
   name: plan.name,
   status: plan.state.status,
+  loop: plan.loop,
   activeStepIndex: plan.state.activeStepIndex,
+  ...stepClockOf(plan, zone),
   steps: plan.steps.map(step => ({
     id: step.id,
     name: step.name,
     stage: step.stage,
     duration: step.duration,
     // After writing it, what each step really sets: that is where a figure in the wrong place shows.
-    ...(zone === undefined ? {} : { preset: step.preset, lightHours: step.lightHours, sets: stepRead(step, zone).settings }),
+    ...(!written ? {} : { preset: step.preset, lightHours: step.lightHours, sets: stepRead(step, zone).settings }),
   })),
 });
 
@@ -298,6 +303,15 @@ export const WRITE_TOOLS: readonly Tool[] = [
 
       const set = asked(() => Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, settingToStore(name, value, zone)])));
       const now = settingsOf(device, zone);
+      // The firmware takes two equal times for a day of no length, not for one without end.
+      if (device.type === 'light' && ('lightsOn' in settings || 'lightsOff' in settings)) {
+        const at = (name: string) => settings[name] ?? now[name].now;
+        if (at('lightsOn') === at('lightsOff')) {
+          throw new ToolRefusal(
+            'Nothing was changed. With lightsOn and lightsOff at the same time the lamp stays dark for good. For light round the clock set lightsOff a minute before lightsOn.',
+          );
+        }
+      }
       if (Object.entries(settings).every(([name, value]) => JSON.stringify(now[name].now) === JSON.stringify(value))) {
         return { changed: {}, note: 'It is set to exactly that already.' };
       }
@@ -314,6 +328,9 @@ export const WRITE_TOOLS: readonly Tool[] = [
           return {
             changed: { ...changesBetween(plain(device), plain(after)), ...changesBetween(targets(device), targets(after)) },
             ...reaches(after),
+            ...(after.control && !after.control.running
+              ? { regulating: 'The device is switched off and regulates nothing until "control" is true.' }
+              : {}),
           };
         },
       );
@@ -408,6 +425,8 @@ export const WRITE_TOOLS: readonly Tool[] = [
     run: async ({ growId, stage, startedAt, plantIds }, context) => {
       const zone = await context.zone();
       const from = startedAt ? instant(startedAt, zone) : new Date().toISOString();
+      if (Date.parse(from) > Date.now() + 60_000)
+        throw new ToolRefusal(`Nothing was changed. ${startedAt} has not come yet, and a phase is recorded once it has begun.`);
       const phase = await context.routes.post<Phase>(`/grows/${segment(growId)}/phases`, {
         stage,
         climate: false,
@@ -434,11 +453,11 @@ export const WRITE_TOOLS: readonly Tool[] = [
       reason: z.string().max(200).optional().describe('With "pause": shown to the person.'),
       stepId: z.string().min(1).optional().describe('With "goto": from get_plan.'),
     }),
-    run: async ({ deviceId: id, move, extendBy, reason, stepId }, { routes }) => {
+    run: async ({ deviceId: id, move, extendBy, reason, stepId }, { routes, zone }) => {
       const path = `/devices/${segment(id)}/plan`;
       if (move === 'stop') {
         await routes.delete(path, { steps: 'keep' });
-        return planAfter(await routes.get<Plan>(path));
+        return planAfter(await routes.get<Plan>(path), await zone());
       }
       if (move === 'extend' && !extendBy) throw new ToolRefusal('"extend" needs extendBy.');
       if (move === 'goto' && !stepId) throw new ToolRefusal('"goto" needs a stepId.');
@@ -450,7 +469,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
             : move === 'goto'
               ? { kind: move, stepId }
               : { kind: move };
-      return planAfter(await routes.post<Plan>(`${path}/transitions`, body));
+      return planAfter(await routes.post<Plan>(`${path}/transitions`, body), await zone());
     },
   }),
 
@@ -464,7 +483,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
     input: z.object({
       deviceId: deviceId(),
       name: z.string().min(1).max(100),
-      loop: z.boolean().default(false).describe('Start over after the last step.'),
+      loop: z.boolean().optional().describe('Start over after the last step. Default: as the plan before it, or false.'),
       steps: z.array(writtenStep).min(1).max(60),
     }),
     run: async ({ deviceId: id, name, loop, steps }, context) => {
@@ -496,10 +515,20 @@ export const WRITE_TOOLS: readonly Tool[] = [
       }
       // Whom a plan tells is the person's and stays; a new one asks in the app and mails nobody.
       const notify = before?.notify ?? { mode: 'on_confirmation', email: null, writeEntries: true };
-      const after = planAfter(await routes.put<Plan>(path, { templateId: before?.templateId ?? null, name, loop, notify, steps: stored }), zone);
-      return after.status === 'running'
-        ? { ...after, note: 'The plan was running and goes on with these steps: the device gets them within a minute.' }
-        : after;
+      const after = planAfter(
+        await routes.put<Plan>(path, { templateId: before?.templateId ?? null, name, loop: loop ?? before?.loop ?? false, notify, steps: stored }),
+        zone,
+        true,
+      );
+      if (after.status !== 'running') return after;
+      const active = before?.steps[before.state.activeStepIndex]?.id;
+      const restarted = !stored.some(step => step.id === active);
+      return {
+        ...after,
+        note:
+          'The plan was running and goes on with these steps: the device gets them within a minute.' +
+          (restarted ? ' The step it was in is not among them by its id, so the present step counts from now.' : ''),
+      };
     },
   }),
 
@@ -569,6 +598,9 @@ export const WRITE_TOOLS: readonly Tool[] = [
       enabled: z.boolean().optional(),
     }),
     run: async ({ ruleId, deviceId: id, forMinutes, repeatMinutes, ...given }, { routes }) => {
+      if (given.watch?.kind === 'reading' && given.watch.upper === null && given.watch.lower === null) {
+        throw new ToolRefusal('Nothing was changed. A rule without "upper" and "lower" never goes off.');
+      }
       const times = {
         ...(forMinutes === undefined ? {} : { forSeconds: Math.round(forMinutes * 60) }),
         ...(repeatMinutes === undefined ? {} : { repeatSeconds: Math.round(repeatMinutes * 60) }),
@@ -624,7 +656,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
     name: 'write_diary_entry',
     title: 'Write into the diary',
     description:
-      'Write down something the person did or measured: watering, feeding, a measurement, training or a note. Name the grow or the space it belongs to.',
+      'Write down something the person did or measured: watering, feeding, a measurement, training or a note. Name the grow it belongs to; its diary and its watering reminder count only what names it. Name the space alone only where no grow stands.',
     destructive: false,
     input: z.object({
       growId: z.string().min(1).optional(),

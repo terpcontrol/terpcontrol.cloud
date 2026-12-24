@@ -271,6 +271,16 @@ describe('a history as a table', () => {
     expect(table.summary['output:light']).toEqual({ mean: 50, shareOfTimeCovered: 1 });
   });
 
+  it('weighs what was sampled in a row of several days by the days it covers', () => {
+    // The epoch began a Thursday, and so do windows of seven days: this one is Thursday 1 January to Thursday 8 January.
+    const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
+    const points = [...[1, 2, 3, 4].map(day => ({ measuredAt: at(day), value: 20 })), { measuredAt: at(8), value: 27, min: 25, max: 29 }];
+    const metrics = [{ metric: 'temperature' as const, points }];
+    const table = tableOf({ deviceId: 'a', startsAt: at(1), endsAt: at(8), stepSeconds: 7 * 86400, metrics, outputs: [] }, 'UTC');
+    expect(table.rows).toEqual([['2026-01-08 00:00', 23]]);
+    expect(table.summary.temperature).toEqual({ mean: 23, min: 20, max: 29, shareOfTimeCovered: 1 });
+  });
+
   it('names a kept day by its own end in daily rows as well', () => {
     const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
     const points = [

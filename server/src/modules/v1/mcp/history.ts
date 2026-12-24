@@ -44,7 +44,12 @@ type Known = SeriesPoint & { value: number };
 const HOUR_MS = HOUR * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-const meanOf = (values: { value: number; weight: number }[]): number => {
+interface Weighed {
+  value: number;
+  weight: number;
+}
+
+const meanOf = (values: Weighed[]): number => {
   const weight = values.reduce((sum, each) => sum + each.weight, 0);
   return rounded(values.reduce((sum, each) => sum + each.value * each.weight, 0) / weight);
 };
@@ -97,21 +102,24 @@ export const tableOf = (series: DeviceSeries, zone: string) => {
     const until = keptDays.has(at) ? at + DAY_MS : at;
     return Math.min(keptDays.has(at) && stepMs < DAY_MS ? until : Math.ceil(until / stepMs) * stepMs, endsAt);
   };
-  /** How much of the span a window is: the first and the last are cut at its edges, and count for what is left of them. */
-  const widthOf = (at: number): number => {
-    const day = keptDays.has(at) && stepMs < DAY_MS;
-    const from = day ? at : (Math.ceil((keptDays.has(at) ? at + DAY_MS : at) / stepMs) - 1) * stepMs;
-    return Math.max(1, Math.min(from + (day ? DAY_MS : stepMs), endsAt) - Math.max(from, startsAt));
-  };
+  /** How much of the span lies between two instants: the first and the last window are cut at its edges. */
+  const within = (from: number, until: number): number => Math.max(0, Math.min(until, endsAt) - Math.max(from, startsAt));
 
-  const cells = new Map<number, ({ value: number; weight: number }[] | undefined)[]>();
+  const cells = new Map<number, (Weighed[] | undefined)[]>();
   columns.forEach(({ points }, index) => {
     for (const { measuredAt, value } of points) {
       const at = Date.parse(measuredAt);
       const end = windowOf(at);
       const row = cells.get(end) ?? [];
-      (row[index] ??= []).push({ value, weight: widthOf(at) });
+      (row[index] ??= []).push({ value, weight: keptDays.has(at) ? within(at, at + DAY_MS) : 0 });
       cells.set(end, row);
+    }
+    // A window of samples counts for what the days kept as one mean leave of it.
+    for (const [end, row] of cells) {
+      const cell = row[index] ?? [];
+      const days = cell.reduce((sum, { weight }) => sum + weight, 0);
+      const from = Math.floor((end - 1) / stepMs) * stepMs;
+      for (const each of cell) if (each.weight === 0) each.weight = Math.max(1, within(from, end) - days);
     }
   });
   const rows = [...cells.entries()].sort(([a], [b]) => a - b);
@@ -126,7 +134,7 @@ export const tableOf = (series: DeviceSeries, zone: string) => {
     if (points.length === 0) return null;
     const windows = rows.flatMap(([, row]) => {
       const cell = row[index];
-      return cell ? [{ value: meanOf(cell), weight: cell[0].weight }] : [];
+      return cell ? [{ value: meanOf(cell), weight: cell.reduce((sum, { weight }) => sum + weight, 0) }] : [];
     });
     const covered = windows.reduce((sum, { weight }) => sum + weight, 0) / (endsAt - startsAt);
     return {
