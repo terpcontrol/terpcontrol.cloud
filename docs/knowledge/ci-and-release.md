@@ -116,8 +116,8 @@ document holds what those comments cannot: the rules behind them, the settings t
 - **4 CPUs and 5 GB each, and a disk guard** (2026-12-18, 2026-12-24). The first full run on the runner, with all 12
   CPUs of the machine visible, had jest start a worker - each with its own in-memory MongoDB - per CPU; MongoDB timed
   out and workers were killed for memory. The same run filled the disk Docker Desktop shares between every stack of
-  the machine. So each container is pinned to 4 CPUs (a cpuset, which is what `availableParallelism()` sees) and 5 GB
-  - the `server` job was seen at 2.4 GB, and three times the original 8 GB is more than Docker Desktop has - and the
+  the machine. So each container is pinned to 4 CPUs (a cpuset, which is what `availableParallelism()` sees) and 5 GB:
+  the `server` job was seen at 2.4 GB, and three times the original 8 GB is more than Docker Desktop has. The
   kernel is told to kill a runner's job before another stack's process when memory runs out. A hook before and after
   every job, and every 10 minutes while the runner is idle, throws the runner's images and cache away when that disk
   has under 20 GB free. The timer came after the disk ran full under an idle runner holding 18 GB (2026-12-23): the
