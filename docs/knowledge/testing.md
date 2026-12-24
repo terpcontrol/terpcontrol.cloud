@@ -53,6 +53,10 @@ hardware, the development devices and copies of production data are in
   each worker keeps what it loaded, and three reached 5.1 GB, the whole of a self-hosted runner (2026-12-24, on every
   branch, other files each time). `workerIdleMemoryLimit` in `jest.unit.config.js` replaces a worker that has grown;
   the peak is 3.1 GB with it, at the same run time. If it comes back, measure the peak before blaming the spec named.
+  Where the runner's cgroup counts `oom_kill` but `oom 0` in `memory.events`, and `memory.peak` is under its limit,
+  not the runner but the Docker VM was full: every runner and every stack of the machine share it, and the web app's
+  tests time out in the same run (2026-12-24). No test is wrong then: stop the stacks and suites of your own session
+  before the job is run again.
 - It is black-box and has no path aliases: relative imports, no application module (the migration step list pulls in
   the whole app, so `migrations.spec.ts` counts the files in `src/migrations/steps/`).
 - **A spec that reaches MongoDB itself takes `databaseClient()`** (`test/support/database-client.ts`), never a bare
