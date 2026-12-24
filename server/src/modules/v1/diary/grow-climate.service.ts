@@ -14,7 +14,7 @@ import { targetsOf } from '../phase/phase-targets';
 import { climateOf, cyclesOf, recordOf } from '../phase/target-record';
 import { DeviceChange, changesOf, predecessorsOf } from '../timeline/place-history';
 import { steeringOf } from '../timeline/timeline-window';
-import { DayDevice, edgesOf } from './day-climate';
+import { AVERAGED, DayDevice, edgesOf } from './day-climate';
 import { ClimateSummary, CLIMATE_METRICS, summariseClimate } from './week-climate';
 
 /**
@@ -36,6 +36,7 @@ import { ClimateSummary, CLIMATE_METRICS, summariseClimate } from './week-climat
  * those two: its raw samples over the ten minutes around where each run began
  * and ended, one script for up to sixty of them - a few hundred rows and
  * about a millisecond a run edge, and nothing for a stretch that held its band.
+ * A reader from outside costs the first of the three alone (`meansOnly`).
  * The report reads one window per phase instead - five or six for a whole grow -
  * which is why it carries no days of its own. The reads of one page run
  * together, so the page is as slow as its slowest week rather than as the sum of
@@ -192,8 +193,18 @@ export class GrowClimateService {
    * raw samples around each run's edges. A controller is read over the parts of a
    * stretch it stood where the grow stood (`staysWith`), and not at all for a
    * stretch it stood elsewhere.
+   *
+   * With `meansOnly` a day's means are all that is asked, as for a reader from
+   * outside, who is told neither what the devices did nor how well they kept to
+   * their targets: one read of the averaged metrics, no lamp, no record and so
+   * nothing judged and no raw samples.
    */
-  public async recorded(controllers: readonly Controller[], stays: GrowStays, stretches: readonly Span[]): Promise<RecordedController[][]> {
+  public async recorded(
+    controllers: readonly Controller[],
+    stays: GrowStays,
+    stretches: readonly Span[],
+    meansOnly = false,
+  ): Promise<RecordedController[][]> {
     if (controllers.length === 0 || stretches.length === 0) return stretches.map(() => []);
 
     const whole = {
@@ -201,7 +212,7 @@ export class GrowClimateService {
       endsAt: new Date(Math.max(...stretches.map(stretch => stretch.endsAt.getTime()))),
     };
     const [records, histories] = await Promise.all([
-      Promise.all(controllers.map(controller => recordOf(this.targetRecord, controller.deviceId, whole))),
+      Promise.all(controllers.map(controller => (meansOnly ? [] : recordOf(this.targetRecord, controller.deviceId, whole)))),
       Promise.all(
         stretches.map(stretch =>
           Promise.all(
@@ -215,8 +226,8 @@ export class GrowClimateService {
               const history = await this.data.history(controller.deviceId, {
                 startsAt: new Date(stay.startsAt.getTime() - lead),
                 endsAt: stay.endsAt,
-                metrics: STEERED,
-                outputs: ['light'],
+                metrics: meansOnly ? AVERAGED : STEERED,
+                outputs: meansOnly ? [] : ['light'],
                 stepSeconds: DAY_STEP_SECONDS,
               });
               return { history: keptTo(history, alongside), alongside };
