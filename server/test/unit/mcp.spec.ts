@@ -3,6 +3,7 @@ import { CONFIGURATION_FIELDS, configurationFieldsOf } from '@fg2/shared-types/v
 import { clientIdOf, clientNameOf, isAcceptableRedirect, isRegisteredRedirect, registeredClientOf } from '@modules/v1/api-tokens/oauth-clients';
 import { TOPICS, TOPIC_NAMES, instructions } from '@modules/v1/mcp/guide';
 import { MOST_ROWS, stepFor, tableOf } from '@modules/v1/mcp/history';
+import { toolsFor } from '@modules/v1/mcp/mcp.service';
 import { segment } from '@modules/v1/mcp/route-calls';
 import {
   noteOf,
@@ -427,6 +428,14 @@ describe('the tools', () => {
 });
 
 describe('what an assistant is told', () => {
+  it('offers no tool that would only be refused', () => {
+    const names = (mayChange: boolean, takesReports: boolean) => toolsFor(mayChange, takesReports).map(tool => tool.name);
+    expect(names(true, true)).toContain('report_problem');
+    expect(names(true, false)).not.toContain('report_problem');
+    expect(names(true, false)).toContain('set_targets');
+    expect(names(false, true)).not.toContain('report_problem');
+  });
+
   it('fits into what clients keep of the instructions', () => {
     expect(instructions(true).length).toBeLessThanOrEqual(2000);
     expect(instructions(false).length).toBeLessThanOrEqual(2000);
@@ -439,6 +448,15 @@ describe('what an assistant is told', () => {
       expect(text.length).toBeLessThan(12_000);
       expect(text).not.toMatch(/undefined|NaN|\[object/);
     }
+  });
+
+  it('names no tool that does not exist', () => {
+    const tools = [...READ_TOOLS, ...WRITE_TOOLS].map(tool => tool.name);
+    const verbs = [...new Set(tools.map(name => name.split('_')[0]))].join('|');
+    const said = [instructions(true), instructions(false), ...TOPIC_NAMES.map(topic => TOPICS[topic].text())].join('\n');
+    const named = [...said.matchAll(new RegExp(`\\b(?:${verbs})_[a-z_]+`, 'g'))].map(([name]) => name);
+    expect(named.length).toBeGreaterThan(10);
+    expect(named.filter(name => !tools.includes(name))).toEqual([]);
   });
 });
 

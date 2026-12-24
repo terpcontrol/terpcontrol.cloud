@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { ApiClient, Session, anonymous, context, createAccount } from '../support/api';
 import { provisionDevice } from '../support/device';
+import { LEFT_OUT, USED_BY, WITHOUT_ROUTE } from '../support/mcp-coverage';
 
 /**
  * The MCP endpoint, driven by the protocol's own client the way an assistant
@@ -222,14 +223,17 @@ describe("what an assistant's token opens", () => {
 describe('the tools', () => {
   let user: Session;
   let stranger: Session;
+  let token: string;
   let client: Client;
 
   beforeAll(async () => {
     user = await createAccount('mcp-tools');
     stranger = await createAccount('mcp-stranger');
+    // Once: an account answers no more than 20 sign-ins a minute, and there are about as many tests.
+    token = (await signIn(user)).access_token;
   });
   beforeEach(async () => {
-    client = await connect((await signIn(user)).access_token);
+    client = await connect(token);
   });
 
   it('say of themselves what they are, and which of them change something', async () => {
@@ -389,6 +393,45 @@ describe('the tools', () => {
     expect(same.loop).toBe(true);
     expect(same.note).not.toContain('counts from now');
     expect((await use(client, 'set_plan', { deviceId, name: 'P', steps: [step] })).note).toContain('counts from now');
+  });
+
+  it('cover every route a person’s token opens, or say why not', async () => {
+    type Operation = { security?: Record<string, unknown>[]; 'x-internal'?: boolean };
+    const { paths } = (await anonymous().get('/swagger.json').expect(200)).body as { paths: Record<string, Record<string, Operation>> };
+    // What `keepPublicRoutes` leaves on the API page; the suite's server lists every route.
+    const open = Object.entries(paths).flatMap(([path, item]) =>
+      Object.entries(item)
+        .filter(([, { security, 'x-internal': internal }]) => !internal && (!security || security.some(way => 'signIn' in way)))
+        .map(([method]) => `${method.toUpperCase()} ${path.replace(/^\/v1/, '')}`),
+    );
+    const used = Object.values(USED_BY).flat();
+    const leftOut = Object.values(LEFT_OUT).flat();
+
+    // New here? Give a tool the route and tell the guide, or put it under LEFT_OUT with the reason: test/support/mcp-coverage.ts.
+    expect(open.filter(route => !used.includes(route) && !leftOut.includes(route))).toEqual([]);
+    expect([...used, ...leftOut].filter(route => !open.includes(route))).toEqual([]);
+    expect(leftOut.filter((route, index) => used.includes(route) || leftOut.indexOf(route) !== index)).toEqual([]);
+    expect((await client.listTools()).tools.map(tool => tool.name).sort()).toEqual([...Object.keys(USED_BY), ...WITHOUT_ROUTE].sort());
+  });
+
+  it('report a problem only in the words the person has seen, and nothing private', async () => {
+    const deviceId = await aController(user);
+    const report = { kind: 'bug', title: 'CO2 reads 0', text: 'The CO2 value is 0 since noon, @octocat.', deviceId };
+    const shown = await use(client, 'report_problem', report);
+    expect(shown).toMatchObject({ sent: false, willBePublic: { title: 'CO2 reads 0', publishedAt: 'https://github.com/owner/repo/issues' } });
+    expect(shown.willBePublic.text).toContain(`- device: ${deviceId} · controller`);
+    expect(shown.willBePublic.text).toContain('an AI assistant (MCP)');
+    expect(shown.willBePublic.text).not.toContain('@octocat');
+    expect(shown.willBePublic.text).not.toContain(user.username);
+
+    const agreed = /agreed: "(\w+)"/.exec(shown.next)?.[1];
+    expect(await use(client, 'report_problem', { ...report, title: 'Something else', agreed })).toMatchObject({ sent: false });
+    // The harness's feedback service is an address nobody answers at.
+    expect(await refusalOf(client, 'report_problem', { ...report, agreed })).toContain('did not answer');
+
+    expect(await refusalOf(client, 'report_problem', { ...report, text: 'Write to me at grower@example.test please.' })).toContain('e-mail address');
+    const foreign = await aController(stranger);
+    expect(await refusalOf(client, 'report_problem', { ...report, deviceId: foreign })).toContain('Refused');
   });
 
   it('describe what they take in words every client knows', async () => {

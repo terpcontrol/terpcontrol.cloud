@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.apiTokenFlowClient = exports.apiTokenClient = exports.pushPayload = exports.adminUserUpdate = exports.adminUserCreate = exports.adminUserPage = exports.notificationLogEntry = exports.notificationSubjectType = exports.telegramLink = exports.pushSubscriptionCreate = exports.pushSubscription = exports.pushSubscriptionKeys = exports.passwordResetRedemption = exports.passwordResetCreate = exports.automationSession = exports.automationSessionCreate = exports.sessionRefresh = exports.sessionResult = exports.demoOffer = exports.sessionUser = exports.sessionCreate = exports.sessionPage = exports.session = exports.sessionTokens = exports.authToken = exports.termsAcceptanceCreate = exports.userActivation = exports.signupUser = exports.userCreate = exports.emailChange = exports.accountDeletion = exports.passwordChange = exports.emailAlarmsCreate = exports.meUpdate = exports.me = exports.meClimateRetention = exports.premium = exports.premiumFree = exports.user = exports.notificationSettings = exports.quietHours = exports.notificationRouting = exports.notificationChannels = exports.telegramChannel = exports.webhookChannel = exports.notificationCategory = exports.userRetention = exports.userPreferences = exports.layoutSeen = exports.userPrivacy = void 0;
-exports.apiTokenAuthorizationResult = exports.apiTokenClientInfo = exports.apiTokenAuthorization = exports.apiTokenCreated = exports.apiTokenUpdate = exports.apiTokenCreate = exports.apiTokenPage = exports.apiToken = exports.apiTokenAccess = void 0;
+exports.feedbackSent = exports.feedbackPreview = exports.feedbackCreate = exports.apiTokenAuthorizationResult = exports.apiTokenClientInfo = exports.apiTokenAuthorization = exports.apiTokenCreated = exports.apiTokenUpdate = exports.apiTokenCreate = exports.apiTokenPage = exports.apiToken = exports.apiTokenAccess = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 /**
@@ -145,7 +145,9 @@ exports.user = (0, common_js_1.named)('User', zod_1.z.object({
     email: zod_1.z.string(),
     isAdmin: zod_1.z.boolean(),
     isActive: zod_1.z.boolean(),
-    isDemo: zod_1.z.boolean().describe('Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is.'),
+    isDemo: zod_1.z
+        .boolean()
+        .describe('Whether this is the demo account: what it owns is what everybody who opens the demo is shown. At most one account is.'),
     // Only an account that signed itself up is sent one; an account an
     // administrator created has none. Serialised to an administrator alone,
     // because handing the code over is how such an account is activated.
@@ -172,8 +174,8 @@ exports.user = (0, common_js_1.named)('User', zod_1.z.object({
  * reads `null` says what it does not know rather than guessing a window.
  */
 exports.premiumFree = (0, common_js_1.named)('PremiumFree', zod_1.z.object({
-    stillWidth: zod_1.z.number().int().positive().nullable().describe('The width a free camera\'s stills are served at; null is the stored picture whole.'),
-    stillDays: zod_1.z.number().int().positive().nullable().describe('How long a free camera\'s stills are kept; null is for as long as an entitled one\'s.'),
+    stillWidth: zod_1.z.number().int().positive().nullable().describe("The width a free camera's stills are served at; null is the stored picture whole."),
+    stillDays: zod_1.z.number().int().positive().nullable().describe("How long a free camera's stills are kept; null is for as long as an entitled one's."),
     timelapseDays: zod_1.z.number().int().positive().nullable(),
 }));
 /**
@@ -211,13 +213,13 @@ exports.meClimateRetention = (0, common_js_1.named)('MeClimateRetention', zod_1.
         .int()
         .positive()
         .nullable()
-        .describe('The install\'s own window, which applies where the account has named none. Null where the install has named none either, and then nothing is ever swept.'),
+        .describe("The install's own window, which applies where the account has named none. Null where the install has named none either, and then nothing is ever swept."),
     appliesDays: zod_1.z
         .number()
         .int()
         .positive()
         .nullable()
-        .describe('What will actually happen to this account\'s raw samples: its own window where it named one, otherwise the install\'s. Null keeps them for ever. A tent may name a window of its own, which wins for the devices standing in it.'),
+        .describe("What will actually happen to this account's raw samples: its own window where it named one, otherwise the install's. Null keeps them for ever. A tent may name a window of its own, which wins for the devices standing in it."),
 }));
 /**
  * `GET /me`: the account as its owner sees it, plus the facts about the install
@@ -231,7 +233,9 @@ exports.me = (0, common_js_1.named)('Me', exports.user.omit({ activationCode: tr
     climateRetention: exports.meClimateRetention,
     pushPublicKey: zod_1.z.string().nullable().describe('VAPID public key; null until the install configures a key pair.'),
     telegramAvailable: zod_1.z.boolean(),
-    pushSubscribed: zod_1.z.boolean().describe('Whether any browser of this account is subscribed to push, so a screen can say whether the push row of the grid goes anywhere.'),
+    pushSubscribed: zod_1.z
+        .boolean()
+        .describe('Whether any browser of this account is subscribed to push, so a screen can say whether the push row of the grid goes anywhere.'),
     layers: common_js_1.accountLayers,
     pendingEmail: zod_1.z
         .string()
@@ -243,7 +247,7 @@ exports.me = (0, common_js_1.named)('Me', exports.user.omit({ activationCode: tr
     termsToAccept: zod_1.z
         .string()
         .nullable()
-        .describe('The terms of use this account still has to accept before it goes on, as the address they are published at: the install\'s current terms where the account has not accepted that very address. Null where the install has none, where they are accepted, and for an administrator.'),
+        .describe("The terms of use this account still has to accept before it goes on, as the address they are published at: the install's current terms where the account has not accepted that very address. Null where the install has none, where they are accepted, and for an administrator."),
 }));
 /**
  * `PATCH /me`. Only what the person owns: the login address is the identity and
@@ -327,7 +331,10 @@ exports.userCreate = (0, common_js_1.named)('UserCreate', accountCreate.extend({
     // The one address nobody has vouched for yet, and the only way back in: it has to be one a mail can reach. Signing
     // in and what an administrator creates stay free text, for the accounts whose login never was an address.
     email: zod_1.z.string().trim().pipe(zod_1.z.email()),
-    acceptTerms: zod_1.z.literal(true).optional().describe('Confirms being at least 18 and accepting the install\'s terms of use, which it asks for where it has any.'),
+    acceptTerms: zod_1.z
+        .literal(true)
+        .optional()
+        .describe("Confirms being at least 18 and accepting the install's terms of use, which it asks for where it has any."),
 }));
 /**
  * What a sign-up is told about the account it just made. Never the activation
@@ -602,3 +609,27 @@ exports.apiTokenAuthorization = (0, common_js_1.named)('ApiTokenAuthorization', 
 exports.apiTokenClientInfo = (0, common_js_1.named)('ApiTokenClientInfo', zod_1.z.object({ client: exports.apiTokenClient.exclude(['manual']), name: zod_1.z.string() }));
 /** Where the browser goes next: the client's address, with the code or the refusal. */
 exports.apiTokenAuthorizationResult = (0, common_js_1.named)('ApiTokenAuthorizationResult', zod_1.z.object({ redirectTo: zod_1.z.string() }));
+/**
+ * `POST /feedback/previews` and `POST /feedback`: a report about the software
+ * for the people who make it. It is published - the feedback form of the app
+ * files the same public issue - so the preview says word for word what will
+ * stand there, for the person to agree to. The service adds the time and the
+ * app's address once more.
+ */
+exports.feedbackCreate = (0, common_js_1.named)('FeedbackCreate', zod_1.z.object({
+    kind: zod_1.z.enum(['bug', 'feature', 'question']),
+    title: zod_1.z.string().trim().min(5).max(200),
+    text: zod_1.z.string().trim().min(10).max(5000),
+    withAccount: zod_1.z
+        .boolean()
+        .optional()
+        .describe('false leaves out the id and name of the account, which are published otherwise so that questions find their way.'),
+    deviceId: (0, common_js_1.id)().optional().describe('The device it is about: its type, firmware and last sign of life are added.'),
+}));
+exports.feedbackPreview = (0, common_js_1.named)('FeedbackPreview', zod_1.z.object({
+    title: zod_1.z.string(),
+    text: zod_1.z.string().describe('The whole text as it will be published, with what is added about the account and the device.'),
+    publishedAt: zod_1.z.string().describe('Where anybody will be able to read it.'),
+}));
+/** What `POST /feedback` answers. */
+exports.feedbackSent = (0, common_js_1.named)('FeedbackSent', zod_1.z.object({ url: zod_1.z.string().describe('The public issue.') }));

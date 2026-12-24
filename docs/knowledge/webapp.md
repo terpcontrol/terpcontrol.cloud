@@ -548,8 +548,12 @@ rules learnt during the rewrite in [app-rewrite-handover.md](../app-rewrite-hand
   standard form, and because the issue is public the reporter should see and be able to delete it. Tokens and codes
   from an address are masked. The provider must answer synchronously (BugDrop ignores a promise), so it reads only
   what is cached.
+- AI assistants report to the same place without the widget: the server reads `data-repo` and the widget's address from
+  the same `CUSTOM_SCRIPT_TAG` and posts to BugDrop's API (`server/src/modules/v1/feedback/`, ADR 0010). BugDrop takes
+  calls without an `Origin`, read in its source on 2026-12-24; its limit per address then counts all of them together.
+  A tag that names an auth-token provider works in the browser only.
 - The tag pins a widget version (`widget.v<x.y.z>.js`); raise it deliberately. The hosted service limits a visitor to
-  10 reports per 15 minutes and the repository to 50 per hour.
+  20 reports per 15 minutes and the repository to 50 per hour.
 
 ## PWA, install, push
 

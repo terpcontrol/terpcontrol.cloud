@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type {
   AlarmRule,
@@ -6,6 +7,8 @@ import type {
   DeviceCommandResult,
   DeviceConfigurationEnvelope,
   Entry,
+  FeedbackPreview,
+  FeedbackSent,
   Grow,
   GrowthStage,
   Phase,
@@ -23,6 +26,7 @@ import {
   alarmWatch,
   configurationFieldsOf,
   entryValuesDraft,
+  feedbackCreate,
   growthStage,
   humanEntryKind,
   planStepInput,
@@ -783,6 +787,38 @@ export const WRITE_TOOLS: readonly Tool[] = [
       }
       const entry = await routes.post<Entry>(`/tasks/${segment(taskId)}/completions`, text ? { text } : {});
       return { done: true, entryId: entry.id };
+    },
+  }),
+
+  writeTool({
+    name: 'report_problem',
+    title: 'Report a problem with Terp Control',
+    description:
+      'Report a bug, a wish or a question about Terp Control itself (app, device, firmware, these tools) to its developers. It becomes a public issue on GitHub that nobody can take back here. ' +
+      'Call it without "agreed" first: it sends nothing and answers the exact text. Show the person all of it and send it with the "agreed" code only after their yes. ' +
+      'Look for a cause in the climate first (guide topic "troubleshooting"). No names, contact data, addresses or passwords; withAccount false leaves out the account. Write what happened, what was expected, when, and how to repeat it.',
+    destructive: true,
+    reachesOut: true,
+    input: feedbackCreate.extend({
+      agreed: z.string().optional().describe('The code of the preview the person has agreed to. A changed text needs a new preview.'),
+    }),
+    run: async ({ agreed, ...report }, { routes }) => {
+      const preview = await routes.post<FeedbackPreview>('/feedback/previews', report);
+      // Of what was asked, not of what is published: a device's last sign of life moves on while the person reads.
+      const code = createHash('sha256').update(JSON.stringify(report)).digest('hex').slice(0, 8);
+      if (agreed !== code) {
+        return {
+          sent: false,
+          willBePublic: preview,
+          next: `${agreed ? 'Nothing was sent: the text is not the one the code is for. ' : ''}Show the person the title and the whole text and say that it will be public. After their yes call again with the same values and agreed: "${code}".`,
+        };
+      }
+      const { url } = await routes.post<FeedbackSent>('/feedback', report).catch(error => {
+        // The route's own words: whether it may have arrived all the same decides about trying again.
+        if (error instanceof RouteRefusal && error.status === 503) throw new ToolRefusal(error.message);
+        throw error;
+      });
+      return { sent: true, url };
     },
   }),
 ];

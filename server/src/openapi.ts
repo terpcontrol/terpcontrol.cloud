@@ -66,6 +66,7 @@ const TAGS: readonly { name: string; description: string }[] = [
   { name: 'media', description: 'One picture or film: what is known about it, and its bytes.' },
   { name: 'alarms', description: 'The rules that watch a device, and the alerts they open.' },
   { name: 'news', description: "What's new: the change notes of the app's releases and of the firmware updates an account's devices installed." },
+  { name: 'feedback', description: 'Reports about the software itself, which are published as an issue.' },
   { name: 'members', description: 'Who is in a space besides its owner, and the invite codes that let somebody become one.' },
   { name: 'sharing', description: 'The links a grower hands out, and the public diaries they follow.' },
   { name: 'public', description: 'What is readable without a session: a public diary, a public profile, and the card a link is drawn as.' },

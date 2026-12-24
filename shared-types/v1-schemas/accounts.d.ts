@@ -1136,3 +1136,30 @@ export declare const apiTokenClientInfo: z.ZodObject<{
 export declare const apiTokenAuthorizationResult: z.ZodObject<{
     redirectTo: z.ZodString;
 }, z.core.$strip>;
+/**
+ * `POST /feedback/previews` and `POST /feedback`: a report about the software
+ * for the people who make it. It is published - the feedback form of the app
+ * files the same public issue - so the preview says word for word what will
+ * stand there, for the person to agree to. The service adds the time and the
+ * app's address once more.
+ */
+export declare const feedbackCreate: z.ZodObject<{
+    kind: z.ZodEnum<{
+        bug: "bug";
+        feature: "feature";
+        question: "question";
+    }>;
+    title: z.ZodString;
+    text: z.ZodString;
+    withAccount: z.ZodOptional<z.ZodBoolean>;
+    deviceId: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export declare const feedbackPreview: z.ZodObject<{
+    title: z.ZodString;
+    text: z.ZodString;
+    publishedAt: z.ZodString;
+}, z.core.$strip>;
+/** What `POST /feedback` answers. */
+export declare const feedbackSent: z.ZodObject<{
+    url: z.ZodString;
+}, z.core.$strip>;

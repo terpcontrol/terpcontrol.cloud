@@ -38,6 +38,7 @@ import { PlanModule } from './modules/v1/plan/plan.module';
 import { SchemeModule } from './modules/v1/scheme/scheme.module';
 import { SessionsModule } from './modules/v1/sessions/sessions.module';
 import { ApiTokensModule } from './modules/v1/api-tokens/api-tokens.module';
+import { FeedbackModule } from './modules/v1/feedback/feedback.module';
 import { McpModule } from './modules/v1/mcp/mcp.module';
 import { SharingModule } from './modules/v1/sharing/sharing.module';
 import { MembersModule } from './modules/v1/members/members.module';
@@ -107,6 +108,7 @@ import { WiringModule } from './wiring.module';
     SharingModule,
     NotificationModule,
     NewsModule,
+    FeedbackModule,
 
     // The same routes again, as tools for a person's AI assistant.
     McpModule,

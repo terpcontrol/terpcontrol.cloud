@@ -86,6 +86,9 @@ export const buildEnv = (environment: AppEnvironment): NodeJS.ProcessEnv => {
     SMTP_USER: 'smtp-test-user',
     SMTP_PASSWORD: 'smtp-test-password',
 
+    // A feedback service nobody runs: what would be published can be read, and nothing leaves the machine.
+    CUSTOM_SCRIPT_TAG: "<script src='http://127.0.0.1:1/widget.v1.0.0.js' data-repo='owner/repo'></script>",
+
     // Left on so the access log runs during the suite; the server's own output
     // is only printed with HARNESS_VERBOSE=1.
     LOG_FORMAT: 'combined',

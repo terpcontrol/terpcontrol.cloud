@@ -966,6 +966,39 @@ export interface ApiTokenAuthorizationResult {
   redirectTo: string;
 }
 
+export interface FeedbackCreate {
+  kind: 'bug' | 'feature' | 'question';
+  title: string;
+  text: string;
+  /**
+   * false leaves out the id and name of the account, which are published otherwise so that questions find their way.
+   */
+  withAccount?: boolean;
+  /**
+   * The device it is about: its type, firmware and last sign of life are added.
+   */
+  deviceId?: string;
+}
+
+export interface FeedbackPreview {
+  title: string;
+  /**
+   * The whole text as it will be published, with what is added about the account and the device.
+   */
+  text: string;
+  /**
+   * Where anybody will be able to read it.
+   */
+  publishedAt: string;
+}
+
+export interface FeedbackSent {
+  /**
+   * The public issue.
+   */
+  url: string;
+}
+
 export interface ChangeNote {
   /**
    * The note's file name in `changelog/`, without `.md`. Stable across builds, so a note collected twice is one note.

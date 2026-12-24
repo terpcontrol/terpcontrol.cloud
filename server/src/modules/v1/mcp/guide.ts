@@ -244,6 +244,8 @@ Patterns:
 - A target that "changes back by itself": a running plan.
 - A stand-alone lamp module dark by day: its space germinates or dries, it is more than 1 °C over its overheatAt, its brightness is 0, its two times are the same, or its temperature sensor does not answer.
 - A Plantalytix Socket (plug) off all the time: no reading from its sensor, which it needs in every mode but "timer" (and the CO2 sensor for "co2"); or a protection holds it.
+
+Where none of this explains it and the software itself looks wrong - a figure that cannot be, a setting that does not stick, a tool or this guide contradicting what the device does - offer the person to tell the developers, if you have the tool report_problem: it shows the text first and publishes it only after their yes. Without it (a connection that may only look, or an install without feedback) say so; the app has a feedback button beside the alerts where the install offers one. Growing problems, broken hardware and orders do not belong there.
 `;
 
 export const TOPICS = {

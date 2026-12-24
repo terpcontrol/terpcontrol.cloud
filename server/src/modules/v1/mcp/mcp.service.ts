@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { ConfigType } from '@nestjs/config';
 import { HttpAdapterHost } from '@nestjs/core';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import type { FastifyInstance } from 'fastify';
+import { feedbackConfig } from '@config/configuration';
 import { ApiTokenContext } from '@common/auth/token.service';
 import { errorText } from '@utils/error-text';
 import { logger } from '@utils/logger';
@@ -35,7 +37,10 @@ export class McpService {
     onerror: error => logger.debug(`MCP: ${errorText(error)}`),
   });
 
-  constructor(private readonly host: HttpAdapterHost) {}
+  constructor(
+    private readonly host: HttpAdapterHost,
+    @Inject(feedbackConfig.KEY) private readonly feedback: ConfigType<typeof feedbackConfig>,
+  ) {}
 
   public serve(request: Request, parsedBody: unknown, caller: Caller): Promise<Response> {
     return this.handler.fetch(request, {
@@ -58,7 +63,7 @@ export class McpService {
 
     const fastify = this.host.httpAdapter.getInstance<FastifyInstance>();
     const calls = toolContext(new RouteCalls(options => fastify.inject(options), token, `mcp-${context.apiTokenId}`));
-    for (const tool of toolsFor(mayChange)) tool.register(server, calls);
+    for (const tool of toolsFor(mayChange, this.feedback.channel !== null)) tool.register(server, calls);
 
     // The same guide again as resources, for clients that let a person attach one to a conversation.
     for (const topic of TOPIC_NAMES) {
@@ -74,4 +79,5 @@ export class McpService {
 }
 
 /** Reading for everybody, changing only where the person allowed it: a tool that would be refused is not offered. */
-export const toolsFor = (mayChange: boolean): readonly Tool[] => (mayChange ? [...READ_TOOLS, ...WRITE_TOOLS] : READ_TOOLS);
+export const toolsFor = (mayChange: boolean, takesReports: boolean): readonly Tool[] =>
+  mayChange ? [...READ_TOOLS, ...WRITE_TOOLS.filter(tool => takesReports || tool.name !== 'report_problem')] : READ_TOOLS;

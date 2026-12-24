@@ -96,11 +96,14 @@ export const readTool = <S extends ZodRawShape>(spec: Omit<ToolSpec<S>, 'annotat
 /**
  * A tool that changes something. `destructive` is what clients ask about before
  * every call: whatever overwrites or removes, and whatever acts on the hardware.
+ * `reachesOut` is one whose answer leaves the account.
  */
-export const writeTool = <S extends ZodRawShape>(spec: Omit<ToolSpec<S>, 'annotations'> & { destructive: boolean; idempotent?: boolean }): Tool => {
-  const { destructive, idempotent = false, ...rest } = spec;
+export const writeTool = <S extends ZodRawShape>(
+  spec: Omit<ToolSpec<S>, 'annotations'> & { destructive: boolean; idempotent?: boolean; reachesOut?: boolean },
+): Tool => {
+  const { destructive, idempotent = false, reachesOut = false, ...rest } = spec;
   return defineTool(
-    { ...rest, annotations: { readOnlyHint: false, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: false } },
+    { ...rest, annotations: { readOnlyHint: false, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: reachesOut } },
     false,
   );
 };

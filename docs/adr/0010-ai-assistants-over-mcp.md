@@ -62,6 +62,21 @@ cold night taken for a fault, or an old reading taken for now.
   allowed range beside each setting. Presets, ranges and settings are written from the tables in `shared-types`, and
   a test holds that every setting of the contract has a note. Whoever changes how a device regulates changes
   `guide.ts` with it.
+- **Tools and guide keep up with the app** (Chris, 2026-12-24). `server/test/support/mcp-coverage.ts` lists every route
+  a person's token opens, under the tool that uses it or under the reason none does; a route in neither fails
+  `mcp.spec.ts`, so whoever adds one decides (that the tool really calls it is not tested). Settings without a note and tools the guide names but nobody built fail
+  too. What a test cannot see - the firmware, a new meaning of an old field - is a rule shown to agents that touch it
+  (`.claude/rules/assistants.md`).
+- **A problem with the software is reported where the app's feedback form reports it** (Chris, 2026-12-24):
+  `report_problem` -> `POST /v1/feedback` -> BugDrop, a public GitHub issue. The server reads service and repository from
+  `CUSTOM_SCRIPT_TAG`, so both ways always end in the same place, and an install without the form is not offered the
+  tool. The first
+  call only answers the text and a code; sending takes the code, so a text nobody was shown is not sent. The code is of
+  what was asked: the device line is read anew, and BugDrop adds the time and the app's address. That the person said yes only the assistant knows, which is why the tool is marked destructive and clients ask.
+  The account's id and handle are published, as in the form, unless
+  `withAccount` is false. Mail addresses, API tokens and addresses with a password are refused, an `@name` calls nobody, and the issue says that an assistant wrote it.
+  Only a 4xx is told as "not taken": after anything else the issue may exist, and a second one would be a duplicate.
+  It is a changing tool: a connection that may only look publishes nothing.
 - **A running plan is not overruled silently.** `set_targets` and `change_settings` refuse what the running step would
   undo within the hour, name it, and tell the assistant to ask the person whether to pause the plan.
 - **An assistant registers itself** (RFC 7591), since nobody can list all of them in advance. This departs from

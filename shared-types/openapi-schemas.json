@@ -2176,6 +2176,76 @@
       "redirectTo"
     ]
   },
+  "FeedbackCreate": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "type": "string",
+        "enum": [
+          "bug",
+          "feature",
+          "question"
+        ]
+      },
+      "title": {
+        "type": "string",
+        "minLength": 5,
+        "maxLength": 200
+      },
+      "text": {
+        "type": "string",
+        "minLength": 10,
+        "maxLength": 5000
+      },
+      "withAccount": {
+        "description": "false leaves out the id and name of the account, which are published otherwise so that questions find their way.",
+        "type": "boolean"
+      },
+      "deviceId": {
+        "description": "The device it is about: its type, firmware and last sign of life are added.",
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "kind",
+      "title",
+      "text"
+    ]
+  },
+  "FeedbackPreview": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string",
+        "description": "The whole text as it will be published, with what is added about the account and the device."
+      },
+      "publishedAt": {
+        "type": "string",
+        "description": "Where anybody will be able to read it."
+      }
+    },
+    "required": [
+      "title",
+      "text",
+      "publishedAt"
+    ]
+  },
+  "FeedbackSent": {
+    "type": "object",
+    "properties": {
+      "url": {
+        "type": "string",
+        "description": "The public issue."
+      }
+    },
+    "required": [
+      "url"
+    ]
+  },
   "ChangeType": {
     "type": "string",
     "enum": [
