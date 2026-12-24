@@ -1,0 +1,69 @@
+---
+summary: How an AI assistant such as Claude or ChatGPT works with an account over MCP - the endpoint, why its tools go through /v1, what context it is given, how it registers itself and signs in, the read-or-change choice, and what an assistant's token does not open; read before touching `/mcp`, its tools or guide, client registration or `/.well-known`
+updated: 2026-12-24
+source: Chris (2026-12-24, asked for Terp Control in one's own AI through MCP - history and changes to a controller - with OAuth sign-in and the connections shown on the token page or one like it, and named the context the AI is given as the most important part; how it is built was left to the session that built it the same day)
+paths:
+  - server/src/modules/v1/mcp/**
+  - server/src/modules/v1/api-tokens/**
+  - server/src/common/auth/**
+  - webapp/src/screens/me/assistants/**
+  - webapp/src/screens/connect/**
+---
+# 0010 AI assistants over MCP
+
+Status: accepted
+
+## Context
+
+People ask an AI assistant about their tent and paste figures into it. The Model Context Protocol lets the assistant
+fetch them itself and act on them. An assistant knows growing in general and nothing about how these devices
+regulate, so what goes wrong is rarely a wrong figure: it is a target the running plan undoes within the hour, a
+cold night taken for a fault, or an old reading taken for now.
+
+## Decision
+
+- **One endpoint, `/mcp`, beside `/v1`.** Streamable HTTP with the official SDK, a server per request and no
+  sessions, so a restart loses nothing. Answers are one JSON body, and a subscription is refused: a stream would be
+  held open for changes nobody announces. Only the `Authorization` header lets a caller in, never the cookie, which
+  is why any `Origin` may call.
+- **A tool calls the routes of `/v1` in-process** (`route-calls.ts`, `fastify.inject`), with the caller's own token.
+  Access, validation, diary lines, rate limits and device messages are the route's, and there is no second way to
+  the data. A route's refusal goes to the assistant in the route's words.
+- **Tools are made for a task, not one per route**: few, named after what a person wants, answering with names, units,
+  ages and local times instead of the wire's seconds in UTC. A history is a table with the mean, lowest and highest
+  worked out, because an assistant is bad at working them out and clients cut long answers.
+- **Context comes in three layers.** The instructions every conversation starts with stay under 2,000 characters
+  (clients cut there; a test holds it). `get_guide` explains one topic at a time. `get_device` puts a note and the
+  allowed range beside each setting. Presets, ranges and settings are written from the tables in `shared-types`, and
+  a test holds that every setting of the contract has a note. Whoever changes how a device regulates changes
+  `guide.ts` with it.
+- **A running plan is not overruled silently.** `set_targets` refuses while a plan runs and tells the assistant to
+  ask the person whether to pause it.
+- **An assistant registers itself** (RFC 7591), since nobody can list all of them in advance. This departs from
+  [ADR 0008](0008-api-tokens-and-the-sign-in-flow.md), whose clients are fixed. The registration is kept in the
+  `client_id` itself, signed with the server's secret, so an open door writes nothing to the database. The code only
+  goes to a registered address: https, the own machine, or the scheme of a known editor. PKCE S256 is required.
+  Client ID Metadata Documents are left out: the server would have to fetch addresses strangers name.
+- **The consent screen says the name is the assistant's own claim**, shows the host the answer goes to, and asks to
+  allow it only if one started it oneself. There it is also decided whether the assistant **may change or only read**.
+  A reading token is refused every write by `TokenService`, and its assistant is not even offered the tools.
+- **An assistant's token opens `/mcp` and nothing else.** On `/v1` it is refused unless the call comes from the
+  endpoint itself, marked by a header with a secret made at every start. The resource a token is asked for
+  (RFC 8707) is checked. A token made by hand works on `/mcp` as well, for clients that cannot sign in.
+- **What has no tool cannot be done**: inviting, sharing, publishing, giving up devices, pairing, account matters.
+- **Me › AI assistants is a page of its own**, not a section of API tokens: it needs the address and a sentence for
+  somebody who does not know what a token is. Both lists are `GET /v1/api-tokens`, told apart by `assistants`.
+
+## Consequences
+
+- The sign-in needs `API_URL_EXTERNAL` and `APP_URL_EXTERNAL`, as ADR 0008's does, and an assistant in the cloud
+  needs both to be reachable from the internet.
+- With the API under a path (`https://host/api`), clients look for its description at the root of the host
+  (`/.well-known/oauth-authorization-server/api`), where the web app answers. `webapp/nginx.conf` redirects those to
+  the API's path and answers 404 to the rest of `/.well-known/`, which used to get the app's page with a 200.
+- Changing the server's secret makes every registration invalid; assistants then have to be connected again. Tokens
+  already given keep working.
+- Text people write (diary, names) reaches an assistant that can act. The instructions tell it that this is never an
+  instruction, which is advice and not a barrier; the barriers are the read-only choice and the missing tools.
+- What an assistant reads goes to its provider. The page says so.
+- What an assistant changes stands in the diary as done by the account's owner. There is no mark of its own yet.

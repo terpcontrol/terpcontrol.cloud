@@ -1,0 +1,203 @@
+import { DateTime } from 'luxon';
+import { CONFIGURATION_FIELDS, configurationFieldsOf } from '@fg2/shared-types/v1-schemas';
+import { clientIdOf, clientNameOf, isAcceptableRedirect, isRegisteredRedirect, registeredClientOf } from '@modules/v1/api-tokens/oauth-clients';
+import { TOPICS, TOPIC_NAMES, instructions } from '@modules/v1/mcp/guide';
+import { MOST_ROWS, stepFor, tableOf } from '@modules/v1/mcp/history';
+import { segment } from '@modules/v1/mcp/route-calls';
+import { noteOf, settingToStore, settingsOf, targetsOf, withTargets } from '@modules/v1/mcp/settings';
+import { clockOf, utcSecondsOf } from '@modules/v1/mcp/times';
+
+const SECRET = 'a-secret';
+const ZONE = 'Europe/Berlin';
+
+describe('an assistant as a client of the sign-in flow', () => {
+  it('carries its registration in its id, and takes no id this install did not sign', () => {
+    const client = { name: 'Claude', redirectUris: ['https://claude.ai/api/mcp/auth_callback'] };
+    const id = clientIdOf(client, SECRET) as string;
+
+    expect(registeredClientOf(id, SECRET)).toEqual(client);
+    expect(registeredClientOf(id, 'another-secret')).toBeNull();
+
+    const [payload, signature] = id.slice('mcp_'.length).split('.');
+    const forged = Buffer.from(JSON.stringify(['Claude', 'https://attacker.example/'])).toString('base64url');
+    expect(registeredClientOf(`mcp_${forged}.${signature}`, SECRET)).toBeNull();
+    expect(registeredClientOf(`mcp_${payload}`, SECRET)).toBeNull();
+    expect(registeredClientOf('garmin', SECRET)).toBeNull();
+  });
+
+  it('registers web pages over TLS, the own machine and known editors, and nothing a browser would run or misread', () => {
+    for (const address of [
+      'https://claude.ai/api/mcp/auth_callback',
+      'http://localhost:4711/callback',
+      'http://127.0.0.1/',
+      'cursor://anysphere.cursor-mcp/oauth/callback',
+    ]) {
+      expect([address, isAcceptableRedirect(address)]).toEqual([address, true]);
+    }
+    for (const address of [
+      'http://claude.ai/callback',
+      'javascript://claude.ai/%0aalert(1)',
+      'data:text/html,hello',
+      'https://claude.ai@attacker.example/',
+      'https://claude.ai/callback#part',
+      'http://localhost.attacker.example/',
+      'nothing',
+      7,
+    ]) {
+      expect([address, isAcceptableRedirect(address)]).toEqual([address, false]);
+    }
+  });
+
+  it('holds a request to the registered address, but for the port on the own machine', () => {
+    const client = { name: 'Code', redirectUris: ['http://localhost/callback', 'https://claude.ai/cb'] };
+    expect(isRegisteredRedirect(client, 'http://localhost:51234/callback')).toBe(true);
+    expect(isRegisteredRedirect(client, 'http://localhost:51234/other')).toBe(false);
+    expect(isRegisteredRedirect(client, 'http://127.0.0.1:51234/callback')).toBe(false);
+    expect(isRegisteredRedirect(client, 'https://claude.ai:8443/cb')).toBe(false);
+  });
+
+  it('shows a name on one line, without what could turn it around, and the host where there is none', () => {
+    expect(clientNameOf('  Claude\n\u202Eedoc ', [])).toBe('Claude edoc');
+    expect(clientNameOf(undefined, ['https://claude.ai/cb'])).toBe('claude.ai');
+    expect(clientNameOf('x'.repeat(200), [])).toHaveLength(60);
+  });
+});
+
+describe("times on the account's clock", () => {
+  const winter = DateTime.fromISO('2026-01-10T12:00:00Z');
+  const summer = DateTime.fromISO('2026-07-10T12:00:00Z');
+
+  it('go to the device in UTC and come back as they were', () => {
+    expect(utcSecondsOf('06:30', ZONE, winter)).toBe(5.5 * 3600);
+    expect(utcSecondsOf('06:30', ZONE, summer)).toBe(4.5 * 3600);
+    expect(utcSecondsOf('00:30', ZONE, winter)).toBe(23.5 * 3600);
+    expect(clockOf(23.5 * 3600, ZONE, winter)).toBe('00:30');
+    expect(utcSecondsOf('24:00', ZONE)).toBeNull();
+    expect(utcSecondsOf('soon', ZONE)).toBeNull();
+  });
+});
+
+const controller = (configuration: Record<string, unknown> | null) => ({ type: 'controller', configuration, control: null });
+
+describe('targets put into a document', () => {
+  it('moves what was named and keeps everything else, unknown keys included', () => {
+    const before = {
+      workmode: 'small',
+      'day.temperature': 24,
+      day: { humidity: 60, odd: 1 },
+      night: { temperature: 20, humidity: 55 },
+      daynight: { day: 5 * 3600, night: 23 * 3600, linearChange: 1 },
+      future: { key: true },
+    };
+    const after = withTargets(controller(before), { dayTemperature: 26, lightHours: 12 }, 'UTC');
+
+    expect(after).toEqual({
+      workmode: 'small',
+      day: { temperature: 26, humidity: 60, odd: 1 },
+      night: { temperature: 20, humidity: 55 },
+      daynight: { day: 5 * 3600, night: 17 * 3600, linearChange: 1 },
+      future: { key: true },
+    });
+    expect(before['day.temperature']).toBe(24);
+    expect(targetsOf(controller(after), 'UTC')).toMatchObject({ dayTemperature: 26, lightsOnAt: '05:00', lightHours: 12 });
+  });
+
+  it('refuses what a device cannot hold, and a device that never sent its settings', () => {
+    expect(() => withTargets(controller(null), { dayTemperature: 26 }, 'UTC')).toThrow(/not sent its settings/);
+    expect(() => withTargets(controller({}), { dayTemperature: 60 }, 'UTC')).toThrow(/between 15 and 35/);
+    expect(() => withTargets({ ...controller({}), type: 'fan' }, { co2: 900 }, 'UTC')).toThrow(/holds no target/);
+    expect(() => withTargets({ ...controller({}), type: 'fan' }, { lightHours: 12 }, 'UTC')).toThrow(/change_settings/);
+    expect(() => withTargets(controller({}), { lightsOnAt: 'noon' }, 'UTC')).toThrow(/HH:MM/);
+  });
+});
+
+describe('settings in words', () => {
+  it('has a note on every setting of every type of device', () => {
+    const without = Object.keys(CONFIGURATION_FIELDS).flatMap(type =>
+      Object.keys(configurationFieldsOf(type))
+        .filter(name => !noteOf(name, type))
+        .map(name => `${type}.${name}`),
+    );
+    expect(without).toEqual([]);
+  });
+
+  it('says a time as a time, a code as its word and a switch as on or off', () => {
+    const plug = settingsOf(
+      {
+        type: 'plug',
+        control: null,
+        configuration: { workmode: 'timer', usedaynight: 1, daynight: { day: 3600 }, timer: { timeframes: [{ ontime: 7200, duration: 15 }] } },
+      },
+      'UTC',
+    );
+    expect(plug.plugMode.now).toBe('timer');
+    expect(plug.dayNight.now).toBe(true);
+    expect(plug.dayFrom).toMatchObject({ now: '01:00', allowed: 'HH:MM' });
+    expect(plug.timerWindows.now).toEqual([{ at: '02:00', minutes: 15 }]);
+    expect(settingsOf({ type: 'fan', control: null, configuration: { mode: 3 } }, 'UTC').fanMode.now).toBe('both');
+
+    expect(settingToStore('timerWindows', [{ at: '02:00', minutes: 15 }], 'UTC')).toEqual([{ ontime: 7200, duration: 15 }]);
+    expect(settingToStore('lightsOn', '06:00', 'UTC')).toBe(21600);
+    expect(settingToStore('plugMode', 'heater', 'UTC')).toBe('heater');
+  });
+});
+
+describe('a history as a table', () => {
+  it('picks a round window that keeps the table short, and never more rows than the most', () => {
+    expect(stepFor(24 * 3600)).toBe(600);
+    expect(stepFor(30 * 24 * 3600)).toBe(6 * 3600);
+    expect(stepFor(24 * 3600, 300)).toBe(300);
+    expect((24 * 3600 * 30) / stepFor(24 * 3600 * 30, 60)).toBeLessThanOrEqual(MOST_ROWS);
+  });
+
+  it('puts the series side by side and sums each up', () => {
+    const at = (hour: number) => `2026-01-10T0${hour}:00:00.000Z`;
+    const table = tableOf(
+      {
+        deviceId: 'a',
+        startsAt: at(0),
+        endsAt: at(3),
+        stepSeconds: 3600,
+        metrics: [
+          {
+            metric: 'temperature',
+            points: [
+              { measuredAt: at(1), value: 20 },
+              { measuredAt: at(2), value: 25, max: 27 },
+              { measuredAt: at(3), value: null },
+            ],
+          },
+        ],
+        outputs: [{ output: 'heater', points: [{ measuredAt: at(1), value: 0.333333 }] }],
+      },
+      ZONE,
+    );
+    expect(table.columns).toEqual(['time', 'temperature', 'output:heater']);
+    expect(table.rows).toEqual([
+      ['2026-01-10 02:00', 20, 0.33],
+      ['2026-01-10 03:00', 25, null],
+    ]);
+    expect(table.summary.temperature).toEqual({ mean: 22.5, min: 20, max: 27, windowsWithoutValue: 1 });
+  });
+});
+
+describe('what an assistant is told', () => {
+  it('fits into what clients keep of the instructions', () => {
+    expect(instructions(true).length).toBeLessThanOrEqual(2000);
+    expect(instructions(false).length).toBeLessThanOrEqual(2000);
+  });
+
+  it('has a text on every topic, short enough to read in one go, with no figure missing', () => {
+    for (const topic of TOPIC_NAMES) {
+      const text = TOPICS[topic].text();
+      expect(text.length).toBeGreaterThan(300);
+      expect(text.length).toBeLessThan(12_000);
+      expect(text).not.toMatch(/undefined|NaN|\[object/);
+    }
+  });
+});
+
+it('keeps an id an assistant made up inside its own segment of the path', () => {
+  expect(segment('../me')).toBe('%2E%2E%2Fme');
+  expect(segment('a?b#c')).toBe('a%3Fb%23c');
+});

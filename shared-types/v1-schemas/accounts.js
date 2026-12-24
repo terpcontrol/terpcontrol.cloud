@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.apiTokenFlowClient = exports.apiTokenClient = exports.pushPayload = exports.adminUserUpdate = exports.adminUserCreate = exports.adminUserPage = exports.notificationLogEntry = exports.notificationSubjectType = exports.telegramLink = exports.pushSubscriptionCreate = exports.pushSubscription = exports.pushSubscriptionKeys = exports.passwordResetRedemption = exports.passwordResetCreate = exports.automationSession = exports.automationSessionCreate = exports.sessionRefresh = exports.sessionResult = exports.demoOffer = exports.sessionUser = exports.sessionCreate = exports.sessionPage = exports.session = exports.sessionTokens = exports.authToken = exports.termsAcceptanceCreate = exports.userActivation = exports.signupUser = exports.userCreate = exports.emailChange = exports.accountDeletion = exports.passwordChange = exports.emailAlarmsCreate = exports.meUpdate = exports.me = exports.meClimateRetention = exports.premium = exports.premiumFree = exports.user = exports.notificationSettings = exports.quietHours = exports.notificationRouting = exports.notificationChannels = exports.telegramChannel = exports.webhookChannel = exports.notificationCategory = exports.userRetention = exports.userPreferences = exports.layoutSeen = exports.userPrivacy = void 0;
-exports.apiTokenAuthorizationResult = exports.apiTokenAuthorization = exports.apiTokenCreated = exports.apiTokenUpdate = exports.apiTokenCreate = exports.apiTokenPage = exports.apiToken = void 0;
+exports.apiTokenAuthorizationResult = exports.apiTokenClientInfo = exports.apiTokenAuthorization = exports.apiTokenCreated = exports.apiTokenUpdate = exports.apiTokenCreate = exports.apiTokenPage = exports.apiToken = exports.apiTokenAccess = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 /**
@@ -533,12 +533,17 @@ exports.pushPayload = (0, common_js_1.named)('PushPayload', zod_1.z.object({
 /**
  * Which client an API token was handed to. `manual` is one a person made on the
  * account screen and copied somewhere themselves; the others came out of the
- * sign-in flow that client starts (`GET /oauth/authorize`), and the flow names
- * no other.
+ * sign-in flow that client starts (`GET /oauth/authorize`). `mcp` is every AI
+ * assistant: which one it is, is the token's name, as the assistant gave it.
  */
-exports.apiTokenClient = zod_1.z.enum(['manual', 'swagger', 'garmin']);
-/** The clients the sign-in flow knows: `client_id` of `GET /oauth/authorize`. */
-exports.apiTokenFlowClient = exports.apiTokenClient.exclude(['manual']);
+exports.apiTokenClient = zod_1.z.enum(['manual', 'swagger', 'garmin', 'mcp']);
+/**
+ * The clients the sign-in flow knows by name. Any other `client_id` of
+ * `GET /oauth/authorize` is an assistant's, handed out by `POST /oauth/register`.
+ */
+exports.apiTokenFlowClient = exports.apiTokenClient.exclude(['manual', 'mcp']);
+/** What a token may do: look, or look and change. Only an assistant's can be told to look alone. */
+exports.apiTokenAccess = zod_1.z.enum(['read', 'write']);
 /**
  * An API token, as the account screen lists it.
  *
@@ -552,12 +557,16 @@ exports.apiTokenFlowClient = exports.apiTokenClient.exclude(['manual']);
  * A token opens what a session of its owner opens, minus what keeps the account
  * itself: the sessions, the tokens, the password, the login address and deleting
  * the account need a session. It is never an administrator.
+ *
+ * An assistant's token (`client: 'mcp'`) opens the MCP endpoint alone, not the
+ * routes themselves, and only looks where its `access` says so.
  */
 exports.apiToken = (0, common_js_1.named)('ApiToken', zod_1.z.object({
     id: (0, common_js_1.id)(),
     name: zod_1.z.string(),
     hint: zod_1.z.string().describe('The first characters of the secret, for telling tokens apart.'),
     client: exports.apiTokenClient,
+    access: exports.apiTokenAccess,
     createdAt: (0, common_js_1.instant)(),
     lastUsedAt: (0, common_js_1.instant)().nullable().describe('Recorded at most once a minute.'),
 }));
@@ -577,12 +586,19 @@ exports.apiTokenCreated = (0, common_js_1.named)('ApiTokenCreated', exports.apiT
  * `GET /oauth/authorize` passed them on, and are checked again here.
  */
 exports.apiTokenAuthorization = (0, common_js_1.named)('ApiTokenAuthorization', zod_1.z.object({
-    clientId: exports.apiTokenFlowClient,
-    redirectUri: zod_1.z.string().url(),
-    state: zod_1.z.string().max(500).optional(),
+    clientId: zod_1.z.string().min(1).max(3000).describe('A client the flow knows by name, or the id `POST /oauth/register` gave an assistant.'),
+    redirectUri: zod_1.z.string().url().max(2000),
+    state: zod_1.z.string().max(2000).optional(),
     codeChallenge: zod_1.z.string().min(43).max(128).optional(),
     codeChallengeMethod: zod_1.z.enum(['S256', 'plain']).optional(),
+    access: exports.apiTokenAccess.optional().describe('What an assistant may do; `write` where nothing is said. The other clients take no choice.'),
     allow: zod_1.z.boolean().describe('false answers the client `access_denied`.'),
 }));
+/**
+ * `GET /api-tokens/clients?clientId=`: who is asking on the consent screen. An
+ * assistant's `name` is what it called itself when it registered - nobody has
+ * checked it, which is why the screen shows the address beside it.
+ */
+exports.apiTokenClientInfo = (0, common_js_1.named)('ApiTokenClientInfo', zod_1.z.object({ client: exports.apiTokenClient.exclude(['manual']), name: zod_1.z.string() }));
 /** Where the browser goes next: the client's address, with the code or the refusal. */
 exports.apiTokenAuthorizationResult = (0, common_js_1.named)('ApiTokenAuthorizationResult', zod_1.z.object({ redirectTo: zod_1.z.string() }));

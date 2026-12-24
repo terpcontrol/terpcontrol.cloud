@@ -356,7 +356,7 @@ describe('the sign-in flow', () => {
       )
       .expect(400);
     await anonymous()
-      .get(`/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=${encodeURIComponent(GARMIN_REDIRECT)}&state=${'s'.repeat(501)}`)
+      .get(`/oauth/authorize?response_type=code&client_id=garmin&redirect_uri=${encodeURIComponent(GARMIN_REDIRECT)}&state=${'s'.repeat(2001)}`)
       .expect(400);
     // A name every object has is no client either.
     await anonymous().get(`/oauth/authorize?response_type=code&client_id=constructor`).expect(400);

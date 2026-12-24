@@ -93,6 +93,8 @@ export const HELP_TOPICS = [
   'timezone',
   'sessions',
   'apiTokens',
+  'assistants',
+  'assistantAccess',
   'accountExport',
   'deleteAccount',
   'passwordChange',

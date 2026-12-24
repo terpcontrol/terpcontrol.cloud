@@ -10,6 +10,8 @@ import { Model } from 'mongoose';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AuthToken } from '@fg2/shared-types/v1';
 import { DataStoredInToken } from '@common/auth/auth.interface';
+import { forbidden } from '@common/v1/problem';
+import { sameSecret } from '@common/same-secret';
 import { routePath } from '@common/route-path';
 import { MODEL_V1 } from '@database/models';
 import { StoredApiToken } from '@database/schemas/v1/api-tokens.schema';
@@ -35,6 +37,26 @@ export interface AuthContext {
   /** The API token this request came in with, instead of a session; absent or null for everything else. */
   apiTokenId?: string | null;
 }
+
+/** An API token's caller, and what kind of token it is. */
+export interface ApiTokenContext extends AuthContext {
+  /** An AI assistant's: it opens the MCP endpoint, and the routes only through that. */
+  forMcp: boolean;
+  readOnly: boolean;
+}
+
+/**
+ * The header by which the MCP endpoint's own calls to the routes are told from
+ * anybody else's, and what it says: a secret of this process that never leaves
+ * it. Without it an assistant's token opens no route.
+ */
+export const INTERNAL_CALL_HEADER = 'x-terpcontrol-internal-call';
+export const INTERNAL_CALL_SECRET = randomUUID();
+
+const isInternalCall = (request: FastifyRequest): boolean => {
+  const said = request.headers[INTERNAL_CALL_HEADER];
+  return typeof said === 'string' && sameSecret(said, INTERNAL_CALL_SECRET);
+};
 
 /**
  * How an API token starts: a secret a person pastes somewhere is easier to
@@ -178,6 +200,11 @@ export class TokenService {
         if (!candidate.startsWith(API_TOKEN_PREFIX)) continue;
         const caller = await this.resolveApiToken(candidate);
         if (!caller) continue;
+        // An assistant was let in to use the tools, and a token it was tricked out of should be worth no more than them.
+        if (caller.forMcp && !isInternalCall(request)) continue;
+        if (caller.readOnly && request.method !== 'GET' && request.method !== 'HEAD') {
+          throw forbidden('read_only_token', 'This assistant may look, but not change anything.');
+        }
         request.auth = caller;
         request.authTokenType = 'api';
         return true;
@@ -257,7 +284,7 @@ export class TokenService {
   }
 
   /** The caller behind an API token's secret, or `null` for one that is unknown, revoked or of an account that is gone. */
-  public resolveApiToken(secret: string): Promise<AuthContext | null> {
+  public resolveApiToken(secret: string): Promise<ApiTokenContext | null> {
     return this.resolveApiTokenRow({ secretHash: hashSecret(secret) }, true);
   }
 
@@ -267,8 +294,8 @@ export class TokenService {
    * the account acts on the next request. A token is never an administrator,
    * whoever made it: the admin routes take a session and nothing else.
    */
-  private async resolveApiTokenRow(match: Record<string, string>, used: boolean): Promise<AuthContext | null> {
-    const [row] = await this.apiTokens.aggregate<CallerRow & { id: string; userId: string; lastUsedAt: Date | null }>([
+  private async resolveApiTokenRow(match: Record<string, string>, used: boolean): Promise<ApiTokenContext | null> {
+    const [row] = await this.apiTokens.aggregate<CallerRow & Pick<StoredApiToken, 'id' | 'userId' | 'client' | 'access' | 'lastUsedAt'>>([
       { $match: match },
       { $limit: 1 },
       { $lookup: { from: this.users.collection.name, localField: 'userId', foreignField: 'id', as: 'account' } },
@@ -277,6 +304,8 @@ export class TokenService {
           _id: 0,
           id: 1,
           userId: 1,
+          client: 1,
+          access: 1,
           lastUsedAt: 1,
           isActive: { $arrayElemAt: ['$account.isActive', 0] },
           deletionStartedAt: { $arrayElemAt: ['$account.deletionStartedAt', 0] },
@@ -295,6 +324,15 @@ export class TokenService {
         .catch(() => undefined);
     }
 
-    return { userId: row.userId, isAdmin: false, isDemo: false, demoOwnerId: null, sessionId: null, apiTokenId: row.id };
+    return {
+      userId: row.userId,
+      isAdmin: false,
+      isDemo: false,
+      demoOwnerId: null,
+      sessionId: null,
+      apiTokenId: row.id,
+      forMcp: row.client === 'mcp',
+      readOnly: row.access === 'read',
+    };
   }
 }

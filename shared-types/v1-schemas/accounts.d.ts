@@ -996,18 +996,27 @@ export declare const pushPayload: z.ZodObject<{
 /**
  * Which client an API token was handed to. `manual` is one a person made on the
  * account screen and copied somewhere themselves; the others came out of the
- * sign-in flow that client starts (`GET /oauth/authorize`), and the flow names
- * no other.
+ * sign-in flow that client starts (`GET /oauth/authorize`). `mcp` is every AI
+ * assistant: which one it is, is the token's name, as the assistant gave it.
  */
 export declare const apiTokenClient: z.ZodEnum<{
     manual: "manual";
     swagger: "swagger";
     garmin: "garmin";
+    mcp: "mcp";
 }>;
-/** The clients the sign-in flow knows: `client_id` of `GET /oauth/authorize`. */
+/**
+ * The clients the sign-in flow knows by name. Any other `client_id` of
+ * `GET /oauth/authorize` is an assistant's, handed out by `POST /oauth/register`.
+ */
 export declare const apiTokenFlowClient: z.ZodEnum<{
     swagger: "swagger";
     garmin: "garmin";
+}>;
+/** What a token may do: look, or look and change. Only an assistant's can be told to look alone. */
+export declare const apiTokenAccess: z.ZodEnum<{
+    write: "write";
+    read: "read";
 }>;
 /**
  * An API token, as the account screen lists it.
@@ -1022,6 +1031,9 @@ export declare const apiTokenFlowClient: z.ZodEnum<{
  * A token opens what a session of its owner opens, minus what keeps the account
  * itself: the sessions, the tokens, the password, the login address and deleting
  * the account need a session. It is never an administrator.
+ *
+ * An assistant's token (`client: 'mcp'`) opens the MCP endpoint alone, not the
+ * routes themselves, and only looks where its `access` says so.
  */
 export declare const apiToken: z.ZodObject<{
     id: z.ZodString;
@@ -1031,6 +1043,11 @@ export declare const apiToken: z.ZodObject<{
         manual: "manual";
         swagger: "swagger";
         garmin: "garmin";
+        mcp: "mcp";
+    }>;
+    access: z.ZodEnum<{
+        write: "write";
+        read: "read";
     }>;
     createdAt: z.ZodISODateTime;
     lastUsedAt: z.ZodNullable<z.ZodISODateTime>;
@@ -1044,6 +1061,11 @@ export declare const apiTokenPage: z.ZodObject<{
             manual: "manual";
             swagger: "swagger";
             garmin: "garmin";
+            mcp: "mcp";
+        }>;
+        access: z.ZodEnum<{
+            write: "write";
+            read: "read";
         }>;
         createdAt: z.ZodISODateTime;
         lastUsedAt: z.ZodNullable<z.ZodISODateTime>;
@@ -1067,6 +1089,11 @@ export declare const apiTokenCreated: z.ZodObject<{
         manual: "manual";
         swagger: "swagger";
         garmin: "garmin";
+        mcp: "mcp";
+    }>;
+    access: z.ZodEnum<{
+        write: "write";
+        read: "read";
     }>;
     createdAt: z.ZodISODateTime;
     lastUsedAt: z.ZodNullable<z.ZodISODateTime>;
@@ -1078,10 +1105,7 @@ export declare const apiTokenCreated: z.ZodObject<{
  * `GET /oauth/authorize` passed them on, and are checked again here.
  */
 export declare const apiTokenAuthorization: z.ZodObject<{
-    clientId: z.ZodEnum<{
-        swagger: "swagger";
-        garmin: "garmin";
-    }>;
+    clientId: z.ZodString;
     redirectUri: z.ZodString;
     state: z.ZodOptional<z.ZodString>;
     codeChallenge: z.ZodOptional<z.ZodString>;
@@ -1089,7 +1113,24 @@ export declare const apiTokenAuthorization: z.ZodObject<{
         S256: "S256";
         plain: "plain";
     }>>;
+    access: z.ZodOptional<z.ZodEnum<{
+        write: "write";
+        read: "read";
+    }>>;
     allow: z.ZodBoolean;
+}, z.core.$strip>;
+/**
+ * `GET /api-tokens/clients?clientId=`: who is asking on the consent screen. An
+ * assistant's `name` is what it called itself when it registered - nobody has
+ * checked it, which is why the screen shows the address beside it.
+ */
+export declare const apiTokenClientInfo: z.ZodObject<{
+    client: z.ZodEnum<{
+        swagger: "swagger";
+        garmin: "garmin";
+        mcp: "mcp";
+    }>;
+    name: z.ZodString;
 }, z.core.$strip>;
 /** Where the browser goes next: the client's address, with the code or the refusal. */
 export declare const apiTokenAuthorizationResult: z.ZodObject<{

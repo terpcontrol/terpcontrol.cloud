@@ -290,6 +290,7 @@ describe('the rows', () => {
     expect(doors()).toEqual([
       '/me/notifications',
       '/me/account',
+      '/me/assistants',
       '/me/api-tokens',
       '/me/appearance',
       '/me/diary',
@@ -508,7 +509,7 @@ describe('what is empty', () => {
     const off = draw();
     expect(await lineUnder('All grows')).toBe('2 running · 1 finished');
     expect(screen.getByRole('link', { name: /^All grows/ })).toHaveAttribute('href', '/grows');
-    expect(doors().slice(4, 7)).toEqual(['/me/diary', '/grows', '/me/privacy']);
+    expect(doors().slice(5, 8)).toEqual(['/me/diary', '/grows', '/me/privacy']);
     off.unmount();
 
     server.mine = [];

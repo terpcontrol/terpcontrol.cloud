@@ -1944,7 +1944,15 @@
         "enum": [
           "manual",
           "swagger",
-          "garmin"
+          "garmin",
+          "mcp"
+        ]
+      },
+      "access": {
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
         ]
       },
       "createdAt": {
@@ -1971,6 +1979,7 @@
       "name",
       "hint",
       "client",
+      "access",
       "createdAt",
       "lastUsedAt"
     ]
@@ -2042,7 +2051,15 @@
         "enum": [
           "manual",
           "swagger",
-          "garmin"
+          "garmin",
+          "mcp"
+        ]
+      },
+      "access": {
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
         ]
       },
       "createdAt": {
@@ -2073,6 +2090,7 @@
       "name",
       "hint",
       "client",
+      "access",
       "createdAt",
       "lastUsedAt",
       "token"
@@ -2083,18 +2101,18 @@
     "properties": {
       "clientId": {
         "type": "string",
-        "enum": [
-          "swagger",
-          "garmin"
-        ]
+        "minLength": 1,
+        "maxLength": 3000,
+        "description": "A client the flow knows by name, or the id `POST /oauth/register` gave an assistant."
       },
       "redirectUri": {
         "type": "string",
+        "maxLength": 2000,
         "format": "uri"
       },
       "state": {
         "type": "string",
-        "maxLength": 500
+        "maxLength": 2000
       },
       "codeChallenge": {
         "type": "string",
@@ -2108,6 +2126,14 @@
           "plain"
         ]
       },
+      "access": {
+        "description": "What an assistant may do; `write` where nothing is said. The other clients take no choice.",
+        "type": "string",
+        "enum": [
+          "read",
+          "write"
+        ]
+      },
       "allow": {
         "type": "boolean",
         "description": "false answers the client `access_denied`."
@@ -2117,6 +2143,26 @@
       "clientId",
       "redirectUri",
       "allow"
+    ]
+  },
+  "ApiTokenClientInfo": {
+    "type": "object",
+    "properties": {
+      "client": {
+        "type": "string",
+        "enum": [
+          "swagger",
+          "garmin",
+          "mcp"
+        ]
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "client",
+      "name"
     ]
   },
   "ApiTokenAuthorizationResult": {

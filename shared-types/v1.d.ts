@@ -893,7 +893,8 @@ export interface ApiToken {
    * The first characters of the secret, for telling tokens apart.
    */
   hint: string;
-  client: 'manual' | 'swagger' | 'garmin';
+  client: 'manual' | 'swagger' | 'garmin' | 'mcp';
+  access: 'read' | 'write';
   createdAt: string;
   /**
    * Recorded at most once a minute.
@@ -924,7 +925,8 @@ export interface ApiTokenCreated {
    * The first characters of the secret, for telling tokens apart.
    */
   hint: string;
-  client: 'manual' | 'swagger' | 'garmin';
+  client: 'manual' | 'swagger' | 'garmin' | 'mcp';
+  access: 'read' | 'write';
   createdAt: string;
   /**
    * Recorded at most once a minute.
@@ -937,15 +939,27 @@ export interface ApiTokenCreated {
 }
 
 export interface ApiTokenAuthorization {
-  clientId: 'swagger' | 'garmin';
+  /**
+   * A client the flow knows by name, or the id `POST /oauth/register` gave an assistant.
+   */
+  clientId: string;
   redirectUri: string;
   state?: string;
   codeChallenge?: string;
   codeChallengeMethod?: 'S256' | 'plain';
   /**
+   * What an assistant may do; `write` where nothing is said. The other clients take no choice.
+   */
+  access?: 'read' | 'write';
+  /**
    * false answers the client `access_denied`.
    */
   allow: boolean;
+}
+
+export interface ApiTokenClientInfo {
+  client: 'swagger' | 'garmin' | 'mcp';
+  name: string;
 }
 
 export interface ApiTokenAuthorizationResult {

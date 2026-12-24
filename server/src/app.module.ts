@@ -38,6 +38,7 @@ import { PlanModule } from './modules/v1/plan/plan.module';
 import { SchemeModule } from './modules/v1/scheme/scheme.module';
 import { SessionsModule } from './modules/v1/sessions/sessions.module';
 import { ApiTokensModule } from './modules/v1/api-tokens/api-tokens.module';
+import { McpModule } from './modules/v1/mcp/mcp.module';
 import { SharingModule } from './modules/v1/sharing/sharing.module';
 import { MembersModule } from './modules/v1/members/members.module';
 import { SpaceModule } from './modules/v1/space/space.module';
@@ -106,6 +107,9 @@ import { WiringModule } from './wiring.module';
     SharingModule,
     NotificationModule,
     NewsModule,
+
+    // The same routes again, as tools for a person's AI assistant.
+    McpModule,
 
     // The probes, the daily sweep for records nothing can reach any more, and
     // the nightly one that summarises climate past its window.

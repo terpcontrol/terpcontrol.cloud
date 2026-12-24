@@ -1,0 +1,243 @@
+import type { Device } from '@fg2/shared-types/v1';
+import {
+  type ConfigurationField,
+  type FieldSetting,
+  TARGET_RANGES,
+  type TargetPath,
+  configurationFieldsOf,
+  figureAt,
+  isSection,
+  lightWindowOf,
+  lightWindowTimes,
+  sectionOf,
+  valueAt,
+  workModeOf,
+} from '@fg2/shared-types/v1-schemas';
+import { clockOf, utcSecondsOf } from './times';
+
+/**
+ * A device's document in words an assistant can use, and what it wants changed
+ * put back into the document: names instead of paths, the account's clock
+ * instead of UTC seconds, and the range beside every figure.
+ */
+
+/** What each setting does. A test holds this list against the fields the contract offers. */
+export const SETTING_NOTES: Readonly<Record<string, string>> = {
+  control: 'Whether the device regulates at all. Off switches heating, light, CO2 and drying off.',
+  drying: 'Drying spell: night temperature and humidity round the clock, dark, no CO2. Off goes back to the mode before.',
+  mode: 'Work mode, see get_guide topic "climate_control". Changing it changes what light, CO2 and cooling do.',
+  energySaving: 'The back-wall fan stands still while the compressor rests.',
+  germinationWarnTooHumid: 'Whether the "too humid" alarm goes on warning during germination.',
+  germinationHumidifier: 'Whether a humidifier socket holds the humidity during germination.',
+  compressorRest: 'Seconds the compressor rests at least between two runs. Shorter wears it out.',
+  sunrise: 'Minutes the lamp takes to come up when the light comes on.',
+  sunset: 'Minutes the lamp takes to go down before the light goes off.',
+  co2Night: 'Dose CO2 in the dark as well. Only useful for roots in deep water culture; leaves take none up at night.',
+  maintenanceLight: 'The lamp stays dimly on during maintenance, at night too.',
+  clipFan: 'Per cent of the clip fan.',
+  innerFans: 'Per cent of the inner circulation fans.',
+  plugMode: 'What the socket switches by: its own sensor (heater, cooler, humidify, dehumidify, co2), its timer, or off.',
+  dayNight: 'Use separate switch points by night.',
+  dayFrom: 'When the day switch points begin.',
+  nightFrom: 'When the night switch points begin.',
+  co2On: 'Switch on below this many ppm.',
+  co2Off: 'Switch off above this many ppm.',
+  co2Dosing: '"const" doses all the time below the switch-on point, "periodic" only for co2For minutes every co2Every minutes.',
+  co2Every: 'Minutes from one dosing window to the next.',
+  co2For: 'Minutes a dosing window lasts; shorter than co2Every.',
+  timerWindows: 'Daily windows as a list of {"at":"HH:MM","minutes":n}. Replaces the whole list.',
+  overheatOff: 'Switch off when it gets too warm, whatever the mode wants.',
+  overheatAt: 'Too warm above this many °C.',
+  overheatBack: 'Released once it is this many degrees cooler.',
+  coldOff: 'Switch off when it gets too cold.',
+  coldAt: 'Too cold below this many °C.',
+  coldBack: 'Released once it is this many degrees warmer.',
+  leastTimes: 'Keep least on and off times.',
+  leastOnSeconds: 'Seconds it stays on at least.',
+  leastOffSeconds: 'Seconds it stays off at least.',
+  fanMode: 'What the speed follows: "fixed", "temperature", "humidity", or "both" (whichever is further over its target).',
+  fixedDay: 'Per cent by day in the fixed mode.',
+  fixedNight: 'Per cent by night in the fixed mode.',
+  mostDay: 'The most it runs at by day, in per cent.',
+  mostNight: 'The most it runs at by night, in per cent.',
+  least: 'The least it runs at, in per cent.',
+  lightsOn: 'When the light comes on.',
+  lightsOff: 'When the light goes off.',
+  brightness: 'The most the lamp gets to, in per cent.',
+};
+
+const SWITCH_POINT = /^(heater|cooler|humidify|dehumidify)(Day|Night)(On|Off)$/;
+
+export const noteOf = (name: string, type: string): string | null => {
+  // One name, two devices: a lamp starts dimming where a socket switches off.
+  if (type === 'light' && name === 'overheatAt') return 'The lamp starts dimming at this many °C, to protect itself and the plants.';
+  const point = SWITCH_POINT.exec(name);
+  if (point) return `In plugMode "${point[1]}": switches ${point[3].toLowerCase()} at this reading by ${point[2].toLowerCase()}.`;
+  return SETTING_NOTES[name] ?? null;
+};
+
+/** The settings that are times of day, which an assistant reads and writes as "HH:MM". */
+const TIMES_OF_DAY = new Set(['dayFrom', 'nightFrom', 'lightsOn', 'lightsOff']);
+
+type Shape = Pick<Device, 'type' | 'configuration' | 'control'>;
+
+const controlValue = (name: string, control: Device['control']): unknown => {
+  if (!control) return null;
+  switch (name) {
+    case 'control':
+      return control.running;
+    case 'drying':
+      return control.drying;
+    case 'mode':
+      return workModeOf(control);
+    case 'energySaving':
+      return control.energySaving;
+    case 'germinationWarnTooHumid':
+      return control.germinationChoices.warnTooHumid;
+    case 'germinationHumidifier':
+      return control.germinationChoices.humidifierHolds;
+    default:
+      return null;
+  }
+};
+
+const currentValue = (name: string, field: ConfigurationField, device: Shape, zone: string): unknown => {
+  if (field.kind !== 'windows' && field.path === null) return controlValue(name, device.control);
+  const stored = valueAt(device.configuration, field.path as string);
+  if (stored === undefined || stored === null) return null;
+  if (TIMES_OF_DAY.has(name)) return typeof stored === 'number' ? clockOf(stored, zone) : null;
+  if (field.kind === 'switch') return stored === true || (typeof stored === 'number' && stored > 0);
+  if (field.kind === 'choice' && field.codes) return field.options[field.codes.indexOf(Number(stored))] ?? stored;
+  if (field.kind === 'windows') {
+    return Array.isArray(stored)
+      ? stored.filter(isSection).map(window => ({ at: clockOf(Number(window.ontime), zone), minutes: Number(window.duration) }))
+      : null;
+  }
+  return stored;
+};
+
+const allowedOf = (name: string, field: ConfigurationField): string => {
+  if (TIMES_OF_DAY.has(name)) return 'HH:MM';
+  switch (field.kind) {
+    case 'number':
+      return `${field.min} to ${field.max}, step ${field.step}`;
+    case 'choice':
+      return field.options.join(' | ');
+    case 'windows':
+      return `at most ${field.most} windows`;
+    default:
+      return 'true | false';
+  }
+};
+
+/** Every setting `change_settings` takes for this device: what it is now, what it may be, and what it does. */
+export const settingsOf = (device: Shape, zone: string): Record<string, { now: unknown; allowed: string; note: string | null }> =>
+  Object.fromEntries(
+    Object.entries(configurationFieldsOf(device.type)).map(([name, field]) => [
+      name,
+      { now: currentValue(name, field, device, zone), allowed: allowedOf(name, field), note: noteOf(name, device.type) },
+    ]),
+  );
+
+export type SettingInput = number | boolean | string | { at: string; minutes: number }[];
+
+/** What the assistant wrote, as the route takes it. Only times differ; everything else is the route's to check. */
+export const settingToStore = (name: string, value: SettingInput, zone: string): FieldSetting => {
+  if (Array.isArray(value)) return value.map(window => ({ ontime: timeToStore(name, window.at, zone), duration: window.minutes }));
+  return TIMES_OF_DAY.has(name) && typeof value === 'string' ? timeToStore(name, value, zone) : value;
+};
+
+const timeToStore = (name: string, clock: string, zone: string): number => {
+  const seconds = utcSecondsOf(clock, zone);
+  if (seconds === null) throw new Error(`${name}: "${clock}" is no time of day. Write it as HH:MM on the account's clock.`);
+  return seconds;
+};
+
+/* --------------------------------------------------------------- the targets */
+
+export interface Targets {
+  dayTemperature?: number;
+  nightTemperature?: number;
+  dayHumidity?: number;
+  nightHumidity?: number;
+  co2?: number;
+  lightLimit?: number;
+  /** "HH:MM" on the account's clock. */
+  lightsOnAt?: string;
+  lightHours?: number;
+}
+
+type Figure = Exclude<keyof Targets, 'lightsOnAt' | 'lightHours'>;
+
+export const TARGET_PATHS: Readonly<Record<Figure, TargetPath>> = {
+  dayTemperature: 'day.temperature',
+  nightTemperature: 'night.temperature',
+  dayHumidity: 'day.humidity',
+  nightHumidity: 'night.humidity',
+  co2: 'co2.target',
+  lightLimit: 'lights.limit',
+};
+
+const FIGURES = Object.keys(TARGET_PATHS) as Figure[];
+
+/** A fan holds a temperature and a humidity, and its day is what its light sensor sees. */
+const FAN_FIGURES: readonly Figure[] = ['dayTemperature', 'nightTemperature', 'dayHumidity', 'nightHumidity'];
+
+/** The targets a type of device holds; none for a lamp or a socket, whose figures are settings. */
+export const targetFiguresOf = (type: string): readonly Figure[] =>
+  type === 'fridge' || type === 'controller' ? FIGURES : type === 'fan' ? FAN_FIGURES : [];
+
+const holdsLight = (type: string): boolean => type === 'fridge' || type === 'controller';
+
+export const targetsOf = (device: Shape, zone: string): Required<{ [K in keyof Targets]: Targets[K] | null }> | null => {
+  if (!device.configuration || targetFiguresOf(device.type).length === 0) return null;
+  const figure = (name: Figure) => (targetFiguresOf(device.type).includes(name) ? figureAt(device.configuration, TARGET_PATHS[name]) : null);
+  const window = lightWindowOf(figureAt(device.configuration, 'daynight.day'), figureAt(device.configuration, 'daynight.night'));
+  return {
+    dayTemperature: figure('dayTemperature'),
+    nightTemperature: figure('nightTemperature'),
+    dayHumidity: figure('dayHumidity'),
+    nightHumidity: figure('nightHumidity'),
+    co2: figure('co2'),
+    lightLimit: figure('lightLimit'),
+    lightsOnAt: holdsLight(device.type) ? clockOf(window.lightsOn, zone) : null,
+    lightHours: holdsLight(device.type) ? window.lightHours : null,
+  };
+};
+
+/**
+ * The document with the wanted targets in it and everything else as it was.
+ * The document is written whole, so what is not asked for is carried over; the
+ * flat spelling of a figure an older app wrote goes where its section is
+ * written, so that one document never states a figure twice.
+ */
+export const withTargets = (device: Shape, wanted: Targets, zone: string): Record<string, unknown> => {
+  if (!device.configuration) throw new Error('This device has not sent its settings yet, so nothing can be changed. It has to be online once first.');
+  const next: Record<string, unknown> = { ...device.configuration };
+  const put = (path: string, value: number): void => {
+    const [section, key] = path.split('.');
+    delete next[path];
+    next[section] = { ...sectionOf(next, section), [key]: value };
+  };
+
+  for (const name of FIGURES) {
+    const value = wanted[name];
+    if (value === undefined) continue;
+    if (!targetFiguresOf(device.type).includes(name)) throw new Error(`A ${device.type} holds no target "${name}".`);
+    const { min, max } = TARGET_RANGES[TARGET_PATHS[name]];
+    if (value < min || value > max) throw new Error(`${name} has to be between ${min} and ${max}.`);
+    put(TARGET_PATHS[name], value);
+  }
+
+  if (wanted.lightsOnAt !== undefined || wanted.lightHours !== undefined) {
+    if (!holdsLight(device.type)) throw new Error(`A ${device.type} keeps its light times as settings; use change_settings.`);
+    const window = lightWindowOf(figureAt(next, 'daynight.day'), figureAt(next, 'daynight.night'));
+    const times = lightWindowTimes({
+      lightsOn: wanted.lightsOnAt === undefined ? window.lightsOn : timeToStore('lightsOnAt', wanted.lightsOnAt, zone),
+      lightHours: wanted.lightHours ?? window.lightHours,
+    });
+    put('daynight.day', times.day);
+    put('daynight.night', times.night);
+  }
+  return next;
+};
