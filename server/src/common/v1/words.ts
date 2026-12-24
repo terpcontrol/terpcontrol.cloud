@@ -10,10 +10,10 @@ import { localOf } from './local-time';
  * `server-words.spec.ts` holds it to.
  */
 
-export type Language = 'de' | 'en';
+export type Language = 'de' | 'en' | 'es';
 
-/** The language of an account, as the app reads it; whoever has said none reads English. */
-export const languageOf = (locale: string | null | undefined): Language => (locale?.startsWith('de') ? 'de' : 'en');
+/** The language of an account, as the app reads it; whoever has said none, or one the app has not, reads English. */
+export const languageOf = (locale: string | null | undefined): Language => (locale?.startsWith('de') ? 'de' : locale?.startsWith('es') ? 'es' : 'en');
 
 /** Who a message is written for: their language, and the clock its times are read on. */
 export interface Reader {
@@ -122,6 +122,49 @@ export const WORDS: Readonly<Record<Language, Words>> = {
     },
     anyDevice: 'Device',
     camera: 'Camera',
+    units: { s: 's', min: 'min', h: 'h', d: 'd' },
+  },
+  es: {
+    metric: {
+      temperature: 'Temperatura',
+      humidity: 'Humedad',
+      co2: 'CO₂',
+      vpd: 'VPD',
+      leafTemperature: 'Temperatura foliar',
+      lux: 'Lux',
+      ppfd: 'PPFD',
+    },
+    output: {
+      heater: 'Calefactor',
+      dehumidifier: 'Deshumidificador',
+      co2: 'Válvula de CO₂',
+      light: 'Luz',
+      fan: 'Ventilador',
+      relais: 'Relé',
+      fanInternal: 'Ventilador interior',
+      fanExternal: 'Ventilador de pinza',
+      fanBackwall: 'Ventilador trasero',
+      compressor: 'Compresor',
+    },
+    rule: {
+      tooHot: 'Demasiado calor',
+      tooCold: 'Demasiado frío',
+      tooHumid: 'Demasiada humedad',
+      co2High: 'CO₂ demasiado alto',
+      tooDry: 'Demasiado seco',
+      co2Empty: 'Botella de CO₂ vacía',
+      running: 'Frigorífico en marcha sin pausa',
+      offline: 'Dispositivo sin conexión',
+    },
+    device: {
+      controller: 'Controlador',
+      fridge: 'Módulo de frigorífico',
+      plug: 'Plantalytix Socket',
+      fan: 'Ventilador',
+      light: 'Módulo de lámpara',
+    },
+    anyDevice: 'Dispositivo',
+    camera: 'Cámara',
     units: { s: 's', min: 'min', h: 'h', d: 'd' },
   },
 };

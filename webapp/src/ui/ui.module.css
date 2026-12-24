@@ -751,6 +751,21 @@ select.input {
   overflow: hidden;
 }
 
+/* Four phases beside each other on a phone: the labels need the room more than the space around them does. */
+.segmentsFill .segment {
+  padding: 0 var(--space-1);
+}
+
+@media (max-width: 359px) {
+  .segment {
+    padding: 0 var(--space-2);
+  }
+
+  .segmentsFill .segment {
+    font-size: var(--text-xs);
+  }
+}
+
 /* No heavier than the chosen option's own rule below, which therefore keeps its ink under a pointer - and under
    the hover a phone leaves on what was tapped last. */
 .segment:hover:where(:not(:disabled)) {

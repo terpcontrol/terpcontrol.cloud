@@ -55,6 +55,30 @@ export const alertAnnouncement = (
   };
 };
 
+const SAID = {
+  de: {
+    due: 'Fällig seit',
+    week: (day: string) => `die Woche bis ${day}`,
+    film: 'Eine Woche Bilder als Film.',
+    watch: (link: string) => ` Ansehen: ${link}`,
+    day: 'd. LLLL yyyy',
+  },
+  en: {
+    due: 'Due since',
+    week: (day: string) => `the week to ${day}`,
+    film: 'A week of pictures, rolled up into one film.',
+    watch: (link: string) => ` Watch it: ${link}`,
+    day: 'd LLLL yyyy',
+  },
+  es: {
+    due: 'Pendiente desde',
+    week: (day: string) => `la semana hasta el ${day}`,
+    film: 'Una semana de imágenes en un solo vídeo.',
+    watch: (link: string) => ` Ver: ${link}`,
+    day: "d 'de' LLLL 'de' yyyy",
+  },
+};
+
 /** A task by what a message needs of it: what it is called, of which grow or place it is and since when it is wanted. */
 export const taskAnnouncement = (task: Pick<Task, 'id' | 'label' | 'dueAt'>, of: string | null): News => ({
   category: 'tasks',
@@ -62,7 +86,7 @@ export const taskAnnouncement = (task: Pick<Task, 'id' | 'label' | 'dueAt'>, of:
   severity: 'info',
   words: reader => ({
     title: of ? `${of}: ${task.label}` : task.label,
-    body: `${reader.language === 'de' ? 'Fällig seit' : 'Due since'} ${clockWords(new Date(task.dueAt), reader)}`,
+    body: `${SAID[reader.language].due} ${clockWords(new Date(task.dueAt), reader)}`,
   }),
 });
 
@@ -111,15 +135,13 @@ export const weeklyTimelapseAnnouncement = (
   cameraId: camera.id,
   severity: 'info',
   words: ({ language }) => {
-    const day = dayOf(film.endsAt ?? film.capturedAt, zone, language);
-    return language === 'de'
-      ? { title: `${camera.name}: die Woche bis ${day}`, body: `Eine Woche Bilder als Film.${link ? ` Ansehen: ${link}` : ''}` }
-      : { title: `${camera.name}: the week to ${day}`, body: `A week of pictures, rolled up into one film.${link ? ` Watch it: ${link}` : ''}` };
+    const said = SAID[language];
+    return {
+      title: `${camera.name}: ${said.week(dayOf(film.endsAt ?? film.capturedAt, zone, language))}`,
+      body: `${said.film}${link ? said.watch(link) : ''}`,
+    };
   },
 });
 
 /** The day in the owner's zone, where the week was cut; UTC where the account names none. */
-const dayOf = (at: Date, zone: string | null, language: Language): string =>
-  localOf(at, zone)
-    .setLocale(language)
-    .toFormat(language === 'de' ? 'd. LLLL yyyy' : 'd LLLL yyyy');
+const dayOf = (at: Date, zone: string | null, language: Language): string => localOf(at, zone).setLocale(language).toFormat(SAID[language].day);

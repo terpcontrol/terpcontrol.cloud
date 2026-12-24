@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { LANGUAGES } from '@/i18n/i18n';
 import { useLog } from '@/log/log-context';
 import { LogProvider } from '@/log/LogProvider';
 import { undoneLabel } from '@/log/lines';
@@ -446,7 +447,7 @@ describe('a toast and the control it answers', () => {
 
   /** German writes the undo and its answer alike ("Widerrufen"), so an answer opening with the button's word read as a button. */
   it('opens the answer with what happened, in a word that is not the button´s', async () => {
-    for (const language of ['de', 'en']) {
+    for (const language of LANGUAGES) {
       const log = (await catalogue(language)).log as Record<string, string>;
       expect(log.undone).not.toBe(log.undo);
     }

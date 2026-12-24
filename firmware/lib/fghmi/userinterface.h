@@ -218,7 +218,7 @@ namespace fg {
   /** A line of help at the bottom of a screen, centred ("Halten: zurück"). */
   void drawHint(const char* text, uint8_t y = 56);
 
-  /** A number as the display language writes it: a decimal comma in German. */
+  /** A number as the display language writes it: a decimal comma in German and Spanish. */
   void formatNumber(char* buf, size_t size, float value, int precision);
   /** The decimals a temperature somebody set is written with: the app sets
    *  half degrees, which would read as the next whole one; whole ones get none. */

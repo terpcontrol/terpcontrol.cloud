@@ -66,6 +66,7 @@ const alarm = (severity: Severity = 'warning'): News => ({
 
 const ENGLISH: Reader = { language: 'en', zone: 'Europe/London' };
 const GERMAN: Reader = { language: 'de', zone: 'Europe/Berlin' };
+const SPANISH: Reader = { language: 'es', zone: 'Europe/Madrid' };
 
 /** A channel that is always configured, so that what the decision does is visible on its own. */
 const spyChannel = (name: NotificationChannel): NotificationChannelSender => ({
@@ -819,10 +820,15 @@ describe('what the two new messages say', () => {
       title: 'The big tent: Schritt 2 „Defoliate“ wartet auf dich',
       body: 'Der Plan „Two weeks of veg“ steht still, bis du diesen Schritt bestätigst. Take the big fan leaves off.',
     });
+    expect(message.words(SPANISH)).toEqual({
+      title: 'The big tent: el paso 2 «Defoliate» te está esperando',
+      body: 'El plan «Two weeks of veg» está parado hasta que confirmes este paso. Take the big fan leaves off.',
+    });
   });
 
   it('says the number of a step once where the editor named it by its number', () => {
     expect(planAnnouncement(plan, { ...step, name: 'Schritt 2' }, tent).words(GERMAN).title).toBe('The big tent: Schritt 2 wartet auf dich');
+    expect(planAnnouncement(plan, { ...step, name: 'Paso 2' }, tent).words(SPANISH).title).toBe('The big tent: el paso 2 te está esperando');
   });
 
   it('keeps one ask apart from the next time round the same step', () => {
@@ -855,6 +861,7 @@ describe('what the two new messages say', () => {
       body: 'A week of pictures, rolled up into one film. Watch it: https://app.test.invalid/cameras/camera-1?film=media-1',
     });
     expect(message.words(GERMAN).title).toBe('Above the canopy: die Woche bis 16. September 2026');
+    expect(message.words(SPANISH).title).toBe('Above the canopy: la semana hasta el 16 de septiembre de 2026');
   });
 
   it('says its piece without a link rather than with a broken one', () => {

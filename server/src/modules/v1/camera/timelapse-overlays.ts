@@ -124,7 +124,7 @@ export const overlayLayer = (frame: OverlayFrame, overlays: MediaOverlays, conte
 const shortSide = (frame: OverlayFrame): number => Math.min(frame.width, frame.height);
 
 /** The word in front of the day number, in the language the account was last used in. */
-const DAY_WORD: Record<string, string> = { de: 'Tag', en: 'Day' };
+const DAY_WORD: Record<string, string> = { de: 'Tag', en: 'Day', es: 'Día' };
 
 /** "Day 34", which is how a grower says where a grow is: counted as every screen counts it (`growDayAt`). */
 const dayBadge = (frame: OverlayFrame, context: TimelapseContext): string | null => {
@@ -310,12 +310,13 @@ const caption = (frame: OverlayFrame, context: TimelapseContext): string | null 
  * its "…" came a fifth before the bar's end. A character not measured here counts as a wide letter, and one of a
  * script set a whole size wide (CJK, emoji) as that.
  */
-const MEASURED = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·–—…°€äöüÄÖÜß';
+const MEASURED = ' !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~·–—…°€äöüÄÖÜßáéíóúñÁÉÍÓÚÑ';
 const ADVANCES = [
   281, 288, 466, 633, 642, 982, 644, 300, 365, 365, 501, 662, 288, 460, 288, 360, 631, 407, 610, 618, 646, 593, 620, 566, 619, 620, 288, 302, 662,
   662, 662, 511, 966, 690, 654, 730, 722, 601, 590, 746, 743, 269, 571, 672, 565, 903, 753, 765, 639, 765, 644, 642, 646, 744, 690, 985, 682, 679,
   629, 365, 360, 365, 471, 456, 323, 562, 612, 571, 612, 583, 370, 613, 591, 242, 242, 549, 242, 876, 591, 600, 612, 612, 376, 528, 327, 591, 562,
-  818, 546, 562, 552, 426, 333, 426, 662, 288, 500, 1000, 864, 456, 667, 562, 600, 591, 690, 765, 744, 616,
+  818, 546, 562, 552, 426, 333, 426, 662, 288, 500, 1000, 864, 456, 667, 562, 600, 591, 690, 765, 744, 616, 562, 583, 242, 600, 591, 591, 690, 601,
+  269, 765, 744, 744,
 ];
 const ADVANCE = new Map([...MEASURED].map((character, index) => [character, ADVANCES[index]]));
 const WIDE_LETTER = 700;

@@ -66,7 +66,8 @@ export const dayTitle = (t: Translate, day: Pick<GrowDiaryDay, 'date' | 'dayNumb
         ? t('grow.diary.yesterday')
         : date.toFormat(back !== null && back > 0 && back <= WEEKDAY_DAYS ? 'cccc' : WEEKDAY_DAY);
 
-  return `${named} · ${t('home.card.dayN', { day: day.dayNumber })}`;
+  // Spanish writes its weekdays small, and this one opens a title.
+  return `${named.charAt(0).toLocaleUpperCase()}${named.slice(1)} · ${t('home.card.dayN', { day: day.dayNumber })}`;
 };
 
 /** "Ø 25,3 °C · 57 %": the day's means, each only where it was measured. */

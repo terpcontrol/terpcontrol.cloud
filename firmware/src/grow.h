@@ -89,7 +89,7 @@ namespace grow {
   /** The caps word this module adds to `hardware-info:caps`. */
   constexpr const char* CAP = "grow";
 
-  /** UTF-8 to the display's code page 437: German letters, the degree sign and
-   *  the middle dot; everything else outside ASCII becomes '?'. */
+  /** UTF-8 to the display's code page 437: German and Spanish letters, the degree
+   *  sign and the middle dot; everything else outside ASCII becomes '?'. */
   void toDisplay(char* dst, size_t size, const char* utf8);
 }

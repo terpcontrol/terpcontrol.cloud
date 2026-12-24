@@ -108,7 +108,7 @@ export default defineConfig(({ mode }) => ({
         // Offline means the shell and both catalogues. The rest of `assets/` -
         // icons, pictures, feeding schemes - is kept once it is looked at.
         globPatterns: ['**/*.{js,css,html,woff2}', 'assets/i18n/*.json'],
-        // The app speaks English and German; the other subsets of the face
+        // The app speaks English, German and Spanish; the other subsets of the face
         // are downloaded if a name ever needs them, not kept for offline.
         globIgnores: ['**/*-{cyrillic,cyrillic-ext,greek,greek-ext,vietnamese}-*.woff2'],
         // The plugin trusts every file under `assets/` to carry its hash in its name and precaches it without a

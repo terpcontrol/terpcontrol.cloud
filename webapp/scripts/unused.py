@@ -34,7 +34,7 @@ def flat(tree, prefix=''):
 
 def keys():
     names = set()
-    for language in ('de', 'en'):
+    for language in ('de', 'en', 'es'):
         names |= set(flat(json.load(open(os.path.join(WEBAPP, 'public/assets/i18n', language + '.json')))))
     files = [f for pattern in ('webapp/src/**/*.ts', 'webapp/src/**/*.tsx', 'server/src/**/*.ts', 'shared-types/src/**/*.ts')
              for f in glob.glob(os.path.join(ROOT, pattern), recursive=True)]
