@@ -665,6 +665,44 @@ describe('a rule that waits', () => {
     // was demonstrably not reporting.
     expect(seriesReads).toBe(0);
   });
+
+  describe('through a firmware update of six minutes', () => {
+    const START = Date.now() - 3600_000;
+    const minute = (at: number): Date => new Date(START + at * 60_000);
+    const readsEveryMinute = async (temperature: number, from: number, to: number) => {
+      for (let at = from; at <= to; at += 1) await reads(temperature, minute(at));
+    };
+
+    beforeEach(() => db.alarmRules.create(ruleFor({ forSeconds: 600 })));
+
+    it('does not count the silence as time out of the band', async () => {
+      await readsEveryMinute(20, 0, 2);
+      await readsEveryMinute(32, 8, 17);
+      expect(await db.alerts.countDocuments({})).toBe(0);
+
+      await reads(32, minute(18));
+      expect(await openAlert()).toMatchObject({ ruleId: 'rule-1', value: 32 });
+    });
+
+    it('still counts what was measured out of the band before it', async () => {
+      await readsEveryMinute(20, 0, 0);
+      await readsEveryMinute(32, 1, 6);
+      await readsEveryMinute(32, 12, 15);
+      expect(await db.alerts.countDocuments({})).toBe(0);
+
+      await reads(32, minute(16));
+      expect(await db.alerts.countDocuments({})).toBe(1);
+    });
+
+    it('does not count it where a restarted server reads it back from the series either', async () => {
+      const at = Date.now();
+      stored = series([20, null, null, null, null, null, null, 32, 32, 32], at - 60_000);
+
+      await reads(32, new Date(at));
+      expect(await db.alerts.countDocuments({})).toBe(0);
+      expect(seriesReads).toBe(1);
+    });
+  });
 });
 
 /**

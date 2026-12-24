@@ -2,5 +2,6 @@
 area: firmware
 devices: fridge
 type: fixed
+important: true
 ---
-When the fridge's two temperature sensors were far apart, the fridge jumped between them and could heat or cool on the broken one. It now heats, cools or dehumidifies only when both sensors ask for it, and the light dims by the warmer one.
+A CO2 sensor warmed by the fridge itself could make it show about 15 °C too much, raise false alarms and heat too little. The fridge now recognises this and keeps to its climate sensor. If one of the two sensors is really broken, it heats, cools or dehumidifies only when both ask for it, and the light dims by the warmer one.
