@@ -5555,6 +5555,13 @@
         "beta": "Actualizaciones automáticas activadas · también beta",
         "alpha": "Actualizaciones automáticas activadas · también alfa",
         "manual": "Actualizaciones automáticas desactivadas"
+      },
+      "draft": {
+        "save": "Guardar",
+        "installs": "Al guardar, el dispositivo instala esta versión por sí mismo en cuanto esté en línea. Durante la actualización apaga sus salidas un momento y se reinicia.",
+        "same": "El firmware no cambia por ahora. A partir de entonces, las nuevas versiones de este canal llegan solas.",
+        "stays": "El firmware no cambia: el dispositivo se queda con su versión hasta que instales otra.",
+        "staysAfter": "La actualización en curso todavía se instala. Después, el dispositivo se queda en esa versión hasta que instales otra."
       }
     },
     "advanced": {

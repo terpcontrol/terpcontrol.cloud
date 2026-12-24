@@ -8,6 +8,7 @@ import {
   DeviceClassUpdate,
   ChangeNote,
   DeviceFirmware,
+  DeviceFirmwarePage,
   Firmware,
   FirmwareChanges,
   FirmwareChangesQuery,
@@ -164,18 +165,23 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
    * builds the device runs and is told to run, so both always have a name. The
    * same for an administrator: a build older than the last stable one that
    * never shipped is a dead end, which only the operator puts a device on, by
-   * the API.
+   * the API. What the channels point at is said beside the list, because a
+   * channel left behind on such a build still installs it.
    */
-  public async listDeviceFirmwares(
-    query: PageQuery,
-    device: Pick<StoredDevice, 'classId' | 'firmware' | 'state'>,
-  ): Promise<CursorPage<DeviceFirmware>> {
-    if (!device.classId) return { items: [], nextCursor: null };
+  public async listDeviceFirmwares(query: PageQuery, device: Pick<StoredDevice, 'classId' | 'firmware' | 'state'>): Promise<DeviceFirmwarePage> {
+    if (!device.classId) return { items: [], nextCursor: null, current: [] };
     const deviceClass = await this.requireClass(device.classId);
 
-    const page = await findPage(this.firmwares, [await this.offeredTo(device)], query);
-    const channels = (id: string) => RELEASE_CHANNELS.filter(channel => deviceClass.firmwareIds[channel] === id);
-    return mapPage(page, row => ({ ...serialiseFirmware(row), channels: channels(row.id) }));
+    const pointedAt = RELEASE_CHANNELS.map(channel => deviceClass.firmwareIds[channel]).filter((id): id is string => Boolean(id));
+    const [page, heads] = await Promise.all([
+      this.offeredTo(device).then(offered => findPage(this.firmwares, [offered], query)),
+      this.firmwares.find({ id: { $in: pointedAt } }).lean<StoredFirmware[]>(),
+    ]);
+    const answer = (row: StoredFirmware): DeviceFirmware => ({
+      ...serialiseFirmware(row),
+      channels: RELEASE_CHANNELS.filter(channel => deviceClass.firmwareIds[channel] === row.id),
+    });
+    return { ...mapPage(page, answer), current: heads.map(answer) };
   }
 
   /**

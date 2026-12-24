@@ -206,3 +206,7 @@
   border-radius: var(--radius-sm);
   background: var(--card-2);
 }
+
+.draftNote {
+  margin-top: var(--space-3);
+}

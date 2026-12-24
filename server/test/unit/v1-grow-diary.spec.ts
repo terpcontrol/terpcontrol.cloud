@@ -1,3 +1,4 @@
+import { jest } from '@jest/globals';
 import type { DeviceSeries, GrowDiaryDay, GrowDiaryPage, GrowPicturesPage, Metric, OutputMetric, SeriesPoint } from '@fg2/shared-types/v1';
 import { growDayAt, stageWeekOf } from '@fg2/shared-types/v1-schemas';
 import { AccessService } from '@common/v1/access.service';
@@ -51,7 +52,7 @@ let diary: GrowDiaryService;
 
 /** What the store holds: readings by instant and device, null for a window nothing was heard in. */
 let measured: (at: Date, deviceId: string) => { temperature: number | null; humidity: number | null };
-let readWindows: { deviceId: string; startsAt: Date; endsAt: Date }[];
+let readWindows: ({ deviceId: string } & FakeRequest)[];
 /** How often the raw samples of the store were read. */
 let rawReads: number;
 
@@ -94,7 +95,7 @@ const windowsIn = (request: FakeRequest): number[] => {
 
 const fakeData = {
   history: async (deviceId: string, request: FakeRequest): Promise<DeviceHistory> => {
-    readWindows.push({ deviceId, startsAt: request.startsAt, endsAt: request.endsAt });
+    readWindows.push({ deviceId, ...request });
     const windows = windowsIn(request);
     const points = (value: (startsAt: number) => number | null): SeriesPoint[] =>
       windows.map(startsAt => ({ measuredAt: new Date(startsAt + STEP_SECONDS * 1000).toISOString(), value: value(startsAt) }));
@@ -593,6 +594,38 @@ describe('what a day says about its climate', () => {
         extremeValue,
       })),
     );
+  });
+
+  /** Each run once walked every sample of the week: a humidity on its band's edge held the server for nine seconds. */
+  it('looks at a run´s own samples, not at every sample of the week for each run', async () => {
+    // Out of the band for ten minutes of every half hour.
+    measured = at => ({ temperature: lit(at.getTime()) ? 25 : 20, humidity: at.getUTCMinutes() % 30 < 10 ? 70 : 55 });
+    let held = 0;
+    let looked = 0;
+    const raw = fakeData.rawSamples.bind(fakeData);
+    const counting = jest.spyOn(fakeData, 'rawSamples').mockImplementation(async (...asked) => {
+      const samples = await raw(...asked);
+      held += samples.get('humidity')?.length ?? 0;
+      return new Map(
+        [...samples].map(([metric, points]) => [
+          metric,
+          points.map(({ measuredAt, value }) => ({
+            value,
+            get measuredAt() {
+              looked += 1;
+              return measuredAt;
+            },
+          })),
+        ]),
+      );
+    });
+
+    const runs = (await read()).items.flatMap(week => week.days.flatMap(day => day.events.filter(event => event.kind === 'excursion')));
+    counting.mockRestore();
+
+    expect(runs.length).toBeGreaterThan(200);
+    expect(held).toBeGreaterThan(5000);
+    expect(looked).toBeLessThan(held * 5);
   });
 
   it('says nothing of a day from before the record of what was aimed at', async () => {
@@ -1225,5 +1258,25 @@ describe('a reader from outside', () => {
     expect(days.map(day => day.still)).toEqual([null, null]);
     expect(page.items.map(week => week.film)).toEqual([null]);
     expect(page.people).toEqual([]);
+  });
+
+  it('is read the means of its days and nothing more, and told the same ones as the owner', async () => {
+    // Out of the band every half hour: what the owner's page reads the raw samples of.
+    measured = at => ({ temperature: lit(at.getTime()) ? 25 : 20, humidity: at.getUTCMinutes() % 30 < 10 ? 70 : 55 });
+    await db.grows.updateOne({ id: GROW }, { $set: { visibility: 'public' } });
+    const meansOf = (page: GrowDiaryPage) =>
+      page.items.flatMap(week => week.days.map(day => [day.dayNumber, day.climate?.temperature, day.climate?.humidity]));
+    const owners = meansOf(await read());
+    expect(rawReads).toBeGreaterThan(0);
+    readWindows = [];
+    rawReads = 0;
+
+    const page = await read(anonymous);
+
+    expect(meansOf(page)).toEqual(owners);
+    expect(rawReads).toBe(0);
+    expect(readWindows.map(({ metrics, outputs }) => ({ metrics, outputs }))).toEqual(
+      page.items.map(() => ({ metrics: ['temperature', 'humidity'], outputs: [] })),
+    );
   });
 });
