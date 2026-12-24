@@ -39,6 +39,17 @@ cold night taken for a fault, or an old reading taken for now.
   diary line of a phase takes back the phase, ticking off a plan step starts the next one, and a running plan undoes
   what its step sets. The answer reports what was stored, not what was sent, since a work mode keeps the figures it does
   not use.
+- **A tool checks what its route stores unread.** The routes take any preset name (an unknown one falls back to the
+  stage's own figures, under the made-up name) and any plan-step setting (an unknown one does nothing for the whole
+  step). An assistant makes up both, so the tools refuse them with the names that exist, and `set_plan` answers with
+  what each step sets. A step that stays keeps what it already held.
+- **A command to a device that is away is refused.** Targets, settings and plan steps reach it when it is back; a socket
+  hold or a restart is sent once and kept nowhere, so "it will happen later" would be untrue.
+- **`get_history`:** a row is named by the end of its window (`windowEnds`; windows are cut on UTC), since that is how
+  the store stamps them. Lowest and highest are samples (`extremes` of the series route), not of the row means. Days
+  that climate retention kept as one mean are stamped at their start; in rows shorter than a day the table moves them to
+  their end and weighs them as a day. `shareOfTimeCovered` says how much of the span has values at all; it is low where
+  a device reports more rarely than the rows are long, as the simulator's demo history does.
 - **Context comes in three layers.** The instructions every conversation starts with stay under 2,000 characters
   (clients cut there; a test holds it). `get_guide` explains one topic at a time. `get_device` puts a note and the
   allowed range beside each setting. Presets, ranges and settings are written from the tables in `shared-types`, and
