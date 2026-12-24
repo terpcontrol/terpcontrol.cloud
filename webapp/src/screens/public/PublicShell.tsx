@@ -20,7 +20,7 @@ import styles from './Public.module.css';
  * is what a reader who has never seen the product needs: the diary, who keeps
  * it, and one way in if they want one.
  */
-export function PublicShell({ title, children }: { title?: string; children: ReactNode }) {
+export function PublicShell({ title, wide = false, children }: { title?: string; /** As wide as the app's own pages: a grow, whose tabs are the app's. */ wide?: boolean; children: ReactNode }) {
   const { t } = useTranslation();
 
   // The tab is part of the page for somebody who opened three links at once. Before the page's own effects: one
@@ -34,7 +34,7 @@ export function PublicShell({ title, children }: { title?: string; children: Rea
   }, [title]);
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-wide={wide}>
       <header className={styles.bar}>
         <span className={styles.wordmark}>
           <Logo />

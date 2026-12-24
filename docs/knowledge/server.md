@@ -1,7 +1,7 @@
 ---
 summary: How the server is put together and what every route obeys - process and boot, configuration and env variables, the /v1 contract and status codes, sessions and accounts, demo mode, share links, the broker side of MQTT, security decisions
 updated: 2026-12-24
-source: AI assistants over MCP (Chris, 2026-12-24); API tokens and the sign-in flow (Chris, 2026-12-16); the docs page behind the /api prefix (2026-12-12); a demo account instead of demo devices (Chris, 2026-12-10); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
+source: AI assistants over MCP (Chris, 2026-12-24); the same view for readers from outside, a grow entered by its phases, films per phase (Chris, 2026-12-24; the form - strip, tabs, player - by the agent that built it); API tokens and the sign-in flow (Chris, 2026-12-16); the docs page behind the /api prefix (2026-12-12); a demo account instead of demo devices (Chris, 2026-12-10); terms of use, their acceptance and the password rule for the hosted cloud's sign-up (Chris, 2026-11-27); the tenth whole-app walk's lists built - a diary day's devices, a place link's grows (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - a claim's place a tent, a released device's name (the redesign session's fix round of 2026-11-15); a reset code checked before a new password, after the seventh whole-app walk (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - done tasks of an ended grow, a grow reopened (the redesign session's fix round of 2026-11-14, the second Chris's answer); a grow's reminders resting while it is ended (Chris, 2026-11-14, built by the redesign session); a public grow's age, the profile card (the third whole-app walk's fix round, 2026-11-14); the share card's line over the title (the redesign session's fix round of 2026-11-14); a budget on testing a stream's address (the redesign session, 2026-11-14); the archive routes removed, a window link's reach (Chris's answers and the final fix round's second part, 2026-11-13); the image's swc build broken by `satisfies` (the redesign session, 2026-11-13); Chris (PR reviews and sessions 2025-10..2026-10); rooms, names and `home.people`: the redesign session of 2026-11-12; app-rewrite sessions and their critics 2026-09..10; PRs #27-#141; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; an ended place's refusals and the archive routes' `own`: the redesign session's clearing-up round of 2026-11-13; an ended place refusing a reminder, a grow and its own change (the redesign session after its critic's walk of the clearing-up round, 2026-11-13); an ended place refusing a camera, a diary line and a preset (the redesign session's consolidation pass of 2026-11-13)
 paths:
   - server/**
   - shared-types/**
@@ -28,7 +28,7 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   nothing (an unbound `ALARM_ROUTING` once dropped every routed alarm) and a provider cycle boots and never listens.
   After adding one, check the binding and that the server really listens.
 - Outside `/v1`: `/device/*` and `/auth/v0.0.1/device/*`, `/mqttauth/:secret/*`, `/healthz`, `/readyz`,
-  `/telegram/:secret`, `/terpcam/relay` (an HTTP upgrade), `/g/:slug` and `/@:handle` (Open Graph shells),
+  `/telegram/:secret`, `/terpcam/relay` (an HTTP upgrade), `/g/:slug`, its tabs and `/@:handle` (Open Graph shells),
   `/api-docs` with `/swagger.json`.
 - **The docs page names no absolute path** - not in its asset links, not in a redirect (`src/openapi.ts`). The hosted
   cloud serves the API under `/api` behind a reverse proxy, and an absolute `/api-docs` drops the prefix and lands on
@@ -404,6 +404,23 @@ plans, read models - is in [server-engines.md](server-engines.md); storage, expo
   where somebody else put it there, and so does one that can empty it. A list that
   prints a grow names its owner where that is not the reader (`ownersNamed`, `common/v1/people.ts`), and whatever
   prints an entry hands on the people of `peopleOf(entry)`: its author and who changed it last.
+- **A reader from outside gets every tab of a grow** (Chris, 2026-12-24), each read when it is opened: `/weeks`,
+  `/pictures` and `/report` under `/v1/public/grows/{slug}` and `/v1/shared/{token}`. They are routes of their own
+  rather than the member's: the address decides the grant, so the owner's session never changes what a public page
+  answers. The page itself carries the phases (`chapters`), the plants (`plantList`, null where the counts are
+  hidden) and the feeding scheme.
+- **What a phase is played as** is `GrowChaptersService` (`modules/v1/diary/grow-chapters.service.ts`), one answer for
+  the member's `GET /v1/grows/{id}/chapters`, the public page and the report. A film made of the phase comes first;
+  week films, which are the only ones made without being asked for, fill the stretches it leaves, each told by the
+  phase its middle lies in - a phase too short to hold a middle takes the film that shows most of it. A reader from
+  outside is played only films wholly inside a stay. Week films are cut on Mondays, so the first one began before the
+  grow did and its first phase had no film for them; that week now has a second film, from the grow's start (Chris,
+  2026-12-24; [terp-cam.md](terp-cam.md)). The week a grow ends in, where the camera films on, and the one it moves to
+  another tent in have none: there they still lack one its owner has.
+- **A reader's window is closed only once it ended longer ago than a reading stays current** (`closedBefore`,
+  `common/v1/range.ts`; the agent's fix after a review, 2026-12-24). The window of a running public grow ends at the
+  instant it was asked for, so a plain `endsAt < now` calls every such page closed. In a closed window the last phase
+  and the last week end on the window's last day (`dayTo`), which is null only for a phase that runs on into today.
 - A link or public reader must gain nothing. The window rule exists once, in `common/v1/range.ts`, as does whether a
   link or an invite still opens anything (`stillValid`); three private copies of the window had grown up and the grow
   report had none, which handed a fortnight's link the whole grow. Every route a link reaches clamps with it, applies

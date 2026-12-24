@@ -77,6 +77,29 @@ export const diaryWeeksOf = (origin: Date, horizon: Date, zone: string | null): 
 };
 
 /**
+ * The weeks as far as they lie between two days of the grow, both included: a chapter begins and ends in the middle of
+ * a week as often as not, and such a week is the days of it that are the chapter's.
+ */
+export const weeksBetween = (weeks: DiaryWeek[], dayFrom = 1, dayTo = Infinity): DiaryWeek[] =>
+  dayFrom <= 1 && dayTo === Infinity
+    ? weeks
+    : weeks.flatMap(week => {
+        const days = week.days.filter(day => day.dayNumber >= dayFrom && day.dayNumber <= dayTo);
+        if (days.length === 0) return [];
+        const cut = week.dayTo > dayTo;
+        return [
+          {
+            ...week,
+            dayFrom: Math.max(week.dayFrom, dayFrom),
+            dayTo: cut ? dayTo : week.dayTo,
+            startsAt: days[0].startsAt,
+            endsAt: cut ? days[days.length - 1].endsAt : week.endsAt,
+            days,
+          },
+        ];
+      });
+
+/**
  * Midday of a date, which is the hour its picture is taken nearest. A fixed
  * hour is what makes a row of days read as one picture a day rather than as
  * whatever the camera last sent.

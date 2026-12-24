@@ -57,6 +57,7 @@ export const LEFT_OUT: Record<string, string[]> = {
     'GET /spaces/{id}/co2-report',
     'GET /grows/{id}/series',
     'GET /grows/{id}/report',
+    'GET /grows/{id}/chapters',
     'GET /reminders',
     'PATCH /reminders/{id}',
     'DELETE /reminders/{id}',

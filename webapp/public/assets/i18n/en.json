@@ -1703,7 +1703,8 @@
       "which": {
         "all": "All",
         "photos": "Your photos",
-        "camera": "Camera"
+        "camera": "Camera",
+        "othersPhotos": "Photos"
       },
       "none": {
         "all": "No pictures yet",
@@ -1712,7 +1713,12 @@
       },
       "thisWeek": "This week · from day {{day}}",
       "add": "Take a photo",
-      "noneInWeeks": "No pictures in these weeks"
+      "noneInWeeks": "No pictures in these weeks",
+      "noneInPhase": {
+        "all": "No pictures in this phase",
+        "photos": "No photos in this phase",
+        "camera": "No camera pictures in this phase"
+      }
     },
     "harvestedCount_one": "{{count}} harvested",
     "harvestedCount_other": "{{count}} harvested",
@@ -1728,7 +1734,22 @@
       "reopenedNowhere": "{{name}} is running again · no fixed place",
       "endedAgain": "{{name}} has ended"
     },
-    "alsoHere": "Also growing here:"
+    "alsoHere": "Also growing here:",
+    "phases": {
+      "label": "Phases of the grow",
+      "whole": "Whole grow",
+      "everything": "Everything",
+      "film": "Film",
+      "playOf": "Play film: {{name}}",
+      "previousFilm": "Previous film",
+      "nextFilm": "Next film",
+      "openDiary": "Open in the diary",
+      "openDiaryOf": "Open in the diary: {{name}}",
+      "pictures": "Pictures of this phase",
+      "nothing": "Nothing in the diary in this phase",
+      "somePlants": "some plants",
+      "filmFailed": "This film cannot be played"
+    }
   },
   "space": {
     "control": {
@@ -2782,8 +2803,6 @@
     "toLight": "Switch to light",
     "toDark": "Switch to dark",
     "coverAlt": "{{name}}, cover picture",
-    "film": "The whole grow, as a film",
-    "weeks": "Weeks",
     "noCameras": "Camera pictures are not part of this",
     "nothingInWindow": "Nothing in this stretch of the diary",
     "asOf": "as of {{age}} ago",

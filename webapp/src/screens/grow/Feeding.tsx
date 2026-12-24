@@ -1,4 +1,4 @@
-import { ChevronRight, FlaskConical } from 'lucide-react';
+import { FlaskConical } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation } from 'react-router';
@@ -13,8 +13,9 @@ import { Unsaved } from '@/ui/Asking';
 import { NothingHere, Refused } from '@/ui/PageState';
 import { typingSaved } from '@/ui/typed';
 import ui from '@/ui/ui.module.css';
+import { BasedOn } from './scheme/BasedOn';
 import { sameScheme, useSchemeEdit } from './scheme/edit-store';
-import { withFlipWeek } from './scheme/grid';
+import { waterKey, withFlipWeek } from './scheme/grid';
 import { GridEditor } from './scheme/GridEditor';
 import { LeaveGuard } from './scheme/LeaveGuard';
 import { useAnswered } from './told';
@@ -360,45 +361,6 @@ const weekLine = (t: Translate, { day, held }: SchemePlace, growDay: number, fli
   return t('grow.scheme.flowerWeekLine', { week, flower: week - flipWeek + 1 });
 };
 
-/** Where the grid came from, and whether it is still what that chart says. */
-function BasedOn({
-  name,
-  edited,
-  version,
-  onOpen,
-  openLabel,
-}: {
-  name: string;
-  edited: boolean;
-  version: string | null;
-  /** Null for a session that may only look: there is nothing behind the card it could do. */
-  onOpen: (() => void) | null;
-  openLabel: string;
-}) {
-  const { t } = useTranslation();
-  const inside = (
-    <>
-      <span>
-        {t('grow.scheme.basedOn')} <span className={styles.basedOnName}>{name}</span>
-      </span>
-      <span className={styles.basedOnAside}>
-        {edited ? `${t('grow.edited')} · ` : ''}
-        {version ?? ''}
-        {onOpen ? <ChevronRight size={14} strokeWidth={1.75} aria-hidden /> : null}
-      </span>
-    </>
-  );
-
-  return onOpen ? (
-    <button type="button" className={`${ui.card} ${styles.basedOn}`} onClick={onOpen}>
-      {inside}
-      <span className={ui.visuallyHidden}>{`, ${openLabel}`}</span>
-    </button>
-  ) : (
-    <section className={`${ui.card} ${styles.basedOn}`}>{inside}</section>
-  );
-}
-
 /**
  * What the water measures, written and typed as the reader's language writes a decimal. What is being typed stands
  * as typed until the field is left; an empty field is "nobody has looked", and anything that is no figure changes nothing.
@@ -438,7 +400,3 @@ function WaterEc({
 
 /** A catalogue key for a step, since a decimal point is the separator in one. */
 const stepKey = (strength: number): string => String(strength).replace('.', '_');
-
-/** What the water is, read off its own EC: osmosis water measures nothing, tap water measures something, and an empty field says nobody has looked. */
-const waterKey = (waterEc: number | null): string =>
-  waterEc === null ? 'grow.scheme.waterUnknown' : waterEc === 0 ? 'grow.scheme.waterOsmosis' : 'grow.scheme.waterTap';

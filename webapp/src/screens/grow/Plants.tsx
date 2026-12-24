@@ -2,7 +2,7 @@ import { Sprout } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { GrowListItem, Plant, PlantPage, Space } from '@fg2/shared-types/v1';
+import type { GrowListItem, GrowthStage, Plant, PlantPage, Space } from '@fg2/shared-types/v1';
 import { useAddPlant, useRemovePlant, type useGrowPlants } from '@/api/grows';
 import { useLog } from '@/log/log-context';
 import { NameSheet } from '@/ui/NameSheet';
@@ -99,27 +99,56 @@ function PlantList({ grow, page, spaces }: { grow: GrowListItem; page: PlantPage
     return location ? placeName(t, spaces, location.spaceId) : null;
   };
 
-  if (page.items.length === 0) return <NothingHere icon={Sprout}>{t('grow.noPlants')}</NothingHere>;
+  return (
+    <PlantRows
+      rows={page.items.map(plant => ({
+        plant,
+        stage: stageOf(plant.id),
+        place: placeOf(plant.id),
+        // The whole row leads to the plant's own page: its readings, its pictures and the lines that name it alone.
+        to: `/grows/${grow.id}/plants/${plant.id}`,
+      }))}
+      ended={grow.endedAt !== null}
+    />
+  );
+}
+
+/** The plants as rows, whoever reads them: one from outside is told no place, and has no page of a plant to open. */
+export function PlantRows({
+  rows,
+  ended,
+}: {
+  rows: { plant: Pick<Plant, 'id' | 'label' | 'strain' | 'status'>; stage: GrowthStage | null; place: string | null; to: string | null }[];
+  ended: boolean;
+}) {
+  const { t } = useTranslation();
+
+  if (rows.length === 0) return <NothingHere icon={Sprout}>{t('grow.noPlants')}</NothingHere>;
 
   return (
     <ul className={styles.rows} aria-label={t('grow.tabs.plants')}>
-      {page.items.map(plant => {
-        const stage = stageOf(plant.id);
-        const place = placeOf(plant.id);
+      {rows.map(({ plant, stage, place, to }) => {
+        const words = (
+          <>
+            <span className={styles.rowTitle}>{plant.label}</span>
+            <span className={styles.rowSub}>
+              {plant.strain}
+              {plant.status !== 'active' ? ` · ${t(`grow.plantStatus.${plant.status}`)}` : ''}
+            </span>
+          </>
+        );
         return (
           <li key={plant.id} className={styles.row}>
-            {/* The whole row leads to the plant's own page: its readings, its
-                pictures and the lines that name it alone. */}
-            <Link to={`/grows/${grow.id}/plants/${plant.id}`} className={styles.rowMain}>
-              <span className={styles.rowTitle}>{plant.label}</span>
-              <span className={styles.rowSub}>
-                {plant.strain}
-                {plant.status !== 'active' ? ` · ${t(`grow.plantStatus.${plant.status}`)}` : ''}
-              </span>
-            </Link>
+            {to ? (
+              <Link to={to} className={styles.rowMain}>
+                {words}
+              </Link>
+            ) : (
+              <span className={styles.rowMain}>{words}</span>
+            )}
             <div className={styles.rowAside}>
               {/* A grow that ended without a phase has none coming, and its plants are said without one. */}
-              {stage || grow.endedAt === null ? <span>{stage ? t(`home.stage.${stage}`) : t('home.card.noPhase')}</span> : null}
+              {stage || !ended ? <span>{stage ? t(`home.stage.${stage}`) : t('home.card.noPhase')}</span> : null}
               {place ? <span className={styles.muted}>{place}</span> : null}
             </div>
           </li>

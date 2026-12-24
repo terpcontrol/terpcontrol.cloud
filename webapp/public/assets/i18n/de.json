@@ -1713,7 +1713,8 @@
       "which": {
         "all": "Alle",
         "photos": "Deine Fotos",
-        "camera": "Kamera"
+        "camera": "Kamera",
+        "othersPhotos": "Fotos"
       },
       "none": {
         "all": "Noch keine Bilder",
@@ -1722,7 +1723,12 @@
       },
       "thisWeek": "Diese Woche · ab Tag {{day}}",
       "add": "Foto aufnehmen",
-      "noneInWeeks": "Keine Bilder in diesen Wochen"
+      "noneInWeeks": "Keine Bilder in diesen Wochen",
+      "noneInPhase": {
+        "all": "Keine Bilder in dieser Phase",
+        "photos": "Keine Fotos in dieser Phase",
+        "camera": "Keine Kamerabilder in dieser Phase"
+      }
     },
     "harvestedCount_one": "{{count}} geerntet",
     "harvestedCount_other": "{{count}} geerntet",
@@ -1738,7 +1744,22 @@
       "reopenedNowhere": "{{name}} läuft wieder · kein fester Ort",
       "endedAgain": "{{name}} ist beendet"
     },
-    "alsoHere": "Hier wächst auch:"
+    "alsoHere": "Hier wächst auch:",
+    "phases": {
+      "label": "Phasen des Grows",
+      "whole": "Ganzer Grow",
+      "everything": "Alles",
+      "film": "Film",
+      "playOf": "Film abspielen: {{name}}",
+      "previousFilm": "Vorheriger Film",
+      "nextFilm": "Nächster Film",
+      "openDiary": "Im Tagebuch öffnen",
+      "openDiaryOf": "Im Tagebuch öffnen: {{name}}",
+      "pictures": "Bilder dieser Phase",
+      "nothing": "In dieser Phase steht nichts im Tagebuch",
+      "somePlants": "einige Pflanzen",
+      "filmFailed": "Dieser Film lässt sich nicht abspielen"
+    }
   },
   "space": {
     "control": {
@@ -2792,8 +2813,6 @@
     "toLight": "Auf hell umschalten",
     "toDark": "Auf dunkel umschalten",
     "coverAlt": "Titelbild von {{name}}",
-    "film": "Der ganze Grow als Film",
-    "weeks": "Wochen",
     "noCameras": "Kamerabilder gehören nicht dazu",
     "nothingInWindow": "In diesem Abschnitt des Tagebuchs steht nichts",
     "asOf": "Stand vor {{age}}",

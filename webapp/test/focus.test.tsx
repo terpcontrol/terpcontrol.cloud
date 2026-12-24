@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { Asking as Question } from '@/ui/Asking';
 import { useFocusRescue } from '@/ui/focus-rescue';
+import { PictureViewer } from '@/ui/PictureViewer';
 import { Sheet } from '@/ui/Sheet';
 import { translate } from './translations';
 
@@ -132,6 +133,44 @@ describe('a sheet', () => {
       expect(window.history.length).toBe(entries);
       await back();
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('leads out of the page in one press, however often a picture was opened over a sheet', async () => {
+      function Line() {
+        const [open, setOpen] = useState<'line' | 'picture' | null>(null);
+        return (
+          <>
+            <button type="button" onClick={() => setOpen('line')}>
+              Line
+            </button>
+            {open ? (
+              <Sheet title="Line" onClose={() => setOpen(null)}>
+                <button type="button" onClick={() => setOpen('picture')}>
+                  Picture
+                </button>
+                {open === 'picture' ? <PictureViewer pictures={['/media/1']} from={0} onClose={() => setOpen('line')} /> : null}
+              </Sheet>
+            ) : null}
+          </>
+        );
+      }
+      window.history.pushState({ key: 'page' }, '');
+      render(<Line />);
+      const viewer = () => screen.queryByRole('dialog', { name: 'Picture 1 of 1' });
+      const close = (dialog: HTMLElement) => fireEvent.click(within(dialog).getAllByRole('button', { name: 'Close' })[0]);
+      for (let times = 0; times < 3; times++) {
+        fireEvent.click(screen.getByRole('button', { name: 'Line' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Picture' }));
+        if (times < 2) close(viewer()!);
+        // Back closes the picture first, and the sheet with the next press.
+        else await back();
+        expect(viewer()).not.toBeInTheDocument();
+        close(screen.getByRole('dialog', { name: 'Line' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      }
+
+      act(() => window.history.back());
+      await waitFor(() => expect((window.history.state as { key?: string } | null)?.key).not.toBe('page'));
     });
 
     it('takes no entry for a sheet that is an address of its own, or the question a held-back navigation asks', () => {
