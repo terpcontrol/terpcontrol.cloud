@@ -1,4 +1,5 @@
 import type { MediaKind, TimeRange } from '@fg2/shared-types/v1';
+import { VALUE_AGE } from '@fg2/shared-types/v1-schemas';
 import { AccessRange } from './access.types';
 
 /**
@@ -150,6 +151,14 @@ export const seenOf = (span: Span, range: AccessRange): Span => ({
  * was not sent September.
  */
 export const storyEndsAt = (range: AccessRange, now: Date): Date => (range.endsAt !== null && range.endsAt < now ? range.endsAt : now);
+
+/**
+ * Whether a reader's window closed in the past, so that nothing they are told is "today". The window of a public grow
+ * that runs is open until the moment it was asked for, which has passed by the time it is compared: as old as a
+ * reading may be before it is no longer now is still now, as the web app judges the same window.
+ */
+export const closedBefore = (range: AccessRange, now: Date): boolean =>
+  range.endsAt !== null && now.getTime() - range.endsAt.getTime() > VALUE_AGE.staleSeconds * 1000;
 
 /**
  * Whether a key handed out with an end - a share link, an invite - still opens

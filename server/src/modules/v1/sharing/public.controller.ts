@@ -2,8 +2,8 @@ import { Controller, Get, HttpStatus, Param, Req, Res, UseGuards } from '@nestjs
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import type { GrowDiaryWeek, PublicGrowPage, PublicUserPage, SharedResolution } from '@fg2/shared-types/v1';
-import { publicGrowPage, publicUserPage, publicWeekPage, sharedResolution } from '@fg2/shared-types/v1-schemas';
+import type { GrowDiaryWeek, GrowPicturesPage, GrowReport, PublicGrowPage, PublicUserPage, SharedResolution } from '@fg2/shared-types/v1';
+import { growPicturesPage, growReport, publicGrowPage, publicUserPage, publicWeekPage, sharedResolution } from '@fg2/shared-types/v1-schemas';
 import { RateLimited, RateLimitGuard } from '@common/rate-limit.guard';
 import { Caller } from '@common/v1/access.guard';
 import { AccessContext } from '@common/v1/access.types';
@@ -11,7 +11,7 @@ import { CursorPage } from '@common/v1/pages';
 import { V1Query } from '@common/v1/validation';
 import { pictureSizeQuery, renderSizeOf } from '@modules/v1/camera/media-presentation.service';
 import { MediaDeliveryService } from '@modules/v1/camera/media-delivery.service';
-import { diaryQuery } from '@modules/v1/diary/grow-diary.service';
+import { type DiaryQuery, diaryQuery } from '@modules/v1/diary/grow-diary.service';
 import { PUBLIC_OPERATION } from '../../../openapi';
 import { ApiPictureBytes, V1Answer } from '../answer-shape';
 import { CARD_CACHE_SECONDS, CARD_HEIGHT, CARD_WIDTH } from './link-card';
@@ -73,8 +73,25 @@ export class PublicController {
   @RateLimited({ limit: 30, message: 'Too many requests for shared diaries, please try again later.' })
   @ApiOperation({ summary: 'The weeks before the ones a shared diary carried', ...PUBLIC_OPERATION })
   @V1Answer(publicWeekPage)
-  public sharedWeeks(@Param('token') token: string, @V1Query(diaryQuery) query: z.infer<typeof diaryQuery>): Promise<CursorPage<GrowDiaryWeek>> {
+  public sharedWeeks(@Param('token') token: string, @V1Query(diaryQuery) query: DiaryQuery): Promise<CursorPage<GrowDiaryWeek>> {
     return this.pages.sharedWeeks(token, query);
+  }
+
+  /** The other tabs of a shared diary, each read when it is opened and each under the same link. */
+  @Get('shared/:token/pictures')
+  @RateLimited({ limit: 30, message: 'Too many requests for shared diaries, please try again later.' })
+  @ApiOperation({ summary: 'The pictures of a shared diary, a few weeks at a time, newest first', ...PUBLIC_OPERATION })
+  @V1Answer(growPicturesPage)
+  public sharedPictures(@Param('token') token: string, @V1Query(diaryQuery) query: DiaryQuery): Promise<GrowPicturesPage> {
+    return this.pages.sharedPictures(token, query);
+  }
+
+  @Get('shared/:token/report')
+  @RateLimited({ limit: 30, message: 'Too many requests for shared diaries, please try again later.' })
+  @ApiOperation({ summary: 'A shared diary as chapters, one per phase', ...PUBLIC_OPERATION })
+  @V1Answer(growReport)
+  public sharedReport(@Param('token') token: string): Promise<GrowReport> {
+    return this.pages.sharedReport(token);
   }
 
   @Get('public/grows/:slug')
@@ -102,10 +119,33 @@ export class PublicController {
   public async weeks(
     @Caller() ctx: AccessContext,
     @Param('slug') slug: string,
-    @V1Query(diaryQuery) query: z.infer<typeof diaryQuery>,
+    @V1Query(diaryQuery) query: DiaryQuery,
   ): Promise<CursorPage<GrowDiaryWeek>> {
     const { grow, grant } = await this.pages.publicGrow(ctx, slug);
     return this.pages.weeksPage(grow, grant, query);
+  }
+
+  /** The other tabs of a public diary, each read when it is opened and each through the grant the page was built from. */
+  @Get('public/grows/:slug/pictures')
+  @RateLimited({ limit: 30, message: 'Too many requests for public diaries, please try again later.' })
+  @ApiOperation({ summary: 'The pictures of a public diary, a few weeks at a time, newest first', ...PUBLIC_OPERATION })
+  @V1Answer(growPicturesPage)
+  public async pictures(
+    @Caller() ctx: AccessContext,
+    @Param('slug') slug: string,
+    @V1Query(diaryQuery) query: DiaryQuery,
+  ): Promise<GrowPicturesPage> {
+    const { grow, grant } = await this.pages.publicGrow(ctx, slug);
+    return this.pages.picturesPage(grow, grant, query);
+  }
+
+  @Get('public/grows/:slug/report')
+  @RateLimited({ limit: 30, message: 'Too many requests for public diaries, please try again later.' })
+  @ApiOperation({ summary: 'A public diary as chapters, one per phase', ...PUBLIC_OPERATION })
+  @V1Answer(growReport)
+  public async report(@Caller() ctx: AccessContext, @Param('slug') slug: string): Promise<GrowReport> {
+    const { grow, grant } = await this.pages.publicGrow(ctx, slug);
+    return this.pages.reportPage(grow, grant);
   }
 
   /**

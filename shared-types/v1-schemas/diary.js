@@ -2,20 +2,22 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.standaloneCameraCreate = exports.controllerCameraCreate = exports.cameraPage = exports.camera = exports.cameraState = exports.cameraEntitlementUpdate = exports.cameraEntitlement = exports.entitlementTier = exports.cameraModel = exports.cameraTransport = exports.mediaUpload = exports.uploadMediaKind = exports.mediaPage = exports.exportState = exports.media = exports.mediaExportJob = exports.exportScope = exports.mediaRender = exports.mediaRenderStatus = exports.mediaOverlays = exports.mediaAspect = exports.mediaQuality = exports.mediaWindow = exports.cameraOrientation = exports.entryUpdate = exports.entryCreate = exports.entryValuesDraft = exports.humanEntryKind = exports.entryPage = exports.entry = exports.entryFirmware = exports.entryMessage = exports.entryValues = exports.planEntryValues = exports.harvestEntryValues = exports.moveEntryValues = exports.phaseEntryValues = exports.alarmEntryValues = exports.systemEntryValues = exports.visitEntryValues = exports.trainingEntryValues = exports.noteEntryValues = exports.photoEntryValues = exports.feedEntryValues = exports.waterEntryValues = exports.measurementEntryValues = exports.entryDose = exports.growReadingNames = exports.readingName = exports.entryReading = void 0;
 exports.followedGrowCard = exports.homeSpaceCard = exports.homeClimate = exports.growDayEvent = exports.growCard = exports.growCardStageGroup = exports.openAlert = exports.cardTrend = exports.latestStill = exports.cardSetpoint = exports.cardTransition = exports.cardValue = exports.migration = exports.shareLinkUpdate = exports.shareLinkCreate = exports.shareLinkPage = exports.shareLink = exports.shareLinkState = exports.chartViewUpdate = exports.chartViewCreate = exports.chartViewPage = exports.chartView = exports.chartViewDefinition = exports.chartViewVpdHalf = exports.chartViewLayout = exports.chartViewSpan = exports.timeRange = exports.schemeUpdate = exports.schemeCreate = exports.schemePage = exports.scheme = exports.schemeOrigin = exports.stillDeletionImpact = exports.stillDeletionHour = exports.stillDeletionFilm = exports.stillDeletion = exports.MAX_PICKED_STILLS = exports.timelapseAccepted = exports.timelapseCreate = exports.streamTestCapture = exports.streamTestPicture = exports.streamTestCreate = exports.testCapture = exports.captureFailure = exports.testCaptureState = exports.plantLabel = exports.cameraStill = exports.cameraUpdate = exports.cameraCreate = exports.rtspCameraCreate = void 0;
-exports.growSeries = exports.growSeriesRange = exports.growMeasurementSeries = exports.growSeriesPoint = exports.myGrowPage = exports.myGrowCard = exports.strainCount = exports.myGrowPlace = exports.growReport = exports.growTotals = exports.growHarvest = exports.growReportPhase = exports.growPicturesPage = exports.growPicturesWeek = exports.growPicturesDay = exports.growDiaryPage = exports.growDiaryWeek = exports.growDiaryDay = exports.growDayClimate = exports.weekClimate = exports.spaceTimeline = exports.timelineCamera = exports.timelineGrow = exports.timelineMachineEvents = exports.timelineAlarm = exports.timelineOutputLane = exports.timelineOutputPoint = exports.timelinePanel = exports.timelineReading = exports.timelineTargets = exports.timelineTarget = exports.timelineSpan = exports.timelineRange = exports.co2Report = exports.co2Cylinder = exports.spaceLive = exports.spaceLiveCamera = exports.spaceLiveDevice = exports.spaceOverview = exports.overviewClimate = exports.overviewTargets = exports.overviewGrow = exports.overviewCamera = exports.climateVerdict = exports.actuatorRuns = exports.climateVerdictMetric = exports.climateExcursion = exports.targetBand = exports.verdictRating = exports.homeAnswer = void 0;
-exports.linkCard = exports.sharedResolution = exports.sharedSubject = exports.sharedSpace = exports.sharedGrow = exports.sharedCurves = exports.publicUserPage = exports.publicWeekPage = exports.publicGrowPage = exports.publicAuthor = void 0;
+exports.growSeriesPoint = exports.myGrowPage = exports.myGrowCard = exports.strainCount = exports.myGrowPlace = exports.growReport = exports.growTotals = exports.growHarvest = exports.growReportPhase = exports.growChapters = exports.growChapter = exports.chapterFilm = exports.growPicturesPage = exports.growPicturesWeek = exports.growPicturesDay = exports.growDiaryPage = exports.growDiaryWeek = exports.growDiaryDay = exports.growDayClimate = exports.weekClimate = exports.spaceTimeline = exports.timelineCamera = exports.timelineGrow = exports.timelineMachineEvents = exports.timelineAlarm = exports.timelineOutputLane = exports.timelineOutputPoint = exports.timelinePanel = exports.timelineReading = exports.timelineTargets = exports.timelineTarget = exports.timelineSpan = exports.timelineRange = exports.co2Report = exports.co2Cylinder = exports.spaceLive = exports.spaceLiveCamera = exports.spaceLiveDevice = exports.spaceOverview = exports.overviewClimate = exports.overviewTargets = exports.overviewGrow = exports.overviewCamera = exports.climateVerdict = exports.actuatorRuns = exports.climateVerdictMetric = exports.climateExcursion = exports.targetBand = exports.verdictRating = exports.homeAnswer = void 0;
+exports.linkCard = exports.sharedResolution = exports.sharedSubject = exports.sharedSpace = exports.sharedGrow = exports.sharedCurves = exports.publicUserPage = exports.publicWeekPage = exports.publicGrowPage = exports.publicPlant = exports.publicAuthor = exports.growSeries = exports.growSeriesRange = exports.growMeasurementSeries = void 0;
 const zod_1 = require("zod");
 const capture_js_1 = require("./capture.js");
 const feeding_js_1 = require("./feeding.js");
 const common_js_1 = require("./common.js");
+const growing_js_1 = require("./growing.js");
 /**
  * The timeline and everything that is looked at: entries, pictures, cameras,
  * feeding schemes, chart views, share links - and the read models the screens
  * open on.
  *
  * Shapes that belong to another domain (a grow, a space, a device, a plant) are
- * referred to by `<resource>Id` only, so this file and its siblings can be read
- * and generated independently.
+ * referred to by `<resource>Id`, so this file and its siblings can be read
+ * independently. The one exception is the page read from outside, which has no
+ * route to a grow of its own and carries what it shows of one.
  */
 // ---------------------------------------------------------------------------
 // Entries
@@ -398,6 +400,10 @@ exports.media = (0, common_js_1.named)('Media', zod_1.z.object({
         .boolean()
         .optional()
         .describe('True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.'),
+    partOfWeek: zod_1.z
+        .boolean()
+        .optional()
+        .describe("True on a `week` film that shows only the part of the week a grow stood there, because it began, ended or moved in it. The week's own film stands beside it."),
     exportJob: exports.mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
 }));
 /**
@@ -1768,6 +1774,40 @@ exports.growPicturesWeek = (0, common_js_1.named)('GrowPicturesWeek', exports.gr
  */
 exports.growPicturesPage = (0, common_js_1.named)('GrowPicturesPage', (0, common_js_1.page)(exports.growPicturesWeek));
 /**
+ * One film of a chapter of the grow, by the days it shows. A film somebody had
+ * made of the whole phase comes first; the days it does not reach, and every
+ * chapter without one, are told by the week films a camera's weeks are cut
+ * into by themselves - so a chapter a camera watched always has something to
+ * play, one after the other.
+ */
+exports.chapterFilm = (0, common_js_1.named)('ChapterFilm', zod_1.z.object({
+    mediaId: (0, common_js_1.id)(),
+    dayFrom: zod_1.z.number().int(),
+    dayTo: zod_1.z.number().int(),
+    lengthSeconds: zod_1.z.number().nullable(),
+}));
+/**
+ * A stretch of the grow at one stage, as the way into its diary: what it is
+ * called, which days it covers, a picture of it and its films. It is a
+ * chapter of the report without what costs a read of the time series, so a
+ * page can offer every phase of a long grow before a week of it is read.
+ */
+exports.growChapter = (0, common_js_1.named)('GrowChapter', zod_1.z.object({
+    phaseId: (0, common_js_1.id)(),
+    stage: common_js_1.growthStage,
+    preset: zod_1.z.string().nullable(),
+    dayFrom: zod_1.z.number().int(),
+    dayTo: zod_1.z.number().int().nullable().describe('Null while the phase runs on into today, as in `GrowReportPhase`.'),
+    split: zod_1.z
+        .object({ plantCount: zod_1.z.number().int().nullable().describe('How many plants entered it; null where the counts are hidden.') })
+        .nullable()
+        .describe('Set on a phase only some of the plants entered, which lies over the chapters of the grow as a whole; null for those.'),
+    coverMediaId: (0, common_js_1.id)().nullable().describe('The lit still nearest the middle of the phase, else the photo written nearest it.'),
+    films: zod_1.z.array(exports.chapterFilm).describe('Oldest first, each one the reader may play; empty where no camera watched.'),
+}));
+/** `GET /grows/{id}/chapters`: oldest first, the order a grow is lived in. */
+exports.growChapters = (0, common_js_1.named)('GrowChapters', zod_1.z.object({ items: zod_1.z.array(exports.growChapter) }));
+/**
  * One stretch of the grow at one stage, as the report tells its story: a
  * chapter with its cover, its day range, how it was kept and what was done to
  * the plants in it.
@@ -1779,13 +1819,14 @@ exports.growReportPhase = (0, common_js_1.named)('GrowReportPhase', zod_1.z.obje
     startedAt: (0, common_js_1.instant)(),
     endedAt: (0, common_js_1.instant)().nullable(),
     dayFrom: zod_1.z.number().int(),
-    dayTo: zod_1.z.number().int().nullable().describe('Null while the phase is the one the grow is in, which is what "→ today" says.'),
+    dayTo: zod_1.z.number().int().nullable().describe('Null while the phase runs on into today, which is what "→ today" says; for a reader whose window has closed, the last day in it.'),
     dayCount: zod_1.z.number().int(),
     spaceIds: zod_1.z
         .array((0, common_js_1.id)())
         .nullable()
         .describe('Where the plants stood during it, in the order they arrived; null on a shared or public read, which is told the story and not the address.'),
     coverMediaId: (0, common_js_1.id)().nullable().describe('The still nearest the middle of the phase, which is the chapter’s picture.'),
+    films: zod_1.z.array(exports.chapterFilm).describe('As `GrowChapter.films`.'),
     climate: zod_1.z.array(exports.weekClimate),
     lightHours: zod_1.z
         .number()
@@ -1940,6 +1981,14 @@ exports.publicAuthor = (0, common_js_1.named)('PublicAuthor', zod_1.z.object({
     bio: zod_1.z.string().nullable(),
     avatarMediaId: (0, common_js_1.id)().nullable(),
 }));
+/** A plant as a page read from outside lists it: what it is and the stage it is in, never where it stands. */
+exports.publicPlant = (0, common_js_1.named)('PublicPlant', zod_1.z.object({
+    id: (0, common_js_1.id)(),
+    label: zod_1.z.string(),
+    strain: zod_1.z.string(),
+    status: growing_js_1.plantStatus,
+    stage: common_js_1.growthStage.nullable(),
+}));
 /**
  * A public diary, whether it was reached by its slug or through a share link.
  *
@@ -1978,7 +2027,11 @@ exports.publicGrowPage = (0, common_js_1.named)('PublicGrowPage', zod_1.z.object
     readingNames: zod_1.z
         .array(exports.readingName)
         .describe('What the grow calls its measurements, so a reading in a line of the diary is named rather than keyed.'),
-    plants: zod_1.z.array(exports.plantLabel).describe('The grow’s plants, so a line about some of them names them; none where the counts are hidden.'),
+    plants: zod_1.z.array(exports.plantLabel).describe('The grow’s plants by name, so a line about some of them names them, whatever the counts switch says.'),
+    plantList: zod_1.z.array(exports.publicPlant).nullable().describe('The grow’s plants as a list; null where its owner hides how many there are.'),
+    scheme: growing_js_1.growScheme.nullable().describe('What the grow is fed: the grid it carries. Null where it is fed by none.'),
+    schemeWeek: zod_1.z.number().int().nullable().describe('The week of the scheme the grow is fed from; null without a scheme or once it has ended.'),
+    chapters: zod_1.z.array(exports.growChapter).describe('The phases of the grow the reader’s window reaches into, oldest first.'),
     weeks: zod_1.z.array(exports.growDiaryWeek),
     weeksCursor: zod_1.z
         .string()

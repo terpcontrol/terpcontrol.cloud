@@ -5,6 +5,8 @@ import { Model } from 'mongoose';
 import type {
   FollowedGrowCard,
   GrowDiaryWeek,
+  GrowPicturesPage,
+  GrowReport,
   LinkCard,
   PublicAuthor,
   PublicGrowPage,
@@ -12,6 +14,7 @@ import type {
   SharedCurves,
   SharedResolution,
 } from '@fg2/shared-types/v1';
+import { growWeekOfDay, schemePlaceOf } from '@fg2/shared-types/v1-schemas';
 import { AccessService, stayInside, subjectRef } from '@common/v1/access.service';
 import { AccessContext, Grant } from '@common/v1/access.types';
 import { isAvatarOf } from '@common/v1/avatar';
@@ -20,7 +23,6 @@ import { eyesOf, livedStays, showsGrow } from '@common/v1/grow-sight';
 import { CursorPage } from '@common/v1/pages';
 import { clampRange, isoRange, pictureOutsideRange, storyEndsAt } from '@common/v1/range';
 import { notFound } from '@common/v1/problem';
-import { PageQuery } from '@common/v1/validation';
 import { appConfig } from '@config/configuration';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -35,9 +37,11 @@ import { namedLike, StoredUser } from '@database/schemas/v1/users.schema';
 import { MediaService } from '../camera/media.service';
 import { readingNamesOf } from '../diary/diary-entries';
 import { GrowReportService } from '../diary/report.service';
-import { GrowDiaryService } from '../diary/grow-diary.service';
+import { GrowChaptersService } from '../diary/grow-chapters.service';
+import { DiaryQuery, GrowDiaryService } from '../diary/grow-diary.service';
 import { coveredBy, growsMoved } from '../grow/grow-moved';
 import {
+  NOTHING_HIDDEN,
   growUpTo,
   harvestLinesOf,
   harvestOf,
@@ -64,7 +68,8 @@ import { ShareLinksService } from './share-links.service';
  * never from the caller, so a route cannot forget to clamp.
  *
  * **What a page costs.** The grow and its plants, its owner, the totals as one
- * aggregate, and then the newest weeks of the diary - which is where the real
+ * aggregate, a few indexed reads of the pictures per phase (`GrowChaptersService`),
+ * and then the newest weeks of the diary - which is where the real
  * cost is: one time-series read per week per controller. The page carries the
  * weeks the owner's own first page does, and says with a cursor that there are
  * more; the weeks before those are a page of their own, so a diary that ran a
@@ -87,6 +92,7 @@ export class PublicPagesService {
     private readonly files: MediaService,
     private readonly diary: GrowDiaryService,
     private readonly report: GrowReportService,
+    private readonly chapters: GrowChaptersService,
     private readonly overview: OverviewService,
     private readonly links: ShareLinksService,
     private readonly access: AccessService,
@@ -124,7 +130,7 @@ export class PublicPagesService {
     const until = storyEndsAt(range, now);
     const seen = growUpTo(grow, until);
 
-    const [hide, plants, harvests, owner, page, totals, zone] = await Promise.all([
+    const [hide, plants, harvests, owner, page, totals, zone, chapters, toldUnder] = await Promise.all([
       this.grows.redaction(grant),
       this.grows.plantsOf(grow.id),
       harvestLinesOf(this.entries, [grow.id]),
@@ -132,6 +138,8 @@ export class PublicPagesService {
       this.diary.page(grow.id, grant, {}, now),
       this.report.totalsOf(grow.id, grant),
       this.grows.zoneOf(grow),
+      this.chapters.read(grow.id, grant, now),
+      this.chapters.toldUnder(grow, grant),
     ]);
 
     const stood = plantsUpTo(plants, until);
@@ -163,13 +171,29 @@ export class PublicPagesService {
       stageGroups,
       plantCount: hide.counts ? null : plants.length,
       strains: [...new Set(plants.map(plant => plant.strain))],
-      coverMediaId: grow.coverMediaId,
-      filmMediaId: grow.filmMediaId,
+      ...toldUnder,
       range: isoRange(range),
       includeCameras: grant.includeCameras,
       readingNames: readingNamesOf([grow])[0].readings,
       // By name whatever the counts switch says: it hides how many there are, and a line about some of them says which.
       plants: plants.map(labelOf),
+      plantList: hide.counts
+        ? null
+        : stood.map(plant => ({
+            id: plant.id,
+            label: plant.label,
+            strain: plant.strain,
+            status: plant.status,
+            stage: summary.groups.find(group => group.plantIds.includes(plant.id))?.stage ?? summary.stage,
+          })),
+      scheme: grow.scheme,
+      // Worked out here, because it is read from the phases and which plants went through them, which no page is told -
+      // and from the plants themselves, whose ids the summary above leaves out where the owner hides their number.
+      schemeWeek:
+        grow.scheme && seen.endedAt === null && summary.dayNumber !== null
+          ? growWeekOfDay(schemePlaceOf(seen, summary.dayNumber, zone, summaryOf(seen, stood, NOTHING_HIDDEN, zone, until).headPlantIds).day)
+          : null,
+      chapters,
       weeks: page.items,
       weeksCursor: page.nextCursor,
       harvest: harvestOf(plants, harvests, hide, range),
@@ -187,10 +211,20 @@ export class PublicPagesService {
    * the lines dated to before the grow began - is dropped here, because a
    * public diary is by one author and names nobody else.
    */
-  public async weeksPage(grow: GrowDocument, grant: Grant, query: PageQuery, now: Date = new Date()): Promise<CursorPage<GrowDiaryWeek>> {
+  public async weeksPage(grow: GrowDocument, grant: Grant, query: DiaryQuery, now: Date = new Date()): Promise<CursorPage<GrowDiaryWeek>> {
     const page = await this.diary.page(grow.id, grant, query, now);
 
     return { items: page.items, nextCursor: page.nextCursor };
+  }
+
+  /** The Bilder tab of the page, by the same grant and through the same read as the owner's. */
+  public picturesPage(grow: GrowDocument, grant: Grant, query: DiaryQuery, now: Date = new Date()): Promise<GrowPicturesPage> {
+    return this.diary.pictures(grow.id, grant, query, now);
+  }
+
+  /** The Bericht tab of the page, by the same grant and through the same read as the owner's. */
+  public reportPage(grow: GrowDocument, grant: Grant, now: Date = new Date()): Promise<GrowReport> {
+    return this.report.read(grow.id, grant, now);
   }
 
   // -------------------------------------------------------------------------
@@ -282,9 +316,9 @@ export class PublicPagesService {
   }
 
   /**
-   * What a token opens, as the link it is and the grant it carries. Both routes
-   * a link has go through this, so the narrowing below is stated once and a
-   * second route onto the same diary cannot be given a wider window than the
+   * What a token opens, as the link it is and the grant it carries. Every route
+   * a link has goes through this, so the narrowing below is stated once and a
+   * further route onto the same diary cannot be given a wider window than the
    * page the reader came from.
    */
   private async keyOf(token: string, now: Date): Promise<{ link: ShareLinkDocument; grant: Grant }> {
@@ -306,16 +340,32 @@ export class PublicPagesService {
     };
   }
 
+  /** The weeks of the diary a link leads to, its pictures and its report: the reads of a public grow, under the link's grant. */
+  public async sharedWeeks(token: string, query: DiaryQuery, now: Date = new Date()): Promise<CursorPage<GrowDiaryWeek>> {
+    const { grow, grant } = await this.sharedGrow(token, now);
+    return this.weeksPage(grow, grant, query, now);
+  }
+
+  public async sharedPictures(token: string, query: DiaryQuery, now: Date = new Date()): Promise<GrowPicturesPage> {
+    const { grow, grant } = await this.sharedGrow(token, now);
+    return this.picturesPage(grow, grant, query, now);
+  }
+
+  public async sharedReport(token: string, now: Date = new Date()): Promise<GrowReport> {
+    const { grow, grant } = await this.sharedGrow(token, now);
+    return this.reportPage(grow, grant, now);
+  }
+
   /**
-   * The earlier weeks of the diary a link leads to. A link onto a tent has no
-   * weeks, and says so rather than answering an empty page, which would read as
-   * a diary with nothing in it.
+   * The grow a link leads to, with the grant the link carries. A link onto a
+   * tent has no diary, and says so rather than answering an empty page, which
+   * would read as a diary with nothing in it.
    */
-  public async sharedWeeks(token: string, query: PageQuery, now: Date = new Date()): Promise<CursorPage<GrowDiaryWeek>> {
+  private async sharedGrow(token: string, now: Date): Promise<{ grow: GrowDocument; grant: Grant }> {
     const { link, grant } = await this.keyOf(token, now);
     if (link.subject.type !== 'grow') throw notFound('grow_not_found', 'That link does not lead to a grow diary.');
 
-    return this.weeksPage(await this.grows.require(link.subject.id), grant, query, now);
+    return { grow: await this.grows.require(link.subject.id), grant };
   }
 
   private async subjectOf(link: ShareLinkDocument, grant: Grant, now: Date): Promise<SharedResolution['subject']> {

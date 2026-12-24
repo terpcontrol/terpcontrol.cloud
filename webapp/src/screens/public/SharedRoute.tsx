@@ -1,9 +1,10 @@
 import { CameraOff, Clock, Hourglass } from 'lucide-react';
 import type { DateTime } from 'luxon';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 import type { SharedCurves, SharedResolution } from '@fg2/shared-types/v1';
-import { sharedPicture, useSharedLink, useSharedWeeks, type Picture } from '@/api/public';
+import { sharedAddress, useEarlierWeeks, useSharedLink, type Picture } from '@/api/public';
+import { growTabOf } from '@/screens/grow/grow-tabs';
 import { ageLabel } from '@/ui/age';
 import { unbroken } from '@/ui/fact-text';
 import ui from '@/ui/ui.module.css';
@@ -29,28 +30,35 @@ import styles from './Public.module.css';
  * looks abandoned.
  */
 export function SharedRoute() {
-  const { token = '' } = useParams();
+  const { token = '', tab: segment } = useParams();
+  const tab = growTabOf(segment);
+  const address = sharedAddress(token);
+  const base = `/shared/${encodeURIComponent(token)}`;
   const now = useNow();
   const link = useSharedLink(token);
   // A link onto a tent has no weeks to page through, so there is no cursor to
   // follow and nothing is ever asked for.
   const diary = link.data?.subject.type === 'grow' ? link.data.subject.grow : null;
-  const earlier = useSharedWeeks(token, diary?.weeksCursor ?? null);
+  const earlier = useEarlierWeeks(address, diary?.weeksCursor ?? null);
 
   if (!link.data) return <PublicUnread read={link} lines={4} titleKey="publicPage.deadLink.title" bodyKey="publicPage.deadLink.body" />;
 
   const { subject } = link.data;
+  // Only a diary has tabs, and only the ones it has.
+  if (tab === null || (subject.type !== 'grow' && tab !== 'diary')) return <Navigate to={base} replace />;
   const banner = <WindowBanner resolution={link.data} now={now} />;
-  const picture = sharedPicture(token);
+  const { picture } = address;
 
   // An older server answers no curves.
   const curves = subject.type === 'grow' ? (subject.curves ?? []) : [];
 
   return subject.type === 'grow' ? (
-    <PublicShell title={subject.grow.name}>
+    <PublicShell title={subject.grow.name} wide>
       <Diary
         page={subject.grow}
-        picture={picture}
+        address={address}
+        base={base}
+        tab={tab}
         now={now}
         banner={banner}
         earlier={earlier}

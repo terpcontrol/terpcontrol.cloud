@@ -330,6 +330,169 @@ describe('a public diary longer than one page of weeks', () => {
   });
 });
 
+describe('the tabs of a diary read from outside', () => {
+  const daysAgo = (days: number): Date => new Date(Date.now() - days * 24 * 3600 * 1000);
+  /** Sixty days: veg from the first, flower from the thirty-first, a picture and a photo in each. */
+  let run: { id: string; slug: string };
+  let early: string;
+  let late: string;
+  let phases: { early: string; late: string };
+
+  beforeAll(async () => {
+    run = await startAGrow({ name: 'Told in phases', startedAt: daysAgo(60).toISOString() });
+    const enter = async (stage: string, days: number): Promise<string> =>
+      (
+        await owner.client
+          .post(`/v1/grows/${run.id}/phases`)
+          .send({ stage, startedAt: daysAgo(days).toISOString() })
+          .expect(201)
+      ).body.id;
+    phases = { early: await enter('vegetative', 60), late: await enter('flowering', 30) };
+    early = await storeCameraStill(camera, A_JPEG, daysAgo(45));
+    late = await storeCameraStill(camera, A_JPEG, daysAgo(15));
+    await owner.client.patch(`/v1/grows/${run.id}`).send({ visibility: 'public' }).expect(200);
+  });
+
+  const stillsIn = (body: unknown): string => JSON.stringify(body);
+
+  it('lead to every phase from the page itself, each under a picture of its own', async () => {
+    const page = (await anonymous().get(`/v1/public/grows/${run.slug}`).expect(200)).body;
+
+    expect(page.chapters).toHaveLength(2);
+    expect(page.chapters[0]).toMatchObject({ stage: 'vegetative', dayFrom: 1, coverMediaId: early, split: null });
+    expect(page.chapters[1]).toMatchObject({ stage: 'flowering', dayTo: null, coverMediaId: late });
+    // The owner's own page is entered by the same chapters.
+    const own = (await owner.client.get(`/v1/grows/${run.id}/chapters`).expect(200)).body.items;
+    expect(own.map((chapter: { phaseId: string }) => chapter.phaseId)).toEqual(page.chapters.map((chapter: { phaseId: string }) => chapter.phaseId));
+    expect(page.chapters.map((chapter: { phaseId: string }) => chapter.phaseId)).toEqual([phases.early, phases.late]);
+  });
+
+  it('read one phase by itself: its days and its pictures and nobody else´s', async () => {
+    const [first] = (await anonymous().get(`/v1/public/grows/${run.slug}`).expect(200)).body.chapters;
+    const days = `dayFrom=${first.dayFrom}&dayTo=${first.dayTo}`;
+
+    const weeks = (await anonymous().get(`/v1/public/grows/${run.slug}/weeks?limit=12&${days}`).expect(200)).body;
+    const numbers = weeks.items.flatMap((week: { days: { dayNumber: number }[] }) => week.days.map(day => day.dayNumber));
+    expect([Math.max(...numbers), Math.min(...numbers)]).toEqual([first.dayTo, 1]);
+
+    const pictures = (await anonymous().get(`/v1/public/grows/${run.slug}/pictures?limit=12&${days}`).expect(200)).body;
+    expect(stillsIn(pictures)).toContain(early);
+    expect(stillsIn(pictures)).not.toContain(late);
+    await anonymous().get(`/v1/public/grows/${run.slug}/pictures?dayFrom=0`).expect(400);
+  });
+
+  it('answer the report without the place, the devices or anybody´s name', async () => {
+    const report = (await anonymous().get(`/v1/public/grows/${run.slug}/report`).expect(200)).body;
+    const body = JSON.stringify(report);
+
+    expect(report.phases.map((chapter: { stage: string }) => chapter.stage)).toEqual(['flowering', 'vegetative']);
+    expect(report.people).toEqual([]);
+    for (const hidden of [owner.userId, owner.username, tent, deviceId]) expect(body).not.toContain(hidden);
+  });
+
+  it('hold a link inside its window on every one of them', async () => {
+    const link = await linkOnto(
+      { type: 'grow', id: run.id },
+      { range: { startsAt: daysAgo(50).toISOString(), endsAt: daysAgo(40).toISOString() }, includeCameras: true },
+    );
+
+    const opened = (await anonymous().get(`/v1/shared/${link.token}`).expect(200)).body.subject.grow;
+    expect(opened.chapters.map((chapter: { stage: string }) => chapter.stage)).toEqual(['vegetative']);
+    const pictures = (await anonymous().get(`/v1/shared/${link.token}/pictures?limit=12`).expect(200)).body;
+    const report = (await anonymous().get(`/v1/shared/${link.token}/report`).expect(200)).body;
+    expect(stillsIn(pictures)).toContain(early);
+    for (const body of [opened, pictures, report]) expect(stillsIn(body)).not.toContain(late);
+    expect(report.phases).toHaveLength(1);
+    // The days of the window, as its one chapter says them.
+    expect(report.dayCount).toBe(11);
+    expect(report.phases[0].dayCount).toBe(11);
+
+    // Asking for days outside the window widens nothing.
+    const asked = (await anonymous().get(`/v1/shared/${link.token}/pictures?dayFrom=40&dayTo=60`).expect(200)).body;
+    expect(asked.items).toEqual([]);
+  });
+
+  it('show no picture through a link that carries no cameras', async () => {
+    const link = await linkOnto({ type: 'grow', id: run.id }, { includeCameras: false });
+
+    for (const path of ['', '/pictures', '/report', '/weeks']) {
+      const body = stillsIn((await anonymous().get(`/v1/shared/${link.token}${path}`).expect(200)).body);
+      expect(body).not.toContain(early);
+      expect(body).not.toContain(late);
+    }
+  });
+
+  it('are not there for a diary that is not public, nor through a link onto a tent', async () => {
+    const hidden = await startAGrow({ name: 'Kept quiet as well' });
+    const ontoTheTent = await linkOnto({ type: 'space', id: tent });
+
+    for (const tab of ['pictures', 'report']) {
+      await anonymous().get(`/v1/public/grows/${hidden.slug}/${tab}`).expect(404);
+      await anonymous().get(`/v1/shared/${ontoTheTent.token}/${tab}`).expect(404);
+    }
+    await anonymous().get(`/v1/grows/${hidden.id}/chapters`).expect(404);
+  });
+
+  it('close with the link they were read through', async () => {
+    const link = await linkOnto({ type: 'grow', id: run.id });
+    for (const tab of ['weeks', 'pictures', 'report']) await anonymous().get(`/v1/shared/${link.token}/${tab}`).expect(200);
+
+    await owner.client.put(`/v1/share-links/${link.id}/revocation`).expect(200);
+    for (const tab of ['weeks', 'pictures', 'report']) await anonymous().get(`/v1/shared/${link.token}/${tab}`).expect(404);
+  });
+
+  it('tell the week of the scheme its plants are fed by, also where their number is hidden and they flowered as a split', async () => {
+    const fed = await startAGrow({ name: 'Flowered in a split', startedAt: daysAgo(50).toISOString() });
+    await owner.client
+      .post(`/v1/grows/${fed.id}/phases`)
+      .send({ stage: 'vegetative', startedAt: daysAgo(50).toISOString() })
+      .expect(201);
+    const plantIds = (await owner.client.get(`/v1/grows/${fed.id}/plants`).expect(200)).body.items.map((plant: { id: string }) => plant.id);
+    await owner.client
+      .post(`/v1/grows/${fed.id}/splits`)
+      .send({ stage: 'flowering', startedAt: daysAgo(14).toISOString(), plantIds, spaceId: tent })
+      .expect(201);
+    const scheme = {
+      origin: { type: 'asset', assetId: 'any', version: '1' },
+      strength: 1,
+      waterEc: null,
+      plantType: 'soil',
+      flipWeek: 4,
+      edited: false,
+      grid: [{ week: 4, stage: 'flowering', amounts: [{ productKey: 'bloom', name: 'Bloom', value: 2, unit: 'ml/l' }] }],
+    };
+    await owner.client.patch(`/v1/grows/${fed.id}`).send({ visibility: 'public', scheme }).expect(200);
+
+    const page = (await anonymous().get(`/v1/public/grows/${fed.slug}`).expect(200)).body;
+    expect(page.plantList).toBeNull();
+    // Three weeks of veg in the scheme, and the third week of its flower since.
+    expect(page.schemeWeek).toBe(6);
+  });
+
+  it('list the plants only where their number may be told', async () => {
+    const hidden = (await anonymous().get(`/v1/public/grows/${run.slug}`).expect(200)).body;
+    expect(hidden).toMatchObject({ plantList: null, scheme: null, schemeWeek: null });
+
+    await owner.client
+      .patch('/v1/me')
+      .send({ privacy: { hideWeights: true, hideCounts: false } })
+      .expect(200);
+    const shown = (await anonymous().get(`/v1/public/grows/${run.slug}`).expect(200)).body;
+    expect(shown.plantList).toHaveLength(2);
+    expect(shown.plantList[0]).toEqual({
+      id: expect.any(String),
+      label: expect.any(String),
+      strain: 'Amnesia',
+      status: 'active',
+      stage: 'flowering',
+    });
+    await owner.client
+      .patch('/v1/me')
+      .send({ privacy: { hideWeights: true, hideCounts: true } })
+      .expect(200);
+  });
+});
+
 describe('a picture of a public grow', () => {
   it('serves a still of the camera that watched it', async () => {
     const mediaId = await storeCameraStill(camera, A_JPEG, new Date());
@@ -576,6 +739,20 @@ describe('one still of a shared camera', () => {
     const page = await anonymous().get(`/v1/shared/${link.token}`).expect(200);
     expect(page.body.subject.grow.coverMediaId).toBe(cover);
     await anonymous().get(`/v1/media/${cover}/content?share=${link.token}`).expect(200);
+
+    // Without the cameras it is refused, so the link is not told of it: nor of a film, which a camera took as well.
+    const blind = await linkOnto({ type: 'grow', id: run.id }, { includeCameras: false });
+    await setRow('grows', { id: run.id }, { filmMediaId: cover });
+    const told = (await anonymous().get(`/v1/shared/${blind.token}`).expect(200)).body.subject.grow;
+    const report = (await anonymous().get(`/v1/shared/${blind.token}/report`).expect(200)).body;
+    await anonymous().get(`/v1/media/${cover}/content?share=${blind.token}`).expect(404);
+    for (const page of [told, report]) expect(page).toMatchObject({ coverMediaId: null, filmMediaId: null });
+
+    const upload = owner.client.post('/v1/media').field('kind', 'photo').field('growId', run.id);
+    const photo = (await upload.attach('file', A_JPEG, 'leaf.jpg').expect(201)).body.id;
+    await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: photo }).expect(200);
+    expect((await anonymous().get(`/v1/shared/${blind.token}`).expect(200)).body.subject.grow.coverMediaId).toBe(photo);
+    await anonymous().get(`/v1/media/${photo}/content?share=${blind.token}`).expect(200);
   });
   /** A cover is shown publicly, so naming somebody else's picture, an avatar or an export would publish it. */
   it('takes as a cover only a picture of the grow or a camera still', async () => {
@@ -642,6 +819,8 @@ describe('the card and the shell', () => {
     expect(shell.text).toContain(`/v1/public/grows/${diary.slug}/card.png`);
     expect(shell.text).toContain(`/g/${diary.slug}`);
     expect(shell.text).toContain('twitter:card');
+    // A tab of it is the same diary.
+    expect((await anonymous().get(`/g/${diary.slug}/pictures`).expect(200)).text).toBe(shell.text);
   });
 
   it('escapes what somebody typed rather than putting it into the markup', async () => {
@@ -983,6 +1162,23 @@ describe('a diary read through a window that has closed', () => {
     expect(seen.stage).toBe('vegetative');
   });
 
+  it('ends the phase it closed in, and the week, on its last day', async () => {
+    const seen = (await anonymous().get(`/v1/shared/${closed.token}`).expect(200)).body.subject.grow;
+    const report = (await anonymous().get(`/v1/shared/${closed.token}/report`).expect(200)).body;
+    const weeks = (await anonymous().get(`/v1/shared/${closed.token}/weeks`).expect(200)).body.items;
+    const pictures = (await anonymous().get(`/v1/shared/${closed.token}/pictures`).expect(200)).body.items;
+
+    expect(seen.chapters).toEqual([expect.objectContaining({ stage: 'vegetative', dayFrom: 1, dayTo: seen.dayNumber })]);
+    expect(report.phases[0].dayTo).toBe(seen.dayNumber);
+    expect(weeks[0].dayTo).toBe(seen.dayNumber);
+    expect(pictures[0].dayTo).toBe(seen.dayNumber);
+
+    // The page of a grow that runs is asked for a moment before it is answered, which closes nothing.
+    const whole = (await anonymous().get(`/v1/public/grows/${longRun.slug}`).expect(200)).body;
+    expect(whole.chapters.at(-1)).toMatchObject({ stage: 'flowering', dayTo: null });
+    expect(whole.weeks[0].dayTo % 7).toBe(0);
+  });
+
   it('counts the week of the stage up to the window too, and of the stage the window ends in', async () => {
     const seen = (await anonymous().get(`/v1/shared/${closed.token}`).expect(200)).body.subject.grow;
     const whole = (await anonymous().get(`/v1/public/grows/${longRun.slug}`).expect(200)).body;
@@ -1161,16 +1357,17 @@ describe('the report a link reads', () => {
     const mine = await read(owner.client);
 
     // The grow as it stood when the fortnight closed: still running, and as many
-    // days old as it was then rather than as it is now.
+    // days as the window has, which every figure beside it counts, rather than the grow's until now.
     expect(shared.endedAt).toBeNull();
     expect(shared.dayCount).toBeLessThan(mine.dayCount);
-    expect(shared.dayCount).toBe(26);
+    expect(shared.dayCount).toBe(11);
     expect(mine.endedAt).toEqual(expect.any(String));
 
     // One chapter, and it has not ended either - the phase after it, and the day
-    // the grow came down, are both dated outside the window.
+    // the grow came down, are both dated outside the window. It is told to the
+    // window's last day, and not "to today", which is long past it.
     expect(shared.phases).toHaveLength(1);
-    expect(shared.phases[0]).toMatchObject({ stage: 'flowering', endedAt: null, dayTo: null });
+    expect(shared.phases[0]).toMatchObject({ stage: 'flowering', endedAt: null, dayTo: 26 });
     expect(shared.phases[0].dayCount).toBeLessThan(mine.phases[0].dayCount);
 
     // And the climate is the fortnight's. The 4 °C night and the 39 °C day are

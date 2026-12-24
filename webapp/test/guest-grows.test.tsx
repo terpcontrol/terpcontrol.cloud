@@ -165,7 +165,11 @@ describe('its page', () => {
   });
 
   it('says in the report who can export it', async () => {
-    drawAt(<Report grow={grow} spaces={[tent]} mayOwn={false} now={NOW} picturesTo="/grow/pictures" />);
+    drawAt(
+      <LogProvider>
+        <Report grow={grow} spaces={[tent]} mayOwn={false} now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />
+      </LogProvider>,
+    );
 
     expect(await screen.findByText('Only @lea can export this grow.')).toBeInTheDocument();
   });

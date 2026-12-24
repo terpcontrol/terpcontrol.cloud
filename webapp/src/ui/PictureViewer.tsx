@@ -1,9 +1,9 @@
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useModalFocus } from './modal-focus';
 import { Photo } from './Photo';
 import ui from './ui.module.css';
+import { Viewer } from './Viewer';
+import viewer from './Viewer.module.css';
 import styles from './PictureViewer.module.css';
 
 interface PictureViewerProps {
@@ -37,61 +37,25 @@ interface PictureViewerProps {
  */
 export function PictureViewer({ pictures, captions, from, actions, onClose }: PictureViewerProps) {
   const { t } = useTranslation();
-  const panel = useModalFocus<HTMLDivElement>(onClose);
   const [shown, setShown] = useState(() => Math.min(Math.max(0, from), Math.max(0, pictures.length - 1)));
-
-  // The arrows step as well as the buttons: a viewer opened from a keyboard is
-  // stepped from one, and Escape is already the way out.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      event.preventDefault();
-      setShown(at => Math.min(pictures.length - 1, Math.max(0, at + (event.key === 'ArrowLeft' ? -1 : 1))));
-    };
-    document.addEventListener('keydown', onKey);
-
-    return () => document.removeEventListener('keydown', onKey);
-  }, [pictures.length]);
 
   const counted = t('home.entryPhotos.alt', { n: shown + 1, count: pictures.length });
   // One picture has nothing to count and nowhere to step to.
   const caption = captions?.[shown] ? (pictures.length > 1 ? `${captions[shown]} · ${shown + 1}/${pictures.length}` : captions[shown]) : counted;
 
   return (
-    <div className={styles.scrim} onPointerDown={event => event.target === event.currentTarget && onClose()}>
-      <div className={styles.viewer} ref={panel} role="dialog" aria-modal="true" aria-label={caption} tabIndex={-1}>
-        <header className={styles.header}>
-          <span className={styles.counter}>{caption}</span>
-          <button type="button" className={styles.close} onClick={onClose} aria-label={t('log.close')}>
-            <X size={18} strokeWidth={1.75} aria-hidden />
-          </button>
-        </header>
-        <Photo className={styles.frame} src={pictures[shown] ?? null} alt={caption} />
-        {actions ? <div className={styles.actions}>{actions(shown)}</div> : null}
-        {pictures.length > 1 ? (
-          <footer className={styles.steps}>
-            <button
-              type="button"
-              className={styles.step}
-              disabled={shown === 0}
-              onClick={() => setShown(at => at - 1)}
-              aria-label={t('home.entryPhotos.previous')}
-            >
-              <ChevronLeft size={20} strokeWidth={1.75} aria-hidden />
-            </button>
-            <button
-              type="button"
-              className={styles.step}
-              disabled={shown >= pictures.length - 1}
-              onClick={() => setShown(at => at + 1)}
-              aria-label={t('home.entryPhotos.next')}
-            >
-              <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
-            </button>
-          </footer>
-        ) : null}
-      </div>
-    </div>
+    <Viewer
+      caption={caption}
+      count={pictures.length}
+      shown={shown}
+      onShow={setShown}
+      previous={t('home.entryPhotos.previous')}
+      next={t('home.entryPhotos.next')}
+      onClose={onClose}
+    >
+      <Photo className={viewer.frame} src={pictures[shown] ?? null} alt={caption} />
+      {actions ? <div className={viewer.actions}>{actions(shown)}</div> : null}
+    </Viewer>
   );
 }
 

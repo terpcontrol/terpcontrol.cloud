@@ -92,11 +92,18 @@ export class WeeklyRecapService implements OnModuleInit, OnApplicationShutdown {
    * another under another id, and announcing that one would mean announcing the
    * week twice. So the builder's own test is read from this end: a film covers
    * its week once it reaches the last picture taken in it. A week the camera
-   * moved in has a film per place, and the last of them is told about.
+   * moved in has a film per place, and the last of them is told about; the film
+   * of a grow's part of the week (`spanEndsAt`) is never told.
    */
   private async filmOfTheWeek(camera: CameraDocument, week: Span): Promise<MediaDocument | null> {
     const film = await this.media
-      .findOne({ cameraId: camera.id, kind: 'timelapse', window: 'week', capturedAt: { $gte: week.startsAt, $lt: week.endsAt } })
+      .findOne({
+        cameraId: camera.id,
+        kind: 'timelapse',
+        window: 'week',
+        spanEndsAt: null,
+        capturedAt: { $gte: week.startsAt, $lt: week.endsAt },
+      })
       .sort({ capturedAt: -1 })
       .lean<MediaDocument>();
     if (!film) return null;

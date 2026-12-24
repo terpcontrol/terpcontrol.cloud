@@ -1695,7 +1695,8 @@
       "which": {
         "all": "Todas",
         "photos": "Tus fotos",
-        "camera": "Cámara"
+        "camera": "Cámara",
+        "othersPhotos": "Fotos"
       },
       "none": {
         "all": "Aún no hay imágenes",
@@ -1704,7 +1705,12 @@
       },
       "thisWeek": "Esta semana · desde el día {{day}}",
       "add": "Hacer una foto",
-      "noneInWeeks": "No hay imágenes en estas semanas"
+      "noneInWeeks": "No hay imágenes en estas semanas",
+      "noneInPhase": {
+        "all": "No hay imágenes en esta fase",
+        "photos": "No hay fotos en esta fase",
+        "camera": "No hay imágenes de la cámara en esta fase"
+      }
     },
     "harvestedCount_one": "{{count}} cosechada",
     "harvestedCount_other": "{{count}} cosechadas",
@@ -1720,7 +1726,22 @@
       "reopenedNowhere": "{{name}} vuelve a estar en marcha · sin lugar fijo",
       "endedAgain": "{{name}} ha terminado"
     },
-    "alsoHere": "Aquí también crece:"
+    "alsoHere": "Aquí también crece:",
+    "phases": {
+      "label": "Fases del cultivo",
+      "whole": "Todo el cultivo",
+      "everything": "Todo",
+      "film": "Vídeo",
+      "playOf": "Reproducir vídeo: {{name}}",
+      "previousFilm": "Vídeo anterior",
+      "nextFilm": "Vídeo siguiente",
+      "openDiary": "Abrir en el diario",
+      "openDiaryOf": "Abrir en el diario: {{name}}",
+      "pictures": "Imágenes de esta fase",
+      "nothing": "No hay nada en el diario en esta fase",
+      "somePlants": "algunas plantas",
+      "filmFailed": "No se puede reproducir este vídeo"
+    }
   },
   "space": {
     "control": {
@@ -2774,8 +2795,6 @@
     "toLight": "Cambiar a modo claro",
     "toDark": "Cambiar a modo oscuro",
     "coverAlt": "{{name}}, imagen de portada",
-    "film": "Todo el cultivo en vídeo",
-    "weeks": "Semanas",
     "noCameras": "Las imágenes de la cámara no están incluidas",
     "nothingInWindow": "No hay nada en esta parte del diario",
     "asOf": "datos de hace {{age}}",

@@ -39,4 +39,7 @@ module.exports = {
   // a red run mean something.
   cacheDirectory: '<rootDir>/node_modules/.cache/jest-unit',
   testTimeout: 30_000,
+  // An ESM worker keeps every module graph it has loaded, so three of them grew to 5 GB over the suite and were killed
+  // in a runner that has no more. One that is past this after a file is replaced: 3 GB, in the same time.
+  workerIdleMemoryLimit: '700MB',
 };

@@ -7,7 +7,7 @@ import { DataService, DeviceHistory } from '@modules/data/data.service';
 import { diaryWeeksOf } from '@modules/v1/diary/grow-calendar';
 import { GrowClimateService } from '@modules/v1/diary/grow-climate.service';
 import { switchedOnAgain } from '@modules/v1/diary/diary-entries';
-import { GrowDiaryService } from '@modules/v1/diary/grow-diary.service';
+import { type DiaryQuery, GrowDiaryService } from '@modules/v1/diary/grow-diary.service';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { anonymous, session, visitor } from './support/callers';
 import { accessOn, growsOn } from './support/services';
@@ -357,10 +357,10 @@ const grantFor = async (ctx: AccessContext): Promise<Grant> => {
   return grant;
 };
 
-const read = async (ctx: AccessContext = session(OWNER), query: { limit?: number; cursor?: string } = {}): Promise<GrowDiaryPage> =>
+const read = async (ctx: AccessContext = session(OWNER), query: DiaryQuery = {}): Promise<GrowDiaryPage> =>
   diary.page(GROW, await grantFor(ctx), query, NOW);
 
-const picturesOf = async (ctx: AccessContext = session(OWNER), query: { limit?: number; cursor?: string } = {}): Promise<GrowPicturesPage> =>
+const picturesOf = async (ctx: AccessContext = session(OWNER), query: DiaryQuery = {}): Promise<GrowPicturesPage> =>
   diary.pictures(GROW, await grantFor(ctx), query, NOW);
 
 const dayOf = (page: GrowDiaryPage, dayNumber: number): GrowDiaryDay => {
@@ -409,6 +409,28 @@ describe('the days of a diary', () => {
     const last = await read(session(OWNER), { limit: 1, cursor: first.nextCursor! });
     expect(last.earlier.map(line => line.id)).toEqual(['note-too-early']);
     expect(last.items.flatMap(week => week.days.flatMap(day => day.entries.map(line => line.id)))).not.toContain('note-too-early');
+  });
+
+  it('are those of one chapter alone where only its days are asked for, page by page', async () => {
+    const page = await read(session(OWNER), { dayFrom: 4, dayTo: 9 });
+
+    // The weeks keep their numbers and are named by the days of them that are the chapter's.
+    expect(page.items.map(week => [week.weekNumber, week.dayFrom, week.dayTo, week.days.map(day => day.dayNumber)])).toEqual([
+      [2, 8, 9, [9, 8]],
+      [1, 4, 7, [7, 6, 5, 4]],
+    ]);
+    // What came before the grow began belongs to its first days, not to a chapter from day 4.
+    expect(page.earlier).toEqual([]);
+    expect((await read(session(OWNER), { dayFrom: 1, dayTo: 3 })).earlier.map(line => line.id)).toEqual(['note-too-early']);
+
+    const first = await picturesOf(session(OWNER), { dayFrom: 4, dayTo: 9, limit: 1 });
+    const second = await picturesOf(session(OWNER), { dayFrom: 4, dayTo: 9, limit: 1, cursor: first.nextCursor! });
+    expect([first, second].flatMap(one => one.items.flatMap(week => week.days.map(day => day.dayNumber)))).toEqual([9, 8, 7, 6, 5, 4]);
+    expect(second.nextCursor).toBeNull();
+
+    // A chapter still running has no last day, and one past the grow's end holds nothing.
+    expect((await read(session(OWNER), { dayFrom: 10 })).items.flatMap(week => week.days.map(day => day.dayNumber))).toEqual([11, 10]);
+    expect((await read(session(OWNER), { dayFrom: 40 })).items).toEqual([]);
   });
 
   it('name a week after the stage it lay in, and that stage´s own week', async () => {
@@ -1094,6 +1116,40 @@ describe('the pictures of a diary', () => {
 
     expect(page.items[0].film).toEqual({ mediaId: 'film-week', dayFrom: 8, dayTo: 11, lengthSeconds: 20 });
     expect(page.items[1].film).toBeNull();
+  });
+
+  it('tell a week the grow moved in by the film that shows more of it, however long the other plays', async () => {
+    const moved = berlin(10, '00:00');
+    const [stay] = (await db.grows.findOne({ id: GROW }).lean())!.placements;
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { ...stay, endedAt: moved },
+            { ...stay, id: 'placement-spare', spaceId: SPARE_TENT, startedAt: moved },
+          ],
+        },
+      },
+    );
+    await db.cameras.create({ id: 'camera-2', ownerId: OWNER, kind: 'rtsp', spaceId: SPARE_TENT, name: 'Cam 2' });
+    const own = (await db.media.findOne({ id: 'film-week' }, { _id: 0 }).lean())!;
+    await db.media.create([
+      // Made again after pictures of it were deleted, which cuts it more closely.
+      { ...own, id: 'film-before', endsAt: moved, spanEndsAt: moved, lengthSeconds: 60 },
+      {
+        ...own,
+        id: 'film-after',
+        cameraId: 'camera-2',
+        filmedIn: [SPARE_TENT],
+        capturedAt: moved,
+        endsAt: NOW,
+        spanEndsAt: own.endsAt,
+        lengthSeconds: 10,
+      },
+    ]);
+
+    expect((await read()).items[0].film).toEqual({ mediaId: 'film-after', dayFrom: 9, dayTo: 11, lengthSeconds: 10 });
   });
 
   it('offer no film that is over before it has begun', async () => {
