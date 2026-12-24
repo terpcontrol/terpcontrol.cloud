@@ -128,7 +128,9 @@ const wire = {
   sockets: [] as Socket[],
   capabilities: CAPABILITIES,
   youMay: 'own' as AccessNeed,
-  builds: (() => Promise.resolve({ items: [], nextCursor: null })) as () => Promise<unknown>,
+  builds: (() => Promise.resolve({ items: [], nextCursor: null, current: [] })) as () => Promise<unknown>,
+  /** What a build changes against the one the device runs. */
+  changes: undefined as unknown,
   verdict: undefined as unknown,
   /** What a silent device has not been handed, as its live read says it. */
   pending: null as PendingSettings | null,
@@ -144,6 +146,7 @@ const answer = () =>
     if (path === '/spaces/space-1/overview') return Promise.resolve({ verdict: wire.verdict }) as never;
     if (path.endsWith('/sockets')) return Promise.resolve({ items: wire.sockets, nextCursor: null, capabilities: wire.capabilities }) as never;
     if (path.endsWith('/firmwares')) return wire.builds() as never;
+    if (path.endsWith('/changes')) return Promise.resolve(wire.changes) as never;
     if (path.endsWith('/co2-report')) return Promise.resolve({ cylinders: [], openingsPerGram: null, restGrams: null }) as never;
     if (path.endsWith('/live'))
       return Promise.resolve({ deviceId: 'device-1', metrics: {}, outputs: {}, setpoints: null, pending: wire.pending }) as never;
@@ -178,7 +181,8 @@ beforeEach(() => {
     sockets: [],
     capabilities: CAPABILITIES,
     youMay: 'own',
-    builds: () => Promise.resolve({ items: [], nextCursor: null }),
+    builds: () => Promise.resolve({ items: [], nextCursor: null, current: [] }),
+    changes: undefined,
     verdict: undefined,
     pending: null,
   });
@@ -228,8 +232,8 @@ describe('a device on its own page', () => {
     channels: [],
   };
   const NEWER = { ...BUILD, id: 'fw-new', createdAt: '2026-09-15T10:00:00.000Z', version: 'e4f5a6b', channels: ['stable'] };
-  const builds = (...items: object[]) => {
-    wire.builds = () => Promise.resolve({ items, nextCursor: null });
+  const builds = (...items: { channels: string[] }[]) => {
+    wire.builds = () => Promise.resolve({ items, nextCursor: null, current: items.filter(one => one.channels.length > 0) });
   };
 
   it('says where the device stands and, once, how it is heard, and leads back to Steuerung of its place', async () => {
@@ -334,7 +338,7 @@ describe('a device on its own page', () => {
     it('says a build it could not read could not be read, and reads it again on asking', async () => {
       let fails = true;
       wire.devices = [controller({ state: { firmwareId: BUILD.id } })];
-      wire.builds = () => (fails ? Promise.reject(new Error('timed out')) : Promise.resolve({ items: [BUILD], nextCursor: null }));
+      wire.builds = () => (fails ? Promise.reject(new Error('timed out')) : Promise.resolve({ items: [BUILD], nextCursor: null, current: [] }));
       await draw();
 
       expect(await screen.findByText(/could not be read/, undefined, { timeout: 8000 })).toBeInTheDocument();
@@ -376,58 +380,168 @@ describe('a device on its own page', () => {
       expect(screen.queryByText(/New firmware/)).toBeNull();
     });
 
-    it('switches automatic updates on the stable channel, sending the channel alone, and says what holds now', async () => {
-      wire.devices = [controller({ firmware: { channel: 'manual', targetId: 'fw-old' } })];
-      vi.mocked(api.patch).mockImplementation((_path, body) => Promise.resolve({ ...wire.devices[0], ...(body as object) }) as never);
+    const save = () => screen.getByRole('button', { name: 'Save' });
+    const patched = () =>
+      vi.mocked(api.patch).mockImplementation((_path, body) => {
+        wire.devices = [{ ...wire.devices[0], ...(body as object) }];
+        return Promise.resolve(wire.devices[0]) as never;
+      });
+
+    /** Following a channel installs its build within seconds, so the switch and the select write nothing by themselves. */
+    it('says what following a channel changes before anything is sent, and sends the channel alone once saved', async () => {
+      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'manual', targetId: 'fw-old' }, state: { firmwareId: BUILD.id } })];
+      builds(BUILD, NEWER);
+      wire.changes = {
+        direction: 'newer',
+        since: 'running',
+        from: BUILD,
+        to: NEWER,
+        notes: [{ id: 'note-1', type: 'fixed', important: false, action: null, text: 'The heater no longer stays on.' }],
+      };
+      patched();
       await draw();
+      await screen.findByText('from 1 Aug 2026');
 
       const toggle = screen.getByRole('switch', { name: 'Update automatically' });
       expect(toggle).toHaveAttribute('aria-checked', 'false');
       // Switched off there is no channel to choose, only the version to install by hand.
       expect(screen.queryByRole('combobox', { name: 'Update channel' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
       fireEvent.click(toggle);
 
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+      expect(await screen.findByText('The heater no longer stays on.')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'What you get' })).toHaveTextContent(/a1b2c3d.*→.*e4f5a6b/);
+      expect(screen.getByText(/Once saved, the device installs this version by itself/)).toBeInTheDocument();
+      expect(api.patch).not.toHaveBeenCalled();
+
+      fireEvent.click(save());
       await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1', { firmware: { channel: 'stable' } }));
-      await waitFor(() => expect(said()).toEqual(['Automatic updates on · stable versions']));
-      // Taken back, the device is on no channel again.
-      await told[0].undo!();
-      expect(api.patch).toHaveBeenLastCalledWith('/devices/device-1', { firmware: { channel: 'manual' } });
+      // Taking it back would install another build unseen, so the toast only says it.
+      await waitFor(() =>
+        expect(told).toEqual([{ label: 'Automatic updates on · stable versions', undo: null, from: expect.stringMatching(/^firmware-/) }]),
+      );
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+      expect(toggle).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('goes back to what is saved when the choice is discarded or chosen back, and sends nothing', async () => {
+      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'beta', targetId: null }, state: { firmwareId: BUILD.id } })];
+      builds({ ...BUILD, channels: ['beta'] }, NEWER);
+      await draw();
+
+      const channel = () => screen.getByRole('combobox', { name: 'Update channel' });
+      fireEvent.change(channel(), { target: { value: 'stable' } });
+      const discard = await screen.findByRole('button', { name: 'Discard' });
+      discard.focus();
+      fireEvent.click(discard);
+      expect(screen.getByRole('switch', { name: 'Update automatically' })).toHaveFocus();
+      expect(channel()).toHaveValue('beta');
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+
+      // Off and on again is the channel it was on, not the stable one.
+      const toggle = screen.getByRole('switch', { name: 'Update automatically' });
+      fireEvent.click(toggle);
+      expect(screen.getByText(/the device stays on its version until you install another one/)).toBeInTheDocument();
+      // The version is picked once the updates are really off.
+      expect(screen.queryByRole('combobox', { name: 'Firmware version' })).not.toBeInTheDocument();
+      fireEvent.click(toggle);
+      expect(channel()).toHaveValue('beta');
+      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+      expect(api.patch).not.toHaveBeenCalled();
+    });
+
+    it('says that switching off does not call back an update under way', async () => {
+      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'stable', targetId: NEWER.id }, state: { firmwareId: BUILD.id } })];
+      builds(BUILD, NEWER);
+      await draw();
+      fireEvent.click(screen.getByRole('switch', { name: 'Update automatically' }));
+
+      expect(screen.getByText(/The update under way is still installed/)).toBeInTheDocument();
+    });
+
+    /** A channel left behind on an old build that never was stable installs it all the same; the list to pick from lacks it. */
+    it('warns of a channel whose build is not offered by hand, and says so where a channel changes nothing', async () => {
+      const left = { ...BUILD, id: 'fw-left', version: '0ld0ld0', wasStable: false, channels: ['alpha'] };
+      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'stable', targetId: NEWER.id }, state: { firmwareId: NEWER.id } })];
+      wire.builds = () => Promise.resolve({ items: [NEWER], nextCursor: null, current: [{ ...NEWER, channels: ['stable', 'beta'] }, left] });
+      wire.changes = { direction: 'older', since: 'running', from: NEWER, to: left, notes: [] };
+      await draw();
+      await screen.findByText('from 15 Sep 2026');
+
+      const channel = screen.getByRole('combobox', { name: 'Update channel' });
+      fireEvent.change(channel, { target: { value: 'alpha' } });
+      expect(await screen.findByRole('region', { name: 'What you lose' })).toHaveTextContent(/e4f5a6b.*→.*0ld0ld0/);
+
+      fireEvent.change(channel, { target: { value: 'beta' } });
+      expect(screen.getByText(/The firmware does not change now/)).toBeInTheDocument();
+    });
+
+    it('does not save a channel whose build could not be read', async () => {
+      let fails = true;
+      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'stable', targetId: null }, state: { firmwareId: BUILD.id } })];
+      wire.builds = () =>
+        fails
+          ? Promise.reject(new Error('timed out'))
+          : Promise.resolve({ items: [BUILD], nextCursor: null, current: [{ ...BUILD, channels: ['beta'] }] });
+      await draw();
+      await screen.findByText(/could not be read/, undefined, { timeout: 8000 });
+      fireEvent.change(screen.getByRole('combobox', { name: 'Update channel' }), { target: { value: 'beta' } });
+      expect(save()).toBeDisabled();
+
+      fails = false;
+      fireEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0]);
+      await waitFor(() => expect(save()).toBeEnabled());
+    }, 10000);
+
+    it('keeps the choice and says why where the save is refused', async () => {
+      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'stable', targetId: null }, state: { firmwareId: BUILD.id } })];
+      vi.mocked(api.patch).mockRejectedValue(
+        new ApiError({ status: 403, code: 'forbidden', title: 'Refused', detail: 'You may not do that here.', errors: [] }),
+      );
+      await draw();
+      fireEvent.click(screen.getByRole('switch', { name: 'Update automatically' }));
+      fireEvent.click(save());
+
+      expect(await screen.findByText('You may not do that here.')).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'Update automatically' })).toHaveAttribute('aria-checked', 'false');
+      expect(save()).toBeInTheDocument();
+      expect(told).toEqual([]);
     });
 
     /**
      * A control disabled while its write is on its way drops the focus, which
      * then lands on the (i) beside it - and that opened by itself. So nothing
-     * is disabled: the change shows at once and a second one waits.
+     * is disabled, and a second tap or another choice waits.
      */
-    it('shows a change at once, keeps the control that was used in reach and opens no explanation by itself', async () => {
-      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'stable', targetId: null } })];
+    it('keeps the controls in reach while a save is on its way and sends it once', async () => {
+      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'stable', targetId: null }, state: { firmwareId: BUILD.id } })];
       let answerWrite: (device: Device) => void = () => undefined;
       vi.mocked(api.patch).mockImplementation(() => new Promise<Device>(resolve => (answerWrite = resolve)) as never);
       await draw();
 
       const toggle = screen.getByRole('switch', { name: 'Update automatically' });
-      toggle.focus();
       fireEvent.click(toggle);
-
-      await waitFor(() => expect(toggle).toHaveAttribute('aria-checked', 'false'));
-      expect(api.patch).toHaveBeenCalledTimes(1);
-      expect(toggle).toBeEnabled();
-      expect(toggle).toHaveFocus();
-      // A second tap while the first is on its way sends nothing.
+      save().focus();
+      fireEvent.click(save());
+      await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
+      expect(save()).toBeEnabled();
+      expect(save()).toHaveFocus();
+      fireEvent.click(save());
       fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
       expect(api.patch).toHaveBeenCalledTimes(1);
 
-      answerWrite({ ...wire.devices[0], firmware: { channel: 'manual', targetId: null } });
+      wire.devices = [{ ...wire.devices[0], firmware: { channel: 'manual', targetId: null } }];
+      answerWrite(wire.devices[0]);
       await waitFor(() => expect(said()).toEqual(['Automatic updates off']));
       expect(toggle).toHaveFocus();
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
       expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-      // Nothing is explained beside the controls: what they mean is behind their (i).
-      expect(screen.queryByText(/the device stays on its version|Only released versions/)).not.toBeInTheDocument();
     });
 
     it('offers the release channels while the device updates itself, and no version to pick', async () => {
       wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'stable', targetId: null } })];
-      vi.mocked(api.patch).mockImplementation((_path, body) => Promise.resolve({ ...wire.devices[0], ...(body as object) }) as never);
       await draw();
 
       const channel = screen.getByRole('combobox', { name: 'Update channel' });
@@ -438,11 +552,6 @@ describe('a device on its own page', () => {
       ).toEqual(['Stable', 'Beta', 'Alpha']);
       // On a release channel there is no version to pick: the channel decides it.
       expect(screen.queryByRole('combobox', { name: 'Firmware version' })).not.toBeInTheDocument();
-      fireEvent.change(channel, { target: { value: 'beta' } });
-
-      await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1', { firmware: { channel: 'beta' } }));
-      expect(channel).toBeEnabled();
-      await waitFor(() => expect(said()).toEqual(['Automatic updates on · beta too']));
     });
 
     /**

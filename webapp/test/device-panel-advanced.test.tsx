@@ -121,7 +121,7 @@ const answer = (device: Device, sockets: Socket[] = [], capabilities = CAPABILIT
     if (path === '/spaces') return Promise.resolve({ items: [spaceWhere(youMay)], nextCursor: null }) as never;
     if (path.endsWith('/sockets'))
       return Promise.resolve({ items: sockets, nextCursor: null, capabilities, lightHold: null } satisfies SocketPage) as never;
-    if (path.endsWith('/firmwares')) return Promise.resolve({ items: BUILDS, nextCursor: null }) as never;
+    if (path.endsWith('/firmwares')) return Promise.resolve({ items: BUILDS, nextCursor: null, current: [BUILDS[1]] }) as never;
     if (path.endsWith('/changes'))
       return Promise.resolve(
         query ? { direction: 'unknown', since: 'own', from: null, to: CHANGES.from, notes: [CHANGES.notes[0]] } : CHANGES,
@@ -183,6 +183,7 @@ describe('the build a device is put on by hand', () => {
     const row = screen.getByRole('switch', { name: 'Update automatically' }).parentElement!;
     expect(within(row).getByText('automatically')).toContainElement(within(row).getByRole('button', { name: /^About/ }));
     fireEvent.click(screen.getByRole('switch', { name: 'Update automatically' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     // The channel alone: the build it is to run is the server's, which the rollout may have moved since this page read it.
     await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/sim-controller-1', { firmware: { channel: 'manual' } }));
