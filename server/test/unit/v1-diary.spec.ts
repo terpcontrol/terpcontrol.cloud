@@ -1109,6 +1109,23 @@ describe('the chapters a diary is entered by', () => {
     expect((await read())[0].films.map(one => one.mediaId)).toEqual(['film-old']);
   });
 
+  it('play the film of a phase that was begun before the grow', async () => {
+    const { startedAt } = (await db.grows.findOne({ id: GROW }))!;
+    const early = onDay(-1, -8);
+    await db.grows.updateOne({ id: GROW }, { $push: { phases: { ...phase('phase-early', 'germination', 1), startedAt: early } } });
+    await db.grows.updateOne({ id: GROW, 'phases.id': 'phase-seedling' }, { $set: { 'phases.$.startedAt': onDay(3, -8) } });
+    await db.media.create([film('film-phase', 'phase', early, onDay(3, -8)), film('film-of-the-grow', 'week', startedAt, onDay(4, -8))]);
+
+    const begun = (await read()).find(chapter => chapter.phaseId === 'phase-early');
+    expect(begun?.films.map(one => one.mediaId)).toContain('film-phase');
+  });
+
+  it('are none, over no days, through a window that begins only after the grow is told', async () => {
+    const early = await report.read(GROW, await grantFor(await linked({ startsAt: onDay(60, -8), endsAt: null })), NOW);
+
+    expect(early).toMatchObject({ dayCount: 0, phases: [] });
+  });
+
   it('leave out a phase that has no day left in a window that begins as the next does', async () => {
     const seen = await read(await linked({ startsAt: onDay(8, -8), endsAt: null }));
 

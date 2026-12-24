@@ -228,7 +228,9 @@ export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument,
 
   return watchable.filter(
     film =>
-      film.capturedAt.getTime() >= start || !fromTheStart.some(one => one.cameraId === film.cameraId && reach(film) <= reach(one) + SAME_END_MS),
+      film.window !== 'week' ||
+      film.capturedAt.getTime() >= start ||
+      !fromTheStart.some(one => one.cameraId === film.cameraId && reach(film) <= reach(one) + SAME_END_MS),
   );
 };
 

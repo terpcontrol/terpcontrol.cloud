@@ -64,11 +64,11 @@ export class GrowReportService {
    * and not the coldest night of the eleven weeks it sits in.
    *
    * What a reader is still told about time before their window is the grow's own
-   * `startedAt` and the day a chapter began - the two facts the day counter is
+   * `startedAt` and the date a chapter began - the two facts the day counter is
    * relative to, which the public page states to the same reader in the same
-   * words ("day 56 of flowering"). The window governs how far the story runs
-   * forward and what may be measured inside it, not whether the reader may be
-   * told what day it is.
+   * words ("day 56 of flowering"). The window governs which days the story runs
+   * over and counts, and what may be measured inside it, not whether the reader
+   * may be told what day it is.
    */
   public async read(growId: string, grant: Grant, now: Date = new Date()): Promise<GrowReport> {
     const world = await this.chapters.worldOf(growId, grant, now);
@@ -98,8 +98,8 @@ export class GrowReportService {
       type: grow.type,
       startedAt: grow.startedAt.toISOString(),
       endedAt: grow.endedAt?.toISOString() ?? null,
-      // Of a link's window, as every figure beside it is.
-      dayCount: growDayUpTo(origin, horizon, zone) - (range.startsAt ? Math.max(1, growDayAt(origin, range.startsAt, zone)) : 1) + 1,
+      // Of a link's window, as every figure beside it is: none where the window has yet to begin, or begins after the grow.
+      dayCount: Math.max(0, growDayUpTo(origin, horizon, zone) - (range.startsAt ? growDayAt(origin, range.startsAt, zone) : 1) + 1),
       plantCount: hide.counts ? null : plants.length,
       strains: [...new Set(plants.map(plant => plant.strain))],
       ...toldUnder,
@@ -117,9 +117,9 @@ export class GrowReportService {
    * A phase overruns a window far more often than it fits inside one - it is
    * weeks long and a link is usually days - so the stretch every figure below is
    * read over is the phase intersected with the window, never the phase. The
-   * chapter still calls itself by the phase's own dates, because that is what it
-   * is a chapter of; what it states about the tent is only ever the part the
-   * reader holds.
+   * chapter still says when the phase began and ended, because that is what it
+   * is a chapter of; the days it counts and what it states about the tent are
+   * only ever the part the reader holds.
    */
   private async chapterOf(chapter: Chapter, world: ReportWorld): Promise<GrowReportPhase> {
     const { grow, horizon } = world;
