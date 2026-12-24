@@ -1,10 +1,10 @@
 import { Model, QueryFilter } from 'mongoose';
 import { AccessRange } from '@common/v1/access.types';
 import { CameraView, EVER, PlacedCamera, filmedOnlyIn, staysIn, stillsSeen } from '@common/v1/camera-placements';
-import { isCut } from '@common/v1/grow-sight';
+import { isCut, livedStays } from '@common/v1/grow-sight';
 import { Span, picturesWithinRange } from '@common/v1/range';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
-import { GrowDocument, PlacementDocument } from '@database/schemas/v1/grows.schema';
+import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 
 /**
@@ -38,14 +38,15 @@ export interface GrowView extends CameraView {
 
 /**
  * What the cameras of the places showed of a grow, stay by stay, each while it stood there itself: a picture taken there
- * before the grow came or after it left is another's. A grow's first stay speaks for the hours before it, as a device's does.
+ * before the grow came or after it left is another's. A grow's first stay speaks for the hours before it, as a device's
+ * does, and its last ends with the grow.
  */
 export const viewsOf = (
-  placements: readonly PlacementDocument[],
+  grow: Pick<GrowDocument, 'placements' | 'endedAt'>,
   cameras: readonly (PlacedCamera & Pick<CameraDocument, 'id'>)[],
   outsider: boolean,
 ): GrowView[] =>
-  placements.flatMap((stay, index) => {
+  livedStays(grow).flatMap((stay, index) => {
     const wholeFilms = outsider || isCut(stay);
     const during = { startsAt: index === 0 && !wholeFilms ? EVER.startsAt : stay.startedAt, endsAt: stay.endedAt ?? EVER.endsAt };
     if (stay.spaceId === null || during.endsAt <= during.startsAt) return [];
@@ -169,7 +170,7 @@ const reaches = (span: Pick<Span, 'startsAt'>): QueryFilter<MediaDocument> => ({
   $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }],
 });
 
-export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'window' | 'capturedAt' | 'endsAt' | 'lengthSeconds'>;
+export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'window' | 'capturedAt' | 'endsAt' | 'lengthSeconds' | 'filmedIn'>;
 
 /**
  * The week films the timelapse builder has already made that reach into a
@@ -208,31 +209,64 @@ const filmsOf = async (
         capturedAt: { $lt: span.endsAt },
         $and: [reaches(span), filmsSeen(views), filmedOnlyIn(spaceIds), ...held],
       },
-      { id: 1, cameraId: 1, window: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1 },
+      { id: 1, cameraId: 1, window: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1, filmedIn: 1 },
     )
     .lean<WeekFilm[]>();
 };
 
-/** Two films of one week are made at different times of its last day; one that reaches further past it is of other days too. */
-const SAME_END_MS = 24 * 60 * 60 * 1000;
+/** Two films of one stretch may begin and end up to a day apart: a film short of another by less shows as much. */
+const SAME_ENDS_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The films with something to watch, and of a grow's first week the one from its start: the week's own, which begins on
- * the Monday before it, is told only where the camera has no other that reaches as far.
+ * The films with something to watch, and none beside another that shows as much of the grow. A week the grow stood in a
+ * place for only a part of has a film of that part beside its own, which shows the days around the grow too and is told
+ * only where the camera's films of the grow alone leave some of it out. Of those the longer is told: the part of a grow
+ * beside this one is nothing new next to a film of the whole week.
  */
-export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument, 'startedAt'>): WeekFilm[] => {
+export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument, 'placements' | 'endedAt'>): WeekFilm[] => {
   const watchable = films.filter(film => (film.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS);
-  const start = grow.startedAt.getTime();
-  const reach = (film: WeekFilm): number => (film.endsAt ?? film.capturedAt).getTime();
-  const fromTheStart = watchable.filter(film => film.window === 'week' && film.capturedAt.getTime() === start);
+  const ofTheGrow = watchable
+    .filter(film => film.window === 'week' && timesBeside(film, grow).some(time => time.startsAt <= film.capturedAt && endOf(film) <= time.endsAt))
+    .sort((one, other) => lengthOf(spanOf(other)) - lengthOf(spanOf(one)));
+  const longest = ofTheGrow.filter((film, index) => !ofTheGrow.slice(0, index).some(longer => shows(longer, film.cameraId, spanOf(film))));
 
-  return watchable.filter(
-    film =>
-      film.window !== 'week' ||
-      film.capturedAt.getTime() >= start ||
-      !fromTheStart.some(one => one.cameraId === film.cameraId && reach(film) <= reach(one) + SAME_END_MS),
-  );
+  return watchable.filter(film => {
+    if (film.window !== 'week' || longest.includes(film)) return true;
+    if (ofTheGrow.includes(film)) return false;
+
+    const times = timesBeside(film, grow)
+      .map(time => overlapOf(time, spanOf(film)))
+      .filter(time => lengthOf(time) > 0);
+    const parts = longest.filter(part => part.cameraId === film.cameraId && times.some(time => lengthOf(overlapOf(time, spanOf(part))) > 0));
+    return parts.length === 0 || times.some(time => lengthOf(time) >= SAME_ENDS_MS && !parts.some(part => shows(part, film.cameraId, time)));
+  });
 };
+
+/** When the grow stood where a film shows. Stays that follow on one another are one: part of its plants moved away. */
+const timesBeside = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'endedAt'>): Span[] =>
+  livedStays(grow)
+    .filter(stay => film.filmedIn?.includes(stay.spaceId))
+    .map(stay => ({ startsAt: stay.startedAt, endsAt: stay.endedAt ?? EVER.endsAt }))
+    .sort((one, other) => one.startsAt.getTime() - other.startsAt.getTime())
+    .reduce<Span[]>((times, stay) => {
+      const last = times.at(-1);
+      if (!last || stay.startsAt > last.endsAt) return [...times, stay];
+      return [...times.slice(0, -1), { startsAt: last.startsAt, endsAt: stay.endsAt > last.endsAt ? stay.endsAt : last.endsAt }];
+    }, []);
+
+const endOf = (film: WeekFilm): Date => film.endsAt ?? film.capturedAt;
+const spanOf = (film: WeekFilm): Span => ({ startsAt: film.capturedAt, endsAt: endOf(film) });
+const lengthOf = ({ startsAt, endsAt }: Span): number => endsAt.getTime() - startsAt.getTime();
+const overlapOf = (one: Span, other: Span): Span => ({
+  startsAt: one.startsAt > other.startsAt ? one.startsAt : other.startsAt,
+  endsAt: one.endsAt < other.endsAt ? one.endsAt : other.endsAt,
+});
+
+/** Whether a film of this camera shows a stretch, or nearly. */
+const shows = (film: WeekFilm, cameraId: string | null, span: Span): boolean =>
+  film.cameraId === cameraId &&
+  film.capturedAt.getTime() <= span.startsAt.getTime() + SAME_ENDS_MS &&
+  endOf(film).getTime() >= span.endsAt.getTime() - SAME_ENDS_MS;
 
 /** A film this short is the first frames of a week that has only begun: nothing to watch yet. */
 export const SHORTEST_FILM_SECONDS = 2;

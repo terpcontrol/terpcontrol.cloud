@@ -539,6 +539,12 @@ export const media = named(
       .describe(
         'True on a film of a phase, a grow or a chosen range some of whose pictures retention has deleted since, or may have before that was recorded: made again it might lack them, so it is kept as it is.',
       ),
+    partOfWeek: z
+      .boolean()
+      .optional()
+      .describe(
+        "True on a `week` film that shows only the part of the week a grow stood there, because it began, ended or moved in it. The week's own film stands beside it.",
+      ),
     exportJob: mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
   }),
 );

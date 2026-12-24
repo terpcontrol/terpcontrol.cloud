@@ -272,7 +272,7 @@ export class GrowDiaryService {
   ): Promise<{ world: PictureWorld; maintenance: Span[]; controlOff: Span[] }> {
     const { grow, origin, horizon, range, seen, life, named } = frame;
     // A link that was not made to carry pictures is not told that a camera exists either.
-    const views = grant.includeCameras && named.length > 0 ? viewsOf(grow.placements, await this.camerasIn(named), isOutsider(grant)) : [];
+    const views = grant.includeCameras && named.length > 0 ? viewsOf(grow, await this.camerasIn(named), isOutsider(grant)) : [];
     const days = frame.weeks.flatMap(week => week.days.map(day => ({ day, life: lifeOf(day, life) })).filter(one => one.life !== null));
 
     const [hide, { lines, maintenance, controlOff }, films, stills] = await Promise.all([
@@ -301,7 +301,7 @@ export class GrowDiaryService {
     const phase = headlinePhaseAt(grow, at);
     // A film is cut on the calendar's weeks, which are not the grow's: it is this week's where most of it lies here,
     // which is where its middle does.
-    // Where another grow began beside this one that week has two films, and the longer tells more of it.
+    // Two cameras, or a grow that moved within the week, leave it more than one film: the longer tells more of it.
     const film = watchableOf(world.films, grow)
       .filter(one => within(week, middleOfFilm(one, horizon)))
       .reduce<(typeof world.films)[number] | null>(

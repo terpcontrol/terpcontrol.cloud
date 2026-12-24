@@ -965,6 +965,8 @@ describe('the chapters a diary is entered by', () => {
     filmedIn: [TENT],
     ...over,
   });
+  /** The film of a grow's part of a week, which the timelapse builder marks by where that part ends. */
+  const part = (id: string, from: Date, to: Date, over: Record<string, unknown> = {}) => film(id, 'week', from, to, { spanEndsAt: to, ...over });
   const still = (id: string, dayNumber: number) => ({
     id,
     kind: 'still' as const,
@@ -1095,6 +1097,73 @@ describe('the chapters a diary is entered by', () => {
 
     const stranger = await linked({ startsAt: null, endsAt: null });
     expect((await read(stranger))[0].films.map(one => one.mediaId)).toEqual(['film-of-the-grow']);
+  });
+
+  it('play the grow´s last week up to its end, and to a stranger never the week´s own', async () => {
+    const end = onDay(27, 0);
+    await db.grows.updateOne({ id: GROW }, { $set: { endedAt: end } });
+    await db.media.create([film('film-week', 'week', onDay(25, -8), onDay(32, -8))]);
+    const stranger = await linked({ startsAt: null, endsAt: null });
+    expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-week']);
+    expect((await read(stranger))[2].films).toEqual([]);
+
+    await db.media.create([part('film-of-the-grow', onDay(25, -8), new Date(end.getTime() - 60_000), { lengthSeconds: 8 })]);
+    const told = [{ mediaId: 'film-of-the-grow', dayFrom: 25, dayTo: 27, lengthSeconds: 8 }];
+    expect((await read())[2].films).toEqual(told);
+    expect((await read(stranger))[2].films).toEqual(told);
+  });
+
+  it('play the week a grow moved in from both places, in place of the weeks´ own', async () => {
+    const moved = onDay(28, -8);
+    await db.spaces.create({ id: 'space-cellar', ownerId: OWNER, kind: 'tent', name: 'Cellar' });
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'placement-1', spaceId: TENT, startedAt: ORIGIN, endedAt: moved, plantIds: null },
+            { id: 'placement-3', spaceId: 'space-cellar', startedAt: moved, endedAt: null, plantIds: null },
+          ],
+        },
+      },
+    );
+    await db.cameras.create({
+      id: 'camera-2',
+      ownerId: OWNER,
+      kind: 'terpcam_controller',
+      deviceId: CONTROLLER,
+      spaceId: 'space-cellar',
+      name: 'Cam 2',
+    });
+    const there = { cameraId: 'camera-2', filmedIn: ['space-cellar'] };
+    await db.media.create([
+      film('film-week', 'week', onDay(25, -8), onDay(32, -8)),
+      film('film-week-there', 'week', onDay(25, -8), onDay(32, -8), there),
+      part('film-before', onDay(25, -8), onDay(27.9, -8)),
+      part('film-after', moved, onDay(32, -8), there),
+    ]);
+
+    expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-before', 'film-after']);
+  });
+
+  it('leave out the part of another grow in the same place, and keep the week´s own where part of the plants stayed', async () => {
+    await db.media.create([film('film-week', 'week', onDay(25, -8), onDay(32, -8)), part('film-of-another', onDay(27, 0), onDay(32, -8))]);
+    expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-week']);
+
+    const split = onDay(28, -8);
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'placement-1', spaceId: TENT, startedAt: ORIGIN, endedAt: split, plantIds: null },
+            { id: 'placement-3', spaceId: TENT, startedAt: split, endedAt: null, plantIds: [PLANT] },
+          ],
+        },
+      },
+    );
+    await db.media.create([part('film-until-then', onDay(25, -8), split), part('film-from-then', split, onDay(32, -8))]);
+    expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-week']);
   });
 
   it('keep the week´s own film beside one of the phase, and one that goes on past the week', async () => {

@@ -121,27 +121,15 @@ const isOf = (film: Media, { span, body }: Pick<FilmSpan, 'span' | 'body'>, dayA
   return Date.parse(film.capturedAt) <= Date.parse(dayAt) && (!film.endsAt || Date.parse(dayAt) <= Date.parse(film.endsAt));
 };
 
-/** Two films of one week end within a day of each other, however far apart they were made. */
-const SAME_END_MS = 24 * 60 * 60 * 1000;
-
-/** Whether a film is of the rest of a week another shows whole: the one from the start of a grow that began in it. */
-const isRestOfAWeek = (film: Media, films: Media[]): boolean => {
-  const [startsAt, endsAt] = [Date.parse(film.capturedAt), Date.parse(film.endsAt ?? film.capturedAt)];
-
-  return films.some(({ window, capturedAt, endsAt: end }) => {
-    if (window !== 'week' || end === null) return false;
-    return Date.parse(capturedAt) < startsAt && startsAt < Date.parse(end) && endsAt <= Date.parse(end) + SAME_END_MS;
-  });
-};
-
 /**
  * The film a span's button plays: the newest finished one of it. The list comes newest first by where a film begins;
- * two of one phase or grow begin together, and the one made last goes on the furthest.
+ * two of one phase or grow begin together, and the one made last goes on the furthest. A film of a grow's part of a week
+ * is not that week's.
  */
 export const filmOf = (films: Media[], of: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): Media | null =>
   films
     .filter(film => filmStatus(film) === 'ready' && isOf(film, of, dayAt))
-    .filter((film, _, ready) => of.span !== 'week' || !isRestOfAWeek(film, ready))
+    .filter(film => !film.partOfWeek)
     .reduce<Media | null>(
       (newest, film) => (newest && !(film.capturedAt === newest.capturedAt && film.createdAt > newest.createdAt) ? newest : film),
       null,

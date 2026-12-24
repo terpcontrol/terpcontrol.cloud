@@ -5,7 +5,7 @@ import { SeriesPoint } from '@fg2/shared-types/v1';
 import { growOriginOf } from '@fg2/shared-types/v1-schemas';
 import { CameraStay, placesOf } from '@common/v1/camera-placements';
 import { stoodIn } from '@common/v1/device-placements';
-import { isCut, seenGrows } from '@common/v1/grow-sight';
+import { isCut, livedStays, seenGrows } from '@common/v1/grow-sight';
 import { Span } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -127,13 +127,16 @@ export class TimelapseContextService {
     return places.filter(spaceId => spaceId !== null && stood.includes(spaceId));
   }
 
-  /** When grows began in a place: each has a film of its first week from then on. */
-  public async growStartsIn(spaceId: string): Promise<Date[]> {
-    const began = await this.grows
-      .find({ 'placements.spaceId': spaceId }, { id: 1, placements: { $slice: 1 } })
-      .lean<Pick<GrowDocument, 'placements'>[]>();
+  /** When grows stood in a place, stay by stay; one still there has no end. */
+  public async growStaysIn(spaceId: string): Promise<{ startsAt: Date; endsAt: Date | null }[]> {
+    const grows = await this.grows
+      .find({ 'placements.spaceId': spaceId }, { id: 1, placements: 1, endedAt: 1 })
+      .lean<Pick<GrowDocument, 'placements' | 'endedAt'>[]>();
 
-    return began.filter(({ placements: [first] }) => first.spaceId === spaceId).map(({ placements: [first] }) => first.startedAt);
+    return grows
+      .flatMap(livedStays)
+      .filter(stay => stay.spaceId === spaceId)
+      .map(({ startedAt, endedAt }) => ({ startsAt: startedAt, endsAt: endedAt }));
   }
 
   /**

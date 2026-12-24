@@ -25,3 +25,24 @@ export const periodAround = (window: RollingWindow, at: Date, zone: string | nul
 /** The period just before this one. */
 export const periodBefore = (window: RollingWindow, period: Span, zone: string | null | undefined): Span =>
   periodAround(window, new Date(period.startsAt.getTime() - 1), zone);
+
+/**
+ * What each stay holds of the weeks it does not fill: of the one it begins in and of the one it ends in, each part once
+ * however many stays share it. An end of null is a stay still going.
+ */
+export const partsOfWeeks = (stays: readonly { startsAt: Date; endsAt: Date | null }[], zone: string | null | undefined): Span[] => {
+  const parts = new Map<string, Span>();
+
+  for (const stay of stays) {
+    if (stay.endsAt && stay.endsAt <= stay.startsAt) continue;
+    const lastInstant = stay.endsAt ? [new Date(stay.endsAt.getTime() - 1)] : [];
+    for (const at of [stay.startsAt, ...lastInstant]) {
+      const week = periodAround('week', at, zone);
+      const startsAt = stay.startsAt > week.startsAt ? stay.startsAt : week.startsAt;
+      const endsAt = stay.endsAt && stay.endsAt < week.endsAt ? stay.endsAt : week.endsAt;
+      if (startsAt > week.startsAt || endsAt < week.endsAt) parts.set(`${startsAt.getTime()} ${endsAt.getTime()}`, { startsAt, endsAt });
+    }
+  }
+
+  return [...parts.values()];
+};

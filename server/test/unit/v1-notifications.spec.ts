@@ -706,7 +706,7 @@ describe('the weekly recap', () => {
 
   it('offers the week´s own film where a grow began in it and has one from there on', async () => {
     await film(lastWeek);
-    await film(new Date(lastWeek.getTime() + 3 * 24 * 60 * 60 * 1000));
+    await film(new Date(lastWeek.getTime() + 3 * 24 * 60 * 60 * 1000), { spanEndsAt: new Date(lastWeek.getTime() + WEEK_MS) });
 
     await recaps.run();
 

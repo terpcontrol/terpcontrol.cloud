@@ -143,7 +143,7 @@ export class GrowChaptersService {
     const middle = new Date((seen.startsAt.getTime() + seen.endsAt.getTime()) / 2);
     const stood = placementsOf(chapter, grow);
     const spaceIds = spacesDuring({ ...grow, placements: stood }, seen.startsAt, seen.endsAt).filter((id): id is string => id !== null);
-    const views = spaceIds.length > 0 ? viewsOf(stood, cameras, isOutsider(grant)) : [];
+    const views = spaceIds.length > 0 ? viewsOf({ placements: stood, endedAt: grow.endedAt }, cameras, isOutsider(grant)) : [];
 
     const around = seenOf({ startsAt: new Date(middle.getTime() - COVER_WINDOW_MS), endsAt: new Date(middle.getTime() + COVER_WINDOW_MS) }, range);
     const [cover, films] = await Promise.all([

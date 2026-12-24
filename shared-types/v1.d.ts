@@ -3472,6 +3472,10 @@ export interface Media {
    */
   picturesGone?: boolean;
   /**
+   * True on a `week` film that shows only the part of the week a grow stood there, because it began, ended or moved in it. The week's own film stands beside it.
+   */
+  partOfWeek?: boolean;
+  /**
    * Set on an `export` row and on nothing else; it is what the export is polled by.
    */
   exportJob: MediaExportJob | null;

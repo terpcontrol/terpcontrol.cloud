@@ -6,7 +6,7 @@ import { DATED_CLOCK, DAY_IN_YEAR, zoned } from '@/ui/zone';
 export function sayImpact(t: Translate, stills: number, films: StillDeletionFilm[], zone: string | null): string {
   const named = (list: StillDeletionFilm[]) => [...new Set(list.map(film => filmName(t, film, zone)))];
   const remade = named(films.filter(film => film.remade));
-  // A week a grow began in has two films of one name; where one of them is made again, that week still has its film.
+  // A week a grow stood there for only a part of has two films of one name; where one of them is made again, that week still has its film.
   const gone = named(films.filter(film => !film.remade)).filter(name => !remade.includes(name));
 
   return [

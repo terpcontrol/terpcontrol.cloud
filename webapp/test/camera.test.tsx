@@ -1654,10 +1654,11 @@ describe('the films', () => {
       expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-longer');
     });
 
-    it('plays the week whole, not the film from the start of a grow that began in it', () => {
+    it('plays the week whole, not the films of the grows that began or ended in it', () => {
       const ofTheWeek = ofPhase({ id: 'film-week', window: 'week', capturedAt: '2026-09-07T00:00:00.000Z', endsAt: '2026-09-13T23:50:00.000Z' });
-      const ofTheGrow = { ...ofTheWeek, id: 'film-from-the-start', capturedAt: '2026-09-09T10:00:00.000Z', endsAt: '2026-09-13T23:58:00.000Z' };
-      state.films = [ofTheGrow, ofTheWeek];
+      const part = { ...ofTheWeek, partOfWeek: true, createdAt: '2026-09-20T12:00:00.000Z' };
+      const ofTheGrow = { ...part, id: 'film-from-the-start', capturedAt: '2026-09-09T10:00:00.000Z', endsAt: '2026-09-13T23:58:00.000Z' };
+      state.films = [ofTheGrow, { ...part, id: 'film-to-the-end', endsAt: '2026-09-10T10:00:00.000Z' }, ofTheWeek];
       const { container } = drawPage(delivering);
       fireEvent.click(screen.getByRole('button', { name: 'Week' }));
       fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
