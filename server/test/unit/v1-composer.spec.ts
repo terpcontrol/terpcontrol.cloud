@@ -627,6 +627,7 @@ describe('what the builder makes of it', () => {
     const only = { dayCounter: true, climate: false, entries: false };
 
     expect(overlayLayer(frame, only, { ...context, language: 'de' })).toContain('>Tag 4</text>');
+    expect(overlayLayer(frame, only, { ...context, language: 'es' })).toContain('>Día 4</text>');
     expect(overlayLayer(frame, only, context)).toContain('>Day 4</text>');
   });
 

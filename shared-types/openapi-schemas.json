@@ -16715,7 +16715,7 @@
       },
       "language": {
         "type": "string",
-        "description": "The language of the owner's account, which the card's words are written in: `de` or `en`."
+        "description": "The language of the owner's account, which the card's words are written in: `de`, `en` or `es`."
       }
     },
     "required": [

@@ -12,9 +12,9 @@ namespace fg {
 
   // A language added to Lang needs its column here too, or every row of
   // texts.def still compiles with a null text for it.
-  static_assert(static_cast<size_t>(Lang::COUNT) == 2, "TEXT() needs one column per language in fg::Lang");
+  static_assert(static_cast<size_t>(Lang::COUNT) == 3, "TEXT() needs one column per language in fg::Lang");
   static const char* const TEXTS[][static_cast<size_t>(Lang::COUNT)] = {
-#define TEXT(key, en, de) {en, de},
+#define TEXT(key, en, de, es) {en, de, es},
 #include "texts.def"
 #undef TEXT
   };

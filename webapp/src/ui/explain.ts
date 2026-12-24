@@ -1,6 +1,6 @@
 /**
  * Every explanation the app can give, by the name its catalogue block carries:
- * `help.<topic>.title` and `help.<topic>.text` in both languages. One list, so
+ * `help.<topic>.title` and `help.<topic>.text` in every language. One list, so
  * that a term is explained in the same words wherever it is met, and so that a
  * test can hold both catalogues to it - a topic with no German, or a German
  * text nothing opens, fails the build rather than a grower.

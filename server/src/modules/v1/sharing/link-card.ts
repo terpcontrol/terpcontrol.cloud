@@ -2,6 +2,7 @@ import sharp from 'sharp';
 import { Injectable } from '@nestjs/common';
 import { GrowthStage, LinkCard } from '@fg2/shared-types/v1';
 import { INK, MUTED, PANEL, TEXT_FAMILY, escapeXml } from '@modules/v1/camera/timelapse-overlays';
+import { Language, languageOf } from '@common/v1/words';
 import { BRAND_MARK, brandMarkPng } from './brand-mark';
 
 /**
@@ -100,7 +101,7 @@ interface CardWords {
   stage: Record<GrowthStage, string>;
 }
 
-const WORDS: Record<'de' | 'en', CardWords> = {
+const WORDS: Record<Language, CardWords> = {
   de: {
     day: (day: number) => `Tag ${day}`,
     diaryBy: (handle: string | null) => (handle ? `Ein Grow-Tagebuch von @${handle}` : 'Ein Grow-Tagebuch'),
@@ -119,19 +120,34 @@ const WORDS: Record<'de' | 'en', CardWords> = {
       count === 0 ? 'No public grow diaries yet.' : count === 1 ? 'One public grow diary.' : `${count} public grow diaries.`,
     stage: { germination: 'Germination', seedling: 'Seedling', vegetative: 'Veg', flowering: 'Flower', drying: 'Drying', curing: 'Curing' },
   },
+  es: {
+    day: (day: number) => `Día ${day}`,
+    diaryBy: (handle: string | null) => (handle ? `Un diario de cultivo de @${handle}` : 'Un diario de cultivo'),
+    diaries: (count: number) =>
+      count === 0
+        ? 'Aún no hay ningún diario de cultivo público.'
+        : count === 1
+          ? 'Un diario de cultivo público.'
+          : `${count} diarios de cultivo públicos.`,
+    stage: {
+      germination: 'Germinación',
+      seedling: 'Plántula',
+      vegetative: 'Crecimiento',
+      flowering: 'Floración',
+      drying: 'Secado',
+      curing: 'Curado',
+    },
+  },
 };
 
 /** The words of a language the app speaks, English for any other. */
-export const cardWords = (language: string | null | undefined) => (language?.startsWith('de') ? WORDS.de : WORDS.en);
+export const cardWords = (language: string | null | undefined) => WORDS[languageOf(language)];
 
 /** What a grow with no description of its own says about itself, in its owner's language: "Ein Grow-Tagebuch von @mia · Tag 34 · Blüte". */
 export const growSentence = (language: string, handle: string | null, dayNumber: number | null, stage: GrowthStage | null): string => {
   const words = cardWords(language);
   return [words.diaryBy(handle), dayNumber === null ? null : words.day(dayNumber), stage ? words.stage[stage] : null].filter(Boolean).join(' · ');
 };
-
-/** The language a card is written in, as `<html lang>` and the words name it. */
-const cardLanguage = (language: string): 'de' | 'en' => (language.startsWith('de') ? 'de' : 'en');
 
 /**
  * "@mia · Tag 34 · Blüte" - whichever of the three the card has, in the owner's language, and none the title or the
@@ -287,7 +303,7 @@ export const shellHtml = (card: LinkCard): string => {
   const imageUrl = escapeHtml(card.imageUrl);
 
   return `<!doctype html>
-<html lang="${cardLanguage(card.language)}">
+<html lang="${languageOf(card.language)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

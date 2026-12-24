@@ -124,6 +124,21 @@ namespace grow {
         case 0xD6: c = '\x99'; break;  // Ö
         case 0xDC: c = '\x9A'; break;  // Ü
         case 0xDF: c = '\xE1'; break;  // ß
+        case 0xE1: c = '\xA0'; break;  // á
+        case 0xE9: c = '\x82'; break;  // é
+        case 0xED: c = '\xA1'; break;  // í
+        case 0xF3: c = '\xA2'; break;  // ó
+        case 0xFA: c = '\xA3'; break;  // ú
+        case 0xF1: c = '\xA4'; break;  // ñ
+        case 0xD1: c = '\xA5'; break;  // Ñ
+        case 0xC9: c = '\x90'; break;  // É
+        // The code page has no accented A, I, O and U.
+        case 0xC1: c = 'A'; break;
+        case 0xCD: c = 'I'; break;
+        case 0xD3: c = 'O'; break;
+        case 0xDA: c = 'U'; break;
+        case 0xBF: c = '\xA8'; break;  // ¿
+        case 0xA1: c = '\xAD'; break;  // ¡
         case 0xB0: c = '\xF8'; break;  // °
         case 0xB7: c = '\xFA'; break;  // ·
         default: c = (cp >= 0x20 && cp < 0x7F) ? (char)cp : '?';

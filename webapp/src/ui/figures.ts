@@ -28,7 +28,7 @@ export const decimalFigure = (value: number, decimals: number, language: string 
     useGrouping: false,
   }).format(value);
 
-/** The mark a language writes its decimals with: "," in German, "." in English. */
+/** The mark a language writes its decimals with: "," in German and Spanish, "." in English. */
 export const decimalMark = (language: string | undefined = readerLanguage()): string =>
   new Intl.NumberFormat(language).formatToParts(1.5).find(part => part.type === 'decimal')?.value ?? '.';
 

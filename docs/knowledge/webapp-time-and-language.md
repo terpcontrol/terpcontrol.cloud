@@ -1,7 +1,7 @@
 ---
 summary: The mechanics behind every time, date, figure and translated word in the web app - the server's clock, the account's time zone, the shared date formats, the age helpers, i18next setup, device-message keys, the figure writers, help topics - and the source-reading tests that enforce them
-updated: 2026-12-22
-source: a device's span in minutes said in hours and minutes (the first review round of the Terp Cam relay pause, 2026-12-13); browser translation turned off after a grower saw "Hölle" for the fan's "Hell" (2026-12-01); which language a browser shows, after the walk of Ich (the redesign session of 2026-11-13, not Chris); React rewrite sessions 2026-09..10 (clock, zone and figure passes 2026-09-23..10-04); Chris (help texts, 2026-09-24); codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; the light limit's own pause reason gone with its slider (the redesign session of 2026-11-12); one loader for a catalogue (the same session, 2026-11-12)
+updated: 2026-12-24
+source: Spanish as the third language (2026-12-24); a device's span in minutes said in hours and minutes (the first review round of the Terp Cam relay pause, 2026-12-13); browser translation turned off after a grower saw "Hölle" for the fan's "Hell" (2026-12-01); which language a browser shows, after the walk of Ich (the redesign session of 2026-11-13, not Chris); React rewrite sessions 2026-09..10 (clock, zone and figure passes 2026-09-23..10-04); Chris (help texts, 2026-09-24); codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; the light limit's own pause reason gone with its slider (the redesign session of 2026-11-12); one loader for a catalogue (the same session, 2026-11-12)
 paths:
   - webapp/src/**
   - webapp/public/assets/i18n/**
@@ -87,7 +87,7 @@ It also round-trips days across browser and account zones. Known offenders sit i
 
 ## Translations
 
-- i18next (`src/i18n/i18n.ts`). `public/assets/i18n/{en,de}.json` (about 300 KB each) are fetched before the first
+- i18next (`src/i18n/i18n.ts`). `public/assets/i18n/{en,de,es}.json` (about 300 KB each) are fetched before the first
   render, not bundled; English is always loaded beside the active language as the fallback; `nsSeparator: false`
   because keys contain colons. The language is `terp.language` in `localStorage` - the choice made in this
   browser on Ich › Darstellung -, else the account's as this browser last read it (`terp.language.account`), else
@@ -105,15 +105,15 @@ It also round-trips days across browser and account zones. Known offenders sit i
   catalogues, not in the browser. An English word that is also German ("Hell", "Bad", "Rat", "Gift") is the kind
   a translator mangles; the fan's columns now read Tag and Nacht, like the VPD line under them.
 - Counts use i18next plurals, `key_one` / `key_other`, called with `count`. German du-forms are the context `you`
-  (`t(key, { context: 'you' })` finds `key_you`; English has none and falls back to the plain key). Apart from those
-  `_you` keys both catalogues hold the same keys, and no test checks that beyond help topics and device messages: a
-  key goes into both files, written by script in their own format
+  (`t(key, { context: 'you' })` finds `key_you`; English has none and falls back to the plain key). Apart from
+  those `_you` and plural keys the catalogues hold the same keys, and Spanish the same `{{placeholders}}` as one of the
+  other two (`test/i18n.test.ts`): a key goes into every file, written by script in their own format
   ([development-workflow.md](development-workflow.md#worktrees-and-parallel-agents)).
 - A key can be read where no literal names it, so grep for its prefix before deleting one as unread: keys built in
   a template (`` t(`home.entryKind.${kind}`) ``, `` `help.${topic}.title` ``, `` `units.${unit}` ``), the `message-*`
   keys, and the pause reasons below, compared rather than drawn.
-- Never rename a `message-*` key: devices, the plan and the server store keys, not words. Change the words in both
-  catalogues and every stored line reads the new way (as when "Recipe" became "Plan").
+- Never rename a `message-*` key: devices, the plan and the server store keys, not words. Change the words in every
+  catalogue and every stored line reads the new way (as when "Recipe" became "Plan").
 - A plan's pause reason is the exception: it is stored as words, in the language of whoever paused the plan
   (`plan.state.pauseReason`). The app recognises its own pause for control switched off by comparing the reason
   with `climateControl.pauseReason` (`screens/devices/switch-on.ts`) in the loaded catalogues - English and the
@@ -135,8 +135,8 @@ It also round-trips days across browser and account zones. Known offenders sit i
   words) are reworded from their parameters;
   migrated machine lines without a key are split at their first blank line into headline and detail
   (`machineLineParts`); a person's own words are never translated.
-- `test/device-message.test.ts` runs against the shipped catalogues and requires a title and a text in both
-  languages for every key the firmware sends, so renaming a key fails CI instead of emptying diary lines.
+- `test/device-message.test.ts` runs against the shipped catalogues and requires a title and a text in every
+  language for every key the firmware sends, so renaming a key fails CI instead of emptying diary lines.
 
 ## Figures
 
@@ -155,6 +155,6 @@ It also round-trips days across browser and account zones. Known offenders sit i
 ## Help topics
 
 The primitive and when to use it are in [app-ux.md](app-ux.md) §6. Mechanics: topics are listed in `HELP_TOPICS`
-(`src/ui/explain.ts`), each a `help.<topic>` entry with `title` and `text` in both catalogues; an Erweitert item uses
+(`src/ui/explain.ts`), each a `help.<topic>` entry with `title` and `text` in every catalogue; an Erweitert item uses
 `help.advanced.<name>` and needs no entry in the list. `test/help.test.tsx` fails on a topic without words in either
 language and on words no topic opens.

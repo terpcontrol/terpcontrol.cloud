@@ -5,10 +5,16 @@ namespace fg {
 
   static constexpr const char* LANGUAGE_NVS_KEY = "ui_lang";
 
-  static const std::vector<std::string> LANGUAGE_OPTIONS{"English", "Deutsch"};
+  static const std::vector<std::string> LANGUAGE_OPTIONS{"English", "Deutsch", "Espa" L_nn "ol"};
+
+  // The options stand in the order of Lang, and what is stored is its number;
+  // one this build does not know reads as English.
+  static Lang languageAt(uint32_t index) {
+    return index < (uint32_t)Lang::COUNT ? (Lang)index : Lang::EN;
+  }
 
   void languageLoad() {
-    setLanguage(settings().getU8(LANGUAGE_NVS_KEY) == (uint8_t)Lang::DE ? Lang::DE : Lang::EN);
+    setLanguage(languageAt(settings().getU8(LANGUAGE_NVS_KEY)));
   }
 
   bool languageIsSet() {
@@ -19,11 +25,11 @@ namespace fg {
   // unchanged writes nothing and rebuilds no menu, as a button that presses
   // itself would otherwise do it again and again.
   static bool languageChanged(uint32_t selected) {
-    return !languageIsSet() || (selected == 1 ? Lang::DE : Lang::EN) != language();
+    return !languageIsSet() || languageAt(selected) != language();
   }
 
   static void saveLanguage(uint32_t selected) {
-    Lang lang = selected == 1 ? Lang::DE : Lang::EN;
+    Lang lang = languageAt(selected);
     setLanguage(lang);
     // A write to a full settings partition aborts inside the NVS driver;
     // the choice then only lasts until the next reboot.
@@ -34,7 +40,7 @@ namespace fg {
   }
 
   void showLanguagePrompt(UserInterface* ui) {
-    auto picker = ui->push<SelectInput>("Language/Sprache", 0, LANGUAGE_OPTIONS, [ui](uint32_t selected) {
+    auto picker = ui->push<SelectInput>("Lang./Sprache/Idioma", 0, LANGUAGE_OPTIONS, [ui](uint32_t selected) {
       saveLanguage(selected);
       ui->pop();
     });

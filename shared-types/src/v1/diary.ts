@@ -2727,6 +2727,6 @@ export const linkCard = named(
     handle: z.string().nullable(),
     dayNumber: z.number().int().nullable(),
     stage: growthStage.nullable(),
-    language: z.string().describe("The language of the owner's account, which the card's words are written in: `de` or `en`."),
+    language: z.string().describe("The language of the owner's account, which the card's words are written in: `de`, `en` or `es`."),
   }),
 );
