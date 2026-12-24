@@ -1728,6 +1728,7 @@
     "phases": {
       "label": "Phasen des Grows",
       "whole": "Ganzer Grow",
+      "everything": "Alles",
       "film": "Film",
       "playOf": "Film abspielen: {{name}}",
       "previousFilm": "Vorheriger Film",

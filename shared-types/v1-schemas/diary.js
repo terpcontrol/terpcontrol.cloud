@@ -1793,7 +1793,7 @@ exports.growChapter = (0, common_js_1.named)('GrowChapter', zod_1.z.object({
     stage: common_js_1.growthStage,
     preset: zod_1.z.string().nullable(),
     dayFrom: zod_1.z.number().int(),
-    dayTo: zod_1.z.number().int().nullable().describe('Null while the phase is the one the grow is in, as in `GrowReportPhase`.'),
+    dayTo: zod_1.z.number().int().nullable().describe('Null while the phase runs on into today, as in `GrowReportPhase`.'),
     split: zod_1.z
         .object({ plantCount: zod_1.z.number().int().nullable().describe('How many plants entered it; null where the counts are hidden.') })
         .nullable()
@@ -1815,7 +1815,7 @@ exports.growReportPhase = (0, common_js_1.named)('GrowReportPhase', zod_1.z.obje
     startedAt: (0, common_js_1.instant)(),
     endedAt: (0, common_js_1.instant)().nullable(),
     dayFrom: zod_1.z.number().int(),
-    dayTo: zod_1.z.number().int().nullable().describe('Null while the phase is the one the grow is in, which is what "→ today" says.'),
+    dayTo: zod_1.z.number().int().nullable().describe('Null while the phase runs on into today, which is what "→ today" says; for a reader whose window has closed, the last day in it.'),
     dayCount: zod_1.z.number().int(),
     spaceIds: zod_1.z
         .array((0, common_js_1.id)())

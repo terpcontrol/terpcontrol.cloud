@@ -1718,6 +1718,7 @@
     "phases": {
       "label": "Phases of the grow",
       "whole": "Whole grow",
+      "everything": "Everything",
       "film": "Film",
       "playOf": "Play film: {{name}}",
       "previousFilm": "Previous film",

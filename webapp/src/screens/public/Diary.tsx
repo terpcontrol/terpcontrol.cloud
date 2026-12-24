@@ -88,8 +88,9 @@ export function Diary({ page, address, now, tab = 'diary', base, banner, aside, 
   // The phase goes along between the two tabs it narrows, as on the grower's own page.
   const byPhase = (key: GrowTab) => key === 'diary' || key === 'pictures';
   const tabTo = (key: GrowTab) => atChapter(growTabPath(base, key), byPhase(key) ? (chapter?.phaseId ?? null) : null);
+  const current = windowIsCurrent(page.range.endsAt, now);
   // The newest day is today where the grow runs and the reader's window has not closed.
-  const running = page.endedAt === null && windowIsCurrent(page.range.endsAt, now) && (chapter === null || chapter.dayTo === null);
+  const running = page.endedAt === null && current && (chapter === null || chapter.dayTo === null);
   const show = (pictures: GrowPicture[], opened: GrowPicture, close: () => void) => (
     <PictureViewer
       pictures={pictures.map(one => picture(one.mediaId, PUBLIC_WIDTH.cover))}
@@ -101,6 +102,9 @@ export function Diary({ page, address, now, tab = 'diary', base, banner, aside, 
       onClose={close}
     />
   );
+  // A link for a stretch of days leads to those, and calls them no whole grow. One that ends after the grow did has its end.
+  const { startsAt } = page.range;
+  const wholeGrow = (current || page.endedAt !== null) && (startsAt === null || DateTime.fromISO(startsAt) <= DateTime.fromISO(page.startedAt));
   const reading = { page, address, now, running, chapter, picturesTo: tabTo('pictures'), show };
 
   return (
@@ -158,7 +162,7 @@ export function Diary({ page, address, now, tab = 'diary', base, banner, aside, 
       />
 
       {byPhase(tab) ? (
-        <PhaseStrip chapters={page.chapters} chosen={chosen} coverMediaId={page.coverMediaId} filmMediaId={page.filmMediaId} picture={picture} />
+        <PhaseStrip chapters={page.chapters} chosen={chosen} wholeGrow={wholeGrow} coverMediaId={page.coverMediaId} filmMediaId={page.filmMediaId} picture={picture} />
       ) : null}
 
       {tab === 'diary' && chapter === null ? curves : null}
@@ -173,7 +177,7 @@ export function Diary({ page, address, now, tab = 'diary', base, banner, aside, 
           ended={page.endedAt !== null}
         />
       ) : null}
-      {tab === 'feeding' ? <SchemeView scheme={page.scheme} week={page.schemeWeek} autoflower={page.type === 'autoflower'} /> : null}
+      {tab === 'feeding' ? <SchemeView scheme={page.scheme} week={current ? page.schemeWeek : null} autoflower={page.type === 'autoflower'} /> : null}
       {tab === 'report' ? <PublicReport page={page} address={address} base={base} /> : null}
     </article>
   );
@@ -244,7 +248,7 @@ function PublicPictures({ address, now, running, chapter, show }: Reading) {
       running={running}
       watched={false}
       failed={<RefreshFailed failedAt={read.isError ? read.dataUpdatedAt : null} now={now} />}
-      more={read.hasNextPage ? { load: () => void read.fetchNextPage(), pending: read.isFetchingNextPage } : null}
+      more={read.hasNextPage ? { load: () => void read.fetchNextPage(), pending: read.isFetchingNextPage, failed: read.isFetchNextPageError } : null}
       show={show}
     />
   );

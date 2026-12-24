@@ -1145,6 +1145,23 @@ describe('a diary read through a window that has closed', () => {
     expect(seen.stage).toBe('vegetative');
   });
 
+  it('ends the phase it closed in, and the week, on its last day', async () => {
+    const seen = (await anonymous().get(`/v1/shared/${closed.token}`).expect(200)).body.subject.grow;
+    const report = (await anonymous().get(`/v1/shared/${closed.token}/report`).expect(200)).body;
+    const weeks = (await anonymous().get(`/v1/shared/${closed.token}/weeks`).expect(200)).body.items;
+    const pictures = (await anonymous().get(`/v1/shared/${closed.token}/pictures`).expect(200)).body.items;
+
+    expect(seen.chapters).toEqual([expect.objectContaining({ stage: 'vegetative', dayFrom: 1, dayTo: seen.dayNumber })]);
+    expect(report.phases[0].dayTo).toBe(seen.dayNumber);
+    expect(weeks[0].dayTo).toBe(seen.dayNumber);
+    expect(pictures[0].dayTo).toBe(seen.dayNumber);
+
+    // The page of a grow that runs is asked for a moment before it is answered, which closes nothing.
+    const whole = (await anonymous().get(`/v1/public/grows/${longRun.slug}`).expect(200)).body;
+    expect(whole.chapters.at(-1)).toMatchObject({ stage: 'flowering', dayTo: null });
+    expect(whole.weeks[0].dayTo % 7).toBe(0);
+  });
+
   it('counts the week of the stage up to the window too, and of the stage the window ends in', async () => {
     const seen = (await anonymous().get(`/v1/shared/${closed.token}`).expect(200)).body.subject.grow;
     const whole = (await anonymous().get(`/v1/public/grows/${longRun.slug}`).expect(200)).body;
@@ -1330,9 +1347,10 @@ describe('the report a link reads', () => {
     expect(mine.endedAt).toEqual(expect.any(String));
 
     // One chapter, and it has not ended either - the phase after it, and the day
-    // the grow came down, are both dated outside the window.
+    // the grow came down, are both dated outside the window. It is told to the
+    // window's last day, and not "to today", which is long past it.
     expect(shared.phases).toHaveLength(1);
-    expect(shared.phases[0]).toMatchObject({ stage: 'flowering', endedAt: null, dayTo: null });
+    expect(shared.phases[0]).toMatchObject({ stage: 'flowering', endedAt: null, dayTo: 26 });
     expect(shared.phases[0].dayCount).toBeLessThan(mine.phases[0].dayCount);
 
     // And the climate is the fortnight's. The 4 °C night and the 39 °C day are

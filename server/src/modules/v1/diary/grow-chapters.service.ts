@@ -5,7 +5,7 @@ import type { ChapterFilm, GrowChapter } from '@fg2/shared-types/v1';
 import { type StageSpan, growDayAt, growDayUpTo, growOriginOf, stageSpansOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { everStoodIn, stillsSeen } from '@common/v1/camera-placements';
-import { Span, clampRange, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
+import { Span, clampRange, closedBefore, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
@@ -47,6 +47,8 @@ export interface ChapterWorld {
   range: AccessRange;
   horizon: Date;
   zone: string | null;
+  /** Whether the reader's window closed in the past: a chapter then runs to the last day in it, and not to today. */
+  closed: boolean;
   /** Every chapter the window reaches into, oldest first. */
   chapters: Chapter[];
 }
@@ -72,7 +74,7 @@ export class GrowChaptersService {
         stage: chapter.phase.stage,
         preset: chapter.phase.preset,
         dayFrom: chapter.dayFrom,
-        dayTo: chapter.endsAt ? chapter.dayTo : null,
+        dayTo: lastDayOf(chapter, world),
         split: chapter.phase.plantIds === null ? null : { plantCount: hide.counts ? null : chapter.phase.plantIds.length },
         ...(await this.picturesOf(chapter, world, linesOfChapter(chapter, pictured, world), cameras)),
       })),
@@ -90,7 +92,7 @@ export class GrowChaptersService {
       .sort((one, other) => one.startsAt.getTime() - other.startsAt.getTime())
       .filter(chapter => overlapsRange(range, chapter.startsAt, chapter.endsAt ?? horizon));
 
-    return { grow, grant, range, horizon, zone, chapters };
+    return { grow, grant, range, horizon, zone, closed: closedBefore(range, now), chapters };
   }
 
   /**
@@ -174,6 +176,10 @@ export class GrowChaptersService {
     return this.grows.linesFor(lines, grant);
   }
 }
+
+/** The last day a chapter states; null while it runs on into today, which is what "→ today" says. */
+export const lastDayOf = (chapter: Chapter, { closed }: Pick<ChapterWorld, 'closed'>): number | null =>
+  chapter.endsAt || closed ? chapter.dayTo : null;
 
 /** Where the plants of a chapter stood: a split's own, everybody's otherwise. */
 export const placementsOf = (chapter: Chapter, grow: GrowDocument): GrowDocument['placements'] => {

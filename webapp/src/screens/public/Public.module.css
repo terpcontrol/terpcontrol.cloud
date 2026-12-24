@@ -5,6 +5,8 @@
 
 .page {
   --public-width: var(--reading-width);
+  /* No rail here: what opens over the page stands in the middle of the window. */
+  --rail-width: 0px;
 
   display: flex;
   min-height: 100%;

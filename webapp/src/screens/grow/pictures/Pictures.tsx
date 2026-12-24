@@ -1,6 +1,6 @@
 import { Images } from 'lucide-react';
 import type { DateTime } from 'luxon';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { GrowChapter, GrowListItem, GrowPicturesWeek } from '@fg2/shared-types/v1';
@@ -59,7 +59,7 @@ export function Pictures({ grow, now, chapter = null }: { grow: GrowListItem; no
       userId={user?.id ?? null}
       running={grow.endedAt === null}
       watched={(cameras.data?.items ?? []).some(camera => grow.summary.locations.some(location => location.spaceId === camera.spaceId))}
-      more={read.hasNextPage ? { load: () => void read.fetchNextPage(), pending: read.isFetchingNextPage } : null}
+      more={read.hasNextPage ? { load: () => void read.fetchNextPage(), pending: read.isFetchingNextPage, failed: read.isFetchNextPageError } : null}
       failed={<RefreshFailed failedAt={read.isError ? read.dataUpdatedAt : null} now={now} />}
       show={(pictures, opened, close) => <PictureShow grow={grow} pictures={pictures} opened={opened} onClose={close} />}
     >
@@ -112,7 +112,7 @@ export function PicturesView({
   running: boolean;
   /** Whether a camera watches the grow now, as far as this reader knows of it. */
   watched: boolean;
-  more: { load: () => void; pending: boolean } | null;
+  more: { load: () => void; pending: boolean; failed: boolean } | null;
   failed?: ReactNode;
   show: (pictures: GrowPicture[], opened: GrowPicture, close: () => void) => ReactNode;
   children?: ReactNode;
@@ -148,7 +148,16 @@ export function PicturesView({
   const heading = (week: GrowPicturesWeek): string =>
     week.weekNumber === running
       ? t('grow.pictures.thisWeek', { day: week.dayFrom })
-      : [stageOfWeek(t, week), t('grow.diary.days', { from: week.dayFrom, to: week.dayTo })].filter(Boolean).join(' · ');
+      : // In a phase its name is over the page, and two of its rows would carry the same week of it.
+        [chapter ? null : stageOfWeek(t, week), t('grow.diary.days', { from: week.dayFrom, to: week.dayTo })].filter(Boolean).join(' · ');
+
+  // A grow that was long finished, or whose camera was taken away, has no picture in its newest weeks: the weeks before
+  // are read until one has some, rather than opening the page on nothing.
+  const seeking = byWeek.length === 0 && more !== null && !more.failed;
+  const { load, pending } = more ?? {};
+  useEffect(() => {
+    if (seeking && !pending) load?.();
+  });
 
   return (
     <div className={`${ui.stack3} ${styles.pictures}`}>
@@ -164,7 +173,8 @@ export function PicturesView({
       {film && which !== 'photos' && byWeek.length > 0 ? <FilmCard key={film.film.mediaId} week={film} picture={source} /> : null}
 
       {/* Weeks without a picture are not the whole grow without one, while earlier weeks are still to be asked for. */}
-      {byWeek.length === 0 ? (
+      {seeking ? <Waiting lines={4} /> : null}
+      {byWeek.length === 0 && !seeking ? (
         <NothingHere icon={Images}>
           {t(more ? 'grow.pictures.noneInWeeks' : `grow.pictures.${chapter ? 'noneInPhase' : 'none'}.${which}`)}
         </NothingHere>
@@ -183,7 +193,7 @@ export function PicturesView({
                     loading="lazy"
                   />
                   <span className={styles.badge}>
-                    {picture.cameraId === null ? sourceOf(t, picture, userId) : t('home.card.dayN', { day: picture.dayNumber })}
+                    {userId !== null && picture.cameraId === null ? sourceOf(t, picture, userId) : t('home.card.dayN', { day: picture.dayNumber })}
                   </span>
                 </button>
               </li>
@@ -192,7 +202,7 @@ export function PicturesView({
         </section>
       ))}
 
-      {more ? <EarlierButton pending={more.pending} load={more.load} /> : null}
+      {more && !seeking ? <EarlierButton pending={more.pending} load={more.load} /> : null}
 
       {children}
 

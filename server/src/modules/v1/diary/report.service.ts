@@ -15,7 +15,7 @@ import { spacesDuring } from '../grow/grow-places';
 import { Redaction, harvestOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { DIARY_KINDS, serialiseDiaryEntry, writtenFor } from './diary-entries';
-import { Chapter, ChapterWorld, GrowChaptersService, linesOfChapter, placementsOf } from './grow-chapters.service';
+import { Chapter, ChapterWorld, GrowChaptersService, lastDayOf, linesOfChapter, placementsOf } from './grow-chapters.service';
 import { GrowClimateService } from './grow-climate.service';
 
 /**
@@ -145,9 +145,8 @@ export class GrowReportService {
       dayFrom: chapter.dayFrom,
       // The day before the next chapter's first, so the grow's own chapters are a
       // partition of the grow and add up to the day count above them - a split's
-      // lies over them. Null while the phase is the one the grow is in, which is
-      // what "\u2192 today" says.
-      dayTo: chapter.endsAt ? chapter.dayTo : null,
+      // lies over them.
+      dayTo: lastDayOf(chapter, world),
       dayCount: chapter.dayCount,
       // A chapter tells where the plants stood only to somebody who keeps them:
       // a public diary is a story, and the spaces it names are addresses in

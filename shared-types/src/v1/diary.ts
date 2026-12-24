@@ -2380,7 +2380,7 @@ export const growChapter = named(
     stage: growthStage,
     preset: z.string().nullable(),
     dayFrom: z.number().int(),
-    dayTo: z.number().int().nullable().describe('Null while the phase is the one the grow is in, as in `GrowReportPhase`.'),
+    dayTo: z.number().int().nullable().describe('Null while the phase runs on into today, as in `GrowReportPhase`.'),
     split: z
       .object({ plantCount: z.number().int().nullable().describe('How many plants entered it; null where the counts are hidden.') })
       .nullable()
@@ -2407,7 +2407,7 @@ export const growReportPhase = named(
     startedAt: instant(),
     endedAt: instant().nullable(),
     dayFrom: z.number().int(),
-    dayTo: z.number().int().nullable().describe('Null while the phase is the one the grow is in, which is what "→ today" says.'),
+    dayTo: z.number().int().nullable().describe('Null while the phase runs on into today, which is what "→ today" says; for a reader whose window has closed, the last day in it.'),
     dayCount: z.number().int(),
     spaceIds: z
       .array(id())

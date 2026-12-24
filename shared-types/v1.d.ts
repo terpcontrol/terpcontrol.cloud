@@ -5042,7 +5042,7 @@ export interface GrowChapter {
   preset: string | null;
   dayFrom: number;
   /**
-   * Null while the phase is the one the grow is in, as in `GrowReportPhase`.
+   * Null while the phase runs on into today, as in `GrowReportPhase`.
    */
   dayTo: number | null;
   /**
@@ -5076,7 +5076,7 @@ export interface GrowReportPhase {
   endedAt: string | null;
   dayFrom: number;
   /**
-   * Null while the phase is the one the grow is in, which is what "→ today" says.
+   * Null while the phase runs on into today, which is what "→ today" says; for a reader whose window has closed, the last day in it.
    */
   dayTo: number | null;
   dayCount: number;

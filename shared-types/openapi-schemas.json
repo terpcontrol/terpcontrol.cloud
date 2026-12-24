@@ -15625,7 +15625,7 @@
             "type": "null"
           }
         ],
-        "description": "Null while the phase is the one the grow is in, as in `GrowReportPhase`."
+        "description": "Null while the phase runs on into today, as in `GrowReportPhase`."
       },
       "split": {
         "anyOf": [
@@ -15750,7 +15750,7 @@
             "type": "null"
           }
         ],
-        "description": "Null while the phase is the one the grow is in, which is what \"→ today\" says."
+        "description": "Null while the phase runs on into today, which is what \"→ today\" says; for a reader whose window has closed, the last day in it."
       },
       "dayCount": {
         "type": "integer",

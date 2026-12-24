@@ -3,12 +3,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { z } from 'zod';
 import type { Entry, GrowDayEvent, GrowDiaryDay, GrowDiaryPage, GrowDiaryWeek, GrowPicturesPage } from '@fg2/shared-types/v1';
-import { growDayAt, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
+import { growDayAt, growDayUpTo, growOriginOf, stageWeekOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { everStoodIn } from '@common/v1/camera-placements';
 import { pageOf } from '@common/v1/pages';
 import { peopleNamed, peopleOf } from '@common/v1/people';
-import { Span, clampRange, overlapsRange, seenOf, withinRange } from '@common/v1/range';
+import { Span, clampRange, closedBefore, overlapsRange, seenOf, withinRange } from '@common/v1/range';
 import { pageQuery } from '@common/v1/validation';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
@@ -240,10 +240,11 @@ export class GrowDiaryService {
     const horizon = horizonOf(grow, now);
     const range = clampRange(grant);
 
+    // A week the reader's window begins or closed in is the days of it that are theirs, and is named by those.
+    const dayFrom = Math.max(query.dayFrom ?? 1, range.startsAt ? growDayAt(origin, range.startsAt, zone) : 1);
+    const dayTo = Math.min(query.dayTo ?? Infinity, closedBefore(range, now) ? growDayUpTo(origin, range.endsAt!, zone) : Infinity);
     // Newest first, which is the order a diary is read in.
-    const lived = weeksBetween(diaryWeeksOf(origin, horizon, zone), query.dayFrom, query.dayTo).filter(week =>
-      overlapsRange(range, week.startsAt, week.endsAt),
-    );
+    const lived = weeksBetween(diaryWeeksOf(origin, horizon, zone), dayFrom, dayTo).filter(week => overlapsRange(range, week.startsAt, week.endsAt));
     const page = pageOf(weeksAfter(lived.reverse(), query.cursor), limitOf(query.limit), week => ({
       at: week.startsAt,
       id: String(week.weekNumber),

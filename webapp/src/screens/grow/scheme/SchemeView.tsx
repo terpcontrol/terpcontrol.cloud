@@ -13,7 +13,8 @@ import styles from './Scheme.module.css';
 /**
  * What a grow is fed, for a reader from outside: the Feeding tab's grid with
  * its strength, its water and its week, and nothing to change on it. A scheme
- * of the grower's own is said to be that; its name is on their shelf.
+ * of the grower's own is said to be that; its name is on their shelf. `week` is
+ * the one the grow is in today, and null where a reader is told of an earlier day.
  */
 export function SchemeView({ scheme, week, autoflower }: { scheme: GrowScheme | null; week: number | null; autoflower: boolean }) {
   const { t } = useTranslation();
@@ -23,7 +24,9 @@ export function SchemeView({ scheme, week, autoflower }: { scheme: GrowScheme | 
 
   const { origin } = scheme;
   const asset = origin.type === 'asset' ? shipped.find(one => one.id === origin.assetId) : undefined;
-  const medium = asset?.plantTypes.find(one => one.key === scheme.plantType)?.name ?? scheme.plantType;
+  // A scheme of their own may have begun as a chart we ship, and then still says its medium by that chart's key.
+  const charts = asset ? [asset] : shipped;
+  const medium = charts.flatMap(one => one.plantTypes).find(one => one.key === scheme.plantType)?.name ?? scheme.plantType;
 
   return (
     <div className={styles.page}>

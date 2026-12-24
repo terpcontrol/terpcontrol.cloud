@@ -1730,6 +1730,7 @@
     "phases": {
       "label": "Fases del cultivo",
       "whole": "Todo el cultivo",
+      "everything": "Todo",
       "film": "Vídeo",
       "playOf": "Reproducir vídeo: {{name}}",
       "previousFilm": "Vídeo anterior",

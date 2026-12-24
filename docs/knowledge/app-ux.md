@@ -351,7 +351,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   spent rather than stepping back itself - a step back races the navigation a sheet's own button may have started -
   the next sheet takes the spent entry over, and Back from one is passed on to the page - the head's arrow too: its
   step back lands on the page's own entry and is passed on from there. A sheet that is an address of its own
-  (`/grows/new`) takes none (`noEntry`): Back leaves the address. **A sheet never takes its entry while a step of
+  (`/grows/new`) takes none (`noEntry`): Back leaves the address. A picture or a film opened large
+  (`ui/Viewer.tsx`) is closed by Back the same way. **A sheet never takes its entry while a step of
   the history is on its way** - `/log` gives its address back before it opens its sheet. **A sheet that leaves its
   page for good leaves no page under it** (`leaveUnderSheet`, `app/places.ts`; the redesign session of
   2026-11-13): where the sheet's subject was left, removed or given up - a place left, "Ort entfernen" confirmed,
@@ -1242,7 +1243,10 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
     (`?chapter=`), goes along between the two and is dropped by the tabs about the whole grow. "Film" plays without
     leaving the page (`ui/FilmViewer.tsx`): a phase's own film where somebody made one, and the week films of the
     stretches it does not cover, one after another as if they were one; "Ganzer Grow" plays the grow's film, else
-    those of its phases. The Bericht's chapters carry the same "Film" and "Im Tagebuch öffnen". A phase nothing
+    those of its phases. A link for a stretch of days calls its first card "Alles", which is not the whole grow, and
+    ends its last phase on the window's last day: nothing in it is "heute" or "diese Woche". In a phase the weeks
+    are named by their days alone - counted from the grow's start, two of them can fall into one week of the phase.
+    The Bericht's chapters carry the same "Film" and "Im Tagebuch öffnen". A phase nothing
     filmed has no button, a grow without any picture has cards of words alone, and one phase with nothing to play
     draws no row.
   - *One page for every reader* (Chris, 2026-12-24: cutting the public page down made little sense): the public page
@@ -1295,8 +1299,8 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   day, named by its day, and the photos, marked as one's own; "+ Foto aufnehmen" opens the photo entry. A picture
   opens large - on a desktop in a dialog centred over the page, the picture filling it - with what can be made of
   it: the camera's picture of a day becomes a line of the diary and stays a camera picture, and any picture the
-  grow's cover. Weeks without a picture say that of those weeks, not of the grow, while earlier weeks are still to
-  be asked for. A week's film belongs to the week most of its days lie in and names only those; one shorter than
+  grow's cover. Where the newest weeks have no picture - the grow is long over, the camera is gone - the weeks before
+  are read until one has; only where that read fails does it say so of those weeks, with the button to ask again. A week's film belongs to the week most of its days lie in and names only those; one shorter than
   two seconds is not offered.
 - **A grow's page after the whole-app walk** (the redesign session of 2026-11-13, not Chris):
   - *A grow's bar means one thing* (`GrowBar`, `screens/grow/GrowBar.tsx`; Start draws none since 2026-11-26): with a scheme

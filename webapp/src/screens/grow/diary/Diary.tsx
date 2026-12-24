@@ -175,6 +175,7 @@ export function DiaryView({
           {...days}
           weeks={weeks}
           reader={reader}
+          inPhase={chapter !== null}
           empty={t(chapter ? 'grow.phases.nothing' : 'grow.diary.empty')}
           onPicture={setViewing}
         />
@@ -236,6 +237,7 @@ export function Days({
   now,
   named = null,
   running,
+  inPhase = false,
   opensOnToday = false,
   calendar = null,
   more,
@@ -251,6 +253,8 @@ export function Days({
   named?: number | null;
   /** Whether the newest day is today - the grow runs and the reader's window is open - or the last one there is to read. */
   running: boolean;
+  /** Whether the weeks are one phase's: a row is then named by its days alone, as the phase is over the page. */
+  inPhase?: boolean;
   /** Whether the page opens on today's card - the grower's own - so its picture may lead it; a page with a cover above has shown that picture. */
   opensOnToday?: boolean;
   /** The zone of the grow's calendar where the reader knows it; without one, today is the newest day the diary holds. */
@@ -314,6 +318,7 @@ export function Days({
           week={week}
           days={inWeek}
           covered={covered}
+          inPhase={inPhase}
           picture={reader.picture}
           opened={inWeek.some(day => day.dayNumber === named)}
         >
@@ -360,6 +365,7 @@ function WeekRow({
   week,
   days,
   covered,
+  inPhase,
   picture,
   opened,
   children,
@@ -368,6 +374,7 @@ function WeekRow({
   days: GrowDiaryDay[];
   /** Every day of the week the row stands for, newest first: what it is named by. */
   covered: GrowDiaryDay[];
+  inPhase: boolean;
   picture: DiaryReader['picture'];
   /** Whether it stands open before anybody opened it: it holds the day a link named. */
   opened: boolean;
@@ -389,7 +396,12 @@ function WeekRow({
     <section className={`${ui.stack3} ${styles.week}`}>
       <button type="button" className={ui.rowCard} aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className={styles.rowText}>
-          <Facts facts={[from === to ? t('home.card.dayN', { day: from }) : t('grow.diary.days', { from, to }), stageOfDays(t, week, covered)]} />
+          <Facts
+            facts={[
+              from === to ? t('home.card.dayN', { day: from }) : t('grow.diary.days', { from, to }),
+              inPhase ? null : stageOfDays(t, week, covered),
+            ]}
+          />
           {holds.length > 0 ? <Facts facts={holds} className={styles.rowLine} /> : null}
         </span>
         <ChevronRight size={20} strokeWidth={2} className={styles.chevron} data-open={open || undefined} aria-hidden />

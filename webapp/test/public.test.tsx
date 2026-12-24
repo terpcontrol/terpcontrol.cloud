@@ -704,6 +704,37 @@ describe('the tabs of a diary read from outside', () => {
     expect(await screen.findByText('No photos in this phase')).toBeInTheDocument();
   });
 
+  it('name the weeks of a phase by their days, as the phase is over the page', async () => {
+    open('/g/phased/pictures?chapter=phase-1');
+    expect(await screen.findByRole('heading', { name: 'Day 1 to 7' })).toBeInTheDocument();
+  });
+
+  it('tell a link that ended earlier of no week that is this one, and of no whole grow', async () => {
+    const opened = (range: PublicGrowPage['range']) =>
+      drawAt(<Diary page={{ ...phased, range }} address={publicAddress('phased')} base="/g/phased" tab="feeding" now={NOW} />, { at: '/' });
+    const { unmount } = opened(page.range);
+    expect(await screen.findByText('Scheme week 5 is this week.')).toBeInTheDocument();
+    unmount();
+    opened({ startsAt: null, endsAt: at(10) });
+    expect(await screen.findByText('Bloom')).toBeInTheDocument();
+    expect(screen.queryByText(/is this week/)).not.toBeInTheDocument();
+  });
+
+  it('call everything a link for a stretch of days leads to by that, and a grow read whole the whole grow', () => {
+    const first = (over: Partial<PublicGrowPage>) => {
+      const { unmount } = drawAt(<Diary page={{ ...phased, ...over }} address={publicAddress('phased')} base="/g/phased" now={NOW} />, { at: '/' });
+      const said = within(screen.getByRole('list', { name: 'Phases of the grow' }))
+        .getAllByRole('button')[0]
+        .textContent.trim();
+      unmount();
+      return said;
+    };
+    expect(first({})).toBe('Whole grow');
+    expect(first({ range: { startsAt: null, endsAt: at(10) }, endedAt: at(10) })).toBe('Whole grow');
+    expect(first({ range: { startsAt: null, endsAt: at(10) } })).toBe('Everything');
+    expect(first({ range: { startsAt: at(20), endsAt: NOW.toISO()! } })).toBe('Everything');
+  });
+
   it('play a phase´s film through the address the page was read at', async () => {
     open('/shared/phased-token');
     fireEvent.click(await screen.findByRole('button', { name: 'Play film: Veg' }));

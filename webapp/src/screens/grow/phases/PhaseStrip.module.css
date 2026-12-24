@@ -12,9 +12,15 @@
   overscroll-behavior-x: contain;
 }
 
-/* The veil sticks inside the padding; pulled out over it, no strip of card shows past its end. */
+/* The veil sticks inside the padding; pulled out over it, no strip of card shows past its end. It takes no room of
+   its own, which made a row whose cards all fit scroll into nothing, and so it goes where no card is beyond it. */
 .strip::after {
   right: -3px;
+  margin-left: calc(-40px - var(--space-2));
+}
+
+.strip[data-goes-on='false']::after {
+  content: none;
 }
 
 .card {

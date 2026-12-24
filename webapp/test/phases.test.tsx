@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { GrowChapter } from '@fg2/shared-types/v1';
@@ -25,11 +25,18 @@ const VEG = chapter({ films: [film('film-1', 1, 7), film('film-2', 8, 14)] });
 const FLOWER = chapter({ phaseId: 'flower', stage: 'flowering', dayFrom: 21, dayTo: null, films: [film('film-2', 8, 14), film('film-3', 22, 28)] });
 const SPLIT = chapter({ phaseId: 'split', stage: 'drying', dayFrom: 30, dayTo: null, split: { plantCount: 2 }, films: [film('film-split', 30, 36)] });
 
-function Strip({ chapters, filmMediaId = null }: { chapters: GrowChapter[]; filmMediaId?: string | null }) {
+function Strip({ chapters, filmMediaId = null, wholeGrow }: { chapters: GrowChapter[]; filmMediaId?: string | null; wholeGrow?: boolean }) {
   const chosen = useChosenChapter(chapters);
   return (
     <>
-      <PhaseStrip chapters={chapters} chosen={chosen} coverMediaId={null} filmMediaId={filmMediaId} picture={id => `/media/${id}`} />
+      <PhaseStrip
+        chapters={chapters}
+        chosen={chosen}
+        wholeGrow={wholeGrow}
+        coverMediaId={null}
+        filmMediaId={filmMediaId}
+        picture={id => `/media/${id}`}
+      />
       <output>{useLocation().search}</output>
     </>
   );
@@ -97,15 +104,52 @@ describe('the phases of a grow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play film: Veg' }));
 
     expect(playing()).toEqual(['Veg · Day 1 to 7 · 1/2', '/media/film-1']);
-    expect(screen.getByRole('button', { name: 'Previous film' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Previous film' })).toHaveAttribute('aria-disabled', 'true');
     fireEvent.ended(screen.getByRole('dialog').querySelector('video')!);
     expect(playing()).toEqual(['Veg · Day 8 to 14 · 2/2', '/media/film-2']);
     fireEvent.ended(screen.getByRole('dialog').querySelector('video')!);
     expect(playing()).toEqual(['Veg · Day 8 to 14 · 2/2', '/media/film-2']);
-    expect(screen.getByRole('button', { name: 'Next film' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next film' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('are stepped through from the keyboard, whose focus stays in the dialog at either end', () => {
+    drawAt(<Strip chapters={[VEG, FLOWER]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play film: Veg' }));
+
+    const next = screen.getByRole('button', { name: 'Next film' });
+    next.focus();
+    fireEvent.click(next);
+    expect(playing()[1]).toBe('/media/film-2');
+    expect(next).toHaveFocus();
+    fireEvent.click(next);
+    expect(playing()[1]).toBe('/media/film-2');
+
+    // A film that has the focus is wound by the same keys.
+    fireEvent.keyDown(screen.getByRole('dialog').querySelector('video')!, { key: 'ArrowLeft' });
+    expect(playing()[1]).toBe('/media/film-2');
+    fireEvent.keyDown(next, { key: 'ArrowLeft' });
+    expect(playing()[1]).toBe('/media/film-1');
+  });
+
+  it('close their film on the browser´s Back and stay on the page', async () => {
+    drawAt(<Strip chapters={[VEG, FLOWER]} />, { at: '/grow?chapter=veg' });
+    fireEvent.click(screen.getByRole('button', { name: 'Play film: Veg' }));
+
+    await act(async () => {
+      window.history.back();
+      await new Promise(resolve => window.addEventListener('popstate', resolve, { once: true }));
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Veg/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('are no whole grow to a reader who was sent a part of it', () => {
+    drawAt(<Strip chapters={[VEG, FLOWER]} wholeGrow={false} />);
+    expect(screen.getByRole('button', { name: 'Everything' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Whole grow' })).not.toBeInTheDocument();
   });
 
   it('play the whole grow as the film made of it, else as its phases´ films, each once and a split´s not', () => {

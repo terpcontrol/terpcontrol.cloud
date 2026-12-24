@@ -12,6 +12,8 @@ import styles from './PhaseStrip.module.css';
 interface PhaseStripProps {
   chapters: readonly GrowChapter[];
   chosen: ChosenChapter;
+  /** False for a reader whose window holds only a part of the grow: the first card is then everything they were sent. */
+  wholeGrow?: boolean;
   /** The grow's own picture and film, which its first card stands under. */
   coverMediaId: string | null;
   filmMediaId: string | null;
@@ -27,7 +29,7 @@ interface PhaseStripProps {
  * A grow in its only phase with nothing filmed has nothing to choose between,
  * and draws no strip.
  */
-export function PhaseStrip({ chapters, chosen, coverMediaId, filmMediaId, picture }: PhaseStripProps) {
+export function PhaseStrip({ chapters, chosen, wholeGrow = true, coverMediaId, filmMediaId, picture }: PhaseStripProps) {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState<Film[] | null>(null);
   const whole = filmsOfGrow(t, chapters, filmMediaId);
@@ -44,6 +46,22 @@ export function PhaseStrip({ chapters, chosen, coverMediaId, filmMediaId, pictur
       row.current.scrollLeft = left - card.offsetWidth / 2;
   }, [chosenId]);
 
+  // The veil over the cards at the edge, while there are more beyond it.
+  const [goesOn, setGoesOn] = useState(false);
+  useEffect(() => {
+    const strip = row.current;
+    if (!strip) return;
+    const look = () => setGoesOn(strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 4);
+    look();
+    strip.addEventListener('scroll', look, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(look);
+    observer?.observe(strip);
+    return () => {
+      strip.removeEventListener('scroll', look);
+      observer?.disconnect();
+    };
+  }, [chapters]);
+
   // Where no camera watched and nobody took a photo the cards are words, rather than a row of empty frames.
   const pictured = coverMediaId !== null || chapters.some(chapter => chapter.coverMediaId !== null);
 
@@ -51,9 +69,9 @@ export function PhaseStrip({ chapters, chosen, coverMediaId, filmMediaId, pictur
 
   return (
     <>
-      <ul ref={row} className={`${ui.scrollRow} ${styles.strip}`} aria-label={t('grow.phases.label')} data-print="omit">
+      <ul ref={row} className={`${ui.scrollRow} ${styles.strip}`} data-goes-on={goesOn} aria-label={t('grow.phases.label')} data-print="omit">
         <PhaseCard
-          name={t('grow.phases.whole')}
+          name={t(wholeGrow ? 'grow.phases.whole' : 'grow.phases.everything')}
           days={null}
           pictured={pictured}
           cover={thumbnail(coverMediaId ?? chapters.findLast(chapter => chapter.coverMediaId !== null)?.coverMediaId ?? null)}

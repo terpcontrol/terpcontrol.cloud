@@ -1888,8 +1888,23 @@ describe('the pictures of a grow', () => {
     expect(screen.queryByRole('button', { name: 'Camera' })).not.toBeInTheDocument();
   });
 
-  it('does not say of weeks without a picture that the grow has none, while earlier weeks are still to be asked for', async () => {
+  it('reads back to the newest weeks that have a picture, and says there is none only once it has read them all', async () => {
     wire.diary[''] = { items: [diaryWeek(5, [day(0)])], nextCursor: 'earlier', people };
+    wire.diary.earlier = { items: [diaryWeek(4, [day(7, { still: still(7) })])], nextCursor: 'first', people };
+    wire.diary.first = { items: [diaryWeek(3, [day(14)])], nextCursor: null, people };
+    drawPictures();
+
+    expect(await screen.findByRole('button', { name: /Day 28$/ })).toBeInTheDocument();
+    expect(wire.asked.filter(call => call.includes('cursor=first'))).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Your photos' }));
+    expect(await screen.findByText(/^No photos/)).toBeInTheDocument();
+    expect(wire.asked.filter(call => call.includes('cursor=first'))).toHaveLength(1);
+  });
+
+  it('does not say of weeks without a picture that the grow has none, while earlier weeks could not be read', async () => {
+    wire.diary[''] = { items: [diaryWeek(5, [day(0)])], nextCursor: 'earlier', people };
+    wire.refused = ['/grows/grow-1/pictures?cursor=earlier&limit=8'];
     drawPictures();
 
     expect(await screen.findByText('No pictures in these weeks')).toBeInTheDocument();
