@@ -7,11 +7,11 @@ const CHANNEL = { url: 'https://feedback.example/api/feedback', repository: 'own
 const CALLER = { userId: 'u1', isAdmin: false, isDemo: false, demoOwnerId: null, shareToken: null, forMcp: true } as FeedbackCaller;
 const REPORT: FeedbackCreate = { kind: 'feature', title: 'A darker night', text: 'The screen is too bright at night.' };
 
-const serviceWith = (channel: typeof CHANNEL | null) =>
+const serviceWith = (channel: typeof CHANNEL | null, handle = 'grower') =>
   new FeedbackService(
     { channel },
     { appUrlExternal: 'https://app.example' } as never,
-    { require: async () => ({ id: 'u1', handle: 'grower' }) } as never,
+    { require: async () => ({ id: 'u1', handle }) } as never,
     {} as never,
     {} as never,
   );
@@ -35,6 +35,7 @@ describe('where feedback goes', () => {
       `<script src='https://other.example/stats.js'></script>`,
       `<script src='https://feedback.example/widget.js' data-repo='nonsense'></script>`,
       `<script src='https://feedback.example/other.js' data-repo='owner/repo'></script>`,
+      `<!-- off for now: <script src='https://feedback.example/widget.js' data-repo='owner/repo'></script> -->`,
     ]) {
       expect(feedbackChannelOf(markup)).toBeNull();
     }
@@ -64,6 +65,14 @@ describe('a report', () => {
     const service = serviceWith(CHANNEL);
     expect((await service.preview(CALLER, REPORT)).text).toContain('- user: u1 · grower');
     expect((await service.preview(CALLER, { ...REPORT, withAccount: false })).text).not.toMatch(/u1|grower/);
+    const old = await serviceWith(CHANNEL, 'grower@example.test').preview(CALLER, REPORT);
+    expect(old.text).toContain('- user: u1\n');
+    expect(old.text).not.toContain('example.test');
+  });
+
+  it('may name a profile, which is no mail address', async () => {
+    const text = 'My profile https://app.example/@max.grow shows nothing';
+    expect((await serviceWith(CHANNEL).preview(CALLER, { ...REPORT, text })).text).toContain('max.grow shows nothing');
   });
 
   it('is refused where there is no service, where it holds what is private, and for a demo', async () => {
@@ -74,6 +83,8 @@ describe('a report', () => {
       'Write to grower@example.test about it',
       `My token is tc_${'a'.repeat(40)}`,
       'The camera is rtsp://me:secret@192.0.2.1/live',
+      'It is rtsp://me:se/cret@192.0.2.1/live',
+      'At http://192.0.2.1/snap.jpg?user=me&pwd=secret',
     ]) {
       await expect(serviceWith(CHANNEL).preview(CALLER, { ...REPORT, text })).rejects.toEqual(problem('feedback_private'));
     }

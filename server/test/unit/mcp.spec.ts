@@ -427,6 +427,8 @@ describe('the tools', () => {
   });
 });
 
+const NAMES_IN_THE_GUIDE = ['late_flowering', 'secondary_light', 'custom_timer'];
+
 describe('what an assistant is told', () => {
   it('offers no tool that would only be refused', () => {
     const names = (mayChange: boolean, takesReports: boolean) => toolsFor(mayChange, takesReports).map(tool => tool.name);
@@ -452,11 +454,12 @@ describe('what an assistant is told', () => {
 
   it('names no tool that does not exist', () => {
     const tools = [...READ_TOOLS, ...WRITE_TOOLS].map(tool => tool.name);
-    const verbs = [...new Set(tools.map(name => name.split('_')[0]))].join('|');
     const said = [instructions(true), instructions(false), ...TOPIC_NAMES.map(topic => TOPICS[topic].text())].join('\n');
-    const named = [...said.matchAll(new RegExp(`\\b(?:${verbs})_[a-z_]+`, 'g'))].map(([name]) => name);
-    expect(named.length).toBeGreaterThan(10);
-    expect(named.filter(name => !tools.includes(name))).toEqual([]);
+    // Every other word written like a tool's name: topics, stages and presets, work modes, socket roles and kinds.
+    const others = new Set<string>([...TOPIC_NAMES, ...NAMES_IN_THE_GUIDE]);
+    const named = [...new Set([...said.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map(([name]) => name))];
+    expect(named.filter(name => tools.includes(name)).length).toBeGreaterThan(10);
+    expect(named.filter(name => !tools.includes(name) && !others.has(name))).toEqual([]);
   });
 });
 

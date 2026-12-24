@@ -3636,7 +3636,7 @@
       "label": "What the assistant may do",
       "write": "Read and change",
       "read": "Only read",
-      "writeSays": "It reads everything you see in the app and can change targets, settings, plans, alarms, sockets, grows, the diary and tasks, restart devices and put them into maintenance. It does not get to your password, your login address, what you share, or deleting the account.",
+      "writeSays": "It reads everything you see in the app and can change targets, settings, plans, alarms, sockets, grows, the diary and tasks, restart devices and put them into maintenance. It can also send feedback about the app with your username, which is public on GitHub. It does not get to your password, your login address, what you share, or deleting the account.",
       "readSays": "It reads everything you see in the app – diary and camera pictures included – and can change nothing."
     },
     "assistantEnds": "You find it under Me › AI assistants and can revoke its access there at any time.",
@@ -4556,7 +4556,7 @@
     },
     "assistantAccess": {
       "title": "What an assistant may do",
-      "text": "“Only read” means it sees what you see and can change nothing. “Read and change” means it can also change targets, settings, plans, alarms, sockets, grows, the diary and tasks (deleting entries and alarms included), restart devices and put them into maintenance. To switch between the two, revoke its access and connect the assistant again. Access does not run out. A new password or a new login address ends it."
+      "text": "“Only read” means it sees what you see and can change nothing. “Read and change” means it can also change targets, settings, plans, alarms, sockets, grows, the diary and tasks (deleting entries and alarms included), restart devices, put them into maintenance and send feedback about the app, which is public on GitHub. To switch between the two, revoke its access and connect the assistant again. Access does not run out. A new password or a new login address ends it."
     },
     "tasks": {
       "title": "Tasks",

@@ -16,9 +16,10 @@ import { FeedbackChannel } from './feedback-channel';
 
 export type FeedbackCaller = AccessContext & { forMcp?: boolean };
 
-const MAIL_ADDRESS = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/i;
+/** Not a public profile's address, `/@max.grow`. */
+const MAIL_ADDRESS = /[^\s@<>()/]+@[^\s@<>()]+\.[a-z]{2,}/i;
 /** A name and password in front of a host, as a camera's address carries them. */
-const SIGNED_ADDRESS = /:\/\/[^\s/@]+@/;
+const SIGNED_ADDRESS = /:\/\/[^\s/@]+@|rtsps?:\/\/[^\s@]+@|[?&](?:token|share|pwd|pass|password|secret|key)=[^\s&]/i;
 const API_TOKEN = new RegExp(`\\b${API_TOKEN_PREFIX}[\\w-]{20,}`);
 
 const PRIVATE: [RegExp, string][] = [
@@ -116,7 +117,9 @@ export class FeedbackService {
   /** The same first answers the app's form puts under a report (`feedback-context.ts`), as far as the server knows them. */
   private async context(caller: FeedbackCaller, { deviceId, withAccount }: FeedbackCreate): Promise<string[]> {
     const user = await this.accounts.require(accountOf(caller));
-    const lines = withAccount === false ? [] : [`- user: ${user.id} · ${user.handle}`];
+    // A username from before there were rules for one may be a mail address.
+    const handle = PRIVATE.some(([pattern]) => pattern.test(user.handle)) ? null : callingNobody(user.handle);
+    const lines = withAccount === false ? [] : [`- user: ${[user.id, handle].filter(Boolean).join(' · ')}`];
     lines.push(`- sent through: ${caller.forMcp ? 'an AI assistant (MCP), which wrote the text' : 'the API'}`);
     if (this.app.appUrlExternal) lines.push(`- app: ${this.app.appUrlExternal}`);
 

@@ -3648,7 +3648,7 @@
       "label": "Qué puede hacer el asistente",
       "write": "Leer y cambiar",
       "read": "Solo leer",
-      "writeSays": "Lee todo lo que ves en la app y puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes, cultivos, el diario y las tareas, reiniciar dispositivos y ponerlos en mantenimiento. No tiene acceso a tu contraseña, tu dirección de acceso, lo que compartes ni la eliminación de la cuenta.",
+      "writeSays": "Lee todo lo que ves en la app y puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes, cultivos, el diario y las tareas, reiniciar dispositivos y ponerlos en mantenimiento. También puede enviar comentarios sobre la app con tu nombre de usuario, que son públicos en GitHub. No tiene acceso a tu contraseña, tu dirección de acceso, lo que compartes ni la eliminación de la cuenta.",
       "readSays": "Lee todo lo que ves en la app, también el diario y las imágenes de la cámara, y no puede cambiar nada."
     },
     "assistantEnds": "Lo encuentras en Yo › Asistentes de IA y ahí puedes retirarle el acceso cuando quieras.",
@@ -4568,7 +4568,7 @@
     },
     "assistantAccess": {
       "title": "Qué puede hacer un asistente",
-      "text": "«Solo leer» significa que ve lo que tú ves y no puede cambiar nada. «Leer y cambiar» significa que también puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes, cultivos, el diario y las tareas (incluso eliminar entradas y alarmas), reiniciar dispositivos y ponerlos en mantenimiento. Para pasar de una opción a otra, retira el acceso y vuelve a conectar el asistente. El acceso no caduca. Una contraseña o una dirección de acceso nueva lo anula."
+      "text": "«Solo leer» significa que ve lo que tú ves y no puede cambiar nada. «Leer y cambiar» significa que también puede cambiar valores objetivo, ajustes, planes, alarmas, enchufes, cultivos, el diario y las tareas (incluso eliminar entradas y alarmas), reiniciar dispositivos, ponerlos en mantenimiento y enviar comentarios sobre la app, que son públicos en GitHub. Para pasar de una opción a otra, retira el acceso y vuelve a conectar el asistente. El acceso no caduca. Una contraseña o una dirección de acceso nueva lo anula."
     },
     "tasks": {
       "title": "Tareas",

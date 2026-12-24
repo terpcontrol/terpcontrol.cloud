@@ -18,7 +18,7 @@ const attribute = (tag: string, name: string): string | null => {
  * without the other. The address is worked out as the widget does it.
  */
 export const feedbackChannelOf = (markup: string): FeedbackChannel | null => {
-  for (const [tag] of markup.matchAll(/<script\b[^>]*>/gi)) {
+  for (const [tag] of markup.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*>/gi)) {
     const repository = attribute(tag, 'data-repo');
     const src = attribute(tag, 'src');
     if (!repository || !src || !/^[\w.-]+\/[\w.-]+$/.test(repository)) continue;

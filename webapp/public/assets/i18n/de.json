@@ -3646,7 +3646,7 @@
       "label": "Was der Assistent darf",
       "write": "Lesen und ändern",
       "read": "Nur lesen",
-      "writeSays": "Er liest alles, was du in der App siehst, und kann Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen, Grows, Tagebuch und Aufgaben ändern sowie Geräte neu starten und in Wartung setzen. An Passwort, Anmeldeadresse, Freigaben und das Löschen des Kontos kommt er nicht.",
+      "writeSays": "Er liest alles, was du in der App siehst, und kann Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen, Grows, Tagebuch und Aufgaben ändern sowie Geräte neu starten und in Wartung setzen. Er kann auch Feedback zur App mit deinem Benutzernamen senden, das öffentlich auf GitHub steht. An Passwort, Anmeldeadresse, Freigaben und das Löschen des Kontos kommt er nicht.",
       "readSays": "Er liest alles, was du in der App siehst – auch Tagebuch und Kamerabilder –, und kann nichts ändern."
     },
     "assistantEnds": "Du findest ihn unter Ich › KI-Assistenten und kannst den Zugriff dort jederzeit zurückziehen.",
@@ -4566,7 +4566,7 @@
     },
     "assistantAccess": {
       "title": "Was ein Assistent darf",
-      "text": "„Nur lesen“ heißt: Er sieht, was du siehst, und kann nichts ändern. „Lesen und ändern“ heißt: Er kann auch Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen, Grows, das Tagebuch und Aufgaben ändern – dabei auch Einträge und Alarme löschen – sowie Geräte neu starten und in Wartung setzen. Um das umzustellen, zieh den Zugriff zurück und verbinde den Assistenten neu. Der Zugriff läuft nicht ab. Ein neues Passwort oder eine neue Anmeldeadresse beendet ihn."
+      "text": "„Nur lesen“ heißt: Er sieht, was du siehst, und kann nichts ändern. „Lesen und ändern“ heißt: Er kann auch Zielwerte, Einstellungen, Pläne, Alarme, Steckdosen, Grows, das Tagebuch und Aufgaben ändern – dabei auch Einträge und Alarme löschen – sowie Geräte neu starten, in Wartung setzen und Feedback zur App senden, das öffentlich auf GitHub steht. Um das umzustellen, zieh den Zugriff zurück und verbinde den Assistenten neu. Der Zugriff läuft nicht ab. Ein neues Passwort oder eine neue Anmeldeadresse beendet ihn."
     },
     "tasks": {
       "title": "Aufgaben",

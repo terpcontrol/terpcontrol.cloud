@@ -42,7 +42,6 @@ export const WITHOUT_ROUTE = ['get_guide'];
 export const LEFT_OUT: Record<string, string[]> = {
   'a tool already answers it, from another route': [
     'GET /devices/{id}/configuration',
-    'GET /spaces',
     'GET /spaces/{id}/live',
     'GET /spaces/{id}/timeline',
     'GET /grows/{id}/diary',
@@ -54,6 +53,7 @@ export const LEFT_OUT: Record<string, string[]> = {
     'DELETE /devices/{id}/sockets/{slot}/override',
   ],
   'could be a tool, nobody has asked for it yet': [
+    'GET /spaces',
     'GET /spaces/{id}/co2-report',
     'GET /grows/{id}/series',
     'GET /grows/{id}/report',
@@ -71,7 +71,7 @@ export const LEFT_OUT: Record<string, string[]> = {
     'GET /cameras/{id}/timelapses',
     'POST /cameras/{id}/timelapses',
   ],
-  'sets up or takes apart what a person has in front of them: hardware, places, a grow and its plants': [
+  'sets up or takes apart what a person has in front of them: hardware, places, a grow, its plants and feeding': [
     'POST /devices/claims',
     'PATCH /devices/{id}',
     'DELETE /devices/{id}/claim',
@@ -107,13 +107,13 @@ export const LEFT_OUT: Record<string, string[]> = {
     'PATCH /schemes/{id}',
     'DELETE /schemes/{id}',
   ],
-  'removes pictures or a record for good': [
+  'for removing pictures or alerts, which nothing brings back and no conversation needs': [
     'DELETE /alerts/{id}',
     'DELETE /media/{id}',
     'POST /cameras/{id}/still-deletions/preview',
     'POST /cameras/{id}/still-deletions',
   ],
-  'the account itself, and who else sees what is in it': [
+  'the account itself, who else sees what is in it, and whom it follows': [
     'PATCH /me',
     'POST /me/terms-acceptances',
     'POST /me/email-alarms',
