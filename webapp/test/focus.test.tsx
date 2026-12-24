@@ -317,6 +317,40 @@ describe('a sheet', () => {
       reachable();
     });
 
+    /** A sheet that closes on the server's answer does so from a promise, outside `act`. */
+    it('is given back in the same moment the sheet goes, also when an answer that arrives later closes it', async () => {
+      function Page() {
+        const [open, setOpen] = useState(true);
+        return (
+          <>
+            <p>The page</p>
+            {open ? (
+              <Sheet title="Pair" onClose={() => setOpen(false)}>
+                <button type="button" onClick={() => void Promise.resolve().then(() => setOpen(false))}>
+                  Send
+                </button>
+              </Sheet>
+            ) : null}
+          </>
+        );
+      }
+      render(<Page />);
+      let stillInert: Element | null | undefined;
+      const watch = new MutationObserver(() => {
+        if (stillInert === undefined && !document.querySelector('[role="dialog"]')) {
+          stillInert = document.querySelector('[inert], [aria-hidden]');
+        }
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+      onTestFinished(() => watch.disconnect());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      expect(stillInert).toBeNull();
+      reachable();
+    });
+
     it('stays held until the last of the sheets over it is closed', () => {
       function Page() {
         const [outer, setOuter] = useState(true);
