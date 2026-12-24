@@ -1145,8 +1145,12 @@ describe('the chapters a diary is entered by', () => {
 
     expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-before', 'film-after']);
 
-    // Without the part of the place it left, only that week´s own shows those three days.
+    // Without the part of the place it left, the week is told by the one that shows more days of the grow.
     await db.media.updateOne({ id: 'film-before' }, { $set: { lengthSeconds: 1 } });
+    expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-after']);
+    const later = onDay(30, -8);
+    await db.grows.updateOne({ id: GROW }, { $set: { 'placements.0.endedAt': later, 'placements.1.startedAt': later } });
+    await db.media.updateOne({ id: 'film-after' }, { $set: { capturedAt: later } });
     expect((await read())[2].films.map(one => one.mediaId)).toEqual(['film-week']);
 
     // Too short there to be watched, the week of a tent the grow had almost left is still no film of it.

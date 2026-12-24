@@ -14,7 +14,7 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { spacesDuring } from '../grow/grow-places';
 import { growUpTo } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
-import { GrowView, WeekFilm, chapterFilmsOf, endOfFilm, middleOfFilm, viewsOf, watchableOf } from './diary-pictures';
+import { GrowView, WeekFilm, chapterFilmsOf, daysShownBy, endOfFilm, middleOfFilm, viewsOf, watchableOf } from './diary-pictures';
 import { DIARY_KINDS, writtenFor } from './diary-entries';
 import { dateStartOf, horizonOf } from './grow-calendar';
 
@@ -226,7 +226,8 @@ export const linesOfChapter = (chapter: Chapter, lines: readonly EntryDocument[]
  * The film somebody had made of the phase begins where the phase does, and
  * leads. What it does not reach, and every chapter nobody had a film made of,
  * is told by the week films: each one most of whose days lie in the chapter,
- * one for a stretch - where two cameras watched, the one with more of them. A
+ * one for a stretch - where two cameras watched, the one that shows more days of
+ * the grow, else the one with more of them. A
  * phase shorter than a week may be the most of no film at all, and then plays
  * the one that shows the most of it. A film says the days it shows, also where
  * they reach past the chapter's own.
@@ -244,7 +245,13 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
   const told = ofPhase ? [ofPhase] : [];
 
   const weeks = watchable.filter(film => film.window === 'week');
-  const mostlyHere = weeks.filter(film => middleOf(film) >= startsAt && middleOf(film) < endsAt);
+  const mostlyIn = (one: WeekFilm, other: WeekFilm): boolean => middleOf(one) >= other.capturedAt.getTime() && middleOf(one) < endOf(other);
+  const mostlyHere = weeks
+    .filter(film => middleOf(film) >= startsAt && middleOf(film) < endsAt)
+    // Of a week the grow moved in, the film of the place it hardly stood in gives way to the other's.
+    .filter(
+      (film, _, here) => !here.some(other => daysShownBy(other, grow) > daysShownBy(film, grow) && (mostlyIn(film, other) || mostlyIn(other, film))),
+    );
   const filmsOf = new Map<string | null, number>();
   for (const film of mostlyHere) filmsOf.set(film.cameraId, (filmsOf.get(film.cameraId) ?? 0) + 1);
   const byCamera = [...mostlyHere].sort(
