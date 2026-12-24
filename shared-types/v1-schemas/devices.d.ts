@@ -795,6 +795,10 @@ export declare const firmware: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+            text: z.ZodString;
+            action: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>>>;
         devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
 }, z.core.$strip>;
@@ -818,6 +822,10 @@ export declare const firmwarePage: z.ZodObject<{
             important: z.ZodBoolean;
             action: z.ZodNullable<z.ZodString>;
             text: z.ZodString;
+            translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+                text: z.ZodString;
+                action: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>>>;
             devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
@@ -847,6 +855,10 @@ export declare const deviceFirmware: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+            text: z.ZodString;
+            action: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>>>;
         devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>;
     channels: z.ZodArray<z.ZodEnum<{
@@ -875,6 +887,10 @@ export declare const deviceFirmwarePage: z.ZodObject<{
             important: z.ZodBoolean;
             action: z.ZodNullable<z.ZodString>;
             text: z.ZodString;
+            translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+                text: z.ZodString;
+                action: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>>>;
             devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
         channels: z.ZodArray<z.ZodEnum<{
@@ -903,6 +919,10 @@ export declare const deviceFirmwarePage: z.ZodObject<{
             important: z.ZodBoolean;
             action: z.ZodNullable<z.ZodString>;
             text: z.ZodString;
+            translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+                text: z.ZodString;
+                action: z.ZodNullable<z.ZodString>;
+            }, z.core.$strip>>>>;
             devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
         }, z.core.$strip>>;
         channels: z.ZodArray<z.ZodEnum<{
@@ -943,6 +963,10 @@ export declare const firmwareUpdate: z.ZodObject<{
         important: z.ZodBoolean;
         action: z.ZodNullable<z.ZodString>;
         text: z.ZodString;
+        translations: z.ZodOptional<z.ZodNullable<z.ZodRecord<z.ZodString, z.ZodObject<{
+            text: z.ZodString;
+            action: z.ZodNullable<z.ZodString>;
+        }, z.core.$strip>>>>;
         devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
     }, z.core.$strip>>>;
 }, z.core.$strip>;

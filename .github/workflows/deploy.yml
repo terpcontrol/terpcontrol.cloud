@@ -170,7 +170,12 @@ jobs:
             JSON='{}'
           fi
           NOTES="$(printf '%s' "$JSON" | base64 -w0)"
-          # The notes cross ssh and docker as one argument, which Linux caps at 128 KiB.
+          # The notes cross ssh and docker as one argument, which Linux caps at 128 KiB. Too many with their
+          # translations go in English: the server gives builds the translations at its next boot.
+          if [ "${#NOTES}" -gt 96000 ]; then
+            echo "The change notes with their translations are too many to pass on (${#NOTES} bytes); passing on the English"
+            NOTES="$(node scripts/changelog.mjs firmware --from "$BASE" --to "$GITHUB_SHA" --english | base64 -w0)"
+          fi
           if [ "${#NOTES}" -gt 96000 ]; then
             echo "::warning::The change notes since the last release are too many to pass on (${#NOTES} bytes); this release attaches none"
             NOTES="$(printf '{}' | base64 -w0)"

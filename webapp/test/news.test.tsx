@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { DateTime } from 'luxon';
+import i18next from 'i18next';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChangeNote, Entry, FirmwareChanges, Me, News as NewsAnswer } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
@@ -7,6 +8,7 @@ import { NewsNotice } from '@/app/shell/NewsNotice';
 import { News } from '@/screens/me/news/News';
 import { daysOf, firstDays, unreadOf } from '@/screens/me/news/news-rules';
 import { notesInOrder, shortBuild } from '@/ui/builds';
+import { ChangeNotes } from '@/ui/ChangeNotes';
 import { EntryWords } from '@/ui/EntryWords';
 import { FirmwareChanges as Changes } from '@/ui/FirmwareChanges';
 import { drawAt } from './harness';
@@ -100,6 +102,25 @@ describe('the notes', () => {
   it('put what matters first and keep the rest in the order it came', () => {
     const notes = [note('a'), note('b', { important: true }), note('c'), note('d', { important: true })];
     expect(notesInOrder(notes).map(one => one.id)).toEqual(['b', 'd', 'a', 'c']);
+  });
+
+  it('read in the app´s language, and in English where they have no translation', async () => {
+    const notes = [
+      note('Pair again.', { action: 'Unpair once.', translations: { de: { text: 'Kopple neu.', action: 'Einmal trennen.' } } }),
+      note('Only English.', { action: 'Do it.', translations: { es: { text: 'Solo inglés.', action: null } } }),
+    ];
+    await translate(['en', 'de'], 'de');
+    const drawn = drawAt(<ChangeNotes notes={notes} />);
+    try {
+      expect(screen.getByText('Kopple neu.')).toHaveAttribute('lang', 'de');
+      expect(screen.getByText('Einmal trennen.')).toHaveAttribute('lang', 'de');
+      expect(screen.getByText('Only English.')).toHaveAttribute('lang', 'en');
+      expect(screen.getByText('Do it.')).toHaveAttribute('lang', 'en');
+      expect(screen.queryByText('Pair again.')).not.toBeInTheDocument();
+    } finally {
+      drawn.unmount();
+      await i18next.changeLanguage('en');
+    }
   });
 
   it('name a build by the commit it was made from', () => {

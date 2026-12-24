@@ -33,6 +33,14 @@ important: true
 ---
 While drying, humidity could rise well above target after the fridge restarted: the back wall fan kept running
 during compressor pauses.
+
+## de
+Beim Trocknen konnte die Luftfeuchte nach einem Neustart des Kühlschranks weit über den Zielwert steigen: Der
+Rückwandlüfter lief in den Kompressorpausen weiter.
+
+## es
+Durante el secado, la humedad podía subir muy por encima del objetivo después de reiniciarse el frigorífico: el
+ventilador trasero seguía en marcha en las pausas del compresor.
 ```
 
 | Field | Values |
@@ -42,10 +50,30 @@ during compressor pauses.
 | `type` | `new`, `changed`, `fixed`, `removed`, `security`, or `internal` - never shown |
 | `important` | `true` for a safety-relevant fault, a security fix, anything a grower should update for |
 | `action` | what a grower has to do once, e.g. `Unpair your Tasmota sockets once and pair them again.` |
+| `action.de`, `action.es` | with `action`: the same in the other languages |
 | `date` | only for a note written after its change went live: that moment, as `git log --format=%cI` prints the merge commit |
 | `commit` | with `date` on a firmware note: the sha of the merge commit the change went live with, or several |
 
-The text is English, one or two sentences, at most 400 characters.
+The text is one or two sentences: in English first, at most 400 characters, then in every other language of the app
+under a line `## <language>`, at most 560.
+
+## Languages
+
+A note is written in **every language the app speaks** (Chris, 2026-12-24), today English, German and Spanish, in the
+same file and the same pull request. The app shows each reader their own.
+
+- **The languages change together.** Whoever rewrites the English rewrites the translations from it, also while the
+  pull request is still open. `changelog.mjs check` refuses a note without one of them, `require` one whose English
+  changed while a translation stayed as it was. An `internal` note is never shown and needs none.
+- **A translation says what the English says, the way a grower would say it in that language** - never word for word.
+  The voice and the word for each thing are the app's: [app-wording.md](../docs/knowledge/app-wording.md), its
+  [Spanish](../docs/knowledge/app-wording.md#spanish) included.
+- **A label is the one that language's app or display shows**: "Timeline" is „Verlauf“ and «Historial». Look it up in
+  `webapp/public/assets/i18n/<language>.json`, a display's in `firmware/lib/fghmi/texts.def`.
+- **Correcting only a translation is no news**: the note stays where it is in What's new, and the builds that have it
+  take the new words at the server's next start. It does not count as a branch's change note either.
+- **A new language of the app** goes into `TRANSLATED` in `scripts/changelog.mjs` and into every note that is shown;
+  `check` refuses until both are done.
 
 A note that turns `internal` later is taken back: the next server image removes it from What's new and from every
 build that carries it.
@@ -82,8 +110,8 @@ Write it for the person at the tent, the way it would be said in the community c
 
 - **What they notice or can now do, and where**: in the device's menu, on its display, in the app. Not what the
   code does. "The display keeps reacting while the device waits for the network", not "knob read by interrupt".
-- **English throughout, labels included.** A menu, page, button or setting is named as the English app or the
-  device's English menu shows it ("Timeline", "Choose range"), not by its German label.
+- **The English is English throughout, labels included.** A menu, page, button or setting is named as the English app or the
+  device's English menu shows it ("Timeline", "Choose range"), not by its German label. The translations: Languages.
 - **A fix is said as its symptom.** "With a poor internet connection the heater could stay on permanently." Add
   since when it was there if that helps somebody judge whether it hit them.
 - **Handling counts.** A menu entry moved, a confirmation dropped, the light going off during an update, sockets

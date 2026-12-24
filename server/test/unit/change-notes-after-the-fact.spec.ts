@@ -176,6 +176,52 @@ describe('a firmware note written after the fact', () => {
   });
 });
 
+describe('a translation that comes after its note', () => {
+  const de = (text: string, action: string | null = null) => ({ de: { text, action } });
+
+  it('reaches What´s new without being told again, and the builds that say the same', async () => {
+    await news.publish([note('charts', { area: ['app'] }), note('reworded', { area: ['app'], text: 'old words' })], NOW);
+    await db.firmwares.create([
+      build('aaaaaaa-one', 'class-plug', '2026-12-11T10:00:00Z', [note('knob', { text: 'first said' }), note('menu')]),
+      build('bbbbbbb-two', 'class-plug', '2026-12-11T11:00:00Z', [note('knob')]),
+    ]);
+    const bundled = [
+      note('charts', { area: ['app'], translations: de('Kurven') }),
+      note('reworded', { area: ['app'], text: 'new words', translations: de('neue Worte') }),
+      note('knob', { area: ['firmware'], translations: de('Knopf') }),
+    ];
+    const later = new Date('2026-12-20T09:00:00.000Z');
+    await news.takeIn(bundled, later);
+
+    const items = (await news.news(later)).items;
+    expect(items.map(({ at, notes: told }) => [at, told.map(one => [one.id, one.translations])])).toEqual([
+      [later.toISOString(), [['reworded', de('neue Worte')]]],
+      [NOW.toISOString(), [['charts', de('Kurven')]]],
+    ]);
+    const said = async (id: string) => (await db.firmwares.findOne({ id }).lean())!.changes.map(change => change.translations ?? null);
+    // The older build said it in other words, which this is no translation of.
+    expect(await said('aaaaaaa-one')).toEqual([null, null]);
+    expect(await said('bbbbbbb-two')).toEqual([de('Knopf')]);
+
+    // A second boot finds everything as it is; a corrected translation is taken in the same way.
+    expect(await fleet.giveTranslations(bundled)).toBe(0);
+    await news.takeIn([note('charts', { area: ['app'], translations: de('Kurven, besser') })], new Date('2026-12-21T09:00:00.000Z'));
+    expect((await notes.findOne({ id: 'charts' }).lean())!).toMatchObject({ translations: de('Kurven, besser'), publishedAt: NOW });
+  });
+
+  it('is no change between two builds', async () => {
+    await db.firmwares.create([
+      build('aaaaaaa-one', 'class-plug', '2026-12-11T10:00:00Z', [note('twice')]),
+      build('bbbbbbb-two', 'class-plug', '2026-12-11T11:00:00Z', [
+        note('twice', { translations: de('zweimal') }),
+        note('new', { translations: de('neu') }),
+      ]),
+    ]);
+    const [one, two] = await Promise.all(['aaaaaaa-one', 'bbbbbbb-two'].map(id => db.firmwares.findOne({ id }).lean() as never));
+    expect((await fleet.notesBetween(one, two)).notes).toEqual([expect.objectContaining({ id: 'new', translations: de('neu') })]);
+  });
+});
+
 describe('what an update brought', () => {
   const fridge = { classId: 'class-fridge', state: { firmwareId: 'fridge-later' } } as never;
   const ref = (id: string, createdAt: string) => ({ id, version: id, createdAt: new Date(createdAt).toISOString() });

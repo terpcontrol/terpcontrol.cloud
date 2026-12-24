@@ -1,7 +1,7 @@
 ---
-summary: Why every pull request that changes what a grower meets brings an English change note in changelog/, how a release finds a build's notes by commit, and where the app shows them (version picker, log lines, What's new for the app's own) - read before touching changelog/, scripts/changelog.mjs, the notes in the deploy, /news or the firmware on entries
-updated: 2026-12-23
-source: the server and its hosting are internal (Chris, 2026-12-23); Chris (2026-12-17: changelog generated at build or deployment and found by commit sha, recorded by an agent hook in readable form, English, firmware versions and the selection logic unchanged, changes shown for alpha and beta builds too, app changes included, What's new as a notice and a page, one line per feature when several pull requests change it, the firmware back on log lines; later that day: What's new for the app only and short, an update's line opening everything since the last stable version, builds clickable); built the same day
+summary: Why every pull request that changes what a grower meets brings a change note in changelog/ in every language of the app, how the languages are kept in step, how a release finds a build's notes by commit, and where the app shows them (version picker, log lines, What's new for the app's own) - read before touching changelog/, scripts/changelog.mjs, the notes in the deploy, /news or the firmware on entries
+updated: 2026-12-24
+source: notes in every language of the app, kept in step (Chris, 2026-12-24); the server and its hosting are internal (Chris, 2026-12-23); Chris (2026-12-17: changelog generated at build or deployment and found by commit sha, recorded by an agent hook in readable form, English, firmware versions and the selection logic unchanged, changes shown for alpha and beta builds too, app changes included, What's new as a notice and a page, one line per feature when several pull requests change it, the firmware back on log lines; later that day: What's new for the app only and short, an update's line opening everything since the last stable version, builds clickable); built the same day
 paths:
   - changelog/**
   - scripts/changelog.mjs
@@ -21,7 +21,8 @@ compared, and builds are not ordered by anything but when they were made.
 ## Decision
 
 - **The pull request writes the note.** `changelog/<slug>.md`: front matter (`area`, `devices`, `type`,
-  `important`, `action`) and one or two English sentences from the grower's side. How to write one:
+  `important`, `action`) and one or two sentences from the grower's side, in English and every other language of
+  the app. How to write one:
   [changelog/README.md](../../changelog/README.md). `scripts/changelog.mjs` is the only parser. The Stop hook
   `.claude/hooks/changelog.mjs` and the `changelog` job in `build.yml` refuse a branch that touches what a firmware
   release builds from (deploy.yml's shared and per-type filters, the build container included), `webapp/src/`,
@@ -31,6 +32,19 @@ compared, and builds are not ordered by anything but when they were made.
   taken back at the next boot, from What's new and from every build. A firmware note names the firmware it is in
   (`devices`, mostly `all`); `plug` is the Plantalytix Socket, never the Tasmota smart sockets a device switches,
   and `check` refuses a note that mixes them up.
+- **Every note in every language of the app** (Chris, 2026-12-24; until then English only): the translations stand in
+  the same file, under `## de` and `## es`, so an edit has them in view and a diff shows them together.
+  `changelog.mjs check` refuses a shown note without one, and an app language the notes do not know; `require` refuses
+  a note whose English changed while a translation did not. It reads the branch commit by commit, because the usual
+  slip is English reworked in review after the note was translated. CI checks out the merge alone and compares it
+  with master; the hook, with the branch's commits at hand, sees the rest. Case and punctuation do not count as a
+  change. A release and the server image take a note without a translation and show it in English: a branch merged on
+  a check from before must not cost a build its notes or stop the image.
+- **The English is what a note says; a translation is not news.** `ChangeNote.translations` holds the other languages,
+  the client picks its reader's and falls back to English. Whether a note was reworded - to be published again,
+  collected for a release, counted between two builds - is decided by the English, so a translation that comes later
+  or is corrected changes no date and no unread count. Every boot gives the bundle's translations to the app's notes
+  and to the notes on builds that say the same English words; a build older than a rewording keeps its English.
 - **One feature, one note.** A later pull request on the same feature edits its note. A release collects the notes
   added **or modified** in its commit range, and every reader keeps one line per note id with the newest text.
 - **Firmware notes travel with the build.** `deploy.yml`'s `detect` collects the notes changed between the last
@@ -90,11 +104,13 @@ compared, and builds are not ordered by anything but when they were made.
   told them twice, as the earlier build holds them already.
 - A release whose `set-notes` fails after retrying is uploaded without notes, and the next release counts from it:
   those notes stay unattached. The firmware job's log says so.
-- A wording fix to a released app note shows again in What's new, a firmware note's with the next build: notes
+- A wording fix to the English of a released app note shows again in What's new, a firmware note's with the next build: notes
   are changed for what growers notice.
 - Notes are matched to builds by commit range, not by per-type history: a note naming a device type whose build was
   not made in that release is not shown for it. The paths a release builds and the `devices` a note names agree
   when the note is right.
+- Notes in three languages are about three times as long, and a release passes them on in one argument: where they do
+  not fit, `deploy.yml` passes on the English and the server's next boot adds the rest.
 - A server started outside its image (`npm start`) has no bundle, and its What's new is empty.
 - Going back to an older server image after a release that edited a note publishes the older words again as news,
   and the release after that the newer ones once more: a boot compares words, not ages.

@@ -1,22 +1,29 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.news = exports.newsItem = exports.firmwareChanges = exports.firmwareChangesQuery = exports.firmwareRef = exports.changeNote = exports.changeType = exports.CHANGE_TYPES = void 0;
+exports.news = exports.newsItem = exports.firmwareChanges = exports.firmwareChangesQuery = exports.firmwareRef = exports.changeNote = exports.changeNoteWords = exports.changeType = exports.CHANGE_TYPES = void 0;
 const zod_1 = require("zod");
 const common_js_1 = require("./common.js");
 /**
  * What a change does for a grower, as its pull request wrote it down in
- * `changelog/`. Notes are English and written for the person at the tent, not
- * for a developer; `internal` notes never leave the repository, so they have no
- * type here.
+ * `changelog/`. Notes are written for the person at the tent, not for a
+ * developer, in English and translated into the app's other languages;
+ * `internal` notes never leave the repository, so they have no type here.
  */
 exports.CHANGE_TYPES = ['new', 'changed', 'fixed', 'removed', 'security'];
 exports.changeType = (0, common_js_1.named)('ChangeType', zod_1.z.enum(exports.CHANGE_TYPES));
+/** The words of a change note in one language: its text, and what has to be done once. */
+exports.changeNoteWords = (0, common_js_1.named)('ChangeNoteWords', zod_1.z.object({ text: zod_1.z.string(), action: zod_1.z.string().nullable() }));
 exports.changeNote = (0, common_js_1.named)('ChangeNote', zod_1.z.object({
     id: zod_1.z.string().describe("The note's file name in `changelog/`, without `.md`. Stable across builds, so a note collected twice is one note."),
     type: exports.changeType,
     important: zod_1.z.boolean().describe('A safety-relevant fault, a security fix or anything a grower should update for: said first.'),
     action: zod_1.z.string().nullable().describe('What a grower has to do once, such as pairing their sockets again; null when nothing.'),
     text: zod_1.z.string().describe('One or two sentences, English, from the grower’s side.'),
+    translations: zod_1.z
+        .record(zod_1.z.string(), exports.changeNoteWords)
+        .nullable()
+        .optional()
+        .describe('The same words in the app’s other languages, by language ("de", "es"). A language missing here is read in English: the note is older than its translation, or was reworded since the build that carries it.'),
     devices: zod_1.z
         .array(zod_1.z.string())
         .nullable()

@@ -287,8 +287,8 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
           missing += 1;
           continue;
         }
-        const { id, type, important, action, text, devices } = note;
-        await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text, devices } } });
+        const { id, type, important, action, text, translations, devices } = note;
+        await this.firmwares.updateOne({ id: first.id }, { $push: { changes: { id, type, important, action, text, translations, devices } } });
         attached += 1;
       }
     }
@@ -329,6 +329,27 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
           filter: { changes: { $elemMatch: { id: note.id, devices: without } } },
           update: { $set: { 'changes.$[note].devices': note.devices } },
           arrayFilters: [{ 'note.id': note.id, 'note.devices': without }],
+        },
+      })),
+    );
+    return modifiedCount;
+  }
+
+  /**
+   * Gives builds the translations of their notes where these came or were
+   * corrected after the release, or did not fit into it. Only a note in the
+   * same English words takes them: a build older than a rewording keeps what
+   * it said, in English. Says how many builds changed.
+   */
+  public async giveTranslations(notes: readonly ChangeNote[]): Promise<number> {
+    const told = notes.filter(note => Object.keys(note.translations ?? {}).length > 0);
+    if (told.length === 0) return 0;
+    const { modifiedCount } = await this.firmwares.bulkWrite(
+      told.map(({ id, text, action, translations }) => ({
+        updateMany: {
+          filter: { changes: { $elemMatch: { id, text, action, translations: { $ne: translations } } } },
+          update: { $set: { 'changes.$[note].translations': translations } },
+          arrayFilters: [{ 'note.id': id, 'note.text': text, 'note.action': action }],
         },
       })),
     );
@@ -519,6 +540,7 @@ const serialiseNote = (note: ChangeNote): ChangeNote => ({
   important: note.important,
   action: note.action ?? null,
   text: note.text,
+  ...(note.translations ? { translations: note.translations } : {}),
   // Notes attached before they said whom they are for leave it out.
   ...(note.devices?.length ? { devices: note.devices } : {}),
 });

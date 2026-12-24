@@ -19,6 +19,7 @@ export const changeNotesSchema = new Schema<StoredChangeNote>(
     important: { type: Boolean, required: true, default: false },
     action: { type: String, default: null },
     text: { type: String, required: true },
+    translations: { type: Schema.Types.Mixed, default: undefined },
     publishedAt: { type: Date, required: true },
   },
   { collection: 'changeNotes', versionKey: false },

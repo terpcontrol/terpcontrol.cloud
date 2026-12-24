@@ -51,7 +51,11 @@ describe('the changes between two builds', () => {
     const safety = unique('heater');
     const target = await build([
       note(feature, 'The fan stops during compressor pauses, also after a restart.'),
-      note(safety, 'The heater no longer stays on with a poor connection.', { important: true, action: 'Restart the device once.' }),
+      note(safety, 'The heater no longer stays on with a poor connection.', {
+        important: true,
+        action: 'Restart the device once.',
+        translations: { de: { text: 'Die Heizung bleibt nicht mehr an.', action: 'Starte das Gerät einmal neu.' } },
+      }),
     ]);
     await setRow('devices', { id: device.deviceId }, { 'state.firmwareId': running.id });
 
@@ -62,7 +66,11 @@ describe('the changes between two builds', () => {
       from: { id: running.id, version: running.version },
       to: { id: target.id, version: target.version },
       notes: [
-        note(safety, 'The heater no longer stays on with a poor connection.', { important: true, action: 'Restart the device once.' }),
+        note(safety, 'The heater no longer stays on with a poor connection.', {
+          important: true,
+          action: 'Restart the device once.',
+          translations: { de: { text: 'Die Heizung bleibt nicht mehr an.', action: 'Starte das Gerät einmal neu.' } },
+        }),
         note(feature, 'The fan stops during compressor pauses, also after a restart.'),
       ],
     });

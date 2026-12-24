@@ -12,7 +12,8 @@ paths:
 
 The rules for the words on screen. How the catalogues are loaded and figures and dates are formatted is in
 [webapp-time-and-language.md](webapp-time-and-language.md); how the app behaves is in [app-ux.md](app-ux.md). Every
-string exists in English, German and Spanish, with no English left in the other two; the rules name the English and
+string exists in English, German and Spanish, with no English left in the other two, and so does every change note
+([changelog/README.md](../../changelog/README.md#languages)); the rules name the English and
 German words, [Spanish](#spanish) holds its own. Paths are under `webapp/src/`.
 
 ## Voice
