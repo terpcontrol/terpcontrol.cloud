@@ -5,6 +5,7 @@ import { VALUE_AGE } from '@fg2/shared-types/v1-schemas';
 import { logger } from '@utils/logger';
 import { errorText } from '@utils/error-text';
 import { RouteCalls, RouteRefusal, segment } from './route-calls';
+import { isoOf } from './times';
 
 /** One conversation's request, as every tool sees it. */
 export interface ToolContext {
@@ -43,6 +44,16 @@ export class Answer {
 
 const failed = (text: string): CallToolResult => ({ isError: true, content: [{ type: 'text', text }] });
 
+const UTC_INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+
+/** An answer as text. What a route answered in UTC is put on the account's clock, which every tool speaks. */
+const said = async (answer: unknown, context: ToolContext): Promise<string> => {
+  const text = JSON.stringify(answer);
+  if (!/\dZ"/.test(text)) return text;
+  const zone = await context.zone();
+  return JSON.stringify(answer, (_key, value) => (typeof value === 'string' && UTC_INSTANT.test(value) ? isoOf(value, zone) : value));
+};
+
 /** `why` of a refusal, for the assistant: the route's own code and sentence, which name the field that was wrong. */
 const answerTo = (name: string, error: unknown): CallToolResult => {
   if (error instanceof ToolRefusal) return failed(error.message);
@@ -58,7 +69,7 @@ const defineTool = <S extends ZodRawShape>(spec: ToolSpec<S>, readOnly: boolean)
     const run = async (input: unknown): Promise<CallToolResult> => {
       try {
         const answer = await spec.run(input as z.output<ZodObject<S>>, context);
-        return { content: answer instanceof Answer ? answer.content : [{ type: 'text', text: JSON.stringify(answer) }] };
+        return { content: answer instanceof Answer ? answer.content : [{ type: 'text', text: await said(answer, context) }] };
       } catch (error) {
         return answerTo(spec.name, error);
       }

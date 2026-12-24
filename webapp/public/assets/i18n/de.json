@@ -1061,8 +1061,7 @@
       "client": {
         "manual": "hier erstellt",
         "swagger": "für die API-Seite",
-        "garmin": "für das Garmin-Widget",
-        "mcp": "für einen KI-Assistenten"
+        "garmin": "für das Garmin-Widget"
       },
       "created": "seit {{date}}",
       "lastUsed": "zuletzt benutzt {{ago}}",

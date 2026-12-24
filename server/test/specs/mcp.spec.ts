@@ -286,6 +286,37 @@ describe('the tools', () => {
     expect(await refusalOf(client, 'complete_task', { taskId: 'plan:device:0:1' })).toContain('control_plan');
   });
 
+  it('put a space on a stage once, asking first where no grow stands, and take no preset nobody has', async () => {
+    const deviceId = await aController(user);
+    const space = (await user.client.post('/v1/spaces').send({ kind: 'tent', name: 'Preset tent' }).expect(201)).body;
+    await user.client.patch(`/v1/devices/${deviceId}`).send({ spaceId: space.id }).expect(200);
+
+    expect(await refusalOf(client, 'apply_climate_preset', { spaceId: space.id, stage: 'flowering', preset: 'late_flower' })).toContain(
+      'late_flowering',
+    );
+    expect(await refusalOf(client, 'apply_climate_preset', { spaceId: space.id, stage: 'flowering' })).toContain('No grow stands');
+    expect((await documentOf(user, deviceId)).day.temperature).toBe(25);
+
+    const applied = await use(client, 'apply_climate_preset', {
+      spaceId: space.id,
+      stage: 'flowering',
+      preset: 'late_flowering',
+      withoutGrow: 'climate_only',
+    });
+    expect(applied).toMatchObject({ phaseRecorded: false, planEffect: 'none', devices: [{ id: deviceId, set: true }], plansRunning: [] });
+    expect((await documentOf(user, deviceId)).day.temperature).toBe(24);
+  });
+
+  it('write no plan whose steps the device would not read, and show what each step sets', async () => {
+    const deviceId = await aController(user);
+    const step = { name: 'S', duration: { value: 7, unit: 'days' }, waitForConfirmation: false, confirmationMessage: null };
+    const plan = (settings: object, more: object = {}) => ({ deviceId, name: 'P', steps: [{ ...step, settings, ...more }] });
+    expect(await refusalOf(client, 'set_plan', plan({ dayTemperature: 25 }))).toContain('dayTemperature');
+    expect(await refusalOf(client, 'set_plan', plan({ 'day.temperature': 250 }))).toContain('Refused');
+    expect(await refusalOf(client, 'set_plan', plan({}, { stage: 'flowering', preset: 'late' }))).toContain('no preset "late"');
+    expect((await use(client, 'set_plan', plan({ 'day.temperature': 24 }))).steps).toMatchObject([{ sets: { day: { temperature: 24 } } }]);
+  });
+
   it('describe what they take in words every client knows', async () => {
     const { tools } = await client.listTools();
     expect(JSON.stringify(tools)).not.toMatch(/tsType|GERMINATION_TOO_HUMID/);

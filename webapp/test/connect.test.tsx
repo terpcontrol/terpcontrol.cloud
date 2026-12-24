@@ -198,6 +198,7 @@ describe('an AI assistant asking', () => {
 
     expect(await screen.findByRole('link', { name: 'Open the program' })).toHaveAttribute('href', expect.stringMatching(/^cursor:/));
     expect(leaveFor).toHaveBeenCalledWith(expect.stringMatching(/^cursor:/));
+    expect(screen.getByText(/You can close this window/)).toHaveFocus();
     expect(screen.queryByRole('button', { name: 'Allow' })).not.toBeInTheDocument();
   });
 

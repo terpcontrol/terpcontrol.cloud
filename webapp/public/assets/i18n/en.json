@@ -1049,8 +1049,7 @@
       "client": {
         "manual": "made here",
         "swagger": "for the API page",
-        "garmin": "for the Garmin widget",
-        "mcp": "for an AI assistant"
+        "garmin": "for the Garmin widget"
       },
       "created": "since {{date}}",
       "lastUsed": "last used {{ago}}",
@@ -1078,7 +1077,7 @@
     "assistants": {
       "title": "AI assistants",
       "demo": "The demo has no account of its own, so no AI assistant can be connected here.",
-      "intro": "Connect your AI assistant to Terp Control: it then reads your readings, timeline, diary and camera pictures, explains what is going on, and sets targets, plans and alarms when you ask it to.",
+      "intro": "Connect your AI assistant to Terp Control: it then reads your readings, history, diary and camera pictures, explains what is going on, and sets targets, plans and alarms when you ask it to.",
       "connect": {
         "title": "Connect an assistant",
         "line": "In Claude, ChatGPT or another assistant that speaks MCP, add a custom connector with this address. It sends you here to sign in, and you decide what it may do.",
@@ -4557,7 +4556,7 @@
     },
     "assistantAccess": {
       "title": "What an assistant may do",
-      "text": "“Only read” means it sees what you see and can change nothing. “Read and change” means it can also change targets, settings, plans, alarms, sockets, grows, the diary and tasks – deleting entries and alarms included –, restart devices and put them into maintenance. To switch between the two, revoke its access and connect the assistant again. Access does not run out. A new password or a new login address ends it."
+      "text": "“Only read” means it sees what you see and can change nothing. “Read and change” means it can also change targets, settings, plans, alarms, sockets, grows, the diary and tasks (deleting entries and alarms included), restart devices and put them into maintenance. To switch between the two, revoke its access and connect the assistant again. Access does not run out. A new password or a new login address ends it."
     },
     "tasks": {
       "title": "Tasks",

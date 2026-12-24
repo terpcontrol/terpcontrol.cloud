@@ -43,7 +43,8 @@ export class McpController {
       return;
     }
 
-    // Nothing outlives its caller: the SDK lets go of a request's server when its signal says so.
+    // No answer outlives its caller: the SDK lets go of a request's server when its signal says so. What a tool has begun
+    // it finishes all the same - cut off between pausing a plan and changing a target, it would leave half of both.
     const hungUp = new AbortController();
     reply.raw.once('close', () => hungUp.abort());
     const signal = AbortSignal.any([hungUp.signal, AbortSignal.timeout(LONGEST_MS)]);
@@ -56,7 +57,11 @@ export class McpController {
     const answer = await Promise.race([work, over(signal)]);
     if (!answer) {
       work.catch(() => undefined);
-      void reply.status(504).send({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'This took too long.' } });
+      void reply.status(504).send({
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32603, message: 'This took too long. A change may have been made all the same: look before you try again.' },
+      });
       return;
     }
 
@@ -88,4 +93,8 @@ const webRequestOf = (request: FastifyRequest, base: string, signal: AbortSignal
   return new Request(`${base}/mcp`, { method: request.method, headers, signal });
 };
 
-const over = (signal: AbortSignal): Promise<null> => new Promise(resolve => signal.addEventListener('abort', () => resolve(null), { once: true }));
+const over = (signal: AbortSignal): Promise<null> =>
+  new Promise(resolve => {
+    if (signal.aborted) return resolve(null);
+    signal.addEventListener('abort', () => resolve(null), { once: true });
+  });

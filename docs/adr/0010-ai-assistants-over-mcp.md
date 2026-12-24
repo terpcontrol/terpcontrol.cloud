@@ -25,9 +25,9 @@ cold night taken for a fault, or an old reading taken for now.
 - **One endpoint, `/mcp`, beside `/v1`.** Streamable HTTP with the official SDK, a server per request and no sessions,
   so a restart loses nothing. An answer ends with the call - clients from before 2026 get it as an event stream, which
   the SDK decides - and a subscription is refused: a stream would be held open for changes nobody announces. So is a
-  body with several messages, which the SDK waits on forever once one cancels another, and a call ends with its
-  caller's connection, after a minute at the latest. Only the `Authorization` header lets a caller in, never the
-  cookie, which is why any `Origin` may call.
+  body with several messages, which the SDK waits on forever once one cancels another, and an answer waits no longer
+  than its caller's connection, a minute at most; a change that has begun is finished all the same. Only the
+  `Authorization` header lets a caller in, never the cookie, which is why any `Origin` may call.
 - **A tool calls the routes of `/v1` in-process** (`route-calls.ts`, `fastify.inject`), with the caller's own token.
   Access, validation, diary lines, rate limits and device messages are the route's, and there is no second way to
   the data. A route's refusal goes to the assistant in the route's words.
@@ -44,8 +44,8 @@ cold night taken for a fault, or an old reading taken for now.
   allowed range beside each setting. Presets, ranges and settings are written from the tables in `shared-types`, and
   a test holds that every setting of the contract has a note. Whoever changes how a device regulates changes
   `guide.ts` with it.
-- **A running plan is not overruled silently.** `set_targets` refuses while a plan runs and tells the assistant to
-  ask the person whether to pause it.
+- **A running plan is not overruled silently.** `set_targets` and `change_settings` refuse what the running step would
+  undo within the hour, name it, and tell the assistant to ask the person whether to pause the plan.
 - **An assistant registers itself** (RFC 7591), since nobody can list all of them in advance. This departs from
   [ADR 0008](0008-api-tokens-and-the-sign-in-flow.md), whose clients are fixed. The registration is kept in the
   `client_id` itself, signed with the server's secret, so an open door writes nothing to the database. The code only

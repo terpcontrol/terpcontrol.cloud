@@ -41,58 +41,95 @@ const rounded = (value: number): number => Math.round(value * 100) / 100;
 
 type Known = SeriesPoint & { value: number };
 
-const meanOf = (points: Known[]): number => rounded(points.reduce((sum, point) => sum + point.value, 0) / points.length);
+const HOUR_MS = HOUR * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+const meanOf = (values: { value: number; weight: number }[]): number => {
+  const weight = values.reduce((sum, each) => sum + each.weight, 0);
+  return rounded(values.reduce((sum, each) => sum + each.value * each.weight, 0) / weight);
+};
 
 /**
- * What a series comes to. The lowest and highest are samples, not the lowest
- * and highest mean: "how hot did it get" is asked about the one hot hour that
- * a window of six averages away. An output has none - on for a moment is 1.
+ * The instants at which a whole day stands as one mean. Where an account keeps
+ * its climate in detail for so long only, older days are one point each,
+ * stamped at the start of their UTC day, while every other point is stamped at
+ * the end of its window. In windows shorter than a day such a point stands
+ * alone: nothing else was kept of the day before it or of its own.
  */
-const summaryOf = (points: SeriesPoint[], measured: boolean) => {
-  const known = points.filter((point): point is Known => point.value !== null);
-  if (known.length === 0) return null;
-  return {
-    mean: meanOf(known),
-    ...(measured
-      ? {
-          min: rounded(known.map(point => point.min ?? point.value).reduce((a, b) => Math.min(a, b))),
-          max: rounded(known.map(point => point.max ?? point.value).reduce((a, b) => Math.max(a, b))),
-        }
-      : {}),
-    windowsWithoutValue: points.length - known.length,
-  };
+const keptDaysOf = (instants: number[], stepMs: number): Set<number> => {
+  if (stepMs >= DAY_MS) return new Set();
+  const known = [...new Set(instants)].sort((a, b) => a - b);
+  return new Set(
+    known.filter((at, index) => {
+      const before = known[index - 1] ?? Number.NEGATIVE_INFINITY;
+      const after = known[index + 1] ?? Number.POSITIVE_INFINITY;
+      return at % DAY_MS === 0 && at - before >= DAY_MS && after - at >= DAY_MS;
+    }),
+  );
 };
 
 export const tableOf = (series: DeviceSeries, zone: string) => {
   const columns = [
     ...series.metrics.map(({ metric, points }) => ({ name: metric as string, points, measured: true })),
     ...series.outputs.map(({ output, points }) => ({ name: `output:${output}`, points, measured: false })),
-  ];
+  ].map(column => ({ ...column, points: column.points.filter((point): point is Known => point.value !== null) }));
 
-  // Windows are cut on the step from the epoch and stamped at their end, the last at the end of the span. The days kept
-  // as one mean each stand between them at their own instants, and in a row of several days they are one figure.
+  // Windows are cut on the step from the epoch and stamped at their end, the last at the end of the span. In a row of
+  // several days the days kept as one mean each are one figure.
   const stepMs = series.stepSeconds * 1000;
   const endsAt = Date.parse(series.endsAt);
-  const windowOf = (instant: string): number => Math.min(Math.ceil(Date.parse(instant) / stepMs) * stepMs, endsAt);
+  const keptDays = keptDaysOf(
+    columns.flatMap(({ points }) => points.map(point => Date.parse(point.measuredAt))),
+    stepMs,
+  );
+  const windowOf = (at: number): number => Math.min(keptDays.has(at) ? at + DAY_MS : Math.ceil(at / stepMs) * stepMs, endsAt);
 
-  const cells = new Map<number, Known[][]>();
+  const cells = new Map<number, ({ value: number; weight: number }[] | undefined)[]>();
   columns.forEach(({ points }, index) => {
-    for (const point of points) {
-      if (point.value === null) continue;
-      const end = windowOf(point.measuredAt);
-      const row = cells.get(end) ?? columns.map(() => []);
-      row[index].push(point as Known);
+    for (const { measuredAt, value } of points) {
+      const at = Date.parse(measuredAt);
+      const end = windowOf(at);
+      const row = cells.get(end) ?? [];
+      (row[index] ??= []).push({ value, weight: keptDays.has(at) ? DAY_MS / stepMs : 1 });
       cells.set(end, row);
     }
   });
+  const rows = [...cells.entries()].sort(([a], [b]) => a - b);
+
+  /**
+   * What a series comes to. The lowest and highest are samples, not the lowest
+   * and highest mean: "how hot did it get" is asked about the one hot hour that
+   * a window of six averages away. An output has none - on for a moment is 1.
+   */
+  const summaryOf = (index: number) => {
+    const { points, measured } = columns[index];
+    if (points.length === 0) return null;
+    const windows = rows.flatMap(([, row]) => {
+      const cell = row[index];
+      return cell ? [{ value: meanOf(cell), weight: cell.length > 1 ? 1 : cell[0].weight }] : [];
+    });
+    const covered = (windows.reduce((sum, { weight }) => sum + weight, 0) * stepMs) / (endsAt - Date.parse(series.startsAt));
+    return {
+      mean: meanOf(windows),
+      ...(measured
+        ? {
+            min: rounded(points.map(point => point.min ?? point.value).reduce((a, b) => Math.min(a, b))),
+            max: rounded(points.map(point => point.max ?? point.value).reduce((a, b) => Math.max(a, b))),
+          }
+        : {}),
+      /** How much of the span there is a value for: a device that was away for half of it says little about the whole. */
+      shareOfTimeCovered: Math.min(1, rounded(covered)),
+    };
+  };
 
   return {
     stepSeconds: series.stepSeconds,
-    summary: Object.fromEntries(columns.map(({ name, points, measured }) => [name, summaryOf(points, measured)])),
+    summary: Object.fromEntries(columns.map(({ name }, index) => [name, summaryOf(index)])),
     columns: ['windowEnds', ...columns.map(({ name }) => name)],
     // A window without any value has no row: before the first value there is nothing to say, and a new device has weeks of it.
-    rows: [...cells.entries()]
-      .sort(([a], [b]) => a - b)
-      .map(([end, row]) => [localOf(new Date(end).toISOString(), zone), ...row.map(points => (points.length > 0 ? meanOf(points) : null))]),
+    rows: rows.map(([end, row]) => [
+      localOf(new Date(end).toISOString(), zone),
+      ...columns.map((_, index) => (row[index] ? meanOf(row[index]) : null)),
+    ]),
   };
 };

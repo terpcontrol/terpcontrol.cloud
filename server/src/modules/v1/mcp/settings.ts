@@ -26,7 +26,7 @@ export const SETTING_NOTES: Readonly<Record<string, string>> = {
   control: 'Whether the device regulates at all. Off switches heating, light, CO2 and drying off; on starts them again.',
   drying:
     'Drying spell: night temperature and humidity round the clock, dark, no CO2. On keeps the present night targets - apply_climate_preset "drying" brings the ones for it - and starts a device that is off. Off goes back to the mode before.',
-  mode: 'Work mode, see get_guide topic "climate_control". Changing it changes what light, CO2 and cooling do, but brings no targets; apply_climate_preset sets a stage with its figures.',
+  mode: 'Work mode, see get_guide topic "climate_control". Changing it changes what light, CO2 and cooling do. Of targets it moves only a few by itself, which the answer names; apply_climate_preset sets a stage with all its figures.',
   energySaving: 'The back-wall fan stands still while the compressor rests.',
   germinationWarnTooHumid: 'Whether the "too humid" alarm goes on warning during germination.',
   germinationHumidifier: 'Whether a humidifier socket holds the humidity during germination.',
@@ -245,29 +245,85 @@ export const withTargets = (device: Shape, wanted: Targets, zone: string): Recor
 
 /* ------------------------------------------------------------- a plan's steps */
 
-/** The times of day every type of device keeps in its document, as UTC seconds. */
-export const CLOCK_PATHS: readonly string[] = ['daynight.day', 'daynight.night'];
+type Settings = PlanStep['settings'];
+type WithSettings = { settings: Settings };
 
-const withClocks = <T extends { settings: PlanStep['settings'] }>(step: T, turned: (value: unknown) => unknown): T => {
-  const own = sectionOf(step.settings, 'daynight');
-  if (!own) return step;
-  const daynight = Object.fromEntries(
-    Object.entries(own).map(([key, value]) => [key, CLOCK_PATHS.includes(`daynight.${key}`) ? turned(value) : value]),
-  );
-  return { ...step, settings: { ...step.settings, daynight } };
+/** Where a document keeps a time of day as UTC seconds: a section of its own, and a lamp module's two at the top. */
+const isClock = (path: string): boolean => ['daynight.day', 'daynight.night', 'day', 'night'].includes(path);
+
+/** Every figure of a document by its dotted path. */
+const leavesOf = (document: Record<string, unknown> | null, under = ''): string[] =>
+  Object.entries(document ?? {}).flatMap(([key, value]) => (isSection(value) ? leavesOf(value, `${under}${key}.`) : [`${under}${key}`]));
+
+/** A document with every figure under its section: "day.temperature" beside `day` is one figure said twice, and only the section is read and checked. */
+const nested = (settings: Settings): Settings => {
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(settings)) {
+    const [section, ...rest] = key.split('.');
+    if (rest.length > 0) next[section] = { ...sectionOf(next, section), [rest.join('.')]: value };
+    else next[key] = isSection(value) ? { ...value, ...sectionOf(next, key) } : value;
+  }
+  return next;
+};
+
+const withClocks = <T extends WithSettings>(step: T, turned: (value: unknown) => unknown): T => {
+  const walk = (document: Record<string, unknown>, under: string): Record<string, unknown> =>
+    Object.fromEntries(
+      Object.entries(document).map(([key, value]) => [
+        key,
+        isSection(value) ? walk(value, `${under}${key}.`) : isClock(`${under}${key}`) ? turned(value) : value,
+      ]),
+    );
+  return { ...step, settings: walk(step.settings, '') };
 };
 
 /** A step as an assistant reads it: its own times of day on the account's clock. */
-export const stepRead = <T extends { settings: PlanStep['settings'] }>(step: T, zone: string): T =>
-  withClocks(step, value => (typeof value === 'number' ? clockOf(value, zone) : value));
+export const stepRead = <T extends WithSettings>(step: T, zone: string): T =>
+  withClocks({ ...step, settings: nested(step.settings) }, value => (typeof value === 'number' ? clockOf(value, zone) : value));
 
 /** And back, as the route stores it. */
-export const stepToStore = <T extends { settings: PlanStep['settings'] }>(step: T, zone: string): T =>
-  withClocks(step, value => (typeof value === 'string' ? timeToStore('settings.daynight', value, zone) : value));
+export const stepToStore = <T extends WithSettings>(step: T, zone: string): T =>
+  withClocks({ ...step, settings: nested(step.settings) }, value => (typeof value === 'string' ? timeToStore('settings', value, zone) : value));
+
+/**
+ * What a step names that its device would never read. The route stores a step's
+ * settings as they come, so a misspelt one is a step that quietly does nothing
+ * for weeks. Known is what the contract names for the type, what the device's
+ * own document holds, and what the step held before.
+ */
+export const unreadBy = (device: Shape, step: WithSettings, before: WithSettings | undefined): string[] => {
+  const known = new Set([
+    ...targetFiguresOf(device.type).map(name => TARGET_PATHS[name] as string),
+    ...(holdsLight(device.type) ? ['daynight.day', 'daynight.night'] : []),
+    ...Object.values(configurationFieldsOf(device.type)).flatMap(field => (field.path === null ? [] : [field.path])),
+    ...leavesOf(nested(device.configuration ?? {})),
+    ...leavesOf(nested(before?.settings ?? {})),
+  ]);
+  return leavesOf(nested(step.settings)).filter(path => !known.has(path));
+};
+
+/** A change of a device's document as its diary line says it, with a time of day on the account's clock. */
+export const lineRead = (line: string, zone: string): string =>
+  line.replace(/^(daynight\.day|daynight\.night|day|night): (.*) → (.*)$/gm, (_all, path: string, from: string, to: string) => {
+    const read = (said: string): string => (/^\d+$/.test(said) ? clockOf(Number(said), zone) : said);
+    return `${path}: ${read(from)} → ${read(to)}`;
+  });
+
+/** What a path of the document is called in the tools. */
+export const nameOfPath = (path: string, type: string): string =>
+  Object.entries(TARGET_PATHS).find(([, of]) => of === path)?.[0] ??
+  Object.entries(configurationFieldsOf(type)).find(([, field]) => field.path === path)?.[0] ??
+  path;
+
+/** A figure of the document as it is told: a time of day on the account's clock. */
+export const figureRead = (path: string, value: unknown, zone: string): unknown =>
+  isClock(path) && typeof value === 'number' ? clockOf(value, zone) : value;
+
+const LIGHT_PATHS = ['daynight.day', 'daynight.night'];
 
 /** Every path of the document a target is kept under. */
 const pathsOfTarget = (name: string): readonly string[] =>
-  name in TARGET_PATHS ? [TARGET_PATHS[name as Figure]] : ['lightsOnAt', 'lightHours'].includes(name) ? CLOCK_PATHS : [];
+  name in TARGET_PATHS ? [TARGET_PATHS[name as Figure]] : ['lightsOnAt', 'lightHours'].includes(name) ? LIGHT_PATHS : [];
 
 const states = (step: PlanStep, path: string): boolean => valueAt(step.settings, path) !== undefined;
 
@@ -283,11 +339,13 @@ export const targetsHeldBy = (step: PlanStep, names: readonly string[]): string[
 export const settingsHeldBy = (step: PlanStep, type: string, wanted: Readonly<Record<string, unknown>>): string[] => {
   const fields = configurationFieldsOf(type);
   const writes = Object.keys(step.settings).length > 0 || step.lightHours !== null || step.stage !== null;
-  const decidesMode = step.stage === 'germination' || step.stage === 'drying' || !['small', 'full', undefined].includes(workmodeIn(step));
+  const ofItsOwn = step.stage === 'germination' || step.stage === 'drying' ? step.stage : null;
+  const fixed = !['small', 'full', undefined].includes(workmodeIn(step));
+  const goes = (mode: unknown): boolean => fixed || (ofItsOwn ?? null) !== (mode === 'germination' || mode === 'drying' ? mode : null);
   return Object.keys(wanted).filter(name => {
     if (name === 'control') return writes && wanted.control === false;
     if (name === 'drying') return writes && (wanted.drying === true) !== (step.stage === 'drying');
-    if (name === 'mode') return writes && (decidesMode || wanted.mode === 'germination');
+    if (name === 'mode') return writes && goes(wanted.mode);
     if (name === 'germinationWarnTooHumid' || name === 'germinationHumidifier')
       return step.stage === 'germination' && step.germinationChoices !== null;
     const field = fields[name];

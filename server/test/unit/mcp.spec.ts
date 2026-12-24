@@ -14,6 +14,8 @@ import {
   targetsHeldBy,
   targetsOf,
   withTargets,
+  lineRead,
+  unreadBy,
 } from '@modules/v1/mcp/settings';
 import { clockOf, utcSecondsOf } from '@modules/v1/mcp/times';
 import { READ_TOOLS } from '@modules/v1/mcp/read-tools';
@@ -190,9 +192,9 @@ describe('a history as a table', () => {
       ['2026-01-10 02:00', 20, 0.33],
       ['2026-01-10 03:00', 25, null],
     ]);
-    expect(table.summary.temperature).toEqual({ mean: 22.5, min: 18, max: 27, windowsWithoutValue: 1 });
+    expect(table.summary.temperature).toEqual({ mean: 22.5, min: 18, max: 27, shareOfTimeCovered: 0.67 });
     // The highest mean of an on/off output is not the most it did.
-    expect(table.summary['output:heater']).toEqual({ mean: 0.33, windowsWithoutValue: 0 });
+    expect(table.summary['output:heater']).toEqual({ mean: 0.33, shareOfTimeCovered: 0.33 });
   });
 
   it('brings the days kept as one mean each into the rows, however many days a row is', () => {
@@ -210,6 +212,38 @@ describe('a history as a table', () => {
     );
     expect(table.rows.length).toBeLessThanOrEqual(3);
     expect(table.rows.at(-1)?.[0]).toBe('2026-01-09 00:00');
+  });
+
+  it('puts a day kept as one mean at its own end, and counts it as the day it is', () => {
+    const at = (text: string) => `2026-01-${text}:00.000Z`;
+    const table = tableOf(
+      {
+        deviceId: 'a',
+        startsAt: at('01T00:00'),
+        endsAt: at('03T00:00'),
+        stepSeconds: 6 * 3600,
+        metrics: [
+          {
+            metric: 'temperature',
+            points: [
+              { measuredAt: at('01T00:00'), value: 10 },
+              { measuredAt: at('01T06:00'), value: null },
+              ...['02T06:00', '02T12:00', '02T18:00', '03T00:00'].map(end => ({ measuredAt: at(end), value: 20 })),
+            ],
+          },
+        ],
+        outputs: [],
+      },
+      'UTC',
+    );
+    expect(table.rows.map(([end]) => end)).toEqual([
+      '2026-01-02 00:00',
+      '2026-01-02 06:00',
+      '2026-01-02 12:00',
+      '2026-01-02 18:00',
+      '2026-01-03 00:00',
+    ]);
+    expect(table.summary.temperature).toMatchObject({ mean: 15, shareOfTimeCovered: 1 });
   });
 });
 
@@ -244,6 +278,9 @@ describe("a plan's step beside a change by hand", () => {
     expect(settingsHeldBy(step({ stage: 'drying' }), 'controller', { drying: false })).toEqual(['drying']);
     expect(settingsHeldBy(veg, 'controller', { mode: 'germination' })).toEqual(['mode']);
     expect(settingsHeldBy(veg, 'controller', { mode: 'greenhouse', sunrise: 10 })).toEqual([]);
+    expect(settingsHeldBy(veg, 'controller', { mode: 'drying' })).toEqual(['mode']);
+    expect(settingsHeldBy(step({ stage: 'drying' }), 'controller', { mode: 'drying' })).toEqual([]);
+    expect(settingsHeldBy(step({ stage: 'germination' }), 'controller', { mode: 'standard' })).toEqual(['mode']);
     expect(settingsHeldBy(step({}), 'controller', { control: false })).toEqual([]);
   });
 
@@ -252,6 +289,19 @@ describe("a plan's step beside a change by hand", () => {
     const read = stepRead(stored, 'Asia/Tokyo');
     expect(read.settings).toEqual({ day: { temperature: 25 }, daynight: { day: '14:00', linearChange: 1 } });
     expect(stepToStore(read, 'Asia/Tokyo')).toEqual(stored);
+    expect(lineRead('day.temperature: 24 → 25\ndaynight.day: 21600 → –', 'Asia/Tokyo')).toBe('day.temperature: 24 → 25\ndaynight.day: 15:00 → –');
+  });
+
+  it('puts a figure under its section, where it is checked and read, and names what the device would never read', () => {
+    const device = { type: 'controller', control: null, configuration: { workmode: 'small', fans: { internal: 40 } } };
+    const flat = step({ settings: { 'day.temperature': 25, day: { humidity: 60 }, 'daynight.day': '06:00' } });
+    expect(stepToStore(flat, 'UTC').settings).toEqual({ day: { temperature: 25, humidity: 60 }, daynight: { day: 21600 } });
+    expect(unreadBy(device, flat, undefined)).toEqual([]);
+    expect(unreadBy(device, step({ settings: { fans: { internal: 50 } } }), undefined)).toEqual([]);
+
+    const wrong = step({ settings: { dayTemperature: 25, day: { temp: 25 }, temperature: { day: 25 } } });
+    expect(unreadBy(device, wrong, undefined)).toEqual(['dayTemperature', 'day.temp', 'temperature.day']);
+    expect(unreadBy(device, wrong, wrong)).toEqual([]);
   });
 });
 

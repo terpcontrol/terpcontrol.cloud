@@ -16,6 +16,7 @@ import type {
   HomeAnswer,
   Media,
   Plan,
+  PlanTemplate,
   PlanTemplatePage,
   Plant,
   SocketPage,
@@ -27,8 +28,8 @@ import { entryKind, metric, outputMetric, vapourPressureDeficit } from '@fg2/sha
 import { TOPICS, TOPIC_NAMES } from './guide';
 import { MOST_ROWS, stepFor, tableOf } from './history';
 import { segment } from './route-calls';
-import { CLOCK_PATHS, settingsOf, stepRead, targetsOf } from './settings';
-import { clockOf, instantOf, isoOf, localOf } from './times';
+import { figureRead, lineRead, nameOfPath, settingsOf, stepRead, targetsOf } from './settings';
+import { instantOf, isoOf, localOf } from './times';
 import { Answer, Tool, ToolRefusal, allOf, deviceId, deviceOf, isOnline, nameOf, readTool, spaceId } from './tool-kit';
 
 const UNITS: Readonly<Record<string, string>> = {
@@ -84,7 +85,9 @@ const entryLine = (entry: Entry, zone: string) => ({
   by: entry.source,
   text: entry.text,
   // A device's or the server's own line: a key and its figures, as `message-co2-low` and 380.
-  ...(entry.message ? { message: entry.message.key, params: entry.message.params } : {}),
+  ...(entry.message
+    ? { message: entry.message.key, params: entry.message.params.map(said => (typeof said === 'string' ? lineRead(said, zone) : said)) }
+    : {}),
   ...(entry.severity ? { severity: entry.severity } : {}),
   values: Object.fromEntries(
     Object.entries(entry.values).filter(([key, value]) => key !== 'kind' && value !== null && !(Array.isArray(value) && value.length === 0)),
@@ -331,8 +334,8 @@ export const READ_TOOLS: readonly Tool[] = [
         waitingUntilOnline:
           live.pending &&
           live.pending.settings.map(({ field, held, savedAt }) => ({
-            setting: field,
-            deviceStillHas: CLOCK_PATHS.includes(field) && typeof held === 'number' ? clockOf(held, zone) : held,
+            setting: nameOfPath(field, device.type),
+            deviceStillHas: figureRead(field, held, zone),
             savedAt: isoOf(savedAt, zone),
           })),
         plan: plan && planLine(plan, zone),
@@ -343,6 +346,10 @@ export const READ_TOOLS: readonly Tool[] = [
           held: socket.override && { state: socket.override.state, until: isoOf(socket.override.validUntil, zone) },
           timer: socket.timer,
         })),
+        lightHeld: sockets?.lightHold?.override && {
+          state: sockets.lightHold.override.state,
+          until: isoOf(sockets.lightHold.override.validUntil, zone),
+        },
       };
     },
   }),
@@ -508,14 +515,25 @@ export const READ_TOOLS: readonly Tool[] = [
     name: 'get_plan',
     title: "A device's plan",
     description:
-      'The plan a device is run by: every step with duration, figures and stage, and where it stands. Without a deviceId the plan templates of the account.',
-    input: z.object({ deviceId: deviceId().optional() }),
-    run: async ({ deviceId: id }, context) => {
+      'The plan a device is run by: every step with duration, figures and stage, and where it stands. Without a deviceId the plan templates of the account, and with a templateId one of them in full.',
+    input: z.object({
+      deviceId: deviceId().optional(),
+      templateId: z.string().min(1).optional().describe('A template with everything its steps set.'),
+    }),
+    run: async ({ deviceId: id, templateId }, context) => {
       const zone = await context.zone();
+      if (templateId) {
+        const { name, steps } = await context.routes.get<PlanTemplate>(`/plan-templates/${segment(templateId)}`);
+        return { template: { id: templateId, name, steps: steps.map(step => stepRead(step, zone)) } };
+      }
       if (!id) {
         const { items } = await context.routes.get<PlanTemplatePage>('/plan-templates', { limit: 50 });
         return {
-          templates: items.map(({ id: templateId, name, steps }) => ({ id: templateId, name, steps: steps.map(step => stepRead(step, zone)) })),
+          templates: items.map(({ id: template, name, steps }) => ({
+            id: template,
+            name,
+            steps: steps.map(({ name: step, stage, duration }) => ({ name: step, stage, duration })),
+          })),
         };
       }
       const plan = await context.routes.getOrNull<Plan>(`/devices/${segment(id)}/plan`);

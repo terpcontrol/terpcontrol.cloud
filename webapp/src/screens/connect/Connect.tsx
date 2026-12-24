@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { useAskingClient, useAuthorizeClient } from '@/api/api-tokens';
@@ -66,16 +66,7 @@ export function Connect() {
 
   // An address that opens an app leaves the browser on this page, which would go on asking what has been answered.
   if (authorize.data && !/^https?:/i.test(authorize.data.redirectTo)) {
-    return (
-      <Frame title={t('connect.done.title')}>
-        <p className={styles.said}>{t('connect.done.why')}</p>
-        <div className={frame.actions}>
-          <a href={authorize.data.redirectTo} className={ui.button}>
-            {t('connect.done.open')}
-          </a>
-        </div>
-      </Frame>
-    );
+    return <Done address={authorize.data.redirectTo} />;
   }
 
   const answer = (allow: boolean) =>
@@ -164,5 +155,25 @@ function Frame({ title, children }: { title: string; children: ReactNode }) {
       <h1 className={frame.title}>{title}</h1>
       {children}
     </section>
+  );
+}
+
+function Done({ address }: { address: string }) {
+  const { t } = useTranslation();
+  const said = useRef<HTMLParagraphElement>(null);
+  // The button that was pressed is gone, and the focus with it: this is what is read next.
+  useEffect(() => said.current?.focus(), []);
+
+  return (
+    <Frame title={t('connect.done.title')}>
+      <p ref={said} tabIndex={-1} className={styles.said}>
+        {t('connect.done.why')}
+      </p>
+      <div className={frame.actions}>
+        <a href={address} className={ui.button}>
+          {t('connect.done.open')}
+        </a>
+      </div>
+    </Frame>
   );
 }
