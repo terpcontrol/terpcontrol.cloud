@@ -680,7 +680,8 @@
       "languageLine": "here and in any browser without a choice of its own",
       "languageNames": {
         "en": "English",
-        "de": "Deutsch"
+        "de": "Deutsch",
+        "es": "Español"
       }
     },
     "theme": {
@@ -4077,7 +4078,7 @@
     },
     "planMoves": {
       "title": "Start and pause",
-      "text": "Start sends step 1’s targets to the device within half a minute, if it is online, and puts the grow here into the step’s phase if it names one – with its day counter and a diary line. Pause stops the step’s clock and sends nothing; the device keeps the targets it has until the plan runs again. To come in later, use “Continue the plan at a step” under the plan."
+      "text": "Start sends step 1’s targets to the device within a minute, if it is online, and puts the grow here into the step’s phase if it names one – with its day counter and a diary line. Pause stops the step’s clock and sends nothing; the device keeps the targets it has until the plan runs again. To come in later, use “Continue the plan at a step” under the plan."
     },
     "dayNight": {
       "title": "Day and night",
@@ -5583,6 +5584,13 @@
         "beta": "Automatic updates on · beta too",
         "alpha": "Automatic updates on · alpha too",
         "manual": "Automatic updates off"
+      },
+      "draft": {
+        "save": "Save",
+        "installs": "Once saved, the device installs this version by itself as soon as it is online. It switches its outputs off for a moment and restarts.",
+        "same": "The firmware does not change now. New versions of this channel then arrive on their own.",
+        "stays": "The firmware does not change: the device stays on its version until you install another one.",
+        "staysAfter": "The update under way is still installed. After that the device stays on that version until you install another one."
       }
     },
     "advanced": {

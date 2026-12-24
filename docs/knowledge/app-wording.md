@@ -1,7 +1,7 @@
 ---
-summary: How the app speaks - du-form and plain words, one name per thing in English and German, grow days and weeks, numbers, dates and units; read before writing or changing a string in the i18n catalogues
+summary: How the app speaks - du-form and plain words, one name per thing in English, German and Spanish, grow days and weeks, numbers, dates and units; read before writing or changing a string in the i18n catalogues
 updated: 2026-12-24
-source: AI assistants over MCP (Chris, 2026-12-24); API tokens and the sign-in flow (Chris, 2026-12-16); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); which open alerts are critical, said where the red would not say why (the fix round after the critic's walk of "Marke fein", 2026-11-26); German written as German, never calqued (Chris, 2026-11-16), and the calques the read of the whole German catalogue found (the redesign session's wording round of 2026-11-16); the eleventh whole-app walk's lists built - "Klima" on a climate's alarm rows, no day counter promised by a phase (the redesign session's fix round of 2026-11-16); the tenth whole-app walk's lists built - "Aus dem Klima" over a climate's alarm rules, a device named among the devices of its stretch (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - spans in hours and minutes, a device named alike everywhere (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - a label no noun in a sentence, a name as given, under 1 Min (the redesign session's fix round of 2026-11-15); the seventh whole-app walk's lists built - plan time in one unit family, the lamp named alike (the redesign session's fix round of 2026-11-15); the sixth whole-app walk's lists built - the lamp module, an ended grow's length, a one-tap rule's name, a per-plant reading (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - a split named by its plants, days before a phase, a deleted plant, one role wording, one title separator (the redesign session's fix round of 2026-11-14); the fourth whole-app walk's lists built - "Phase" for a stage's alarm rules, a move "umgezogen" (the redesign session's fix round of 2026-11-14); the third whole-app walk's lists built - one word for regulation on, the camera's silence, a brief window, the removal page and the move, a link's end, a placeholder, the water (the redesign session's fix round of 2026-11-14); the second whole-app walk's lists built - an undo's answer, a state said as the state, a span of days forwards, a part harvested, the watering's bound (the redesign session's fix round of 2026-11-14); Chris's answers of 2026-11-14 - six kinds of a place, "Raum" only the room; Chris's answers of 2026-11-13 - "Kamera" in sentences and "Cam" only in "Terp Cam", a stage's week from its own start, litres as "L", more kinds of a place, no unit choice; the final fix round's second part - one toast form for a save, range refusals, "Weiter · <noun>", "Speichern" everywhere (the redesign session of 2026-11-13, not Chris); after the whole-app walk - "L" for a litre, one caption form, the move line from and to no place, regulation off as a line, the refusals, open alerts in words (the redesign session of 2026-11-13, not Chris); Chris (naming decisions 2025-11 to 2026-10-12; the diary's day cards 2026-11-11); app sessions and redesign review 2026-08-24 to 2026-10-04; codebase cleanup (2026-10-08); checked against webapp/public/assets/i18n on 2026-10-08; online, Klima-Preset against Vorlage and the English of Steuerung (the redesign session of 2026-11-12, after its critic's walk); one English word for the regulation, "von allein" against "auto" and "Eingebaut" (the same session after its critic's second walk); one name per alarm rule (the same session, 2026-11-12); the one wording pass over both catalogues - phase, Meldung and Alarm, Start and Home, typography (the redesign session of 2026-11-13); hinzufügen for adding a device, abgeben, löschen against widerrufen and the English its critic read as translated (the same session after its critic's walk; "Gerät hinzufügen" is the word of the prototype Chris accepted on 2026-11-12); the one form of an undo's answer (the same walk)
+source: AI assistants over MCP (Chris, 2026-12-24); Spanish (asked for by Chris, 2026-12-23; its variety, tú and terms chosen by the agent that wrote it); API tokens and the sign-in flow (Chris, 2026-12-16); the picture of a place now is its newest, lamp on or off (Chris, 2026-11-30); which open alerts are critical, said where the red would not say why (the fix round after the critic's walk of "Marke fein", 2026-11-26); German written as German, never calqued (Chris, 2026-11-16), and the calques the read of the whole German catalogue found (the redesign session's wording round of 2026-11-16); the eleventh whole-app walk's lists built - "Klima" on a climate's alarm rows, no day counter promised by a phase (the redesign session's fix round of 2026-11-16); the tenth whole-app walk's lists built - "Aus dem Klima" over a climate's alarm rules, a device named among the devices of its stretch (the redesign session's fix round of 2026-11-15); the ninth whole-app walk's lists built - spans in hours and minutes, a device named alike everywhere (the redesign session's fix round of 2026-11-15); the eighth whole-app walk's lists built - a label no noun in a sentence, a name as given, under 1 Min (the redesign session's fix round of 2026-11-15); the seventh whole-app walk's lists built - plan time in one unit family, the lamp named alike (the redesign session's fix round of 2026-11-15); the sixth whole-app walk's lists built - the lamp module, an ended grow's length, a one-tap rule's name, a per-plant reading (the redesign session's fix round of 2026-11-15); the fifth whole-app walk's lists built - a split named by its plants, days before a phase, a deleted plant, one role wording, one title separator (the redesign session's fix round of 2026-11-14); the fourth whole-app walk's lists built - "Phase" for a stage's alarm rules, a move "umgezogen" (the redesign session's fix round of 2026-11-14); the third whole-app walk's lists built - one word for regulation on, the camera's silence, a brief window, the removal page and the move, a link's end, a placeholder, the water (the redesign session's fix round of 2026-11-14); the second whole-app walk's lists built - an undo's answer, a state said as the state, a span of days forwards, a part harvested, the watering's bound (the redesign session's fix round of 2026-11-14); Chris's answers of 2026-11-14 - six kinds of a place, "Raum" only the room; Chris's answers of 2026-11-13 - "Kamera" in sentences and "Cam" only in "Terp Cam", a stage's week from its own start, litres as "L", more kinds of a place, no unit choice; the final fix round's second part - one toast form for a save, range refusals, "Weiter · <noun>", "Speichern" everywhere (the redesign session of 2026-11-13, not Chris); after the whole-app walk - "L" for a litre, one caption form, the move line from and to no place, regulation off as a line, the refusals, open alerts in words (the redesign session of 2026-11-13, not Chris); Chris (naming decisions 2025-11 to 2026-10-12; the diary's day cards 2026-11-11); app sessions and redesign review 2026-08-24 to 2026-10-04; codebase cleanup (2026-10-08); checked against webapp/public/assets/i18n on 2026-10-08; online, Klima-Preset against Vorlage and the English of Steuerung (the redesign session of 2026-11-12, after its critic's walk); one English word for the regulation, "von allein" against "auto" and "Eingebaut" (the same session after its critic's second walk); one name per alarm rule (the same session, 2026-11-12); the one wording pass over both catalogues - phase, Meldung and Alarm, Start and Home, typography (the redesign session of 2026-11-13); hinzufügen for adding a device, abgeben, löschen against widerrufen and the English its critic read as translated (the same session after its critic's walk; "Gerät hinzufügen" is the word of the prototype Chris accepted on 2026-11-12); the one form of an undo's answer (the same walk)
 paths:
   - webapp/public/assets/i18n/**
   - webapp/src/ui/figures.ts
@@ -12,7 +12,8 @@ paths:
 
 The rules for the words on screen. How the catalogues are loaded and figures and dates are formatted is in
 [webapp-time-and-language.md](webapp-time-and-language.md); how the app behaves is in [app-ux.md](app-ux.md). Every
-string exists in English and German, with no English left in the German catalogue; paths are under `webapp/src/`.
+string exists in English, German and Spanish, with no English left in the other two; the rules name the English and
+German words, [Spanish](#spanish) holds its own. Paths are under `webapp/src/`.
 
 ## Voice
 - German speaks to the reader as **du** ("Ihre" and "Sie" only for third persons). Text is written the way a grower
@@ -112,7 +113,7 @@ string exists in English and German, with no English left in the German catalogu
   its quoted name, says "bleibt unverändert" rather than "wie es ist" - whose pronoun would need the gender -, and
   names all of them by their count ("Beide Lampen", "Alle 3 Lampen").
 - "Smart socket" and "Steckdose" mean only the Tasmota plugs a controller or a fridge switches, the ones Terp Control
-  sells included. The stand-alone device type `plug` is the "Plantalytix Socket" in both languages, masculine in
+  sells included. The stand-alone device type `plug` is the "Plantalytix Socket" in every language, masculine in
   German ("der Plantalytix Socket", "er"), and never a "Steckdose", because the two sat side by side under one word
   (Chris, 2026-10-12). A device a grower named keeps the name they gave it.
 - An output is named through `outputWord` (`ui/climate-hardware.ts`), never by its raw key, so a fridge's
@@ -168,7 +169,7 @@ string exists in English and German, with no English left in the German catalogu
   what it raises ("Kritische Alarme erreichen dich per ..."). "Regel" / "rule" names the same alarm only where a
   sentence has to tell it from the Meldung it raised - "Regel bearbeiten" on a card, "7 Regeln · alle ruhig" as
   a count. The page is never "Posteingang" or "inbox" (the redesign session of 2026-11-13).
-- **Page names are names in both languages**: Start, Grow, Eintrag, Verlauf, Steuerung, Meldungen, Ich - Home,
+- **Page names are names in every language**: Start, Grow, Eintrag, Verlauf, Steuerung, Meldungen, Ich - Home,
   Grow, Log, Timeline, Control, Alerts, Me, capitalised in a sentence too ("on Home", "in the Timeline"), and a
   way through them is written with "›" ("Ich › Konto"), as a way through somebody else's app is.
 - **Adding a device is "Gerät hinzufügen"** - the page, the button under the code ("Hinzufügen"), what a device
@@ -289,11 +290,11 @@ string exists in English and German, with no English left in the German catalogu
   Sämling · mit Licht".
 
 ## Numbers, dates and units
-- Figures follow the app's language (`ui/figures.ts`): decimal comma in German ("26,0 °C", "1,5 L"), no thousands
+- Figures follow the app's language (`ui/figures.ts`): decimal comma in German and Spanish ("26,0 °C", "1,5 L"), no thousands
   grouping (one language's separator is the other's decimal point), each metric at its own decimals, rounded before
   writing - never "-0", "NaN" or "1.8599999"; "—" where there is no value. i18next interpolates with a point, so a
   figure is formatted before it goes into a string.
-- One date shape per language, decided only in `ui/zone.ts`: "19. Sep 2026" in German, "19 Sep 2026" in English, never
+- One date shape per language, decided only in `ui/zone.ts`: "19. Sep 2026" in German, "19 Sep 2026" in English, "19 sept 2026" in Spanish, never
   the US "Oct 23, 2026". Times and day boundaries are in the account's zone (Ich › Konto).
 - German units: T for days, Std, Min, and Uhr after a time of day ("06–24 Uhr"); English d, h, min. Spans the server
   writes ("5 d 10 h") are rewritten into the reader's units. The symbol stands beside a figure in a tile or a pill;
@@ -306,7 +307,7 @@ string exists in English and German, with no English left in the German catalogu
   family, and so does a folded row's "zusammen …" (`lastedWords`, `screens/alerts/inbox.ts`, on `timeWords`,
   `ui/age.ts`; the ninth whole-app walk read "4 Std zu hoch" for 4 h 39 min). An age under ten seconds is "gerade eben" (`isJustNow`, `ui/age.ts`): the admin screens say
   "Stand: gerade eben" and "Zahlen von gerade eben", never "vor 0 s".
-- **A litre is "L" in both languages**, alone and in a dose ("1,5 L", "2 ml/L", "0,4 g/L"; the redesign session of
+- **A litre is "L" in every language**, alone and in a dose ("1,5 L", "2 ml/L", "0,4 g/L"; the redesign session of
   2026-11-13, after the whole-app walk read "4 l" as "4 I" in Albert Sans, whose small "l" is a capital "I" and a
   text cursor to the eye). The catalogues write it so; a scheme's own unit stays stored as published (`ml/l`) and is
   drawn through `unitShown` (`ui/figures.ts`). The Messen keypad, the Düngen sheet's doses and the Bericht's
@@ -337,7 +338,7 @@ string exists in English and German, with no English left in the German catalogu
   2026-11-13, after its critic's walk).
 
 ## Typography
-One set in both catalogues (the redesign session of 2026-11-13; the `timeline.*` keys were left for the page's
+One set in the English and German catalogues (the redesign session of 2026-11-13; the `timeline.*` keys were left for the page's
 own last pass): a dash in a sentence is a spaced en dash (" – "), never a hyphen or an em dash; "—" alone is a
 missing value. An ellipsis is one character with a space before it ("Speichert …", "Saving …"; a placeholder
 that trails off keeps it tight). Quotes are „…“ in German and “…” in English, the apostrophe is ’. CO₂ carries
@@ -375,3 +376,58 @@ the German it became:
 From the redesign review (2026-08-24), the ones a native reader notices first: wrong plurals ("1 Einträge" - use the
 `_one`/`_other` forms), a decimal point beside a decimal comma, "gerade jetzt" where German says "gerade eben", "Maß"
 (a litre of beer) where "Messwert" is meant.
+
+## Spanish
+
+Spanish is that of Spain (`es`, dates and figures as `es`), said with **tú**, never "usted" or "vosotros". The rules
+above hold for it in the same spirit: written the way a grower in Spain would say it, from what the line has to say,
+never calqued from the English or the German. Sentence case everywhere, page names included when they stand in a
+sentence with a capital ("en Inicio", "Yo › Cuenta"); "¿…?" and "¡…!" with both marks; quotes are «…»; a dash is
+avoided. A figure has a comma and a space before its unit ("25,5 °C", "60 %"). The reader's gender stays open
+("¿Seguro que quieres …?", "te damos la bienvenida"). Verbs on buttons are infinitives ("Guardar", "Añadir
+dispositivo"), instructions in a sentence are tú-imperatives ("Pulsa …"). `_you` keys hold the second person ("Has
+regado"), the plain key the third behind a name ("{{name}} ha regado").
+
+| English | Spanish |
+| --- | --- |
+| Home, Grow, Log, Timeline, Control, Alerts, Me (pages) | Inicio, Cultivo, Registrar, Historial, Control, Avisos, Yo |
+| place; room; device; camera; Terp Cam | lugar; sala; dispositivo; cámara; Terp Cam |
+| tent, fridge, balcony, drying box, greenhouse, other | armario, frigorífico, balcón, caja de secado, invernadero, otro |
+| controller; fridge module; lamp module; fan; Plantalytix Socket | controlador; módulo de frigorífico; módulo de lámpara; ventilador; Plantalytix Socket (el) |
+| smart socket (Tasmota) | enchufe inteligente, short enchufe |
+| grow; plant; phase; strain | cultivo; planta; fase; variedad |
+| germination, seedling, veg, flowering, drying, curing | germinación, plántula, crecimiento, floración, secado, curado |
+| diary; entry; to log; note | diario; entrada; registrar; nota |
+| water; feed; feeding scheme, scheme week | regar, riego; abonar, abonado; tabla de abonado, semana de la tabla |
+| defoliate, top, tie down; training | defoliar, podar el ápice, atar; entrenamiento |
+| alert (what came in); alarm (what is set up); rule | aviso; alarma; regla |
+| target; on target; limit | objetivo, valor objetivo; en objetivo; límite |
+| climate preset; template | preajuste de clima; plantilla |
+| plan; step; paused | plan; paso; en pausa |
+| control on / off (regulation) | control activado / control desactivado |
+| light limit; sunrise, sunset; to dim | límite de luz; amanecer, atardecer; atenuar |
+| maintenance | mantenimiento |
+| heater, cooler, humidifier, dehumidifier, compressor | calefactor, refrigeración, humidificador, deshumidificador, compresor |
+| exhaust; circulation; fan | extracción; circulación de aire; ventilador |
+| clip fan, internal fan, back-wall fan | ventilador de pinza, ventilador interior, ventilador trasero |
+| CO₂ valve; cylinder; ticks | válvula de CO₂; botella; pulsos |
+| temperature, humidity, leaf temperature, VPD | temperatura, humedad, temperatura foliar, VPD |
+| reading; measurement; curve | lectura; medición; curva |
+| online; offline; Device offline | en línea; sin conexión; Dispositivo sin conexión |
+| add; give up; delete; remove | añadir; ceder; eliminar; quitar |
+| save; cancel; discard; edit; change; done; next | guardar; cancelar; descartar; editar; cambiar; listo; siguiente |
+| Undo; "Undone · …" | Deshacer; «Deshecho · …» |
+| account; username; e-mail; password; sign in / out | cuenta; nombre de usuario; correo electrónico; contraseña; iniciar / cerrar sesión |
+| share link; revoke; public page | enlace para compartir; retirar; página pública |
+| API token; webhook; push notification | token de API; webhook; notificación push |
+| AI assistant; only read, read and change | asistente de IA; solo leer, leer y cambiar |
+| settings; appearance; language; time zone | ajustes; apariencia; idioma; zona horaria |
+| timelapse, film; still | timelapse, vídeo; foto |
+| phone; wifi; browser | móvil; wifi (el); navegador |
+| units: s, min, h, d; day 34; week 2 | s, min, h, d; día 34; semana 2 |
+
+- An ellipsis stands tight to its word ("Guardando…"), unlike in German and English. Quotes around a label a help
+  text names («…») hold the label's exact words, and a reworded label is reworded there too.
+- "las {{time}}" only where the value is always a clock; where it can be a date (`sinceLabel`) it is "desde {{time}}".
+- A name filled in has no known gender: "{{lamp}}: luz apagada", not "{{lamp}} apagada".
+- An alarm at rest during germination is "en pausa", never "desactivada", which is what a person switches off.

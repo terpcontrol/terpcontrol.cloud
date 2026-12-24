@@ -9,7 +9,7 @@ import { Language, WORDS, languageOf, looseFigure, readingWords, spanWords } fro
 const catalogue = (language: Language) =>
   JSON.parse(readFileSync(resolve(process.cwd(), '../webapp/public/assets/i18n', `${language}.json`), 'utf8').replace(/\u00ad/g, ''));
 
-describe.each<Language>(['de', 'en'])('the words the server writes in %s', language => {
+describe.each<Language>(['de', 'en', 'es'])('the words the server writes in %s', language => {
   it('are the app`s', () => {
     const { home, alarms, devices, units } = catalogue(language);
 
@@ -36,7 +36,7 @@ describe('a figure in a message', () => {
     expect(spanWords(100_800, 'de')).toBe('1 T 4 Std');
   });
 
-  it('reads any German locale as German and everything else as English', () => {
-    expect(['de', 'de-AT', 'en', 'fr', '', null].map(languageOf)).toEqual(['de', 'de', 'en', 'en', 'en', 'en']);
+  it('reads any German or Spanish locale as that and everything else as English', () => {
+    expect(['de', 'de-AT', 'es', 'es-MX', 'en', 'fr', '', null].map(languageOf)).toEqual(['de', 'de', 'es', 'es', 'en', 'en', 'en', 'en']);
   });
 });

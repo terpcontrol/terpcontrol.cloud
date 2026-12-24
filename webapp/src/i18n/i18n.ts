@@ -4,7 +4,7 @@ import { initReactI18next } from 'react-i18next';
 import { readStored, writeStored } from '@/ui/stored';
 
 /**
- * Both catalogues, loaded as they are. They are the ones the Angular app wrote
+ * The catalogues, loaded as they are. They are the ones the Angular app wrote
  * and the ones a device's log keys live in, so nothing is converted: i18next
  * interpolates `{{value}}` exactly as ngx-translate did.
  *
@@ -12,7 +12,7 @@ import { readStored, writeStored } from '@/ui/stored';
  * service worker precaches, so a reload offline still has words.
  */
 
-export const LANGUAGES = ['en', 'de'] as const;
+export const LANGUAGES = ['en', 'de', 'es'] as const;
 export type Language = (typeof LANGUAGES)[number];
 
 const FALLBACK_LANGUAGE: Language = 'en';

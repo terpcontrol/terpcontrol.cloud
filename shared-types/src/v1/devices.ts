@@ -489,7 +489,16 @@ export const deviceFirmware = named(
   }),
 );
 
-export const deviceFirmwarePage = named('DeviceFirmwarePage', page(deviceFirmware));
+export const deviceFirmwarePage = named(
+  'DeviceFirmwarePage',
+  page(deviceFirmware).extend({
+    current: z
+      .array(deviceFirmware)
+      .describe(
+        'The builds the release channels of the device’s class point at, each once and on every page: what following a channel installs, also where `items` does not offer that build by hand.',
+      ),
+  }),
+);
 
 /**
  * `POST /admin/firmwares`: the build itself, without its files - a build is

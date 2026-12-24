@@ -23,7 +23,11 @@ const dayWord = (t: Translate, time: number, now: DateTime, zone: string | null,
   const back = dated ? Infinity : Math.round(today.diff(day.startOf('day'), 'days').days);
   if (back === 0) return t(then ? 'timeline.day.todayThen' : 'timeline.day.today');
   if (back === 1) return t(then ? 'timeline.day.yesterdayThen' : 'timeline.day.yesterday');
-  if (back > 1 && back < 7) return day.toFormat('cccc');
+  if (back > 1 && back < 7) {
+    const weekday = day.toFormat('cccc');
+    // Spanish writes its weekdays small, also where one opens the line.
+    return then ? weekday : weekday.charAt(0).toLocaleUpperCase() + weekday.slice(1);
+  }
   return day.toFormat(day.year === today.year ? DAY_IN_YEAR : DAY);
 };
 

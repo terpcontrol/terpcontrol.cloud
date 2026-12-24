@@ -1146,17 +1146,18 @@ static void noteSocketCommandSent(SmartSocket& socket) {
   socket.disabled_until_tick = 0;
 }
 
-// The German names the app uses; English keeps showing the role ids.
+// The names the app uses; English keeps showing the role ids.
 static std::string socketRoleLabel(const std::string& role) {
   if(fg::language() == fg::Lang::EN) return role;
-  static const std::array<std::pair<const char*, const char*>, 12> names = {{
-    {"dehumidifier", "Entfeuchter"}, {"heater", "Heizung"}, {"light", "Licht"},
-    {"secondary_light", "Zweites Licht"}, {"co2", "CO2"}, {"humidifier", "Befeuchter"},
-    {"exhaust", "Abluft"}, {"circulation", "Umluft"}, {"fan", "L" L_ue "fter"},
-    {"pump", "Pumpe"}, {"custom_timer", "Eigener Timer"}, {"manual", "Manuell"},
-  }};
+  struct RoleName { const char* role; const char* de; const char* es; };
+  static const RoleName names[] = {
+    {"dehumidifier", "Entfeuchter", "Deshumidificador"}, {"heater", "Heizung", "Calefactor"}, {"light", "Licht", "Luz"},
+    {"secondary_light", "Zweites Licht", "Segunda luz"}, {"co2", "CO2", "CO2"}, {"humidifier", "Befeuchter", "Humidificador"},
+    {"exhaust", "Abluft", "Extracci" L_oo "n"}, {"circulation", "Umluft", "Circulaci" L_oo "n"}, {"fan", "L" L_ue "fter", "Ventilador"},
+    {"pump", "Pumpe", "Bomba"}, {"custom_timer", "Eigener Timer", "Temporizador"}, {"manual", "Manuell", "Manual"},
+  };
   for(const auto& name : names) {
-    if(role == name.first) return name.second;
+    if(role == name.role) return fg::language() == fg::Lang::ES ? name.es : name.de;
   }
   return role;
 }

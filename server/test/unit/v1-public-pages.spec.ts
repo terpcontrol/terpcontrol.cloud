@@ -194,6 +194,7 @@ describe('the shell a crawler reads', () => {
   it('is written in its owner´s language, and says which that is', () => {
     expect(growSentence('de', 'mia', 34, 'flowering')).toBe('Ein Grow-Tagebuch von @mia · Tag 34 · Blüte');
     expect(growSentence('en', 'mia', 34, 'vegetative')).toBe('A grow diary by @mia · Day 34 · Veg');
+    expect(growSentence('es', 'mia', 34, 'flowering')).toBe('Un diario de cultivo de @mia · Día 34 · Floración');
     expect(growSentence('fr', null, null, null)).toBe('A grow diary');
     expect(cardWords('de').diaries(3)).toBe('3 öffentliche Grow-Tagebücher.');
     expect(shellHtml(card({ language: 'de' }))).toContain('<html lang="de">');

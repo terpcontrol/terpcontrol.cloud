@@ -303,7 +303,7 @@ namespace fg {
     size_t out = 0;
     if(negative && out + 1 < size) buf[out++] = '-';
     while(n > 0 && out + 1 < size) {
-      if(n == precision) buf[out++] = language() == Lang::DE ? ',' : '.';
+      if(n == precision) buf[out++] = language() == Lang::EN ? '.' : ',';
       if(out + 1 < size) buf[out++] = digits[--n];
     }
     buf[out] = 0;

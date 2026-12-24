@@ -63,6 +63,25 @@ const SAID = {
     backAfter: (span: string) => `Back after ${span}`,
     alarm: 'Alarm',
   },
+  es: {
+    above: (bound: string) => `por encima de ${bound}`,
+    below: (bound: string) => `por debajo de ${bound}`,
+    running: (output: string) => `${output} en marcha`,
+    since: (time: string) => `desde ${time}`,
+    newSince: (time: string) => `de nuevo desde ${time}`,
+    over: 'terminado',
+    lasted: (span: string) => `Duración: ${span}`,
+    worst: (value: string) => `valor extremo ${value}`,
+    offline: 'sin conexión',
+    online: 'de nuevo en línea',
+    noPicture: 'sin imagen',
+    pictures: 'vuelve a enviar imágenes',
+    silentFor: (span: string) => `${span} sin dar señal`,
+    lastHeard: (time: string) => `última señal ${time}`,
+    lastPicture: (time: string) => `Última imagen ${time}`,
+    backAfter: (span: string) => `De vuelta tras ${span}`,
+    alarm: 'Alarma',
+  },
 };
 
 /** An alarm said this long after it began - a repeat, or one a device's buffer brought - says since when it has stood. */

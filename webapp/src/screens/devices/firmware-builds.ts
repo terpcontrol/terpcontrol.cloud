@@ -1,4 +1,4 @@
-import type { Device, DeviceFirmware } from '@fg2/shared-types/v1';
+import type { Device, DeviceFirmware, FirmwareChannel } from '@fg2/shared-types/v1';
 import { serverNow } from '@/api/clock';
 import { useQueries } from '@tanstack/react-query';
 import { deviceFirmwaresQuery, useDeviceFirmwares, useDevicesShape } from '@/api/devices';
@@ -45,6 +45,9 @@ export const useFirmware = (device: Device, enabled = true) => {
   return {
     builds,
     ...buildsOf(device, builds),
+    /** The build a device following this channel is handed, also where the list does not offer it by hand; none for `manual`. */
+    headOf: (channel: FirmwareChannel): DeviceFirmware | null =>
+      firmwares.data?.current.find(one => (one.channels as FirmwareChannel[]).includes(channel)) ?? null,
     madeOn: (build: DeviceFirmware): string => buildDay(build, builds, zone),
     isPending: firmwares.isPending,
     isError: firmwares.isError,

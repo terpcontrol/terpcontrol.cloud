@@ -1,7 +1,7 @@
 ---
 summary: Working on the device firmware or on what the server does with it - build, flash size, serial log, OTA and update channels, memory, NVS and RTC limits, the network task, reconnecting and the daily recovery reboot, which settings copy wins after an offline change, safety stops, known gaps, the knob and calls that block the loop task, the menu redesign
-updated: 2026-12-23
-source: the reconnect storm after a setup AP drops (code and framework, 2026-12-23); the SCD4x reading hot after a power-on reset (hosted data, 2026-12-23); the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back); a missing sensor zeroing the CO2 target in the settings (the audit session, 2026-12-22); the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
+updated: 2026-12-24
+source: the builds the channels point at beside the list (2026-12-24); Spanish on the display (2026-12-24); the reconnect storm after a setup AP drops (code and framework, 2026-12-23); the SCD4x reading hot after a power-on reset (hosted data, 2026-12-23); the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back); a missing sensor zeroing the CO2 target in the settings (the audit session, 2026-12-22); the network task (Chris asked for it, 2026-12-17, after the knob work showed what blocks the loop task); a channel change refused as a pin (#306, 2026-12-18); the device menu redesign (Chris, 2026-12-16), its grow cards (Chris's answers of 2026-12-16) and on every type, the controller regrouped like the fridge (Chris, 2026-12-17), Home's cards and no action on a lone press (Chris, 2026-12-17); the knob that did nothing for seconds, measured on the development fridge (2026-12-12); flash is scarce (Chris, 2026-12-12); POWERON loops under Wi-Fi load and the button ISR (code and hosted data, 2026-12-12); the Wi-Fi scan that never ended (reports of modules restarting while pairing a Terp Cam, 2026-12-07); no register form on /admin/firmware (Chris, 2026-12-01); the build container's rebuild failing on GitHub submodules (stream relay session, 2026-12-01); a staging build installed by production, 2026-12-01; Chris (decisions 2026-07..11); agent sessions and PR descriptions 2026-05..10, #145; commit history; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; connection-loss tests on the development devices (2026-10-12); `manual` in the app and checking the firmware card on a stack without firmware (the redesign session of 2026-11-12)
 paths:
   - firmware/**
   - fw-buildcontainer/**
@@ -72,8 +72,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
 - `platformio.ini` uses `build_src_filter` (`src_filter` is deprecated). `-fno-rtti` stays out of `build_flags`: the
   framework passes it to every C++ file, and `build_flags` also reach the C compiler, which warned once per file.
 - Flash headroom, November 2026 (with the root-CA bundle and the German display texts): `fridge` ~1.48 MB, 70 % of
-  the OTA slot; `controller` and `plug` 70 %, `fan` and `light` 68 %. The second language cost 7-8 KB per type (every
-  firmware links the whole text catalog). Compare sizes only between builds made back to back with the same toolchain
+  the OTA slot; `controller` and `plug` 70 %, `fan` and `light` 68 %. The second language cost 7-8 KB per type, Spanish 5 KB
+  (December 2026; every firmware links the whole text catalog). Compare sizes only between builds made back to back with the same toolchain
   install.
 - **Flash is scarce** (Chris, 2026-12-12): keep every firmware change's flash cost as small as it can be and say what
   it costs (bytes per type against master, measured as above) in its PR. Diagnostic-only code - timing
@@ -400,6 +400,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   it joining a release channel, the page re-reads devices only every 30 s, and a stale target sent by anybody but
   an administrator reads as pinning another build - refused 403 `firmware_pin_admin_only` ("Das darfst du hier
   nicht."), which is what a grower met who switched updates on and then picked Alpha.
+- **What a channel would install is `current`** of `GET /v1/devices/{id}/firmwares`, not a build searched for in
+  `items`: the list is paged and leaves out a build that never was stable and is older than the last stable one, and a
+  channel left behind on such a build still installs it - a step back the app has to show before the channel is saved.
 - **Checking the card on a stack without real firmware** (the redesign session of 2026-11-12): a fresh stack has
   no build, so the card says "Version nicht bekannt" and the pick "Keine Builds für diese Geräteklasse". Register
   a build with `POST /v1/admin/firmwares` (`{ classId, name: <type>, version: <build name> }`, as an admin) or a
@@ -450,7 +453,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   screen's own state - the keeper calls them from its task.
 - **The keeper's stack is 6 KB** (`busyui.cpp`), and everything a screen draws runs on it: `draw()`, the row values
   of a `SelectMenu`, the header's status. No `printf("%f")` there - newlib's float formatting alone takes about
-  1.5 KB; numbers go through `fg::formatNumber()` (integer arithmetic, decimal comma in German). A stack overflow
+  1.5 KB; numbers go through `fg::formatNumber()` (integer arithmetic, decimal comma in German and Spanish). A stack overflow
   was the first suspect when the redesigned fridge crash-looped (2026-12-16); the cause was the copy below, but the
   formatter and the larger stack stayed. A build with `FW_SERIAL_CONSOLE=1` logs `[busyui] stack left` whenever the keeper comes closer to its limit than before; the redesigned fridge used about 1.8 KB of it while
   drawing Home during an OTA download. 4 KB would do today; 6 KB keeps room for screens to come, and the heap has
@@ -476,7 +479,7 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   no fewer than 9 characters, or the value is left out. A scroll bar takes the right 3 px past five rows.
   `SelectInput` lists four options and ticks the one in force (`markCurrent(false)` for a question rather than a
   setting).
-- The display speaks English or German. Every on-screen text is a row `TEXT(KEY, "english", "deutsch")` in
+- The display speaks English, German or Spanish. Every on-screen text is a row `TEXT(KEY, "english", "deutsch", "español")` in
   `lib/fghmi/texts.def`, shown with `fg::tr(Text::KEY)`; a row needs a column for every `fg::Lang`, so a new language
   makes each row that misses it a compile error. Keys are enum names and break on a macro of the same name - build
   flags such as `MQTT_PORT` and framework macros such as `LIMIT` - so such a key gets a suffix (`MQTT_PORT_LABEL`).
@@ -486,8 +489,9 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   `Language` changes it later and rebuilds the main menu, because menus copy their labels when they are built.
 - The display runs the GFX font in CP437 mode (`cp437(true)`). German letters are the byte macros `L_ae`, `L_oe`,
   `L_ue`, `L_AE`, `L_OE`, `L_UE` and `L_ss` spliced between literals (`"zur" L_ue "ck"`): a hex escape inside a literal
-  would swallow the hex letters after it, and UTF-8 in the source would print as two wrong glyphs. Limits for German
-  text: 19 characters in a select menu with icons, 21 without, one less each once it scrolls (more than five
+  would swallow the hex letters after it, and UTF-8 in the source would print as two wrong glyphs. Spanish has its own
+  (`L_aa` for á, `L_nn` for ñ and so on, `lang.h`); CP437 lacks Á, Í, Ó and Ú, which are written without their accent.
+  Limits for a translated text: 19 characters in a select menu with icons, 21 without, one less each once it scrolls (more than five
   rows); 19 for a `SelectInput` option, 10 for a value in
   size 2, 21 per line elsewhere, at most 4 lines in a `TextDisplay`; format strings keep the English placeholders in
   the same order.

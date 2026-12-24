@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { useState } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { LANGUAGES } from '@/i18n/i18n';
 import { useFocusRescue } from '@/ui/focus-rescue';
 import { Sheet } from '@/ui/Sheet';
 import { Help, Term } from '@/ui/Help';
@@ -15,7 +16,7 @@ import { catalogue, translate } from './translations';
  * keyboard's arrival alike, because a phone has no hover; that Escape and a
  * press anywhere else put it away, and Escape inside a sheet takes back the
  * explanation and not the sheet; that a screen reader is read the explanation
- * without opening anything; and that every topic is written in both languages.
+ * without opening anything; and that every topic is written in every language.
  */
 
 beforeAll(() => translate(['en', 'de']));
@@ -282,8 +283,8 @@ const itemTopicsInSource = async (): Promise<string[]> => {
 };
 
 describe('the explanations', () => {
-  it('are all written in both languages, and nothing is written that no topic opens', async () => {
-    for (const language of ['en', 'de']) {
+  it('are all written in every language, and nothing is written that no topic opens', async () => {
+    for (const language of LANGUAGES) {
       const help = (await catalogue(language)).help as Record<string, unknown>;
       const { about, advanced: _items, ...topics } = help;
 
@@ -298,11 +299,11 @@ describe('the explanations', () => {
     }
   });
 
-  it('carry every Erweitert item´s own topic in both languages, and none that no item opens', async () => {
+  it('carry every Erweitert item´s own topic in every language, and none that no item opens', async () => {
     const used = await itemTopicsInSource();
     expect(used.length).toBeGreaterThan(0);
 
-    for (const language of ['en', 'de']) {
+    for (const language of LANGUAGES) {
       const items = ((await catalogue(language)).help as Record<string, Record<string, { title?: unknown; text?: unknown }>>).advanced ?? {};
       expect(Object.keys(items).sort(), `${language}: help.advanced`).toEqual(used);
       for (const [topic, entry] of Object.entries(items)) {

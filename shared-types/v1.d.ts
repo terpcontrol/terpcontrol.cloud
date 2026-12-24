@@ -1473,6 +1473,10 @@ export interface DeviceFirmwarePage {
    * Pass back as `cursor` for the next page; null on the last one.
    */
   nextCursor: string | null;
+  /**
+   * The builds the release channels of the device’s class point at, each once and on every page: what following a channel installs, also where `items` does not offer that build by hand.
+   */
+  current: DeviceFirmware[];
 }
 
 export interface FirmwareCreate {
@@ -5341,7 +5345,7 @@ export interface LinkCard {
   dayNumber: number | null;
   stage: GrowthStage | null;
   /**
-   * The language of the owner's account, which the card's words are written in: `de` or `en`.
+   * The language of the owner's account, which the card's words are written in: `de`, `en` or `es`.
    */
   language: string;
 }

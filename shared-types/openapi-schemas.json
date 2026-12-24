@@ -3574,11 +3574,19 @@
           "string",
           "null"
         ]
+      },
+      "current": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/DeviceFirmware"
+        },
+        "description": "The builds the release channels of the device’s class point at, each once and on every page: what following a channel installs, also where `items` does not offer that build by hand."
       }
     },
     "required": [
       "items",
-      "nextCursor"
+      "nextCursor",
+      "current"
     ]
   },
   "FirmwareCreate": {
@@ -16761,7 +16769,7 @@
       },
       "language": {
         "type": "string",
-        "description": "The language of the owner's account, which the card's words are written in: `de` or `en`."
+        "description": "The language of the owner's account, which the card's words are written in: `de`, `en` or `es`."
       }
     },
     "required": [

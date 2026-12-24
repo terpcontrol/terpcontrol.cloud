@@ -2061,5 +2061,5 @@ exports.linkCard = (0, common_js_1.named)('LinkCard', zod_1.z.object({
     handle: zod_1.z.string().nullable(),
     dayNumber: zod_1.z.number().int().nullable(),
     stage: common_js_1.growthStage.nullable(),
-    language: zod_1.z.string().describe("The language of the owner's account, which the card's words are written in: `de` or `en`."),
+    language: zod_1.z.string().describe("The language of the owner's account, which the card's words are written in: `de`, `en` or `es`."),
 }));

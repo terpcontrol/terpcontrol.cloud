@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlarmRule, AlarmRuleCreate, AppliedClimate, Device, Me, SpaceOverview } from '@fg2/shared-types/v1';
 import { api } from '@/api/client';
 import { ApiError } from '@/api/problem';
-import type { Translate } from '@/i18n/i18n';
+import { LANGUAGES, type Translate } from '@/i18n/i18n';
 import { Alarms } from '@/screens/control/alarms/Alarms';
 import {
   boundLabel,
@@ -1751,7 +1751,7 @@ describe('what a rule is called', () => {
    * read as two different things.
    */
   it('writes the three severities in one case in each language, and writes them the same way in the inbox', async () => {
-    for (const language of ['en', 'de']) {
+    for (const language of LANGUAGES) {
       const { alarms, alerts } = (await catalogue(language)) as Record<string, { severity: Record<string, string> }>;
       const cased = Object.values(alarms.severity).map(label => /^\p{Lu}/u.test(label));
 
