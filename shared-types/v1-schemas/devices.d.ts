@@ -884,6 +884,33 @@ export declare const deviceFirmwarePage: z.ZodObject<{
         }>>;
     }, z.core.$strip>>;
     nextCursor: z.ZodNullable<z.ZodString>;
+    current: z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        createdAt: z.ZodISODateTime;
+        classId: z.ZodString;
+        name: z.ZodNullable<z.ZodString>;
+        version: z.ZodString;
+        wasStable: z.ZodBoolean;
+        changes: z.ZodArray<z.ZodObject<{
+            id: z.ZodString;
+            type: z.ZodEnum<{
+                fixed: "fixed";
+                changed: "changed";
+                new: "new";
+                removed: "removed";
+                security: "security";
+            }>;
+            important: z.ZodBoolean;
+            action: z.ZodNullable<z.ZodString>;
+            text: z.ZodString;
+            devices: z.ZodOptional<z.ZodNullable<z.ZodArray<z.ZodString>>>;
+        }, z.core.$strip>>;
+        channels: z.ZodArray<z.ZodEnum<{
+            alpha: "alpha";
+            beta: "beta";
+            stable: "stable";
+        }>>;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 /**
  * `POST /admin/firmwares`: the build itself, without its files - a build is

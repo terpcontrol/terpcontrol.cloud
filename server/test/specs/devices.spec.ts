@@ -789,6 +789,21 @@ describe('how a device updates', () => {
       expect(offered.find((build: { id: string }) => build.id === stable.id).channels).toEqual(['stable']);
       expect(offered.find((build: { id: string }) => build.id === newer.id).channels).toEqual([]);
 
+      // What a channel hands out is said also where the build is not offered by hand, on every page of the list.
+      await admin.client
+        .patch(`/v1/admin/device-classes/${plugClass.id}`)
+        .send({ firmwareIds: { ...plugClass.firmwareIds, stable: stable.id, beta: stable.id, alpha: forgotten.id } })
+        .expect(200);
+      const listed = (await owner.client.get(`/v1/devices/${device.deviceId}/firmwares`).query({ limit: 1 }).expect(200)).body;
+      expect(listed.items).toHaveLength(1);
+      expect(listed.current).toHaveLength(2);
+      expect(listed.current).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: stable.id, channels: ['stable', 'beta'] }),
+          expect.objectContaining({ id: forgotten.id, channels: ['alpha'] }),
+        ]),
+      );
+
       // An administrator is offered the same: the last stable builds and what came after, not every build.
       const asAdmin = (await admin.client.get(`/v1/devices/${device.deviceId}/firmwares`).expect(200)).body.items;
       expect(asAdmin.map((build: { id: string }) => build.id)).toEqual(offeredIds);
