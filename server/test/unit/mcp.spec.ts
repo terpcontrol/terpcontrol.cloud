@@ -8,6 +8,7 @@ import {
   noteOf,
   settingToStore,
   settingsHeldBy,
+  settingsTrouble,
   settingsOf,
   stepRead,
   stepToStore,
@@ -356,6 +357,38 @@ describe("a plan's step beside a change by hand", () => {
     expect(read.settings).toEqual({ day: { temperature: 25 }, daynight: { day: '14:00', linearChange: 1 } });
     expect(stepToStore(read, 'Asia/Tokyo')).toEqual(stored);
     expect(lineRead('day.temperature: 24 → 25\ndaynight.day: 21600 → –', 'Asia/Tokyo')).toBe('day.temperature: 24 → 25\ndaynight.day: 15:00 → –');
+    expect(lineRead('timer.timeframes: [] → [{"ontime":32400,"duration":5}]', 'Asia/Tokyo')).toBe(
+      'timer.timeframes: [] → [{"at":"18:00","duration":5}]',
+    );
+  });
+
+  it('finds the settings a stand-alone module would take and then do something else with', () => {
+    const plug = (configuration: object, hardware: Record<string, string> = { protections: 'on' }) => ({
+      type: 'plug',
+      control: null,
+      configuration: { workmode: 'off', usedaynight: false, cooler: { day: { on: 25, off: 30 }, night: { on: 25, off: 30 } }, ...configuration },
+      state: { hardware },
+    });
+    const of = (device: ReturnType<typeof plug>, settings: Record<string, string | number | boolean>) => settingsTrouble(device, settings, 'UTC');
+
+    expect(of(plug({}), { plugMode: 'cooler', coolerDayOn: 26 })).toContain('coolerDayOff 30');
+    expect(of(plug({}), { plugMode: 'cooler', coolerDayOn: 26, coolerDayOff: 24 })).toBeNull();
+    expect(of(plug({}), { heaterDayOn: 22, heaterDayOff: 21 })).toContain('below the switch-off point');
+    expect(of(plug({}), { co2On: 900, co2Off: 800 })).toContain('co2Off');
+    // What stands crossed already, and is not touched, keeps nobody from anything else.
+    expect(of(plug({}), { dayFrom: '07:00' })).toBeNull();
+
+    expect(of(plug({}), { heaterNightOn: 20, heaterNightOff: 21 })).toContain('dayNight');
+    expect(of(plug({}), { heaterNightOn: 20, heaterNightOff: 21, dayNight: true })).toBeNull();
+
+    expect(of(plug({}), { overheatOff: true, overheatAt: 32 })).toBeNull();
+    expect(of(plug({}, {}), { overheatOff: true })).toContain('does not know');
+    expect(of(plug({ workmode: 'timer' }), { overheatOff: true })).toContain('protect nothing');
+    expect(of(plug({ workmode: 'timer' }), { overheatOff: false })).toBeNull();
+
+    const lamp = { type: 'light', control: null, configuration: { day: 18000, night: 64800 }, state: { hardware: {} } };
+    expect(settingsTrouble(lamp, { lightsOff: '5:00' }, 'UTC')).toContain('dark for good');
+    expect(settingsTrouble(lamp, { lightsOff: '04:59' }, 'UTC')).toBeNull();
   });
 
   it('puts a figure under its section, where it is checked and read, and names what the device would never read', () => {

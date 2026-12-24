@@ -44,6 +44,10 @@ cold night taken for a fault, or an old reading taken for now.
   step). An assistant makes up both, so the tools refuse them with the names that exist, and `set_plan` answers with
   what each step sets. A step that stays keeps what it already held. A step that moves the light-on hour needs `lightHours`:
   the device merges only the hour it is sent, so the day would get longer or shorter.
+- **Settings are judged by what they come to.** The app's panels keep a person from crossed switch points, from night
+  points while `dayNight` is off, from protections the firmware does not know or the timer mode ignores, and from a
+  lamp whose two times are equal; the route takes them all. `settingsTrouble` refuses them for the tools, for what the
+  change touches. A socket as it comes has crossed points for cooling (on 25, off 30), so "cool above 26" needs both.
 - **A refusal means nothing happened.** `POST /spaces/{id}/preset-applications` moves the plan and writes the climate
   before it moves the grow, so the tool looks at the grow first.
 - **A command to a device that is away is refused.** Targets, settings and plan steps reach it when it is back; a socket

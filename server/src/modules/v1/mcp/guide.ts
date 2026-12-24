@@ -81,7 +81,7 @@ const BASICS = `# How Terp Control fits together
   - controller: the tent controller. Regulates a whole tent. It dims the lamp itself; everything else runs through smart sockets paired with it (heater, dehumidifier, exhaust, humidifier, CO2 valve ...). Without a socket for a job, that job is not done, whatever the target says.
   - fridge: a grow fridge with compressor, heater, CO2 valve, lamp and fans built in. It can cool, and may have smart sockets too.
   - plug: a stand-alone smart socket with its own sensor or a timer.
-  - fan: an AIR fan whose speed follows temperature and humidity.
+  - fan: an AIR fan whose speed follows temperature and humidity, or stays at a set speed (fanMode "fixed", as it comes). Its day is what its own light sensor sees, not a schedule.
   - light: a stand-alone lamp module with its own schedule.
 - **Grow**: a batch of plants with phases (germination, seedling, vegetative, flowering, drying, curing), a diary and harvests. A phase is a record; a climate is what devices are set to. Changing one does not always change the other.
 - **Plan**: steps that change a device's climate over weeks by itself.
@@ -128,7 +128,7 @@ Only by a humidifier socket, and only in the modes greenhouse and germination.
 Runs whenever the air is below the target, day and night. A night target far below the room's temperature is not reached without cooling.
 
 ## CO2
-Dosed by day only (unless co2Night is on), in short pulses, while the average is below the target, never during maintenance and never without a CO2 sensor. 400 ppm is outdoor air: with that target it doses only if the plants draw a closed space below it. In a closed fridge plants raise the CO2 by themselves overnight; high values in the morning are normal.
+With a controller or fridge (a plug has settings of its own, see dayNight): dosed by day only (unless co2Night is on), in short pulses, while the average is below the target, never during maintenance and never without a CO2 sensor. 400 ppm is outdoor air: with that target it doses only if the plants draw a closed space below it. In a closed fridge plants raise the CO2 by themselves overnight; high values in the morning are normal.
 
 ## Lamp
 lightLimit is the most it gets to, in per cent. It dims by itself when it is more than 1 °C over the day target, down to 15 % at 2 °C over, and switches off at more than 7 °C over. A lamp darker than its limit usually means heat - or a day target that was lowered, because the dimming counts from the target.
@@ -242,6 +242,8 @@ Patterns:
 - CO2 target not reached: empty bottle, closed valve, a leaking tent or an exhaust running.
 - Values frozen or gaps: the device was offline, or the sensor failed; look for a sensor message in get_events.
 - A target that "changes back by itself": a running plan.
+- A stand-alone lamp module dark by day: its space germinates or dries, its two times are the same, or its temperature sensor does not answer.
+- A stand-alone socket (plug) off all the time: no reading from its sensor, which it needs in every mode but "timer"; or a protection holds it.
 `;
 
 export const TOPICS = {

@@ -41,7 +41,8 @@ export const SETTING_NOTES: Readonly<Record<string, string>> = {
   clipFan: 'Per cent of the clip fan.',
   innerFans: 'Per cent of the inner circulation fans.',
   plugMode: 'What the socket switches by: its own sensor (heater, cooler, humidify, dehumidify, co2), its timer, or off.',
-  dayNight: 'Use separate switch points by night.',
+  dayNight:
+    'Off: the day switch points hold round the clock, the night ones are unused, and CO2 is dosed at night too. On: from nightFrom the night points hold, and in plugMode "co2" nothing is dosed at night.',
   dayFrom: 'When the day switch points begin.',
   nightFrom: 'When the night switch points begin.',
   co2On: 'Switch on below this many ppm.',
@@ -50,13 +51,13 @@ export const SETTING_NOTES: Readonly<Record<string, string>> = {
   co2Every: 'Minutes from one dosing window to the next.',
   co2For: 'Minutes a dosing window lasts; shorter than co2Every.',
   timerWindows: 'Daily windows as a list of {"at":"HH:MM","minutes":n}. Replaces the whole list.',
-  overheatOff: 'Switch off when it gets too warm, whatever the mode wants.',
+  overheatOff: 'Switch off when it gets too warm, whatever the switch points want. Not in plugMode "timer", which nothing overrules.',
   overheatAt: 'Too warm above this many °C.',
   overheatBack: 'Released once it is this many degrees cooler.',
-  coldOff: 'Switch off when it gets too cold.',
+  coldOff: 'Switch off when it gets too cold. Not in plugMode "timer".',
   coldAt: 'Too cold below this many °C.',
   coldBack: 'Released once it is this many degrees warmer.',
-  leastTimes: 'Keep least on and off times.',
+  leastTimes: 'Keep least on and off times. Not in plugMode "timer".',
   leastOnSeconds: 'Seconds it stays on at least.',
   leastOffSeconds: 'Seconds it stays off at least.',
   fanMode: 'What the speed follows: "fixed", "temperature", "humidity", or "both" (whichever is further over its target).',
@@ -64,11 +65,14 @@ export const SETTING_NOTES: Readonly<Record<string, string>> = {
   fixedNight: 'Per cent by night in the fixed mode.',
   mostDay: 'The most it runs at by day, in per cent.',
   mostNight: 'The most it runs at by night, in per cent.',
-  least: 'The least it runs at, in per cent.',
+  least: 'The least it runs at, in per cent. Not above mostDay and mostNight.',
   lightsOn: 'When the light comes on. The same time as lightsOff leaves the lamp dark for good.',
   lightsOff: 'When the light goes off. For light round the clock set it a minute before lightsOn.',
-  brightness: 'The most the lamp gets to, in per cent.',
+  brightness: 'The most the lamp gets to, in per cent. 0 while its space germinates or dries: it is kept dark on purpose then, so leave it.',
 };
+
+/** Whether a socket raises what it switches by, and so comes on below its switch-on point rather than above it. */
+const isRising = (mode: string): boolean => mode === 'heater' || mode === 'humidify' || mode === 'co2';
 
 const SWITCH_POINT = /^(heater|cooler|humidify|dehumidify)(Day|Night)(On|Off)$/;
 
@@ -76,7 +80,12 @@ export const noteOf = (name: string, type: string): string | null => {
   // One name, two devices: a lamp starts dimming where a socket switches off.
   if (type === 'light' && name === 'overheatAt') return 'The lamp starts dimming at this many °C, to protect itself and the plants.';
   const point = SWITCH_POINT.exec(name);
-  if (point) return `In plugMode "${point[1]}": switches ${point[3].toLowerCase()} at this reading by ${point[2].toLowerCase()}.`;
+  if (point) {
+    const [, mode, half, edge] = point;
+    const above = isRising(mode) === (edge === 'Off');
+    const where = `In plugMode "${mode}": switches ${edge.toLowerCase()} ${above ? 'above' : 'below'} this reading`;
+    return half === 'Night' ? `${where} by night, if dayNight is on.` : `${where} by day, and round the clock if dayNight is off.`;
+  }
   return SETTING_NOTES[name] ?? null;
 };
 
@@ -149,6 +158,73 @@ export type SettingInput = number | boolean | string | { at: string; minutes: nu
 export const settingToStore = (name: string, value: SettingInput, zone: string): FieldSetting => {
   if (Array.isArray(value)) return value.map(window => ({ ontime: timeToStore(name, window.at, zone), duration: window.minutes }));
   return TIMES_OF_DAY.has(name) && typeof value === 'string' ? timeToStore(name, value, zone) : value;
+};
+
+const PROTECTIONS = /^(overheat|cold|least)[A-Z]/;
+
+/**
+ * What a set of settings would come to that the route stores and the device
+ * then does something else with. Only what the change touches is looked at, as
+ * it would stand afterwards, so that nothing old keeps anybody from changing
+ * something else.
+ */
+export const settingsTrouble = (
+  device: Shape & { state: Pick<Device['state'], 'hardware'> },
+  settings: Readonly<Record<string, SettingInput>>,
+  zone: string,
+): string | null => {
+  const now = settingsOf(device, zone);
+  const next = (name: string): unknown => settings[name] ?? now[name]?.now;
+  const touched = (...names: string[]): boolean => names.some(name => name in settings);
+  const moment = (name: string): unknown => {
+    const value = next(name);
+    return typeof value === 'string' ? (utcSecondsOf(value, zone) ?? value) : value;
+  };
+
+  if (device.type === 'light') {
+    // The firmware takes two equal times for a day of no length, not for one without end.
+    return touched('lightsOn', 'lightsOff') && moment('lightsOn') === moment('lightsOff')
+      ? 'With lightsOn and lightsOff at the same time the lamp stays dark for good. For light round the clock set lightsOff a minute before lightsOn.'
+      : null;
+  }
+
+  if (device.type === 'fan') {
+    const above = ['mostDay', 'mostNight'].filter(most => touched('least', most) && Number(next('least')) > Number(next(most)));
+    return above.length > 0 ? `"least" would be above ${above.join(' and ')}.` : null;
+  }
+
+  if (device.type !== 'plug') return null;
+  const mode = next('plugMode');
+
+  const protections = Object.keys(settings).filter(name => PROTECTIONS.test(name));
+  if (protections.length > 0 && device.state.hardware.protections !== 'on') {
+    return `The firmware of this socket does not know ${protections.join(', ')} yet and would not protect anything. It needs an update first (in the app).`;
+  }
+  if (mode === 'timer' && protections.some(name => settings[name] === true)) {
+    return `In plugMode "timer" the socket follows its windows alone, and ${protections.join(', ')} would protect nothing.`;
+  }
+
+  const byNight = Object.keys(settings).filter(name => SWITCH_POINT.exec(name)?.[2] === 'Night');
+  if (byNight.length > 0 && next('dayNight') !== true) {
+    return `${byNight.join(', ')} would be unused: with dayNight off the day switch points hold at night too. Set dayNight true with it, and look at dayFrom, nightFrom and the day points.`;
+  }
+
+  const pairs = [
+    ...['heater', 'cooler', 'humidify', 'dehumidify'].flatMap(of => [
+      { of, on: `${of}DayOn`, off: `${of}DayOff`, used: mode === of },
+      { of, on: `${of}NightOn`, off: `${of}NightOff`, used: mode === of && next('dayNight') === true },
+    ]),
+    { of: 'co2', on: 'co2On', off: 'co2Off', used: mode === 'co2' },
+  ];
+  for (const { of, on, off, used } of pairs) {
+    if (!touched(on, off) && !(used && touched('plugMode', 'dayNight'))) continue;
+    const [from, until] = [next(on), next(off)];
+    if (typeof from !== 'number' || typeof until !== 'number') continue;
+    if (isRising(of) ? from >= until : from <= until) {
+      return `${on} would be ${from} and ${off} ${until}, and the socket would keep switching back and forth. For "${of}" the switch-on point has to be ${isRising(of) ? 'below' : 'above'} the switch-off point: give both.`;
+    }
+  }
+  return null;
 };
 
 const timeToStore = (name: string, clock: string, zone: string): number => {
@@ -307,10 +383,12 @@ export const unreadBy = (device: Shape, step: WithSettings, before: WithSettings
 
 /** A change of a device's document as its diary line says it, with a time of day on the account's clock. */
 export const lineRead = (line: string, zone: string): string =>
-  line.replace(/^(daynight\.day|daynight\.night|day|night): (.*) → (.*)$/gm, (_all, path: string, from: string, to: string) => {
-    const read = (said: string): string => (/^\d+$/.test(said) ? clockOf(Number(said), zone) : said);
-    return `${path}: ${read(from)} → ${read(to)}`;
-  });
+  line
+    .replace(/^(daynight\.day|daynight\.night|day|night): (.*) → (.*)$/gm, (_all, path: string, from: string, to: string) => {
+      const read = (said: string): string => (/^\d+$/.test(said) ? clockOf(Number(said), zone) : said);
+      return `${path}: ${read(from)} → ${read(to)}`;
+    })
+    .replace(/"ontime":(\d+)/g, (_all, seconds: string) => `"at":"${clockOf(Number(seconds), zone)}"`);
 
 /** What a path of the document is called in the tools. */
 export const nameOfPath = (path: string, type: string): string =>

@@ -317,6 +317,13 @@ describe('the tools', () => {
     expect(await refusalOf(client, 'apply_climate_preset', { spaceId: space.id, stage: 'curing' })).toContain('no climate');
     expect((await documentOf(user, deviceId)).day.temperature).toBe(25);
 
+    const lamp = (await provisionDevice(user, 'light')).deviceId;
+    await user.client.patch(`/v1/devices/${lamp}`).send({ spaceId: space.id }).expect(200);
+    await user.client
+      .put(`/v1/devices/${lamp}/configuration`)
+      .send({ configuration: { day: 18000, night: 0, limit: 100 } })
+      .expect(200);
+
     const applied = await use(client, 'apply_climate_preset', {
       spaceId: space.id,
       stage: 'flowering',
@@ -324,6 +331,7 @@ describe('the tools', () => {
       withoutGrow: 'climate_only',
     });
     expect(applied).toMatchObject({ phaseRecorded: false, planEffect: 'none', devices: [{ id: deviceId, set: true }], plansRunning: [] });
+    expect(applied.lampModules).toMatchObject([{ id: lamp, brightness: 100 }]);
     expect((await documentOf(user, deviceId)).day.temperature).toBe(24);
   });
 
@@ -334,6 +342,7 @@ describe('the tools', () => {
     expect(await refusalOf(client, 'set_plan', plan({ dayTemperature: 25 }))).toContain('dayTemperature');
     expect(await refusalOf(client, 'set_plan', plan({ 'day.temperature': 250 }))).toContain('Refused');
     expect(await refusalOf(client, 'set_plan', plan({}, { stage: 'flowering', preset: 'late' }))).toContain('no preset "late"');
+    expect(await refusalOf(client, 'set_plan', plan({}, { dayTemperature: 26 }))).toContain('dayTemperature');
     expect(await refusalOf(client, 'set_plan', plan({ daynight: { day: '04:00' } }))).toContain('lightHours');
     expect((await use(client, 'set_plan', plan({ daynight: { day: '04:00' } }, { lightHours: 12 }))).steps).toMatchObject([
       { lightHours: 12, sets: { daynight: { day: '04:00' } } },

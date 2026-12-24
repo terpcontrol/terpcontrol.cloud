@@ -38,6 +38,7 @@ import {
   settingToStore,
   settingsHeldBy,
   settingsOf,
+  settingsTrouble,
   stepClockOf,
   stepRead,
   stepToStore,
@@ -175,7 +176,9 @@ const whyKept = (device: Device, names: readonly string[]): string => {
   }
   return [
     ...(device.control?.mode === 'greenhouse' && humidity
-      ? ['In greenhouse mode the device does not dry the air, and keeps the humidity targets as they were.']
+      ? [
+          'In greenhouse mode the device does not dry the air, and keeps the humidity targets as they were. A humidifier socket still follows them: to change them, set mode "standard", then the targets, then "greenhouse" again.',
+        ]
       : []),
     ...(device.control?.mode !== 'greenhouse' || names.some(name => !name.endsWith('Humidity'))
       ? ['With 24 hours of light there is no night and with 0 hours no day, and the targets of that half stay as they were.']
@@ -185,10 +188,16 @@ const whyKept = (device: Device, names: readonly string[]): string => {
 
 /** What an assistant may write by hand. A visit is left out because it puts every device there into maintenance, and a photo because it has none to give. */
 const [waterEntry, feedEntry, measurementEntry, , noteEntry, trainingEntry] = entryValuesDraft.options;
-export const writtenValues = z.discriminatedUnion('kind', [waterEntry, feedEntry, measurementEntry, noteEntry, trainingEntry]);
+export const writtenValues = z.discriminatedUnion('kind', [
+  waterEntry.strict(),
+  feedEntry.strict(),
+  measurementEntry.strict(),
+  noteEntry.strict(),
+  trainingEntry.strict(),
+]);
 
 /** A step as an assistant writes it: the contract's, told in what the assistant knows. */
-const writtenStep = planStepInput.extend({
+const writtenStep = planStepInput.strict().extend({
   id: z.string().min(1).optional().describe('Of a step that stays: its id from get_plan. Left out for a new step.'),
   settings: z
     .record(z.string(), z.unknown())
@@ -269,6 +278,11 @@ export const WRITE_TOOLS: readonly Tool[] = [
             changed: changesBetween(before, after),
             ...(notTaken.length > 0 ? { notTaken, why: whyKept(device, notTaken) } : {}),
             ...(starts ? { regulating: 'The device was switched off and regulates again.' } : {}),
+            ...(device.type === 'fan' && settingsOf(device, zone).fanMode?.now === 'fixed'
+              ? {
+                  note: 'fanMode is "fixed": the fan runs at fixedDay and fixedNight and follows no target until fanMode is changed with change_settings.',
+                }
+              : {}),
             ...reaches(device),
           };
         },
@@ -288,7 +302,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
       settings: z
         .record(
           z.string(),
-          z.union([z.number(), z.boolean(), z.string(), z.array(z.object({ at: z.string(), minutes: z.number().int().positive() }))]),
+          z.union([z.number(), z.boolean(), z.string(), z.array(z.strictObject({ at: z.string(), minutes: z.number().int().positive() }))]),
         )
         .describe('Setting name to its new value. Times of day are "HH:MM" on the account\'s clock.'),
       ifPlanRuns,
@@ -303,15 +317,8 @@ export const WRITE_TOOLS: readonly Tool[] = [
 
       const set = asked(() => Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, settingToStore(name, value, zone)])));
       const now = settingsOf(device, zone);
-      // The firmware takes two equal times for a day of no length, not for one without end.
-      if (device.type === 'light' && ('lightsOn' in settings || 'lightsOff' in settings)) {
-        const at = (name: string) => settings[name] ?? now[name].now;
-        if (at('lightsOn') === at('lightsOff')) {
-          throw new ToolRefusal(
-            'Nothing was changed. With lightsOn and lightsOff at the same time the lamp stays dark for good. For light round the clock set lightsOff a minute before lightsOn.',
-          );
-        }
-      }
+      const trouble = settingsTrouble(device, settings, zone);
+      if (trouble) throw new ToolRefusal(`Nothing was changed. ${trouble}`);
       if (Object.entries(settings).every(([name, value]) => JSON.stringify(now[name].now) === JSON.stringify(value))) {
         return { changed: {}, note: 'It is set to exactly that already.' };
       }
@@ -328,6 +335,9 @@ export const WRITE_TOOLS: readonly Tool[] = [
           return {
             changed: { ...changesBetween(plain(device), plain(after)), ...changesBetween(targets(device), targets(after)) },
             ...reaches(after),
+            ...(settings.plugMode === 'timer' && ['overheatOff', 'coldOff', 'leastTimes'].some(name => settingsOf(after, zone)[name].now === true)
+              ? { protections: 'The protections against heat, cold and short runs do not hold in plugMode "timer".' }
+              : {}),
             ...(after.control && !after.control.running
               ? { regulating: 'The device is switched off and regulates nothing until "control" is true.' }
               : {}),
@@ -341,7 +351,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
     name: 'apply_climate_preset',
     title: 'Set a space to a growth stage',
     description:
-      'Put a whole space on the climate of a growth stage: writes the figures to its devices, moves the alarm limits, and records the phase of the grow there. A device that is switched off starts, and drying or germination ends unless it is the stage. Lamp modules there go dark with drying and germination. A running plan there moves on or is paused, see planEffect; only one plan is seen to, and plansRunning names what still runs and will write over the preset.',
+      'Put a whole space on the climate of a growth stage: writes the figures to its devices, moves the alarm limits, and records the phase of the grow there. A device that is switched off starts, and drying or germination ends unless it is the stage. Lamp modules (type light) there go dark with drying and germination, and otherwise keep their own times: see lampModules in the answer and set lightsOn and lightsOff with change_settings. A running plan there moves on or is paused, see planEffect; only one plan is seen to, and plansRunning names what still runs and will write over the preset.',
     destructive: true,
     input: z.object({
       spaceId: spaceId(),
@@ -355,6 +365,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
     }),
     run: async ({ spaceId: id, stage, preset, withoutGrow, growId }, context) => {
       const { routes } = context;
+      const zone = await context.zone();
       checkPreset(stage, preset);
       if (!STAGES_WITH_CLIMATE.includes(stage)) throw new ToolRefusal(`Nothing was changed. "${stage}" has no climate. record_phase records it.`);
       if (withoutGrow === 'move_grow') {
@@ -385,7 +396,9 @@ export const WRITE_TOOLS: readonly Tool[] = [
           if (!(error instanceof RouteRefusal) || withoutGrow !== 'move_grow') throw error;
           throw new ToolRefusal(`${error.message} The climate may be set all the same: look at the devices and their plans before you try again.`);
         });
-      const here = (await allOf<Device>(context, '/devices', { spaceId: id })).filter(device => targetFiguresOf(device.type).length > 0);
+      const standing = await allOf<Device>(context, '/devices', { spaceId: id });
+      const here = standing.filter(device => targetFiguresOf(device.type).length > 0);
+      const lamps = standing.filter(device => device.type === 'light');
       const plans = await Promise.all(here.map(device => routes.getOrNull<Plan>(`/devices/${segment(device.id)}/plan`)));
       return {
         stage: applied.stage,
@@ -400,6 +413,18 @@ export const WRITE_TOOLS: readonly Tool[] = [
           online: isOnline(device),
           ...(device.configuration ? {} : { note: 'It has not sent its settings yet and takes the climate when it does.' }),
         })),
+        ...(lamps.length > 0
+          ? {
+              lampModules: lamps.map(lamp => {
+                const { lightsOn, lightsOff, brightness } = settingsOf(lamp, zone);
+                return { id: lamp.id, name: nameOf(lamp), lightsOn: lightsOn.now, lightsOff: lightsOff.now, brightness: brightness.now };
+              }),
+              lampNote:
+                stage === 'drying' || stage === 'germination'
+                  ? 'These lamps are kept dark for this stage and keep their times for afterwards.'
+                  : 'The preset does not change the times of these lamps. Do their hours suit the stage? Set them with change_settings.',
+            }
+          : {}),
         plansRunning: here.flatMap((device, index) => {
           const plan = plans[index];
           return plan?.state.status === 'running'
