@@ -209,7 +209,7 @@ const pill = () => document.querySelector('[data-liveness]')?.getAttribute('data
 describe('a device on its own page', () => {
   /** A page of the device, once it is drawn and has read the places - which say where it stands and what the reader may do. */
   const draw = async (at = '/devices/device-1', title = 'Controller') => {
-    drawDevicePages(at);
+    const { client } = drawDevicePages(at);
     await screen.findByRole('heading', { name: title });
     await waitFor(() =>
       expect(
@@ -219,6 +219,7 @@ describe('a device on its own page', () => {
     if (!/\/(advanced|details)$/.test(at)) await screen.findAllByRole('link', { name: /Tent 1$/ });
     // A page under the device has its head while it waits, so it is drawn once nothing waits under it any more.
     await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
+    return client;
   };
 
   const BUILD = {
@@ -428,6 +429,7 @@ describe('a device on its own page', () => {
     it('goes back to what is saved when the choice is discarded or chosen back, and sends nothing', async () => {
       wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'beta', targetId: null }, state: { firmwareId: BUILD.id } })];
       builds({ ...BUILD, channels: ['beta'] }, NEWER);
+      wire.changes = { direction: 'newer', since: 'running', from: BUILD, to: NEWER, notes: [] };
       await draw();
 
       const channel = () => screen.getByRole('combobox', { name: 'Update channel' });
@@ -443,12 +445,41 @@ describe('a device on its own page', () => {
       const toggle = screen.getByRole('switch', { name: 'Update automatically' });
       fireEvent.click(toggle);
       expect(screen.getByText(/the device stays on its version until you install another one/)).toBeInTheDocument();
-      // The version is picked once the updates are really off.
-      expect(screen.queryByRole('combobox', { name: 'Firmware version' })).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Firmware version' })).toHaveValue(BUILD.id);
       fireEvent.click(toggle);
       expect(channel()).toHaveValue('beta');
       expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
       expect(api.patch).not.toHaveBeenCalled();
+    });
+
+    it('lets a version be picked while switching off, says what it changes, and saves both in one', async () => {
+      wire.devices = [controller({ classId: 'class-1', firmware: { channel: 'stable', targetId: NEWER.id }, state: { firmwareId: NEWER.id } })];
+      builds(BUILD, NEWER);
+      wire.changes = { direction: 'older', since: 'running', from: NEWER, to: BUILD, notes: [] };
+      patched();
+      const client = await draw();
+      await screen.findByText('from 15 Sep 2026');
+      fireEvent.click(screen.getByRole('switch', { name: 'Update automatically' }));
+
+      // It stays on the build it runs until another is picked, and one button answers for all of it.
+      const version = screen.getByRole('combobox', { name: 'Firmware version' });
+      expect(version).toHaveValue(NEWER.id);
+      expect(screen.queryByRole('button', { name: 'Install …' })).not.toBeInTheDocument();
+      fireEvent.change(version, { target: { value: BUILD.id } });
+      expect(await screen.findByRole('region', { name: 'What you lose' })).toHaveTextContent(/e4f5a6b.*→.*a1b2c3d/);
+      expect(screen.getByText(/Once saved, the device installs this version by itself/)).toBeInTheDocument();
+      expect(api.patch).not.toHaveBeenCalled();
+
+      fireEvent.click(save());
+      await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/devices/device-1', { firmware: { channel: 'manual', targetId: BUILD.id } }));
+      await waitFor(() => expect(said()).toEqual(['Update to a1b2c3d asked for · Controller restarts with it']));
+
+      // Once the device runs it, that build stands chosen and nothing is left to install.
+      wire.devices = [{ ...wire.devices[0], state: { ...wire.devices[0].state, firmwareId: BUILD.id } }];
+      void client.invalidateQueries({ queryKey: ['devices'] });
+      expect(await screen.findByText('from 1 Aug 2026')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Firmware version' })).toHaveValue(BUILD.id);
+      expect(screen.getByRole('button', { name: 'Install …' })).toBeDisabled();
     });
 
     it('says that switching off does not call back an update under way', async () => {
