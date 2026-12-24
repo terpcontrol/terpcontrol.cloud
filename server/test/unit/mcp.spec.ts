@@ -386,6 +386,17 @@ describe("a plan's step beside a change by hand", () => {
     expect(of(plug({ workmode: 'timer' }), { overheatOff: true })).toContain('protect nothing');
     expect(of(plug({ workmode: 'timer' }), { overheatOff: false })).toBeNull();
 
+    expect(of(plug({ daynight: { day: 3600, night: 3600 } }), { dayNight: true })).toContain('night for good');
+
+    const fan = {
+      type: 'fan',
+      control: null,
+      configuration: { min_speed: 100, day: { max_speed: 100 }, night: { max_speed: 100 } },
+      state: { hardware: {} },
+    };
+    expect(settingsTrouble(fan, { mostDay: 60 }, 'UTC')).toContain('"least" would be 100, above mostDay 60');
+    expect(settingsTrouble(fan, { mostDay: 60, least: 20 }, 'UTC')).toBeNull();
+
     const lamp = { type: 'light', control: null, configuration: { day: 18000, night: 64800 }, state: { hardware: {} } };
     expect(settingsTrouble(lamp, { lightsOff: '5:00' }, 'UTC')).toContain('dark for good');
     expect(settingsTrouble(lamp, { lightsOff: '04:59' }, 'UTC')).toBeNull();

@@ -39,8 +39,9 @@ export const SETTING_NOTES: Readonly<Record<string, string>> = {
   co2Night: 'Dose CO2 in the dark as well. Only useful for roots in deep water culture; leaves take none up at night.',
   maintenanceLight: 'The lamp stays dimly on during maintenance, at night too.',
   clipFan: 'Per cent of the clip fan.',
-  innerFans: 'Per cent of the inner circulation fans.',
-  plugMode: 'What the socket switches by: its own sensor (heater, cooler, humidify, dehumidify, co2), its timer, or off.',
+  innerFans: 'Per cent the inner circulation fans run at least; a hot heater speeds them up.',
+  plugMode:
+    'What the socket switches by: its own sensor (heater, cooler, humidify, dehumidify, co2), its timer, or off. "co2" needs the CO2 sensor on it, or it stays off.',
   dayNight:
     'Off: the day switch points hold round the clock, the night ones are unused, and CO2 is dosed at night too. On: from nightFrom the night points hold, and in plugMode "co2" nothing is dosed at night.',
   dayFrom: 'When the day switch points begin.',
@@ -67,7 +68,7 @@ export const SETTING_NOTES: Readonly<Record<string, string>> = {
   mostNight: 'The most it runs at by night, in per cent.',
   least: 'The least it runs at, in per cent. Not above mostDay and mostNight.',
   lightsOn: 'When the light comes on. The same time as lightsOff leaves the lamp dark for good.',
-  lightsOff: 'When the light goes off. For light round the clock set it a minute before lightsOn.',
+  lightsOff: 'When the light goes off. For light round the clock set it a minute before lightsOn, with sunrise and sunset 0.',
   brightness: 'The most the lamp gets to, in per cent. 0 while its space germinates or dries: it is kept dark on purpose then, so leave it.',
 };
 
@@ -78,7 +79,8 @@ const SWITCH_POINT = /^(heater|cooler|humidify|dehumidify)(Day|Night)(On|Off)$/;
 
 export const noteOf = (name: string, type: string): string | null => {
   // One name, two devices: a lamp starts dimming where a socket switches off.
-  if (type === 'light' && name === 'overheatAt') return 'The lamp starts dimming at this many °C, to protect itself and the plants.';
+  if (type === 'light' && name === 'overheatAt')
+    return 'The lamp dims from this many °C and is off 1 °C above it, to protect itself and the plants. Keep it well over the day temperature.';
   const point = SWITCH_POINT.exec(name);
   if (point) {
     const [, mode, half, edge] = point;
@@ -189,8 +191,14 @@ export const settingsTrouble = (
   }
 
   if (device.type === 'fan') {
-    const above = ['mostDay', 'mostNight'].filter(most => touched('least', most) && Number(next('least')) > Number(next(most)));
-    return above.length > 0 ? `"least" would be above ${above.join(' and ')}.` : null;
+    const least = next('least');
+    const above = ['mostDay', 'mostNight'].filter(name => {
+      const most = next(name);
+      return touched('least', name) && typeof least === 'number' && typeof most === 'number' && least > most;
+    });
+    return above.length > 0
+      ? `"least" would be ${least}, above ${above.map(name => `${name} ${next(name)}`).join(' and ')}. Give "least" as well: it is the lowest speed, and the fan regulates between the two.`
+      : null;
   }
 
   if (device.type !== 'plug') return null;
@@ -207,6 +215,15 @@ export const settingsTrouble = (
   const byNight = Object.keys(settings).filter(name => SWITCH_POINT.exec(name)?.[2] === 'Night');
   if (byNight.length > 0 && next('dayNight') !== true) {
     return `${byNight.join(', ')} would be unused: with dayNight off the day switch points hold at night too. Set dayNight true with it, and look at dayFrom, nightFrom and the day points.`;
+  }
+
+  if (
+    touched('dayNight', 'dayFrom', 'nightFrom') &&
+    next('dayNight') === true &&
+    next('dayFrom') !== null &&
+    moment('dayFrom') === moment('nightFrom')
+  ) {
+    return 'With dayFrom and nightFrom at the same time it is night for good. Give two different times.';
   }
 
   const pairs = [
@@ -451,6 +468,6 @@ export const stepClockOf = (plan: Plan, zone: string) => {
   const left = durationMs(step.duration) - elapsedMs(plan.state, now);
   if (!Number.isFinite(left)) return { stepEnds: 'never by itself' };
   return plan.state.status === 'running'
-    ? { stepEnds: isoOf(new Date(now + left).toISOString(), zone) }
+    ? { [step.waitForConfirmation ? 'stepAsksForConfirmation' : 'stepEnds']: isoOf(new Date(now + left).toISOString(), zone) }
     : { stepHoursLeft: Math.max(0, Math.round((left / 3600_000) * 10) / 10) };
 };

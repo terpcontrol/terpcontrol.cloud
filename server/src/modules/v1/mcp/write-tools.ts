@@ -335,6 +335,15 @@ export const WRITE_TOOLS: readonly Tool[] = [
           return {
             changed: { ...changesBetween(plain(device), plain(after)), ...changesBetween(targets(device), targets(after)) },
             ...reaches(after),
+            ...(device.type === 'fan' &&
+            settings.fanMode &&
+            settings.fanMode !== 'fixed' &&
+            settingsOf(after, zone).least.now === settingsOf(after, zone).mostDay.now
+              ? {
+                  speed:
+                    'By day the fan stays at one speed all the same, as "least" and "mostDay" are equal. Lower "least" for it to follow anything.',
+                }
+              : {}),
             ...(settings.plugMode === 'timer' && ['overheatOff', 'coldOff', 'leastTimes'].some(name => settingsOf(after, zone)[name].now === true)
               ? { protections: 'The protections against heat, cold and short runs do not hold in plugMode "timer".' }
               : {}),
@@ -416,13 +425,20 @@ export const WRITE_TOOLS: readonly Tool[] = [
         ...(lamps.length > 0
           ? {
               lampModules: lamps.map(lamp => {
-                const { lightsOn, lightsOff, brightness } = settingsOf(lamp, zone);
-                return { id: lamp.id, name: nameOf(lamp), lightsOn: lightsOn.now, lightsOff: lightsOff.now, brightness: brightness.now };
+                const { lightsOn, lightsOff, brightness, overheatAt } = settingsOf(lamp, zone);
+                return {
+                  id: lamp.id,
+                  name: nameOf(lamp),
+                  lightsOn: lightsOn.now,
+                  lightsOff: lightsOff.now,
+                  brightness: brightness.now,
+                  overheatAt: overheatAt.now,
+                };
               }),
               lampNote:
                 stage === 'drying' || stage === 'germination'
                   ? 'These lamps are kept dark for this stage and keep their times for afterwards.'
-                  : 'The preset does not change the times of these lamps. Do their hours suit the stage? Set them with change_settings.',
+                  : 'The preset does not change the times of these lamps. Do their hours suit the stage, and is overheatAt well over the day temperature? Set them with change_settings.',
             }
           : {}),
         plansRunning: here.flatMap((device, index) => {

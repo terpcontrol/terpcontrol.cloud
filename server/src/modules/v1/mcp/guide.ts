@@ -80,7 +80,7 @@ const BASICS = `# How Terp Control fits together
 - **Device**: a module that measures and regulates. Types:
   - controller: the tent controller. Regulates a whole tent. It dims the lamp itself; everything else runs through smart sockets paired with it (heater, dehumidifier, exhaust, humidifier, CO2 valve ...). Without a socket for a job, that job is not done, whatever the target says.
   - fridge: a grow fridge with compressor, heater, CO2 valve, lamp and fans built in. It can cool, and may have smart sockets too.
-  - plug: a stand-alone smart socket with its own sensor or a timer.
+  - plug: the Plantalytix Socket, as the app calls it - no socket of a controller, but a device of its own with its own sensor or a timer.
   - fan: an AIR fan whose speed follows temperature and humidity, or stays at a set speed (fanMode "fixed", as it comes). Its day is what its own light sensor sees, not a schedule.
   - light: a stand-alone lamp module with its own schedule.
 - **Grow**: a batch of plants with phases (germination, seedling, vegetative, flowering, drying, curing), a diary and harvests. A phase is a record; a climate is what devices are set to. Changing one does not always change the other.
@@ -242,8 +242,8 @@ Patterns:
 - CO2 target not reached: empty bottle, closed valve, a leaking tent or an exhaust running.
 - Values frozen or gaps: the device was offline, or the sensor failed; look for a sensor message in get_events.
 - A target that "changes back by itself": a running plan.
-- A stand-alone lamp module dark by day: its space germinates or dries, its two times are the same, or its temperature sensor does not answer.
-- A stand-alone socket (plug) off all the time: no reading from its sensor, which it needs in every mode but "timer"; or a protection holds it.
+- A stand-alone lamp module dark by day: its space germinates or dries, it is more than 1 °C over its overheatAt, its brightness is 0, its two times are the same, or its temperature sensor does not answer.
+- A Plantalytix Socket (plug) off all the time: no reading from its sensor, which it needs in every mode but "timer" (and the CO2 sensor for "co2"); or a protection holds it.
 `;
 
 export const TOPICS = {
