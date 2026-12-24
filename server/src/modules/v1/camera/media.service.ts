@@ -177,6 +177,21 @@ export class MediaService {
     return this.media.find({ cameraId, kind: 'timelapse', window, capturedAt, spanEndsAt }).sort({ createdAt: -1 }).lean<MediaDocument[]>();
   }
 
+  /** A made film of one place that begins before an instant and goes on past it. */
+  public filmAcross(cameraId: string, window: MediaWindow, spaceId: string, at: Date): Promise<MediaDocument | null> {
+    return this.media
+      .findOne({
+        cameraId,
+        kind: 'timelapse',
+        window,
+        filmedIn: [spaceId],
+        capturedAt: { $lt: at },
+        endsAt: { $gt: at },
+        'render.status': { $nin: ['queued', 'rendering'] },
+      })
+      .lean<MediaDocument>();
+  }
+
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {
     // Nothing is held back here: this lists a camera's own stills and films, and
     // neither carries a space or an uploader.

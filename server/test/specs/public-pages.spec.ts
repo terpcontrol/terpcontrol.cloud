@@ -736,6 +736,20 @@ describe('one still of a shared camera', () => {
     const page = await anonymous().get(`/v1/shared/${link.token}`).expect(200);
     expect(page.body.subject.grow.coverMediaId).toBe(cover);
     await anonymous().get(`/v1/media/${cover}/content?share=${link.token}`).expect(200);
+
+    // Without the cameras it is refused, so the link is not told of it: nor of a film, which a camera took as well.
+    const blind = await linkOnto({ type: 'grow', id: run.id }, { includeCameras: false });
+    await setRow('grows', { id: run.id }, { filmMediaId: cover });
+    const told = (await anonymous().get(`/v1/shared/${blind.token}`).expect(200)).body.subject.grow;
+    const report = (await anonymous().get(`/v1/shared/${blind.token}/report`).expect(200)).body;
+    await anonymous().get(`/v1/media/${cover}/content?share=${blind.token}`).expect(404);
+    for (const page of [told, report]) expect(page).toMatchObject({ coverMediaId: null, filmMediaId: null });
+
+    const upload = owner.client.post('/v1/media').field('kind', 'photo').field('growId', run.id);
+    const photo = (await upload.attach('file', A_JPEG, 'leaf.jpg').expect(201)).body.id;
+    await owner.client.patch(`/v1/grows/${run.id}`).send({ coverMediaId: photo }).expect(200);
+    expect((await anonymous().get(`/v1/shared/${blind.token}`).expect(200)).body.subject.grow.coverMediaId).toBe(photo);
+    await anonymous().get(`/v1/media/${photo}/content?share=${blind.token}`).expect(200);
   });
   /** A cover is shown publicly, so naming somebody else's picture, an avatar or an export would publish it. */
   it('takes as a cover only a picture of the grow or a camera still', async () => {

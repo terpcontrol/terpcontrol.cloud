@@ -108,6 +108,18 @@ export class GrowChaptersService {
   }
 
   /**
+   * The cover and the film the grow as a whole is told under. A link that was made without the cameras is refused both
+   * where a camera took them, so it is not pointed at them either; a grow's own address serves them (`belongsToGrow`).
+   */
+  public async toldUnder(grow: GrowDocument, grant: Grant): Promise<Pick<GrowDocument, 'coverMediaId' | 'filmMediaId'>> {
+    const { coverMediaId, filmMediaId } = grow;
+    if (grant.grantee !== 'share' || grant.includeCameras) return { coverMediaId, filmMediaId };
+
+    const photo = coverMediaId && (await this.media.exists({ id: coverMediaId, cameraId: null }));
+    return { coverMediaId: photo ? coverMediaId : null, filmMediaId: null };
+  }
+
+  /**
    * What a chapter is seen by: its cover and its films. `lines` are the lines it tells.
    *
    * The cover is the lit still nearest the middle of the chapter as its reader

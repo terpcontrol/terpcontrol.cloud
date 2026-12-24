@@ -270,7 +270,7 @@ function Chapter({
       </div>
       {/* What the chapter was like to look at: its film, and its days. */}
       <div className={styles.chapterWays} data-print="omit">
-        {chapter.films.length > 0 ? <PlayButton of={name} onPlay={() => setPlaying(filmsOf(t, name, chapter.films))} className={ui.button} /> : null}
+        {chapter.films?.length > 0 ? <PlayButton of={name} onPlay={() => setPlaying(filmsOf(t, name, chapter.films))} className={ui.button} /> : null}
         <Link to={atChapter(diaryTo, chapter.phaseId)} className={ui.button} aria-label={t('grow.phases.openDiaryOf', { name })}>
           {t('grow.phases.openDiary')}
         </Link>

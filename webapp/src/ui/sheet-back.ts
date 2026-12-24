@@ -13,8 +13,8 @@ import { useEffect, useRef } from 'react';
  * than stepping back itself: a step back races the navigation a sheet's own
  * button may have started in the same breath, and loses it. The next sheet
  * takes a spent entry over, so a page gathers one however many sheets it
- * opens, and Back from a spent entry is passed on to the page - the press was
- * meant for it. An entry whose sheet is gone without a word - the page was
+ * opens - and one more for each picture opened over a sheet - and Back from a
+ * spent entry is passed on to the page - the press was meant for it. An entry whose sheet is gone without a word - the page was
  * loaded again over it - is spent like any other.
  */
 const SPENT = 'spent';
@@ -56,7 +56,7 @@ const onPop = () => {
     top.close();
     // A sheet that did not go - it is busy, or asks first - stands on an entry of its own again.
     setTimeout(() => open.includes(top) && stand(top), 0);
-  } else if (spent(left.sheet) && was.sheet === undefined && was.key === left.key) window.history.back();
+  } else if (spent(left.sheet) && (was.sheet === undefined || spent(was.sheet)) && was.key === left.key) window.history.back();
 };
 
 /**

@@ -127,6 +127,21 @@ export class TimelapseContextService {
     return places.filter(spaceId => spaceId !== null && stood.includes(spaceId));
   }
 
+  /** When grows began in a place, inside a span where one is given: the instants its week films are cut at. */
+  public async growStartsIn(spaceId: string, span?: Span): Promise<Date[]> {
+    const began = await this.grows
+      .find(
+        {
+          'placements.spaceId': spaceId,
+          ...(span ? { 'placements.0.startedAt': { $gte: span.startsAt, $lt: span.endsAt } } : {}),
+        },
+        { startedAt: 1, placements: { $slice: 1 } },
+      )
+      .lean<Pick<GrowDocument, 'startedAt' | 'placements'>[]>();
+
+    return began.filter(({ placements: [first] }) => first.spaceId === spaceId).map(({ placements: [first] }) => first.startedAt);
+  }
+
   /**
    * The grow the frames are of: the one that, or a phase of which, begins where
    * the film does, else the last begun of those that stood where it shows.

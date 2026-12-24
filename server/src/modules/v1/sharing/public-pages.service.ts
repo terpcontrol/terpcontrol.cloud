@@ -130,7 +130,7 @@ export class PublicPagesService {
     const until = storyEndsAt(range, now);
     const seen = growUpTo(grow, until);
 
-    const [hide, plants, harvests, owner, page, totals, zone, chapters] = await Promise.all([
+    const [hide, plants, harvests, owner, page, totals, zone, chapters, toldUnder] = await Promise.all([
       this.grows.redaction(grant),
       this.grows.plantsOf(grow.id),
       harvestLinesOf(this.entries, [grow.id]),
@@ -139,6 +139,7 @@ export class PublicPagesService {
       this.report.totalsOf(grow.id, grant),
       this.grows.zoneOf(grow),
       this.chapters.read(grow.id, grant, now),
+      this.chapters.toldUnder(grow, grant),
     ]);
 
     const stood = plantsUpTo(plants, until);
@@ -170,8 +171,7 @@ export class PublicPagesService {
       stageGroups,
       plantCount: hide.counts ? null : plants.length,
       strains: [...new Set(plants.map(plant => plant.strain))],
-      coverMediaId: grow.coverMediaId,
-      filmMediaId: grow.filmMediaId,
+      ...toldUnder,
       range: isoRange(range),
       includeCameras: grant.includeCameras,
       readingNames: readingNamesOf([grow])[0].readings,

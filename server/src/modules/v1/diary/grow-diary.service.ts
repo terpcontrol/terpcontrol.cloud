@@ -301,9 +301,13 @@ export class GrowDiaryService {
     const phase = headlinePhaseAt(grow, at);
     // A film is cut on the calendar's weeks, which are not the grow's: it is this week's where most of it lies here,
     // which is where its middle does.
-    const film =
-      world.films.find(one => (one.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS && within(week, middleOfFilm(one, horizon))) ??
-      null;
+    // Where another grow began beside this one its week is two films, and the longer tells more of it.
+    const film = world.films
+      .filter(one => (one.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS && within(week, middleOfFilm(one, horizon)))
+      .reduce<(typeof world.films)[number] | null>(
+        (best, one) => (best === null || (one.lengthSeconds ?? 0) > (best.lengthSeconds ?? 0) ? one : best),
+        null,
+      );
     const last = week.days[week.days.length - 1]?.dayNumber ?? week.dayFrom;
 
     return {

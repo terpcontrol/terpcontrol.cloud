@@ -75,12 +75,13 @@ export class GrowReportService {
     const { grow, range, horizon, zone } = world;
     const origin = growOriginOf(grow);
 
-    const [hide, plants, diary, totals, cameras] = await Promise.all([
+    const [hide, plants, diary, totals, cameras, toldUnder] = await Promise.all([
       this.grows.redaction(grant),
       this.grows.plantsOf(growId),
       this.diaryOf(growId, grant),
       this.totalsOf(growId, grant),
       this.chapters.camerasOf(world),
+      this.chapters.toldUnder(grow, grant),
     ]);
 
     const told = await Promise.all(world.chapters.map(chapter => this.chapterOf(chapter, { ...world, hide, diary, cameras })));
@@ -100,8 +101,7 @@ export class GrowReportService {
       dayCount: growDayUpTo(origin, horizon, zone),
       plantCount: hide.counts ? null : plants.length,
       strains: [...new Set(plants.map(plant => plant.strain))],
-      coverMediaId: grow.coverMediaId,
-      filmMediaId: grow.filmMediaId,
+      ...toldUnder,
       // Newest first, which is the order the chapters are read in.
       phases: told.reverse(),
       harvest: harvestOf(plants, diary, hide, range),

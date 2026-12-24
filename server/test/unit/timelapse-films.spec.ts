@@ -9,6 +9,7 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { CamerasService } from '@modules/v1/camera/cameras.service';
 import { EntitlementService } from '@modules/v1/camera/entitlement.service';
 import { MediaService } from '@modules/v1/camera/media.service';
+import { periodAround } from '@modules/v1/camera/film-periods';
 import { SeriesReader } from '@modules/v1/camera/series-reader';
 import { StillDeletionService } from '@modules/v1/camera/still-deletion.service';
 import { TimelapseContextService } from '@modules/v1/camera/timelapse-context.service';
@@ -37,6 +38,7 @@ const PREMIUM = {
   priceLabel: '',
 };
 
+const WEEK_FILM = { window: 'week' as const, frameIntervalMs: 14 * MINUTE, refreshMs: 4 * HOUR };
 const DAY_FILM = { window: 'day' as const, frameIntervalMs: 2 * MINUTE, refreshMs: HOUR };
 
 interface Builder {
@@ -46,7 +48,8 @@ interface Builder {
   sweep(camera: CameraDocument): Promise<void>;
   framesFor(...asked: unknown[]): Promise<{ all: unknown[]; frames: unknown[] }>;
   context: TimelapseContextService;
-  buildRolling(camera: CameraDocument, rolling: typeof DAY_FILM, zone: string | null): Promise<void>;
+  buildRolling(camera: CameraDocument, rolling: typeof DAY_FILM | typeof WEEK_FILM, zone: string | null): Promise<void>;
+  cutForGrows(camera: CameraDocument): Promise<void>;
   writeFilm(directory: string, film: string): Promise<void>;
   renderQueued(): void;
 }
@@ -790,5 +793,129 @@ describe('the films of a camera that moved', () => {
     await deletion.delete(camera, on(8));
     await builder.drainTheQueue();
     expect((await films()).map(one => [one.filmedIn, one.lengthSeconds])).toEqual([[[TENT], Math.round((5 * 6 - 3) / 25)]]);
+  });
+});
+
+describe('the film of the week a grow began in', () => {
+  // The last whole week, and the one before it.
+  const thisWeek = periodAround('week', new Date(), null).startsAt.getTime();
+  const lastWeek = thisWeek - 7 * DAY;
+  const weekBefore = lastWeek - 7 * DAY;
+
+  const began = async (at: number, id = 'a-grow', spaceId = TENT): Promise<void> => {
+    await db.grows.create({
+      id,
+      ownerId: 'an-owner',
+      name: id,
+      type: 'photoperiod',
+      slug: id,
+      startedAt: new Date(at),
+      placements: [{ id: `${id}-stay`, spaceId, startedAt: new Date(at), endedAt: null, plantIds: null }],
+      phases: [],
+    });
+  };
+  const spans = async (): Promise<[number, number][]> =>
+    (await films())
+      .filter(film => film.window === 'week' && film.capturedAt.getTime() < thisWeek)
+      .map((film): [number, number] => [film.capturedAt.getTime(), film.endsAt!.getTime()])
+      .sort(([one], [other]) => one - other);
+  const week = (from: number) => pictures(from, from + 7 * DAY, last);
+  const last = 3 * HOUR;
+
+  // The builder walks back from the open week, whose film is none of these.
+  beforeEach(() => pictures(thisWeek, thisWeek + 1, 1));
+
+  it('begins with the grow, and what stood there before has one of its own', async () => {
+    const start = lastWeek + 2 * DAY + 3 * HOUR;
+    await week(lastWeek);
+    await began(start);
+    await began(lastWeek + 4 * DAY, 'elsewhere', 'another-tent');
+
+    await builder.buildRolling(camera, WEEK_FILM, null);
+
+    expect(await spans()).toEqual([
+      [lastWeek, lastWeek + 2 * DAY],
+      [start, thisWeek - last],
+    ]);
+    // Up to date: another pass makes nothing again.
+    const made = encoded;
+    await builder.buildRolling(camera, WEEK_FILM, null);
+    await builder.cutForGrows(camera);
+    expect(encoded).toBe(made);
+  });
+
+  it('is cut also where it was made whole long before, and follows a start that is moved', async () => {
+    await week(weekBefore);
+    await week(lastWeek);
+    await builder.buildRolling(camera, WEEK_FILM, null);
+    expect(await spans()).toHaveLength(2);
+
+    await began(weekBefore + 3 * DAY);
+    await builder.buildRolling(camera, WEEK_FILM, null);
+    expect(await spans()).toHaveLength(2);
+    await builder.cutForGrows(camera);
+    expect((await spans()).slice(0, 2)).toEqual([
+      [weekBefore, weekBefore + 3 * DAY - last],
+      [weekBefore + 3 * DAY, lastWeek - last],
+    ]);
+
+    const moved = new Date(weekBefore + 5 * DAY);
+    await db.grows.updateOne({ id: 'a-grow' }, { $set: { startedAt: moved, 'placements.0.startedAt': moved } });
+    await builder.cutForGrows(camera);
+    expect(await spans()).toEqual([
+      [weekBefore, weekBefore + 5 * DAY - last],
+      [weekBefore + 5 * DAY, lastWeek - last],
+      [lastWeek, thisWeek - last],
+    ]);
+  });
+
+  it('stays whole where no picture is left of it, or retention may have taken some', async () => {
+    await week(lastWeek);
+    await builder.buildRolling(camera, WEEK_FILM, null);
+    await began(lastWeek + 3 * DAY);
+
+    premium = { ...PREMIUM, enforced: true, freeRetention: true, freeStillDays: 1 };
+    builder = start();
+    await builder.cutForGrows(camera);
+    expect(await spans()).toEqual([[lastWeek, thisWeek - last]]);
+
+    premium = PREMIUM;
+    builder = start();
+    await db.media.deleteMany({ kind: 'still' });
+    await builder.cutForGrows(camera);
+    expect(await spans()).toEqual([[lastWeek, thisWeek - last]]);
+  });
+
+  it('is the grow´s part where somebody asks for that week, and the other where they ask for a day before', async () => {
+    const start = lastWeek + 3 * DAY;
+    await week(lastWeek);
+    await began(start);
+
+    const film = await make({ window: 'week' });
+    expect([film.capturedAt.getTime(), film.endsAt!.getTime()]).toEqual([start, thisWeek]);
+    const before = await make({ window: 'week', startsAt: iso(lastWeek + DAY) });
+    expect([before.capturedAt.getTime(), before.endsAt!.getTime()]).toEqual([lastWeek, start]);
+    // The builder takes both for what it would have made.
+    await builder.buildRolling(camera, WEEK_FILM, null);
+    expect(await spans()).toEqual([
+      [lastWeek, start],
+      [start, thisWeek],
+    ]);
+  });
+
+  it('is made again of its own part where stills of it are deleted', async () => {
+    const start = lastWeek + 3 * DAY;
+    await week(lastWeek);
+    await began(start);
+    await builder.buildRolling(camera, WEEK_FILM, null);
+    const ofTheGrow = (await films()).find(film => film.capturedAt.getTime() === start)!;
+
+    expect(await builder.remake(ofTheGrow)).toBe(true);
+    await builder.drainTheQueue();
+
+    expect(await spans()).toEqual([
+      [lastWeek, start - last],
+      [start, thisWeek],
+    ]);
   });
 });

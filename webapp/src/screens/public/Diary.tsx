@@ -77,7 +77,9 @@ const tabsOf = (page: PublicGrowPage): GrowTab[] =>
 export function Diary({ page, address, now, tab = 'diary', base, banner, aside, curves, earlier }: DiaryProps) {
   const { t } = useTranslation();
   const { picture } = address;
-  const chosen = useChosenChapter(page.chapters);
+  // A server from before the phases says none, for the moments of an update.
+  const chapters = page.chapters ?? [];
+  const chosen = useChosenChapter(chapters);
   const { chapter } = chosen;
   // The grow's cover, else its newest picture the reader may see; a diary with neither opens on its name, not on an empty frame.
   const newest = page.weeks.flatMap(week => week.days).flatMap(picturesOfDay)[0]?.mediaId ?? null;
@@ -162,7 +164,7 @@ export function Diary({ page, address, now, tab = 'diary', base, banner, aside, 
       />
 
       {byPhase(tab) ? (
-        <PhaseStrip chapters={page.chapters} chosen={chosen} wholeGrow={wholeGrow} coverMediaId={page.coverMediaId} filmMediaId={page.filmMediaId} picture={picture} />
+        <PhaseStrip chapters={chapters} chosen={chosen} wholeGrow={wholeGrow} coverMediaId={page.coverMediaId} filmMediaId={page.filmMediaId} picture={picture} />
       ) : null}
 
       {tab === 'diary' && chapter === null ? curves : null}
@@ -272,7 +274,7 @@ function PublicReport({ page, address, base }: { page: PublicGrowPage; address: 
       measurements={page.readingNames}
       byline={false}
       nameOf={({ phaseId, stage, preset }) =>
-        chapterName(t, page.chapters.find(chapter => chapter.phaseId === phaseId) ?? { stage, preset, split: null })
+        chapterName(t, page.chapters?.find(chapter => chapter.phaseId === phaseId) ?? { stage, preset, split: null })
       }
       whereOf={() => null}
       // The calendar the days are counted on is the grower's, whose zone a reader from outside is not told.

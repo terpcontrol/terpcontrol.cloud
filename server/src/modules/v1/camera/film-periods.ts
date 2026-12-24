@@ -22,6 +22,17 @@ export const periodAround = (window: RollingWindow, at: Date, zone: string | nul
   return { startsAt: startsAt.toJSDate(), endsAt: startsAt.plus({ [`${window}s`]: 1 }).toJSDate() };
 };
 
+/**
+ * A period cut where something began in it, oldest first: the week a grow began in is a film of what stood there before
+ * and one of the grow, from its first picture.
+ */
+export const cutAt = (period: Span, instants: readonly Date[]): Span[] => {
+  const inside = instants.map(at => at.getTime()).filter(at => at > period.startsAt.getTime() && at < period.endsAt.getTime());
+  const cuts = [...new Set(inside)].sort((one, other) => one - other).map(at => new Date(at));
+
+  return [period.startsAt, ...cuts].map((startsAt, index) => ({ startsAt, endsAt: cuts[index] ?? period.endsAt }));
+};
+
 /** The period just before this one. */
 export const periodBefore = (window: RollingWindow, period: Span, zone: string | null | undefined): Span =>
   periodAround(window, new Date(period.startsAt.getTime() - 1), zone);
