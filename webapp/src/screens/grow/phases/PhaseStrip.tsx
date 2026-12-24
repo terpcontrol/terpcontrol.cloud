@@ -1,5 +1,5 @@
 import { Leaf, Play } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GrowChapter } from '@fg2/shared-types/v1';
 import { THUMBNAIL_WIDTH } from '@/api/session';
@@ -46,6 +46,11 @@ export function PhaseStrip({ chapters, chosen, wholeGrow = true, coverMediaId, f
       row.current.scrollLeft = left - card.offsetWidth / 2;
   }, [chosenId]);
 
+  // A card reached with the keyboard is seen whole and clear of the veil: a browser leaves one alone that shows in part.
+  const showFocused = ({ target }: FocusEvent<HTMLElement>) => {
+    if (target.matches(':focus-visible')) target.closest('li')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
+
   // The veil over the cards at the edge, while there are more beyond it.
   const [goesOn, setGoesOn] = useState(false);
   useEffect(() => {
@@ -69,7 +74,14 @@ export function PhaseStrip({ chapters, chosen, wholeGrow = true, coverMediaId, f
 
   return (
     <>
-      <ul ref={row} className={`${ui.scrollRow} ${styles.strip}`} data-goes-on={goesOn} aria-label={t('grow.phases.label')} data-print="omit">
+      <ul
+        ref={row}
+        className={`${ui.scrollRow} ${styles.strip}`}
+        data-goes-on={goesOn}
+        aria-label={t('grow.phases.label')}
+        data-print="omit"
+        onFocus={showFocused}
+      >
         <PhaseCard
           name={t(wholeGrow ? 'grow.phases.whole' : 'grow.phases.everything')}
           days={null}

@@ -323,13 +323,15 @@ way and what the code has to respect. Internal notes on the camera exist.
   2026-09-23) exists only on the hotfix branch `patch-2026-09-23`, not in this builder.
 - **The week a grow began in has a second film, from the grow's start** (Chris, 2026-12-24: cut the first week film at
   the start of the grow; whoever reads a grow from outside is played only films that lie wholly inside it, and had none
-  of its first days). It stands beside the week's own (`filmFirstWeeks`) and never in its place, which
-  the session of that day decided and Chris has not confirmed: a film cut in two was tried first, and deleted good films wherever a part could not be made as well as before - stills thinned to one an
-  hour or swept, an encode that failed, films from before the app rewrite, whose weeks ran from Thursday to Thursday.
-  Every pass looks at every grow of the camera's places, so grows from before have it made too, also from thinned
-  stills, and one whose start was moved gets a new one; the old one stays. A day and a month have none, which no diary
-  plays. The grow's own diary and report tell its first week by that film for its owner as well (`watchableOf`); the
-  weekly recap and a request for that week are of the week's own.
+  of its first days). That it stands beside the week's own (`filmFirstWeeks`) and never in its place is the session's
+  decision, which Chris has not confirmed: a film cut in two was tried first, and deleted good films wherever a part
+  could not be made as well as before - stills thinned to one an hour or swept, an encode that failed, films from
+  before the app rewrite, whose weeks ran from Thursday to Thursday. Every pass looks at every grow of the camera's
+  places, so grows from before have it made too, also from thinned stills, and one whose start was moved gets a new
+  one; the old one stays. A day and a month have none, which no diary plays. The grow's own diary and report tell its
+  first week by that film for its owner as well, unless the week's own reaches a day further (`watchableOf`). The
+  weekly recap, a request for that week and the camera page's "Week" (`isRestOfAWeek`) are of the week's own, so
+  **no reader may take the newest week film for the week's**.
 - The open period is rebuilt only after 1 h (day), 4 h (week) or 12 h (month) of new stills past the film's end, a
   closed one once - it counts as unfinished only while a still lies a whole frame interval past its film's end, since
   that end is the last frame and stills come closer together than frames do. Frames at least 2, 14 or 60 min apart, 25 fps; fewer than 13 frames make no film. ffmpeg

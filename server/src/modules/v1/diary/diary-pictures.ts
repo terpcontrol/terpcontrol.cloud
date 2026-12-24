@@ -169,7 +169,7 @@ const reaches = (span: Pick<Span, 'startsAt'>): QueryFilter<MediaDocument> => ({
   $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }],
 });
 
-export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'capturedAt' | 'endsAt' | 'lengthSeconds'>;
+export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'window' | 'capturedAt' | 'endsAt' | 'lengthSeconds'>;
 
 /**
  * The week films the timelapse builder has already made that reach into a
@@ -185,17 +185,17 @@ export const weekFilmsOf = (
   spaceIds: readonly string[],
   span: Span,
   range: AccessRange,
-): Promise<WeekFilm[]> => filmsOf<WeekFilm>(media, ['week'], views, spaceIds, span, range);
+): Promise<WeekFilm[]> => filmsOf(media, ['week'], views, spaceIds, span, range);
 
 /** One still being made, or that failed to be, has nothing to play and is left out. */
-const filmsOf = async <F extends WeekFilm>(
+const filmsOf = async (
   media: Model<MediaDocument>,
   windows: NonNullable<MediaDocument['window']>[],
   views: readonly GrowView[],
   spaceIds: readonly string[],
   span: Span,
   range: AccessRange,
-): Promise<F[]> => {
+): Promise<WeekFilm[]> => {
   if (views.length === 0) return [];
   const held = picturesWithinRange(range);
 
@@ -210,19 +210,26 @@ const filmsOf = async <F extends WeekFilm>(
       },
       { id: 1, cameraId: 1, window: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1 },
     )
-    .lean<F[]>();
+    .lean<WeekFilm[]>();
 };
+
+/** Two films of one week are made at different times of its last day; one that reaches further past it is of other days too. */
+const SAME_END_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The films with something to watch, and of a grow's first week the one from its start: the week's own, which begins on
- * the Monday before it, is told only where the camera has no other.
+ * the Monday before it, is told only where the camera has no other that reaches as far.
  */
-export const watchableOf = <F extends WeekFilm>(films: readonly F[], grow: Pick<GrowDocument, 'startedAt'>): F[] => {
+export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument, 'startedAt'>): WeekFilm[] => {
   const watchable = films.filter(film => (film.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS);
   const start = grow.startedAt.getTime();
-  const fromTheStart = new Set(watchable.filter(film => film.capturedAt.getTime() === start).map(film => film.cameraId));
+  const reach = (film: WeekFilm): number => (film.endsAt ?? film.capturedAt).getTime();
+  const fromTheStart = watchable.filter(film => film.window === 'week' && film.capturedAt.getTime() === start);
 
-  return watchable.filter(film => film.capturedAt.getTime() >= start || !fromTheStart.has(film.cameraId));
+  return watchable.filter(
+    film =>
+      film.capturedAt.getTime() >= start || !fromTheStart.some(one => one.cameraId === film.cameraId && reach(film) <= reach(one) + SAME_END_MS),
+  );
 };
 
 /** A film this short is the first frames of a week that has only begun: nothing to watch yet. */
@@ -237,8 +244,6 @@ export const endOfFilm = (film: Pick<MediaDocument, 'capturedAt' | 'endsAt'>, ho
 export const middleOfFilm = (film: Pick<MediaDocument, 'capturedAt' | 'endsAt'>, horizon: Date): Date =>
   new Date((film.capturedAt.getTime() + endOfFilm(film, horizon).getTime()) / 2);
 
-export type ChapterFilmRow = WeekFilm & Pick<MediaDocument, 'window'>;
-
 /**
  * The films a chapter of the grow may be told by: its weeks', and those made of
  * a phase, by the same rules as `weekFilmsOf`.
@@ -249,4 +254,4 @@ export const chapterFilmsOf = (
   spaceIds: readonly string[],
   span: Span,
   range: AccessRange,
-): Promise<ChapterFilmRow[]> => filmsOf<ChapterFilmRow>(media, ['week', 'phase'], views, spaceIds, span, range);
+): Promise<WeekFilm[]> => filmsOf(media, ['week', 'phase'], views, spaceIds, span, range);

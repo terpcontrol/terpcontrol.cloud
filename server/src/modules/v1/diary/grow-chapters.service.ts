@@ -14,7 +14,7 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { spacesDuring } from '../grow/grow-places';
 import { growUpTo } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
-import { ChapterFilmRow, GrowView, chapterFilmsOf, endOfFilm, middleOfFilm, viewsOf, watchableOf } from './diary-pictures';
+import { GrowView, WeekFilm, chapterFilmsOf, endOfFilm, middleOfFilm, viewsOf, watchableOf } from './diary-pictures';
 import { DIARY_KINDS, writtenFor } from './diary-entries';
 import { dateStartOf, horizonOf } from './grow-calendar';
 
@@ -88,10 +88,13 @@ export class GrowChaptersService {
     const grow = growUpTo(await this.grows.requireFor(growId, grant), until);
     const horizon = horizonOf(grow, until);
     const zone = await this.grows.zoneOf(grow);
+    const firstDay = range.startsAt && growDayAt(growOriginOf(grow), range.startsAt, zone);
     const chapters = [...stageSpansOf(grow, horizon, zone), ...splitSpansOf(grow, horizon, zone)]
       .sort((one, other) => one.startsAt.getTime() - other.startsAt.getTime())
       .filter(chapter => overlapsRange(range, chapter.startsAt, chapter.endsAt ?? horizon))
-      .map(chapter => fromTheWindowOn(chapter, range.startsAt && growDayAt(growOriginOf(grow), range.startsAt, zone)));
+      // The day a phase changes on is the new one's, so the one before has none left in a window that begins that midnight.
+      .filter(chapter => firstDay === null || chapter.dayTo >= firstDay)
+      .map(chapter => fromTheWindowOn(chapter, firstDay));
 
     return { grow, grant, range, horizon, zone, closed: closedBefore(range, now), chapters };
   }
@@ -228,16 +231,16 @@ export const linesOfChapter = (chapter: Chapter, lines: readonly EntryDocument[]
  * the one that shows the most of it. A film says the days it shows, also where
  * they reach past the chapter's own.
  */
-const filmsToldOf = (chapter: Chapter, films: readonly ChapterFilmRow[], { grow, horizon, zone }: ChapterWorld): ChapterFilm[] => {
+const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horizon, zone }: ChapterWorld): ChapterFilm[] => {
   const watchable = watchableOf(films, grow);
   const startsAt = chapter.startsAt.getTime();
   const endsAt = (chapter.endsAt ?? horizon).getTime();
-  const endOf = (film: ChapterFilmRow): number => endOfFilm(film, horizon).getTime();
-  const middleOf = (film: ChapterFilmRow): number => middleOfFilm(film, horizon).getTime();
+  const endOf = (film: WeekFilm): number => endOfFilm(film, horizon).getTime();
+  const middleOf = (film: WeekFilm): number => middleOfFilm(film, horizon).getTime();
 
   const ofPhase = watchable
     .filter(film => film.window === 'phase' && film.capturedAt.getTime() === startsAt)
-    .reduce<ChapterFilmRow | null>((best, film) => (best === null || endOf(film) > endOf(best) ? film : best), null);
+    .reduce<WeekFilm | null>((best, film) => (best === null || endOf(film) > endOf(best) ? film : best), null);
   const told = ofPhase ? [ofPhase] : [];
 
   const weeks = watchable.filter(film => film.window === 'week');
@@ -255,8 +258,8 @@ const filmsToldOf = (chapter: Chapter, films: readonly ChapterFilmRow[], { grow,
   }
 
   if (told.length === 0) {
-    const shown = (film: ChapterFilmRow): number => Math.min(endOf(film), endsAt) - Math.max(film.capturedAt.getTime(), startsAt);
-    const most = weeks.reduce<ChapterFilmRow | null>((best, film) => (best === null || shown(film) > shown(best) ? film : best), null);
+    const shown = (film: WeekFilm): number => Math.min(endOf(film), endsAt) - Math.max(film.capturedAt.getTime(), startsAt);
+    const most = weeks.reduce<WeekFilm | null>((best, film) => (best === null || shown(film) > shown(best) ? film : best), null);
     if (most && shown(most) > 0) told.push(most);
   }
 

@@ -1097,6 +1097,27 @@ describe('the chapters a diary is entered by', () => {
     expect((await read(stranger))[0].films.map(one => one.mediaId)).toEqual(['film-of-the-grow']);
   });
 
+  it('keep the week´s own film beside one of the phase, and one that goes on past the week', async () => {
+    const { startedAt } = (await db.grows.findOne({ id: GROW }))!;
+    const ofThePhase = film('film-phase', 'phase', startedAt, onDay(2, 0));
+    await db.media.create([film('film-week', 'week', onDay(-1, -8), onDay(6, -8)), ofThePhase]);
+    expect((await read())[0].films.map(one => one.mediaId)).toEqual(['film-week', 'film-phase']);
+
+    // From before weeks began on Mondays: it reaches days the film from the start does not.
+    await db.media.deleteMany({});
+    await db.media.create([film('film-old', 'week', onDay(-1, -8), onDay(6, -8)), film('film-of-the-grow', 'week', startedAt, onDay(3, -8))]);
+    expect((await read())[0].films.map(one => one.mediaId)).toEqual(['film-old']);
+  });
+
+  it('leave out a phase that has no day left in a window that begins as the next does', async () => {
+    const seen = await read(await linked({ startsAt: onDay(8, -8), endsAt: null }));
+
+    expect(seen.map(chapter => [chapter.phaseId, chapter.dayFrom])).toEqual([
+      ['phase-veg', 8],
+      ['phase-flower', 23],
+    ]);
+  });
+
   it('show no picture and no film through a link that carries no cameras', async () => {
     await db.media.create([still('still-veg', 15), film('film-veg', 'week', onDay(8, 0), onDay(15, 0))]);
 

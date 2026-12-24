@@ -907,6 +907,18 @@ describe('the film of the week a grow began in', () => {
     expect(await spans()).toEqual([[lastWeek, thisWeek - last]]);
   });
 
+  it('does not stand in for the week´s own where that one is gone', async () => {
+    await week(lastWeek);
+    await began(lastWeek + 3 * DAY);
+    await pass();
+    const both = await spans();
+    await media.delete((await films()).find(film => film.capturedAt.getTime() === lastWeek)!.id);
+
+    await pass();
+
+    expect(await spans()).toEqual(both);
+  });
+
   it('is the week´s own where somebody asks for that week', async () => {
     await week(lastWeek);
     await began(lastWeek + 3 * DAY);

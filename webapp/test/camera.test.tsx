@@ -1654,6 +1654,17 @@ describe('the films', () => {
       expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-longer');
     });
 
+    it('plays the week whole, not the film from the start of a grow that began in it', () => {
+      const ofTheWeek = ofPhase({ id: 'film-week', window: 'week', capturedAt: '2026-09-07T00:00:00.000Z', endsAt: '2026-09-13T23:50:00.000Z' });
+      const ofTheGrow = { ...ofTheWeek, id: 'film-from-the-start', capturedAt: '2026-09-09T10:00:00.000Z', endsAt: '2026-09-13T23:58:00.000Z' };
+      state.films = [ofTheGrow, ofTheWeek];
+      const { container } = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Week' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
+
+      expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-week');
+    });
+
     it('asks once more for a film that was given up, from its row in the list, and offers it to nobody who may only look', () => {
       const error = 'making this film was interrupted three times, so it is not tried again by itself';
       state.films = [ofPhase({ window: 'custom', render: { ...made, status: 'failed', error } })];

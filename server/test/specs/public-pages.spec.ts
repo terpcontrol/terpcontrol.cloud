@@ -403,6 +403,9 @@ describe('the tabs of a diary read from outside', () => {
     expect(stillsIn(pictures)).toContain(early);
     for (const body of [opened, pictures, report]) expect(stillsIn(body)).not.toContain(late);
     expect(report.phases).toHaveLength(1);
+    // The days of the window, as its one chapter says them.
+    expect(report.dayCount).toBe(11);
+    expect(report.phases[0].dayCount).toBe(11);
 
     // Asking for days outside the window widens nothing.
     const asked = (await anonymous().get(`/v1/shared/${link.token}/pictures?dayFrom=40&dayTo=60`).expect(200)).body;
@@ -1354,10 +1357,10 @@ describe('the report a link reads', () => {
     const mine = await read(owner.client);
 
     // The grow as it stood when the fortnight closed: still running, and as many
-    // days old as it was then rather than as it is now.
+    // days as the window has, which every figure beside it counts, rather than the grow's until now.
     expect(shared.endedAt).toBeNull();
     expect(shared.dayCount).toBeLessThan(mine.dayCount);
-    expect(shared.dayCount).toBe(26);
+    expect(shared.dayCount).toBe(11);
     expect(mine.endedAt).toEqual(expect.any(String));
 
     // One chapter, and it has not ended either - the phase after it, and the day

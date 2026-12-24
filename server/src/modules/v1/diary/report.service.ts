@@ -3,7 +3,7 @@ import { BY_THE_GROWER_EXPRESSION } from '@common/v1/entries';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { EntryKind, GrowReport, GrowReportPhase, GrowTotals, PhaseTargets } from '@fg2/shared-types/v1';
-import { STAGES_WITH_CLIMATE, growDayUpTo, growOriginOf } from '@fg2/shared-types/v1-schemas';
+import { STAGES_WITH_CLIMATE, growDayAt, growDayUpTo, growOriginOf } from '@fg2/shared-types/v1-schemas';
 import { Grant, isOutsider } from '@common/v1/access.types';
 import { peopleNamed, peopleOf } from '@common/v1/people';
 import { clampRange, seenOf, withinRange } from '@common/v1/range';
@@ -98,7 +98,8 @@ export class GrowReportService {
       type: grow.type,
       startedAt: grow.startedAt.toISOString(),
       endedAt: grow.endedAt?.toISOString() ?? null,
-      dayCount: growDayUpTo(origin, horizon, zone),
+      // Of a link's window, as every figure beside it is.
+      dayCount: growDayUpTo(origin, horizon, zone) - (range.startsAt ? Math.max(1, growDayAt(origin, range.startsAt, zone)) : 1) + 1,
       plantCount: hide.counts ? null : plants.length,
       strains: [...new Set(plants.map(plant => plant.strain))],
       ...toldUnder,

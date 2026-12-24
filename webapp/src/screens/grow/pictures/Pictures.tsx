@@ -15,7 +15,7 @@ import { enough, growStanding, standsIn, useMayWith } from '@/ui/session-access'
 import ui from '@/ui/ui.module.css';
 import { hasFilm, picturesOfDay, sourceOf, stageOfWeek, type GrowPicture } from '../diary/days';
 import { FilmCard } from '../diary/Film';
-import { daysOfChapter } from '../phases/chapters';
+import { chapterDays, daysOfChapter } from '../phases/chapters';
 import { PictureShow } from './PictureShow';
 import styles from './Pictures.module.css';
 
@@ -149,7 +149,7 @@ export function PicturesView({
     week.weekNumber === running
       ? t('grow.pictures.thisWeek', { day: week.dayFrom })
       : // In a phase its name is over the page, and two of its rows would carry the same week of it.
-        [chapter ? null : stageOfWeek(t, week), t('grow.diary.days', { from: week.dayFrom, to: week.dayTo })].filter(Boolean).join(' · ');
+        [chapter ? null : stageOfWeek(t, week), chapterDays(t, week)].filter(Boolean).join(' · ');
 
   // A grow that was long finished, or whose camera was taken away, has no picture in its newest weeks: the weeks before
   // are read until one has some, rather than opening the page on nothing.

@@ -267,6 +267,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
+  /** Whether a week film is the one from a grow's start, standing where the week's own is gone. */
+  private async isOfAGrow({ window, capturedAt }: MediaDocument, { spaceId, startsAt }: CameraStay): Promise<boolean> {
+    if (window !== 'week' || spaceId === null || capturedAt.getTime() === startsAt.getTime()) return false;
+    return (await this.context.growStartsIn(spaceId)).some(start => start.getTime() === capturedAt.getTime());
+  }
+
   /**
    * The film of one period in one of the places the camera stood in, from when it came there; whether it had to be made.
    * `ofAGrow` is the film of a grow's first week, known by where it begins; the period's own is the first that does.
@@ -287,7 +293,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       const stays = staysIn(camera, [spaceId], period);
       // A camera that came after the grow began has the week's own film from then on.
       if (stays.length === 0 || (ofAGrow && stays[0].startsAt.getTime() !== startsAt.getTime())) return false;
-      const existing = await this.media.oldest({
+      const found = await this.media.oldest({
         cameraId: camera.id,
         kind: 'timelapse',
         window: rolling.window,
@@ -295,6 +301,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         before: ofAGrow ? new Date(startsAt.getTime() + 1) : endsAt,
         showing: [spaceId],
       });
+      const existing = found && !ofAGrow && (await this.isOfAGrow(found, stays[0])) ? null : found;
       const [newest] = await this.media.latestPositions({ cameraId: camera.id, kind: 'still', stays }, 1);
       if (!newest) return false;
 

@@ -129,7 +129,9 @@ export class TimelapseContextService {
 
   /** When grows began in a place: each has a film of its first week from then on. */
   public async growStartsIn(spaceId: string): Promise<Date[]> {
-    const began = await this.grows.find({ 'placements.spaceId': spaceId }, { placements: { $slice: 1 } }).lean<Pick<GrowDocument, 'placements'>[]>();
+    const began = await this.grows
+      .find({ 'placements.spaceId': spaceId }, { id: 1, placements: { $slice: 1 } })
+      .lean<Pick<GrowDocument, 'placements'>[]>();
 
     return began.filter(({ placements: [first] }) => first.spaceId === spaceId).map(({ placements: [first] }) => first.startedAt);
   }
