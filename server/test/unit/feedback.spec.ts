@@ -70,9 +70,14 @@ describe('a report', () => {
     expect(old.text).not.toContain('example.test');
   });
 
-  it('may name a profile, which is no mail address', async () => {
-    const text = 'My profile https://app.example/@max.grow shows nothing';
-    expect((await serviceWith(CHANNEL).preview(CALLER, { ...REPORT, text })).text).toContain('max.grow shows nothing');
+  it('may name a profile and a page, which open nothing by themselves', async () => {
+    for (const text of [
+      'My profile https://app.example/@max.grow shows nothing',
+      'The page of `@max.grow` is empty, "@max.grow" too',
+      'On https://app.example/spaces/abc?device=d1&day=3 the chart is empty, 25@60 % is wrong',
+    ]) {
+      await expect(serviceWith(CHANNEL).preview(CALLER, { ...REPORT, text })).resolves.toBeDefined();
+    }
   });
 
   it('is refused where there is no service, where it holds what is private, and for a demo', async () => {
@@ -85,6 +90,9 @@ describe('a report', () => {
       'The camera is rtsp://me:secret@192.0.2.1/live',
       'It is rtsp://me:se/cret@192.0.2.1/live',
       'At http://192.0.2.1/snap.jpg?user=me&pwd=secret',
+      'The invitation https://app.example/join/AbCdEf123456 leads nowhere',
+      'My link https://app.example/shared/AbCdEf1234567890 is empty',
+      'It stops at https://app.example/connect?code=abc123',
     ]) {
       await expect(serviceWith(CHANNEL).preview(CALLER, { ...REPORT, text })).rejects.toEqual(problem('feedback_private'));
     }

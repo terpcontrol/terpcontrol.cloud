@@ -68,15 +68,16 @@ cold night taken for a fault, or an old reading taken for now.
   too. What a test cannot see - the firmware, a new meaning of an old field - is a rule shown to agents that touch it
   (`.claude/rules/assistants.md`).
 - **A problem with the software is reported where the app's feedback form reports it** (Chris, 2026-12-24):
-  `report_problem` -> `POST /v1/feedback` -> BugDrop, a public GitHub issue. The server reads service and repository from
-  `CUSTOM_SCRIPT_TAG`, so both ways always end in the same place, and an install without the form is not offered the
-  tool. The first
-  call only answers the text and a code; sending takes the code, so a text nobody was shown is not sent. The code is of
-  what was asked: the device line is read anew, and BugDrop adds the time and the app's address. That the person said yes only the assistant knows, which is why the tool is marked destructive and clients ask.
-  The account's id and handle are published, as in the form, unless
-  `withAccount` is false. Mail addresses, API tokens and addresses with a password are refused, an `@name` calls nobody, and the issue says that an assistant wrote it.
-  Only a 4xx is told as "not taken": after anything else the issue may exist, and a second one would be a duplicate.
-  It is a changing tool: a connection that may only look publishes nothing.
+  `report_problem` -> `POST /v1/feedback` -> BugDrop, a public GitHub issue. The server reads service and repository
+  from `CUSTOM_SCRIPT_TAG`, so both ways always end in the same place, and an install without the form is not offered
+  the tool. The first call only answers the text and a code; sending takes the code, so a text nobody was shown is not
+  sent. The code is of what was asked: the device line is read anew, and BugDrop adds the time and the app's address.
+  That the person said yes only the assistant knows, which is why the tool is marked destructive and clients ask. The
+  account's id and handle are published, as in the form, unless `withAccount` is false. Mail addresses, API tokens and
+  addresses that open something by themselves (a camera's login, an invitation, a share link) are refused, an `@name`
+  calls nobody, and the issue says that an assistant wrote it. Only a 4xx is told as "not taken": after anything else
+  the issue may exist, and a second one would be a duplicate. It is a changing tool: a connection that may only look
+  publishes nothing.
 - **A running plan is not overruled silently.** `set_targets` and `change_settings` refuse what the running step would
   undo within the hour, name it, and tell the assistant to ask the person whether to pause the plan.
 - **An assistant registers itself** (RFC 7591), since nobody can list all of them in advance. This departs from

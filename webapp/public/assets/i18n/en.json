@@ -3636,7 +3636,7 @@
       "label": "What the assistant may do",
       "write": "Read and change",
       "read": "Only read",
-      "writeSays": "It reads everything you see in the app and can change targets, settings, plans, alarms, sockets, grows, the diary and tasks, restart devices and put them into maintenance. It can also send feedback about the app with your username, which is public on GitHub. It does not get to your password, your login address, what you share, or deleting the account.",
+      "writeSays": "It reads everything you see in the app and can change targets, settings, plans, alarms, sockets, grows, the diary and tasks, restart devices and put them into maintenance. It can also send feedback about the app, which is public on GitHub and carries your username. It does not get to your password, your login address, what you share, or deleting the account.",
       "readSays": "It reads everything you see in the app – diary and camera pictures included – and can change nothing."
     },
     "assistantEnds": "You find it under Me › AI assistants and can revoke its access there at any time.",

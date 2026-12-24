@@ -16,14 +16,22 @@ import { FeedbackChannel } from './feedback-channel';
 
 export type FeedbackCaller = AccessContext & { forMcp?: boolean };
 
-/** Not a public profile's address, `/@max.grow`. */
-const MAIL_ADDRESS = /[^\s@<>()/]+@[^\s@<>()]+\.[a-z]{2,}/i;
-/** A name and password in front of a host, as a camera's address carries them. */
-const SIGNED_ADDRESS = /:\/\/[^\s/@]+@|rtsps?:\/\/[^\s@]+@|[?&](?:token|share|pwd|pass|password|secret|key)=[^\s&]/i;
+/** With a letter or digit right before the `@`, as a profile's name (`/@max.grow`) has not. */
+const MAIL_ADDRESS = /[\p{L}\d][\w.+-]*@[^\s@<>()]+\.[a-z]{2,}/iu;
+/**
+ * An address that opens something by itself: with a login, as a camera's
+ * carries one, with a secret in its query, or the app's own links to join, see
+ * or recover something (`webapp/src/app/routes.tsx`).
+ */
+const OPENING_ADDRESSES = [
+  /:\/\/[^\s/@]+@|rtsps?:\/\/[^\s@]+@/i,
+  /[?&](?:access_token|token|share|code|recovery|pwd|passwd|pass|password|loginpas|secret|key)=[^\s&]/i,
+  /\/(?:join|shared|recover|activate|confirm-email)\/[\w-]{6,}/i,
+];
 const API_TOKEN = new RegExp(`\\b${API_TOKEN_PREFIX}[\\w-]{20,}`);
 
 const PRIVATE: [RegExp, string][] = [
-  [SIGNED_ADDRESS, 'an address with a password'],
+  ...OPENING_ADDRESSES.map((pattern): [RegExp, string] => [pattern, 'an address that opens something by itself, with a password or a code']),
   [MAIL_ADDRESS, 'an e-mail address'],
   [API_TOKEN, 'an API token'],
 ];
