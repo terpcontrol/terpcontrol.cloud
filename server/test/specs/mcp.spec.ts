@@ -275,6 +275,9 @@ describe('the tools', () => {
     await use(client, 'record_phase', { growId: grow.id, stage: 'vegetative' });
     const { entries } = await use(client, 'get_events', { growId: grow.id, kinds: ['phase'] });
     expect(entries.length).toBeGreaterThan(0);
+    expect((await use(client, 'record_phase', { growId: grow.id, stage: 'vegetative', startedAt: '2026-01-01T08:00' })).note).toContain(
+      'Nothing was changed',
+    );
     expect(await refusalOf(client, 'delete_diary_entry', { entryId: entries[0].id })).toContain('taken back in the app');
     expect((await use(client, 'get_events', { growId: grow.id, kinds: ['phase'] })).entries).toEqual(entries);
 
@@ -297,6 +300,15 @@ describe('the tools', () => {
     expect(await refusalOf(client, 'apply_climate_preset', { spaceId: space.id, stage: 'flowering' })).toContain('No grow stands');
     expect((await documentOf(user, deviceId)).day.temperature).toBe(25);
 
+    const ended = (await user.client.post('/v1/grows').send({ name: 'Old', type: 'photoperiod', plants: [] }).expect(201)).body;
+    await user.client.patch(`/v1/grows/${ended.id}`).send({ endedAt: new Date().toISOString() });
+    for (const growId of ['nobody', undefined, ended.id]) {
+      const asked = { spaceId: space.id, stage: 'flowering', withoutGrow: 'move_grow', growId };
+      expect(await refusalOf(client, 'apply_climate_preset', asked)).toContain('Nothing was changed');
+    }
+    expect(await refusalOf(client, 'apply_climate_preset', { spaceId: space.id, stage: 'curing' })).toContain('no climate');
+    expect((await documentOf(user, deviceId)).day.temperature).toBe(25);
+
     const applied = await use(client, 'apply_climate_preset', {
       spaceId: space.id,
       stage: 'flowering',
@@ -314,6 +326,10 @@ describe('the tools', () => {
     expect(await refusalOf(client, 'set_plan', plan({ dayTemperature: 25 }))).toContain('dayTemperature');
     expect(await refusalOf(client, 'set_plan', plan({ 'day.temperature': 250 }))).toContain('Refused');
     expect(await refusalOf(client, 'set_plan', plan({}, { stage: 'flowering', preset: 'late' }))).toContain('no preset "late"');
+    expect(await refusalOf(client, 'set_plan', plan({ daynight: { day: '04:00' } }))).toContain('lightHours');
+    expect((await use(client, 'set_plan', plan({ daynight: { day: '04:00' } }, { lightHours: 12 }))).steps).toMatchObject([
+      { lightHours: 12, sets: { daynight: { day: '04:00' } } },
+    ]);
     expect((await use(client, 'set_plan', plan({ 'day.temperature': 24 }))).steps).toMatchObject([{ sets: { day: { temperature: 24 } } }]);
   });
 

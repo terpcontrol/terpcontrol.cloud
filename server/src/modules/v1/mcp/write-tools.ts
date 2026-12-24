@@ -6,7 +6,9 @@ import type {
   DeviceCommandResult,
   DeviceConfigurationEnvelope,
   Entry,
+  Grow,
   GrowthStage,
+  Phase,
   Plan,
   PlanStep,
   PlanTransition,
@@ -16,6 +18,7 @@ import type {
 } from '@fg2/shared-types/v1';
 import {
   PRESETS_OF_STAGE,
+  STAGES_WITH_CLIMATE,
   TARGET_RANGES,
   alarmWatch,
   configurationFieldsOf,
@@ -25,10 +28,11 @@ import {
   planStepInput,
   reminderKind,
   repeatSecondsOf,
+  sectionOf,
   severity,
   stepDuration,
 } from '@fg2/shared-types/v1-schemas';
-import { segment } from './route-calls';
+import { RouteRefusal, segment } from './route-calls';
 import { parseTaskId } from '../diary/task-ids';
 import {
   settingToStore,
@@ -150,9 +154,10 @@ const planAfter = (plan: Plan, zone?: string) => ({
   steps: plan.steps.map(step => ({
     id: step.id,
     name: step.name,
+    stage: step.stage,
     duration: step.duration,
     // After writing it, what each step really sets: that is where a figure in the wrong place shows.
-    ...(zone === undefined ? {} : { stage: step.stage, preset: step.preset, lightHours: step.lightHours, sets: stepRead(step, zone).settings }),
+    ...(zone === undefined ? {} : { preset: step.preset, lightHours: step.lightHours, sets: stepRead(step, zone).settings }),
   })),
 });
 
@@ -183,7 +188,7 @@ const writtenStep = planStepInput.extend({
   settings: z
     .record(z.string(), z.unknown())
     .describe(
-      'What the step sets, by the sections of the device, see the guide topic "plans". {} for nothing. Times in "daynight" are HH:MM on the account\'s clock.',
+      'What the step sets, by the sections of the device, see the guide topic "plans". {} for nothing. {"daynight":{"day":"HH:MM"}} moves the hour the light comes on, and needs lightHours.',
     ),
   lightHours: z.number().min(0).max(24).nullable().optional().describe('Hours of light a day while the step runs. Null leaves them as they are.'),
   germinationChoices: z
@@ -210,7 +215,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
       nightTemperature: target('night.temperature', '°C by night'),
       dayHumidity: target('day.humidity', '% relative humidity by day'),
       nightHumidity: target('night.humidity', '% relative humidity by night'),
-      co2: target('co2.target', 'ppm; 400 is outdoor air, so no dosing'),
+      co2: target('co2.target', 'ppm, held only with a CO2 sensor; 400 is outdoor air, so no dosing'),
       lightLimit: target('lights.limit', '% of the lamp at most'),
       lightsOnAt: z.string().optional().describe("When the light comes on, HH:MM on the account's clock."),
       lightHours: z.number().min(0).max(24).optional().describe('Hours the light stays on. Decides whether photoperiod plants flower.'),
@@ -292,6 +297,10 @@ export const WRITE_TOOLS: readonly Tool[] = [
       if (Object.keys(settings).length === 0) throw new ToolRefusal('Name at least one setting.');
 
       const set = asked(() => Object.fromEntries(Object.entries(settings).map(([name, value]) => [name, settingToStore(name, value, zone)])));
+      const now = settingsOf(device, zone);
+      if (Object.entries(settings).every(([name, value]) => JSON.stringify(now[name].now) === JSON.stringify(value))) {
+        return { changed: {}, note: 'It is set to exactly that already.' };
+      }
       const plain = (of: Device) => Object.fromEntries(Object.entries(settingsOf(of, zone)).map(([name, { now }]) => [name, now]));
       return besidePlan(
         context,
@@ -315,7 +324,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
     name: 'apply_climate_preset',
     title: 'Set a space to a growth stage',
     description:
-      'Put a whole space on the climate of a growth stage: writes the figures to its devices, moves the alarm limits, and records the phase of the grow there. A device that is switched off starts, and drying or germination ends unless it is the stage. A running plan there moves on or is paused, see planEffect; only one plan is seen to, and plansRunning names what still runs and will write over the preset.',
+      'Put a whole space on the climate of a growth stage: writes the figures to its devices, moves the alarm limits, and records the phase of the grow there. A device that is switched off starts, and drying or germination ends unless it is the stage. Lamp modules there go dark with drying and germination. A running plan there moves on or is paused, see planEffect; only one plan is seen to, and plansRunning names what still runs and will write over the preset.',
     destructive: true,
     input: z.object({
       spaceId: spaceId(),
@@ -330,7 +339,14 @@ export const WRITE_TOOLS: readonly Tool[] = [
     run: async ({ spaceId: id, stage, preset, withoutGrow, growId }, context) => {
       const { routes } = context;
       checkPreset(stage, preset);
-      if (withoutGrow === 'move_grow' && !growId) throw new ToolRefusal('"move_grow" needs a growId from get_grows.');
+      if (!STAGES_WITH_CLIMATE.includes(stage)) throw new ToolRefusal(`Nothing was changed. "${stage}" has no climate. record_phase records it.`);
+      if (withoutGrow === 'move_grow') {
+        // The route would find out about the grow only after it has written the climate and moved the plan on.
+        const grow = growId ? await routes.getOrNull<Grow>(`/grows/${segment(growId)}`) : null;
+        if (!grow || grow.endedAt !== null) {
+          throw new ToolRefusal('Nothing was changed. "move_grow" needs the growId of a grow that has not ended; see get_grows.');
+        }
+      }
       const path = `/spaces/${segment(id)}`;
       const [space, view] = await Promise.all([routes.get<Space>(path), routes.get<SpaceOverview>(`${path}/overview`)]);
       // Asked before anything is written: applying it a second time with the answer would move a plan on a second time.
@@ -341,12 +357,17 @@ export const WRITE_TOOLS: readonly Tool[] = [
         );
       }
 
-      const applied = await routes.post<PresetApplication>(`${path}/preset-applications`, {
-        stage,
-        preset,
-        ...(withoutGrow ? { decision: withoutGrow } : {}),
-        ...(growId ? { growId } : {}),
-      });
+      const applied = await routes
+        .post<PresetApplication>(`${path}/preset-applications`, {
+          stage,
+          preset,
+          ...(withoutGrow ? { decision: withoutGrow } : {}),
+          ...(growId ? { growId } : {}),
+        })
+        .catch(error => {
+          if (!(error instanceof RouteRefusal) || withoutGrow !== 'move_grow') throw error;
+          throw new ToolRefusal(`${error.message} The climate may be set all the same: look at the devices and their plans before you try again.`);
+        });
       const here = (await allOf<Device>(context, '/devices', { spaceId: id })).filter(device => targetFiguresOf(device.type).length > 0);
       const plans = await Promise.all(here.map(device => routes.getOrNull<Plan>(`/devices/${segment(device.id)}/plan`)));
       return {
@@ -386,12 +407,17 @@ export const WRITE_TOOLS: readonly Tool[] = [
     }),
     run: async ({ growId, stage, startedAt, plantIds }, context) => {
       const zone = await context.zone();
-      return context.routes.post(`/grows/${segment(growId)}/phases`, {
+      const from = startedAt ? instant(startedAt, zone) : new Date().toISOString();
+      const phase = await context.routes.post<Phase>(`/grows/${segment(growId)}/phases`, {
         stage,
         climate: false,
-        ...(startedAt ? { startedAt: instant(startedAt, zone) } : {}),
+        startedAt: from,
         ...(plantIds ? { plantIds } : {}),
       });
+      // A grow that stands in the stage already is answered with the phase it stands in, its own start included.
+      return Date.parse(phase.startedAt) === Date.parse(from)
+        ? phase
+        : { ...phase, note: 'Nothing was changed: the grow is in this stage already, from the time given here. Its start is corrected in the app.' };
     },
   }),
 
@@ -399,7 +425,7 @@ export const WRITE_TOOLS: readonly Tool[] = [
     name: 'control_plan',
     title: 'Move a plan',
     description:
-      'Confirm the waiting step, skip to the next, extend the present one, pause, resume (also starts a plan that is at rest), go to a step, or stop. Resuming a plan, and confirming, skipping or going to a step while it runs, sends that step to the device within a minute if it is online. "goto" also starts a plan that is paused or at rest; "skip" leaves a paused one paused.',
+      'Confirm the waiting step, skip to the next, extend the present one, pause, resume (also starts a plan that is at rest), go to a step, or stop. Resuming a plan, and confirming, skipping or going to a step while it runs, sends that step to the device within a minute if it is online. "goto" also starts a plan that is paused or at rest; "skip" leaves a paused one paused. A step with a stage also records that phase on the grow as it begins, paused or not.',
     destructive: true,
     input: z.object({
       deviceId: deviceId(),
@@ -452,6 +478,15 @@ export const WRITE_TOOLS: readonly Tool[] = [
         const was = before?.steps.find(({ id: known }) => known === step.id);
         if (!was || was.stage !== (step.stage ?? null) || was.preset !== (step.preset ?? null)) checkPreset(step.stage, step.preset);
         const unread = unreadBy(device, step, was);
+        const clock = sectionOf(step.settings, 'daynight') ?? {};
+        const same =
+          JSON.stringify(sectionOf(was?.settings ?? {}, 'daynight') ?? {}) === JSON.stringify(clock) &&
+          (was?.lightHours ?? null) === (step.lightHours ?? null);
+        if (('day' in clock || 'night' in clock) && (step.lightHours ?? null) === null && !same) {
+          throw new ToolRefusal(
+            `Nothing was changed. The step "${step.name}" moves the hour the light comes on without lightHours. The hour it goes off would stay, and the day get longer or shorter: give lightHours as well.`,
+          );
+        }
         if (unread.length > 0) {
           throw new ToolRefusal(
             `Nothing was changed. The step "${step.name}" sets what this ${device.type} does not have: ${unread.join(', ')}. ` +

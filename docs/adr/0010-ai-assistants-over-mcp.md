@@ -42,13 +42,16 @@ cold night taken for a fault, or an old reading taken for now.
 - **A tool checks what its route stores unread.** The routes take any preset name (an unknown one falls back to the
   stage's own figures, under the made-up name) and any plan-step setting (an unknown one does nothing for the whole
   step). An assistant makes up both, so the tools refuse them with the names that exist, and `set_plan` answers with
-  what each step sets. A step that stays keeps what it already held.
+  what each step sets. A step that stays keeps what it already held. A step that moves the light-on hour needs `lightHours`:
+  the device merges only the hour it is sent, so the day would get longer or shorter.
+- **A refusal means nothing happened.** `POST /spaces/{id}/preset-applications` moves the plan and writes the climate
+  before it moves the grow, so the tool looks at the grow first.
 - **A command to a device that is away is refused.** Targets, settings and plan steps reach it when it is back; a socket
   hold or a restart is sent once and kept nowhere, so "it will happen later" would be untrue.
 - **`get_history`:** a row is named by the end of its window (`windowEnds`; windows are cut on UTC), since that is how
   the store stamps them. Lowest and highest are samples (`extremes` of the series route), not of the row means. Days
-  that climate retention kept as one mean are stamped at their start; in rows shorter than a day the table moves them to
-  their end and weighs them as a day. `shareOfTimeCovered` says how much of the span has values at all; it is low where
+  that climate retention kept as one mean are stamped at their start; the table moves them to their end and weighs them
+  as a day. The first and the last window are cut at the span's edges and count for what is left of them. `shareOfTimeCovered` says how much of the span has values at all; it is low where
   a device reports more rarely than the rows are long, as the simulator's demo history does.
 - **Context comes in three layers.** The instructions every conversation starts with stay under 2,000 characters
   (clients cut there; a test holds it). `get_guide` explains one topic at a time. `get_device` puts a note and the

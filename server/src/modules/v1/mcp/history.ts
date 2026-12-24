@@ -54,18 +54,29 @@ const meanOf = (values: { value: number; weight: number }[]): number => {
  * its climate in detail for so long only, older days are one point each,
  * stamped at the start of their UTC day, while every other point is stamped at
  * the end of its window. In windows shorter than a day such a point stands
- * alone: nothing else was kept of the day before it or of its own.
+ * alone: nothing else was kept of the day before it or of its own. In longer
+ * ones it is told by its missing extremes, which every window of samples has.
  */
-const keptDaysOf = (instants: number[], stepMs: number): Set<number> => {
-  if (stepMs >= DAY_MS) return new Set();
-  const known = [...new Set(instants)].sort((a, b) => a - b);
-  return new Set(
-    known.filter((at, index) => {
-      const before = known[index - 1] ?? Number.NEGATIVE_INFINITY;
-      const after = known[index + 1] ?? Number.POSITIVE_INFINITY;
-      return at % DAY_MS === 0 && at - before >= DAY_MS && after - at >= DAY_MS;
-    }),
-  );
+const keptDaysOf = (series: DeviceSeries, stepMs: number): Set<number> => {
+  const points = [...series.metrics, ...series.outputs].flatMap(column => column.points).filter(point => point.value !== null);
+  const known = [...new Set(points.map(point => Date.parse(point.measuredAt)))].sort((a, b) => a - b);
+  const midnights = known.filter(at => at % DAY_MS === 0);
+  if (stepMs < DAY_MS) {
+    const index = new Map(known.map((at, place) => [at, place]));
+    return new Set(
+      midnights.filter(at => {
+        const place = index.get(at) as number;
+        const before = known[place - 1] ?? Number.NEGATIVE_INFINITY;
+        const after = known[place + 1] ?? Number.POSITIVE_INFINITY;
+        return at - before >= DAY_MS && after - at >= DAY_MS;
+      }),
+    );
+  }
+
+  const measured = series.metrics.flatMap(column => column.points).filter(point => point.value !== null);
+  const sampled = new Set(measured.filter(point => point.min !== undefined).map(point => Date.parse(point.measuredAt)));
+  const ofReadings = new Set(measured.map(point => Date.parse(point.measuredAt)));
+  return new Set(midnights.filter(at => ofReadings.has(at) && !sampled.has(at)));
 };
 
 export const tableOf = (series: DeviceSeries, zone: string) => {
@@ -78,11 +89,18 @@ export const tableOf = (series: DeviceSeries, zone: string) => {
   // several days the days kept as one mean each are one figure.
   const stepMs = series.stepSeconds * 1000;
   const endsAt = Date.parse(series.endsAt);
-  const keptDays = keptDaysOf(
-    columns.flatMap(({ points }) => points.map(point => Date.parse(point.measuredAt))),
-    stepMs,
-  );
-  const windowOf = (at: number): number => Math.min(keptDays.has(at) ? at + DAY_MS : Math.ceil(at / stepMs) * stepMs, endsAt);
+  const startsAt = Date.parse(series.startsAt);
+  const keptDays = keptDaysOf(series, stepMs);
+  const windowOf = (at: number): number => {
+    const until = keptDays.has(at) ? at + DAY_MS : at;
+    return Math.min(keptDays.has(at) && stepMs < DAY_MS ? until : Math.ceil(until / stepMs) * stepMs, endsAt);
+  };
+  /** How much of the span a window is: the first and the last are cut at its edges, and count for what is left of them. */
+  const widthOf = (at: number): number => {
+    const day = keptDays.has(at) && stepMs < DAY_MS;
+    const from = day ? at : (Math.ceil((keptDays.has(at) ? at + DAY_MS : at) / stepMs) - 1) * stepMs;
+    return Math.max(1, Math.min(from + (day ? DAY_MS : stepMs), endsAt) - Math.max(from, startsAt));
+  };
 
   const cells = new Map<number, ({ value: number; weight: number }[] | undefined)[]>();
   columns.forEach(({ points }, index) => {
@@ -90,7 +108,7 @@ export const tableOf = (series: DeviceSeries, zone: string) => {
       const at = Date.parse(measuredAt);
       const end = windowOf(at);
       const row = cells.get(end) ?? [];
-      (row[index] ??= []).push({ value, weight: keptDays.has(at) ? DAY_MS / stepMs : 1 });
+      (row[index] ??= []).push({ value, weight: widthOf(at) });
       cells.set(end, row);
     }
   });
@@ -106,9 +124,9 @@ export const tableOf = (series: DeviceSeries, zone: string) => {
     if (points.length === 0) return null;
     const windows = rows.flatMap(([, row]) => {
       const cell = row[index];
-      return cell ? [{ value: meanOf(cell), weight: cell.length > 1 ? 1 : cell[0].weight }] : [];
+      return cell ? [{ value: meanOf(cell), weight: cell[0].weight }] : [];
     });
-    const covered = (windows.reduce((sum, { weight }) => sum + weight, 0) * stepMs) / (endsAt - Date.parse(series.startsAt));
+    const covered = windows.reduce((sum, { weight }) => sum + weight, 0) / (endsAt - startsAt);
     return {
       mean: meanOf(windows),
       ...(measured

@@ -245,6 +245,50 @@ describe('a history as a table', () => {
     ]);
     expect(table.summary.temperature).toMatchObject({ mean: 15, shareOfTimeCovered: 1 });
   });
+
+  it('counts a window that the span cuts for what is left of it', () => {
+    const table = tableOf(
+      {
+        deviceId: 'a',
+        startsAt: '2026-01-01T09:00:00.000Z',
+        endsAt: '2026-01-02T09:00:00.000Z',
+        stepSeconds: 12 * 3600,
+        metrics: [],
+        outputs: [
+          {
+            output: 'light',
+            // On until noon and from midnight: 3 hours of the first window, none of the second, all 9 of the last.
+            points: [
+              { measuredAt: '2026-01-01T12:00:00.000Z', value: 100 },
+              { measuredAt: '2026-01-02T00:00:00.000Z', value: 0 },
+              { measuredAt: '2026-01-02T09:00:00.000Z', value: 100 },
+            ],
+          },
+        ],
+      },
+      'UTC',
+    );
+    expect(table.summary['output:light']).toEqual({ mean: 50, shareOfTimeCovered: 1 });
+  });
+
+  it('names a kept day by its own end in daily rows as well', () => {
+    const at = (day: number) => `2026-01-0${day}T00:00:00.000Z`;
+    const points = [
+      { measuredAt: at(1), value: 10 },
+      { measuredAt: at(2), value: 11 },
+      // The first day kept in detail, stamped at its end, with the extremes a window of samples has.
+      { measuredAt: at(4), value: 12, min: 9, max: 14 },
+    ];
+    const table = tableOf(
+      { deviceId: 'a', startsAt: at(1), endsAt: at(4), stepSeconds: 86400, metrics: [{ metric: 'temperature', points }], outputs: [] },
+      'UTC',
+    );
+    expect(table.rows).toEqual([
+      ['2026-01-02 00:00', 10],
+      ['2026-01-03 00:00', 11],
+      ['2026-01-04 00:00', 12],
+    ]);
+  });
 });
 
 describe("a plan's step beside a change by hand", () => {

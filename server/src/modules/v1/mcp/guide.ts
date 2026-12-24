@@ -179,7 +179,8 @@ A plan runs one device through steps: each has a duration, figures to set, and m
 - control_plan moves: confirm (the waiting step is done), skip (to the next step now), extend (this step lasts longer), pause, resume, goto (a step by id; starts a paused plan, too), stop (ends it, keeps the steps; the device keeps its settings).
 - set_plan replaces all steps. Read the plan first, carry the ids of the steps you keep, and show the person the new plan before you write it. A plan at rest is not started by it; resume does that. A running plan goes on with the new steps at once: pause it first to prepare a draft.
 - A step's stage names the phase, and germination and drying also the work mode; the preset refines the stage. Neither brings the figures: those have to be in "settings" and "lightHours", as the topic "targets" lists them for the preset.
-- In a step, "settings" uses the device's own sections: {"day":{"temperature":25,"humidity":55},"night":{...},"co2":{"target":900},"lights":{"limit":80}}. Light hours are "lightHours". A step that also moves the hour the light comes on has "daynight":{"day":"HH:MM"}; leave it out otherwise.
+- In a step, "settings" uses the device's own sections: {"day":{"temperature":25,"humidity":55},"night":{...},"co2":{"target":900},"lights":{"limit":80}}. Light hours are "lightHours"; null leaves the light as it is. A step that moves the hour the light comes on has "daynight":{"day":"HH:MM"} and always lightHours with it, or the day gets longer or shorter.
+- A step with the duration 0 has no end. A template for another type of device may name what this one does not have; leave that out.
 `;
 
 const alarms = (): string =>
