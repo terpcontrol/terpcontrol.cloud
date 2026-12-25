@@ -68,6 +68,8 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
    * span begins (`capturedAt`), which a camera hung up later knows nothing of. Absent on films made before it was kept.
    */
   framesFrom?: Date | null;
+  /** On a film kept of a whole grow: how far apart its frames were chosen, in milliseconds, which goes by how long the grow had lasted. */
+  framesEvery?: number;
   /**
    * The places a film shows, in the order the camera came to them; null in it for a stretch the camera stood in none. A
    * film is for those who may see every one of them (`common/v1/camera-placements.ts`). Null for every row that is no
@@ -156,6 +158,7 @@ export const mediaSchema = new Schema<MediaDocument>(
     spanEndsAt: { type: Date, default: null },
     withNights: { type: Boolean },
     framesFrom: { type: Date },
+    framesEvery: { type: Number },
     filmedIn: { type: [String], default: null },
     replaces: { type: String, default: null },
     picturesGone: { type: Boolean },

@@ -1160,6 +1160,22 @@ describe('the chapters a diary is entered by', () => {
     expect(await told()).toEqual([['asked-for', 1, 12]]);
   });
 
+  it('tell nobody the film of another grow as this one´s, that was in the place before it or stayed on after it', async () => {
+    const { startedAt } = (await db.grows.findOne({ id: GROW }).lean())!;
+    const ended = onDay(28);
+    await db.grows.updateOne({ id: GROW }, { $set: { endedAt: ended, 'placements.0.endedAt': ended } });
+    const beside = film('of-a-neighbour', 'grow', onDay(2), onDay(31, -8), { spanEndsAt: new Date(8.64e15) });
+    await db.media.create([film('own', 'grow', startedAt, ended, { spanEndsAt: ended }), beside]);
+    expect((await all()).films.map(one => one.mediaId)).toEqual(['own']);
+
+    // Come to a tent where another stood already.
+    const came = onDay(20);
+    await db.grows.updateOne({ id: GROW }, { $set: { placements: [{ id: 'one', spaceId: TENT, startedAt: came, endedAt: ended, plantIds: null }] } });
+    await db.media.deleteMany({ id: 'own' });
+    await db.media.updateOne({ id: 'of-a-neighbour' }, { $set: { endsAt: onDay(27), spanEndsAt: onDay(27) } });
+    expect((await all()).films).toEqual([]);
+  });
+
   it('tell the whole grow by the films of its places, one after the other, and by none while one of them is missing', async () => {
     const moved = onDay(20);
     await db.spaces.create({ id: 'space-dry', ownerId: OWNER, kind: 'tent', name: 'Dry' });

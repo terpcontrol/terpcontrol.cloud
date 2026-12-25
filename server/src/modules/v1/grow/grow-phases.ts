@@ -43,13 +43,15 @@ export const phaseStaysOf = (grow: GrowDocument, now: Date): PhaseStay[] =>
 export interface GrowStay extends PhaseStay {
   /** When the phases of the whole grow began, oldest first. */
   phasesFrom: Date[];
-  /** From when to when the grow lasted, where it stood in several places: its films then go through the days at one pace. */
-  lasted: { startsAt: Date; endsAt: Date } | null;
+  /** How long the grow has lasted, in all its places: whichever camera and place its films are of, they go through its days at one pace. */
+  lastedMs: number;
+  /** Whether it is over, and lasts no longer. */
+  over: boolean;
 }
 
 /**
- * The stays of a whole grow, a split's moves left out. None where each is that of a phase as well: the films of the
- * phases are the grow's then.
+ * The stays of a whole grow, a split's moves left out. None where it went through one phase in one place: the film of that
+ * phase is the grow's then.
  */
 export const growStaysOf = (grow: GrowDocument, now: Date): GrowStay[] => {
   const origin = growOriginOf(grow);
@@ -62,11 +64,11 @@ export const growStaysOf = (grow: GrowDocument, now: Date): GrowStay[] => {
   const phases = phaseStaysOf(grow, now);
   const isAPhases = (stay: PhaseStay): boolean =>
     phases.some(one => one.spaceId === stay.spaceId && +one.startsAt === +stay.startsAt && one.endsAt?.getTime() === stay.endsAt?.getTime());
-  if (stays.every(isAPhases)) return [];
+  if (stays.length === 0 || (stays.length === 1 && isAPhases(stays[0]))) return [];
 
   const phasesFrom = stageSpansOf(grow, grow.endedAt ?? now, null).map(phase => phase.startsAt);
-  const lasted = stays.length > 1 ? { startsAt: stays[0].startsAt, endsAt: grow.endedAt ?? now } : null;
-  return stays.map(stay => ({ ...stay, phasesFrom, lasted }));
+  const lastedMs = (grow.endedAt ?? now).getTime() - stays[0].startsAt.getTime();
+  return stays.map(stay => ({ ...stay, phasesFrom, lastedMs, over: grow.endedAt !== null }));
 };
 
 /**

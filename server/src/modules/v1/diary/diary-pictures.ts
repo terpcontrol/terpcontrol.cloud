@@ -231,7 +231,7 @@ export const A_DAY_MS = 24 * 60 * 60 * 1000;
 export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument, 'placements' | 'endedAt'>): WeekFilm[] => {
   const watchable = films.filter(film => (film.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS);
   const ofTheGrow = watchable
-    .filter(film => film.window === 'week' && timesBeside(film, grow).some(time => time.startsAt <= film.capturedAt && endOf(film) <= time.endsAt))
+    .filter(film => film.window === 'week' && liesInAStay(film, grow))
     .sort((one, other) => lengthOf([spanOf(other)]) - lengthOf([spanOf(one)]));
   const told = ofTheGrow.filter((film, index) => {
     const longer = ofTheGrow.slice(0, index).filter(one => one.cameraId === film.cameraId);
@@ -267,6 +267,10 @@ const timesBeside = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'en
       .filter(stay => film.filmedIn?.includes(stay.spaceId))
       .map(stay => ({ startsAt: stay.startedAt, endsAt: stay.endedAt ?? EVER.endsAt })),
   );
+
+/** Whether a film shows nothing but a stay of the grow: one of another grow beside it began before this one came, or went on after it. */
+export const liesInAStay = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'endedAt'>): boolean =>
+  timesBeside(film, grow).some(time => time.startsAt <= film.capturedAt && endOf(film) <= time.endsAt);
 
 const endOf = (film: WeekFilm): Date => film.endsAt ?? film.capturedAt;
 

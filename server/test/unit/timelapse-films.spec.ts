@@ -1477,6 +1477,75 @@ describe('the film the builder keeps of a phase', () => {
     expect(await kept('grow')).toHaveLength(2);
   });
 
+  it('of a whole grow is made again of a place it left as the grow goes on, and stands once it is over', async () => {
+    const from = midnight(30);
+    const moved = midnight(20);
+    const left = async () => (await films()).find(film => film.window === 'grow' && film.capturedAt.getTime() === from)!;
+    await grow(
+      [['veg', from]],
+      [
+        [TENT, from, moved],
+        ['another-tent', moved, null],
+      ],
+    );
+    await pictures(from, moved, 20 * 60 * 1000);
+    await db.cameras.updateOne(
+      { id: 'a-camera' },
+      { $set: { spaceId: null, placements: [{ spaceId: TENT, startedAt: new Date(from - DAY), endedAt: new Date(moved) }] } },
+    );
+
+    // As the pass right after the move had left it.
+    await builder.filmPhases(camera);
+    const later = await left();
+    await db.media.updateOne({ id: later.id }, { $set: { framesEvery: later.framesEvery! / 1.2 } });
+    const made = encoded;
+    await builder.filmPhases(camera);
+    expect(encoded).toBe(made);
+
+    await db.media.updateOne({ id: later.id }, { $set: { framesEvery: later.framesEvery! / 3, lengthSeconds: 29 } });
+    await builder.filmPhases(camera);
+    expect(encoded).toBe(made + 1);
+    expect(await left()).toMatchObject({ lengthSeconds: later.lengthSeconds });
+
+    // Over a little later than when it was last made: once more, and then no more.
+    await db.media.updateOne({ window: 'grow' }, { $set: { framesEvery: later.framesEvery! / 1.2 } });
+    await db.grows.updateOne({ id: 'a-grow' }, { $set: { endedAt: new Date(now) } });
+    await builder.filmPhases(camera);
+    await builder.filmPhases(camera);
+    expect(encoded).toBe(made + 2);
+  });
+
+  it('is made of a whole grow of one phase a place, whose own films go at a pace each', async () => {
+    const moved = begun + 8 * DAY;
+    await pictures(begun, now, every);
+    await db.cameras.updateOne(
+      { id: 'a-camera' },
+      {
+        $set: {
+          placements: [
+            { spaceId: TENT, startedAt: new Date(begun - DAY), endedAt: new Date(moved) },
+            { spaceId: 'another-tent', startedAt: new Date(moved), endedAt: null },
+          ],
+        },
+      },
+    );
+    await grow(
+      [
+        ['bloom', begun],
+        ['dry', moved],
+      ],
+      [
+        [TENT, begun, moved],
+        ['another-tent', moved, null],
+      ],
+    );
+    await builder.filmPhases(camera);
+    expect(await kept('grow')).toEqual([
+      [begun, lastOf(begun, moved)],
+      [moved, lastOf(begun, now)],
+    ]);
+  });
+
   it('is not made of a whole grow where the films of its phases show the same', async () => {
     await pictures(begun, now, every);
     await grow([['veg', begun]]);

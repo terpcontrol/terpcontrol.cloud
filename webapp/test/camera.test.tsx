@@ -282,6 +282,7 @@ const grow = {
   name: 'Spring run',
   startedAt: NOW.minus({ days: 34 }).toISO()!,
   endedAt: null,
+  placements: [{ id: 'stay-1', spaceId: 'space-1', startedAt: NOW.minus({ days: 34 }).toISO()!, endedAt: null, plantIds: null }],
   phases: [
     { id: 'phase-1', stage: 'vegetative', startedAt: NOW.minus({ days: 34 }).toISO()! },
     { id: 'phase-2', stage: 'flowering', startedAt: NOW.minus({ days: 12 }).toISO()! },
@@ -1675,6 +1676,17 @@ describe('the films', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
 
       expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-longer');
+    });
+
+    it('does not play the film kept of a grow that stood here before this one came', () => {
+      state.grows = [{ ...running, placements: [{ ...running.placements[0], startedAt: '2026-09-10T08:00:00.000Z', endedAt: null }] }];
+      const kept = (id: string, capturedAt: string) => ofPhase({ id, capturedAt, window: 'grow', render: null, keptOfGrow: true });
+      state.films = [kept('film-own', '2026-09-10T08:00:00.000Z'), kept('film-of-another', '2026-09-02T08:00:00.000Z')];
+      const { container } = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Whole grow' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
+
+      expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-own');
     });
 
     it('plays the film the server keeps of the phase without offering its rest, and one´s own while that is not a day behind', () => {

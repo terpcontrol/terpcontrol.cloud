@@ -24,6 +24,7 @@ import {
   daysShownBy,
   endOfFilm,
   leftOutBy,
+  liesInAStay,
   showsFrom,
   middleOfFilm,
   viewsOf,
@@ -270,11 +271,19 @@ const leavesOutLittle = (films: readonly ChapterFilm[], others: readonly Chapter
 /**
  * Those of the films the builder keeps that are of one stretch of the grow. One whose ends were put elsewhere since is
  * still of it while it shows nothing but it. After the longest, a short one is only told where the grow came to a place:
- * another grow beside this one may have begun a phase since the film of this one was made.
+ * another grow beside this one may have begun a phase since the film of this one was made. One of another grow that was
+ * there before this one came, or stayed on after it, shows days that are not this one's.
  */
 const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, lastDay: number, { grow, horizon, zone }: ChapterWorld): WeekFilm[] =>
   films
-    .filter(film => isKept(film) && film.capturedAt >= startsAt && endOfFilm(film, horizon) <= endsAt && dayFromOf(film, grow, zone) <= lastDay)
+    .filter(
+      film =>
+        isKept(film) &&
+        liesInAStay(film, grow) &&
+        film.capturedAt >= startsAt &&
+        endOfFilm(film, horizon) <= endsAt &&
+        dayFromOf(film, grow, zone) <= lastDay,
+    )
     .sort((one, other) => leftOutBy([], other) - leftOutBy([], one))
     .reduce<WeekFilm[]>((told, film) => {
       const length = leftOutBy([], film);

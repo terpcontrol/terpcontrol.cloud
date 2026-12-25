@@ -50,6 +50,7 @@ interface MediaDraft {
   spanEndsAt?: Date | null;
   withNights?: boolean;
   framesFrom?: Date;
+  framesEvery?: number;
   filmedIn?: MediaDocument['filmedIn'];
   replaces?: string | null;
   exportJob?: MediaDocument['exportJob'];
@@ -270,6 +271,7 @@ export class MediaService {
       spanEndsAt: draft.spanEndsAt ?? null,
       withNights: draft.withNights,
       framesFrom: draft.framesFrom,
+      framesEvery: draft.framesEvery,
       filmedIn: draft.filmedIn ?? null,
       replaces: draft.replaces ?? null,
     };
