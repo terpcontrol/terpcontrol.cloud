@@ -347,7 +347,13 @@ export function CameraSettings({
 
           <Row label={t('camera.phaseFilms')} help="phaseFilms">
             {mayManage ? (
-              <SwitchRow label={t('camera.phaseFilmNights')} on={value('phaseFilmNights') === true} onChange={next => set('phaseFilmNights', next)} />
+              <span className={styles.interval}>
+                <SwitchRow
+                  label={t('camera.phaseFilmNights')}
+                  on={value('phaseFilmNights') === true}
+                  onChange={next => set('phaseFilmNights', next)}
+                />
+              </span>
             ) : (
               <Said facts={[t(camera.phaseFilmNights ? 'camera.phaseFilmNights' : 'camera.phaseFilmDays')]} />
             )}
