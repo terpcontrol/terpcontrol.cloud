@@ -56,8 +56,9 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
   /**
    * The end of the span a `custom` film was asked for, which with its start is what it is a film of: `endsAt` moves to
    * the last frame where the span was still going. On a `week` film it says that the film is of a grow's part of the
-   * week and where that part ends; the week's own has none. Null for every other row, a day's or a phase's film
-   * included: those are known by where they begin.
+   * week and where that part ends; the week's own has none. On a `phase` film it says that the builder keeps the film, and
+   * where the phase ends in that place - the end of time (`STILL_GOING`) while it is going on; one somebody asked for has
+   * none. Null for every other row, a day's included: those are known by where they begin.
    */
   spanEndsAt?: Date | null;
   /**

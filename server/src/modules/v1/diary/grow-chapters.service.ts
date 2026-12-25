@@ -2,19 +2,32 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { ChapterFilm, GrowChapter } from '@fg2/shared-types/v1';
-import { type StageSpan, growDayAt, growDayUpTo, growOriginOf, stageSpansOf } from '@fg2/shared-types/v1-schemas';
+import { growDayAt, growDayUpTo, growOriginOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { everStoodIn, stillsSeen } from '@common/v1/camera-placements';
 import { Span, clampRange, closedBefore, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
-import { GrowDocument, PhaseDocument } from '@database/schemas/v1/grows.schema';
+import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
+import { isKeptOfAPhase } from '../camera/film-periods';
+import { Chapter, chaptersOf, placementsOf } from '../grow/grow-phases';
 import { spacesDuring } from '../grow/grow-places';
 import { growUpTo } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
-import { GrowView, WeekFilm, chapterFilmsOf, daysShownBy, endOfFilm, middleOfFilm, viewsOf, watchableOf } from './diary-pictures';
+import {
+  A_DAY_MS,
+  GrowView,
+  WeekFilm,
+  chapterFilmsOf,
+  daysShownBy,
+  endOfFilm,
+  leftOutBy,
+  middleOfFilm,
+  viewsOf,
+  watchableOf,
+} from './diary-pictures';
 import { DIARY_KINDS, writtenFor } from './diary-entries';
 import { dateStartOf, horizonOf } from './grow-calendar';
 
@@ -34,9 +47,6 @@ const COVER_WINDOW_MS = 12 * 60 * 60 * 1000;
 
 /** A safety net, as the report's own. */
 const MAX_ENTRIES = 5000;
-
-/** One stretch of the grow at one stage: the shared span with its phase. */
-export type Chapter = StageSpan<PhaseDocument>;
 
 /** What the chapters of one grow are told from, for one reader. */
 export interface ChapterWorld {
@@ -89,8 +99,7 @@ export class GrowChaptersService {
     const horizon = horizonOf(grow, until);
     const zone = await this.grows.zoneOf(grow);
     const firstDay = range.startsAt && growDayAt(growOriginOf(grow), range.startsAt, zone);
-    const chapters = [...stageSpansOf(grow, horizon, zone), ...splitSpansOf(grow, horizon, zone)]
-      .sort((one, other) => one.startsAt.getTime() - other.startsAt.getTime())
+    const chapters = chaptersOf(grow, horizon, zone)
       .filter(chapter => overlapsRange(range, chapter.startsAt, chapter.endsAt ?? horizon))
       // The day a phase changes on is the new one's, so the one before has none left in a window that begins that midnight.
       .filter(chapter => firstDay === null || chapter.dayTo >= firstDay)
@@ -203,12 +212,6 @@ const fromTheWindowOn = (chapter: Chapter, firstDay: number | null): Chapter =>
 export const lastDayOf = (chapter: Chapter, { closed }: Pick<ChapterWorld, 'closed'>): number | null =>
   chapter.endsAt || closed ? chapter.dayTo : null;
 
-/** Where the plants of a chapter stood: a split's own, everybody's otherwise. */
-export const placementsOf = (chapter: Chapter, grow: GrowDocument): GrowDocument['placements'] => {
-  const split = chapter.phase.plantIds;
-  return split ? grow.placements.filter(one => one.plantIds === null || one.plantIds.some(id => split.includes(id))) : grow.placements;
-};
-
 /**
  * The lines a chapter tells. A split's chapter counts the lines about its own plants and those about the whole grow,
  * never the other plants'.
@@ -223,9 +226,10 @@ export const linesOfChapter = (chapter: Chapter, lines: readonly EntryDocument[]
 /**
  * The films a chapter plays, one after another.
  *
- * The film somebody had made of the phase begins where the phase does, and
- * leads. What it does not reach, and every chapter nobody had a film made of,
- * is told by the week films: each one most of whose days lie in the chapter,
+ * The builder keeps one of every phase, from its first instant to its last - one per place where the grow moved in it, and
+ * where two cameras watched, the one that shows more of it. The film somebody had made of the phase begins where the phase
+ * does, and is played instead while it shows as much. What neither reaches - no camera was there yet, too few pictures, a
+ * reader whose window ends within - is told by the week films: each one most of whose days lie in the chapter,
  * one for a stretch - where two cameras watched, the one that shows more days of
  * the grow, else the one with more of them. A
  * phase shorter than a week may be the most of no film at all, and then plays
@@ -239,10 +243,20 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
   const endOf = (film: WeekFilm): number => endOfFilm(film, horizon).getTime();
   const middleOf = (film: WeekFilm): number => middleOfFilm(film, horizon).getTime();
 
-  const ofPhase = watchable
-    .filter(film => film.window === 'phase' && film.capturedAt.getTime() === startsAt)
+  const ofPhase = watchable.filter(film => film.window === 'phase');
+  // One kept of a phase whose ends were put elsewhere since is still of this chapter while it shows nothing but it.
+  const kept = ofPhase
+    .filter(film => isKeptOfAPhase(film) && film.capturedAt.getTime() >= startsAt && endOf(film) <= endsAt)
+    .sort((one, other) => leftOutBy([], other) - leftOutBy([], one))
+    .reduce<WeekFilm[]>((films, film) => (leftOutBy(films, film) === leftOutBy([], film) ? [...films, film] : films), []);
+  const askedFor = ofPhase
+    .filter(film => !isKeptOfAPhase(film) && film.capturedAt.getTime() === startsAt)
     .reduce<WeekFilm | null>((best, film) => (best === null || endOf(film) > endOf(best) ? film : best), null);
-  const told = ofPhase ? [ofPhase] : [];
+  const showsAsMuch = (film: WeekFilm): boolean => {
+    const length = kept.reduce((sum, one) => sum + leftOutBy([], one), 0);
+    return kept.reduce((sum, one) => sum + leftOutBy([film], one), 0) <= Math.min(A_DAY_MS, length / 2);
+  };
+  const told = askedFor && showsAsMuch(askedFor) ? [askedFor] : kept;
 
   const weeks = watchable.filter(film => film.window === 'week');
   const mostlyIn = (one: WeekFilm, other: WeekFilm): boolean => middleOf(one) >= other.capturedAt.getTime() && middleOf(one) < endOf(other);
@@ -261,7 +275,9 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
       one.capturedAt.getTime() - other.capturedAt.getTime(),
   );
   for (const film of byCamera) {
-    if (!told.some(one => middleOf(film) >= one.capturedAt.getTime() && middleOf(film) < endOf(one))) told.push(film);
+    if (told.some(one => middleOf(film) >= one.capturedAt.getTime() && middleOf(film) < endOf(one))) continue;
+    // The hours since the film of a phase still going was made are no film of their own.
+    if (kept.length === 0 || leftOutBy(told, film) >= A_DAY_MS) told.push(film);
   }
 
   if (told.length === 0) {
@@ -276,47 +292,10 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
     .map(film => ({
       mediaId: film.id,
       dayFrom: Math.max(1, growDayAt(origin, film.capturedAt, zone)),
-      // A film's end is the first instant after its span.
-      dayTo: Math.max(1, growDayAt(origin, new Date(endOf(film) - 1), zone)),
+      // A film's end is the first instant after its span. The day a phase ends on is the next one's, for its film as for the chapter.
+      dayTo: Math.min(Math.max(1, growDayAt(origin, new Date(endOf(film) - 1), zone)), isKeptOfAPhase(film) ? chapter.dayTo : Infinity),
       lengthSeconds: film.lengthSeconds ?? null,
     }));
-};
-
-/**
- * The chapters of a split: a phase only some of the plants entered - two of four
- * gone into flowering while the rest stays in veg - is a chapter of its own, from
- * its start to the next phase any of its plants entered or the grow's end. The
- * grow's own chapters (`stageSpansOf`) leave it out, as a span of half the plants
- * would say the grow flowered; told nowhere, the Bericht of a grow split into
- * flowering said only "Veg". It lies over the grow's chapters rather than in
- * their partition.
- */
-const splitSpansOf = (grow: GrowDocument, horizon: Date, zone: string | null): Chapter[] => {
-  const origin = growOriginOf(grow);
-  const lastDay = growDayUpTo(origin, horizon, zone);
-  const phases = grow.phases.filter(phase => phase.startedAt.getTime() <= horizon.getTime());
-
-  return phases.flatMap(phase => {
-    const plantIds = phase.plantIds;
-    if (plantIds === null) return [];
-    const next = phases
-      .filter(other => other.startedAt > phase.startedAt && (other.plantIds === null || other.plantIds.some(id => plantIds.includes(id))))
-      .sort((one, other) => one.startedAt.getTime() - other.startedAt.getTime())[0];
-    const dayFrom = growDayAt(origin, phase.startedAt, zone);
-    const dayTo = next ? Math.max(dayFrom, growDayAt(origin, next.startedAt, zone) - 1) : Math.max(dayFrom, lastDay);
-
-    return [
-      {
-        phase,
-        stage: phase.stage,
-        startsAt: phase.startedAt,
-        endsAt: next?.startedAt ?? grow.endedAt,
-        dayFrom,
-        dayTo,
-        dayCount: dayTo - dayFrom + 1,
-      },
-    ];
-  });
 };
 
 /**

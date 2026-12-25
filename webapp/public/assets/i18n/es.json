@@ -4273,7 +4273,7 @@
     },
     "timelapses": {
       "title": "Timelapses",
-      "text": "Vídeos hechos con las fotos guardadas de esta cámara, 25 por segundo. Los del día, la semana y el mes se rehacen solos. En la página de la cámara se reproduce el vídeo más reciente de cada tipo; si aún no hay ninguno, lo creas tú: del día elegido, de la última semana completa, de la fase actual o del cultivo entero."
+      "text": "Vídeos hechos con las fotos guardadas de esta cámara, 25 por segundo. Los del día, la semana, el mes y de cada fase de un cultivo se rehacen solos. En la página de la cámara se reproduce el vídeo más reciente de cada tipo; si aún no hay ninguno, lo creas tú: del día elegido, de la última semana completa, de la fase actual o del cultivo entero."
     },
     "overlays": {
       "title": "Superposiciones",

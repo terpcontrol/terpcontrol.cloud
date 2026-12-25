@@ -4271,7 +4271,7 @@
     },
     "timelapses": {
       "title": "Zeitraffer",
-      "text": "Filme aus den gespeicherten Bildern dieser Kamera, 25 pro Sekunde. Die Tages-, Wochen- und Monatsfilme bauen sich selbst neu. Auf der Kameraseite spielst du den neuesten Film jeder Art ab; gibt es noch keinen, erstellst du ihn: vom gewählten Tag, von der letzten vollständigen Woche, der aktuellen Phase oder dem ganzen Grow."
+      "text": "Filme aus den gespeicherten Bildern dieser Kamera, 25 pro Sekunde. Die Filme vom Tag, von der Woche, vom Monat und von jeder Phase eines Grows bauen sich selbst neu. Auf der Kameraseite spielst du den neuesten Film jeder Art ab; gibt es noch keinen, erstellst du ihn: vom gewählten Tag, von der letzten vollständigen Woche, der aktuellen Phase oder dem ganzen Grow."
     },
     "overlays": {
       "title": "Einblendungen",

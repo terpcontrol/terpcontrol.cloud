@@ -1046,6 +1046,49 @@ describe('the chapters a diary is entered by', () => {
     expect(flowering.films.map(one => one.mediaId)).toEqual(['film-3']);
   });
 
+  it('play the film kept of a phase instead of the weeks, which begin and end elsewhere', async () => {
+    const keptOf = (id: string, from: Date, to: Date, over: Record<string, unknown> = {}) => film(id, 'phase', from, to, { spanEndsAt: to, ...over });
+    const phases = await db.grows.findOne({ id: GROW }).lean();
+    const [seedling, veg, flower] = phases!.phases.map(one => one.startedAt);
+    await db.media.create([
+      film('week-1', 'week', onDay(4, -8), onDay(11, -8)),
+      film('week-2', 'week', onDay(11, -8), onDay(18, -8)),
+      film('week-3', 'week', onDay(18, -8), onDay(25, -8)),
+      film('week-4', 'week', onDay(25, -8), onDay(32, -8)),
+      keptOf('of-the-first', seedling, new Date(veg.getTime() - 1)),
+      keptOf('of-the-second', veg, new Date(flower.getTime() - 1)),
+      // Another grow's phase beside this one, and one that began in the phase before.
+      keptOf('of-another', onDay(10), onDay(14)),
+      keptOf('from-before', onDay(5), onDay(12)),
+      film('asked-for-early', 'phase', veg, onDay(12, 0)),
+      // Still going, and made some hours before the week's.
+      keptOf('of-the-third', flower, onDay(31, -8), { spanEndsAt: new Date(8.64e15) }),
+    ]);
+
+    const played = async () => (await read()).map(chapter => chapter.films.map(one => one.mediaId));
+    expect(await played()).toEqual([['of-the-first'], ['of-the-second'], ['of-the-third']]);
+
+    // One somebody had made is played while it shows as much.
+    await db.media.updateOne({ id: 'asked-for-early' }, { $set: { endsAt: new Date(flower.getTime() - 60 * 60 * 1000) } });
+    expect((await played())[1]).toEqual(['asked-for-early']);
+
+    // A day more of the weeks is told by them.
+    await db.media.updateOne({ id: 'of-the-third' }, { $set: { endsAt: onDay(26, 0) } });
+    expect((await played())[2]).toEqual(['of-the-third', 'week-4']);
+  });
+
+  it('play a stranger the film kept of a phase, which lies inside the grow´s stay', async () => {
+    const { startedAt, phases } = (await db.grows.findOne({ id: GROW }).lean())!;
+    const veg = phases[1].startedAt;
+    await db.media.create([
+      film('week-1', 'week', onDay(-1, -8), onDay(6, -8)),
+      film('of-the-first', 'phase', startedAt, new Date(veg.getTime() - 1), { spanEndsAt: veg }),
+    ]);
+
+    const seen = await read(await linked({ startsAt: null, endsAt: null }));
+    expect(seen[0].films.map(one => [one.mediaId, one.dayFrom, one.dayTo])).toEqual([['of-the-first', 1, 7]]);
+  });
+
   it('play one film a week where two cameras watched: the camera´s that has more of them', async () => {
     await db.cameras.create({ id: 'camera-2', ownerId: OWNER, kind: 'terpcam_controller', deviceId: CONTROLLER, spaceId: TENT, name: 'Cam 2' });
     await db.media.create([

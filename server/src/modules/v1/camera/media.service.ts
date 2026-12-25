@@ -75,6 +75,9 @@ export interface MediaPosition {
   capturedAt: Date;
 }
 
+/** A still and what is known of the light it was taken in (`MediaDocument.lit`). */
+export type LitPosition = MediaPosition & Pick<MediaDocument, 'lit'>;
+
 interface MediaFilter {
   cameraId?: string;
   ids?: readonly string[];
@@ -195,6 +198,11 @@ export class MediaService {
    */
   public filmsOfSpan({ cameraId, window, capturedAt, spanEndsAt }: FilmSpan): Promise<MediaDocument[]> {
     return this.media.find({ cameraId, kind: 'timelapse', window, capturedAt, spanEndsAt }).sort({ createdAt: -1 }).lean<MediaDocument[]>();
+  }
+
+  /** The films the builder keeps of phases in front of a camera (`isKeptOfAPhase`). */
+  public phaseFilmsOf(cameraId: string): Promise<MediaDocument[]> {
+    return this.media.find({ cameraId, kind: 'timelapse', window: 'phase', spanEndsAt: { $ne: null } }).lean<MediaDocument[]>();
   }
 
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {
@@ -515,8 +523,8 @@ export class MediaService {
    * Ids and instants, oldest first, as a cursor: a sweep walks a camera's whole
    * history and needs neither the rest of the row nor all of it at once.
    */
-  public positions(filter: MediaFilter): AsyncIterable<MediaPosition> {
-    return this.media.find(where(filter)).select({ id: 1, capturedAt: 1, _id: 0 }).sort({ capturedAt: 1 }).lean<MediaPosition>().cursor();
+  public positions(filter: MediaFilter): AsyncIterable<LitPosition> {
+    return this.media.find(where(filter)).select({ id: 1, capturedAt: 1, lit: 1, _id: 0 }).sort({ capturedAt: 1 }).lean<LitPosition>().cursor();
   }
 
   /** The newest rows of a kind, as positions - what a film is built from. */

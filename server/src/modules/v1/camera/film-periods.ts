@@ -1,6 +1,8 @@
 import type { MediaWindow } from '@fg2/shared-types/v1';
 import { localOf } from '@common/v1/local-time';
+import { EVER } from '@common/v1/camera-placements';
 import { Span } from '@common/v1/range';
+import { MediaDocument } from '@database/schemas/v1/media.schema';
 
 /**
  * The day, the week and the month a rolling film covers, cut on the calendar
@@ -46,3 +48,9 @@ export const partsOfWeeks = (stays: readonly { startsAt: Date; endsAt: Date | nu
 
   return [...parts.values()];
 };
+
+/** The end of a phase still going, as its film's `spanEndsAt` says it. */
+export const STILL_GOING = EVER.endsAt;
+
+/** Whether a film is one the builder keeps of a grow's phase, rather than one somebody asked for: only the builder's says where its phase ends. */
+export const isKeptOfAPhase = (film: Pick<MediaDocument, 'window' | 'spanEndsAt'>): boolean => film.window === 'phase' && !!film.spanEndsAt;

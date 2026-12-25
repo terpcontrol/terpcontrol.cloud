@@ -170,7 +170,7 @@ const reaches = (span: Pick<Span, 'startsAt'>): QueryFilter<MediaDocument> => ({
   $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }],
 });
 
-export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'window' | 'capturedAt' | 'endsAt' | 'lengthSeconds' | 'filmedIn'>;
+export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'window' | 'capturedAt' | 'endsAt' | 'spanEndsAt' | 'lengthSeconds' | 'filmedIn'>;
 
 /**
  * The week films the timelapse builder has already made that reach into a
@@ -209,12 +209,12 @@ const filmsOf = async (
         capturedAt: { $lt: span.endsAt },
         $and: [reaches(span), filmsSeen(views), filmedOnlyIn(spaceIds), ...held],
       },
-      { id: 1, cameraId: 1, window: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1, filmedIn: 1 },
+      { id: 1, cameraId: 1, window: 1, capturedAt: 1, endsAt: 1, spanEndsAt: 1, lengthSeconds: 1, filmedIn: 1 },
     )
     .lean<WeekFilm[]>();
 };
 
-const A_DAY_MS = 24 * 60 * 60 * 1000;
+export const A_DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The films with something to watch, and none beside others that show as much of the grow. A week the grow stood in a
@@ -249,6 +249,9 @@ export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument,
 /** How many days of the grow a film shows, which is what one is chosen by: how long it plays says how closely it was cut. */
 export const daysShownBy = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'endedAt'>): number =>
   Math.round(lengthOf(clipped(timesBeside(film, grow), spanOf(film))) / A_DAY_MS);
+
+/** How much of a film's time these others leave out. */
+export const leftOutBy = (films: readonly WeekFilm[], film: WeekFilm): number => lengthOf([spanOf(film)]) - lengthOf(shownBy(films, spanOf(film)));
 
 /** What some films show of a stretch. */
 const shownBy = (films: readonly WeekFilm[], stretch: Span): Span[] => clipped(joined(films.map(spanOf)), stretch);
