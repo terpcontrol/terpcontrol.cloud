@@ -343,7 +343,9 @@ way and what the code has to respect. Internal notes on the camera exist.
   `lit`, or the light output where it says none, unless less than a quarter was lit, as while drying. That is the default of the
   camera's `phaseFilmNights`, which shows the nights (Chris, 2026-12-25); the film keeps in `withNights` which it was made
   under, so a change has it made again at once - as far as retention lets it. `framesFrom` says when its first picture was
-  taken: a camera hung up later has a film that begins with the phase all the same, and the diary goes by what is shown. A phase moved,
+  taken: a camera hung up later has a film that begins with the phase all the same, and the diary goes by what is shown. A first phase corrected
+  to before the grow's place (`placements`) begins has a film from there on only, and moving the grow's start moves both; carrying the
+  place along in `correctPhase` was tried and taken out: undone, it left a share link days from before the grow. A phase moved,
   ended or deleted gives up its old film once the new one is there. A phase that began before what retention keeps is not made
   again, so with short retention an open phase's film stops there and the weeks tell the rest; so they do for a guest
   whose access ended within a phase. A pass begins films of phases that are over for 15 minutes only, since an install

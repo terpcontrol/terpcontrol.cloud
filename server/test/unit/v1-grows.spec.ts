@@ -721,19 +721,6 @@ describe('correcting a phase', () => {
     expect(serialiseGrow(stored, await plantsOfGrow(grow.id), NOTHING_HIDDEN, null, null, TEN_DAYS_LATER).summary.dayNumber).toBe(9);
   });
 
-  it('takes the grow´s first place along to an earlier day, and leaves it to a phase entered for the days before', async () => {
-    const grow = await started();
-    const first = await grows.addPhase(grow.id, { stage: 'seedling', startedAt: STARTED_AT.toISOString() }, OWNER, NOTHING_HIDDEN);
-    const placedSince = async () => (await db.grows.findOne({ id: grow.id }).lean())!.placements[0].startedAt;
-    const before = new Date(STARTED_AT.getTime() - 2 * 86_400_000);
-    await grows.updatePhase(grow.id, first.id, { startedAt: before.toISOString() }, NOTHING_HIDDEN);
-    expect(await placedSince()).toEqual(before);
-
-    await grows.updatePhase(grow.id, first.id, { startedAt: STARTED_AT.toISOString() }, NOTHING_HIDDEN);
-    await grows.addPhase(grow.id, { stage: 'germination', startedAt: before.toISOString() }, OWNER, NOTHING_HIDDEN);
-    expect(await placedSince()).toEqual(before);
-  });
-
   it('leaves a start of its own alone, one that came before every phase', async () => {
     const grow = await started();
     const entered = await grows.addPhase(grow.id, { stage: 'vegetative', startedAt: WRONG_DAY.toISOString() }, OWNER, NOTHING_HIDDEN);
