@@ -359,7 +359,11 @@ way and what the code has to respect. Internal notes on the camera exist.
   run twice as long. Only for a camera with Premium, as the film of a whole grow somebody asks for is; none where the grow
   is one phase in one place, whose film shows the same. `GrowChaptersService.filmsOfWhole` tells it (`films` beside the chapters)
   while it leaves out next to nothing the chapters show, and only one that lies in a stay of this grow (`liesInAStay`):
-  two grows in one tent have a film each, told apart by nothing but when they begin and end; else the phases' films are played, as without Premium.
+  two grows in one tent have a film each, told apart by nothing but when they begin and end; else the phases' films are
+  played, as without Premium. The camera page has no such answer and picks from the camera's own films, so it leaves out
+  a kept film that begins before the grow came to the place (`cameAt`, `film-spans.ts`): it is of a grow that stood there
+  already. Where Premium ends during a grow, the kept film stays and is filmed on no more: the diary goes back to the
+  phases' films once it falls behind, the camera page goes on playing it (left so by the session, 2026-12-25; not put to Chris as a question).
 - **A chapter plays the kept film**, one for a stretch, and the week films only for a day or more no phase film shows. One
   somebody asked for is played instead while it leaves out less than a day of it (`filmsToldOf`), on the camera page too (`filmOf`).
 - Every pass looks at every stay of the camera's places, so grows from before have the parts made too, also from thinned
