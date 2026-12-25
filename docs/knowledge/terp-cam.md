@@ -346,7 +346,8 @@ way and what the code has to respect. Internal notes on the camera exist.
   ended or deleted gives up its old film once the new one is there. A phase that began before what retention keeps is not made
   again, so with short retention an open phase's film stops there and the weeks tell the rest; so they do for a guest
   whose access ended within a phase. A pass begins films of phases that are over for 15 minutes only, since an install
-  new to them has years of those and the next day's film waits for the pass to end.
+  new to them has years of those and the next day's film waits for the pass to end. A film whose camera was moved while it
+  was made is not stored (`stoodSo`, the rolling films too): it would show the new place to those who may see the old.
 - **A chapter plays the kept film**, one for a stretch, and the week films only for a day or more no phase film shows. One
   somebody asked for is played instead while it leaves out less than a day of it (`filmsToldOf`), on the camera page too (`filmOf`).
 - Every pass looks at every stay of the camera's places, so grows from before have the parts made too, also from thinned

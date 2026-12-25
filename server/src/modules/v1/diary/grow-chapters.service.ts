@@ -261,6 +261,8 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
     .filter(film => !isKeptOfAPhase(film) && film.capturedAt.getTime() === startsAt)
     .reduce<WeekFilm | null>((best, film) => (best === null || endOf(film) > endOf(best) ? film : best), null);
   const showsAsMuch = (film: WeekFilm): boolean => {
+    // Asked for before the phase after it was recorded further back, it runs on into that one.
+    if (kept.length > 0 && endOf(film) > endsAt + A_DAY_MS) return false;
     const length = kept.reduce((sum, one) => sum + leftOutBy([], one), 0);
     return kept.reduce((sum, one) => sum + leftOutBy([film], one), 0) <= Math.min(A_DAY_MS, length / 2);
   };

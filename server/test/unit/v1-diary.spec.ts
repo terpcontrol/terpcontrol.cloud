@@ -1092,6 +1092,17 @@ describe('the chapters a diary is entered by', () => {
     expect(flowering.films.map(one => one.mediaId)).toEqual(['own']);
   });
 
+  it('play the film kept of a phase rather than one asked for that runs on into the next', async () => {
+    const [, veg] = (await db.grows.findOne({ id: GROW }).lean())!.phases;
+    const next = (await db.grows.findOne({ id: GROW }).lean())!.phases[2].startedAt;
+    await db.media.create([
+      film('kept', 'phase', veg.startedAt, new Date(next.getTime() - 60_000), { spanEndsAt: next }),
+      film('asked-for', 'phase', veg.startedAt, new Date(next.getTime() + 5 * 24 * 60 * 60 * 1000)),
+    ]);
+
+    expect((await read())[1].films.map(one => one.mediaId)).toEqual(['kept']);
+  });
+
   it('play a stranger the film kept of a phase, which lies inside the grow´s stay', async () => {
     const { startedAt, phases } = (await db.grows.findOne({ id: GROW }).lean())!;
     const veg = phases[1].startedAt;

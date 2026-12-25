@@ -6,6 +6,7 @@ import { Span, picturesWithinRange } from '@common/v1/range';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
+import { SHORTEST_FILM_SECONDS } from '../camera/film-periods';
 
 /**
  * The cameras' part of a diary: the picture of each day, and the week films.
@@ -286,9 +287,6 @@ const clipped = (spans: readonly Span[], around: Span): Span[] =>
       endsAt: endsAt < around.endsAt ? endsAt : around.endsAt,
     }))
     .filter(({ startsAt, endsAt }) => endsAt > startsAt);
-
-/** A film this short is the first frames of a week that has only begun: nothing to watch yet. */
-export const SHORTEST_FILM_SECONDS = 2;
 
 /** Where a film ends: the first instant after its span, and no later than the grow has lived. */
 export const endOfFilm = (film: Pick<MediaDocument, 'capturedAt' | 'endsAt'>, horizon: Date): Date => {

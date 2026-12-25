@@ -50,8 +50,7 @@ export class StillDeletionService {
         const stretches = await this.builder.stretchesOf(film);
         // Only the film's own camera's stills are what it is made of; the camera beside it leaves gaps.
         const going = film.cameraId === camera.id ? selection.doomed.filter(still => stretches.some(span => within(still, span))).length : 0;
-        const remade = film.window !== null && film.cameraId !== null && (await this.builder.filmable(film.cameraId, stretches, going));
-        return filmOf(film, remade);
+        return filmOf(film, await this.builder.remakes(film, stretches, going));
       }),
     );
 

@@ -715,6 +715,8 @@ describe('correcting a phase', () => {
     const twoDaysLater = new Date(STARTED_AT.getTime() + 2 * 86_400_000);
 
     await grows.updatePhase(grow.id, first.id, { startedAt: twoDaysLater.toISOString() }, NOTHING_HIDDEN);
+    // The place it stood in from its first instant on too: a phase is filmed only where the grow stood.
+    expect((await db.grows.findOne({ id: grow.id }).lean())!.placements[0].startedAt).toEqual(twoDaysLater);
 
     const stored = await grows.require(grow.id);
     expect(stored.startedAt).toEqual(twoDaysLater);

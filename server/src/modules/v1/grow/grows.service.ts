@@ -54,7 +54,7 @@ import { ShareLinkDocument } from '@database/schemas/v1/share-links.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
 import { aimedAt } from '../device/held-targets';
-import { PhaseWriterService } from '../phase/phase-writer.service';
+import { PhaseWriterService, placementsCarriedTo } from '../phase/phase-writer.service';
 import { CLIMATE_PRESETS, ClimatePresets } from './climate-presets.port';
 import { zoneOfOwner, zonesOfOwners } from '@common/v1/owner-zone';
 import { removeGrowRemains } from './grow-remains';
@@ -414,11 +414,8 @@ export class GrowsService {
 
     for (const phase of grow.phases.filter(one => stood(one.startedAt))) await this.phases.correctPhase(grow.id, phase.id, { startedAt });
 
-    const fits = (placement: PlacementDocument): boolean =>
-      stood(placement.startedAt) && (placement.endedAt === null || placement.endedAt > startedAt);
-    return grow.placements.some(fits)
-      ? { startedAt, placements: grow.placements.map(placement => (fits(placement) ? { ...placement, startedAt } : placement)) }
-      : { startedAt };
+    const placements = placementsCarriedTo(grow, startedAt);
+    return placements ? { startedAt, placements } : { startedAt };
   }
 
   /**

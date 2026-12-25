@@ -14,6 +14,9 @@ import { MediaDocument } from '@database/schemas/v1/media.schema';
 
 export type RollingWindow = Extract<MediaWindow, 'day' | 'week' | 'month'>;
 
+/** A film this short is the first frames of a week or a phase that has only begun: nothing to watch yet. */
+export const SHORTEST_FILM_SECONDS = 2;
+
 const ROLLING_WINDOWS: RollingWindow[] = ['day', 'week', 'month'];
 
 export const isRolling = (window: MediaWindow): window is RollingWindow => (ROLLING_WINDOWS as MediaWindow[]).includes(window);

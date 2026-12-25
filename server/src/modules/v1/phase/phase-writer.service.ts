@@ -9,7 +9,7 @@ import { notFound } from '@common/v1/problem';
 import { MODEL_V1 } from '@database/models';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
-import { GrowDocument, PhaseDocument } from '@database/schemas/v1/grows.schema';
+import { GrowDocument, PhaseDocument, PlacementDocument } from '@database/schemas/v1/grows.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { hasWorkModes } from '@modules/device-protocol/work-modes';
@@ -182,7 +182,10 @@ export class PhaseWriterService implements DevicePlacement {
     // the one that followed it, and the contract answers `phases[]` by date.
     const phases = [...grow.phases.filter(phase => phase.id !== phaseId), corrected].sort(byDate);
     const startedAt = startCarriedBy(grow, phases);
-    await this.grows.updateOne({ id: growId }, { $set: { phases, ...(startedAt ? { startedAt } : {}) } }).exec();
+    const placements = startedAt ? placementsCarriedTo(grow, startedAt) : null;
+    await this.grows
+      .updateOne({ id: growId }, { $set: { phases, ...(startedAt ? { startedAt } : {}), ...(placements ? { placements } : {}) } })
+      .exec();
 
     await this.entryRows
       .updateOne(
@@ -381,6 +384,16 @@ const startCarriedBy = (grow: Pick<GrowDocument, 'phases' | 'startedAt'>, phases
   if (!before || !after || before.getTime() !== grow.startedAt.getTime()) return null;
 
   return after.getTime() === before.getTime() ? null : after;
+};
+
+/**
+ * The places of a grow whose start is moved: one it stood in from that very instant on is moved along, as it would else
+ * have days in no place. Null where none did.
+ */
+export const placementsCarriedTo = (grow: Pick<GrowDocument, 'placements' | 'startedAt'>, startedAt: Date): PlacementDocument[] | null => {
+  const fits = (placement: PlacementDocument): boolean =>
+    placement.startedAt.getTime() === grow.startedAt.getTime() && (placement.endedAt === null || placement.endedAt > startedAt);
+  return grow.placements.some(fits) ? grow.placements.map(placement => (fits(placement) ? { ...placement, startedAt } : placement)) : null;
 };
 
 /** Where the plants a phase is about stand now: the latest phase written over the same scope. */

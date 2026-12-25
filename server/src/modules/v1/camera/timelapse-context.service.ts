@@ -58,6 +58,13 @@ const LIGHT_REACH_MS = 60 * 60 * 1000;
 /** Enough points for a curve a thumb-sized chart can draw, whatever the span. */
 const CURVE_POINTS = 240;
 
+/** Which curves of a span are read; `orFail` says that none is worse than no film, for a store that does not answer. */
+interface CurveWants {
+  climate: boolean;
+  light: boolean;
+  orFail?: boolean;
+}
+
 /** No more than this many lines are drawn; a busy week would otherwise be nothing but captions. */
 const MAX_CAPTIONS = 60;
 
@@ -82,11 +89,11 @@ export class TimelapseContextService {
     camera: Pick<CameraDocument, 'deviceId'>,
     stays: readonly CameraStay[],
     span: Span,
-    wants: { dayCounter: boolean; climate: boolean; captions: boolean; light: boolean },
+    wants: CurveWants & { dayCounter: boolean; captions: boolean },
   ): Promise<TimelapseContext & { lightReachMs: number }> {
     const grow = wants.dayCounter || wants.captions ? await this.growIn(placesOf(stays), span) : null;
     const [climate, captions] = await Promise.all([
-      this.climateOf(camera, stays, span, wants.climate, wants.light),
+      this.climateOf(camera, stays, span, wants),
       wants.captions ? this.captionsOf(grow, stays, span) : Promise.resolve([]),
     ]);
 
@@ -178,13 +185,12 @@ export class TimelapseContextService {
     camera: Pick<CameraDocument, 'deviceId'>,
     stays: readonly CameraStay[],
     span: Span,
-    climate: boolean,
-    light: boolean,
+    wants: CurveWants,
   ): Promise<Pick<TimelapseContext, 'temperature' | 'humidity' | 'light'>> {
     const { series } = this;
-    if (!series || (!climate && !light)) return { temperature: [], humidity: [], light: [] };
+    if (!series || (!wants.climate && !wants.light)) return { temperature: [], humidity: [], light: [] };
 
-    const parts = await Promise.all(stays.map(stay => this.climateDuring(series, camera, stay, stepSecondsOf(span), climate, light)));
+    const parts = await Promise.all(stays.map(stay => this.climateDuring(series, camera, stay, stepSecondsOf(span), wants)));
 
     return {
       temperature: parts.flatMap(part => part.temperature),
@@ -198,8 +204,7 @@ export class TimelapseContextService {
     camera: Pick<CameraDocument, 'deviceId'>,
     during: CameraStay,
     stepSeconds: number,
-    climate: boolean,
-    light: boolean,
+    { climate, light, orFail }: CurveWants,
   ): Promise<Pick<TimelapseContext, 'temperature' | 'humidity' | 'light'>> {
     const empty = { temperature: [], humidity: [], light: [] };
     const source = await this.sourceOf(camera, during);
@@ -221,6 +226,7 @@ export class TimelapseContextService {
         light: answer.outputs.find(series => series.output === 'light')?.points ?? [],
       };
     } catch (e) {
+      if (orFail) throw e;
       // A film is worth more than its curve: a store that will not answer costs
       // the overlay and not the render.
       logger.error(`No climate for a timelapse of device ${deviceId}: ${e}`);

@@ -1660,6 +1660,14 @@ describe('the films', () => {
       expect(screen.getByRole('button', { name: /^Put together your own timelapse/ })).toBeInTheDocument();
     });
 
+    it('says so of the film the server keeps too, once it films it on no more', () => {
+      state.films = [ofPhase({ render: null, keptOfPhase: true, picturesGone: true })];
+      drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+
+      expect(screen.getByText(/may be missing by now/)).toBeInTheDocument();
+    });
+
     it('plays the later made of two that stand, where a grow kept the older one', () => {
       state.films = [ofPhase({ createdAt: '2026-09-15T12:00:00.000Z' }), ofPhase({ id: 'film-longer', createdAt: '2026-09-18T12:00:00.000Z' })];
       const { container } = drawPage(delivering);
@@ -1685,6 +1693,10 @@ describe('the films', () => {
       expect(played([kept])).toEqual(['/media/film-kept', false]);
       expect(played([kept, ofPhase({ endsAt: '2026-09-15T02:00:00.000Z' })])).toEqual(['/media/film-phase', true]);
       expect(played([kept, ofPhase({ endsAt: '2026-09-14T02:00:00.000Z' })])).toEqual(['/media/film-kept', false]);
+
+      // It begins where the grow came to this tent, and one of a phase begun beside it since is not of this grow.
+      const beside = { ...kept, id: 'film-beside', capturedAt: '2026-09-15T01:00:00.000Z', endsAt: '2026-09-15T14:00:00.000Z' };
+      expect(played([beside, { ...kept, capturedAt: '2026-09-12T10:00:00.000Z' }])).toEqual(['/media/film-kept', false]);
     });
 
     it('plays the week whole, not the films of the grows that began or ended in it', () => {

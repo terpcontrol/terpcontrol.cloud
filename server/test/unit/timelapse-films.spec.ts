@@ -1136,6 +1136,55 @@ describe('the film the builder keeps of a phase', () => {
     expect(await kept()).toHaveLength(2);
   });
 
+  it('shows nothing of a place the camera was taken to while it was made', async () => {
+    const moved = now - 4 * DAY;
+    await pictures(begun, now, every);
+    await grow([['veg', begun]]);
+    const move = () =>
+      db.cameras.updateOne(
+        { id: 'a-camera' },
+        {
+          $set: {
+            spaceId: 'another-tent',
+            placements: [
+              { spaceId: TENT, startedAt: new Date(begun - DAY), endedAt: new Date(moved) },
+              { spaceId: 'another-tent', startedAt: new Date(moved), endedAt: null },
+            ],
+          },
+        },
+      );
+    const write = builder.writeFilm;
+    builder.writeFilm = async (...args: Parameters<typeof write>) => {
+      await move();
+      return write(...args);
+    };
+
+    await builder.filmPhases(camera);
+    expect(await kept()).toEqual([]);
+    builder.writeFilm = write;
+    await builder.filmPhases(camera);
+    expect(await kept()).toEqual([[begun, lastOf(begun, moved)]]);
+
+    // One that shows it all the same is made again.
+    await db.media.updateOne({ window: 'phase' }, { $set: { endsAt: new Date(now) } });
+    await builder.filmPhases(camera);
+    expect(await kept()).toEqual([[begun, lastOf(begun, moved)]]);
+  });
+
+  it('is not made of a phase that has hardly begun, which holds back no film of a phase that is gone', async () => {
+    await pictures(begun, now, every);
+    await grow([['veg', begun]]);
+    await builder.filmPhases(camera);
+    expect(await kept()).toHaveLength(1);
+
+    // Corrected: the plants came long before, and stood in no picture at first.
+    const late = now - 20 * HOUR;
+    await db.grows.updateOne({ id: 'a-grow' }, { $set: { 'phases.0.startedAt': new Date(late), startedAt: new Date(late) } });
+    await db.media.deleteMany({ kind: 'still', capturedAt: { $lt: new Date(late) } });
+    await builder.filmPhases(camera);
+    expect(await kept()).toEqual([]);
+  });
+
   it('shows the nights where the camera is set to, and is made again once that is changed', async () => {
     for (let at = begun; at < bloom; at += every) await still(at, Math.floor((at - begun) / every) % 2 === 0);
     await grow([['veg', begun]], [[TENT, begun, bloom]], bloom);
@@ -1268,22 +1317,22 @@ describe('the film the builder keeps of a phase', () => {
   });
 
   it('is made of a camera that is off the account too, of a grow long over', async () => {
-    await pictures(begun, bloom + 4 * DAY, every);
+    await pictures(begun, bloom + 6 * DAY, every);
     await grow(
       [
         ['veg', begun],
         ['bloom', bloom],
       ],
       [[TENT, begun, null]],
-      bloom + 3 * DAY,
+      bloom + 5 * DAY,
     );
-    await db.cameras.updateOne({ id: 'a-camera' }, { $set: { removedAt: new Date(bloom + 4 * DAY) } });
+    await db.cameras.updateOne({ id: 'a-camera' }, { $set: { removedAt: new Date(bloom + 6 * DAY) } });
 
     await builder.pass();
 
     expect(await kept()).toEqual([
       [begun, lastOf(begun, bloom)],
-      [bloom, lastOf(begun, bloom + 3 * DAY)],
+      [bloom, lastOf(begun, bloom + 5 * DAY)],
     ]);
   });
 
