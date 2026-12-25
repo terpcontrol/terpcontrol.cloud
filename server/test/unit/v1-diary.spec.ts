@@ -1092,6 +1092,20 @@ describe('the chapters a diary is entered by', () => {
     expect(flowering.films.map(one => one.mediaId)).toEqual(['own']);
   });
 
+  it('play the film of the camera that watched the whole phase, not of one hung up at its end', async () => {
+    await db.cameras.create({ id: 'camera-2', ownerId: OWNER, kind: 'rtsp', spaceId: TENT, name: 'Cam 2' });
+    const [, veg, flower] = (await db.grows.findOne({ id: GROW }).lean())!.phases;
+    const to = (seconds: number) => new Date(flower.startedAt.getTime() - 60_000 + seconds * 1000);
+    await db.media.create([
+      film('whole', 'phase', veg.startedAt, to(0), { spanEndsAt: flower.startedAt, framesFrom: veg.startedAt }),
+      film('the-end', 'phase', veg.startedAt, to(30), { spanEndsAt: flower.startedAt, framesFrom: onDay(20, 12), cameraId: 'camera-2' }),
+    ]);
+    expect((await read())[1].films.map(one => one.mediaId)).toEqual(['whole']);
+
+    await db.media.deleteOne({ id: 'whole' });
+    expect((await read())[1].films).toEqual([expect.objectContaining({ mediaId: 'the-end', dayFrom: 20 })]);
+  });
+
   it('play the film kept of a phase rather than one asked for that runs on into the next', async () => {
     const [, veg] = (await db.grows.findOne({ id: GROW }).lean())!.phases;
     const next = (await db.grows.findOne({ id: GROW }).lean())!.phases[2].startedAt;

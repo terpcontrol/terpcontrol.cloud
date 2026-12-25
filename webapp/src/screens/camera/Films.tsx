@@ -70,8 +70,7 @@ export function Films({
   const [pressed, setPressed] = useState<{ id: string; playing: boolean } | null>(null);
   // The film last asked for, as its render goes: the list was read before it was done.
   const made = useMedia(ask.job?.id ?? null).data ?? ask.job;
-  const starts = growFilms && grow ? [...new Set([phaseStart(grow) ?? grow.startedAt, grow.startedAt])] : [];
-  const begunFilms = useFilmsBegun(camera.id, starts);
+  const begunFilms = useFilmsBegun(camera.id, growFilms && grow ? { phase: phaseStart(grow) ?? grow.startedAt, grow: grow.startedAt } : null);
   const read = [...(made ? [made] : []), ...films, ...begunFilms];
   const known = read.filter((film, index) => read.findIndex(one => one.id === film.id) === index);
 

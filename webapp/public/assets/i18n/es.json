@@ -28,7 +28,7 @@
       "forInvitation": "Tienes una invitación pendiente: {{name}}. Para aceptarla necesitas una cuenta propia: un correo electrónico, un nombre de usuario y una contraseña.",
       "forInvitationUnnamed": "Tienes una invitación pendiente. Para aceptarla necesitas una cuenta propia: un correo electrónico, un nombre de usuario y una contraseña.",
       "handle": "Nombre de usuario",
-      "handleNote": "Es el único nombre que ven los demás. Permitido: a–⁠z, 0–⁠9 y . _ -",
+      "handleNote": "Es el único nombre que ven los demás. Permitido: a–\u2060z, 0–\u20609 y . _ -",
       "needed": {
         "email": "Introduce tu correo electrónico.",
         "handle": "Elige un nombre de usuario.",
@@ -4024,7 +4024,7 @@
       "account_not_active": "Una cuenta con la que nadie puede iniciar sesión no puede ser la cuenta de demostración.",
       "demo_account_taken": "Otra cuenta acaba de convertirse en la cuenta de demostración. Recarga la página.",
       "handle_required": "El nombre de usuario no puede estar vacío.",
-      "handle_invalid": "Un nombre de usuario se compone de las letras a–⁠z, cifras y . _ - y tiene como máximo 30 caracteres.",
+      "handle_invalid": "Un nombre de usuario se compone de las letras a–\u2060z, cifras y . _ - y tiene como máximo 30 caracteres.",
       "co2_never_pauses": "El Plantalytix Socket tiene que dosificar durante menos tiempo del que dura el intervalo; si no, dosifica sin parar.",
       "protections_never_release": "Una vez apagado, el Plantalytix Socket no volvería a encenderse nunca: «Apagar por encima de» tiene que superar a «Apagar por debajo de» en más que el menor de los dos márgenes.",
       "name_taken": "Otro lugar u otra sala ya lleva ese nombre. Elige otro.",

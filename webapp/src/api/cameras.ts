@@ -114,16 +114,16 @@ export const useTimelapses = (cameraId: string) =>
   });
 
 /**
- * The films that begin at given instants: a phase's or a whole grow's, which
- * stand in the list where they begin and so weeks of day films further back
- * than the page of it a screen has read.
+ * The films of the phase and of the whole grow begun at two instants. They stand in the list where they begin and so
+ * weeks of day films further back than the page of it a screen has read. One the server keeps of a phase may begin
+ * later in it, where the grow or the camera came to the place.
  */
-export const useFilmsBegun = (cameraId: string, instants: string[]): Media[] =>
+export const useFilmsBegun = (cameraId: string, begun: { phase: string; grow: string } | null): Media[] =>
   useQueries({
-    queries: instants.map(at => ({
-      queryKey: ['camera', cameraId, 'timelapses', at],
+    queries: (begun ? (['phase', 'grow'] as const) : []).map(window => ({
+      queryKey: ['camera', cameraId, 'timelapses', window, begun![window]],
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        api.get<MediaPage>(`/cameras/${cameraId}/timelapses`, { startsAt: at, endsAt: at, limit: TIMELAPSES_PER_PAGE }, signal),
+        api.get<MediaPage>(`/cameras/${cameraId}/timelapses`, { window, startsAt: begun![window], limit: TIMELAPSES_PER_PAGE }, signal),
     })),
   }).flatMap(read => read.data?.items ?? []);
 

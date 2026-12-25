@@ -227,7 +227,13 @@ export class PhaseWriterService implements DevicePlacement {
 
     const left = grow.phases.filter(phase => phase.id !== phaseId);
     const startedAt = startCarriedBy(grow, left);
-    await this.grows.updateOne({ id: growId }, { $pull: { phases: { id: phaseId } }, ...(startedAt ? { $set: { startedAt } } : {}) }).exec();
+    const placements = startedAt ? placementsCarriedTo(grow, startedAt) : null;
+    await this.grows
+      .updateOne(
+        { id: growId },
+        { $pull: { phases: { id: phaseId } }, ...(startedAt ? { $set: { startedAt, ...(placements ? { placements } : {}) } } : {}) },
+      )
+      .exec();
     await this.entryRows.deleteMany({ growId, kind: 'phase', 'values.phaseId': phaseId }).exec();
   }
 

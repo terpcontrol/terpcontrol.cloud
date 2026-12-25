@@ -171,7 +171,10 @@ const reaches = (span: Pick<Span, 'startsAt'>): QueryFilter<MediaDocument> => ({
   $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }],
 });
 
-export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'window' | 'capturedAt' | 'endsAt' | 'spanEndsAt' | 'lengthSeconds' | 'filmedIn'>;
+export type WeekFilm = Pick<
+  MediaDocument,
+  'id' | 'cameraId' | 'window' | 'capturedAt' | 'framesFrom' | 'endsAt' | 'spanEndsAt' | 'lengthSeconds' | 'filmedIn'
+>;
 
 /**
  * The week films the timelapse builder has already made that reach into a
@@ -210,7 +213,7 @@ const filmsOf = async (
         capturedAt: { $lt: span.endsAt },
         $and: [reaches(span), filmsSeen(views), filmedOnlyIn(spaceIds), ...held],
       },
-      { id: 1, cameraId: 1, window: 1, capturedAt: 1, endsAt: 1, spanEndsAt: 1, lengthSeconds: 1, filmedIn: 1 },
+      { id: 1, cameraId: 1, window: 1, capturedAt: 1, framesFrom: 1, endsAt: 1, spanEndsAt: 1, lengthSeconds: 1, filmedIn: 1 },
     )
     .lean<WeekFilm[]>();
 };
@@ -266,7 +269,11 @@ const timesBeside = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'en
   );
 
 const endOf = (film: WeekFilm): Date => film.endsAt ?? film.capturedAt;
-const spanOf = (film: WeekFilm): Span => ({ startsAt: film.capturedAt, endsAt: endOf(film) });
+
+/** From when a film shows something: its first picture, where that is known to come later than its span begins. */
+export const showsFrom = (film: Pick<WeekFilm, 'capturedAt' | 'framesFrom'>): Date => film.framesFrom ?? film.capturedAt;
+
+const spanOf = (film: WeekFilm): Span => ({ startsAt: showsFrom(film), endsAt: endOf(film) });
 const lengthOf = (spans: readonly Span[]): number => spans.reduce((sum, { startsAt, endsAt }) => sum + endsAt.getTime() - startsAt.getTime(), 0);
 
 /** Spans with those that overlap or follow on one another made one, oldest first. */

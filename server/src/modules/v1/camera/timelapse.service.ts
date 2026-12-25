@@ -378,10 +378,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     for (let again = true; again && !this.work.isStopped;) {
       again = false;
       const [newest] = await this.media.latestPositions({ cameraId: camera.id, kind: 'still', stays }, 1);
-      if (!newest) return;
+      const first = await this.media.firstPosition({ cameraId: camera.id, kind: 'still', stays });
+      if (!newest || !first) return;
 
       const [existing] = await this.media.filmsOfSpan(span);
-      const lasted = newest.capturedAt.getTime() - span.capturedAt.getTime();
+      // From its first picture on: a camera hung up as the phase was nearly over would else show a few frames of it.
+      const lasted = newest.capturedAt.getTime() - first.capturedAt.getTime();
       const interval = frameIntervalOf(lasted, DEFAULT_FRAME_RATE);
       const due = isOpen ? Math.max(phaseRefreshMs(lasted), interval) : interval;
       const reached = existing && (existing.withNights === true) === withNights ? coveredBy(existing) : null;
@@ -413,6 +415,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
             capturedAt: span.capturedAt,
             spanEndsAt: span.spanEndsAt,
             withNights,
+            framesFrom: all[0].capturedAt,
             filmedIn: [spaceId],
             // The last picture looked at, also where it was dark and left out: the film has come that far.
             endsAt: all[all.length - 1].capturedAt,
@@ -886,6 +889,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
           filled = await this.media.replaceFile(job.id, path, {
             lengthSeconds: Math.round(frames.length / render.framesPerSecond),
             filmFormat: FILM_FORMAT,
+            framesFrom: frames[0].capturedAt,
             // In the one write with its bytes: a request in between would take a film that is made for one that is not.
             render: { ...render, status: 'ready', endedAt: new Date() },
             // A film of a span still going ends at its last frame, as the

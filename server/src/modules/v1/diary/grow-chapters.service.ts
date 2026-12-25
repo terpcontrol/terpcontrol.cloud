@@ -24,6 +24,7 @@ import {
   daysShownBy,
   endOfFilm,
   leftOutBy,
+  showsFrom,
   middleOfFilm,
   viewsOf,
   watchableOf,
@@ -245,7 +246,7 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
 
   const ofPhase = watchable.filter(film => film.window === 'phase');
   const origin = growOriginOf(grow);
-  const dayFromOf = (film: WeekFilm): number => Math.max(1, growDayAt(origin, film.capturedAt, zone));
+  const dayFromOf = (film: WeekFilm): number => Math.max(1, growDayAt(origin, showsFrom(film), zone));
   // One kept of a phase whose ends were put elsewhere since is still of this chapter while it shows nothing but it. After
   // the longest, a short one is only told where the grow came to a place: another grow beside this one may have begun a
   // phase since the film of this one was made.
@@ -285,7 +286,7 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
       one.capturedAt.getTime() - other.capturedAt.getTime(),
   );
   for (const film of byCamera) {
-    if (told.some(one => middleOf(film) >= one.capturedAt.getTime() && middleOf(film) < endOf(one))) continue;
+    if (told.some(one => middleOf(film) >= showsFrom(one).getTime() && middleOf(film) < endOf(one))) continue;
     // The hours since the film of a phase still going was made are no film of their own.
     if (kept.length === 0 || leftOutBy(told, film) >= A_DAY_MS) told.push(film);
   }
@@ -297,7 +298,7 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
   }
 
   return told
-    .sort((one, other) => one.capturedAt.getTime() - other.capturedAt.getTime())
+    .sort((one, other) => showsFrom(one).getTime() - showsFrom(other).getTime())
     .map(film => ({
       mediaId: film.id,
       dayFrom: dayFromOf(film),

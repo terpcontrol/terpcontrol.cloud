@@ -756,6 +756,8 @@ describe('the composer', () => {
     ).body;
 
     const listed = (await anonymous().get(`/v1/cameras/${filmed}/timelapses`).set('X-Share-Token', link.token).expect(200)).body.items;
+    const ofPhases = await anonymous().get(`/v1/cameras/${filmed}/timelapses?window=phase`).set('X-Share-Token', link.token).expect(200);
+    expect(ofPhases.body.items).toEqual([]);
     expect(listed.map((one: { id: string }) => one.id)).toEqual([inside]);
 
     await anonymous().get(`/v1/media/${inside}?share=${link.token}`).expect(200);

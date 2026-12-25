@@ -1171,6 +1171,15 @@ describe('the film the builder keeps of a phase', () => {
     expect(await kept()).toEqual([[begun, lastOf(begun, moved)]]);
   });
 
+  it('says from when a camera shows it that came as the phase was nearly over, and is cut by that', async () => {
+    const came = now - 2 * DAY;
+    await grow([['veg', midnight(80)]], [[TENT, midnight(80), null]]);
+    await pictures(came, now, HOUR);
+
+    await builder.filmPhases(camera);
+    expect(await films()).toEqual([expect.objectContaining({ capturedAt: new Date(midnight(80)), framesFrom: new Date(came), lengthSeconds: 2 })]);
+  });
+
   it('is not made of a phase that has hardly begun, which holds back no film of a phase that is gone', async () => {
     await pictures(begun, now, every);
     await grow([['veg', begun]]);

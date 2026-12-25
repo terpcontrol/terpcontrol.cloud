@@ -64,6 +64,11 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
   /** On a film the builder keeps of a phase: whether the camera was set to show the nights in it (`phaseFilmNights`) as it was made. */
   withNights?: boolean;
   /**
+   * When the first picture in a film of a phase, a grow or a chosen range was taken. Such a film is known by where its
+   * span begins (`capturedAt`), which a camera hung up later knows nothing of. Absent on films made before it was kept.
+   */
+  framesFrom?: Date | null;
+  /**
    * The places a film shows, in the order the camera came to them; null in it for a stretch the camera stood in none. A
    * film is for those who may see every one of them (`common/v1/camera-placements.ts`). Null for every row that is no
    * film: a still's place is said by when it was taken.
@@ -150,6 +155,7 @@ export const mediaSchema = new Schema<MediaDocument>(
     filmFormat: { type: Number, default: null },
     spanEndsAt: { type: Date, default: null },
     withNights: { type: Boolean },
+    framesFrom: { type: Date },
     filmedIn: { type: [String], default: null },
     replaces: { type: String, default: null },
     picturesGone: { type: Boolean },

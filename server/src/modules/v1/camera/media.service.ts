@@ -49,6 +49,7 @@ interface MediaDraft {
   filmFormat?: number | null;
   spanEndsAt?: Date | null;
   withNights?: boolean;
+  framesFrom?: Date;
   filmedIn?: MediaDocument['filmedIn'];
   replaces?: string | null;
   exportJob?: MediaDocument['exportJob'];
@@ -268,6 +269,7 @@ export class MediaService {
       filmFormat: draft.filmFormat ?? null,
       spanEndsAt: draft.spanEndsAt ?? null,
       withNights: draft.withNights,
+      framesFrom: draft.framesFrom,
       filmedIn: draft.filmedIn ?? null,
       replaces: draft.replaces ?? null,
     };
@@ -528,6 +530,11 @@ export class MediaService {
    */
   public positions(filter: MediaFilter): AsyncIterable<LitPosition> {
     return this.media.find(where(filter)).select({ id: 1, capturedAt: 1, lit: 1, _id: 0 }).sort({ capturedAt: 1 }).lean<LitPosition>().cursor();
+  }
+
+  /** Where the first of some stills was taken in time. */
+  public firstPosition(filter: MediaFilter): Promise<MediaPosition | null> {
+    return this.media.findOne(where(filter)).select({ id: 1, capturedAt: 1, _id: 0 }).sort({ capturedAt: 1 }).lean<MediaPosition>();
   }
 
   /** The newest rows of a kind, as positions - what a film is built from. */

@@ -46,7 +46,7 @@ import { translate } from './translations';
 
 const state = vi.hoisted(() => ({
   /** Films further back than the page of the list that was read, found by where they begin. */
-  older: [] as { id: string; capturedAt?: string }[],
+  older: [] as { id: string; window?: string; capturedAt?: string }[],
   /** Every film asked for, by the composer's own callback and by the page's button alike. */
   asked: [] as TimelapseCreate[],
   /** The film row a request is answered with; null is a request still out. */
@@ -195,8 +195,8 @@ vi.mock('@/api/cameras', async importOriginal => ({
       isPending: false,
     };
   },
-  useFilmsBegun: (_cameraId: string, instants: string[]) =>
-    state.older.filter(film => instants.some(at => Date.parse(at) === Date.parse(film.capturedAt!))),
+  useFilmsBegun: (_cameraId: string, begun: Record<string, string> | null) =>
+    state.older.filter(film => begun?.[film.window!] !== undefined && Date.parse(film.capturedAt!) >= Date.parse(begun[film.window!])),
   useTimelapses: () => ({
     data: { pages: [{ items: state.films, nextCursor: state.moreFilms ? 'cursor' : null }] },
     hasNextPage: state.moreFilms,

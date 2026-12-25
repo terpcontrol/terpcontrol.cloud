@@ -4,6 +4,7 @@ import sharp from 'sharp';
 import { ImageStore } from '@database/image-store';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
+import { CamerasService } from '@modules/v1/camera/cameras.service';
 import { EntitlementService } from '@modules/v1/camera/entitlement.service';
 import { FILM_FORMAT } from '@modules/v1/camera/film-container';
 import { MediaService } from '@modules/v1/camera/media.service';
@@ -80,7 +81,9 @@ beforeEach(async () => {
   await db.reset();
 
   media = new MediaService(db.media, db.grows, new ImageStore(db.connection), db.entries);
-  builder = new TimelapseService(undefined as never, media, new EntitlementService(PREMIUM), undefined as never) as unknown as Builder;
+  // Read once more before a film is stored: the camera stands where it did.
+  const cameras = { byId: () => Promise.resolve(camera(null)) } as unknown as CamerasService;
+  builder = new TimelapseService(cameras, media, new EntitlementService(PREMIUM), undefined as never) as unknown as Builder;
   told = null;
   builder.writeFilm = async (_directory, path, options) => {
     told = options;

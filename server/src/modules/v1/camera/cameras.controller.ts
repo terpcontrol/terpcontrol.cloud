@@ -23,6 +23,7 @@ import {
   cameraPage,
   cameraUpdate,
   mediaPage,
+  mediaWindow,
   stillDeletion,
   stillDeletionImpact,
   STILL_INTERVAL_SECONDS,
@@ -83,16 +84,21 @@ const cameraListQuery = pageQuery.extend({
 });
 
 /** A span a client asks for, narrowed by the one the decision allows. */
-const spanQuery = inOrder(
-  pageQuery.extend({
-    startsAt: instantQuery().optional(),
-    endsAt: instantQuery().optional(),
-  }),
+const spanOfAPage = pageQuery.extend({
+  startsAt: instantQuery().optional(),
+  endsAt: instantQuery().optional(),
+});
+const spanQuery = inOrder(spanOfAPage, 'startsAt', 'endsAt');
+
+type SpanQuery = z.infer<typeof spanQuery>;
+
+const filmsQuery = inOrder(
+  spanOfAPage.extend({ window: mediaWindow.optional().describe('Only the films of this kind of span.') }),
   'startsAt',
   'endsAt',
 );
 
-type SpanQuery = z.infer<typeof spanQuery>;
+type FilmsQuery = z.infer<typeof filmsQuery>;
 
 /**
  * Tests of an address one client may start a minute. Each is a run of ffmpeg
@@ -367,9 +373,12 @@ export class CamerasController {
   @Requires('view', 'camera')
   @ApiOperation({ summary: 'The films of one camera, newest first', ...SHARED_READ_OPERATION })
   @V1Answer(mediaPage)
-  public timelapses(@Param('id') id: string, @V1Query(spanQuery) query: SpanQuery, @CurrentGrant() grant: Grant | undefined): Promise<MediaPage> {
+  public timelapses(@Param('id') id: string, @V1Query(filmsQuery) query: FilmsQuery, @CurrentGrant() grant: Grant | undefined): Promise<MediaPage> {
     const filmedIn = grant?.stays && placesOf(grant.stays).filter(place => place !== null);
-    return this.media.page({ cameraId: id, kind: 'timelapse', range: clampRange(grant, query), granted: clampRange(grant), filmedIn }, query);
+    return this.media.page(
+      { cameraId: id, kind: 'timelapse', window: query.window, range: clampRange(grant, query), granted: clampRange(grant), filmedIn },
+      query,
+    );
   }
 
   /**
