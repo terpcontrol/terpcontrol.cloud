@@ -28,7 +28,7 @@
       "forInvitation": "An invitation is waiting: {{name}}. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "forInvitationUnnamed": "An invitation is waiting. To take it up you need an account of your own: an e-mail address, a username and a password.",
       "handle": "Username",
-      "handleNote": "The only name anybody here ever sees. Allowed: a–\u2060z, 0–\u20609 and . _ -",
+      "handleNote": "The only name anybody here ever sees. Allowed: a–⁠z, 0–⁠9 and . _ -",
       "needed": {
         "email": "Enter your e-mail address.",
         "handle": "Choose a username.",
@@ -2546,6 +2546,9 @@
     "stillEvery": "A still every",
     "nightOff": "off in the dark",
     "maintenanceOff": "off during maintenance",
+    "phaseFilms": "Phase films",
+    "phaseFilmNights": "with lights-off frames",
+    "phaseFilmDays": "without lights-off frames",
     "tellsYou": "Tells you",
     "staleWarning": "warn when it stops delivering",
     "logErrors": "log failed captures to the diary",
@@ -4009,7 +4012,7 @@
       "account_not_active": "An account nobody can sign in to cannot be the demo account.",
       "demo_account_taken": "Another account has just been made the demo account. Reload the page.",
       "handle_required": "A username cannot be empty.",
-      "handle_invalid": "A username is made of the letters a–\u2060z, digits and . _ - and has at most 30 characters.",
+      "handle_invalid": "A username is made of the letters a–⁠z, digits and . _ - and has at most 30 characters.",
       "co2_never_pauses": "The Plantalytix Socket has to dose for less than the interval – otherwise it doses throughout.",
       "protections_never_release": "Once off, the Plantalytix Socket would never come on again: “Off above” has to be higher than “Off below” by more than the smaller of the two gaps.",
       "name_taken": "Another place or room already carries that name. Choose another.",
@@ -4250,6 +4253,10 @@
     "cameraPauses": {
       "title": "Off in the dark, off during maintenance",
       "text": "Off in the dark skips pictures while the device’s lamp is off – at night, but also at a light limit of 0 % or while drying; off during maintenance skips them while the device is in maintenance or switched off. Both only work for a camera that belongs to a device, and with off in the dark no warning is raised when this camera stops delivering."
+    },
+    "phaseFilms": {
+      "title": "Phase films",
+      "text": "Whether the films made by themselves of each phase of a grow also show pictures taken in the dark. Left off, those are dropped, so the film does not flash dark every night – unless the phase was dark most of the time, as while drying. Switch it and the films are made again, which can take a while."
     },
     "staleWarning": {
       "title": "Tells you",

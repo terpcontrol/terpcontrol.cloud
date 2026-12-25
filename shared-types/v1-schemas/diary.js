@@ -522,6 +522,9 @@ exports.camera = (0, common_js_1.named)('Camera', zod_1.z.object({
     orientation: exports.cameraOrientation,
     nightOff: zod_1.z.boolean(),
     maintenanceOff: zod_1.z.boolean(),
+    phaseFilmNights: zod_1.z
+        .boolean()
+        .describe('Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.'),
     logErrors: zod_1.z.boolean(),
     staleWarning: zod_1.z
         .boolean()
@@ -547,6 +550,7 @@ const cameraSettings = exports.camera
     orientation: true,
     nightOff: true,
     maintenanceOff: true,
+    phaseFilmNights: true,
     logErrors: true,
     staleWarning: true,
 })
@@ -558,6 +562,7 @@ const cameraSettings = exports.camera
     orientation: true,
     nightOff: true,
     maintenanceOff: true,
+    phaseFilmNights: true,
     logErrors: true,
     staleWarning: true,
 });

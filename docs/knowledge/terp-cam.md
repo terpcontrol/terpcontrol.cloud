@@ -340,7 +340,9 @@ way and what the code has to respect. Internal notes on the camera exist.
   somebody asked for has not, so neither takes the other's place, and the camera page offers no rest of it: asked for, the
   rest would replace the film somebody had put together. How it is made is the session's choice: at most a minute long, the open one
   made again after a sixtieth of the phase, between 1 h and 12 h; frames taken in the dark left out by the still's own
-  `lit`, or the light output where it says none, unless less than a quarter was lit, as while drying. A phase moved,
+  `lit`, or the light output where it says none, unless less than a quarter was lit, as while drying. That is the default of the
+  camera's `phaseFilmNights`, which shows the nights (Chris, 2026-12-25); the film keeps in `withNights` which it was made
+  under, so a change has it made again at once. A phase moved,
   ended or deleted gives up its old film once the new one is there. A phase that began before what retention keeps is not made
   again, so with short retention an open phase's film stops there and the weeks tell the rest; so they do for a guest
   whose access ended within a phase. A pass begins films of phases that are over for 15 minutes only, since an install

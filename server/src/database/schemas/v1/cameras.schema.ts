@@ -121,6 +121,8 @@ export const camerasSchema = new Schema<CameraDocument>(
     orientation: { type: orientationSchema, required: true, default: () => ({}) },
     nightOff: { type: Boolean, required: true, default: false },
     maintenanceOff: { type: Boolean, required: true, default: false },
+    // Absent on a row written before it existed, which is off.
+    phaseFilmNights: { type: Boolean, required: true, default: false },
     logErrors: { type: Boolean, required: true, default: false },
     // On unless it is turned off: the warning that a camera has stopped
     // delivering is something somebody opts out of, not into. A row written

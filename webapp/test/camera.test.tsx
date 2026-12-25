@@ -270,6 +270,7 @@ const camera: Camera = {
   orientation: { rotation: 0, flipHorizontal: false, flipVertical: false },
   nightOff: false,
   maintenanceOff: false,
+  phaseFilmNights: false,
   logErrors: true,
   entitlement: { validUntil: NOW.plus({ years: 1 }).toISO()!, grant: 'included', tier: 'premium', renewalVisible: false },
   removedAt: null,
@@ -1319,6 +1320,20 @@ describe('what the camera is set to', () => {
     drawSettings({ did: 'AAC2851962SPLP', ip: '192.168.144.145', model: 'terp_cam' });
 
     expect(screen.getByText(reading('AAC2851962SPLP · 192.168.144.145'))).toBeInTheDocument();
+  });
+
+  it('sets whether the films of the phases show the nights, which they do not unless it is turned on', () => {
+    const { unmount } = drawSettings();
+    const nights = screen.getByRole('switch', { name: 'with lights-off frames' });
+    expect(nights).not.toBeChecked();
+    fireEvent.click(nights);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(state.saved).toEqual([{ cameraId: 'camera-1', body: { phaseFilmNights: true } }]);
+    expect(state.told[0].label).toBe('Camera saved · Phase films');
+    unmount();
+
+    drawSettings({}, false);
+    expect(screen.getByText('without lights-off frames')).toBeInTheDocument();
   });
 
   it('says when a camera came to the account and when it first delivered', () => {

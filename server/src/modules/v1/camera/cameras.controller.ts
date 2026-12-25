@@ -292,6 +292,7 @@ export class CamerasController {
 
     // The settings may be the ones that were failing, so it is tried again at once.
     this.poller.settingsChanged(id);
+    if ((updated.phaseFilmNights === true) !== (current.phaseFilmNights === true)) this.builder.phasesToFilm(updated);
     return this.cameras.serialise(updated, this.cameras.granteeOf(ctx, updated));
   }
 
@@ -517,6 +518,7 @@ const settingsOf = (body: CameraCreate): CameraUpdate => ({
   orientation: body.orientation,
   nightOff: body.nightOff,
   maintenanceOff: body.maintenanceOff,
+  phaseFilmNights: body.phaseFilmNights,
   logErrors: body.logErrors,
   staleWarning: body.staleWarning,
 });

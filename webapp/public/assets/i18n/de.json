@@ -28,7 +28,7 @@
       "forInvitation": "Eine Einladung wartet: {{name}}. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "forInvitationUnnamed": "Eine Einladung wartet. Um sie anzunehmen, brauchst du ein eigenes Konto: eine E-Mail-Adresse, einen Benutzernamen und ein Passwort.",
       "handle": "Benutzername",
-      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–\u2060z, 0–\u20609 und . _ -",
+      "handleNote": "Andere sehen hier nur diesen Namen. Erlaubt: a–⁠z, 0–⁠9 und . _ -",
       "needed": {
         "email": "Gib deine E-Mail-Adresse ein.",
         "handle": "Wähle einen Benutzernamen.",
@@ -2556,6 +2556,9 @@
     "stillEvery": "Bild alle",
     "nightOff": "im Dunkeln aus",
     "maintenanceOff": "bei Wartung aus",
+    "phaseFilms": "Filme der Phasen",
+    "phaseFilmNights": "mit Bildern aus der Dunkelphase",
+    "phaseFilmDays": "ohne Bilder aus der Dunkelphase",
     "tellsYou": "Meldet",
     "staleWarning": "warnen, wenn sie nichts mehr liefert",
     "logErrors": "fehlgeschlagene Aufnahmen ins Tagebuch",
@@ -4019,7 +4022,7 @@
       "account_not_active": "Ein Konto, mit dem sich niemand anmelden kann, kann nicht das Demo-Konto sein.",
       "demo_account_taken": "Gerade ist ein anderes Konto zum Demo-Konto geworden. Lade die Seite neu.",
       "handle_required": "Ein Benutzername darf nicht leer sein.",
-      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–\u2060z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
+      "handle_invalid": "Ein Benutzername besteht aus den Buchstaben a–⁠z, Ziffern und . _ - und hat höchstens 30 Zeichen.",
       "co2_never_pauses": "Der Plantalytix Socket muss kürzer dosieren, als das Intervall lang ist – sonst dosiert er durchgehend.",
       "protections_never_release": "Einmal aus, ginge der Plantalytix Socket nie wieder an: „Aus über“ muss um mehr als den kleineren der beiden Abstände über „Aus unter“ liegen.",
       "name_taken": "Diesen Namen hat schon ein anderer Ort oder Raum. Wähle einen anderen.",
@@ -4260,6 +4263,10 @@
     "cameraPauses": {
       "title": "Im Dunkeln aus, bei Wartung aus",
       "text": "„Im Dunkeln aus“ lässt Bilder aus, solange die Lampe des Geräts aus ist – nachts, aber auch bei Lichtgrenze 0 % oder in der Trocknung; „bei Wartung aus“, solange das Gerät in Wartung oder ausgeschaltet ist. Beides wirkt nur bei einer Kamera, die zu einem Gerät gehört, und mit „im Dunkeln aus“ gibt es keine Warnung, wenn diese Kamera nichts mehr liefert."
+    },
+    "phaseFilms": {
+      "title": "Filme der Phasen",
+      "text": "Ob die Filme, die von jeder Phase eines Grows von selbst entstehen, auch Bilder aus der Dunkelphase zeigen. Ausgeschaltet fallen sie weg, damit der Film nicht jede Nacht dunkel aufblitzt – außer die Phase war die meiste Zeit dunkel, wie beim Trocknen. Schaltest du um, werden die Filme neu erstellt; das kann eine Weile dauern."
     },
     "staleWarning": {
       "title": "Meldet",

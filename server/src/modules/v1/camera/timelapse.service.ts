@@ -196,6 +196,11 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     this.work.schedule('A film somebody asked for', () => this.drainTheQueue(), QUEUE_WAKE_MS);
   }
 
+  /** The films kept of this camera's phases are not what they should be any more: they are looked at now, not on the next pass. */
+  public phasesToFilm(camera: CameraDocument): void {
+    this.work.schedule('The films of the phases of one camera', () => this.filmPhases(camera, Date.now() + PAST_PHASES_MS), QUEUE_WAKE_MS);
+  }
+
   private async pass(): Promise<void> {
     // What somebody is waiting for goes first; the rolling films are nobody's
     // stopwatch.
@@ -300,9 +305,10 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
    * `pastOnesUntil`, and the rest left to the next pass.
    */
   private async filmPhases(camera: CameraDocument, pastOnesUntil = Infinity): Promise<void> {
-    // The hourly pass and stills just deleted may both ask for them, and a film made twice at once would be stored twice.
+    // The hourly pass, stills just deleted and a setting may all ask for them, and a film made twice at once would be
+    // stored twice. The camera is read again after the wait: its setting may have been changed meanwhile.
     const before = this.filmingPhases;
-    const filming = before.then(() => this.filmPhasesNow(camera, pastOnesUntil));
+    const filming = before.then(async () => this.filmPhasesNow((await this.cameras.byId(camera.id)) ?? camera, pastOnesUntil));
     this.filmingPhases = filming.catch(() => undefined);
     return filming;
   }
@@ -345,7 +351,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     span: FilmSpan & { spanEndsAt: Date },
     stays: readonly CameraStay[],
   ): Promise<void> {
-    const tried = `${camera.id} ${keyOfPhase(span)}`;
+    const withNights = camera.phaseFilmNights === true;
+    const tried = `${camera.id} ${keyOfPhase(span)} ${withNights}`;
     const isOpen = span.spanEndsAt.getTime() > Date.now();
 
     for (let again = true; again && !this.work.isStopped;) {
@@ -357,7 +364,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       const lasted = newest.capturedAt.getTime() - span.capturedAt.getTime();
       const interval = frameIntervalOf(lasted, DEFAULT_FRAME_RATE);
       const due = isOpen ? Math.max(phaseRefreshMs(lasted), interval) : interval;
-      const covered = existing ? coveredBy(existing) : null;
+      const covered = existing && (existing.withNights === true) === withNights ? coveredBy(existing) : null;
       if (covered && newest.capturedAt.getTime() - covered.getTime() < due) return;
       if (Date.now() - (this.retried.get(tried) ?? 0) < (isOpen ? due : RETRY_INTERVAL_MS)) return;
       this.retried.set(tried, Date.now());
@@ -381,6 +388,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
             window: span.window,
             capturedAt: span.capturedAt,
             spanEndsAt: span.spanEndsAt,
+            withNights,
             filmedIn: [spaceId],
             // The last picture looked at, also where it was dark and left out: the film has come that far.
             endsAt: all[all.length - 1].capturedAt,
@@ -415,7 +423,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
   /**
    * The frames of a phase: those taken in the light, so weeks of days do not flicker through as many nights - and all of
-   * them where the light was hardly ever on, as while drying. `all` is what they were chosen from.
+   * them where the camera is set to show the nights, or the light was hardly ever on, as while drying. `all` is what
+   * they were chosen from.
    */
   private async framesOfPhase(
     camera: CameraDocument,
@@ -423,6 +432,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     interval: number,
   ): Promise<{ all: MediaPosition[]; frames: MediaPosition[] }> {
     const all = await this.framesOf(camera.id, stays, interval);
+    if (camera.phaseFilmNights) return { all, frames: all };
+
     const dark = await this.takenInTheDark(camera, all);
     const lit = all.filter(frame => !dark.has(frame.id));
 
@@ -910,7 +921,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     const stretches = await this.stretchesOf(film);
     if (camera && isKeptOfAPhase(film)) {
       const again = await this.filmable(camera.id, stretches);
-      if (again) this.work.schedule('The films of the phases a still was deleted from', () => this.filmPhases(camera), QUEUE_WAKE_MS);
+      if (again) this.phasesToFilm(camera);
       return again;
     }
     if (!camera || camera.removedAt !== null || !film.window || !(await this.filmable(camera.id, stretches))) return false;

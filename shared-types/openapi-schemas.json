@@ -11036,6 +11036,10 @@
       "maintenanceOff": {
         "type": "boolean"
       },
+      "phaseFilmNights": {
+        "type": "boolean",
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
+      },
       "logErrors": {
         "type": "boolean"
       },
@@ -11085,6 +11089,7 @@
       "orientation",
       "nightOff",
       "maintenanceOff",
+      "phaseFilmNights",
       "logErrors",
       "staleWarning",
       "entitlement",
@@ -11160,6 +11165,10 @@
       "maintenanceOff": {
         "type": "boolean"
       },
+      "phaseFilmNights": {
+        "type": "boolean",
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
+      },
       "logErrors": {
         "type": "boolean"
       },
@@ -11228,6 +11237,10 @@
       "maintenanceOff": {
         "type": "boolean"
       },
+      "phaseFilmNights": {
+        "type": "boolean",
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
+      },
       "logErrors": {
         "type": "boolean"
       },
@@ -11294,6 +11307,10 @@
       },
       "maintenanceOff": {
         "type": "boolean"
+      },
+      "phaseFilmNights": {
+        "type": "boolean",
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
       },
       "logErrors": {
         "type": "boolean"
@@ -11419,6 +11436,10 @@
       },
       "maintenanceOff": {
         "type": "boolean"
+      },
+      "phaseFilmNights": {
+        "type": "boolean",
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
       },
       "logErrors": {
         "type": "boolean"

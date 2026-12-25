@@ -68,6 +68,7 @@ export const HELP_TOPICS = [
   'stillCadence',
   'cameraOrientation',
   'cameraPauses',
+  'phaseFilms',
   'staleWarning',
   'premiumCamera',
   'timelapses',

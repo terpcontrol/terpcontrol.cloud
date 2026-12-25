@@ -28,7 +28,7 @@
       "forInvitation": "Tienes una invitación pendiente: {{name}}. Para aceptarla necesitas una cuenta propia: un correo electrónico, un nombre de usuario y una contraseña.",
       "forInvitationUnnamed": "Tienes una invitación pendiente. Para aceptarla necesitas una cuenta propia: un correo electrónico, un nombre de usuario y una contraseña.",
       "handle": "Nombre de usuario",
-      "handleNote": "Es el único nombre que ven los demás. Permitido: a–\u2060z, 0–\u20609 y . _ -",
+      "handleNote": "Es el único nombre que ven los demás. Permitido: a–⁠z, 0–⁠9 y . _ -",
       "needed": {
         "email": "Introduce tu correo electrónico.",
         "handle": "Elige un nombre de usuario.",
@@ -2558,6 +2558,9 @@
     "stillEvery": "Una foto cada",
     "nightOff": "apagada a oscuras",
     "maintenanceOff": "apagada durante el mantenimiento",
+    "phaseFilms": "Vídeos de las fases",
+    "phaseFilmNights": "con fotos con la luz apagada",
+    "phaseFilmDays": "sin fotos con la luz apagada",
     "tellsYou": "Notifica",
     "staleWarning": "avisar si deja de enviar fotos",
     "logErrors": "anotar en el diario las fotos fallidas",
@@ -4021,7 +4024,7 @@
       "account_not_active": "Una cuenta con la que nadie puede iniciar sesión no puede ser la cuenta de demostración.",
       "demo_account_taken": "Otra cuenta acaba de convertirse en la cuenta de demostración. Recarga la página.",
       "handle_required": "El nombre de usuario no puede estar vacío.",
-      "handle_invalid": "Un nombre de usuario se compone de las letras a–\u2060z, cifras y . _ - y tiene como máximo 30 caracteres.",
+      "handle_invalid": "Un nombre de usuario se compone de las letras a–⁠z, cifras y . _ - y tiene como máximo 30 caracteres.",
       "co2_never_pauses": "El Plantalytix Socket tiene que dosificar durante menos tiempo del que dura el intervalo; si no, dosifica sin parar.",
       "protections_never_release": "Una vez apagado, el Plantalytix Socket no volvería a encenderse nunca: «Apagar por encima de» tiene que superar a «Apagar por debajo de» en más que el menor de los dos márgenes.",
       "name_taken": "Otro lugar u otra sala ya lleva ese nombre. Elige otro.",
@@ -4262,6 +4265,10 @@
     "cameraPauses": {
       "title": "Apagada a oscuras, apagada durante el mantenimiento",
       "text": "«Apagada a oscuras» omite las fotos mientras la lámpara del dispositivo está apagada: de noche, pero también con un límite de luz del 0 % o durante el secado. «Apagada durante el mantenimiento» las omite mientras el dispositivo está en mantenimiento o apagado. Las dos opciones funcionan solo con una cámara que pertenezca a un dispositivo, y con «Apagada a oscuras» no hay ninguna advertencia si esta cámara deja de enviar imágenes."
+    },
+    "phaseFilms": {
+      "title": "Vídeos de las fases",
+      "text": "Si los vídeos que se crean solos de cada fase de un cultivo muestran también las fotos hechas a oscuras. Si está desactivado, se descartan, para que el vídeo no se quede a oscuras un instante cada noche, salvo que la fase haya estado a oscuras la mayor parte del tiempo, como durante el secado. Si lo cambias, los vídeos se crean de nuevo, lo que puede tardar un rato."
     },
     "staleWarning": {
       "title": "Te avisa",

@@ -1136,6 +1136,26 @@ describe('the film the builder keeps of a phase', () => {
     expect(await kept()).toHaveLength(2);
   });
 
+  it('shows the nights where the camera is set to, and is made again once that is changed', async () => {
+    for (let at = begun; at < bloom; at += every) await still(at, Math.floor((at - begun) / every) % 2 === 0);
+    await grow([['veg', begun]], [[TENT, begun, bloom]], bloom);
+    const seconds = async (): Promise<number[]> => {
+      // The document given is from before the change, as one a pass has read is.
+      await builder.filmPhases(camera);
+      return (await films()).map(film => film.lengthSeconds!);
+    };
+
+    const [days] = await seconds();
+    await db.cameras.updateOne({ id: 'a-camera' }, { $set: { phaseFilmNights: true } });
+    const [whole] = await seconds();
+    expect(whole).toBeGreaterThan(days * 1.5);
+    expect(await seconds()).toEqual([whole]);
+    expect(encoded).toBe(2);
+
+    await db.cameras.updateOne({ id: 'a-camera' }, { $set: { phaseFilmNights: false } });
+    expect(await seconds()).toEqual([days]);
+  });
+
   it('goes on with a phase still going, not with every picture, and ends with it', async () => {
     const until = now - 2 * DAY;
     await pictures(begun, until, every);

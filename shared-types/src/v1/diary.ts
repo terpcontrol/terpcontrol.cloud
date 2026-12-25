@@ -696,6 +696,11 @@ export const camera = named(
     orientation: cameraOrientation,
     nightOff: z.boolean(),
     maintenanceOff: z.boolean(),
+    phaseFilmNights: z
+      .boolean()
+      .describe(
+        'Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.',
+      ),
     logErrors: z.boolean(),
     staleWarning: z
       .boolean()
@@ -726,6 +731,7 @@ const cameraSettings = camera
     orientation: true,
     nightOff: true,
     maintenanceOff: true,
+    phaseFilmNights: true,
     logErrors: true,
     staleWarning: true,
   })
@@ -737,6 +743,7 @@ const cameraSettings = camera
     orientation: true,
     nightOff: true,
     maintenanceOff: true,
+    phaseFilmNights: true,
     logErrors: true,
     staleWarning: true,
   });
