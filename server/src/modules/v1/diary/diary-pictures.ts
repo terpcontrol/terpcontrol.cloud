@@ -1,7 +1,7 @@
 import { Model, QueryFilter } from 'mongoose';
 import { AccessRange } from '@common/v1/access.types';
 import { CameraView, EVER, PlacedCamera, filmedOnlyIn, staysIn, stillsSeen } from '@common/v1/camera-placements';
-import { isCut, livedStays } from '@common/v1/grow-sight';
+import { isCut, livedStays, spellsOf } from '@common/v1/grow-sight';
 import { Span, picturesWithinRange } from '@common/v1/range';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
@@ -33,7 +33,7 @@ const STILL_WINDOW_MS = 90 * 60 * 1000;
 
 /** A camera's time in front of a grow during one of its stays. */
 export interface GrowView extends CameraView {
-  /** The stay all of a film has to be taken in to count: for a reader whom the place is not open to. Null for everybody else. */
+  /** The time in the place all of a film has to be taken in to count: for a reader whom the place is not open to. Null for everybody else. */
   within: Span | null;
 }
 
@@ -46,18 +46,26 @@ export const viewsOf = (
   grow: Pick<GrowDocument, 'placements' | 'endedAt'>,
   cameras: readonly (PlacedCamera & Pick<CameraDocument, 'id'>)[],
   outsider: boolean,
-): GrowView[] =>
-  livedStays(grow).flatMap((stay, index) => {
+): GrowView[] => {
+  const lived = livedStays(grow);
+  const spells = spellsOf(lived);
+
+  return lived.flatMap((stay, index) => {
     const wholeFilms = outsider || isCut(stay);
     const during = { startsAt: index === 0 && !wholeFilms ? EVER.startsAt : stay.startedAt, endsAt: stay.endedAt ?? EVER.endsAt };
     if (stay.spaceId === null || during.endsAt <= during.startsAt) return [];
 
     const place = stay.spaceId;
+    const spell = spells.find(
+      one => one.spaceId === place && one.startedAt <= stay.startedAt && (one.endedAt === null || one.endedAt >= during.endsAt),
+    )!;
+    const within = wholeFilms ? { startsAt: spell.startedAt, endsAt: spell.endedAt ?? EVER.endsAt } : null;
     return cameras.flatMap(camera => {
       const stays = staysIn(camera, [place], during);
-      return stays.length > 0 ? [{ id: camera.id, stays, within: wholeFilms ? during : null }] : [];
+      return stays.length > 0 ? [{ id: camera.id, stays, within }] : [];
     });
   });
+};
 
 /** The films these views reach into, and only the ones wholly inside a stay where the view says so. */
 const filmsSeen = (views: readonly GrowView[]): QueryFilter<MediaDocument> => ({
@@ -231,7 +239,7 @@ export const A_DAY_MS = 24 * 60 * 60 * 1000;
 export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument, 'placements' | 'endedAt'>): WeekFilm[] => {
   const watchable = films.filter(film => (film.lengthSeconds ?? SHORTEST_FILM_SECONDS) >= SHORTEST_FILM_SECONDS);
   const ofTheGrow = watchable
-    .filter(film => film.window === 'week' && timesBeside(film, grow).some(time => time.startsAt <= film.capturedAt && endOf(film) <= time.endsAt))
+    .filter(film => film.window === 'week' && liesInAStay(film, grow))
     .sort((one, other) => lengthOf([spanOf(other)]) - lengthOf([spanOf(one)]));
   const told = ofTheGrow.filter((film, index) => {
     const longer = ofTheGrow.slice(0, index).filter(one => one.cameraId === film.cameraId);
@@ -267,6 +275,10 @@ const timesBeside = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'en
       .filter(stay => film.filmedIn?.includes(stay.spaceId))
       .map(stay => ({ startsAt: stay.startedAt, endsAt: stay.endedAt ?? EVER.endsAt })),
   );
+
+/** Whether a film shows nothing but a stay of the grow: one of another grow beside it began before this one came, or went on after it. */
+export const liesInAStay = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'endedAt'>): boolean =>
+  timesBeside(film, grow).some(time => time.startsAt <= film.capturedAt && endOf(film) <= time.endsAt);
 
 const endOf = (film: WeekFilm): Date => film.endsAt ?? film.capturedAt;
 
@@ -315,3 +327,12 @@ export const chapterFilmsOf = (
   span: Span,
   range: AccessRange,
 ): Promise<WeekFilm[]> => filmsOf(media, ['week', 'phase'], views, spaceIds, span, range);
+
+/** The films made of whole grows, by the same rules. */
+export const wholeFilmsOf = (
+  media: Model<MediaDocument>,
+  views: readonly GrowView[],
+  spaceIds: readonly string[],
+  span: Span,
+  range: AccessRange,
+): Promise<WeekFilm[]> => filmsOf(media, ['grow'], views, spaceIds, span, range);

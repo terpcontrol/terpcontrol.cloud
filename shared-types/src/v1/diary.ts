@@ -551,6 +551,10 @@ export const media = named(
       .describe(
         'True on a `phase` film the server makes by itself, of a phase as far as the grow stood in one place, and makes again while the phase goes on. One somebody asked for stands beside it.',
       ),
+    keptOfGrow: z
+      .boolean()
+      .optional()
+      .describe('The same on a `grow` film: one the server makes by itself of a whole grow, as far as it stood in one place. Of a camera with Premium.'),
     exportJob: mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
   }),
 );
@@ -699,7 +703,7 @@ export const camera = named(
     phaseFilmNights: z
       .boolean()
       .describe(
-        'Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.',
+        'Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.',
       ),
     logErrors: z.boolean(),
     staleWarning: z
@@ -2386,6 +2390,12 @@ export const chapterFilm = named(
   }),
 );
 
+const wholeGrowFilms = z
+  .array(chapterFilm)
+  .describe(
+    'The films of the grow as a whole, one after another: the one somebody had made (`filmMediaId`), or those the server keeps, one per place. Empty where neither shows what the films of the chapters do; those are the grow’s then.',
+  );
+
 /**
  * A stretch of the grow at one stage, as the way into its diary: what it is
  * called, which days it covers, a picture of it and its films. It is a
@@ -2410,7 +2420,7 @@ export const growChapter = named(
 );
 
 /** `GET /grows/{id}/chapters`: oldest first, the order a grow is lived in. */
-export const growChapters = named('GrowChapters', z.object({ items: z.array(growChapter) }));
+export const growChapters = named('GrowChapters', z.object({ items: z.array(growChapter), films: wholeGrowFilms }));
 
 /**
  * One stretch of the grow at one stage, as the report tells its story: a
@@ -2703,6 +2713,7 @@ export const publicGrowPage = named(
     scheme: growScheme.nullable().describe('What the grow is fed: the grid it carries. Null where it is fed by none.'),
     schemeWeek: z.number().int().nullable().describe('The week of the scheme the grow is fed from; null without a scheme or once it has ended.'),
     chapters: z.array(growChapter).describe('The phases of the grow the reader’s window reaches into, oldest first.'),
+    films: wholeGrowFilms,
     weeks: z.array(growDiaryWeek),
     weeksCursor: z
       .string()

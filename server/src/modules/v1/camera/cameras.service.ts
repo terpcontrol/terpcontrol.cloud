@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Camera, CameraCreate, CameraUpdate } from '@fg2/shared-types/v1';
 import { demoCamera } from '@utils/demo';
 import { AccessContext, AccessRange, Grantee } from '@common/v1/access.types';
-import { placedIn, staysOf } from '@common/v1/camera-placements';
+import { everStoodIn, placedIn, staysOf } from '@common/v1/camera-placements';
 import { tourRows } from '@common/v1/owned-rows';
 import { CursorPage, findPage, mapPage } from '@common/v1/pages';
 import { PageQuery } from '@common/v1/validation';
@@ -109,6 +109,11 @@ export class CamerasService {
   /** Every camera the pipeline reads from: live ones, whatever kind. */
   public capturable(): Promise<CameraDocument[]> {
     return this.cameras.find({ removedAt: null }).sort({ id: 1 }).lean<CameraDocument[]>();
+  }
+
+  /** Every camera that ever stood in one of these places, one taken off the account too. */
+  public everIn(spaceIds: readonly string[]): Promise<CameraDocument[]> {
+    return this.cameras.find(everStoodIn(spaceIds)).lean<CameraDocument[]>().exec();
   }
 
   /** Tombstones included: their pictures are still thinned, swept and served. */

@@ -408,6 +408,10 @@ exports.media = (0, common_js_1.named)('Media', zod_1.z.object({
         .boolean()
         .optional()
         .describe('True on a `phase` film the server makes by itself, of a phase as far as the grow stood in one place, and makes again while the phase goes on. One somebody asked for stands beside it.'),
+    keptOfGrow: zod_1.z
+        .boolean()
+        .optional()
+        .describe('The same on a `grow` film: one the server makes by itself of a whole grow, as far as it stood in one place. Of a camera with Premium.'),
     exportJob: exports.mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
 }));
 /**
@@ -524,7 +528,7 @@ exports.camera = (0, common_js_1.named)('Camera', zod_1.z.object({
     maintenanceOff: zod_1.z.boolean(),
     phaseFilmNights: zod_1.z
         .boolean()
-        .describe('Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.'),
+        .describe('Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.'),
     logErrors: zod_1.z.boolean(),
     staleWarning: zod_1.z
         .boolean()
@@ -1795,6 +1799,9 @@ exports.chapterFilm = (0, common_js_1.named)('ChapterFilm', zod_1.z.object({
     dayTo: zod_1.z.number().int(),
     lengthSeconds: zod_1.z.number().nullable(),
 }));
+const wholeGrowFilms = zod_1.z
+    .array(exports.chapterFilm)
+    .describe('The films of the grow as a whole, one after another: the one somebody had made (`filmMediaId`), or those the server keeps, one per place. Empty where neither shows what the films of the chapters do; those are the grow’s then.');
 /**
  * A stretch of the grow at one stage, as the way into its diary: what it is
  * called, which days it covers, a picture of it and its films. It is a
@@ -1815,7 +1822,7 @@ exports.growChapter = (0, common_js_1.named)('GrowChapter', zod_1.z.object({
     films: zod_1.z.array(exports.chapterFilm).describe('Oldest first, each one the reader may play; empty where no camera watched.'),
 }));
 /** `GET /grows/{id}/chapters`: oldest first, the order a grow is lived in. */
-exports.growChapters = (0, common_js_1.named)('GrowChapters', zod_1.z.object({ items: zod_1.z.array(exports.growChapter) }));
+exports.growChapters = (0, common_js_1.named)('GrowChapters', zod_1.z.object({ items: zod_1.z.array(exports.growChapter), films: wholeGrowFilms }));
 /**
  * One stretch of the grow at one stage, as the report tells its story: a
  * chapter with its cover, its day range, how it was kept and what was done to
@@ -2041,6 +2048,7 @@ exports.publicGrowPage = (0, common_js_1.named)('PublicGrowPage', zod_1.z.object
     scheme: growing_js_1.growScheme.nullable().describe('What the grow is fed: the grid it carries. Null where it is fed by none.'),
     schemeWeek: zod_1.z.number().int().nullable().describe('The week of the scheme the grow is fed from; null without a scheme or once it has ended.'),
     chapters: zod_1.z.array(exports.growChapter).describe('The phases of the grow the reader’s window reaches into, oldest first.'),
+    films: wholeGrowFilms,
     weeks: zod_1.z.array(exports.growDiaryWeek),
     weeksCursor: zod_1.z
         .string()

@@ -115,7 +115,7 @@ export const useTimelapses = (cameraId: string) =>
 
 /**
  * The films of the phase and of the whole grow begun at two instants. They stand in the list where they begin and so
- * weeks of day films further back than the page of it a screen has read. One the server keeps of a phase may begin
+ * weeks of day films further back than the page of it a screen has read. One the server keeps may begin
  * later in it, where the grow or the camera came to the place.
  */
 export const useFilmsBegun = (cameraId: string, begun: { phase: string; grow: string } | null): Media[] =>

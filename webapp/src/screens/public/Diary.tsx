@@ -166,7 +166,7 @@ export function Diary({ page, address, now, tab = 'diary', base, banner, aside, 
       />
 
       {byPhase(tab) ? (
-        <PhaseStrip chapters={chapters} chosen={chosen} wholeGrow={wholeGrow} coverMediaId={page.coverMediaId} filmMediaId={page.filmMediaId} picture={picture} />
+        <PhaseStrip chapters={chapters} chosen={chosen} wholeGrow={wholeGrow} coverMediaId={page.coverMediaId} films={page.films ?? []} picture={picture} />
       ) : null}
 
       {tab === 'diary' && chapter === null ? curves : null}

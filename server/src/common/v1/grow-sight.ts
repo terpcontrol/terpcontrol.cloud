@@ -133,16 +133,28 @@ export const livedStays = <T extends Stay>(grow: { endedAt: Date | null; placeme
   return grow.placements.map(stay => (over !== null && (stay.endedAt === null || stay.endedAt > over) ? { ...stay, endedAt: over } : stay));
 };
 
+type Stood = Pick<Stay, 'spaceId' | 'startedAt' | 'endedAt'>;
+
 /**
- * Whether a picture taken in a place shows the grow: its shutter closed during
- * one of these stays there, and a film's last frame was taken in the same one.
+ * Stays in one place that follow on one another or overlap, as one: a split closes the stay of all the plants and opens
+ * one for those that remained, and the grow was there all along.
  */
-export const shotDuring = (
-  stays: readonly Pick<Stay, 'spaceId' | 'startedAt' | 'endedAt'>[],
-  spaceId: string,
-  picture: { capturedAt: Date; endsAt?: Date | null },
-): boolean =>
-  stays.some(
+export const spellsOf = (stays: readonly Stood[]): Stood[] =>
+  [...stays]
+    .sort((one, other) => one.startedAt.getTime() - other.startedAt.getTime())
+    .reduce<Stood[]>((spells, { spaceId, startedAt, endedAt }) => {
+      const before = spells.find(one => one.spaceId === spaceId && (one.endedAt === null || one.endedAt >= startedAt));
+      if (!before) return [...spells, { spaceId, startedAt, endedAt }];
+      if (before.endedAt !== null && (endedAt === null || endedAt > before.endedAt)) before.endedAt = endedAt;
+      return spells;
+    }, []);
+
+/**
+ * Whether a picture taken in a place shows the grow: its shutter closed while
+ * the grow stood there, and a film's last frame before it left.
+ */
+export const shotDuring = (stays: readonly Stood[], spaceId: string, picture: { capturedAt: Date; endsAt?: Date | null }): boolean =>
+  spellsOf(stays).some(
     stay =>
       stay.spaceId === spaceId &&
       stay.startedAt <= picture.capturedAt &&

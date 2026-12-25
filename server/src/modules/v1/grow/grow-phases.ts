@@ -1,5 +1,5 @@
 import { type StageSpan, growDayAt, growDayUpTo, growOriginOf, stageSpansOf } from '@fg2/shared-types/v1-schemas';
-import { livedStays } from '@common/v1/grow-sight';
+import { livedStays, spellsOf } from '@common/v1/grow-sight';
 import { GrowDocument, PhaseDocument } from '@database/schemas/v1/grows.schema';
 
 /**
@@ -38,6 +38,46 @@ export const phaseStaysOf = (grow: GrowDocument, now: Date): PhaseStay[] =>
       return spaceId !== null && (endsAt === null || endsAt > startsAt) ? [{ spaceId, startsAt, endsAt }] : [];
     }),
   );
+
+/** A grow as far as it stood in one place, and what a film of that is cut by. */
+export interface GrowStay extends PhaseStay {
+  /** When the phases of the whole grow began, oldest first. */
+  phasesFrom: Date[];
+  /** Every stay of the grow, this one too: whichever camera and place its films are of, they go through its days at one pace. */
+  stays: PhaseStay[];
+  /** Whether the grow is over, and lasts no longer. */
+  over: boolean;
+}
+
+/** The stays of all the plants of a grow, and those of the ones that remained there as others were moved away. */
+export const wholeStaysOf = (stays: GrowDocument['placements']): GrowDocument['placements'] => {
+  const spells = spellsOf(stays);
+  const spellOf = (stay: GrowDocument['placements'][number]) =>
+    spells.find(
+      ({ spaceId, startedAt, endedAt }) => spaceId === stay.spaceId && startedAt <= stay.startedAt && (endedAt === null || stay.startedAt <= endedAt),
+    );
+  const whole = stays.filter(stay => stay.plantIds === null);
+  return stays.filter(stay => whole.some(one => one.startedAt <= stay.startedAt && spellOf(one) === spellOf(stay)));
+};
+
+/**
+ * The stays of a whole grow, as long as any of its plants remained in the place; where plants of a split went is left out.
+ * None where it went through one phase in one place: the film of that phase is the grow's then.
+ */
+export const growStaysOf = (grow: GrowDocument, now: Date): GrowStay[] => {
+  const origin = growOriginOf(grow);
+  const stays = spellsOf(wholeStaysOf(livedStays(grow))).flatMap(({ spaceId, startedAt, endedAt }) => {
+    const startsAt = startedAt > origin ? startedAt : origin;
+    return spaceId !== null && (endedAt === null || endedAt > startsAt) ? [{ spaceId, startsAt, endsAt: endedAt }] : [];
+  });
+  const phases = phaseStaysOf(grow, now);
+  const isAPhases = (stay: PhaseStay): boolean =>
+    phases.some(one => one.spaceId === stay.spaceId && +one.startsAt === +stay.startsAt && one.endsAt?.getTime() === stay.endsAt?.getTime());
+  if (stays.length === 0 || (stays.length === 1 && isAPhases(stays[0]))) return [];
+
+  const phasesFrom = stageSpansOf(grow, grow.endedAt ?? now, null).map(phase => phase.startsAt);
+  return stays.map(stay => ({ ...stay, phasesFrom, stays, over: grow.endedAt !== null }));
+};
 
 /**
  * The chapters of a split: a phase only some of the plants entered - two of four

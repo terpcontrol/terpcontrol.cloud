@@ -813,7 +813,8 @@ removed together with the Angular app.
 
 *Amended 2026-12-24:* a grow is entered by its phases and read from outside as its owner reads it (Chris). The weeks
 of a diary and of its pictures take `dayFrom` and `dayTo`, days of the grow; `GrowChapter` is a phase with its days, a
-picture and its films (`ChapterFilm`), on `GET /grows/{id}/chapters` and on `PublicGrowPage`, which also carries
+picture and its films (`ChapterFilm`), on `GET /grows/{id}/chapters` and on `PublicGrowPage`, both with the `films` of the
+whole grow beside them (2026-12-25); the page also carries
 `plantList` and the grow's `scheme`. The public page and a link answer the pictures and the report too, each under
 its own address and cut to the reader's window.
 

@@ -4256,7 +4256,7 @@
     },
     "phaseFilms": {
       "title": "Phase films",
-      "text": "Whether the films made by themselves of each phase of a grow also show pictures taken in the dark. Left off, those are dropped, so the film does not flash dark every night – unless the phase was dark most of the time, as while drying. Switch it and the films are made again, which can take a while."
+      "text": "Whether the films made by themselves of each phase and of the whole grow also show pictures taken in the dark. Left off, those are dropped, so the film does not flash dark every night – unless the phase was dark most of the time, as while drying. Switch it and the films are made again, which can take a while."
     },
     "staleWarning": {
       "title": "Tells you",
@@ -4268,7 +4268,7 @@
     },
     "timelapses": {
       "title": "Timelapses",
-      "text": "Films made from this camera’s stored pictures, 25 to the second. The films of the day, the week, the month and of each phase of a grow rebuild themselves. The camera page plays the newest film of each kind; where there is none yet you make it: of the day chosen, the last complete week, the current phase or the whole grow."
+      "text": "Films made from this camera’s stored pictures, 25 to the second. The films of the day, the week, the month, of each phase and of the whole grow rebuild themselves. The camera page plays the newest film of each kind; where there is none yet you make it: of the day chosen, the last complete week, the current phase or the whole grow."
     },
     "overlays": {
       "title": "Overlays",

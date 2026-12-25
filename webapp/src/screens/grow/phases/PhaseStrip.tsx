@@ -1,7 +1,7 @@
 import { Leaf, Play } from 'lucide-react';
 import { useEffect, useRef, useState, type FocusEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { GrowChapter } from '@fg2/shared-types/v1';
+import type { ChapterFilm, GrowChapter } from '@fg2/shared-types/v1';
 import { THUMBNAIL_WIDTH } from '@/api/session';
 import { FilmViewer } from '@/ui/FilmViewer';
 import { Photo } from '@/ui/Photo';
@@ -14,9 +14,9 @@ interface PhaseStripProps {
   chosen: ChosenChapter;
   /** False for a reader whose window holds only a part of the grow: the first card is then everything they were sent. */
   wholeGrow?: boolean;
-  /** The grow's own picture and film, which its first card stands under. */
+  /** The grow's own picture and films, which its first card stands under. */
   coverMediaId: string | null;
-  filmMediaId: string | null;
+  films: readonly ChapterFilm[];
   picture: (mediaId: string, width?: number) => string | null;
 }
 
@@ -29,10 +29,10 @@ interface PhaseStripProps {
  * A grow in its only phase with nothing filmed has nothing to choose between,
  * and draws no strip.
  */
-export function PhaseStrip({ chapters, chosen, wholeGrow = true, coverMediaId, filmMediaId, picture }: PhaseStripProps) {
+export function PhaseStrip({ chapters, chosen, wholeGrow = true, coverMediaId, films, picture }: PhaseStripProps) {
   const { t } = useTranslation();
   const [playing, setPlaying] = useState<Film[] | null>(null);
-  const whole = filmsOfGrow(t, chapters, filmMediaId);
+  const whole = filmsOfGrow(t, chapters, films);
   const thumbnail = (mediaId: string | null) => (mediaId === null ? null : picture(mediaId, THUMBNAIL_WIDTH.still));
   const row = useRef<HTMLUListElement>(null);
   const chosenId = chosen.chapter?.phaseId ?? null;

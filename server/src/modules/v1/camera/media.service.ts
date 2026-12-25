@@ -17,7 +17,7 @@ import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { picturesTheWayBackHolds } from '@/migrations/way-back';
 import { FILM_FORMAT, FILM_UNREADABLE } from './film-container';
-import { isKeptOfAPhase } from './film-periods';
+import { isKeptOfAGrow, isKeptOfAPhase } from './film-periods';
 
 /**
  * The `media` collection: one row per picture and per film, and the bytes of it.
@@ -50,6 +50,7 @@ interface MediaDraft {
   spanEndsAt?: Date | null;
   withNights?: boolean;
   framesFrom?: Date;
+  framesEvery?: number;
   filmedIn?: MediaDocument['filmedIn'];
   replaces?: string | null;
   exportJob?: MediaDocument['exportJob'];
@@ -203,9 +204,14 @@ export class MediaService {
     return this.media.find({ cameraId, kind: 'timelapse', window, capturedAt, spanEndsAt }).sort({ createdAt: -1 }).lean<MediaDocument[]>();
   }
 
-  /** The films the builder keeps of phases in front of a camera (`isKeptOfAPhase`). */
-  public phaseFilmsOf(cameraId: string): Promise<MediaDocument[]> {
-    return this.media.find({ cameraId, kind: 'timelapse', window: 'phase', spanEndsAt: { $ne: null } }).lean<MediaDocument[]>();
+  /** The films the builder keeps of phases and grows in front of a camera (`isKept`). */
+  public keptFilmsOf(cameraId: string): Promise<MediaDocument[]> {
+    return this.media.find({ cameraId, kind: 'timelapse', window: { $in: ['phase', 'grow'] }, spanEndsAt: { $ne: null } }).lean<MediaDocument[]>();
+  }
+
+  /** Has a film the builder keeps be the one of a span that ends elsewhere. */
+  public async moveSpanEnd(id: string, spanEndsAt: Date): Promise<void> {
+    await this.media.updateOne({ id }, { $set: { spanEndsAt } });
   }
 
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {
@@ -270,6 +276,7 @@ export class MediaService {
       spanEndsAt: draft.spanEndsAt ?? null,
       withNights: draft.withNights,
       framesFrom: draft.framesFrom,
+      framesEvery: draft.framesEvery,
       filmedIn: draft.filmedIn ?? null,
       replaces: draft.replaces ?? null,
     };
@@ -452,15 +459,18 @@ export class MediaService {
    * the films that begin before it can never be made whole again. Written on
    * the film rather than worked out when it is asked for, because the switch
    * may be off again by then. A film still waiting has read no picture yet, and
-   * the rolling ones are the builder's.
+   * the rolling ones are the builder's. One whose first picture came later than
+   * its span begins has lost nothing before that.
    */
   public async losePicturesBefore(cameraId: string, before: Date): Promise<void> {
     await this.media.updateMany(
       {
         kind: 'timelapse',
         window: { $in: ['phase', 'grow', 'custom'] },
-        $or: [{ cameraId }, { 'render.secondCameraId': cameraId }],
-        capturedAt: { $lt: before },
+        $and: [
+          { $or: [{ cameraId }, { 'render.secondCameraId': cameraId }] },
+          { $or: [{ framesFrom: { $lt: before } }, { framesFrom: null, capturedAt: { $lt: before } }] },
+        ],
         'render.status': { $ne: 'queued' },
         picturesGone: { $ne: true },
       },
@@ -606,6 +616,7 @@ const serialise = (row: MediaDocument, redacted = false): Media => ({
   ...(row.picturesGone ? { picturesGone: true } : {}),
   ...(row.window === 'week' && row.spanEndsAt ? { partOfWeek: true } : {}),
   ...(isKeptOfAPhase(row) ? { keptOfPhase: true } : {}),
+  ...(isKeptOfAGrow(row) ? { keptOfGrow: true } : {}),
   exportJob: row.exportJob
     ? { ...row.exportJob, startedAt: row.exportJob.startedAt?.toISOString() ?? null, endedAt: row.exportJob.endedAt?.toISOString() ?? null }
     : null,
