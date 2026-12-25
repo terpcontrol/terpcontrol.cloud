@@ -14,12 +14,21 @@ import { Span } from '@common/v1/range';
 import { isDuplicateKey } from '@database/duplicate-key';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
-import { isRolling, partsOfWeeks, periodAround, periodBefore, RollingWindow } from './film-periods';
+import {
+  isKeptOfAPhase,
+  isRolling,
+  partsOfWeeks,
+  periodAround,
+  periodBefore,
+  RollingWindow,
+  SHORTEST_FILM_SECONDS,
+  STILL_GOING,
+} from './film-periods';
 import { CamerasService } from './cameras.service';
 import { EntitlementService } from './entitlement.service';
 import { runFfmpeg } from './ffmpeg';
 import { FILM_FORMAT, FILM_UNREADABLE, PLAYABLE_EVERYWHERE, repackArguments, videoTrackOf } from './film-container';
-import { MediaPosition, MediaService } from './media.service';
+import { FilmSpan, LitPosition, MediaPosition, MediaService } from './media.service';
 import { THINNING_TIERS } from './still-thinning';
 import { TimelapseContextService } from './timelapse-context.service';
 import {
@@ -52,6 +61,11 @@ import {
  * grow from outside is played only what lies wholly inside one of its stays,
  * and the week's own shows the days around it too. That one is left as it is,
  * so nothing it shows can be lost by it.
+ *
+ * Every phase of a grow has a film too, from its first instant to its last, kept
+ * up to the day while it goes on (Chris, 2026-12-25): no week begins or ends
+ * where a phase does, so a chapter of the diary told by weeks showed days of the
+ * phases around it. A camera taken off the account has those films as well.
  */
 
 const MS_IN_A_DAY = 24 * 60 * 60 * 1000;
@@ -82,6 +96,9 @@ const DEFAULT_FRAME_RATE = 25;
 /** Half a second of film. Fewer frames than this is a flicker, not a timelapse. */
 const MINIMUM_FRAMES = Math.ceil(DEFAULT_FRAME_RATE / 2);
 
+/** The least a film kept of a phase is made of: a shorter one is told nowhere, and would only stand where one can be made. */
+const MINIMUM_PHASE_FRAMES = Math.ceil((SHORTEST_FILM_SECONDS - 0.5) * DEFAULT_FRAME_RATE);
+
 const DAY_FRAME_INTERVAL_MS = 2 * 60 * 1000;
 
 /**
@@ -97,6 +114,22 @@ const ROLLING: { window: RollingWindow; frameIntervalMs: number; refreshMs: numb
 ];
 
 const WEEKLY = ROLLING.find(rolling => rolling.window === 'week')!;
+
+/**
+ * How much of an open phase goes by before its film is made again: a sixtieth of what it has lasted, no sooner than a
+ * day's film and no later than a month's. It is read and encoded whole every time, and the longer it is the less an hour
+ * adds to it.
+ */
+const phaseRefreshMs = (lastedMs: number): number => Math.min(Math.max(lastedMs / 60, 60 * 60 * 1000), 12 * 60 * 60 * 1000);
+
+/** How long one pass makes films of phases that are over; an install new to them has years of those, and the next day's film waits for the pass to end. */
+const PAST_PHASES_MS = 15 * 60 * 1000;
+
+/** The least share of a phase's pictures taken in the light for its film to show those alone; drying hangs in the dark. */
+const LIT_SHARE = 1 / 4;
+
+/** How much of a phase the light output is read for at once, where a still does not say itself whether it was lit: finer steps than a phase whole. */
+const LIGHT_READ_MS = 3 * MS_IN_A_DAY;
 
 /** How many queued renders one pass takes on: a render is minutes of ffmpeg, and the rolling films wait behind it. */
 const RENDERS_PER_PASS = 3;
@@ -147,6 +180,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   private readonly retried = new Map<string, number>();
   // The films stored before they played in every browser are repacked once per start; see `repackOldFilms`.
   private repacked = false;
+  // The films of phases being made, one camera after another.
+  private filmingPhases: Promise<void> = Promise.resolve();
   private readonly work = new BackgroundWork();
   // Counted up whenever stills of a camera are deleted, so a film encoded from
   // frames read before that is not stored after it.
@@ -171,6 +206,16 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   /** A film was asked for: the queue is taken now rather than on the next hourly pass. */
   public renderQueued(): void {
     this.work.schedule('A film somebody asked for', () => this.drainTheQueue(), QUEUE_WAKE_MS);
+  }
+
+  /** The films kept of this camera's phases are not what they should be any more: they are looked at now, not on the next pass. */
+  public phasesToFilm(camera: CameraDocument): void {
+    const film = async (): Promise<void> => {
+      // The time it may take is counted from when it is its turn.
+      await this.filmingPhases;
+      await this.filmPhases(camera, Date.now() + PAST_PHASES_MS);
+    };
+    this.work.schedule('The films of the phases of one camera', film, QUEUE_WAKE_MS);
   }
 
   private async pass(): Promise<void> {
@@ -201,9 +246,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     if (shouldThin) this.lastThinningRun = Date.now();
 
+    const pastPhasesUntil = Date.now() + PAST_PHASES_MS;
+    // Of a camera that is gone too: its pictures are kept, and the diary of what it saw is read on.
     for (const camera of await this.cameras.all()) {
       if (this.work.isStopped) break;
-      if (camera.removedAt === null) await this.filmPartsOfWeeks(camera);
+      await this.filmPartsOfWeeks(camera);
+      await this.filmPhases(camera, pastPhasesUntil);
     }
 
     // Last: encoding the stored films again takes hours on a large install the
@@ -268,6 +316,199 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
+   * The film of every phase a grow went through in front of this camera, one per place it stood in meanwhile. Phases are
+   * put right afterwards - begun a day earlier, taken back, the grow deleted -, so each pass works out anew which films
+   * there should be, and one that is of no phase any more goes. Those of phases that are over are begun only up to
+   * `pastOnesUntil`, and the rest left to the next pass.
+   */
+  private async filmPhases(camera: CameraDocument, pastOnesUntil = Infinity): Promise<void> {
+    // The hourly pass, stills just deleted and a setting may all ask for them, and a film made twice at once would be
+    // stored twice. The camera is read again after the wait: its setting may have been changed meanwhile.
+    const before = this.filmingPhases;
+    const filming = before.then(async () => this.filmPhasesNow((await this.cameras.byId(camera.id)) ?? camera, pastOnesUntil));
+    this.filmingPhases = filming.catch(() => undefined);
+    return filming;
+  }
+
+  private async filmPhasesNow(camera: CameraDocument, pastOnesUntil: number): Promise<void> {
+    const keptSince = this.keptSince(camera);
+    const wanted = new Map<string, readonly CameraStay[]>();
+
+    for (const spaceId of placesOf(staysOf(camera))) {
+      if (spaceId === null) continue;
+      for (const { startsAt, endsAt } of await this.context.phasesIn(spaceId, new Date())) {
+        if (this.work.isStopped) return;
+        const period = { startsAt, endsAt: endsAt ?? STILL_GOING };
+        const stays = staysIn(camera, [spaceId], period);
+        if (stays.length === 0) continue;
+
+        const span = { cameraId: camera.id, window: 'phase' as const, capturedAt: stays[0].startsAt, spanEndsAt: period.endsAt };
+        // Two grows side by side that went through a phase together share its film.
+        const key = keyOfPhase(span);
+        if (wanted.has(key)) continue;
+        wanted.set(key, stays);
+        // Made again it would lack the pictures retention has taken, or be swept at once.
+        if (span.capturedAt <= keptSince) continue;
+        if (endsAt !== null && Date.now() >= pastOnesUntil) continue;
+
+        try {
+          await this.filmPhase(camera, spaceId, span, period, stays);
+        } catch (error) {
+          logger.error(`The film of a phase could not be made for camera ${camera.id}: ${error}`);
+        }
+      }
+    }
+
+    await this.dropFilmsOfNoPhase(camera, wanted, keptSince);
+  }
+
+  private async filmPhase(
+    camera: CameraDocument,
+    spaceId: string,
+    span: FilmSpan & { spanEndsAt: Date },
+    period: Span,
+    stays: readonly CameraStay[],
+  ): Promise<void> {
+    const withNights = camera.phaseFilmNights === true;
+    const tried = triedAs(camera.id, span, withNights);
+    // Over for this camera also where it was taken elsewhere, or off the account, while the phase goes on.
+    const over = stays[stays.length - 1].endsAt;
+    const isOpen = camera.removedAt === null && over.getTime() > Date.now();
+
+    for (let again = true; again && !this.work.isStopped;) {
+      again = false;
+      const [newest] = await this.media.latestPositions({ cameraId: camera.id, kind: 'still', stays }, 1);
+      const first = await this.media.firstPosition({ cameraId: camera.id, kind: 'still', stays });
+      if (!newest || !first) return;
+
+      const [existing] = await this.media.filmsOfSpan(span);
+      // From its first picture on: a camera hung up as the phase was nearly over would else show a few frames of it.
+      const lasted = newest.capturedAt.getTime() - first.capturedAt.getTime();
+      const interval = frameIntervalOf(lasted, DEFAULT_FRAME_RATE);
+      const due = isOpen ? Math.max(phaseRefreshMs(lasted), interval) : interval;
+      const reached = existing && (existing.withNights === true) === withNights ? coveredBy(existing) : null;
+      // One that runs past the camera's stay was made as the camera was moved, and shows the place it came to.
+      const covered = reached && reached < over ? reached : null;
+      if (covered && newest.capturedAt.getTime() - covered.getTime() < due) return;
+      if (Date.now() - (this.retried.get(tried) ?? 0) < (isOpen ? due : RETRY_INTERVAL_MS)) return;
+      this.retried.set(tried, Date.now());
+
+      const erasure = this.erasureOf(camera.id);
+      const { all, frames } = await this.framesOfPhase(camera, stays, interval);
+      if (frames.length < MINIMUM_PHASE_FRAMES) return;
+      const quality = this.entitlement.isEntitled(camera) ? 'hd' : 'sd';
+      const made = await this.encode(camera, frames, { quality, watermark: this.entitlement.watermarks(camera), compose: null }, async path => {
+        // As with the rolling films: stills deleted while it was encoded may be in it.
+        if (this.erasureOf(camera.id) !== erasure) {
+          again = true;
+          return;
+        }
+        if (!(await this.stoodSo(camera.id, spaceId, period, stays))) return;
+
+        await this.media.deleteMany((await this.media.filmsOfSpan(span)).map(film => film.id));
+        await this.media.storeFile(
+          {
+            kind: 'timelapse',
+            mime: 'video/mp4',
+            cameraId: span.cameraId,
+            window: span.window,
+            capturedAt: span.capturedAt,
+            spanEndsAt: span.spanEndsAt,
+            withNights,
+            framesFrom: frames[0].capturedAt,
+            filmedIn: [spaceId],
+            // The last picture looked at, also where it was dark and left out: the film has come that far.
+            endsAt: all[all.length - 1].capturedAt,
+            quality,
+            lengthSeconds: Math.round(frames.length / DEFAULT_FRAME_RATE),
+            filmFormat: FILM_FORMAT,
+          },
+          path,
+        );
+      });
+      if (made) this.retried.delete(tried);
+    }
+  }
+
+  /**
+   * Whether the camera still stood as it did when the frames of a film were chosen. A pass takes long, and one moved
+   * meanwhile delivered pictures of another place, which are not for everybody who may see this one: the film is left to
+   * the next pass.
+   */
+  private async stoodSo(cameraId: string, spaceId: string | null, period: Span, stays: readonly CameraStay[]): Promise<boolean> {
+    const camera = await this.cameras.byId(cameraId);
+    const now = camera ? staysIn(camera, [spaceId], period) : [];
+    return (
+      now.length === stays.length && now.every((stay, index) => +stay.startsAt === +stays[index].startsAt && +stay.endsAt === +stays[index].endsAt)
+    );
+  }
+
+  /**
+   * The films kept of a stretch that is no phase any more: its start or end was put elsewhere, it ended, the grow went.
+   * One stays as long as a phase it reaches into has no film of its own yet, or where it could not be made again.
+   */
+  private async dropFilmsOfNoPhase(camera: CameraDocument, wanted: ReadonlyMap<string, readonly CameraStay[]>, keptSince: Date): Promise<void> {
+    const films = await this.media.phaseFilmsOf(camera.id);
+    const there = new Set(films.map(keyOfPhase));
+    const missing = [...wanted].filter(([key]) => !there.has(key)).map(([, stays]) => stays);
+
+    for (const film of films) {
+      if (wanted.has(keyOfPhase(film)) || film.capturedAt <= keptSince) continue;
+      const reachesInto = missing.filter(stays =>
+        stays.some(stay => film.capturedAt < stay.endsAt && (film.endsAt ?? film.capturedAt) > stay.startsAt),
+      );
+      // A phase with too few pictures never gets a film, and holds none back.
+      const coming = await Promise.all(reachesInto.map(stays => this.filmable(camera.id, stays, 0, MINIMUM_PHASE_FRAMES)));
+      if (!coming.includes(true)) await this.media.delete(film.id);
+    }
+  }
+
+  /**
+   * The frames of a phase: those taken in the light, so weeks of days do not flicker through as many nights - and all of
+   * them where the camera is set to show the nights, or the light was hardly ever on, as while drying. `all` is what
+   * they were chosen from.
+   */
+  private async framesOfPhase(
+    camera: CameraDocument,
+    stays: readonly Span[],
+    interval: number,
+  ): Promise<{ all: MediaPosition[]; frames: MediaPosition[] }> {
+    const all = await this.framesOf(camera.id, stays, interval);
+    if (camera.phaseFilmNights) return { all, frames: all };
+
+    const dark = await this.takenInTheDark(camera, all);
+    const lit = all.filter(frame => !dark.has(frame.id));
+
+    return { all, frames: lit.length >= Math.max(MINIMUM_PHASE_FRAMES, all.length * LIT_SHARE) ? lit : all };
+  }
+
+  /** Those of some stills taken with the light off: as each says itself, else as the light output of the place does. */
+  private async takenInTheDark(camera: CameraDocument, stills: readonly LitPosition[]): Promise<Set<string>> {
+    const dark = new Set(stills.filter(still => still.lit === false).map(still => still.id));
+    const unsaid = stills.filter(still => (still.lit ?? null) === null);
+
+    for (let from = 0; from < unsaid.length;) {
+      const startsAt = unsaid[from].capturedAt;
+      const until = new Date(startsAt.getTime() + LIGHT_READ_MS);
+      const after = unsaid.findIndex((still, index) => index >= from && still.capturedAt >= until);
+      const some = unsaid.slice(from, after === -1 ? undefined : after);
+      const span = { startsAt, endsAt: until };
+      const { light, lightReachMs } = await this.context.contextFor(camera, staysOf(camera, span), span, {
+        dayCounter: false,
+        climate: false,
+        captions: false,
+        light: true,
+        // Taken for lit, the nights would stay in the film of a phase that is over.
+        orFail: true,
+      });
+      for (const still of some) if (wasDark(still.capturedAt, light, lightReachMs)) dark.add(still.id);
+      from += some.length;
+    }
+
+    return dark;
+  }
+
+  /**
    * The film of one period in one of the places the camera stood in, from when it came there; whether it had to be made.
    * `isPart` says the period is a grow's part of a week, whose film is told from the week's own by its `spanEndsAt`.
    */
@@ -326,6 +567,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
           again = true;
           return;
         }
+        if (!(await this.stoodSo(camera.id, spaceId, period, stays))) return;
 
         // The film it replaces goes first: `media` is unique on camera, kind,
         // window and instant, and its delete hook takes the old bytes with it.
@@ -613,13 +855,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         zone: overlays.dayCounter ? await this.cameras.zoneOf(camera) : null,
       };
 
-      const { all, frames, frameInterval } = await this.framesFor(
-        camera.id,
-        stays,
-        span,
-        render.framesPerSecond,
-        render.includeLightsOff ? null : context,
-      );
+      const frameInterval = frameIntervalOf(span.endsAt.getTime() - span.startsAt.getTime(), render.framesPerSecond);
+      const { all, frames } = await this.framesFor(camera.id, stays, span, render.framesPerSecond, render.includeLightsOff ? null : context);
       const second = render.secondCameraId ? await this.cameras.byId(render.secondCameraId) : null;
       const beside = second ? await this.framesOf(second.id, filmedDuring(second, job, span), 0) : [];
 
@@ -652,6 +889,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
           filled = await this.media.replaceFile(job.id, path, {
             lengthSeconds: Math.round(frames.length / render.framesPerSecond),
             filmFormat: FILM_FORMAT,
+            framesFrom: frames[0].capturedAt,
             // In the one write with its bytes: a request in between would take a film that is made for one that is not.
             render: { ...render, status: 'ready', endedAt: new Date() },
             // A film of a span still going ends at its last frame, as the
@@ -709,16 +947,27 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /** Whether some stretches hold stills enough for a film. */
-  public async filmable(cameraId: string, stretches: readonly Span[], without = 0): Promise<boolean> {
+  private async filmable(cameraId: string, stretches: readonly Span[], without = 0, atLeast = MINIMUM_FRAMES): Promise<boolean> {
     const stills = await this.media.count({ cameraId, kind: 'still', stays: stretches });
-    return stills - without >= MINIMUM_FRAMES;
+    return stills - without >= atLeast;
+  }
+
+  /** Whether a film is made again once stills of it are deleted, `without` of them being about to go. */
+  public async remakes(film: MediaDocument, stretches: readonly Span[], without = 0): Promise<boolean> {
+    const camera = film.cameraId && film.window ? await this.cameras.byId(film.cameraId) : null;
+    if (!camera) return false;
+    if (!isKeptOfAPhase(film)) return camera.removedAt === null && this.filmable(camera.id, stretches, without);
+
+    // What retention has taken of it cannot be shown again.
+    return film.capturedAt > this.keptSince(camera) && this.filmable(camera.id, stretches, without, MINIMUM_PHASE_FRAMES);
   }
 
   /**
    * A film that holds deleted stills goes at once, and is queued anew as it was
    * made - the plain film of its span where the builder made it - from the
    * stills that are left. The builder does not do it by itself: it walks back
-   * only as far as the first film that is up to date. Answers whether it is
+   * only as far as the first film that is up to date. One of a phase it does, and
+   * is only woken. Answers whether it is
    * made again; not where too few stills are left or the camera is gone.
    */
   public async remake(film: MediaDocument): Promise<boolean> {
@@ -726,7 +975,13 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     const camera = film.cameraId ? await this.cameras.byId(film.cameraId) : null;
     const stretches = await this.stretchesOf(film);
-    if (!camera || camera.removedAt !== null || !film.window || !(await this.filmable(camera.id, stretches))) return false;
+    if (!camera || !film.window || !(await this.remakes(film, stretches))) return false;
+    if (isKeptOfAPhase(film)) {
+      // A try that failed is not waited out: the film it left standing is gone now.
+      for (const withNights of [true, false]) this.retried.delete(triedAs(camera.id, film, withNights));
+      this.phasesToFilm(camera);
+      return true;
+    }
 
     const render: NonNullable<MediaDocument['render']> = {
       ...(film.render ?? {
@@ -781,17 +1036,16 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     span: Span,
     framesPerSecond: number,
     lit: { light: SeriesPoint[]; lightReachMs: number } | null,
-  ): Promise<{ all: MediaPosition[]; frames: MediaPosition[]; frameInterval: number }> {
-    const frameInterval = Math.max(Math.round((span.endsAt.getTime() - span.startsAt.getTime()) / (framesPerSecond * 60)), 1000);
-    const all = await this.framesOf(cameraId, stays, frameInterval);
+  ): Promise<{ all: MediaPosition[]; frames: MediaPosition[] }> {
+    const all = await this.framesOf(cameraId, stays, frameIntervalOf(span.endsAt.getTime() - span.startsAt.getTime(), framesPerSecond));
 
-    return { all, frames: lit === null ? all : all.filter(frame => !wasDark(frame.capturedAt, lit.light, lit.lightReachMs)), frameInterval };
+    return { all, frames: lit === null ? all : all.filter(frame => !wasDark(frame.capturedAt, lit.light, lit.lightReachMs)) };
   }
 
   /** The stills of some stretches, no closer together than `minIntervalMs`, oldest first. */
-  private async framesOf(cameraId: string, stays: readonly Span[], minIntervalMs: number): Promise<MediaPosition[]> {
+  private async framesOf(cameraId: string, stays: readonly Span[], minIntervalMs: number): Promise<LitPosition[]> {
     const kept = spacedBy(minIntervalMs);
-    const frames: MediaPosition[] = [];
+    const frames: LitPosition[] = [];
 
     for await (const still of this.media.positions({ cameraId, kind: 'still', stays })) {
       if (kept(still)) frames.push(still);
@@ -1069,6 +1323,14 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     if (free?.timelapseDays) await this.deleteBefore(camera.id, 'timelapse', daysAgo(free.timelapseDays), ids => this.media.deleteMany(ids));
   }
 
+  /** From when on the camera's stills and films both are kept. */
+  private keptSince(camera: CameraDocument): Date {
+    const free = this.entitlement.isEntitled(camera) ? null : this.entitlement.freeTier();
+    const stills = this.stillsKeptSince(camera);
+    const films = free?.timelapseDays ? daysAgo(free.timelapseDays) : stills;
+    return films > stills ? films : stills;
+  }
+
   /** From when on the camera's stills are kept: a sweep takes the ones before. */
   private stillsKeptSince(camera: CameraDocument): Date {
     const free = this.entitlement.isEntitled(camera) ? null : this.entitlement.freeTier();
@@ -1228,6 +1490,16 @@ export const whyNoFilm = (stills: number, frames: number): string => {
 
   return RENDER_FAILURE_TEXT.tooFew;
 };
+
+/** How far apart the frames of a film of a span lie: a minute of film, however long the span is. */
+const frameIntervalOf = (spanMs: number, framesPerSecond: number): number => Math.max(Math.round(spanMs / (framesPerSecond * 60)), 1000);
+
+/** What tells the films the builder keeps of phases in front of one camera apart. */
+const keyOfPhase = (film: Pick<MediaDocument, 'capturedAt' | 'spanEndsAt'>): string => `${film.capturedAt.getTime()} ${film.spanEndsAt?.getTime()}`;
+
+/** Under what a try at the film of a phase is remembered; one with the nights is another film. */
+const triedAs = (cameraId: string, film: Pick<MediaDocument, 'capturedAt' | 'spanEndsAt'>, withNights: boolean): string =>
+  `${cameraId} ${keyOfPhase(film)} ${withNights}`;
 
 /** Whether a still, walked oldest first, is kept when no two kept ones may lie closer than `minIntervalMs`. */
 const spacedBy = (minIntervalMs: number): ((still: MediaPosition) => boolean) => {

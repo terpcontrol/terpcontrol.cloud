@@ -41,6 +41,7 @@ const SAID: Partial<Record<keyof CameraUpdate, string>> = {
   orientation: 'camera.orientation.label',
   nightOff: 'camera.nightOff',
   maintenanceOff: 'camera.maintenanceOff',
+  phaseFilmNights: 'camera.phaseFilms',
   staleWarning: 'camera.staleWarning',
   logErrors: 'camera.logErrors',
   url: 'camera.address',
@@ -341,6 +342,20 @@ export function CameraSettings({
                   steered && camera.maintenanceOff ? t('camera.maintenanceOff') : null,
                 ]}
               />
+            )}
+          </Row>
+
+          <Row label={t('camera.phaseFilms')} help="phaseFilms">
+            {mayManage ? (
+              <span className={styles.interval}>
+                <SwitchRow
+                  label={t('camera.phaseFilmNights')}
+                  on={value('phaseFilmNights') === true}
+                  onChange={next => set('phaseFilmNights', next)}
+                />
+              </span>
+            ) : (
+              <Said facts={[t(camera.phaseFilmNights ? 'camera.phaseFilmNights' : 'camera.phaseFilmDays')]} />
             )}
           </Row>
 

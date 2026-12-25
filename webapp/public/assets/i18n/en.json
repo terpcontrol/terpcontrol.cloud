@@ -2546,6 +2546,9 @@
     "stillEvery": "A still every",
     "nightOff": "off in the dark",
     "maintenanceOff": "off during maintenance",
+    "phaseFilms": "Phase films",
+    "phaseFilmNights": "with lights-off frames",
+    "phaseFilmDays": "without lights-off frames",
     "tellsYou": "Tells you",
     "staleWarning": "warn when it stops delivering",
     "logErrors": "log failed captures to the diary",
@@ -4251,6 +4254,10 @@
       "title": "Off in the dark, off during maintenance",
       "text": "Off in the dark skips pictures while the device’s lamp is off – at night, but also at a light limit of 0 % or while drying; off during maintenance skips them while the device is in maintenance or switched off. Both only work for a camera that belongs to a device, and with off in the dark no warning is raised when this camera stops delivering."
     },
+    "phaseFilms": {
+      "title": "Phase films",
+      "text": "Whether the films made by themselves of each phase of a grow also show pictures taken in the dark. Left off, those are dropped, so the film does not flash dark every night – unless the phase was dark most of the time, as while drying. Switch it and the films are made again, which can take a while."
+    },
     "staleWarning": {
       "title": "Tells you",
       "text": "The warning comes once no picture has arrived for ten intervals, and ten minutes at the least – but not while its device is offline, which has an alert of its own. Logging failed captures writes a diary warning for every try that fails."
@@ -4261,7 +4268,7 @@
     },
     "timelapses": {
       "title": "Timelapses",
-      "text": "Films made from this camera’s stored pictures, 25 to the second. The day, week and month films rebuild themselves. The camera page plays the newest film of each kind; where there is none yet you make it: of the day chosen, the last complete week, the current phase or the whole grow."
+      "text": "Films made from this camera’s stored pictures, 25 to the second. The films of the day, the week, the month and of each phase of a grow rebuild themselves. The camera page plays the newest film of each kind; where there is none yet you make it: of the day chosen, the last complete week, the current phase or the whole grow."
     },
     "overlays": {
       "title": "Overlays",

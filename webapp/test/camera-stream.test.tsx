@@ -54,6 +54,7 @@ const stream = (over: Partial<Camera> = {}): Camera => ({
   orientation: { rotation: 0, flipHorizontal: false, flipVertical: false },
   nightOff: false,
   maintenanceOff: false,
+  phaseFilmNights: false,
   logErrors: false,
   staleWarning: true,
   entitlement: { validUntil: null, grant: null, tier: 'premium', renewalVisible: false },

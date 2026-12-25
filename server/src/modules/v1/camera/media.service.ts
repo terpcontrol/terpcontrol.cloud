@@ -17,6 +17,7 @@ import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { picturesTheWayBackHolds } from '@/migrations/way-back';
 import { FILM_FORMAT, FILM_UNREADABLE } from './film-container';
+import { isKeptOfAPhase } from './film-periods';
 
 /**
  * The `media` collection: one row per picture and per film, and the bytes of it.
@@ -47,6 +48,8 @@ interface MediaDraft {
   render?: MediaDocument['render'];
   filmFormat?: number | null;
   spanEndsAt?: Date | null;
+  withNights?: boolean;
+  framesFrom?: Date;
   filmedIn?: MediaDocument['filmedIn'];
   replaces?: string | null;
   exportJob?: MediaDocument['exportJob'];
@@ -74,6 +77,9 @@ export interface MediaPosition {
   id: string;
   capturedAt: Date;
 }
+
+/** A still and what is known of the light it was taken in (`MediaDocument.lit`). */
+export type LitPosition = MediaPosition & Pick<MediaDocument, 'lit'>;
 
 interface MediaFilter {
   cameraId?: string;
@@ -197,6 +203,11 @@ export class MediaService {
     return this.media.find({ cameraId, kind: 'timelapse', window, capturedAt, spanEndsAt }).sort({ createdAt: -1 }).lean<MediaDocument[]>();
   }
 
+  /** The films the builder keeps of phases in front of a camera (`isKeptOfAPhase`). */
+  public phaseFilmsOf(cameraId: string): Promise<MediaDocument[]> {
+    return this.media.find({ cameraId, kind: 'timelapse', window: 'phase', spanEndsAt: { $ne: null } }).lean<MediaDocument[]>();
+  }
+
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {
     // Nothing is held back here: this lists a camera's own stills and films, and
     // neither carries a space or an uploader.
@@ -257,6 +268,8 @@ export class MediaService {
       orientation: draft.orientation ?? null,
       filmFormat: draft.filmFormat ?? null,
       spanEndsAt: draft.spanEndsAt ?? null,
+      withNights: draft.withNights,
+      framesFrom: draft.framesFrom,
       filmedIn: draft.filmedIn ?? null,
       replaces: draft.replaces ?? null,
     };
@@ -515,8 +528,13 @@ export class MediaService {
    * Ids and instants, oldest first, as a cursor: a sweep walks a camera's whole
    * history and needs neither the rest of the row nor all of it at once.
    */
-  public positions(filter: MediaFilter): AsyncIterable<MediaPosition> {
-    return this.media.find(where(filter)).select({ id: 1, capturedAt: 1, _id: 0 }).sort({ capturedAt: 1 }).lean<MediaPosition>().cursor();
+  public positions(filter: MediaFilter): AsyncIterable<LitPosition> {
+    return this.media.find(where(filter)).select({ id: 1, capturedAt: 1, lit: 1, _id: 0 }).sort({ capturedAt: 1 }).lean<LitPosition>().cursor();
+  }
+
+  /** Where the first of some stills was taken in time. */
+  public firstPosition(filter: MediaFilter): Promise<MediaPosition | null> {
+    return this.media.findOne(where(filter)).select({ id: 1, capturedAt: 1, _id: 0 }).sort({ capturedAt: 1 }).lean<MediaPosition>();
   }
 
   /** The newest rows of a kind, as positions - what a film is built from. */
@@ -587,6 +605,7 @@ const serialise = (row: MediaDocument, redacted = false): Media => ({
   orientation: row.orientation ?? null,
   ...(row.picturesGone ? { picturesGone: true } : {}),
   ...(row.window === 'week' && row.spanEndsAt ? { partOfWeek: true } : {}),
+  ...(isKeptOfAPhase(row) ? { keptOfPhase: true } : {}),
   exportJob: row.exportJob
     ? { ...row.exportJob, startedAt: row.exportJob.startedAt?.toISOString() ?? null, endedAt: row.exportJob.endedAt?.toISOString() ?? null }
     : null,

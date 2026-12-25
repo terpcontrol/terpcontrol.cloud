@@ -6,6 +6,7 @@ import { Span, picturesWithinRange } from '@common/v1/range';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
+import { SHORTEST_FILM_SECONDS } from '../camera/film-periods';
 
 /**
  * The cameras' part of a diary: the picture of each day, and the week films.
@@ -170,7 +171,10 @@ const reaches = (span: Pick<Span, 'startsAt'>): QueryFilter<MediaDocument> => ({
   $or: [{ endsAt: { $gt: span.startsAt } }, { endsAt: null, capturedAt: { $gte: span.startsAt } }],
 });
 
-export type WeekFilm = Pick<MediaDocument, 'id' | 'cameraId' | 'window' | 'capturedAt' | 'endsAt' | 'lengthSeconds' | 'filmedIn'>;
+export type WeekFilm = Pick<
+  MediaDocument,
+  'id' | 'cameraId' | 'window' | 'capturedAt' | 'framesFrom' | 'endsAt' | 'spanEndsAt' | 'lengthSeconds' | 'filmedIn'
+>;
 
 /**
  * The week films the timelapse builder has already made that reach into a
@@ -209,12 +213,12 @@ const filmsOf = async (
         capturedAt: { $lt: span.endsAt },
         $and: [reaches(span), filmsSeen(views), filmedOnlyIn(spaceIds), ...held],
       },
-      { id: 1, cameraId: 1, window: 1, capturedAt: 1, endsAt: 1, lengthSeconds: 1, filmedIn: 1 },
+      { id: 1, cameraId: 1, window: 1, capturedAt: 1, framesFrom: 1, endsAt: 1, spanEndsAt: 1, lengthSeconds: 1, filmedIn: 1 },
     )
     .lean<WeekFilm[]>();
 };
 
-const A_DAY_MS = 24 * 60 * 60 * 1000;
+export const A_DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The films with something to watch, and none beside others that show as much of the grow. A week the grow stood in a
@@ -250,6 +254,9 @@ export const watchableOf = (films: readonly WeekFilm[], grow: Pick<GrowDocument,
 export const daysShownBy = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'endedAt'>): number =>
   Math.round(lengthOf(clipped(timesBeside(film, grow), spanOf(film))) / A_DAY_MS);
 
+/** How much of a film's time these others leave out. */
+export const leftOutBy = (films: readonly WeekFilm[], film: WeekFilm): number => lengthOf([spanOf(film)]) - lengthOf(shownBy(films, spanOf(film)));
+
 /** What some films show of a stretch. */
 const shownBy = (films: readonly WeekFilm[], stretch: Span): Span[] => clipped(joined(films.map(spanOf)), stretch);
 
@@ -262,7 +269,11 @@ const timesBeside = (film: WeekFilm, grow: Pick<GrowDocument, 'placements' | 'en
   );
 
 const endOf = (film: WeekFilm): Date => film.endsAt ?? film.capturedAt;
-const spanOf = (film: WeekFilm): Span => ({ startsAt: film.capturedAt, endsAt: endOf(film) });
+
+/** From when a film shows something: its first picture, where that is known to come later than its span begins. */
+export const showsFrom = (film: Pick<WeekFilm, 'capturedAt' | 'framesFrom'>): Date => film.framesFrom ?? film.capturedAt;
+
+const spanOf = (film: WeekFilm): Span => ({ startsAt: showsFrom(film), endsAt: endOf(film) });
 const lengthOf = (spans: readonly Span[]): number => spans.reduce((sum, { startsAt, endsAt }) => sum + endsAt.getTime() - startsAt.getTime(), 0);
 
 /** Spans with those that overlap or follow on one another made one, oldest first. */
@@ -283,9 +294,6 @@ const clipped = (spans: readonly Span[], around: Span): Span[] =>
       endsAt: endsAt < around.endsAt ? endsAt : around.endsAt,
     }))
     .filter(({ startsAt, endsAt }) => endsAt > startsAt);
-
-/** A film this short is the first frames of a week that has only begun: nothing to watch yet. */
-export const SHORTEST_FILM_SECONDS = 2;
 
 /** Where a film ends: the first instant after its span, and no later than the grow has lived. */
 export const endOfFilm = (film: Pick<MediaDocument, 'capturedAt' | 'endsAt'>, horizon: Date): Date => {

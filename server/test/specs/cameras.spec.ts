@@ -205,10 +205,17 @@ describe('what the camera page edits', () => {
   it('changes its name, what it looks at, how often it takes a picture and when it stops', async () => {
     const updated = await owner.client
       .patch(`/v1/cameras/${camera}`)
-      .send({ name: 'Canopy', looksAt: 'canopy', stillIntervalSeconds: 300, nightOff: true, maintenanceOff: true })
+      .send({ name: 'Canopy', looksAt: 'canopy', stillIntervalSeconds: 300, nightOff: true, maintenanceOff: true, phaseFilmNights: true })
       .expect(200);
 
-    expect(updated.body).toMatchObject({ name: 'Canopy', looksAt: 'canopy', stillIntervalSeconds: 300, nightOff: true, maintenanceOff: true });
+    expect(updated.body).toMatchObject({
+      name: 'Canopy',
+      looksAt: 'canopy',
+      stillIntervalSeconds: 300,
+      nightOff: true,
+      maintenanceOff: true,
+      phaseFilmNights: true,
+    });
   });
 
   it('refuses an interval the pipeline could not keep', async () => {
@@ -749,6 +756,8 @@ describe('the composer', () => {
     ).body;
 
     const listed = (await anonymous().get(`/v1/cameras/${filmed}/timelapses`).set('X-Share-Token', link.token).expect(200)).body.items;
+    const ofPhases = await anonymous().get(`/v1/cameras/${filmed}/timelapses?window=phase`).set('X-Share-Token', link.token).expect(200);
+    expect(ofPhases.body.items).toEqual([]);
     expect(listed.map((one: { id: string }) => one.id)).toEqual([inside]);
 
     await anonymous().get(`/v1/media/${inside}?share=${link.token}`).expect(200);

@@ -2558,6 +2558,9 @@
     "stillEvery": "Una foto cada",
     "nightOff": "apagada a oscuras",
     "maintenanceOff": "apagada durante el mantenimiento",
+    "phaseFilms": "Vídeos de las fases",
+    "phaseFilmNights": "con fotos con la luz apagada",
+    "phaseFilmDays": "sin fotos con la luz apagada",
     "tellsYou": "Notifica",
     "staleWarning": "avisar si deja de enviar fotos",
     "logErrors": "anotar en el diario las fotos fallidas",
@@ -4263,6 +4266,10 @@
       "title": "Apagada a oscuras, apagada durante el mantenimiento",
       "text": "«Apagada a oscuras» omite las fotos mientras la lámpara del dispositivo está apagada: de noche, pero también con un límite de luz del 0 % o durante el secado. «Apagada durante el mantenimiento» las omite mientras el dispositivo está en mantenimiento o apagado. Las dos opciones funcionan solo con una cámara que pertenezca a un dispositivo, y con «Apagada a oscuras» no hay ninguna advertencia si esta cámara deja de enviar imágenes."
     },
+    "phaseFilms": {
+      "title": "Vídeos de las fases",
+      "text": "Si los vídeos que se crean solos de cada fase de un cultivo muestran también las fotos hechas a oscuras. Si está desactivado, se descartan, para que el vídeo no se quede a oscuras un instante cada noche, salvo que la fase haya estado a oscuras la mayor parte del tiempo, como durante el secado. Si lo cambias, los vídeos se crean de nuevo, lo que puede tardar un rato."
+    },
     "staleWarning": {
       "title": "Te avisa",
       "text": "La advertencia llega cuando no ha entrado ninguna foto en diez intervalos, y como mínimo en diez minutos, pero no mientras su dispositivo está sin conexión: para eso hay una alarma propia. «Anotar en el diario las fotos fallidas» crea en el diario una advertencia por cada intento fallido."
@@ -4273,7 +4280,7 @@
     },
     "timelapses": {
       "title": "Timelapses",
-      "text": "Vídeos hechos con las fotos guardadas de esta cámara, 25 por segundo. Los del día, la semana y el mes se rehacen solos. En la página de la cámara se reproduce el vídeo más reciente de cada tipo; si aún no hay ninguno, lo creas tú: del día elegido, de la última semana completa, de la fase actual o del cultivo entero."
+      "text": "Vídeos hechos con las fotos guardadas de esta cámara, 25 por segundo. Los del día, la semana, el mes y de cada fase de un cultivo se rehacen solos. En la página de la cámara se reproduce el vídeo más reciente de cada tipo; si aún no hay ninguno, lo creas tú: del día elegido, de la última semana completa, de la fase actual o del cultivo entero."
     },
     "overlays": {
       "title": "Superposiciones",

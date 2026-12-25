@@ -75,6 +75,7 @@ const camera = (over: Partial<Camera> & { entitlement: Camera['entitlement'] }):
   orientation: { rotation: 0, flipHorizontal: false, flipVertical: false },
   nightOff: false,
   maintenanceOff: false,
+  phaseFilmNights: false,
   logErrors: false,
   removedAt: null,
   state: { firstStillAt: '2026-01-01T12:00:00.000Z', lastStillAt: NOW.toISO()!, lastError: null, firmwareVersion: null },

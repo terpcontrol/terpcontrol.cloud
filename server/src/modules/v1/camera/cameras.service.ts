@@ -212,6 +212,7 @@ export class CamerasService {
       orientation: body.orientation ?? UPRIGHT,
       nightOff: body.nightOff ?? false,
       maintenanceOff: body.maintenanceOff ?? false,
+      phaseFilmNights: body.phaseFilmNights ?? false,
       logErrors: body.logErrors ?? false,
       staleWarning: body.staleWarning ?? true,
       entitlement: isTerpCam ? { validUntil: yearFrom(createdAt), grant: 'included' } : { validUntil: null, grant: null },
@@ -306,6 +307,7 @@ export class CamerasService {
       orientation: orientationOf(camera),
       nightOff: camera.nightOff,
       maintenanceOff: camera.maintenanceOff,
+      phaseFilmNights: camera.phaseFilmNights === true,
       logErrors: camera.logErrors,
       // Read as an opt-out rather than as a truth: a row carried over by the
       // migration has no value for this field until the health loop fills it

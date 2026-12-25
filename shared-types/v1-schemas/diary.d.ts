@@ -919,6 +919,7 @@ export declare const media: z.ZodObject<{
     }, z.core.$strip>>;
     picturesGone: z.ZodOptional<z.ZodBoolean>;
     partOfWeek: z.ZodOptional<z.ZodBoolean>;
+    keptOfPhase: z.ZodOptional<z.ZodBoolean>;
     exportJob: z.ZodNullable<z.ZodObject<{
         status: z.ZodEnum<{
             failed: "failed";
@@ -1006,6 +1007,7 @@ export declare const exportState: z.ZodObject<{
         }, z.core.$strip>>;
         picturesGone: z.ZodOptional<z.ZodBoolean>;
         partOfWeek: z.ZodOptional<z.ZodBoolean>;
+        keptOfPhase: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -1093,6 +1095,7 @@ export declare const mediaPage: z.ZodObject<{
         }, z.core.$strip>>;
         picturesGone: z.ZodOptional<z.ZodBoolean>;
         partOfWeek: z.ZodOptional<z.ZodBoolean>;
+        keptOfPhase: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -1259,6 +1262,7 @@ export declare const camera: z.ZodObject<{
     }, z.core.$strip>;
     nightOff: z.ZodBoolean;
     maintenanceOff: z.ZodBoolean;
+    phaseFilmNights: z.ZodBoolean;
     logErrors: z.ZodBoolean;
     staleWarning: z.ZodBoolean;
     entitlement: z.ZodObject<{
@@ -1323,6 +1327,7 @@ export declare const cameraPage: z.ZodObject<{
         }, z.core.$strip>;
         nightOff: z.ZodBoolean;
         maintenanceOff: z.ZodBoolean;
+        phaseFilmNights: z.ZodBoolean;
         logErrors: z.ZodBoolean;
         staleWarning: z.ZodBoolean;
         entitlement: z.ZodObject<{
@@ -1366,6 +1371,7 @@ export declare const controllerCameraCreate: z.ZodObject<{
     stillIntervalSeconds: z.ZodOptional<z.ZodNumber>;
     nightOff: z.ZodOptional<z.ZodBoolean>;
     maintenanceOff: z.ZodOptional<z.ZodBoolean>;
+    phaseFilmNights: z.ZodOptional<z.ZodBoolean>;
     logErrors: z.ZodOptional<z.ZodBoolean>;
     staleWarning: z.ZodOptional<z.ZodBoolean>;
     kind: z.ZodLiteral<"terpcam_controller">;
@@ -1390,6 +1396,7 @@ export declare const standaloneCameraCreate: z.ZodObject<{
     stillIntervalSeconds: z.ZodOptional<z.ZodNumber>;
     nightOff: z.ZodOptional<z.ZodBoolean>;
     maintenanceOff: z.ZodOptional<z.ZodBoolean>;
+    phaseFilmNights: z.ZodOptional<z.ZodBoolean>;
     logErrors: z.ZodOptional<z.ZodBoolean>;
     staleWarning: z.ZodOptional<z.ZodBoolean>;
     kind: z.ZodLiteral<"terpcam_standalone">;
@@ -1424,6 +1431,7 @@ export declare const rtspCameraCreate: z.ZodObject<{
     stillIntervalSeconds: z.ZodOptional<z.ZodNumber>;
     nightOff: z.ZodOptional<z.ZodBoolean>;
     maintenanceOff: z.ZodOptional<z.ZodBoolean>;
+    phaseFilmNights: z.ZodOptional<z.ZodBoolean>;
     logErrors: z.ZodOptional<z.ZodBoolean>;
     staleWarning: z.ZodOptional<z.ZodBoolean>;
     transport: z.ZodOptional<z.ZodNullable<z.ZodEnum<{
@@ -1459,6 +1467,7 @@ export declare const cameraCreate: z.ZodDiscriminatedUnion<[z.ZodObject<{
     stillIntervalSeconds: z.ZodOptional<z.ZodNumber>;
     nightOff: z.ZodOptional<z.ZodBoolean>;
     maintenanceOff: z.ZodOptional<z.ZodBoolean>;
+    phaseFilmNights: z.ZodOptional<z.ZodBoolean>;
     logErrors: z.ZodOptional<z.ZodBoolean>;
     staleWarning: z.ZodOptional<z.ZodBoolean>;
     kind: z.ZodLiteral<"terpcam_controller">;
@@ -1476,6 +1485,7 @@ export declare const cameraCreate: z.ZodDiscriminatedUnion<[z.ZodObject<{
     stillIntervalSeconds: z.ZodOptional<z.ZodNumber>;
     nightOff: z.ZodOptional<z.ZodBoolean>;
     maintenanceOff: z.ZodOptional<z.ZodBoolean>;
+    phaseFilmNights: z.ZodOptional<z.ZodBoolean>;
     logErrors: z.ZodOptional<z.ZodBoolean>;
     staleWarning: z.ZodOptional<z.ZodBoolean>;
     kind: z.ZodLiteral<"terpcam_standalone">;
@@ -1493,6 +1503,7 @@ export declare const cameraCreate: z.ZodDiscriminatedUnion<[z.ZodObject<{
     stillIntervalSeconds: z.ZodOptional<z.ZodNumber>;
     nightOff: z.ZodOptional<z.ZodBoolean>;
     maintenanceOff: z.ZodOptional<z.ZodBoolean>;
+    phaseFilmNights: z.ZodOptional<z.ZodBoolean>;
     logErrors: z.ZodOptional<z.ZodBoolean>;
     staleWarning: z.ZodOptional<z.ZodBoolean>;
     transport: z.ZodOptional<z.ZodNullable<z.ZodEnum<{
@@ -1556,6 +1567,7 @@ export declare const cameraUpdate: z.ZodObject<{
     stillIntervalSeconds: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
     nightOff: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     maintenanceOff: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
+    phaseFilmNights: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     logErrors: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
     staleWarning: z.ZodOptional<z.ZodOptional<z.ZodBoolean>>;
 }, z.core.$strip>;
@@ -1826,6 +1838,7 @@ export declare const timelapseAccepted: z.ZodObject<{
         }, z.core.$strip>>;
         picturesGone: z.ZodOptional<z.ZodBoolean>;
         partOfWeek: z.ZodOptional<z.ZodBoolean>;
+        keptOfPhase: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";

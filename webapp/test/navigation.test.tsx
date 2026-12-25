@@ -228,6 +228,7 @@ const camera = {
   stillIntervalSeconds: 30,
   nightOff: false,
   maintenanceOff: false,
+  phaseFilmNights: false,
   logErrors: true,
   entitlement: { validUntil: ago(-365 * 24 * 60), grant: 'included', tier: 'premium', renewalVisible: false },
   removedAt: null,

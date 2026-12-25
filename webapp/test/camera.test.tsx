@@ -46,7 +46,7 @@ import { translate } from './translations';
 
 const state = vi.hoisted(() => ({
   /** Films further back than the page of the list that was read, found by where they begin. */
-  older: [] as { id: string; capturedAt?: string }[],
+  older: [] as { id: string; window?: string; capturedAt?: string }[],
   /** Every film asked for, by the composer's own callback and by the page's button alike. */
   asked: [] as TimelapseCreate[],
   /** The film row a request is answered with; null is a request still out. */
@@ -195,8 +195,8 @@ vi.mock('@/api/cameras', async importOriginal => ({
       isPending: false,
     };
   },
-  useFilmsBegun: (_cameraId: string, instants: string[]) =>
-    state.older.filter(film => instants.some(at => Date.parse(at) === Date.parse(film.capturedAt!))),
+  useFilmsBegun: (_cameraId: string, begun: Record<string, string> | null) =>
+    state.older.filter(film => begun?.[film.window!] !== undefined && Date.parse(film.capturedAt!) >= Date.parse(begun[film.window!])),
   useTimelapses: () => ({
     data: { pages: [{ items: state.films, nextCursor: state.moreFilms ? 'cursor' : null }] },
     hasNextPage: state.moreFilms,
@@ -270,6 +270,7 @@ const camera: Camera = {
   orientation: { rotation: 0, flipHorizontal: false, flipVertical: false },
   nightOff: false,
   maintenanceOff: false,
+  phaseFilmNights: false,
   logErrors: true,
   entitlement: { validUntil: NOW.plus({ years: 1 }).toISO()!, grant: 'included', tier: 'premium', renewalVisible: false },
   removedAt: null,
@@ -1321,6 +1322,20 @@ describe('what the camera is set to', () => {
     expect(screen.getByText(reading('AAC2851962SPLP · 192.168.144.145'))).toBeInTheDocument();
   });
 
+  it('sets whether the films of the phases show the nights, which they do not unless it is turned on', () => {
+    const { unmount } = drawSettings();
+    const nights = screen.getByRole('switch', { name: 'with lights-off frames' });
+    expect(nights).not.toBeChecked();
+    fireEvent.click(nights);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(state.saved).toEqual([{ cameraId: 'camera-1', body: { phaseFilmNights: true } }]);
+    expect(state.told[0].label).toBe('Camera saved · Phase films');
+    unmount();
+
+    drawSettings({}, false);
+    expect(screen.getByText('without lights-off frames')).toBeInTheDocument();
+  });
+
   it('says when a camera came to the account and when it first delivered', () => {
     drawSettings({ createdAt: '2026-11-03T13:00:00.000Z', state: { ...camera.state, firstStillAt: '2026-11-05T13:00:00.000Z' } });
 
@@ -1645,6 +1660,14 @@ describe('the films', () => {
       expect(screen.getByRole('button', { name: /^Put together your own timelapse/ })).toBeInTheDocument();
     });
 
+    it('says so of the film the server keeps too, once it films it on no more', () => {
+      state.films = [ofPhase({ render: null, keptOfPhase: true, picturesGone: true })];
+      drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+
+      expect(screen.getByText(/may be missing by now/)).toBeInTheDocument();
+    });
+
     it('plays the later made of two that stand, where a grow kept the older one', () => {
       state.films = [ofPhase({ createdAt: '2026-09-15T12:00:00.000Z' }), ofPhase({ id: 'film-longer', createdAt: '2026-09-18T12:00:00.000Z' })];
       const { container } = drawPage(delivering);
@@ -1652,6 +1675,28 @@ describe('the films', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
 
       expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-longer');
+    });
+
+    it('plays the film the server keeps of the phase without offering its rest, and one´s own while that is not a day behind', () => {
+      const kept = ofPhase({ id: 'film-kept', render: null, keptOfPhase: true, createdAt: '2026-09-18T12:00:00.000Z' });
+      const played = (films: ReturnType<typeof ofPhase>[]) => {
+        state.films = films;
+        const { container, unmount } = drawPage(delivering);
+        fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+        const rest = screen.queryByRole('button', { name: /^Film the rest/ }) !== null;
+        fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
+        const src = container.querySelector('video')!.getAttribute('src');
+        unmount();
+        return [src, rest];
+      };
+
+      expect(played([kept])).toEqual(['/media/film-kept', false]);
+      expect(played([kept, ofPhase({ endsAt: '2026-09-15T02:00:00.000Z' })])).toEqual(['/media/film-phase', true]);
+      expect(played([kept, ofPhase({ endsAt: '2026-09-14T02:00:00.000Z' })])).toEqual(['/media/film-kept', false]);
+
+      // It begins where the grow came to this tent, and one of a phase begun beside it since is not of this grow.
+      const beside = { ...kept, id: 'film-beside', capturedAt: '2026-09-15T01:00:00.000Z', endsAt: '2026-09-15T14:00:00.000Z' };
+      expect(played([beside, { ...kept, capturedAt: '2026-09-12T10:00:00.000Z' }])).toEqual(['/media/film-kept', false]);
     });
 
     it('plays the week whole, not the films of the grows that began or ended in it', () => {

@@ -2556,6 +2556,9 @@
     "stillEvery": "Bild alle",
     "nightOff": "im Dunkeln aus",
     "maintenanceOff": "bei Wartung aus",
+    "phaseFilms": "Filme der Phasen",
+    "phaseFilmNights": "mit Bildern aus der Dunkelphase",
+    "phaseFilmDays": "ohne Bilder aus der Dunkelphase",
     "tellsYou": "Meldet",
     "staleWarning": "warnen, wenn sie nichts mehr liefert",
     "logErrors": "fehlgeschlagene Aufnahmen ins Tagebuch",
@@ -4261,6 +4264,10 @@
       "title": "Im Dunkeln aus, bei Wartung aus",
       "text": "„Im Dunkeln aus“ lässt Bilder aus, solange die Lampe des Geräts aus ist – nachts, aber auch bei Lichtgrenze 0 % oder in der Trocknung; „bei Wartung aus“, solange das Gerät in Wartung oder ausgeschaltet ist. Beides wirkt nur bei einer Kamera, die zu einem Gerät gehört, und mit „im Dunkeln aus“ gibt es keine Warnung, wenn diese Kamera nichts mehr liefert."
     },
+    "phaseFilms": {
+      "title": "Filme der Phasen",
+      "text": "Ob die Filme, die von jeder Phase eines Grows von selbst entstehen, auch Bilder aus der Dunkelphase zeigen. Ausgeschaltet fallen sie weg, damit der Film nicht jede Nacht dunkel aufblitzt – außer die Phase war die meiste Zeit dunkel, wie beim Trocknen. Schaltest du um, werden die Filme neu erstellt; das kann eine Weile dauern."
+    },
     "staleWarning": {
       "title": "Meldet",
       "text": "Die Warnung kommt, wenn zehn Intervalle lang – mindestens zehn Minuten – kein Bild kam, aber nicht, solange ihr Gerät offline ist; dafür gibt es dessen eigenen Alarm. „Fehlgeschlagene Aufnahmen ins Tagebuch“ schreibt für jeden gescheiterten Versuch eine Warnung ins Tagebuch."
@@ -4271,7 +4278,7 @@
     },
     "timelapses": {
       "title": "Zeitraffer",
-      "text": "Filme aus den gespeicherten Bildern dieser Kamera, 25 pro Sekunde. Die Tages-, Wochen- und Monatsfilme bauen sich selbst neu. Auf der Kameraseite spielst du den neuesten Film jeder Art ab; gibt es noch keinen, erstellst du ihn: vom gewählten Tag, von der letzten vollständigen Woche, der aktuellen Phase oder dem ganzen Grow."
+      "text": "Filme aus den gespeicherten Bildern dieser Kamera, 25 pro Sekunde. Die Filme vom Tag, von der Woche, vom Monat und von jeder Phase eines Grows bauen sich selbst neu. Auf der Kameraseite spielst du den neuesten Film jeder Art ab; gibt es noch keinen, erstellst du ihn: vom gewählten Tag, von der letzten vollständigen Woche, der aktuellen Phase oder dem ganzen Grow."
     },
     "overlays": {
       "title": "Einblendungen",

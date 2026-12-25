@@ -11,11 +11,12 @@ import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { StoredUser } from '@database/schemas/v1/users.schema';
+import { Chapter, placementsOf } from '../grow/grow-phases';
 import { spacesDuring } from '../grow/grow-places';
 import { Redaction, harvestOf } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
 import { DIARY_KINDS, serialiseDiaryEntry, writtenFor } from './diary-entries';
-import { Chapter, ChapterWorld, GrowChaptersService, lastDayOf, linesOfChapter, placementsOf } from './grow-chapters.service';
+import { ChapterWorld, GrowChaptersService, lastDayOf, linesOfChapter } from './grow-chapters.service';
 import { GrowClimateService } from './grow-climate.service';
 
 /**

@@ -469,7 +469,7 @@ export class ExportService implements OnModuleInit, OnApplicationShutdown {
    * A film belongs to its camera and to nothing else - no grow, no space - so
    * neither the grow folders nor the diary can reach one, and before this they
    * were the part of "export everything" that was in no export at all. There
-   * are a handful per camera: the three rolling ones, which replace themselves,
+   * are a handful per camera: the rolling ones and those of its grows' phases, which replace themselves,
    * and whatever somebody composed and kept. A film that is still rendering or
    * that failed is left out, because there are no bytes behind it.
    */

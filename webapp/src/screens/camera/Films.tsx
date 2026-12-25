@@ -70,8 +70,7 @@ export function Films({
   const [pressed, setPressed] = useState<{ id: string; playing: boolean } | null>(null);
   // The film last asked for, as its render goes: the list was read before it was done.
   const made = useMedia(ask.job?.id ?? null).data ?? ask.job;
-  const starts = growFilms && grow ? [...new Set([phaseStart(grow) ?? grow.startedAt, grow.startedAt])] : [];
-  const begunFilms = useFilmsBegun(camera.id, starts);
+  const begunFilms = useFilmsBegun(camera.id, growFilms && grow ? { phase: phaseStart(grow) ?? grow.startedAt, grow: grow.startedAt } : null);
   const read = [...(made ? [made] : []), ...films, ...begunFilms];
   const known = read.filter((film, index) => read.findIndex(one => one.id === film.id) === index);
 
@@ -186,12 +185,12 @@ export function FilmsSheet({
         <ul className={ui.group} aria-label={t('camera.allFilms')}>
           {made.map(film => (
             <li key={film.id}>
-              {/* A grow's part of a week cannot be asked for: the answer would be the week's own film. */}
+              {/* Neither a grow's part of a week nor the server's film of a phase can be asked for: the answer would be another film. */}
               <Film
                 mediaId={film.id}
                 mayOwn={mayOwn}
                 collapsed
-                onAgain={onAgain && !film.partOfWeek ? one => onAgain(againOf(one, camera)) : undefined}
+                onAgain={onAgain && !film.partOfWeek && !film.keptOfPhase ? one => onAgain(againOf(one, camera)) : undefined}
               />
             </li>
           ))}

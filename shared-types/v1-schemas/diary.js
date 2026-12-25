@@ -404,6 +404,10 @@ exports.media = (0, common_js_1.named)('Media', zod_1.z.object({
         .boolean()
         .optional()
         .describe("True on a `week` film that shows only the part of the week a grow stood there, because it began, ended or moved in it. The week's own film stands beside it."),
+    keptOfPhase: zod_1.z
+        .boolean()
+        .optional()
+        .describe('True on a `phase` film the server makes by itself, of a phase as far as the grow stood in one place, and makes again while the phase goes on. One somebody asked for stands beside it.'),
     exportJob: exports.mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
 }));
 /**
@@ -518,6 +522,9 @@ exports.camera = (0, common_js_1.named)('Camera', zod_1.z.object({
     orientation: exports.cameraOrientation,
     nightOff: zod_1.z.boolean(),
     maintenanceOff: zod_1.z.boolean(),
+    phaseFilmNights: zod_1.z
+        .boolean()
+        .describe('Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.'),
     logErrors: zod_1.z.boolean(),
     staleWarning: zod_1.z
         .boolean()
@@ -543,6 +550,7 @@ const cameraSettings = exports.camera
     orientation: true,
     nightOff: true,
     maintenanceOff: true,
+    phaseFilmNights: true,
     logErrors: true,
     staleWarning: true,
 })
@@ -554,6 +562,7 @@ const cameraSettings = exports.camera
     orientation: true,
     nightOff: true,
     maintenanceOff: true,
+    phaseFilmNights: true,
     logErrors: true,
     staleWarning: true,
 });
