@@ -110,6 +110,9 @@ const WEEKLY = ROLLING.find(rolling => rolling.window === 'week')!;
  */
 const phaseRefreshMs = (lastedMs: number): number => Math.min(Math.max(lastedMs / 60, 60 * 60 * 1000), 12 * 60 * 60 * 1000);
 
+/** How long one pass makes films of phases that are over; an install new to them has years of those, and the next day's film waits for the pass to end. */
+const PAST_PHASES_MS = 15 * 60 * 1000;
+
 /** The least share of a phase's pictures taken in the light for its film to show those alone; drying hangs in the dark. */
 const LIT_SHARE = 1 / 4;
 
@@ -165,6 +168,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   private readonly retried = new Map<string, number>();
   // The films stored before they played in every browser are repacked once per start; see `repackOldFilms`.
   private repacked = false;
+  // The films of phases being made, one camera after another.
+  private filmingPhases: Promise<void> = Promise.resolve();
   private readonly work = new BackgroundWork();
   // Counted up whenever stills of a camera are deleted, so a film encoded from
   // frames read before that is not stored after it.
@@ -219,11 +224,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     if (shouldThin) this.lastThinningRun = Date.now();
 
+    const pastPhasesUntil = Date.now() + PAST_PHASES_MS;
     // Of a camera that is gone too: its pictures are kept, and the diary of what it saw is read on.
     for (const camera of await this.cameras.all()) {
       if (this.work.isStopped) break;
       await this.filmPartsOfWeeks(camera);
-      await this.filmPhases(camera);
+      await this.filmPhases(camera, pastPhasesUntil);
     }
 
     // Last: encoding the stored films again takes hours on a large install the
@@ -290,9 +296,18 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   /**
    * The film of every phase a grow went through in front of this camera, one per place it stood in meanwhile. Phases are
    * put right afterwards - begun a day earlier, taken back, the grow deleted -, so each pass works out anew which films
-   * there should be, and one that is of no phase any more goes.
+   * there should be, and one that is of no phase any more goes. Those of phases that are over are begun only up to
+   * `pastOnesUntil`, and the rest left to the next pass.
    */
-  private async filmPhases(camera: CameraDocument): Promise<void> {
+  private async filmPhases(camera: CameraDocument, pastOnesUntil = Infinity): Promise<void> {
+    // The hourly pass and stills just deleted may both ask for them, and a film made twice at once would be stored twice.
+    const before = this.filmingPhases;
+    const filming = before.then(() => this.filmPhasesNow(camera, pastOnesUntil));
+    this.filmingPhases = filming.catch(() => undefined);
+    return filming;
+  }
+
+  private async filmPhasesNow(camera: CameraDocument, pastOnesUntil: number): Promise<void> {
     const keptSince = this.keptSince(camera);
     const wanted = new Map<string, FilmSpan & { period: Span }>();
 
@@ -311,6 +326,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         wanted.set(key, { ...span, period });
         // Made again it would lack the pictures retention has taken, or be swept at once.
         if (span.capturedAt <= keptSince) continue;
+        if (endsAt !== null && Date.now() >= pastOnesUntil) continue;
 
         try {
           await this.filmPhase(camera, spaceId, span, stays);
@@ -338,13 +354,10 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       if (!newest) return;
 
       const [existing] = await this.media.filmsOfSpan(span);
-      if (existing?.render?.error === RENDER_FAILURE_TEXT.gaveUp) return;
-      if (existing?.render?.status === 'queued' || existing?.render?.status === 'rendering') return;
-
       const lasted = newest.capturedAt.getTime() - span.capturedAt.getTime();
       const interval = frameIntervalOf(lasted, DEFAULT_FRAME_RATE);
       const due = isOpen ? Math.max(phaseRefreshMs(lasted), interval) : interval;
-      const covered = existing && existing.render?.status !== 'failed' ? coveredBy(existing) : null;
+      const covered = existing ? coveredBy(existing) : null;
       if (covered && newest.capturedAt.getTime() - covered.getTime() < due) return;
       if (Date.now() - (this.retried.get(tried) ?? 0) < (isOpen ? due : RETRY_INTERVAL_MS)) return;
       this.retried.set(tried, Date.now());
@@ -787,10 +800,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       };
 
       const frameInterval = frameIntervalOf(span.endsAt.getTime() - span.startsAt.getTime(), render.framesPerSecond);
-      // The builder's film of a phase, queued anew because stills of it were deleted, leaves out the dark as before.
-      const { all, frames } = isKeptOfAPhase(job)
-        ? await this.framesOfPhase(camera, stays, frameInterval)
-        : await this.framesFor(camera.id, stays, span, render.framesPerSecond, render.includeLightsOff ? null : context);
+      const { all, frames } = await this.framesFor(camera.id, stays, span, render.framesPerSecond, render.includeLightsOff ? null : context);
       const second = render.secondCameraId ? await this.cameras.byId(render.secondCameraId) : null;
       const beside = second ? await this.framesOf(second.id, filmedDuring(second, job, span), 0) : [];
 
@@ -889,7 +899,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
    * A film that holds deleted stills goes at once, and is queued anew as it was
    * made - the plain film of its span where the builder made it - from the
    * stills that are left. The builder does not do it by itself: it walks back
-   * only as far as the first film that is up to date. Answers whether it is
+   * only as far as the first film that is up to date. One of a phase it does, and
+   * is only woken. Answers whether it is
    * made again; not where too few stills are left or the camera is gone.
    */
   public async remake(film: MediaDocument): Promise<boolean> {
@@ -897,7 +908,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
 
     const camera = film.cameraId ? await this.cameras.byId(film.cameraId) : null;
     const stretches = await this.stretchesOf(film);
-    if (!camera || (camera.removedAt !== null && !isKeptOfAPhase(film)) || !film.window || !(await this.filmable(camera.id, stretches))) return false;
+    if (camera && isKeptOfAPhase(film)) {
+      const again = await this.filmable(camera.id, stretches);
+      if (again) this.work.schedule('The films of the phases a still was deleted from', () => this.filmPhases(camera), QUEUE_WAKE_MS);
+      return again;
+    }
+    if (!camera || camera.removedAt !== null || !film.window || !(await this.filmable(camera.id, stretches))) return false;
 
     const render: NonNullable<MediaDocument['render']> = {
       ...(film.render ?? {

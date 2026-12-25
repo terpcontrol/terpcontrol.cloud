@@ -1077,6 +1077,21 @@ describe('the chapters a diary is entered by', () => {
     expect((await played())[2]).toEqual(['of-the-third', 'week-4']);
   });
 
+  it('leave out the first hours of a phase another grow beside this one began, and the last ones of a camera that came as the phase ended', async () => {
+    const keptOf = (id: string, from: Date, to: Date) => film(id, 'phase', from, to, { spanEndsAt: new Date(8.64e15) });
+    const flower = (await db.grows.findOne({ id: GROW }).lean())!.phases[2].startedAt;
+    await db.media.create([
+      keptOf('own', flower, onDay(34, 0)),
+      keptOf('of-a-neighbour', onDay(34, 1), onDay(34, 6)),
+      film('too-late', 'phase', onDay(8, 1), onDay(8, 5), { spanEndsAt: onDay(8, 5) }),
+    ]);
+    await db.grows.updateOne({ id: GROW, 'phases.id': 'phase-veg' }, { $set: { 'phases.$.startedAt': onDay(8, 6) } });
+
+    const [seedling, , flowering] = await read();
+    expect(seedling.films).toEqual([]);
+    expect(flowering.films.map(one => one.mediaId)).toEqual(['own']);
+  });
+
   it('play a stranger the film kept of a phase, which lies inside the grow´s stay', async () => {
     const { startedAt, phases } = (await db.grows.findOne({ id: GROW }).lean())!;
     const veg = phases[1].startedAt;

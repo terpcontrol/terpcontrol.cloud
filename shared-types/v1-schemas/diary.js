@@ -404,6 +404,10 @@ exports.media = (0, common_js_1.named)('Media', zod_1.z.object({
         .boolean()
         .optional()
         .describe("True on a `week` film that shows only the part of the week a grow stood there, because it began, ended or moved in it. The week's own film stands beside it."),
+    keptOfPhase: zod_1.z
+        .boolean()
+        .optional()
+        .describe('True on a `phase` film the server makes by itself, of a phase as far as the grow stood in one place, and makes again while the phase goes on. One somebody asked for stands beside it.'),
     exportJob: exports.mediaExportJob.nullable().describe('Set on an `export` row and on nothing else; it is what the export is polled by.'),
 }));
 /**

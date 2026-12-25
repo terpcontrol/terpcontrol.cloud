@@ -1654,6 +1654,24 @@ describe('the films', () => {
       expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-longer');
     });
 
+    it('plays the film the server keeps of the phase without offering its rest, and one´s own while that is not a day behind', () => {
+      const kept = ofPhase({ id: 'film-kept', render: null, keptOfPhase: true, createdAt: '2026-09-18T12:00:00.000Z' });
+      const played = (films: ReturnType<typeof ofPhase>[]) => {
+        state.films = films;
+        const { container, unmount } = drawPage(delivering);
+        fireEvent.click(screen.getByRole('button', { name: 'Phase' }));
+        const rest = screen.queryByRole('button', { name: /^Film the rest/ }) !== null;
+        fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
+        const src = container.querySelector('video')!.getAttribute('src');
+        unmount();
+        return [src, rest];
+      };
+
+      expect(played([kept])).toEqual(['/media/film-kept', false]);
+      expect(played([kept, ofPhase({ endsAt: '2026-09-15T02:00:00.000Z' })])).toEqual(['/media/film-phase', true]);
+      expect(played([kept, ofPhase({ endsAt: '2026-09-14T02:00:00.000Z' })])).toEqual(['/media/film-kept', false]);
+    });
+
     it('plays the week whole, not the films of the grows that began or ended in it', () => {
       const ofTheWeek = ofPhase({ id: 'film-week', window: 'week', capturedAt: '2026-09-07T00:00:00.000Z', endsAt: '2026-09-13T23:50:00.000Z' });
       const part = { ...ofTheWeek, partOfWeek: true, createdAt: '2026-09-20T12:00:00.000Z' };

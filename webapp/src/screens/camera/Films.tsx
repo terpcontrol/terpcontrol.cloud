@@ -186,12 +186,12 @@ export function FilmsSheet({
         <ul className={ui.group} aria-label={t('camera.allFilms')}>
           {made.map(film => (
             <li key={film.id}>
-              {/* A grow's part of a week cannot be asked for: the answer would be the week's own film. */}
+              {/* Neither a grow's part of a week nor the server's film of a phase can be asked for: the answer would be another film. */}
               <Film
                 mediaId={film.id}
                 mayOwn={mayOwn}
                 collapsed
-                onAgain={onAgain && !film.partOfWeek ? one => onAgain(againOf(one, camera)) : undefined}
+                onAgain={onAgain && !film.partOfWeek && !film.keptOfPhase ? one => onAgain(againOf(one, camera)) : undefined}
               />
             </li>
           ))}

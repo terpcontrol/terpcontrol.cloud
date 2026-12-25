@@ -50,7 +50,7 @@ interface Builder {
   context: TimelapseContextService;
   buildRolling(camera: CameraDocument, rolling: typeof DAY_FILM | typeof WEEK_FILM, zone: string | null): Promise<void>;
   filmPartsOfWeeks(camera: CameraDocument): Promise<void>;
-  filmPhases(camera: CameraDocument): Promise<void>;
+  filmPhases(camera: CameraDocument, pastOnesUntil?: number): Promise<void>;
   pass(): Promise<void>;
   writeFilm(directory: string, film: string): Promise<void>;
   renderQueued(): void;
@@ -1112,16 +1112,28 @@ describe('the film the builder keeps of a phase', () => {
     ]);
 
     await builder.filmPhases(camera);
-    const both = [
+    expect(await kept()).toEqual([
       [begun, lastOf(begun, bloom)],
-      [begun + Math.ceil((bloom - begun) / every) * every, lastOf(begun, now)],
-    ].map(([from, to], index) => [index === 0 ? from : bloom, to]);
-    expect(await kept()).toEqual(both);
+      [bloom, lastOf(begun, now)],
+    ]);
     expect((await films()).map(film => film.filmedIn)).toEqual([[TENT], [TENT]]);
 
     builder = start();
     await builder.filmPhases(camera);
     expect(encoded).toBe(2);
+  });
+
+  it('is made of the phase still going also where a pass has no time left for those that are over', async () => {
+    await pictures(begun, now, every);
+    await grow([
+      ['veg', begun],
+      ['bloom', bloom],
+    ]);
+
+    await builder.filmPhases(camera, now - 1);
+    expect(await kept()).toEqual([[bloom, lastOf(begun, now)]]);
+    await builder.filmPhases(camera);
+    expect(await kept()).toHaveLength(2);
   });
 
   it('goes on with a phase still going, not with every picture, and ends with it', async () => {
@@ -1297,10 +1309,14 @@ describe('the film the builder keeps of a phase', () => {
     await builder.filmPhases(camera);
     const both = await kept();
 
+    const works = (builder as unknown as { work: { schedule: (name: string, work: () => Promise<void>) => void } }).work;
+    const woken: (() => Promise<void>)[] = [];
+    works.schedule = (_name, work) => void woken.push(work);
     expect(await builder.remake((await films()).find(film => film.capturedAt.getTime() === begun)!)).toBe(true);
-    await builder.drainTheQueue();
-    await builder.filmPhases(camera);
+    expect(await kept()).toEqual([both[1]]);
+    await Promise.all([...woken.map(work => work()), builder.filmPhases(camera)]);
     expect(await kept()).toEqual(both);
+    expect(encoded).toBe(3);
 
     premium = { ...PREMIUM, enforced: true, freeRetention: true, freeStillDays: 10 };
     builder = start();

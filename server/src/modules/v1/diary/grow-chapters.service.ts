@@ -244,11 +244,19 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
   const middleOf = (film: WeekFilm): number => middleOfFilm(film, horizon).getTime();
 
   const ofPhase = watchable.filter(film => film.window === 'phase');
-  // One kept of a phase whose ends were put elsewhere since is still of this chapter while it shows nothing but it.
+  const origin = growOriginOf(grow);
+  const dayFromOf = (film: WeekFilm): number => Math.max(1, growDayAt(origin, film.capturedAt, zone));
+  // One kept of a phase whose ends were put elsewhere since is still of this chapter while it shows nothing but it. After
+  // the longest, a short one is only told where the grow came to a place: another grow beside this one may have begun a
+  // phase since the film of this one was made.
   const kept = ofPhase
-    .filter(film => isKeptOfAPhase(film) && film.capturedAt.getTime() >= startsAt && endOf(film) <= endsAt)
+    .filter(film => isKeptOfAPhase(film) && film.capturedAt.getTime() >= startsAt && endOf(film) <= endsAt && dayFromOf(film) <= chapter.dayTo)
     .sort((one, other) => leftOutBy([], other) - leftOutBy([], one))
-    .reduce<WeekFilm[]>((films, film) => (leftOutBy(films, film) === leftOutBy([], film) ? [...films, film] : films), []);
+    .reduce<WeekFilm[]>((films, film) => {
+      const length = leftOutBy([], film);
+      const came = grow.placements.some(stay => stay.startedAt.getTime() === film.capturedAt.getTime());
+      return leftOutBy(films, film) === length && (films.length === 0 || came || length >= A_DAY_MS) ? [...films, film] : films;
+    }, []);
   const askedFor = ofPhase
     .filter(film => !isKeptOfAPhase(film) && film.capturedAt.getTime() === startsAt)
     .reduce<WeekFilm | null>((best, film) => (best === null || endOf(film) > endOf(best) ? film : best), null);
@@ -286,12 +294,11 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
     if (most && shown(most) > 0) told.push(most);
   }
 
-  const origin = growOriginOf(grow);
   return told
     .sort((one, other) => one.capturedAt.getTime() - other.capturedAt.getTime())
     .map(film => ({
       mediaId: film.id,
-      dayFrom: Math.max(1, growDayAt(origin, film.capturedAt, zone)),
+      dayFrom: dayFromOf(film),
       // A film's end is the first instant after its span. The day a phase ends on is the next one's, for its film as for the chapter.
       dayTo: Math.min(Math.max(1, growDayAt(origin, new Date(endOf(film) - 1), zone)), isKeptOfAPhase(film) ? chapter.dayTo : Infinity),
       lengthSeconds: film.lengthSeconds ?? null,

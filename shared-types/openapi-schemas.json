@@ -10627,6 +10627,10 @@
         "description": "True on a `week` film that shows only the part of the week a grow stood there, because it began, ended or moved in it. The week's own film stands beside it.",
         "type": "boolean"
       },
+      "keptOfPhase": {
+        "description": "True on a `phase` film the server makes by itself, of a phase as far as the grow stood in one place, and makes again while the phase goes on. One somebody asked for stands beside it.",
+        "type": "boolean"
+      },
       "exportJob": {
         "anyOf": [
           {

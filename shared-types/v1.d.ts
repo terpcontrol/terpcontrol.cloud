@@ -3538,6 +3538,10 @@ export interface Media {
    */
   partOfWeek?: boolean;
   /**
+   * True on a `phase` film the server makes by itself, of a phase as far as the grow stood in one place, and makes again while the phase goes on. One somebody asked for stands beside it.
+   */
+  keptOfPhase?: boolean;
+  /**
    * Set on an `export` row and on nothing else; it is what the export is polled by.
    */
   exportJob: MediaExportJob | null;

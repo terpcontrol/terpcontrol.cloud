@@ -17,6 +17,7 @@ import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { picturesTheWayBackHolds } from '@/migrations/way-back';
 import { FILM_FORMAT, FILM_UNREADABLE } from './film-container';
+import { isKeptOfAPhase } from './film-periods';
 
 /**
  * The `media` collection: one row per picture and per film, and the bytes of it.
@@ -595,6 +596,7 @@ const serialise = (row: MediaDocument, redacted = false): Media => ({
   orientation: row.orientation ?? null,
   ...(row.picturesGone ? { picturesGone: true } : {}),
   ...(row.window === 'week' && row.spanEndsAt ? { partOfWeek: true } : {}),
+  ...(isKeptOfAPhase(row) ? { keptOfPhase: true } : {}),
   exportJob: row.exportJob
     ? { ...row.exportJob, startedAt: row.exportJob.startedAt?.toISOString() ?? null, endedAt: row.exportJob.endedAt?.toISOString() ?? null }
     : null,

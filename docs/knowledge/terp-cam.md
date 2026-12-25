@@ -336,14 +336,17 @@ way and what the code has to respect. Internal notes on the camera exist.
   public grow whose five days of veg played a week film of days 4 to 11: no week begins or ends where a phase does).
   `filmPhases` cuts one per phase, place and camera from the grows themselves (`phaseStaysOf`, the same stretches the
   chapters are told by), a split's phase too; grows side by side that share a phase share its film. It is a `phase` film
-  with `spanEndsAt` set (`isKeptOfAPhase`; the end of time while the phase goes on), which one somebody asked for has
-  not, so neither takes the other's place. How it is made is the session's choice: at most a minute long, the open one
+  with `spanEndsAt` set (`isKeptOfAPhase`, `keptOfPhase` in the API; the end of time while the phase goes on), which one
+  somebody asked for has not, so neither takes the other's place, and the camera page offers no rest of it: asked for, the
+  rest would replace the film somebody had put together. How it is made is the session's choice: at most a minute long, the open one
   made again after a sixtieth of the phase, between 1 h and 12 h; frames taken in the dark left out by the still's own
   `lit`, or the light output where it says none, unless less than a quarter was lit, as while drying. A phase moved,
   ended or deleted gives up its old film once the new one is there. A phase that began before what retention keeps is not made
-  again, so with short retention an open phase's film stops there and the weeks tell the rest.
+  again, so with short retention an open phase's film stops there and the weeks tell the rest; so they do for a guest
+  whose access ended within a phase. A pass begins films of phases that are over for 15 minutes only, since an install
+  new to them has years of those and the next day's film waits for the pass to end.
 - **A chapter plays the kept film**, one for a stretch, and the week films only for a day or more no phase film shows. One
-  somebody asked for is played instead while it leaves out less than a day of it (`filmsToldOf`).
+  somebody asked for is played instead while it leaves out less than a day of it (`filmsToldOf`), on the camera page too (`filmOf`).
 - Every pass looks at every stay of the camera's places, so grows from before have the parts made too, also from thinned
   stills; one whose start or end was corrected gets a new one and the old one stays. A part is only made where the week's
   own runs across one of its ends. A day and a month have none, which no diary plays. A stay cut because its owner lost
