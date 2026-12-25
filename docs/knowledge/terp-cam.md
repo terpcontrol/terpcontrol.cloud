@@ -351,6 +351,13 @@ way and what the code has to respect. Internal notes on the camera exist.
   whose access ended within a phase. A pass begins films of phases that are over for 15 minutes only, since an install
   new to them has years of those and the next day's film waits for the pass to end. A film whose camera was moved while it
   was made is not stored (`stoodSo`, the rolling films too): it would show the new place to those who may see the old.
+- **The whole grow has a kept film as well** (`growStaysOf`, `isKeptOfAGrow`, `keptOfGrow`; Chris, 2026-12-25: the film of the
+  whole grow was wrong). Until then its card played the films of the phases one after another, each cut to a minute of its
+  own, so two weeks of drying ran longer than two months of flowering. The form is the session's choice: one per place, all at the pace of the
+  whole grow; dark frames chosen phase by phase, so the drying is in it, by every other frame, as a day of it would else
+  run twice as long. Only for a camera with Premium, as the film of a whole grow somebody asks for is; none where the grow
+  is one phase in every place, whose film shows the same. `GrowChaptersService.filmsOfWhole` tells it (`films` beside the chapters)
+  while it leaves out next to nothing the chapters show; else the phases' films are played, as without Premium.
 - **A chapter plays the kept film**, one for a stretch, and the week films only for a day or more no phase film shows. One
   somebody asked for is played instead while it leaves out less than a day of it (`filmsToldOf`), on the camera page too (`filmOf`).
 - Every pass looks at every stay of the camera's places, so grows from before have the parts made too, also from thinned

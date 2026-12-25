@@ -15,7 +15,7 @@ import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { MembershipDocument } from '@database/schemas/v1/memberships.schema';
 import { SpaceDocument } from '@database/schemas/v1/spaces.schema';
 import { logger } from '@utils/logger';
-import { PhaseStay, phaseStaysOf } from '../grow/grow-phases';
+import { GrowStay, growStaysOf, PhaseStay, phaseStaysOf } from '../grow/grow-phases';
 import { spacesDuring } from '../grow/grow-places';
 import { steeringOf } from '../timeline/timeline-window';
 import { SERIES_READER, SeriesReader } from './series-reader';
@@ -151,6 +151,12 @@ export class TimelapseContextService {
   public async phasesIn(spaceId: string, now: Date): Promise<PhaseStay[]> {
     const grows = await this.grows.find({ 'placements.spaceId': spaceId }).lean<GrowDocument[]>();
     return grows.flatMap(grow => phaseStaysOf(grow, now)).filter(stay => stay.spaceId === spaceId);
+  }
+
+  /** The grows that stood in a place, each as far as it stood there. */
+  public async wholeGrowsIn(spaceId: string, now: Date): Promise<GrowStay[]> {
+    const grows = await this.grows.find({ 'placements.spaceId': spaceId }).lean<GrowDocument[]>();
+    return grows.flatMap(grow => growStaysOf(grow, now)).filter(stay => stay.spaceId === spaceId);
   }
 
   /**

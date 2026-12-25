@@ -17,7 +17,7 @@ import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { picturesTheWayBackHolds } from '@/migrations/way-back';
 import { FILM_FORMAT, FILM_UNREADABLE } from './film-container';
-import { isKeptOfAPhase } from './film-periods';
+import { isKeptOfAGrow, isKeptOfAPhase } from './film-periods';
 
 /**
  * The `media` collection: one row per picture and per film, and the bytes of it.
@@ -203,9 +203,9 @@ export class MediaService {
     return this.media.find({ cameraId, kind: 'timelapse', window, capturedAt, spanEndsAt }).sort({ createdAt: -1 }).lean<MediaDocument[]>();
   }
 
-  /** The films the builder keeps of phases in front of a camera (`isKeptOfAPhase`). */
-  public phaseFilmsOf(cameraId: string): Promise<MediaDocument[]> {
-    return this.media.find({ cameraId, kind: 'timelapse', window: 'phase', spanEndsAt: { $ne: null } }).lean<MediaDocument[]>();
+  /** The films the builder keeps of phases and grows in front of a camera (`isKept`). */
+  public keptFilmsOf(cameraId: string): Promise<MediaDocument[]> {
+    return this.media.find({ cameraId, kind: 'timelapse', window: { $in: ['phase', 'grow'] }, spanEndsAt: { $ne: null } }).lean<MediaDocument[]>();
   }
 
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {
@@ -606,6 +606,7 @@ const serialise = (row: MediaDocument, redacted = false): Media => ({
   ...(row.picturesGone ? { picturesGone: true } : {}),
   ...(row.window === 'week' && row.spanEndsAt ? { partOfWeek: true } : {}),
   ...(isKeptOfAPhase(row) ? { keptOfPhase: true } : {}),
+  ...(isKeptOfAGrow(row) ? { keptOfGrow: true } : {}),
   exportJob: row.exportJob
     ? { ...row.exportJob, startedAt: row.exportJob.startedAt?.toISOString() ?? null, endedAt: row.exportJob.endedAt?.toISOString() ?? null }
     : null,

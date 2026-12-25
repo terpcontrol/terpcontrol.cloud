@@ -39,6 +39,36 @@ export const phaseStaysOf = (grow: GrowDocument, now: Date): PhaseStay[] =>
     }),
   );
 
+/** A grow as far as it stood in one place, and what a film of that is cut by. */
+export interface GrowStay extends PhaseStay {
+  /** When the phases of the whole grow began, oldest first. */
+  phasesFrom: Date[];
+  /** From when to when the grow lasted, where it stood in several places: its films then go through the days at one pace. */
+  lasted: { startsAt: Date; endsAt: Date } | null;
+}
+
+/**
+ * The stays of a whole grow, a split's moves left out. None where each is that of a phase as well: the films of the
+ * phases are the grow's then.
+ */
+export const growStaysOf = (grow: GrowDocument, now: Date): GrowStay[] => {
+  const origin = growOriginOf(grow);
+  const stays = livedStays({ placements: grow.placements.filter(stay => stay.plantIds === null), endedAt: grow.endedAt }).flatMap(
+    ({ spaceId, startedAt, endedAt }) => {
+      const startsAt = startedAt > origin ? startedAt : origin;
+      return spaceId !== null && (endedAt === null || endedAt > startsAt) ? [{ spaceId, startsAt, endsAt: endedAt }] : [];
+    },
+  );
+  const phases = phaseStaysOf(grow, now);
+  const isAPhases = (stay: PhaseStay): boolean =>
+    phases.some(one => one.spaceId === stay.spaceId && +one.startsAt === +stay.startsAt && one.endsAt?.getTime() === stay.endsAt?.getTime());
+  if (stays.every(isAPhases)) return [];
+
+  const phasesFrom = stageSpansOf(grow, grow.endedAt ?? now, null).map(phase => phase.startsAt);
+  const lasted = stays.length > 1 ? { startsAt: stays[0].startsAt, endsAt: grow.endedAt ?? now } : null;
+  return stays.map(stay => ({ ...stay, phasesFrom, lasted }));
+};
+
 /**
  * The chapters of a split: a phase only some of the plants entered - two of four
  * gone into flowering while the rest stays in veg - is a chapter of its own, from

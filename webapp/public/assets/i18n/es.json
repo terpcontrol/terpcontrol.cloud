@@ -4268,7 +4268,7 @@
     },
     "phaseFilms": {
       "title": "Vídeos de las fases",
-      "text": "Si los vídeos que se crean solos de cada fase de un cultivo muestran también las fotos hechas a oscuras. Si está desactivado, se descartan, para que el vídeo no se quede a oscuras un instante cada noche, salvo que la fase haya estado a oscuras la mayor parte del tiempo, como durante el secado. Si lo cambias, los vídeos se crean de nuevo, lo que puede tardar un rato."
+      "text": "Si los vídeos que se crean solos de cada fase y del cultivo entero muestran también las fotos hechas a oscuras. Si está desactivado, se descartan, para que el vídeo no se quede a oscuras un instante cada noche, salvo que la fase haya estado a oscuras la mayor parte del tiempo, como durante el secado. Si lo cambias, los vídeos se crean de nuevo, lo que puede tardar un rato."
     },
     "staleWarning": {
       "title": "Te avisa",
@@ -4280,7 +4280,7 @@
     },
     "timelapses": {
       "title": "Timelapses",
-      "text": "Vídeos hechos con las fotos guardadas de esta cámara, 25 por segundo. Los del día, la semana, el mes y de cada fase de un cultivo se rehacen solos. En la página de la cámara se reproduce el vídeo más reciente de cada tipo; si aún no hay ninguno, lo creas tú: del día elegido, de la última semana completa, de la fase actual o del cultivo entero."
+      "text": "Vídeos hechos con las fotos guardadas de esta cámara, 25 por segundo. Los del día, la semana, el mes, cada fase y el cultivo entero se rehacen solos. En la página de la cámara se reproduce el vídeo más reciente de cada tipo; si aún no hay ninguno, lo creas tú: del día elegido, de la última semana completa, de la fase actual o del cultivo entero."
     },
     "overlays": {
       "title": "Superposiciones",

@@ -94,6 +94,9 @@ export const filmSpans = (
   ];
 };
 
+/** Whether the server keeps a film by itself, of a phase or of a whole grow, rather than having made it for somebody. */
+export const isKept = (film: Media): boolean => film.keptOfPhase === true || film.keptOfGrow === true;
+
 /** Which span a film is of, as the two ends its row draws. */
 const endsOf = (film: Media): string => `${film.capturedAt}|${film.endsAt ?? ''}`;
 
@@ -115,21 +118,21 @@ export const filmsOfEachSpan = (films: Media[]): Media[] => {
  */
 const isOf = (film: Media, { span, body }: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): boolean => {
   if (film.window !== span || film.partOfWeek) return false;
-  // The film the server keeps of a phase begins where the camera and the grow came together in it, which may be later.
-  if (span === 'phase' && film.keptOfPhase) return !body.startsAt || Date.parse(film.capturedAt) >= Date.parse(body.startsAt);
+  // The film the server keeps of either begins where the camera and the grow came together in it, which may be later.
+  if (isKept(film)) return !body.startsAt || Date.parse(film.capturedAt) >= Date.parse(body.startsAt);
   if (span === 'phase' || span === 'grow') return !body.startsAt || Date.parse(film.capturedAt) === Date.parse(body.startsAt);
   if (span !== 'day' || dayAt === null) return true;
 
   return Date.parse(film.capturedAt) <= Date.parse(dayAt) && (!film.endsAt || Date.parse(dayAt) <= Date.parse(film.endsAt));
 };
 
-/** How much later the server's own film of a phase may end and the one somebody had made still be played, as the diary chooses. */
+/** How much later the server's own film of a phase or a grow may end and the one somebody had made still be played, as the diary chooses. */
 const A_DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The film a span's button plays: the newest finished one of it. The list comes newest first by where a film begins;
- * two of one phase or grow begin together, and the one made last goes on the furthest. The film the server keeps of a
- * phase is made again all the time, so it is played only where nobody had one made, or that one is a day behind it.
+ * two of one phase or grow begin together, and the one made last goes on the furthest. The film the server keeps of
+ * either is made again all the time, so it is played only where nobody had one made, or that one is a day behind it.
  */
 export const filmOf = (films: Media[], of: Pick<FilmSpan, 'span' | 'body'>, dayAt: string | null): Media | null => {
   const ready = films.filter(film => filmStatus(film) === 'ready' && isOf(film, of, dayAt));
@@ -138,8 +141,8 @@ export const filmOf = (films: Media[], of: Pick<FilmSpan, 'span' | 'body'>, dayA
       (newest, film) => (newest && !(film.capturedAt === newest.capturedAt && film.createdAt > newest.createdAt) ? newest : film),
       null,
     );
-  const askedFor = newestOf(ready.filter(film => !film.keptOfPhase));
-  const kept = keptNow(ready.filter(film => film.keptOfPhase));
+  const askedFor = newestOf(ready.filter(film => !isKept(film)));
+  const kept = keptNow(ready.filter(isKept));
   if (!askedFor || !kept) return askedFor ?? kept;
 
   return endOf(kept) - endOf(askedFor) > A_DAY_MS ? kept : askedFor;
@@ -149,7 +152,7 @@ export const filmOf = (films: Media[], of: Pick<FilmSpan, 'span' | 'body'>, dayA
 const endOf = (film: Media): number => Date.parse(film.endsAt ?? film.capturedAt);
 
 /**
- * The film kept of a phase as it stands now: of those that go on the furthest, by no more than a day, the one that begins
+ * The film kept of a phase or a grow as it stands now: of those that go on the furthest, by no more than a day, the one that begins
  * first. One may be of the tent the grow stood in before, one of a phase another grow beside it began since.
  */
 const keptNow = (kept: Media[]): Media | null => {
@@ -171,12 +174,12 @@ const FRESH_FILM_MS = 10 * 60 * 1000;
  * server reads as current -, the instant it reaches to: a later tap films the rest. A film of today ends at its last
  * frame, so a film made before a gap in the pictures played "00:00 → 08:55" all afternoon with no way to the rest; one
  * of a phase stayed at the day it was first asked for. Null where it reaches the newest picture of its span, and for
- * any other day, and for the film the server keeps of a phase, which it
+ * any other day, and for one the server keeps, which it
  * films on by itself as long as no picture of it is gone.
  */
 export const filmReachesTo = (film: Media, body: TimelapseCreate, camera: Camera, now: DateTime, zone: string | null): string | null => {
   const newest = camera.state.lastStillAt;
-  if (!film.endsAt || !newest || (film.keptOfPhase && !film.picturesGone)) return null;
+  if (!film.endsAt || !newest || (isKept(film) && !film.picturesGone)) return null;
   if (film.window === 'phase' || film.window === 'grow') {
     const upTo = Math.min(Date.parse(newest), Date.parse(body.endsAt ?? newest));
     return upTo - Date.parse(film.endsAt) >= FRESH_FILM_MS ? film.endsAt : null;

@@ -1,17 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import type { ChapterFilm, GrowChapter } from '@fg2/shared-types/v1';
+import type { ChapterFilm, GrowChapter, GrowChapters } from '@fg2/shared-types/v1';
 import { growDayAt, growDayUpTo, growOriginOf } from '@fg2/shared-types/v1-schemas';
 import { AccessRange, Grant, isOutsider } from '@common/v1/access.types';
 import { everStoodIn, stillsSeen } from '@common/v1/camera-placements';
-import { Span, clampRange, closedBefore, overlapsRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
+import { Span, clampRange, closedBefore, overlapsRange, picturesWithinRange, seenOf, storyEndsAt, withinRange } from '@common/v1/range';
 import { MODEL_V1 } from '@database/models';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
-import { isKeptOfAPhase } from '../camera/film-periods';
+import { isKept } from '../camera/film-periods';
 import { Chapter, chaptersOf, placementsOf } from '../grow/grow-phases';
 import { spacesDuring } from '../grow/grow-places';
 import { growUpTo } from '../grow/grow-serialiser';
@@ -28,6 +28,7 @@ import {
   middleOfFilm,
   viewsOf,
   watchableOf,
+  wholeFilmsOf,
 } from './diary-pictures';
 import { DIARY_KINDS, writtenFor } from './diary-entries';
 import { dateStartOf, horizonOf } from './grow-calendar';
@@ -73,13 +74,12 @@ export class GrowChaptersService {
     private readonly grows: GrowsService,
   ) {}
 
-  public async read(growId: string, grant: Grant, now: Date = new Date()): Promise<GrowChapter[]> {
+  public async read(growId: string, grant: Grant, now: Date = new Date()): Promise<GrowChapters> {
     const world = await this.worldOf(growId, grant, now);
-    if (world.chapters.length === 0) return [];
 
     const [hide, pictured, cameras] = await Promise.all([this.grows.redaction(grant), this.picturedLines(growId, grant), this.camerasOf(world)]);
 
-    return Promise.all(
+    const items = await Promise.all(
       world.chapters.map(async chapter => ({
         phaseId: chapter.phase.id,
         stage: chapter.phase.stage,
@@ -90,6 +90,38 @@ export class GrowChaptersService {
         ...(await this.picturesOf(chapter, world, linesOfChapter(chapter, pictured, world), cameras)),
       })),
     );
+
+    return { items, films: await this.filmsOfWhole(world, cameras, items) };
+  }
+
+  /**
+   * The films of the grow as a whole: the one somebody had made of it, or those the builder keeps, one per place. The
+   * latter are told only where they leave out next to nothing the chapters' films show - no camera there has Premium, the
+   * film of a place is still to come, a reader whose window ends within -, and the former while it leaves out next to
+   * nothing of them: made in the middle of a grow, it stays that short. Empty, the chapters' films are the grow's.
+   */
+  private async filmsOfWhole(world: ChapterWorld, cameras: readonly CameraDocument[], chapters: readonly GrowChapter[]): Promise<ChapterFilm[]> {
+    const { grow, grant, horizon, range } = world;
+    const stood = grow.placements.filter(stay => stay.plantIds === null);
+    const spaceIds = stood.map(stay => stay.spaceId).filter((id): id is string => id !== null);
+    const views = spaceIds.length > 0 ? viewsOf({ placements: stood, endedAt: grow.endedAt }, cameras, isOutsider(grant)) : [];
+    const whole = { startsAt: growOriginOf(grow), endsAt: horizon };
+    const span = seenOf(whole, range);
+    const { filmMediaId } = await this.toldUnder(grow, grant);
+    const [films, asked] = await Promise.all([
+      wholeFilmsOf(this.media, views, spaceIds, span, range),
+      filmMediaId ? this.media.findOne({ $and: [{ id: filmMediaId }, ...picturesWithinRange(range)] }).lean<WeekFilm>() : null,
+    ]);
+
+    const kept = keptWithin(watchableOf(films, grow), whole, Infinity, world).map(film => toldAs(film, world));
+    const tellsAll = leavesOutLittle(
+      kept,
+      chapters.filter(chapter => chapter.split === null).flatMap(chapter => chapter.films),
+    );
+    const askedFor = asked ? [toldAs(asked, world)] : [];
+    if (askedFor.length > 0 && (!tellsAll || leavesOutLittle(askedFor, kept))) return askedFor;
+
+    return tellsAll ? kept : [];
   }
 
   /** The grow narrowed to the reader's window, and its chapters there. */
@@ -224,6 +256,44 @@ export const linesOfChapter = (chapter: Chapter, lines: readonly EntryDocument[]
   );
 };
 
+/** Of the days some films show, how many others may leave out and still tell as much. */
+const LEFT_OUT_SHARE = 1 / 20;
+
+/** Whether some films show the days others do, all but one or but a few of many; films of nothing tell nothing. */
+const leavesOutLittle = (films: readonly ChapterFilm[], others: readonly ChapterFilm[]): boolean => {
+  const daysOf = (some: readonly ChapterFilm[]) =>
+    new Set(some.flatMap(({ dayFrom, dayTo }) => Array.from({ length: dayTo - dayFrom + 1 }, (_, index) => dayFrom + index)));
+  const [shown, days] = [daysOf(films), daysOf(others)];
+  return films.length > 0 && [...days].filter(day => !shown.has(day)).length <= Math.max(1, days.size * LEFT_OUT_SHARE);
+};
+
+/**
+ * Those of the films the builder keeps that are of one stretch of the grow. One whose ends were put elsewhere since is
+ * still of it while it shows nothing but it. After the longest, a short one is only told where the grow came to a place:
+ * another grow beside this one may have begun a phase since the film of this one was made.
+ */
+const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, lastDay: number, { grow, horizon, zone }: ChapterWorld): WeekFilm[] =>
+  films
+    .filter(film => isKept(film) && film.capturedAt >= startsAt && endOfFilm(film, horizon) <= endsAt && dayFromOf(film, grow, zone) <= lastDay)
+    .sort((one, other) => leftOutBy([], other) - leftOutBy([], one))
+    .reduce<WeekFilm[]>((told, film) => {
+      const length = leftOutBy([], film);
+      const came = grow.placements.some(stay => stay.startedAt.getTime() === film.capturedAt.getTime());
+      return leftOutBy(told, film) === length && (told.length === 0 || came || length >= A_DAY_MS) ? [...told, film] : told;
+    }, [])
+    .sort((one, other) => showsFrom(one).getTime() - showsFrom(other).getTime());
+
+const dayFromOf = (film: WeekFilm, grow: GrowDocument, zone: string | null): number =>
+  Math.max(1, growDayAt(growOriginOf(grow), showsFrom(film), zone));
+
+/** A film by the days it shows. Its end is the first instant after its span: the day a phase ends on is the next one's, for its film as for the chapter. */
+const toldAs = (film: WeekFilm, { grow, horizon, zone }: ChapterWorld, lastDay = Infinity): ChapterFilm => ({
+  mediaId: film.id,
+  dayFrom: dayFromOf(film, grow, zone),
+  dayTo: Math.min(Math.max(1, growDayAt(growOriginOf(grow), new Date(endOfFilm(film, horizon).getTime() - 1), zone)), lastDay),
+  lengthSeconds: film.lengthSeconds ?? null,
+});
+
 /**
  * The films a chapter plays, one after another.
  *
@@ -237,7 +307,8 @@ export const linesOfChapter = (chapter: Chapter, lines: readonly EntryDocument[]
  * the one that shows the most of it. A film says the days it shows, also where
  * they reach past the chapter's own.
  */
-const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horizon, zone }: ChapterWorld): ChapterFilm[] => {
+const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], world: ChapterWorld): ChapterFilm[] => {
+  const { grow, horizon } = world;
   const watchable = watchableOf(films, grow);
   const startsAt = chapter.startsAt.getTime();
   const endsAt = (chapter.endsAt ?? horizon).getTime();
@@ -245,21 +316,9 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
   const middleOf = (film: WeekFilm): number => middleOfFilm(film, horizon).getTime();
 
   const ofPhase = watchable.filter(film => film.window === 'phase');
-  const origin = growOriginOf(grow);
-  const dayFromOf = (film: WeekFilm): number => Math.max(1, growDayAt(origin, showsFrom(film), zone));
-  // One kept of a phase whose ends were put elsewhere since is still of this chapter while it shows nothing but it. After
-  // the longest, a short one is only told where the grow came to a place: another grow beside this one may have begun a
-  // phase since the film of this one was made.
-  const kept = ofPhase
-    .filter(film => isKeptOfAPhase(film) && film.capturedAt.getTime() >= startsAt && endOf(film) <= endsAt && dayFromOf(film) <= chapter.dayTo)
-    .sort((one, other) => leftOutBy([], other) - leftOutBy([], one))
-    .reduce<WeekFilm[]>((films, film) => {
-      const length = leftOutBy([], film);
-      const came = grow.placements.some(stay => stay.startedAt.getTime() === film.capturedAt.getTime());
-      return leftOutBy(films, film) === length && (films.length === 0 || came || length >= A_DAY_MS) ? [...films, film] : films;
-    }, []);
+  const kept = keptWithin(ofPhase, { startsAt: chapter.startsAt, endsAt: chapter.endsAt ?? horizon }, chapter.dayTo, world);
   const askedFor = ofPhase
-    .filter(film => !isKeptOfAPhase(film) && film.capturedAt.getTime() === startsAt)
+    .filter(film => !isKept(film) && film.capturedAt.getTime() === startsAt)
     // Asked for before the phase after it was recorded further back, one runs on into that one.
     .filter(film => kept.length === 0 || endOf(film) <= endsAt + A_DAY_MS)
     .reduce<WeekFilm | null>((best, film) => (best === null || leftOutBy([], film) > leftOutBy([], best) ? film : best), null);
@@ -299,13 +358,7 @@ const filmsToldOf = (chapter: Chapter, films: readonly WeekFilm[], { grow, horiz
 
   return told
     .sort((one, other) => showsFrom(one).getTime() - showsFrom(other).getTime())
-    .map(film => ({
-      mediaId: film.id,
-      dayFrom: dayFromOf(film),
-      // A film's end is the first instant after its span. The day a phase ends on is the next one's, for its film as for the chapter.
-      dayTo: Math.min(Math.max(1, growDayAt(origin, new Date(endOf(film) - 1), zone)), isKeptOfAPhase(film) ? chapter.dayTo : Infinity),
-      lengthSeconds: film.lengthSeconds ?? null,
-    }));
+    .map(film => toldAs(film, world, isKept(film) ? chapter.dayTo : Infinity));
 };
 
 /**

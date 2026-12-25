@@ -952,7 +952,7 @@ describe('the report', () => {
 // ---------------------------------------------------------------------------
 
 describe('the chapters a diary is entered by', () => {
-  const film = (id: string, window: 'week' | 'phase', from: Date, to: Date, over: Record<string, unknown> = {}) => ({
+  const film = (id: string, window: 'week' | 'phase' | 'grow', from: Date, to: Date, over: Record<string, unknown> = {}) => ({
     id,
     kind: 'timelapse' as const,
     mime: 'video/mp4',
@@ -975,7 +975,8 @@ describe('the chapters a diary is entered by', () => {
     cameraId: CAMERA,
     capturedAt: onDay(dayNumber, 4),
   });
-  const read = async (ctx: AccessContext = session(OWNER)) => chapters.read(GROW, await grantFor(ctx), NOW);
+  const all = async (ctx: AccessContext = session(OWNER)) => chapters.read(GROW, await grantFor(ctx), NOW);
+  const read = async (ctx?: AccessContext) => (await all(ctx)).items;
   const linked = async (range: { startsAt: Date | null; endsAt: Date | null }, includeCameras = true): Promise<AccessContext> => {
     await db.shareLinks.create({
       id: 'share-chapters',
@@ -1119,6 +1120,71 @@ describe('the chapters a diary is entered by', () => {
     ]);
 
     expect((await read())[1].films.map(one => one.mediaId)).toEqual(['kept']);
+  });
+
+  it('tell the whole grow by the film kept of it, but one somebody had made while that shows as much, and by none that leaves days out', async () => {
+    const { startedAt, phases } = (await db.grows.findOne({ id: GROW }).lean())!;
+    const [, veg, flower] = phases.map(one => one.startedAt);
+    const going = new Date(8.64e15);
+    const told = async (ctx?: AccessContext) => (await all(ctx)).films.map(one => [one.mediaId, one.dayFrom, one.dayTo]);
+    await db.media.create([
+      film('of-the-first', 'phase', startedAt, new Date(veg.getTime() - 1), { spanEndsAt: veg }),
+      film('of-the-second', 'phase', veg, new Date(flower.getTime() - 1), { spanEndsAt: flower }),
+      film('of-the-third', 'phase', flower, onDay(31, -8), { spanEndsAt: going }),
+    ]);
+    // Without one, those of the phases are the grow's.
+    expect(await told()).toEqual([]);
+
+    // One still going that is behind, and one of another grow that stood beside this one.
+    await db.media.create([
+      film('whole', 'grow', startedAt, onDay(20), { spanEndsAt: going }),
+      film('of-a-neighbour', 'grow', onDay(3), onDay(25), { spanEndsAt: onDay(25) }),
+    ]);
+    expect(await told()).toEqual([]);
+
+    await db.media.updateOne({ id: 'whole' }, { $set: { endsAt: onDay(31, -8) } });
+    expect(await told()).toEqual([['whole', 1, 30]]);
+    // A stranger too, and a link for a part of the grow not.
+    expect(await told(await linked({ startsAt: null, endsAt: null }))).toEqual([['whole', 1, 30]]);
+    await db.shareLinks.updateOne({ id: 'share-chapters' }, { $set: { range: { startsAt: veg, endsAt: onDay(26) } } });
+    expect(await told({ ...anonymous, shareToken: 'chapters' })).toEqual([]);
+
+    await db.media.create([film('asked-for', 'grow', startedAt, onDay(12))]);
+    await db.grows.updateOne({ id: GROW }, { $set: { filmMediaId: 'asked-for' } });
+    expect(await told()).toEqual([['whole', 1, 30]]);
+    await db.media.updateOne({ id: 'asked-for' }, { $set: { endsAt: onDay(30) } });
+    expect(await told()).toEqual([['asked-for', 1, 30]]);
+    // Nothing else is there: the one somebody had made is played, however short.
+    await db.media.deleteOne({ id: 'whole' });
+    await db.media.updateOne({ id: 'asked-for' }, { $set: { endsAt: onDay(12) } });
+    expect(await told()).toEqual([['asked-for', 1, 12]]);
+  });
+
+  it('tell the whole grow by the films of its places, one after the other, and by none while one of them is missing', async () => {
+    const moved = onDay(20);
+    await db.spaces.create({ id: 'space-dry', ownerId: OWNER, kind: 'tent', name: 'Dry' });
+    await db.cameras.create({ id: 'camera-dry', ownerId: OWNER, kind: 'rtsp', spaceId: 'space-dry', name: 'Cam' });
+    const { startedAt } = (await db.grows.findOne({ id: GROW }).lean())!;
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'one', spaceId: TENT, startedAt, endedAt: moved, plantIds: null },
+            { id: 'two', spaceId: 'space-dry', startedAt: moved, endedAt: null, plantIds: null },
+          ],
+        },
+      },
+    );
+    const there = { cameraId: 'camera-dry', filmedIn: ['space-dry'] };
+    await db.media.create([
+      film('week-there', 'week', onDay(24, -8), onDay(31, -8), there),
+      film('first', 'grow', startedAt, moved, { spanEndsAt: moved }),
+    ]);
+    expect((await all()).films).toEqual([]);
+
+    await db.media.create([film('second', 'grow', moved, onDay(31, -8), { spanEndsAt: new Date(8.64e15), ...there })]);
+    expect((await all()).films.map(one => one.mediaId)).toEqual(['first', 'second']);
   });
 
   it('play a stranger the film kept of a phase, which lies inside the grow´s stay', async () => {

@@ -920,6 +920,7 @@ export declare const media: z.ZodObject<{
     picturesGone: z.ZodOptional<z.ZodBoolean>;
     partOfWeek: z.ZodOptional<z.ZodBoolean>;
     keptOfPhase: z.ZodOptional<z.ZodBoolean>;
+    keptOfGrow: z.ZodOptional<z.ZodBoolean>;
     exportJob: z.ZodNullable<z.ZodObject<{
         status: z.ZodEnum<{
             failed: "failed";
@@ -1008,6 +1009,7 @@ export declare const exportState: z.ZodObject<{
         picturesGone: z.ZodOptional<z.ZodBoolean>;
         partOfWeek: z.ZodOptional<z.ZodBoolean>;
         keptOfPhase: z.ZodOptional<z.ZodBoolean>;
+        keptOfGrow: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -1096,6 +1098,7 @@ export declare const mediaPage: z.ZodObject<{
         picturesGone: z.ZodOptional<z.ZodBoolean>;
         partOfWeek: z.ZodOptional<z.ZodBoolean>;
         keptOfPhase: z.ZodOptional<z.ZodBoolean>;
+        keptOfGrow: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -1839,6 +1842,7 @@ export declare const timelapseAccepted: z.ZodObject<{
         picturesGone: z.ZodOptional<z.ZodBoolean>;
         partOfWeek: z.ZodOptional<z.ZodBoolean>;
         keptOfPhase: z.ZodOptional<z.ZodBoolean>;
+        keptOfGrow: z.ZodOptional<z.ZodBoolean>;
         exportJob: z.ZodNullable<z.ZodObject<{
             status: z.ZodEnum<{
                 failed: "failed";
@@ -7090,6 +7094,12 @@ export declare const growChapters: z.ZodObject<{
             lengthSeconds: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
+    films: z.ZodArray<z.ZodObject<{
+        mediaId: z.ZodString;
+        dayFrom: z.ZodNumber;
+        dayTo: z.ZodNumber;
+        lengthSeconds: z.ZodNullable<z.ZodNumber>;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 /**
  * One stretch of the grow at one stage, as the report tells its story: a
@@ -7872,6 +7882,12 @@ export declare const publicGrowPage: z.ZodObject<{
             lengthSeconds: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>;
     }, z.core.$strip>>;
+    films: z.ZodArray<z.ZodObject<{
+        mediaId: z.ZodString;
+        dayFrom: z.ZodNumber;
+        dayTo: z.ZodNumber;
+        lengthSeconds: z.ZodNullable<z.ZodNumber>;
+    }, z.core.$strip>>;
     weeks: z.ZodArray<z.ZodObject<{
         weekNumber: z.ZodNumber;
         dayFrom: z.ZodNumber;
@@ -8518,6 +8534,12 @@ export declare const sharedGrow: z.ZodObject<{
                 dayTo: z.ZodNumber;
                 lengthSeconds: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>;
+        }, z.core.$strip>>;
+        films: z.ZodArray<z.ZodObject<{
+            mediaId: z.ZodString;
+            dayFrom: z.ZodNumber;
+            dayTo: z.ZodNumber;
+            lengthSeconds: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>;
         weeks: z.ZodArray<z.ZodObject<{
             weekNumber: z.ZodNumber;
@@ -9560,6 +9582,12 @@ export declare const sharedSubject: z.ZodDiscriminatedUnion<[z.ZodObject<{
                 dayTo: z.ZodNumber;
                 lengthSeconds: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>;
+        }, z.core.$strip>>;
+        films: z.ZodArray<z.ZodObject<{
+            mediaId: z.ZodString;
+            dayFrom: z.ZodNumber;
+            dayTo: z.ZodNumber;
+            lengthSeconds: z.ZodNullable<z.ZodNumber>;
         }, z.core.$strip>>;
         weeks: z.ZodArray<z.ZodObject<{
             weekNumber: z.ZodNumber;
@@ -10613,6 +10641,12 @@ export declare const sharedResolution: z.ZodObject<{
                     dayTo: z.ZodNumber;
                     lengthSeconds: z.ZodNullable<z.ZodNumber>;
                 }, z.core.$strip>>;
+            }, z.core.$strip>>;
+            films: z.ZodArray<z.ZodObject<{
+                mediaId: z.ZodString;
+                dayFrom: z.ZodNumber;
+                dayTo: z.ZodNumber;
+                lengthSeconds: z.ZodNullable<z.ZodNumber>;
             }, z.core.$strip>>;
             weeks: z.ZodArray<z.ZodObject<{
                 weekNumber: z.ZodNumber;

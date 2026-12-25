@@ -1,8 +1,9 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useHeldPage } from './held-page';
 import { useModalFocus } from './modal-focus';
+import { useSecondTapDropped } from './second-tap';
 import { useBackCloses } from './sheet-back';
 import styles from './Viewer.module.css';
 
@@ -34,6 +35,10 @@ export function Viewer({ caption, count, shown, onShow, previous, next, onClose,
   const panel = useModalFocus<HTMLDivElement>(onClose);
   useBackCloses(onClose, true);
   useHeldPage();
+  useSecondTapDropped();
+  // As a sheet does (`Sheet.tsx`): closed on the press, the viewer was gone before the finger was lifted, and the tap
+  // opened whatever stood under it.
+  const pressedBackdrop = useRef(false);
   const [first, last] = [shown === 0, shown >= count - 1];
 
   useEffect(() => {
@@ -48,7 +53,11 @@ export function Viewer({ caption, count, shown, onShow, previous, next, onClose,
   }, [first, last, shown, onShow]);
 
   return (
-    <div className={styles.scrim} onPointerDown={event => event.target === event.currentTarget && onClose()}>
+    <div
+      className={styles.scrim}
+      onPointerDown={event => (pressedBackdrop.current = event.target === event.currentTarget)}
+      onClick={event => pressedBackdrop.current && event.target === event.currentTarget && onClose()}
+    >
       <div className={styles.viewer} ref={panel} role="dialog" aria-modal="true" aria-label={caption} tabIndex={-1}>
         <header className={styles.header}>
           <span className={styles.counter}>{caption}</span>

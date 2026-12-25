@@ -79,11 +79,11 @@ export const filmsOf = (t: Translate, name: string, films: readonly ChapterFilm[
   }));
 
 /**
- * The whole grow as films: the one made of it, else those of its phases one
+ * The whole grow as films: the ones made of it, else those of its phases one
  * after another - each once, as a week two short phases share is in both.
  */
-export const filmsOfGrow = (t: Translate, chapters: readonly GrowChapter[], filmMediaId: string | null): Film[] => {
-  if (filmMediaId) return [{ mediaId: filmMediaId, caption: t('grow.phases.whole') }];
+export const filmsOfGrow = (t: Translate, chapters: readonly GrowChapter[], whole: readonly ChapterFilm[]): Film[] => {
+  if (whole.length > 0) return filmsOf(t, t('grow.phases.whole'), whole);
 
   return chapters
     .filter(chapter => chapter.split === null)

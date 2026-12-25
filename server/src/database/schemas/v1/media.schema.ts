@@ -56,15 +56,15 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
   /**
    * The end of the span a `custom` film was asked for, which with its start is what it is a film of: `endsAt` moves to
    * the last frame where the span was still going. On a `week` film it says that the film is of a grow's part of the
-   * week and where that part ends; the week's own has none. On a `phase` film it says that the builder keeps the film, and
-   * where the phase ends in that place - the end of time (`STILL_GOING`) while it is going on; one somebody asked for has
+   * week and where that part ends; the week's own has none. On a `phase` and a `grow` film it says that the builder keeps the film, and
+   * where the phase or the grow ends in that place - the end of time (`STILL_GOING`) while it is going on; one somebody asked for has
    * none. Null for every other row, a day's included: those are known by where they begin.
    */
   spanEndsAt?: Date | null;
-  /** On a film the builder keeps of a phase: whether the camera was set to show the nights in it (`phaseFilmNights`) as it was made. */
+  /** On a film the builder keeps of a phase or a grow: whether the camera was set to show the nights in it (`phaseFilmNights`) as it was made. */
   withNights?: boolean;
   /**
-   * When the first picture in a film kept of a phase, or one somebody asked for, was taken. A film of a phase or a grow is known by where its
+   * When the first picture in a film kept of a phase or a grow, or one somebody asked for, was taken. A film of a phase or a grow is known by where its
    * span begins (`capturedAt`), which a camera hung up later knows nothing of. Absent on films made before it was kept.
    */
   framesFrom?: Date | null;

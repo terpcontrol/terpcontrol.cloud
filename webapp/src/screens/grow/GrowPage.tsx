@@ -121,7 +121,7 @@ export function GrowScreen({ growId, tab, current = false }: { growId: string; t
           chapters={chapters.data?.items ?? []}
           chosen={chosen}
           coverMediaId={grow.data.coverMediaId}
-          filmMediaId={grow.data.filmMediaId}
+          films={chapters.data?.films ?? []}
           picture={mediaUrl}
         />
       ) : null}

@@ -3542,6 +3542,10 @@ export interface Media {
    */
   keptOfPhase?: boolean;
   /**
+   * The same on a `grow` film: one the server makes by itself of a whole grow, as far as it stood in one place. Of a camera with Premium.
+   */
+  keptOfGrow?: boolean;
+  /**
    * Set on an `export` row and on nothing else; it is what the export is polled by.
    */
   exportJob: MediaExportJob | null;
@@ -3641,7 +3645,7 @@ export interface Camera {
   nightOff: boolean;
   maintenanceOff: boolean;
   /**
-   * Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
+   * Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
    */
   phaseFilmNights: boolean;
   logErrors: boolean;
@@ -3692,7 +3696,7 @@ export interface ControllerCameraCreate {
   nightOff?: boolean;
   maintenanceOff?: boolean;
   /**
-   * Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
+   * Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
    */
   phaseFilmNights?: boolean;
   logErrors?: boolean;
@@ -3720,7 +3724,7 @@ export interface StandaloneCameraCreate {
   nightOff?: boolean;
   maintenanceOff?: boolean;
   /**
-   * Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
+   * Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
    */
   phaseFilmNights?: boolean;
   logErrors?: boolean;
@@ -3748,7 +3752,7 @@ export interface RtspCameraCreate {
   nightOff?: boolean;
   maintenanceOff?: boolean;
   /**
-   * Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
+   * Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
    */
   phaseFilmNights?: boolean;
   logErrors?: boolean;
@@ -3797,7 +3801,7 @@ export interface CameraUpdate {
   nightOff?: boolean;
   maintenanceOff?: boolean;
   /**
-   * Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
+   * Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again.
    */
   phaseFilmNights?: boolean;
   logErrors?: boolean;
@@ -5156,6 +5160,10 @@ export interface GrowChapter {
 
 export interface GrowChapters {
   items: GrowChapter[];
+  /**
+   * The films of the grow as a whole, one after another: the one somebody had made (`filmMediaId`), or those the server keeps, one per place. Empty where neither shows what the films of the chapters do; those are the grow’s then.
+   */
+  films: ChapterFilm[];
 }
 
 export interface GrowReportPhase {
@@ -5426,6 +5434,10 @@ export interface PublicGrowPage {
    * The phases of the grow the reader’s window reaches into, oldest first.
    */
   chapters: GrowChapter[];
+  /**
+   * The films of the grow as a whole, one after another: the one somebody had made (`filmMediaId`), or those the server keeps, one per place. Empty where neither shows what the films of the chapters do; those are the grow’s then.
+   */
+  films: ChapterFilm[];
   weeks: GrowDiaryWeek[];
   /**
    * Pass as `cursor` to the weeks route of the same address for the weeks before these; null where the page holds them all.

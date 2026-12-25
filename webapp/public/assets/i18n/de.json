@@ -4266,7 +4266,7 @@
     },
     "phaseFilms": {
       "title": "Filme der Phasen",
-      "text": "Ob die Filme, die von jeder Phase eines Grows von selbst entstehen, auch Bilder aus der Dunkelphase zeigen. Ausgeschaltet fallen sie weg, damit der Film nicht jede Nacht dunkel aufblitzt – außer die Phase war die meiste Zeit dunkel, wie beim Trocknen. Schaltest du um, werden die Filme neu erstellt; das kann eine Weile dauern."
+      "text": "Ob die Filme, die von jeder Phase und vom ganzen Grow von selbst entstehen, auch Bilder aus der Dunkelphase zeigen. Ausgeschaltet fallen sie weg, damit der Film nicht jede Nacht dunkel aufblitzt – außer die Phase war die meiste Zeit dunkel, wie beim Trocknen. Schaltest du um, werden die Filme neu erstellt; das kann eine Weile dauern."
     },
     "staleWarning": {
       "title": "Meldet",
@@ -4278,7 +4278,7 @@
     },
     "timelapses": {
       "title": "Zeitraffer",
-      "text": "Filme aus den gespeicherten Bildern dieser Kamera, 25 pro Sekunde. Die Filme vom Tag, von der Woche, vom Monat und von jeder Phase eines Grows bauen sich selbst neu. Auf der Kameraseite spielst du den neuesten Film jeder Art ab; gibt es noch keinen, erstellst du ihn: vom gewählten Tag, von der letzten vollständigen Woche, der aktuellen Phase oder dem ganzen Grow."
+      "text": "Filme aus den gespeicherten Bildern dieser Kamera, 25 pro Sekunde. Die Filme vom Tag, von der Woche, vom Monat, von jeder Phase und vom ganzen Grow bauen sich selbst neu. Auf der Kameraseite spielst du den neuesten Film jeder Art ab; gibt es noch keinen, erstellst du ihn: vom gewählten Tag, von der letzten vollständigen Woche, der aktuellen Phase oder dem ganzen Grow."
     },
     "overlays": {
       "title": "Einblendungen",

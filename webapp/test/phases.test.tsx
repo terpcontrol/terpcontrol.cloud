@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { GrowChapter } from '@fg2/shared-types/v1';
+import type { ChapterFilm, GrowChapter } from '@fg2/shared-types/v1';
 import { useChosenChapter } from '@/screens/grow/phases/chapters';
 import { PhaseStrip } from '@/screens/grow/phases/PhaseStrip';
 import { drawAt } from './harness';
@@ -25,18 +25,11 @@ const VEG = chapter({ films: [film('film-1', 1, 7), film('film-2', 8, 14)] });
 const FLOWER = chapter({ phaseId: 'flower', stage: 'flowering', dayFrom: 21, dayTo: null, films: [film('film-2', 8, 14), film('film-3', 22, 28)] });
 const SPLIT = chapter({ phaseId: 'split', stage: 'drying', dayFrom: 30, dayTo: null, split: { plantCount: 2 }, films: [film('film-split', 30, 36)] });
 
-function Strip({ chapters, filmMediaId = null, wholeGrow }: { chapters: GrowChapter[]; filmMediaId?: string | null; wholeGrow?: boolean }) {
+function Strip({ chapters, films = [], wholeGrow }: { chapters: GrowChapter[]; films?: ChapterFilm[]; wholeGrow?: boolean }) {
   const chosen = useChosenChapter(chapters);
   return (
     <>
-      <PhaseStrip
-        chapters={chapters}
-        chosen={chosen}
-        wholeGrow={wholeGrow}
-        coverMediaId={null}
-        filmMediaId={filmMediaId}
-        picture={id => `/media/${id}`}
-      />
+      <PhaseStrip chapters={chapters} chosen={chosen} wholeGrow={wholeGrow} coverMediaId={null} films={films} picture={id => `/media/${id}`} />
       <output>{useLocation().search}</output>
     </>
   );
@@ -134,6 +127,23 @@ describe('the phases of a grow', () => {
     expect(playing()[1]).toBe('/media/film-1');
   });
 
+  it('close their film on a tap beside it, once the finger is lifted, and not on one that began on the film', () => {
+    drawAt(<Strip chapters={[VEG, FLOWER]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Play film: Veg' }));
+    const dialog = screen.getByRole('dialog');
+    const backdrop = dialog.parentElement!;
+
+    fireEvent.pointerDown(dialog);
+    fireEvent.click(backdrop);
+    expect(dialog).toBeInTheDocument();
+
+    // Closed on the press, the rest of the tap would open the film under it.
+    fireEvent.pointerDown(backdrop);
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(backdrop);
+    expect(dialog).not.toBeInTheDocument();
+  });
+
   it('close their film on the browser´s Back and stay on the page', async () => {
     drawAt(<Strip chapters={[VEG, FLOWER]} />, { at: '/grow?chapter=veg' });
     fireEvent.click(screen.getByRole('button', { name: 'Play film: Veg' }));
@@ -152,15 +162,15 @@ describe('the phases of a grow', () => {
     expect(screen.queryByRole('button', { name: 'Whole grow' })).not.toBeInTheDocument();
   });
 
-  it('play the whole grow as the film made of it, else as its phases´ films, each once and a split´s not', () => {
+  it('play the whole grow as the films made of it, else as its phases´ films, each once and a split´s not', () => {
     const { unmount } = drawAt(<Strip chapters={[VEG, FLOWER, SPLIT]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Play film: Whole grow' }));
     expect(playing()).toEqual(['Veg · Day 1 to 7 · 1/3', '/media/film-1']);
     unmount();
 
-    drawAt(<Strip chapters={[VEG, FLOWER]} filmMediaId="film-all" />);
+    drawAt(<Strip chapters={[VEG, FLOWER]} films={[film('film-all', 1, 40)]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Play film: Whole grow' }));
-    expect(playing()).toEqual(['Whole grow', '/media/film-all']);
+    expect(playing()).toEqual(['Whole grow · Day 1 to 40', '/media/film-all']);
   });
 
   it('are words alone where the grow has no picture at all, and frames once one phase has one', () => {

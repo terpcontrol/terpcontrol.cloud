@@ -123,6 +123,7 @@ const page: PublicGrowPage = {
   scheme: null,
   schemeWeek: null,
   chapters: [],
+  films: [],
   weeks: [week],
   weeksCursor: null,
   harvest: null,

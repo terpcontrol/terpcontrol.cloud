@@ -52,8 +52,14 @@ export const partsOfWeeks = (stays: readonly { startsAt: Date; endsAt: Date | nu
   return [...parts.values()];
 };
 
-/** The end of a phase still going, as its film's `spanEndsAt` says it. */
+/** The end of a phase or a grow still going, as its film's `spanEndsAt` says it. */
 export const STILL_GOING = EVER.endsAt;
 
 /** Whether a film is one the builder keeps of a grow's phase, rather than one somebody asked for: only the builder's says where its phase ends. */
 export const isKeptOfAPhase = (film: Pick<MediaDocument, 'window' | 'spanEndsAt'>): boolean => film.window === 'phase' && !!film.spanEndsAt;
+
+/** The same of a whole grow, as far as it stood in one place. */
+export const isKeptOfAGrow = (film: Pick<MediaDocument, 'window' | 'spanEndsAt'>): boolean => film.window === 'grow' && !!film.spanEndsAt;
+
+/** Whether the builder keeps a film up to date by itself, beside the one somebody may have asked for of the same span. */
+export const isKept = (film: Pick<MediaDocument, 'window' | 'spanEndsAt'>): boolean => isKeptOfAPhase(film) || isKeptOfAGrow(film);

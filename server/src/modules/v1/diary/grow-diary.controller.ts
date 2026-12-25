@@ -57,7 +57,7 @@ export class GrowDiaryController {
   @ApiOperation({ summary: 'The phases of the grow with a picture and the films of each, oldest first', ...SHARED_READ_OPERATION })
   @V1Answer(growChapters)
   public async phases(@CurrentGrant() grant: Grant, @Param('id') id: string): Promise<GrowChapters> {
-    return { items: await this.chapters.read(id, grant) };
+    return this.chapters.read(id, grant);
   }
 
   @Get(':id/report')

@@ -315,3 +315,12 @@ export const chapterFilmsOf = (
   span: Span,
   range: AccessRange,
 ): Promise<WeekFilm[]> => filmsOf(media, ['week', 'phase'], views, spaceIds, span, range);
+
+/** The films made of whole grows, by the same rules. */
+export const wholeFilmsOf = (
+  media: Model<MediaDocument>,
+  views: readonly GrowView[],
+  spaceIds: readonly string[],
+  span: Span,
+  range: AccessRange,
+): Promise<WeekFilm[]> => filmsOf(media, ['grow'], views, spaceIds, span, range);

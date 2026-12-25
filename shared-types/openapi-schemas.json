@@ -10631,6 +10631,10 @@
         "description": "True on a `phase` film the server makes by itself, of a phase as far as the grow stood in one place, and makes again while the phase goes on. One somebody asked for stands beside it.",
         "type": "boolean"
       },
+      "keptOfGrow": {
+        "description": "The same on a `grow` film: one the server makes by itself of a whole grow, as far as it stood in one place. Of a camera with Premium.",
+        "type": "boolean"
+      },
       "exportJob": {
         "anyOf": [
           {
@@ -11038,7 +11042,7 @@
       },
       "phaseFilmNights": {
         "type": "boolean",
-        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
       },
       "logErrors": {
         "type": "boolean"
@@ -11167,7 +11171,7 @@
       },
       "phaseFilmNights": {
         "type": "boolean",
-        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
       },
       "logErrors": {
         "type": "boolean"
@@ -11239,7 +11243,7 @@
       },
       "phaseFilmNights": {
         "type": "boolean",
-        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
       },
       "logErrors": {
         "type": "boolean"
@@ -11310,7 +11314,7 @@
       },
       "phaseFilmNights": {
         "type": "boolean",
-        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
       },
       "logErrors": {
         "type": "boolean"
@@ -11439,7 +11443,7 @@
       },
       "phaseFilmNights": {
         "type": "boolean",
-        "description": "Show the pictures taken in the dark in the films the server keeps of the phases (`keptOfPhase`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
+        "description": "Show the pictures taken in the dark in the films the server keeps of the phases and of the whole grow (`keptOfPhase`, `keptOfGrow`). Off unless it is turned on: they are then left out, except of a phase that was dark most of the time. Changed, those films are made again."
       },
       "logErrors": {
         "type": "boolean"
@@ -15879,10 +15883,18 @@
         "items": {
           "$ref": "#/components/schemas/GrowChapter"
         }
+      },
+      "films": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChapterFilm"
+        },
+        "description": "The films of the grow as a whole, one after another: the one somebody had made (`filmMediaId`), or those the server keeps, one per place. Empty where neither shows what the films of the chapters do; those are the grow’s then."
       }
     },
     "required": [
-      "items"
+      "items",
+      "films"
     ]
   },
   "GrowReportPhase": {
@@ -16886,6 +16898,13 @@
         },
         "description": "The phases of the grow the reader’s window reaches into, oldest first."
       },
+      "films": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/ChapterFilm"
+        },
+        "description": "The films of the grow as a whole, one after another: the one somebody had made (`filmMediaId`), or those the server keeps, one per place. Empty where neither shows what the films of the chapters do; those are the grow’s then."
+      },
       "weeks": {
         "type": "array",
         "items": {
@@ -16940,6 +16959,7 @@
       "scheme",
       "schemeWeek",
       "chapters",
+      "films",
       "weeks",
       "weeksCursor",
       "harvest",

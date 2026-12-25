@@ -15,7 +15,7 @@ import { sinceLabel } from '@/ui/age';
 import { DATED_CLOCK, zoned } from '@/ui/zone';
 import { Film } from './Film';
 import { FilmRefused } from './FilmRefused';
-import { filmOf, filmReachesTo, filmSpans, filmUnderway, filmsOfEachSpan, againOf, phaseStart, restOf, type Span } from './film-spans';
+import { filmOf, filmReachesTo, filmSpans, filmUnderway, filmsOfEachSpan, againOf, isKept, phaseStart, restOf, type Span } from './film-spans';
 import styles from './CameraPage.module.css';
 
 /**
@@ -185,12 +185,12 @@ export function FilmsSheet({
         <ul className={ui.group} aria-label={t('camera.allFilms')}>
           {made.map(film => (
             <li key={film.id}>
-              {/* Neither a grow's part of a week nor the server's film of a phase can be asked for: the answer would be another film. */}
+              {/* Neither a grow's part of a week nor a film the server keeps can be asked for: the answer would be another film. */}
               <Film
                 mediaId={film.id}
                 mayOwn={mayOwn}
                 collapsed
-                onAgain={onAgain && !film.partOfWeek && !film.keptOfPhase ? one => onAgain(againOf(one, camera)) : undefined}
+                onAgain={onAgain && !film.partOfWeek && !isKept(film) ? one => onAgain(againOf(one, camera)) : undefined}
               />
             </li>
           ))}

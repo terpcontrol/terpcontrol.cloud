@@ -1095,8 +1095,8 @@ describe('the film the builder keeps of a phase', () => {
       })),
     });
   };
-  const kept = async (): Promise<[number, number][]> =>
-    (await db.media.find({ window: 'phase', spanEndsAt: { $ne: null } }).lean<MediaDocument[]>())
+  const kept = async (window: 'phase' | 'grow' = 'phase'): Promise<[number, number][]> =>
+    (await db.media.find({ window, spanEndsAt: { $ne: null } }).lean<MediaDocument[]>())
       .map((film): [number, number] => [film.capturedAt.getTime(), film.endsAt!.getTime()])
       .sort(([one, end], [other, otherEnd]) => one - other || end - otherEnd);
   /** The last picture of a row of them from one instant to before another. */
@@ -1116,11 +1116,18 @@ describe('the film the builder keeps of a phase', () => {
       [begun, lastOf(begun, bloom)],
       [bloom, lastOf(begun, now)],
     ]);
-    expect((await films()).map(film => film.filmedIn)).toEqual([[TENT], [TENT]]);
+    // And of the whole of it.
+    expect(await kept('grow')).toEqual([[begun, lastOf(begun, now)]]);
+    expect((await films()).map(film => film.filmedIn)).toEqual([[TENT], [TENT], [TENT]]);
+    expect((await films()).map(film => [media.serialise(film).keptOfPhase, media.serialise(film).keptOfGrow])).toEqual([
+      [true, undefined],
+      [true, undefined],
+      [undefined, true],
+    ]);
 
     builder = start();
     await builder.filmPhases(camera);
-    expect(encoded).toBe(2);
+    expect(encoded).toBe(3);
   });
 
   it('is made of the phase still going also where a pass has no time left for those that are over', async () => {
@@ -1271,7 +1278,8 @@ describe('the film the builder keeps of a phase', () => {
     await builder.filmPhases(camera);
     await builder.filmPhases(camera);
     expect(await kept()).toEqual(before);
-    expect(encoded).toBe(2);
+    // The phase moved, and the grow, which is more than its phase now.
+    expect(encoded).toBe(3);
 
     builder = start();
     builder.writeFilm = works;
@@ -1372,10 +1380,20 @@ describe('the film the builder keeps of a phase', () => {
       for (let at = from; at < to; at += every) if (counts(at)) count++;
       return Math.round(count / 25);
     };
-    const [veg, dry] = (await films()).sort((one, other) => one.capturedAt.getTime() - other.capturedAt.getTime());
+    const [veg, dry] = (await films())
+      .filter(film => film.window === 'phase')
+      .sort((one, other) => one.capturedAt.getTime() - other.capturedAt.getTime());
     expect(veg.lengthSeconds).toBe(pictured(begun, bloom, lights));
     expect(veg.lengthSeconds).toBeLessThan(pictured(begun, bloom, () => true));
     expect(dry.lengthSeconds).toBe(pictured(bloom, now, () => true));
+    // The whole grow goes phase by phase: the days of the one, and of the other every second picture.
+    const whole = (await films()).find(film => film.window === 'grow')!;
+    let shown = 0;
+    for (let at = begun; at < bloom; at += every) if (lights(at)) shown++;
+    let dark = 0;
+    for (let at = bloom; at < now; at += every) dark++;
+    // The first pictures of the bloom are the row's own, and every other of them is shown.
+    expect(whole.lengthSeconds).toBe(Math.round((shown + Math.ceil(dark / 2)) / 25));
   });
 
   it('is made again as it was where stills of it are deleted, and kept where retention took its pictures', async () => {
@@ -1390,11 +1408,15 @@ describe('the film the builder keeps of a phase', () => {
     const works = (builder as unknown as { work: { schedule: (name: string, work: () => Promise<void>) => void } }).work;
     const woken: (() => Promise<void>)[] = [];
     works.schedule = (_name, work) => void woken.push(work);
-    expect(await builder.remake((await films()).find(film => film.capturedAt.getTime() === begun)!)).toBe(true);
+    expect(await builder.remake((await films()).find(film => film.window === 'phase' && film.capturedAt.getTime() === begun)!)).toBe(true);
     expect(await kept()).toEqual([both[1]]);
     await Promise.all([...woken.map(work => work()), builder.filmPhases(camera)]);
     expect(await kept()).toEqual(both);
-    expect(encoded).toBe(3);
+    expect(encoded).toBe(4);
+    expect(await builder.remake((await films()).find(film => film.window === 'grow')!)).toBe(true);
+    await Promise.all([...woken.map(work => work()), builder.filmPhases(camera)]);
+    expect(await kept('grow')).toEqual([[begun, both[1][1]]]);
+    expect(encoded).toBe(5);
 
     premium = { ...PREMIUM, enforced: true, freeRetention: true, freeStillDays: 10 };
     builder = start();
@@ -1403,5 +1425,63 @@ describe('the film the builder keeps of a phase', () => {
     await builder.filmPhases(camera);
     expect(encoded).toBe(made);
     expect(await kept()).toEqual(both);
+  });
+
+  it('of a whole grow goes through its places at one pace, and is made for Premium alone', async () => {
+    const moved = now - 10 * DAY;
+    const from = midnight(100);
+    await grow(
+      [
+        ['veg', from],
+        ['bloom', midnight(50)],
+      ],
+      [
+        [TENT, from, moved],
+        ['another-tent', moved, null],
+      ],
+    );
+    await db.cameras.updateOne(
+      { id: 'a-camera' },
+      {
+        $set: {
+          spaceId: 'another-tent',
+          placements: [
+            { spaceId: TENT, startedAt: new Date(from - DAY), endedAt: new Date(moved) },
+            { spaceId: 'another-tent', startedAt: new Date(moved), endedAt: null },
+          ],
+        },
+      },
+    );
+    await pictures(now - 30 * DAY, now, HOUR);
+
+    premium = { ...PREMIUM, enforced: true };
+    builder = start();
+    await builder.filmPhases(camera);
+    expect(await kept('grow')).toEqual([]);
+    expect(await kept()).toHaveLength(2);
+
+    premium = PREMIUM;
+    builder = start();
+    await builder.filmPhases(camera);
+    const [before, after] = (await films()).filter(film => film.window === 'grow').sort((one, other) => +one.capturedAt - +other.capturedAt);
+    expect([before.filmedIn, after.filmedIn]).toEqual([[TENT], ['another-tent']]);
+    // Twenty days and ten: alone, each would have every picture it can hold.
+    expect(before.lengthSeconds! / after.lengthSeconds!).toBeCloseTo(2, 0);
+    const ofBloomThere = (await films()).find(film => film.window === 'phase' && film.filmedIn![0] === 'another-tent')!;
+    expect(after.lengthSeconds).toBeLessThan(ofBloomThere.lengthSeconds!);
+
+    // Without Premium since, the film there is stays.
+    premium = { ...PREMIUM, enforced: true };
+    builder = start();
+    await builder.filmPhases(camera);
+    expect(await kept('grow')).toHaveLength(2);
+  });
+
+  it('is not made of a whole grow where the films of its phases show the same', async () => {
+    await pictures(begun, now, every);
+    await grow([['veg', begun]]);
+    await builder.filmPhases(camera);
+    expect(await kept()).toHaveLength(1);
+    expect(await kept('grow')).toEqual([]);
   });
 });

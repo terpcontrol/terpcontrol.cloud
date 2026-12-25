@@ -193,7 +193,8 @@ export class PublicPagesService {
         grow.scheme && seen.endedAt === null && summary.dayNumber !== null
           ? growWeekOfDay(schemePlaceOf(seen, summary.dayNumber, zone, summaryOf(seen, stood, NOTHING_HIDDEN, zone, until).headPlantIds).day)
           : null,
-      chapters,
+      chapters: chapters.items,
+      films: chapters.films,
       weeks: page.items,
       weeksCursor: page.nextCursor,
       harvest: harvestOf(plants, harvests, hide, range),
