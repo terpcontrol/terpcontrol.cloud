@@ -1102,6 +1102,10 @@ describe('the chapters a diary is entered by', () => {
     ]);
     expect((await read())[1].films.map(one => one.mediaId)).toEqual(['whole']);
 
+    // Of two asked for the same way, also where the short one ends later.
+    await db.media.updateMany({ window: 'phase' }, { $set: { spanEndsAt: null } });
+    expect((await read())[1].films.map(one => one.mediaId)).toEqual(['whole']);
+
     await db.media.deleteOne({ id: 'whole' });
     expect((await read())[1].films).toEqual([expect.objectContaining({ mediaId: 'the-end', dayFrom: 20 })]);
   });

@@ -415,7 +415,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
             capturedAt: span.capturedAt,
             spanEndsAt: span.spanEndsAt,
             withNights,
-            framesFrom: all[0].capturedAt,
+            framesFrom: frames[0].capturedAt,
             filmedIn: [spaceId],
             // The last picture looked at, also where it was dark and left out: the film has come that far.
             endsAt: all[all.length - 1].capturedAt,

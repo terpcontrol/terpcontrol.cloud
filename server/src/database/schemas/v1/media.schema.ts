@@ -64,7 +64,7 @@ export type MediaDocument = Omit<Media, 'createdAt' | 'capturedAt' | 'endsAt' | 
   /** On a film the builder keeps of a phase: whether the camera was set to show the nights in it (`phaseFilmNights`) as it was made. */
   withNights?: boolean;
   /**
-   * When the first picture in a film of a phase, a grow or a chosen range was taken. Such a film is known by where its
+   * When the first picture in a film kept of a phase, or one somebody asked for, was taken. A film of a phase or a grow is known by where its
    * span begins (`capturedAt`), which a camera hung up later knows nothing of. Absent on films made before it was kept.
    */
   framesFrom?: Date | null;

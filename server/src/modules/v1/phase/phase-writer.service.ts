@@ -182,7 +182,9 @@ export class PhaseWriterService implements DevicePlacement {
     // the one that followed it, and the contract answers `phases[]` by date.
     const phases = [...grow.phases.filter(phase => phase.id !== phaseId), corrected].sort(byDate);
     const startedAt = startCarriedBy(grow, phases);
-    const placements = startedAt ? placementsCarriedTo(grow, startedAt) : null;
+    // Only to an earlier day, which would else have no place. Moved to a later one, or withdrawn, a phase may be followed
+    // by one entered for the days before it, and those need theirs.
+    const placements = startedAt && startedAt < grow.startedAt ? placementsCarriedTo(grow, startedAt) : null;
     await this.grows
       .updateOne({ id: growId }, { $set: { phases, ...(startedAt ? { startedAt } : {}), ...(placements ? { placements } : {}) } })
       .exec();
@@ -227,13 +229,7 @@ export class PhaseWriterService implements DevicePlacement {
 
     const left = grow.phases.filter(phase => phase.id !== phaseId);
     const startedAt = startCarriedBy(grow, left);
-    const placements = startedAt ? placementsCarriedTo(grow, startedAt) : null;
-    await this.grows
-      .updateOne(
-        { id: growId },
-        { $pull: { phases: { id: phaseId } }, ...(startedAt ? { $set: { startedAt, ...(placements ? { placements } : {}) } } : {}) },
-      )
-      .exec();
+    await this.grows.updateOne({ id: growId }, { $pull: { phases: { id: phaseId } }, ...(startedAt ? { $set: { startedAt } } : {}) }).exec();
     await this.entryRows.deleteMany({ growId, kind: 'phase', 'values.phaseId': phaseId }).exec();
   }
 
