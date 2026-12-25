@@ -357,7 +357,10 @@ way and what the code has to respect. Internal notes on the camera exist.
   - One per place, all at one pace (`filmedFor`, the time any camera filmed the grow). The film of a place it has left is
     made again as the grow gets a quarter longer and once it is over (`outOfPace`), or a veg tent would run ever more
     slowly than the tent after it - but never one retention took pictures of, which is also the film of its phase or
-    stay once that ends elsewhere (`keepWhatIsGone`).
+    stay once that ends elsewhere (`keepWhatIsGone`). Of a grow that is over only a longer interval counts: what was
+    filmed gets shorter day by day while retention takes its first place's pictures, and the later films would be made
+    again each time. What retention took is asked of a film's first picture, not of where its span begins
+    (`losePicturesBefore`): a camera hung up late has lost nothing from before.
   - Dark frames are chosen phase by phase, so the drying is in it, by every other frame, as a day of it would else run
     twice as long.
   - Only for a camera with Premium, as the film of a whole grow somebody asks for is; none where the grow is one phase in
@@ -366,7 +369,9 @@ way and what the code has to respect. Internal notes on the camera exist.
     for what a stranger may watch too.
   - `GrowChaptersService.filmsOfWhole` tells it (`films` beside the chapters) while it leaves out next to nothing the
     chapters show; else the phases' films are played, as without Premium. Of two grows in one tent each has its film, told
-    apart only by when they begin and end: it has to lie in a stay of this grow (`liesInAStay`) or begin with one.
+    apart only by when they begin and end: it has to lie in a stay of this grow (`liesInAStay`). One that begins with a stay and runs past its end is
+    told only where no other begins there: after an end put back it is this grow's until it is made again, but beside a
+    film of this grow it is that of one that came at the same instant and stayed on (`keptWithin`).
   - The camera page picks from the camera's own films, so it leaves out a kept film that begins before the grow came to the
     place (`cameAt`, `film-spans.ts`): it is of a grow that stood there already.
   - Where Premium ends during a grow, the kept film stays and is filmed on no more: the diary goes back to the phases'
