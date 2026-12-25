@@ -1555,6 +1555,39 @@ describe('the film the builder keeps of a phase', () => {
     expect((await whole()).spanEndsAt).toEqual(later);
   });
 
+  it('that retention took pictures of stays with the grow it is of, and gives way where what is left shows more', async () => {
+    const from = midnight(40);
+    const ended = midnight(25);
+    await db.cameras.updateOne({ id: 'a-camera' }, { $set: { placements: [{ spaceId: TENT, startedAt: new Date(from), endedAt: null }] } });
+    await grow([['veg', from]], [[TENT, from, null]], ended, 'short');
+    await grow([['veg', from]], [[TENT, from, null]], null, 'long');
+    await pictures(from, now - 3 * DAY, HOUR);
+    await builder.filmPhases(camera);
+    const lengths = async () => (await kept()).map(([begins, ends]) => Math.round((ends - begins) / DAY));
+    expect(await lengths()).toEqual([15, 37]);
+
+    const sweep = async (before: number) => {
+      await media.losePicturesBefore('a-camera', new Date(before));
+      await db.media.deleteMany({ kind: 'still', capturedAt: { $lt: new Date(before) } });
+    };
+    await sweep(ended);
+    await db.grows.updateOne({ id: 'long' }, { $set: { endedAt: new Date(now - DAY) } });
+    const made = encoded;
+    builder = start();
+    await builder.filmPhases(camera);
+    await builder.filmPhases(camera);
+    expect(encoded).toBe(made);
+    expect(await lengths()).toEqual([15, 37]);
+
+    // Of the short one's days nothing is left, of the days since much more than it shows: a grow it is the only film of.
+    await db.grows.deleteOne({ id: 'long' });
+    await db.grows.updateOne({ id: 'short' }, { $set: { endedAt: null } });
+    await db.media.deleteMany({ window: 'phase', endsAt: { $gt: new Date(ended) } });
+    builder = start();
+    await builder.filmPhases(camera);
+    expect((await films()).map(film => [film.framesFrom, film.window])).toEqual([[new Date(ended), 'phase']]);
+  });
+
   it('loses nothing to retention from before its first picture', async () => {
     const came = now - 10 * DAY;
     await grow([['veg', midnight(80)]], [[TENT, midnight(80), null]]);

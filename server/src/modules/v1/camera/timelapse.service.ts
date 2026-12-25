@@ -329,6 +329,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   private async filmPhasesNow(camera: CameraDocument, pastOnesUntil: number): Promise<void> {
     const keptSince = this.keptSince(camera);
     const wanted = new Map<string, readonly CameraStay[]>();
+    const spans: KeptStretch[] = [];
 
     for (const spaceId of placesOf(staysOf(camera))) {
       if (spaceId === null) continue;
@@ -346,17 +347,22 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         const key = keyOfKept(span);
         if (wanted.has(key)) continue;
         wanted.set(key, stays);
-        await this.keepWhatIsGone(camera.id, span, spaceId, stays);
-        // Made again it would lack the pictures retention has taken, or be swept at once.
-        if (span.capturedAt <= keptSince) continue;
-        if (endsAt !== null && Date.now() >= pastOnesUntil) continue;
-        if (window === 'grow' && !this.entitlement.isEntitled(camera)) continue;
+        spans.push({ spaceId, span, period, stays, grow, isOver: endsAt !== null });
+      }
+    }
 
-        try {
-          await this.filmPhase(camera, spaceId, span, period, stays, grow);
-        } catch (error) {
-          logger.error(`The film of a ${window} could not be made for camera ${camera.id}: ${error}`);
-        }
+    await this.keepWhatIsGone(camera.id, spans);
+    for (const { spaceId, span, period, stays, grow, isOver } of spans) {
+      if (this.work.isStopped) return;
+      // Made again it would lack the pictures retention has taken, or be swept at once.
+      if (span.capturedAt <= keptSince) continue;
+      if (isOver && Date.now() >= pastOnesUntil) continue;
+      if (span.window === 'grow' && !this.entitlement.isEntitled(camera)) continue;
+
+      try {
+        await this.filmPhase(camera, spaceId, span, period, stays, grow);
+      } catch (error) {
+        logger.error(`The film of a ${span.window} could not be made for camera ${camera.id}: ${error}`);
       }
     }
 
@@ -364,28 +370,38 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
-   * A phase or a grow that ends, or whose end is put elsewhere, is another span, whose film is made anew. One retention has
-   * taken pictures of cannot be: it is the film of the new span as it is, where it shows nothing past it.
+   * A phase or a grow that ends, or whose end is put elsewhere, is another span, whose film is made anew. Of one retention
+   * has taken pictures of, that would lack its beginning: it is the film of the new span as it is, where it is of no other
+   * any more, shows nothing past this one, and shows as much as the pictures there still are.
    */
-  private async keepWhatIsGone(
-    cameraId: string,
-    span: FilmSpan & { spanEndsAt: Date },
-    spaceId: string,
-    stays: readonly CameraStay[],
-  ): Promise<void> {
-    if ((await this.media.filmsOfSpan(span)).length > 0) return;
+  private async keepWhatIsGone(cameraId: string, spans: readonly KeptStretch[]): Promise<void> {
+    const films = await this.media.keptFilmsOf(cameraId);
+    const wanted = new Set(spans.map(({ span }) => keyOfKept(span)));
+    const there = new Set(films.map(keyOfKept));
+    const gone = films
+      .filter(film => film.picturesGone && film.endsAt && !wanted.has(keyOfKept(film)))
+      .sort((one, other) => other.endsAt!.getTime() - one.endsAt!.getTime());
+    if (gone.length === 0) return;
 
-    const over = stays[stays.length - 1].endsAt;
-    const [gone] = (await this.media.keptFilmsOf(cameraId)).filter(
-      film =>
-        film.picturesGone &&
-        film.window === span.window &&
-        film.capturedAt.getTime() === span.capturedAt.getTime() &&
-        film.filmedIn?.includes(spaceId) &&
-        film.endsAt !== null &&
-        film.endsAt <= over,
-    );
-    if (gone) await this.media.moveSpanEnd(gone.id, span.spanEndsAt);
+    for (const { span, spaceId, stays } of spans) {
+      if (there.has(keyOfKept(span))) continue;
+      const over = stays[stays.length - 1].endsAt;
+      const film = gone.find(
+        one =>
+          one.window === span.window &&
+          one.capturedAt.getTime() === span.capturedAt.getTime() &&
+          one.filmedIn?.includes(spaceId) &&
+          one.endsAt! <= over,
+      );
+      if (!film) continue;
+      const still = { cameraId, kind: 'still' as const, stays };
+      const [first, [newest]] = await Promise.all([this.media.firstPosition(still), this.media.latestPositions(still, 1)]);
+      const left = first && newest ? newest.capturedAt.getTime() - first.capturedAt.getTime() : 0;
+      if (left > film.endsAt!.getTime() - (film.framesFrom ?? film.capturedAt).getTime()) continue;
+
+      gone.splice(gone.indexOf(film), 1);
+      await this.media.moveSpanEnd(film.id, span.spanEndsAt);
+    }
   }
 
   /** `grow` is the grow it is the whole of, null for a phase. */
@@ -1580,6 +1596,17 @@ const outOfPace = (film: Pick<MediaDocument, 'framesEvery'>, interval: number, o
 };
 
 type KeptSpan = Pick<MediaDocument, 'window' | 'capturedAt' | 'spanEndsAt'>;
+
+/** A phase or a whole grow in one place as far as a camera stood there: what one kept film is of. */
+interface KeptStretch {
+  spaceId: string;
+  span: FilmSpan & { window: 'phase' | 'grow'; spanEndsAt: Date };
+  period: Span;
+  stays: readonly CameraStay[];
+  /** The grow it is the whole of, null for a phase. */
+  grow: GrowStay | null;
+  isOver: boolean;
+}
 
 /** What tells the films the builder keeps of phases and grows in front of one camera apart. */
 const keyOfKept = (film: KeptSpan): string => `${film.window} ${film.capturedAt.getTime()} ${film.spanEndsAt?.getTime()}`;

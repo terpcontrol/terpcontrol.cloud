@@ -277,7 +277,7 @@ const cameWith = (film: WeekFilm, grow: Pick<GrowDocument, 'placements'>): boole
  * still of it while it shows nothing but it. After the longest, a short one is only told where the grow came to a place:
  * another grow beside this one may have begun a phase since the film of this one was made. One of another grow that was
  * there before this one came, or stayed on after it, shows days that are not this one's. One that begins with the stretch
- * and runs past an end put back since is this one's until the builder has made it again: where no other begins there, or
+ * and runs past an end put back since is this one's until the builder has made it again: where the camera has no other that begins there, or
  * it is that of a grow which came at the same instant and stayed on.
  */
 const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, lastDay: number, { grow, horizon, zone }: ChapterWorld): WeekFilm[] => {
@@ -287,7 +287,7 @@ const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, last
     film =>
       !own.includes(film) &&
       (film.capturedAt.getTime() === startsAt.getTime() || cameWith(film, grow)) &&
-      !own.some(one => one.capturedAt.getTime() === film.capturedAt.getTime()),
+      !own.some(one => one.cameraId === film.cameraId && one.capturedAt.getTime() === film.capturedAt.getTime()),
   );
 
   return [...own, ...overrunning]

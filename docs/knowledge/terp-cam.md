@@ -357,7 +357,7 @@ way and what the code has to respect. Internal notes on the camera exist.
   - One per place, all at one pace (`filmedFor`, the time any camera filmed the grow). The film of a place it has left is
     made again as the grow gets a quarter longer and once it is over (`outOfPace`), or a veg tent would run ever more
     slowly than the tent after it - but never one retention took pictures of, which is also the film of its phase or
-    stay once that ends elsewhere (`keepWhatIsGone`). Of a grow that is over only a longer interval counts: what was
+    stay once that ends elsewhere, unless the pictures left show more (`keepWhatIsGone`). Of a grow that is over only a longer interval counts: what was
     filmed gets shorter day by day while retention takes its first place's pictures, and the later films would be made
     again each time. What retention took is asked of a film's first picture, not of where its span begins
     (`losePicturesBefore`): a camera hung up late has lost nothing from before.
