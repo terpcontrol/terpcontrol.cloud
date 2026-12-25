@@ -209,6 +209,11 @@ export class MediaService {
     return this.media.find({ cameraId, kind: 'timelapse', window: { $in: ['phase', 'grow'] }, spanEndsAt: { $ne: null } }).lean<MediaDocument[]>();
   }
 
+  /** Has a film the builder keeps be the one of a span that ends elsewhere. */
+  public async moveSpanEnd(id: string, spanEndsAt: Date): Promise<void> {
+    await this.media.updateOne({ id }, { $set: { spanEndsAt } });
+  }
+
   public async page(filter: MediaFilter, query: PageQuery): Promise<CursorPage<Media>> {
     // Nothing is held back here: this lists a camera's own stills and films, and
     // neither carries a space or an uploader.
@@ -454,15 +459,18 @@ export class MediaService {
    * the films that begin before it can never be made whole again. Written on
    * the film rather than worked out when it is asked for, because the switch
    * may be off again by then. A film still waiting has read no picture yet, and
-   * the rolling ones are the builder's.
+   * the rolling ones are the builder's. One whose first picture came later than
+   * its span begins has lost nothing before that.
    */
   public async losePicturesBefore(cameraId: string, before: Date): Promise<void> {
     await this.media.updateMany(
       {
         kind: 'timelapse',
         window: { $in: ['phase', 'grow', 'custom'] },
-        $or: [{ cameraId }, { 'render.secondCameraId': cameraId }],
-        capturedAt: { $lt: before },
+        $and: [
+          { $or: [{ cameraId }, { 'render.secondCameraId': cameraId }] },
+          { $or: [{ framesFrom: { $lt: before } }, { framesFrom: null, capturedAt: { $lt: before } }] },
+        ],
         'render.status': { $ne: 'queued' },
         picturesGone: { $ne: true },
       },

@@ -1543,6 +1543,62 @@ describe('the film the builder keeps of a phase', () => {
     await builder.filmPhases(camera);
     expect(encoded).toBe(made);
     expect(await whole()).toMatchObject({ id: before.id, lengthSeconds: before.lengthSeconds });
+
+    // The phase and the stay end elsewhere: the films are those of the new spans as they are.
+    const of = async () => (await films()).map(film => [film.id, film.window, film.framesFrom, film.lengthSeconds]);
+    const stood = await of();
+    const later = new Date(moved + 12 * HOUR);
+    await db.grows.updateOne({ id: 'a-grow' }, { $set: { 'placements.0.endedAt': later, 'placements.1.startedAt': later } });
+    await builder.filmPhases(camera);
+    expect(await of()).toEqual(stood);
+    expect(encoded).toBe(made);
+    expect((await whole()).spanEndsAt).toEqual(later);
+  });
+
+  it('loses nothing to retention from before its first picture', async () => {
+    const came = now - 10 * DAY;
+    await grow([['veg', midnight(80)]], [[TENT, midnight(80), null]]);
+    await pictures(came, now, HOUR);
+    await builder.filmPhases(camera);
+    await media.losePicturesBefore('a-camera', new Date(came - DAY));
+    expect((await films())[0].picturesGone).toBeUndefined();
+    await media.losePicturesBefore('a-camera', new Date(came + DAY));
+    expect((await films())[0].picturesGone).toBe(true);
+  });
+
+  it('of a whole grow that is over is not made again as retention takes the pictures of the first place', async () => {
+    const from = midnight(30);
+    const moved = midnight(15);
+    await grow(
+      [['veg', from]],
+      [
+        [TENT, from, moved],
+        ['another-tent', moved, null],
+      ],
+      now,
+    );
+    await db.cameras.updateOne(
+      { id: 'a-camera' },
+      {
+        $set: {
+          spaceId: 'another-tent',
+          placements: [
+            { spaceId: TENT, startedAt: new Date(from - DAY), endedAt: new Date(moved) },
+            { spaceId: 'another-tent', startedAt: new Date(moved), endedAt: null },
+          ],
+        },
+      },
+    );
+    await pictures(from, now, HOUR);
+    await builder.filmPhases(camera);
+    const made = encoded;
+    for (const day of [1, 2, 3]) {
+      await media.losePicturesBefore('a-camera', new Date(from + day * DAY));
+      await db.media.deleteMany({ kind: 'still', capturedAt: { $lt: new Date(from + day * DAY) } });
+      builder = start();
+      await builder.filmPhases(camera);
+    }
+    expect(encoded).toBe(made);
   });
 
   it('of a whole grow goes on past a split, where most of the plants remained', async () => {

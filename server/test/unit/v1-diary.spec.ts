@@ -1168,6 +1168,11 @@ describe('the chapters a diary is entered by', () => {
     await db.media.create([film('own', 'grow', startedAt, ended, { spanEndsAt: ended }), beside]);
     expect((await all()).films.map(one => one.mediaId)).toEqual(['own']);
 
+    // Come at the same instant, and there still.
+    await db.media.updateOne({ id: 'of-a-neighbour' }, { $set: { capturedAt: startedAt } });
+    expect((await all()).films.map(one => one.mediaId)).toEqual(['own']);
+    await db.media.updateOne({ id: 'of-a-neighbour' }, { $set: { capturedAt: onDay(2) } });
+
     // Come to a tent where another stood already.
     const came = onDay(20);
     await db.grows.updateOne({ id: GROW }, { $set: { placements: [{ id: 'one', spaceId: TENT, startedAt: came, endedAt: ended, plantIds: null }] } });

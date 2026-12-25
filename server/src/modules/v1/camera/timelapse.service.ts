@@ -346,6 +346,7 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
         const key = keyOfKept(span);
         if (wanted.has(key)) continue;
         wanted.set(key, stays);
+        await this.keepWhatIsGone(camera.id, span, spaceId, stays);
         // Made again it would lack the pictures retention has taken, or be swept at once.
         if (span.capturedAt <= keptSince) continue;
         if (endsAt !== null && Date.now() >= pastOnesUntil) continue;
@@ -360,6 +361,31 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     }
 
     await this.dropFilmsOfNoPhase(camera, wanted, keptSince);
+  }
+
+  /**
+   * A phase or a grow that ends, or whose end is put elsewhere, is another span, whose film is made anew. One retention has
+   * taken pictures of cannot be: it is the film of the new span as it is, where it shows nothing past it.
+   */
+  private async keepWhatIsGone(
+    cameraId: string,
+    span: FilmSpan & { spanEndsAt: Date },
+    spaceId: string,
+    stays: readonly CameraStay[],
+  ): Promise<void> {
+    if ((await this.media.filmsOfSpan(span)).length > 0) return;
+
+    const over = stays[stays.length - 1].endsAt;
+    const [gone] = (await this.media.keptFilmsOf(cameraId)).filter(
+      film =>
+        film.picturesGone &&
+        film.window === span.window &&
+        film.capturedAt.getTime() === span.capturedAt.getTime() &&
+        film.filmedIn?.includes(spaceId) &&
+        film.endsAt !== null &&
+        film.endsAt <= over,
+    );
+    if (gone) await this.media.moveSpanEnd(gone.id, span.spanEndsAt);
   }
 
   /** `grow` is the grow it is the whole of, null for a phase. */
@@ -1545,11 +1571,12 @@ const PACE_SLACK = 1.25;
 /**
  * Whether a film of a whole grow was cut for another length of it. The one of a place the grow left was made as it left,
  * and would go through its days ever more slowly than the films after it: it is made again as the grow gets a quarter
- * longer, and once it is over.
+ * longer, and once it is over. What is filmed of a grow gets shorter as well, day by day as retention takes the oldest
+ * pictures, which is no reason to make its later films again each time.
  */
 const outOfPace = (film: Pick<MediaDocument, 'framesEvery'>, interval: number, over: boolean): boolean => {
   const made = film.framesEvery ?? interval;
-  return Math.max(made / interval, interval / made) > (over ? 1.01 : PACE_SLACK);
+  return interval / made > (over ? 1.01 : PACE_SLACK) || made / interval > PACE_SLACK;
 };
 
 type KeptSpan = Pick<MediaDocument, 'window' | 'capturedAt' | 'spanEndsAt'>;

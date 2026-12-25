@@ -276,19 +276,22 @@ const cameWith = (film: WeekFilm, grow: Pick<GrowDocument, 'placements'>): boole
  * Those of the films the builder keeps that are of one stretch of the grow. One whose ends were put elsewhere since is
  * still of it while it shows nothing but it. After the longest, a short one is only told where the grow came to a place:
  * another grow beside this one may have begun a phase since the film of this one was made. One of another grow that was
- * there before this one came, or stayed on after it, shows days that are not this one's; one that begins with the stretch
- * is this one's also where it runs past an end put back since, until the builder has made it again.
+ * there before this one came, or stayed on after it, shows days that are not this one's. One that begins with the stretch
+ * and runs past an end put back since is this one's until the builder has made it again: where no other begins there, or
+ * it is that of a grow which came at the same instant and stayed on.
  */
-const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, lastDay: number, { grow, horizon, zone }: ChapterWorld): WeekFilm[] =>
-  films
-    .filter(
-      film =>
-        isKept(film) &&
-        (liesInAStay(film, grow) || film.capturedAt.getTime() === startsAt.getTime() || cameWith(film, grow)) &&
-        film.capturedAt >= startsAt &&
-        endOfFilm(film, horizon) <= endsAt &&
-        dayFromOf(film, grow, zone) <= lastDay,
-    )
+const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, lastDay: number, { grow, horizon, zone }: ChapterWorld): WeekFilm[] => {
+  const kept = films.filter(isKept);
+  const own = kept.filter(film => liesInAStay(film, grow));
+  const overrunning = kept.filter(
+    film =>
+      !own.includes(film) &&
+      (film.capturedAt.getTime() === startsAt.getTime() || cameWith(film, grow)) &&
+      !own.some(one => one.capturedAt.getTime() === film.capturedAt.getTime()),
+  );
+
+  return [...own, ...overrunning]
+    .filter(film => film.capturedAt >= startsAt && endOfFilm(film, horizon) <= endsAt && dayFromOf(film, grow, zone) <= lastDay)
     .sort((one, other) => leftOutBy([], other) - leftOutBy([], one))
     .reduce<WeekFilm[]>((told, film) => {
       const length = leftOutBy([], film);
@@ -296,6 +299,7 @@ const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, last
       return leftOutBy(told, film) === length && (told.length === 0 || came || length >= A_DAY_MS) ? [...told, film] : told;
     }, [])
     .sort((one, other) => showsFrom(one).getTime() - showsFrom(other).getTime());
+};
 
 const dayFromOf = (film: WeekFilm, grow: GrowDocument, zone: string | null): number =>
   Math.max(1, growDayAt(growOriginOf(grow), showsFrom(film), zone));

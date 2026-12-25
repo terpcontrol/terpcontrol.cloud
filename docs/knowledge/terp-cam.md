@@ -356,7 +356,8 @@ way and what the code has to respect. Internal notes on the camera exist.
   its own, so two weeks of drying ran longer than two months of flowering. The form is the session's choice:
   - One per place, all at one pace (`filmedFor`, the time any camera filmed the grow). The film of a place it has left is
     made again as the grow gets a quarter longer and once it is over (`outOfPace`), or a veg tent would run ever more
-    slowly than the tent after it - but no film retention took pictures of.
+    slowly than the tent after it - but never one retention took pictures of, which is also the film of its phase or
+    stay once that ends elsewhere (`keepWhatIsGone`).
   - Dark frames are chosen phase by phase, so the drying is in it, by every other frame, as a day of it would else run
     twice as long.
   - Only for a camera with Premium, as the film of a whole grow somebody asks for is; none where the grow is one phase in
