@@ -12,7 +12,7 @@ import { EntryDocument } from '@database/schemas/v1/entries.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
 import { isKept } from '../camera/film-periods';
-import { Chapter, chaptersOf, placementsOf } from '../grow/grow-phases';
+import { Chapter, chaptersOf, placementsOf, wholeStaysOf } from '../grow/grow-phases';
 import { spacesDuring } from '../grow/grow-places';
 import { growUpTo } from '../grow/grow-serialiser';
 import { GrowsService } from '../grow/grows.service';
@@ -103,7 +103,7 @@ export class GrowChaptersService {
    */
   private async filmsOfWhole(world: ChapterWorld, cameras: readonly CameraDocument[], chapters: readonly GrowChapter[]): Promise<ChapterFilm[]> {
     const { grow, grant, horizon, range } = world;
-    const stood = grow.placements.filter(stay => stay.plantIds === null);
+    const stood = wholeStaysOf(grow.placements);
     const spaceIds = stood.map(stay => stay.spaceId).filter((id): id is string => id !== null);
     const views = spaceIds.length > 0 ? viewsOf({ placements: stood, endedAt: grow.endedAt }, cameras, isOutsider(grant)) : [];
     const whole = { startsAt: growOriginOf(grow), endsAt: horizon };
@@ -268,18 +268,23 @@ const leavesOutLittle = (films: readonly ChapterFilm[], others: readonly Chapter
   return films.length > 0 && [...days].filter(day => !shown.has(day)).length <= Math.max(1, days.size * LEFT_OUT_SHARE);
 };
 
+/** Whether a film begins at the instant the grow came to a place. */
+const cameWith = (film: WeekFilm, grow: Pick<GrowDocument, 'placements'>): boolean =>
+  grow.placements.some(stay => stay.startedAt.getTime() === film.capturedAt.getTime());
+
 /**
  * Those of the films the builder keeps that are of one stretch of the grow. One whose ends were put elsewhere since is
  * still of it while it shows nothing but it. After the longest, a short one is only told where the grow came to a place:
  * another grow beside this one may have begun a phase since the film of this one was made. One of another grow that was
- * there before this one came, or stayed on after it, shows days that are not this one's.
+ * there before this one came, or stayed on after it, shows days that are not this one's; one that begins with the stretch
+ * is this one's also where it runs past an end put back since, until the builder has made it again.
  */
 const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, lastDay: number, { grow, horizon, zone }: ChapterWorld): WeekFilm[] =>
   films
     .filter(
       film =>
         isKept(film) &&
-        liesInAStay(film, grow) &&
+        (liesInAStay(film, grow) || film.capturedAt.getTime() === startsAt.getTime() || cameWith(film, grow)) &&
         film.capturedAt >= startsAt &&
         endOfFilm(film, horizon) <= endsAt &&
         dayFromOf(film, grow, zone) <= lastDay,
@@ -287,7 +292,7 @@ const keptWithin = (films: readonly WeekFilm[], { startsAt, endsAt }: Span, last
     .sort((one, other) => leftOutBy([], other) - leftOutBy([], one))
     .reduce<WeekFilm[]>((told, film) => {
       const length = leftOutBy([], film);
-      const came = grow.placements.some(stay => stay.startedAt.getTime() === film.capturedAt.getTime());
+      const came = cameWith(film, grow);
       return leftOutBy(told, film) === length && (told.length === 0 || came || length >= A_DAY_MS) ? [...told, film] : told;
     }, [])
     .sort((one, other) => showsFrom(one).getTime() - showsFrom(other).getTime());

@@ -377,6 +377,8 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
     const over = stays[stays.length - 1].endsAt;
     const isOpen = camera.removedAt === null && over.getTime() > Date.now();
 
+    const filmed = grow && (await this.filmedFor(grow.stays));
+
     for (let again = true; again && !this.work.isStopped;) {
       again = false;
       const [newest] = await this.media.latestPositions({ cameraId: camera.id, kind: 'still', stays }, 1);
@@ -386,9 +388,12 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       const [existing] = await this.media.filmsOfSpan(span);
       // From its first picture on: a camera hung up as the phase was nearly over would else show a few frames of it.
       const lasted = newest.capturedAt.getTime() - first.capturedAt.getTime();
-      const interval = frameIntervalOf(grow?.lastedMs ?? lasted, DEFAULT_FRAME_RATE);
+      const interval = frameIntervalOf(filmed ?? lasted, DEFAULT_FRAME_RATE);
       const due = isOpen ? Math.max(phaseRefreshMs(lasted), interval) : interval;
-      const reached = existing && (existing.withNights === true) === withNights ? coveredBy(existing) : null;
+      const reaches = existing ? coveredBy(existing) : null;
+      // Made again it would lack its beginning, which retention has taken; only one that shows another place goes all the same.
+      if (existing?.picturesGone && reaches && reaches < over) return;
+      const reached = (existing?.withNights === true) === withNights ? reaches : null;
       // One that runs past the camera's stay was made as the camera was moved, and shows the place it came to.
       const covered = reached && reached < over && !(grow && outOfPace(existing, interval, grow.over)) ? reached : null;
       if (covered && newest.capturedAt.getTime() - covered.getTime() < due) return;
@@ -431,6 +436,25 @@ export class TimelapseService implements OnModuleInit, OnApplicationShutdown {
       });
       if (made) this.retried.delete(tried);
     }
+  }
+
+  /**
+   * How long a grow was filmed, by whichever camera in whichever of its places: what the films of it share a minute by.
+   * Counted from its first picture, as a grow of months whose camera came for the last weeks would else be a few seconds.
+   */
+  private async filmedFor(grow: GrowStay['stays']): Promise<number> {
+    const cameras = await this.cameras.everIn(grow.map(stay => stay.spaceId));
+    const filters = cameras.flatMap(({ id, ...camera }) =>
+      grow.flatMap(({ spaceId, startsAt, endsAt }) => {
+        const stays = staysIn(camera, [spaceId], { startsAt, endsAt: endsAt ?? STILL_GOING });
+        return stays.length > 0 ? [{ cameraId: id, kind: 'still' as const, stays }] : [];
+      }),
+    );
+    const ends = await Promise.all(
+      filters.flatMap(filter => [this.media.firstPosition(filter), this.media.latestPositions(filter, 1).then(([one]) => one)]),
+    );
+    const times = ends.flatMap(one => (one ? [one.capturedAt.getTime()] : []));
+    return times.length > 0 ? Math.max(...times) - Math.min(...times) : 0;
   }
 
   /**

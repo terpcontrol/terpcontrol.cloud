@@ -1689,6 +1689,27 @@ describe('the films', () => {
       expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-own');
     });
 
+    it('plays the film kept of a grow some plants of which were moved away, and came back', () => {
+      const stay = running.placements[0];
+      const split = '2026-09-10T08:00:00.000Z';
+      state.grows = [
+        {
+          ...running,
+          placements: [
+            { ...stay, endedAt: split },
+            { ...stay, id: 'stay-2', startedAt: split, plantIds: ['stayed'] },
+            { ...stay, id: 'stay-3', startedAt: '2026-09-12T08:00:00.000Z', plantIds: ['back'] },
+          ],
+        },
+      ];
+      state.films = [ofPhase({ id: 'film-own', capturedAt: running.startedAt, window: 'grow', render: null, keptOfGrow: true })];
+      const { container } = drawPage(delivering);
+      fireEvent.click(screen.getByRole('button', { name: 'Whole grow' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Play the film' }));
+
+      expect(container.querySelector('video')).toHaveAttribute('src', '/media/film-own');
+    });
+
     it('plays the film the server keeps of the phase without offering its rest, and one´s own while that is not a day behind', () => {
       const kept = ofPhase({ id: 'film-kept', render: null, keptOfPhase: true, createdAt: '2026-09-18T12:00:00.000Z' });
       const played = (films: ReturnType<typeof ofPhase>[]) => {

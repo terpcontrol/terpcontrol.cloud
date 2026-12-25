@@ -1,7 +1,7 @@
 import { Model, QueryFilter } from 'mongoose';
 import { AccessRange } from '@common/v1/access.types';
 import { CameraView, EVER, PlacedCamera, filmedOnlyIn, staysIn, stillsSeen } from '@common/v1/camera-placements';
-import { isCut, livedStays } from '@common/v1/grow-sight';
+import { isCut, livedStays, spellsOf } from '@common/v1/grow-sight';
 import { Span, picturesWithinRange } from '@common/v1/range';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
@@ -33,7 +33,7 @@ const STILL_WINDOW_MS = 90 * 60 * 1000;
 
 /** A camera's time in front of a grow during one of its stays. */
 export interface GrowView extends CameraView {
-  /** The stay all of a film has to be taken in to count: for a reader whom the place is not open to. Null for everybody else. */
+  /** The time in the place all of a film has to be taken in to count: for a reader whom the place is not open to. Null for everybody else. */
   within: Span | null;
 }
 
@@ -46,18 +46,26 @@ export const viewsOf = (
   grow: Pick<GrowDocument, 'placements' | 'endedAt'>,
   cameras: readonly (PlacedCamera & Pick<CameraDocument, 'id'>)[],
   outsider: boolean,
-): GrowView[] =>
-  livedStays(grow).flatMap((stay, index) => {
+): GrowView[] => {
+  const lived = livedStays(grow);
+  const spells = spellsOf(lived);
+
+  return lived.flatMap((stay, index) => {
     const wholeFilms = outsider || isCut(stay);
     const during = { startsAt: index === 0 && !wholeFilms ? EVER.startsAt : stay.startedAt, endsAt: stay.endedAt ?? EVER.endsAt };
     if (stay.spaceId === null || during.endsAt <= during.startsAt) return [];
 
     const place = stay.spaceId;
+    const spell = spells.find(
+      one => one.spaceId === place && one.startedAt <= stay.startedAt && (one.endedAt === null || one.endedAt >= during.endsAt),
+    )!;
+    const within = wholeFilms ? { startsAt: spell.startedAt, endsAt: spell.endedAt ?? EVER.endsAt } : null;
     return cameras.flatMap(camera => {
       const stays = staysIn(camera, [place], during);
-      return stays.length > 0 ? [{ id: camera.id, stays, within: wholeFilms ? during : null }] : [];
+      return stays.length > 0 ? [{ id: camera.id, stays, within }] : [];
     });
   });
+};
 
 /** The films these views reach into, and only the ones wholly inside a stay where the view says so. */
 const filmsSeen = (views: readonly GrowView[]): QueryFilter<MediaDocument> => ({

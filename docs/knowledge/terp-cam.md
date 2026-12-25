@@ -351,19 +351,25 @@ way and what the code has to respect. Internal notes on the camera exist.
   whose access ended within a phase. A pass begins films of phases that are over for 15 minutes only, since an install
   new to them has years of those and the next day's film waits for the pass to end. A film whose camera was moved while it
   was made is not stored (`stoodSo`, the rolling films too): it would show the new place to those who may see the old.
-- **The whole grow has a kept film as well** (`growStaysOf`, `isKeptOfAGrow`, `keptOfGrow`; Chris, 2026-12-25: the film of the
-  whole grow was wrong). Until then its card played the films of the phases one after another, each cut to a minute of its
-  own, so two weeks of drying ran longer than two months of flowering. The form is the session's choice: one per place, all at the pace of the
-  whole grow (`lastedMs`; the film of a place it has left is made again as the grow gets a quarter longer and once it is over,
-  `outOfPace`, or a veg tent would run ever more slowly than the tent after it); dark frames chosen phase by phase, so the drying is in it, by every other frame, as a day of it would else
-  run twice as long. Only for a camera with Premium, as the film of a whole grow somebody asks for is; none where the grow
-  is one phase in one place, whose film shows the same. `GrowChaptersService.filmsOfWhole` tells it (`films` beside the chapters)
-  while it leaves out next to nothing the chapters show, and only one that lies in a stay of this grow (`liesInAStay`):
-  two grows in one tent have a film each, told apart by nothing but when they begin and end; else the phases' films are
-  played, as without Premium. The camera page has no such answer and picks from the camera's own films, so it leaves out
-  a kept film that begins before the grow came to the place (`cameAt`, `film-spans.ts`): it is of a grow that stood there
-  already. Where Premium ends during a grow, the kept film stays and is filmed on no more: the diary goes back to the
-  phases' films once it falls behind, the camera page goes on playing it (left so by the session, 2026-12-25; not put to Chris as a question).
+- **The whole grow has a kept film as well** (`growStaysOf`, `isKeptOfAGrow`, `keptOfGrow`; Chris, 2026-12-25: the film of
+  the whole grow was wrong). Until then its card played the films of the phases one after another, each cut to a minute of
+  its own, so two weeks of drying ran longer than two months of flowering. The form is the session's choice:
+  - One per place, all at one pace (`filmedFor`, the time any camera filmed the grow). The film of a place it has left is
+    made again as the grow gets a quarter longer and once it is over (`outOfPace`), or a veg tent would run ever more
+    slowly than the tent after it - but no film retention took pictures of.
+  - Dark frames are chosen phase by phase, so the drying is in it, by every other frame, as a day of it would else run
+    twice as long.
+  - Only for a camera with Premium, as the film of a whole grow somebody asks for is; none where the grow is one phase in
+    one place, whose film shows the same.
+  - A split does not end it where plants remained: stays that follow on one another in a place count as one (`spellsOf`),
+    for what a stranger may watch too.
+  - `GrowChaptersService.filmsOfWhole` tells it (`films` beside the chapters) while it leaves out next to nothing the
+    chapters show; else the phases' films are played, as without Premium. Of two grows in one tent each has its film, told
+    apart only by when they begin and end: it has to lie in a stay of this grow (`liesInAStay`) or begin with one.
+  - The camera page picks from the camera's own films, so it leaves out a kept film that begins before the grow came to the
+    place (`cameAt`, `film-spans.ts`): it is of a grow that stood there already.
+  - Where Premium ends during a grow, the kept film stays and is filmed on no more: the diary goes back to the phases'
+    films once it falls behind, the camera page goes on playing it (left so by the session; not put to Chris as a question).
 - **A chapter plays the kept film**, one for a stretch, and the week films only for a day or more no phase film shows. One
   somebody asked for is played instead while it leaves out less than a day of it (`filmsToldOf`), on the camera page too (`filmOf`).
 - Every pass looks at every stay of the camera's places, so grows from before have the parts made too, also from thinned

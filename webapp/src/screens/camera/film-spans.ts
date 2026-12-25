@@ -27,13 +27,15 @@ type Of = Pick<FilmSpan, 'span' | 'body' | 'cameAt'>;
 /** Where the phase being filmed began, which is the grow's own record and never a day counter read backwards. */
 export const phaseStart = (grow: GrowListItem | null): string | null => grow?.phases.at(-1)?.startedAt ?? null;
 
-/** When a grow came to a place, the last time it did. */
+/** When a grow came to a place, the last time it did: a split opens a stay of its own for the plants that remained there. */
 const cameTo = (grow: GrowListItem, spaceId: string | null): string | null =>
   grow.placements
     .filter(stay => stay.spaceId === spaceId)
-    .map(stay => stay.startedAt)
-    .sort((one, other) => Date.parse(one) - Date.parse(other))
-    .at(-1) ?? null;
+    .sort((one, other) => Date.parse(one.startedAt) - Date.parse(other.startedAt))
+    .reduce<{ from: string; until: number } | null>((spell, { startedAt, endedAt }) => {
+      const until = endedAt === null ? Infinity : Date.parse(endedAt);
+      return spell && Date.parse(startedAt) <= spell.until ? { from: spell.from, until: Math.max(spell.until, until) } : { from: startedAt, until };
+    }, null)?.from ?? null;
 
 /**
  * The end of the first whole week this camera took pictures in, on the

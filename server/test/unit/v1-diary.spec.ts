@@ -1176,6 +1176,32 @@ describe('the chapters a diary is entered by', () => {
     expect((await all()).films).toEqual([]);
   });
 
+  it('tell the film of a grow whose end was put back until it is made again, and one that runs past a split, to a stranger too', async () => {
+    const { startedAt } = (await db.grows.findOne({ id: GROW }).lean())!;
+    const split = onDay(20);
+    await db.media.create([film('whole', 'grow', startedAt, onDay(31, -8), { spanEndsAt: new Date(8.64e15) })]);
+    await db.grows.updateOne(
+      { id: GROW },
+      {
+        $set: {
+          placements: [
+            { id: 'one', spaceId: TENT, startedAt, endedAt: split, plantIds: null },
+            { id: 'gone', spaceId: 'space-elsewhere', startedAt: split, endedAt: null, plantIds: ['a-plant'] },
+            { id: 'stayed', spaceId: TENT, startedAt: split, endedAt: null, plantIds: ['another-plant'] },
+          ],
+        },
+      },
+    );
+    const told = async (ctx?: AccessContext) => (await all(ctx)).films.map(one => one.mediaId);
+    expect(await told()).toEqual(['whole']);
+    expect(await told(await linked({ startsAt: null, endsAt: null }))).toEqual(['whole']);
+
+    await db.grows.updateOne({ id: GROW }, { $set: { endedAt: onDay(29) } });
+    expect(await told()).toEqual(['whole']);
+    // It shows the place after the grow.
+    expect(await told({ ...anonymous, shareToken: 'chapters' })).toEqual([]);
+  });
+
   it('tell the whole grow by the films of its places, one after the other, and by none while one of them is missing', async () => {
     const moved = onDay(20);
     await db.spaces.create({ id: 'space-dry', ownerId: OWNER, kind: 'tent', name: 'Dry' });

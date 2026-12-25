@@ -1452,7 +1452,7 @@ describe('the film the builder keeps of a phase', () => {
         },
       },
     );
-    await pictures(now - 30 * DAY, now, HOUR);
+    await pictures(now - 30 * DAY, now, 20 * 60 * 1000);
 
     premium = { ...PREMIUM, enforced: true };
     builder = start();
@@ -1513,6 +1513,68 @@ describe('the film the builder keeps of a phase', () => {
     await builder.filmPhases(camera);
     await builder.filmPhases(camera);
     expect(encoded).toBe(made + 2);
+  });
+
+  it('of a whole grow is not made again once retention took the pictures it begins with', async () => {
+    const from = midnight(30);
+    const moved = midnight(20);
+    await grow(
+      [['veg', from]],
+      [
+        [TENT, from, moved],
+        ['another-tent', moved, null],
+      ],
+    );
+    await pictures(from, moved, HOUR);
+    await db.cameras.updateOne(
+      { id: 'a-camera' },
+      { $set: { spaceId: null, placements: [{ spaceId: TENT, startedAt: new Date(from - DAY), endedAt: new Date(moved) }] } },
+    );
+    await builder.filmPhases(camera);
+    const whole = async () => (await films()).find(film => film.window === 'grow')!;
+    const before = await whole();
+
+    // Premium lapsed for a while and the older pictures went, then it came back and the grow went on.
+    await media.losePicturesBefore('a-camera', new Date(from + 5 * DAY));
+    await db.media.deleteMany({ kind: 'still', capturedAt: { $lt: new Date(from + 5 * DAY) } });
+    await db.media.updateOne({ id: before.id }, { $set: { framesEvery: before.framesEvery! / 3 } });
+    builder = start();
+    const made = encoded;
+    await builder.filmPhases(camera);
+    expect(encoded).toBe(made);
+    expect(await whole()).toMatchObject({ id: before.id, lengthSeconds: before.lengthSeconds });
+  });
+
+  it('of a whole grow goes on past a split, where most of the plants remained', async () => {
+    const split = begun + 6 * DAY;
+    await pictures(begun, now, every);
+    await grow(
+      [
+        ['veg', begun],
+        ['bloom', bloom],
+      ],
+      [
+        [TENT, begun, split],
+        ['another-tent', split, null, ['gone']],
+        [TENT, split, null, ['stayed']],
+      ],
+    );
+    await builder.filmPhases(camera);
+    expect(await kept('grow')).toEqual([[begun, lastOf(begun, now)]]);
+  });
+
+  it('of a whole grow whose camera came late lasts as long as the pictures there are allow', async () => {
+    await grow(
+      [
+        ['veg', midnight(100)],
+        ['bloom', midnight(80)],
+      ],
+      [[TENT, midnight(100), null]],
+    );
+    await pictures(now - 10 * DAY, now, 20 * 60 * 1000);
+    await builder.filmPhases(camera);
+    const [phase, whole] = ['phase', 'grow'].map(async window => (await films()).find(film => film.window === window)!.lengthSeconds!);
+    expect(await whole).toBe(await phase);
   });
 
   it('is made of a whole grow of one phase a place, whose own films go at a pace each', async () => {
