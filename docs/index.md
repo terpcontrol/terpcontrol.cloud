@@ -46,6 +46,7 @@ matters are not kept here - is [ADR 0003](adr/0003-knowledge-base.md).
 - [MongoDB upgrade](runbooks/mongodb-upgrade.md) - `./up.sh` stops on the MongoDB data, or the supported MongoDB release is raised
 - [MQTTS certificates](runbooks/mqtts-certificates.md) - a certificate nears its end, MQTTS is switched, or the CA key is at stake
 - [Production hotfix](runbooks/production-hotfix.md) - production needs a fix but cannot take master yet
+- [Restore master](runbooks/restore-master.md) - `master` was reset or force-pushed by accident, e.g. with GitHub's "Discard commits" button
 - [Restore device settings](runbooks/restore-device-config.md) - a device's settings were changed by accident
 - [Connect a device](runbooks/connect-a-device.md) - a device is set up, moved to another server, claimed, or refuses to register
 - [Move a device's history](runbooks/move-a-device-history.md) - a device comes back from another install (staging, a test stack) and its readings, pictures and diary have to follow it; never hand it the other install's firmware
