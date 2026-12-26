@@ -1,7 +1,7 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
 updated: 2026-12-26
-source: the measurements behind #351, what a pull request waited for (2026-12-26); the 502 of #301's staging-firmware job (2026-12-23); Chris on the self-hosted runner and its setup (2026-12-18); the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
+source: the failed checkouts of #352 and #353 on the self-hosted runner (2026-12-26); the measurements behind #351, what a pull request waited for (2026-12-26); the 502 of #301's staging-firmware job (2026-12-23); Chris on the self-hosted runner and its setup (2026-12-18); the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
   - docker-compose.yaml
@@ -134,6 +134,15 @@ document holds what those comments cannot: the rules behind them, the settings t
   (seen 2026-12-26), so three jobs of a run go side by side.
   Together they may take the whole VM, so memory is what limits a job there: eslint's `--concurrency` saves 5 to 7
   seconds and costs 0.8 to 0.9 GB more, and stays off for that (2026-12-26).
+- **`File was unable to be removed ... EACCES` in `actions/checkout`** means root-owned files in the runner's work
+  directory, not a fault of the pull request. On 2026-12-26 they lay in `.garmin-cache/Devices` and failed seven jobs
+  of #353 and one of #352 before their first own step. The Garmin build container runs as root and gives its files to
+  the runner's user only as it exits (`cleanup` in `garmin-buildcontainer/build-app.sh`). The likely source is a
+  `garmin` job of #351 that was cancelled in the middle of its build that day, so the hand-over never ran; nobody has
+  looked at the runner itself yet. Re-running does not help while the files are there, and a job on another of the
+  three containers can still pass. Delete `.garmin-cache` in the work directory as root, then re-run the failed jobs:
+  it holds only device definitions, which come back from `actions/cache` or from Garmin. Until the job cleans up
+  after a cancelled build, it can happen again.
 - **ARM64, where hosted runners are x86.** Every job builds there: `build-fw.sh` built all variants in the runner
   (17 minutes with an empty cache, PlatformIO's downloads most of it) and the Garmin build container builds on ARM64
   (2026-12-18). A failure that only the self-hosted runner shows may be the architecture.
