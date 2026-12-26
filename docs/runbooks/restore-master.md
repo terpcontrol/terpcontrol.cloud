@@ -32,7 +32,9 @@ Pushing `master` needs Chris's word for that one restore ([development workflow]
 4. **Check:** `git ls-remote origin refs/heads/master` shows `GOOD`, and no pull request was closed by the reset
    (`gh pr list --state closed`).
 5. **Deploys:** the push starts a Deploy run, as every push to `master` does: staging again, then production waiting
-   for approval. A run from before the reset may be waiting for the same commit; approve one of them. The reset
+   for approval. The Garmin app is built too, because the push spans the whole history; it is only attached to the
+   run, nothing is published. Firmware goes by the last release and was skipped on 2026-12-26.
+   A run from before the reset may be waiting for the same commit; approve one of them. The reset
    itself runs the workflows of the commit it went to; the original's only build.
 6. **Other checkouts** that fetched in between need another `git fetch`; nothing may be merged or pushed from the
    reset `master`.
