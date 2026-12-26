@@ -3,7 +3,7 @@
 `npm test` (from `server/`) runs both suites: the unit specs in `unit/` first, then the integration specs in
 `specs/`. Everything either needs is started for it; there is nothing to set up beyond `npm install`. Each has its
 own jest config (`jest.unit.config.js`, `jest.integration.config.js`) and can be run on its own with `npm run
-test:unit` / `npm run test:integration`.
+test:unit` / `npm run test:integration`. Neither checks types: `npm run typecheck` does, for all of `src/` and `test/`.
 
 A green run prints the totals and nothing else. A failing spec file prints as jest always does, and each failing test
 in it also prints what the server logged while it ran (`server-log-environment.mjs`), so a red run in CI explains
@@ -46,8 +46,9 @@ where it needs a particular camera, answers one of them itself.
 - `support/api.ts` creates sessions (`createAccount`, `loginAsAdmin`, `demoSession`). Each client sends its own
   `X-Forwarded-For`, because the API rate-limits per address and specs would otherwise exhaust each other's budget.
 - `support/device.ts` registers and claims devices, and `startSimulator` stands in for firmware on the MQTT bus.
-- Every spec makes its own users and devices with unique names: one database and one app process are shared by the
-  whole run.
+- Every spec makes its own users and devices with unique names: it shares a database and an app process with the other
+  specs of its lane. A lane is one jest worker's stack (`global-setup.ts`); which specs meet in it changes from run to
+  run, and inside it they run one after another. `-w 1` runs them all in one.
 - The cameras a spec adds are taken down when it ends (`support/spec-setup.ts`). The poller would go on reading them
   for the rest of the run, and a later spec's own camera would wait its turn behind them.
 

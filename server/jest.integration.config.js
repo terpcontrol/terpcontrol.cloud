@@ -4,7 +4,7 @@
  * can inspect. See test/README.md.
  */
 module.exports = {
-  preset: 'ts-jest',
+  transform: { '^.+\\.ts$': ['ts-jest', { tsconfig: 'tsconfig.integration.json' }] },
   testEnvironment: '<rootDir>/test/server-log-environment.mjs',
   reporters: ['<rootDir>/test/quiet-reporter.mjs', 'summary'],
   rootDir: '.',
@@ -13,9 +13,11 @@ module.exports = {
   globalSetup: '<rootDir>/test/global-setup.ts',
   globalTeardown: '<rootDir>/test/global-teardown.ts',
   setupFilesAfterEnv: ['<rootDir>/test/support/spec-setup.ts'],
-  // One app process and one database are shared by every spec; serial execution
-  // keeps rate limits, MQTT traffic and admin-visible listings predictable.
-  maxWorkers: 1,
+  // Each worker has an app process, a database and a broker to itself
+  // (test/global-setup.ts) and runs its specs one after another, which keeps
+  // rate limits, MQTT traffic and admin-visible listings predictable. The specs
+  // mostly wait, so three fit four CPUs; each costs about half a gigabyte.
+  maxWorkers: 3,
   // Its own cache directory. The two suites transpile the same `src/` files with
   // different module settings - this one to CommonJS, the unit suite to ESM -
   // and jest's default cache is one directory shared by both. Two

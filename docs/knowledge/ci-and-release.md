@@ -1,7 +1,7 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-23
-source: the 502 of #301's staging-firmware job (2026-12-23); Chris on the self-hosted runner and its setup (2026-12-18); the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
+updated: 2026-12-26
+source: the measurements behind #351, what a pull request waited for (2026-12-26); the 502 of #301's staging-firmware job (2026-12-23); Chris on the self-hosted runner and its setup (2026-12-18); the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
   - docker-compose.yaml
@@ -67,6 +67,14 @@ document holds what those comments cannot: the rules behind them, the settings t
   `firmware`, `docs`, `audit`, `garmin`, `shared-types` and `changelog` (since 2026-12-17), and one approving review.
   A branch from before `changelog` existed waits for that check until it merges `master` in. A job that `detect` skipped counts as passed; a new job is required only once
   it is added to the branch protection.
+- **`server` only gathers** `server-unit` and `server-integration`, which run beside each other where two runners are
+  free (#351); lint and types are with the integration suite, the shorter of the two. `server` is the one the branch
+  protection names, and it runs `always()`: a job behind a failed `needs` is skipped, which would count as passed.
+- **A push cancels the run of the push before it** (#351). It held the runners the new run waited for: on 2026-12-24
+  runs of one branch overlapped for hours. This is for pull requests only; what a deploy may cancel is under
+  [Rules](#rules).
+- **The webapp is type-checked and bundled once**, by `docker-webapp` (its build runs `npm run build`, tests
+  included in the type check); the `webapp` job lints and tests.
 - **Generated contract.** `shared-types` regenerates and fails on any diff, so a commit that runs `npm run generate`
   carries everything it writes, including drift from earlier edits to doc comments in `src/`. A merge conflict in
   `v1.d.ts`, `openapi-schemas.json` or `v1-schemas/` is resolved by regenerating, never by hand. The generator
@@ -110,8 +118,11 @@ document holds what those comments cannot: the rules behind them, the settings t
   the image layers. A hook after every job prunes stopped containers and week-old build cache. There the `firmware`
   and `garmin` jobs skip `setup-buildx-action` and the gha cache: their build containers come from the runner's own
   docker and its layers, so only the first run builds them from scratch ([Known gaps](#known-gaps)). `docker-server`
-  and `docker-webapp` keep the gha cache, one scope per architecture (`runner.arch`), since ARM64 and x86 builds in
-  one scope would overwrite each other.
+  and `docker-webapp` do the same, and `setup-node` caches npm on hosted runners alone (#351).
+- **Nothing is cached through GitHub from there.** The upload goes over the machine's own line: `docker-server` built
+  in 25 seconds and then sent its layers for four minutes, and each npm cache took 40 to 60 seconds more. None of it
+  came back, either: a cache belongs to the pull request that wrote it, and 700 entries were pushing each other out of
+  the repository's 10 GB (2026-12-26). The runner keeps `~/.npm` and its docker layers itself.
 - **4 CPUs and 8 GB, and a disk guard** (2026-12-18). The first full run on the runner, with all 12 CPUs of the
   machine visible, had jest start a worker - each with its own in-memory MongoDB - per CPU; MongoDB timed out and
   workers were killed for memory. The same run filled the disk Docker Desktop shares between every stack of the
@@ -119,7 +130,10 @@ document holds what those comments cannot: the rules behind them, the settings t
   and a hook before and after every job, and every 10 minutes in between, throws the runner's images and cache away
   when that disk has under 20 GB free. The timer came after the disk ran full under an idle runner holding 18 GB
   (2026-12-23): the other stacks fill it too, and every job of the next run then failed before its first step with
-  `No space left on device`.
+  `No space left on device`. Since then there are three such containers, each on four CPUs of its own with 5 GB
+  (seen 2026-12-26), so three jobs of a run go side by side.
+  Together they may take the whole VM, so memory is what limits a job there: eslint's `--concurrency` saves 5 to 7
+  seconds and costs 0.8 to 0.9 GB more, and stays off for that (2026-12-26).
 - **ARM64, where hosted runners are x86.** Every job builds there: `build-fw.sh` built all variants in the runner
   (17 minutes with an empty cache, PlatformIO's downloads most of it) and the Garmin build container builds on ARM64
   (2026-12-18). A failure that only the self-hosted runner shows may be the architecture.

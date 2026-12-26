@@ -1,8 +1,19 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
-/** Where globalSetup hands the running stack over to the worker processes. */
-const CONTEXT_FILE = join(__dirname, '..', '.tmp', 'context.json');
+/**
+ * The suite runs in lanes: every jest worker has a server, a database, a broker
+ * and the fakes to itself, and the specs it is given run one after another
+ * against them. A lane is numbered as jest numbers its workers; globalSetup,
+ * which runs in none of them, names the lane it is starting instead.
+ */
+const OWN_LANE = process.env.JEST_WORKER_ID ?? '1';
+
+/** What a lane keeps on disk: the server's logs, the ffmpeg shim's state and the context below. */
+export const laneDirectory = (lane = OWN_LANE): string => join(__dirname, '..', '.tmp', `lane-${lane}`);
+
+/** Where globalSetup hands a lane's running stack over to its worker process. */
+const contextFile = (lane = OWN_LANE): string => join(laneDirectory(lane), 'context.json');
 
 export interface HarnessContext {
   /** Base URL of the API under test, e.g. http://127.0.0.1:34567 */
@@ -22,15 +33,15 @@ export interface HarnessContext {
   appEnv: Record<string, string>;
 }
 
-export const writeContext = (context: HarnessContext): void => {
-  mkdirSync(dirname(CONTEXT_FILE), { recursive: true });
-  writeFileSync(CONTEXT_FILE, JSON.stringify(context, null, 2));
+export const writeContext = (lane: string, context: HarnessContext): void => {
+  mkdirSync(laneDirectory(lane), { recursive: true });
+  writeFileSync(contextFile(lane), JSON.stringify(context, null, 2));
 };
 
 export const readContext = (): HarnessContext => {
   try {
-    return JSON.parse(readFileSync(CONTEXT_FILE, 'utf8'));
+    return JSON.parse(readFileSync(contextFile(), 'utf8'));
   } catch {
-    throw new Error(`No harness context at ${CONTEXT_FILE}. Run the suite through jest so globalSetup starts the stack.`);
+    throw new Error(`No harness context at ${contextFile()}. Run the suite through jest so globalSetup starts the stack.`);
   }
 };

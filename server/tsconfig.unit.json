@@ -9,7 +9,12 @@
     // then has to resolve as a named export. `Connection` from mongoose is not
     // one: the package leaves it out of its ESM surface on purpose.
     "emitDecoratorMetadata": false,
-    "noEmit": true
+    // ts-jest then only transpiles each file. Checking types there built the
+    // whole program again in every worker; `npm run typecheck` does it once.
+    "isolatedModules": true,
+    "noEmit": true,
+    // mongodb-memory-server's own declarations name a type nothing here installs.
+    "skipLibCheck": true
   },
   "include": ["src/**/*.ts", "test/unit/**/*.ts", "test/fixtures/**/*.ts", "test/support/zip.ts"]
 }

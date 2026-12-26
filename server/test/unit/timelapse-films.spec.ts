@@ -86,8 +86,12 @@ const failing = async (): Promise<void> => {
 
 /** Pictures every `every` from one instant to before another. */
 const pictures = async (from: number, to: number, every: number): Promise<void> => {
-  for (let at = from; at < to; at += every) {
-    await media.storeBytes({ kind: 'still', mime: 'image/jpeg', cameraId: 'a-camera', capturedAt: new Date(at) }, picture);
+  const times = Array.from({ length: Math.max(0, Math.ceil((to - from) / every)) }, (_, index) => from + index * every);
+  // Side by side, some at a time: a film of a month is of thousands of them.
+  while (times.length > 0) {
+    await Promise.all(
+      times.splice(0, 50).map(at => media.storeBytes({ kind: 'still', mime: 'image/jpeg', cameraId: 'a-camera', capturedAt: new Date(at) }, picture)),
+    );
   }
 };
 
@@ -1290,7 +1294,7 @@ describe('the film the builder keeps of a phase', () => {
   it('leaves a film somebody asked for of the same phase alone', async () => {
     await pictures(begun, now, every);
     await grow([['veg', begun]]);
-    const asked = await make({ window: 'phase', startsAt: iso(begun), endsAt: iso(now), overlays: { dayCounter: true } });
+    const asked = await make({ window: 'phase', startsAt: iso(begun), endsAt: iso(now), framesPerSecond: 12 });
 
     await builder.filmPhases(camera);
     await db.grows.deleteOne({ id: 'a-grow' });
@@ -1561,7 +1565,8 @@ describe('the film the builder keeps of a phase', () => {
     await db.cameras.updateOne({ id: 'a-camera' }, { $set: { placements: [{ spaceId: TENT, startedAt: new Date(from), endedAt: null }] } });
     await grow([['veg', from]], [[TENT, from, null]], ended, 'short');
     await grow([['veg', from]], [[TENT, from, null]], null, 'long');
-    await pictures(from, now - 3 * DAY, HOUR);
+    // Whole days, so that what is counted in days below does not turn on the hour the suite runs at.
+    await pictures(from, midnight(3), HOUR);
     await builder.filmPhases(camera);
     const lengths = async () => (await kept()).map(([begins, ends]) => Math.round((ends - begins) / DAY));
     expect(await lengths()).toEqual([15, 37]);

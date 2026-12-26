@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // As in tsconfig.unit.json: ts-jest transpiles, `npm run typecheck` checks.
+    "isolatedModules": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["test/specs/**/*.ts", "test/support/**/*.ts", "test/global-*.ts"]
+}

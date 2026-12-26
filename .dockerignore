@@ -9,6 +9,7 @@ webapp/.env.local
 server/test
 server/jest.integration.config.js
 server/jest.unit.config.js
+server/tsconfig.integration.json
 server/tsconfig.unit.json
 .git
 .gitignore

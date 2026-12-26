@@ -27,11 +27,8 @@ const waitForBrokerClient = (aedes: import('aedes').Aedes, timeoutMs: number): P
     });
   });
 
-export default async ({ maxWorkers }: { maxWorkers: number }): Promise<void> => {
-  // The config says one worker, and `-w` on the command line would overrule it: a spec that ends takes down every
-  // camera, and one that drops the broker drops it for whichever runs beside it.
-  if (maxWorkers !== 1) throw new Error('The integration specs share one server and run one after another: leave out --maxWorkers (-w)');
-
+/** Starts a lane's server and everything it talks to, and answers how to stop them. */
+const startLane = async (lane: string): Promise<() => Promise<void>> => {
   const influxStore = new InfluxStore();
   const mailStore = new MailStore();
 
@@ -54,6 +51,7 @@ export default async ({ maxWorkers }: { maxWorkers: number }): Promise<void> => 
   brokerConnected.catch(() => undefined);
 
   const appEnvironment = {
+    lane,
     port,
     mongoUri,
     mqttHost: '127.0.0.1',
@@ -85,13 +83,20 @@ export default async ({ maxWorkers }: { maxWorkers: number }): Promise<void> => 
       Object.entries(buildEnv(appEnvironment)).filter(([key, value]) => value !== undefined && process.env[key] !== value),
     ) as Record<string, string>,
   };
-  writeContext(context);
+  writeContext(lane, context);
 
-  (globalThis as Record<string, unknown>).__HARNESS_TEARDOWN__ = async () => {
+  return async () => {
     await app.stop();
     await new Promise<void>(resolve => smtp.server.close(() => resolve()));
     await new Promise<void>(resolve => influx.server.close(() => resolve()));
     await broker.close();
     await mongo.stop();
   };
+};
+
+/** One lane per jest worker, which `-w` sets as it sets the workers: `-w 1` is one server for the whole run. */
+export default async ({ maxWorkers }: { maxWorkers: number }): Promise<void> => {
+  const lanes = await Promise.all(Array.from({ length: maxWorkers }, (_, index) => startLane(String(index + 1))));
+
+  (globalThis as Record<string, unknown>).__HARNESS_TEARDOWN__ = () => Promise.all(lanes.map(stop => stop()));
 };

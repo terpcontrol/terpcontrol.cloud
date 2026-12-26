@@ -159,7 +159,9 @@ And before committing:
 
 And before committing:
 1. `npm run lint:fix`
-2. `npm run build`
+2. `npm run typecheck`
+3. `npm run build`
+4. `npm test`
 
 ### Shared types
 
