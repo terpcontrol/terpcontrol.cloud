@@ -253,6 +253,62 @@ describe('the build a device is put on by hand', () => {
     ]);
   });
 
+  it('lists the versions installed so far only once unfolded, each with what it changed, ten at a time', async () => {
+    const install = (id: string, day: string, firmware: object | null) => ({
+      id,
+      kind: 'system',
+      source: 'device',
+      deviceId: 'sim-controller-1',
+      occurredAt: `2025-09-${day}T10:00:00.000Z`,
+      message: { key: 'message-firmware-update-complete-with-ids', params: ['0ld0ld0 -> a1b2c3d'] },
+      text: null,
+      firmware,
+    });
+    const pages: Record<string, object> = {
+      first: {
+        items: [
+          install('up-3', '20', { id: 'fw-old', version: 'a1b2c3d-back', previousId: 'fw-new' }),
+          install('up-2', '15', { id: 'fw-new', version: 'e4f5a6b-new', previousId: null }),
+        ],
+        nextCursor: 'more',
+      },
+      more: { items: [install('up-1', '01', null)], nextCursor: null },
+    };
+    await drawWith(controller());
+    const drawn = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string, query?: unknown, ...rest) =>
+      path === '/entries'
+        ? (Promise.resolve(pages[(query as { cursor?: string }).cursor ?? 'first']) as never)
+        : drawn(path, query as never, ...rest),
+    );
+    const asked = () => vi.mocked(api.get).mock.calls.filter(([path, query]) => path === '/entries' && (query as { message?: string }).message);
+    expect(asked()).toHaveLength(0);
+
+    const fold = screen.getByText('Installed versions').closest('details')!;
+    fireEvent.click(within(fold).getByText('Installed versions'));
+    await waitFor(() => expect(within(fold).getAllByRole('listitem')).toHaveLength(2));
+    expect(asked()[0][1]).toMatchObject({ deviceId: 'sim-controller-1', message: 'message-firmware-update-complete-with-ids', cursor: null });
+    const [newest, first] = within(fold).getAllByRole('listitem');
+    expect(newest).toHaveTextContent(/Firmware a1b2c3d · What changed$/);
+    // Nothing is known of the build before it, so there is nothing to compare with; its own notes are there.
+    expect(first).toHaveTextContent(/Firmware e4f5a6b$/);
+
+    fireEvent.click(within(newest).getByRole('button', { name: 'What changed' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Firmware changes' });
+    expect(api.get).toHaveBeenCalledWith(
+      '/devices/sim-controller-1/firmwares/fw-old/changes',
+      { since: 'previous', previous: 'fw-new' },
+      expect.anything(),
+    );
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+
+    // A line from before lines named their build says the two in its own words.
+    fireEvent.click(within(fold).getByRole('button', { name: 'Show earlier versions' }));
+    await waitFor(() => expect(within(fold).getAllByRole('listitem')).toHaveLength(3));
+    expect(within(fold).getAllByRole('listitem')[2]).toHaveTextContent('0ld0ld0 → a1b2c3d');
+    expect(within(fold).queryByRole('button', { name: 'Show earlier versions' })).not.toBeInTheDocument();
+  });
+
   /** Installing is an update like the one beside the build: it waits for a device that is heard. */
   it('holds an install back while the device is offline', async () => {
     await drawWith(controller({ state: { ...controller().state, lastSeenAt: DateTime.now().minus({ minutes: 25 }).toISO()! } }));

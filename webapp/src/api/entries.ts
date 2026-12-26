@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { useRead } from './read';
+import { useRead, useReadPages } from './read';
 import type {
   Entry,
   EntryCreate,
@@ -32,6 +32,26 @@ export const useDeviceEntries = (deviceId: string) =>
   useRead({
     queryKey: ['entries', 'device', deviceId],
     queryFn: ({ signal }) => api.get<EntryPage>('/entries', { deviceId, limit: DEVICE_LINES }, signal),
+  });
+
+/** How many installs are read at once: a glance at the last few, the rest a tap away. */
+const INSTALLS = 10;
+
+/**
+ * The lines of the updates a device finished, newest first. The build it runs is part of the question: once it reports
+ * another, that update's line is there to read.
+ */
+export const useFirmwareInstalls = (deviceId: string, runningId: string | null) =>
+  useReadPages({
+    queryKey: ['entries', 'device', deviceId, 'installs', runningId],
+    queryFn: ({ pageParam, signal }) =>
+      api.get<EntryPage>(
+        '/entries',
+        { deviceId, kinds: 'system', message: 'message-firmware-update-complete-with-ids', limit: INSTALLS, cursor: pageParam },
+        signal,
+      ),
+    initialPageParam: null as string | null,
+    getNextPageParam: last => last.nextCursor,
   });
 
 /** The kinds a tile prefills from, asked for in one read. */

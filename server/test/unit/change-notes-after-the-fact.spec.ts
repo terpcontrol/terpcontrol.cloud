@@ -231,32 +231,30 @@ describe('what an update brought', () => {
     await db.firmwares.updateOne({ id: 'fridge-later' }, { $set: { changes: [note('knob'), note('heater', { important: true })] } });
   });
 
-  it('is every change since the class´s last stable build made before it, combined, whichever build the device ran before', async () => {
+  it('is what changed against the build the device ran before, whatever was stable', async () => {
     await db.firmwares.updateOne({ id: 'fridge-before' }, { $set: { wasStable: true } });
-    // A stable build made later is not what this one came after.
-    await db.firmwares.create([{ ...build('fridge-newest', 'class-fridge', '2026-12-13T08:00:00Z'), wasStable: true }]);
 
-    const changes = await fleet.changesBetween(fridge, 'fridge-later', { since: 'stable', previous: 'fridge-first' });
+    const changes = await fleet.changesBetween(fridge, 'fridge-later', { since: 'previous', previous: 'fridge-first' });
 
     expect(changes).toMatchObject({
       direction: 'newer',
-      since: 'stable',
-      from: ref('fridge-before', '2026-12-09T08:00:00Z'),
+      since: 'previous',
+      from: ref('fridge-first', '2026-12-10T12:05:00Z'),
       to: ref('fridge-later', '2026-12-12T08:00:00Z'),
     });
-    expect(changes.notes.map(one => one.text)).toEqual(['heater text', 'knob text', 'fan text']);
-  });
-
-  it('is, where the class had no stable build before it, what changed against the build the device ran before', async () => {
-    const changes = await fleet.changesBetween(fridge, 'fridge-later', { since: 'stable', previous: 'fridge-first' });
-
-    expect(changes).toMatchObject({ direction: 'newer', since: 'previous', from: ref('fridge-first', '2026-12-10T12:05:00Z') });
     expect(changes.notes.map(one => one.id)).toEqual(['heater', 'knob']);
   });
 
-  it('is the build´s own notes where neither is there: no build before named, or one of another class', async () => {
+  it('is, for one that went back, what went away', async () => {
+    const changes = await fleet.changesBetween(fridge, 'fridge-first', { since: 'previous', previous: 'fridge-later' });
+
+    expect(changes).toMatchObject({ direction: 'older', since: 'previous' });
+    expect(changes.notes.map(one => one.id)).toEqual(['heater', 'knob']);
+  });
+
+  it('is the build´s own notes where there is none to count from: none named, one of another class, or itself', async () => {
     for (const previous of [undefined, 'plug-later', 'fridge-later']) {
-      const changes = await fleet.changesBetween(fridge, 'fridge-later', { since: 'stable', previous });
+      const changes = await fleet.changesBetween(fridge, 'fridge-later', { since: 'previous', previous });
       expect(changes).toMatchObject({ direction: 'unknown', since: 'own', from: null });
       expect(changes.notes.map(one => one.id)).toEqual(['heater', 'knob']);
     }

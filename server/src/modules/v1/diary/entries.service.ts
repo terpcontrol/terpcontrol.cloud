@@ -40,6 +40,7 @@ interface EntryListQuery {
   startsAt?: string;
   endsAt?: string;
   kinds?: string;
+  message?: string;
   limit?: number;
   cursor?: string;
 }
@@ -59,7 +60,13 @@ export class EntriesService {
     const hide = await this.grows.redaction(grant);
 
     const range = clampRange(grant, { startsAt: instantOf(query.startsAt), endsAt: instantOf(query.endsAt) });
-    const conditions = [await this.about(scope, grant), withinRange('occurredAt', range), kindsOf(query.kinds), writtenFor(grant)];
+    const conditions = [
+      await this.about(scope, grant),
+      withinRange('occurredAt', range),
+      kindsOf(query.kinds),
+      query.message ? { 'message.key': query.message } : {},
+      writtenFor(grant),
+    ];
     const page = await findPage(this.entries, conditions, query, { field: 'occurredAt' });
 
     const items = await this.access.seenLines(page.items, grant);

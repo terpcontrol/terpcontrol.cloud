@@ -16,12 +16,13 @@ import { deviceTitle, standingWith } from '@/ui/naming';
 import { useNow } from '@/ui/useNow';
 import { UpdateButton } from './DeviceActions';
 import { buildName, useFirmware } from './firmware-builds';
+import { FirmwareInstalls } from './FirmwareInstalls';
 import { PinSheet } from './FirmwarePin';
 import styles from './DevicePage.module.css';
 
 /**
  * A device's firmware, on its own page: what it runs, what it owes or is
- * offered, and where its updates come from.
+ * offered, where its updates come from, and what it installed before.
  *
  * The build is named by when it was made (`buildDay`). One switch says whether
  * the device updates itself: on, it follows a release channel chosen beside
@@ -183,6 +184,7 @@ export function FirmwareCard({ device, offline, mayManage }: { device: Device; o
       ) : (
         <p className={ui.note}>{t(`devices.panel.channel.${device.firmware.channel}`)}</p>
       )}
+      <FirmwareInstalls device={device} />
     </section>
   );
 }

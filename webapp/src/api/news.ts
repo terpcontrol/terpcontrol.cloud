@@ -22,14 +22,14 @@ export const useNewsFollowed = (enabled = true) => useRead({ ...newsQuery(), ...
 
 /** What the changes that lead to a build are counted from; see `FirmwareChangesQuery`. */
 export interface ChangesSince {
-  since: 'running' | 'stable' | 'own';
-  /** With `stable`: the build the device ran before, for a class that had no stable build yet. */
+  since: 'running' | 'previous' | 'own';
+  /** With `previous`: the build the device ran before the update. */
   previous?: string | null;
 }
 
 /**
  * The change notes that lead to the build `firmwareId`: against the build the
- * device runs, since its class's last stable build, or the build's own. Against
+ * device runs, against the one it ran before an update, or the build's own. Against
  * the running build, that build is part of the question: once the device runs
  * another, an answer about the one it ran before is not reused.
  */
@@ -44,7 +44,7 @@ export const useFirmwareChanges = (
     queryFn: ({ signal }) =>
       api.get<FirmwareChanges>(
         `/devices/${deviceId}/firmwares/${firmwareId}/changes`,
-        since === 'running' ? undefined : { since, ...(since === 'stable' && previous ? { previous } : {}) },
+        since === 'running' ? undefined : { since, ...(since === 'previous' && previous ? { previous } : {}) },
         signal,
       ),
     enabled: firmwareId !== null,

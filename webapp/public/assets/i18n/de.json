@@ -5916,12 +5916,17 @@
         "get": "Was du bekommst",
         "lose": "Was du verlierst",
         "same": "Diese Version läuft auf dem Gerät",
-        "stable": "Alles seit der letzten stabilen Version",
         "previous": "Seit der Version, die vorher lief",
         "wentBack": "Zurück auf eine ältere Version: was wegfiel",
         "own": "Die eigenen Änderungen dieser Version",
         "onlyOwn": "Keine frühere Version zum Vergleich: was diese mitbrachte"
       }
+    },
+    "installs": {
+      "title": "Installierte Versionen",
+      "earlier": "Frühere Versionen anzeigen",
+      "none": "Es wurde noch kein Update installiert.",
+      "unread": "Die installierten Versionen ließen sich nicht laden."
     }
   }
 }

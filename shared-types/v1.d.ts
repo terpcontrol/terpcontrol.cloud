@@ -1044,16 +1044,16 @@ export interface FirmwareRef {
 }
 
 export interface FirmwareChangesQuery {
-  since: 'running' | 'stable' | 'own';
+  since: 'running' | 'previous' | 'own';
   /**
-   * With `stable`: the build the device ran before, counted from where the class has no stable build made before this one.
+   * With `previous`: the build the device ran before the update, as `firmware.previousId` of the update’s entry names it.
    */
   previous?: string;
 }
 
 export interface FirmwareChanges {
   direction: 'newer' | 'older' | 'same' | 'unknown';
-  since: 'running' | 'stable' | 'previous' | 'own';
+  since: 'running' | 'previous' | 'own';
   from: FirmwareRef | null;
   to: FirmwareRef;
   /**

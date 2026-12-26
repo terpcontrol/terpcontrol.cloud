@@ -2370,12 +2370,12 @@
         "type": "string",
         "enum": [
           "running",
-          "stable",
+          "previous",
           "own"
         ]
       },
       "previous": {
-        "description": "With `stable`: the build the device ran before, counted from where the class has no stable build made before this one.",
+        "description": "With `previous`: the build the device ran before the update, as `firmware.previousId` of the update’s entry names it.",
         "type": "string",
         "minLength": 1
       }
@@ -2400,7 +2400,6 @@
         "type": "string",
         "enum": [
           "running",
-          "stable",
           "previous",
           "own"
         ]

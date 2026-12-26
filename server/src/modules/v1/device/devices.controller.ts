@@ -301,7 +301,7 @@ export class DevicesController {
   @UseGuards(AuthGuard, AccessGuard)
   @Requires('view', 'device')
   @ApiOperation({
-    summary: 'The change notes that lead to that build: against the build the device runs, since the last stable build before it, or its own',
+    summary: 'The change notes that lead to that build: against the build the device runs, against the one it ran before, or its own',
   })
   @V1Answer(firmwareChanges)
   public async firmwareChanges(
