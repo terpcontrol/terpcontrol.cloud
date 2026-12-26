@@ -1,7 +1,7 @@
 ---
 summary: How the software is tested day to day and what bites - the server and webapp suites, checks that lie, flakes and their causes, clock-dependent tests, the simulator beyond CLAUDE.md, own test stacks, Docker trouble, browser checks, testing on an older base
-updated: 2026-12-24
-source: two integration runs in one worktree (the MCP session, 2026-12-24); the server job killed for memory in CI (2026-12-24); a test stack's mail caught by mailpit (the audit session, 2026-12-22); integration specs run beside each other with -w, and a sheet's page inert a moment longer (2026-12-22, #298); timelapse-playable.spec.ts needs ffmpeg (#259, 2026-12-09); the integration suite timing out under MongoDB driver 7 (the mongoose 9 upgrade, 2026-12-09); a cursor card that names yesterday before 10:30 UTC (#238, 2026-12-02); the warm-up flake's real cause, a cold module load in a test's budget (#235, 2026-12-02); a flaky test you did not cause gets an issue (Chris, 2026-12-01); the S3 store's spec against SeaweedFS (2026-11-27); an empty live region found before its refusal (the redesign session, 2026-11-26); a day's film refused just after the UTC midnight (CI, 2026-11-26); control.test.tsx broken by a dev server's .env.local too (the redesign session, 2026-11-26); a comparison stack that took the main stack's project name (the redesign session, 2026-11-25); a camera read by the poller in a check for no ffmpeg call (CI, 2026-11-25); a toast drawn outside act tabbed too early (the redesign session's CI fix of 2026-11-16); a window laid from today's noon (the redesign session's fix round of 2026-11-16); the unstable server unit suite found and made stable, a Verlauf test that read the hour (the redesign session's fix round after the tenth whole-app walk, 2026-11-15); a claimed controller's Terp Cam that only the built server never made (the redesign session, 2026-11-14); printing, readings rewritten in flight and the warm-up flake (the redesign session's final fix round, 2026-11-13); Chris (instructions 2026-09-16..2026-10-05, dated inline); agents' findings in sessions and PRs 2026-06..2026-10 (#48-#144); the rewrite handover's rules (2026-09); codebase cleanup (2026-10-08); checked against the code 2026-10-08; a worktree compose run that hit the main stack (2026-10-23); a Docker engine found stopped (2026-11-12); two zod releases under one type check (2026-11-12)
+updated: 2026-12-26
+source: lanes for the integration suite, types checked apart from the tests and a film test that turned on the hour (#351, 2026-12-26); two integration runs in one worktree (the MCP session, 2026-12-24); the server job killed for memory in CI (2026-12-24); a test stack's mail caught by mailpit (the audit session, 2026-12-22); integration specs run beside each other with -w, and a sheet's page inert a moment longer (2026-12-22, #298); timelapse-playable.spec.ts needs ffmpeg (#259, 2026-12-09); the integration suite timing out under MongoDB driver 7 (the mongoose 9 upgrade, 2026-12-09); a cursor card that names yesterday before 10:30 UTC (#238, 2026-12-02); the warm-up flake's real cause, a cold module load in a test's budget (#235, 2026-12-02); a flaky test you did not cause gets an issue (Chris, 2026-12-01); the S3 store's spec against SeaweedFS (2026-11-27); an empty live region found before its refusal (the redesign session, 2026-11-26); a day's film refused just after the UTC midnight (CI, 2026-11-26); control.test.tsx broken by a dev server's .env.local too (the redesign session, 2026-11-26); a comparison stack that took the main stack's project name (the redesign session, 2026-11-25); a camera read by the poller in a check for no ffmpeg call (CI, 2026-11-25); a toast drawn outside act tabbed too early (the redesign session's CI fix of 2026-11-16); a window laid from today's noon (the redesign session's fix round of 2026-11-16); the unstable server unit suite found and made stable, a Verlauf test that read the hour (the redesign session's fix round after the tenth whole-app walk, 2026-11-15); a claimed controller's Terp Cam that only the built server never made (the redesign session, 2026-11-14); printing, readings rewritten in flight and the warm-up flake (the redesign session's final fix round, 2026-11-13); Chris (instructions 2026-09-16..2026-10-05, dated inline); agents' findings in sessions and PRs 2026-06..2026-10 (#48-#144); the rewrite handover's rules (2026-09); codebase cleanup (2026-10-08); checked against the code 2026-10-08; a worktree compose run that hit the main stack (2026-10-23); a Docker engine found stopped (2026-11-12); two zod releases under one type check (2026-11-12)
 paths:
   - server/test/**
   - server/jest.*.config.js
@@ -44,13 +44,21 @@ hardware, the development devices and copies of production data are in
 
 ## Server suites
 - `npm test` in `server/` runs the unit suite, then the integration suite, with everything they need started for
-  them; CI runs both against `dist/` (`HARNESS_BUILT=1 npm test` after `npm run build`).
-- **The integration suite (about four minutes) wants the machine to itself.** A run beside five agents driving browsers
+  them; CI runs the integration suite against `dist/` (`HARNESS_BUILT=1 npm run test:integration` after
+  `npm run build`).
+- **The tests do not check types; `npm run typecheck` does** (#351). ts-jest used to, and built the whole program
+  again in every worker - most of the unit suite's time - and still saw only the files a spec imports. Both suites'
+  tsconfigs set `isolatedModules`, and the script checks all of `src/` and `test/` once, in about ten seconds.
+- **The integration suite runs in lanes** (#351): each jest worker has a server, a mongod, a broker and the fakes to
+  itself, started by `global-setup.ts` and kept under `test/.tmp/lane-<n>`, and runs its specs one after another. Most
+  of a spec is waiting, so lanes cost memory rather than CPU. `-w <n>` sets their number, `-w 1` is one server for all.
+  A spec may still count on nothing another one left behind: which lane it lands in changes from run to run.
+- **The integration suite wants the machine to itself.** A run beside five agents driving browsers
   and compose stacks failed 19 tests that passed on three quiet re-runs. Re-run on a quiet machine before diagnosing.
   Several worktrees may still run `npm test` at once: the harness takes free ports and keeps its state in the
   worktree's own `test/.tmp`.
   Two runs in one worktree do not get along, `--shard` runs and a reviewing agent's single spec included: the later
-  one overwrites `test/.tmp/context.json`, and the other fails with 503 and `ECONNREFUSED` on a port that is gone.
+  one overwrites the lanes' `context.json`, and the other fails with 503 and `ECONNREFUSED` on a port that is gone.
 - **`A jest worker process was terminated by another process: signal=SIGKILL`** in the server's unit suite is memory:
   each worker keeps what it loaded, and three reached 5.1 GB, the whole of a self-hosted runner (2026-12-24, on every
   branch, other files each time). `workerIdleMemoryLimit` in `jest.unit.config.js` replaces a worker that has grown;
@@ -59,6 +67,9 @@ hardware, the development devices and copies of production data are in
   not the runner but the Docker VM was full: every runner and every stack of the machine share it, and the web app's
   tests time out in the same run (2026-12-24). No test is wrong then: stop the stacks and suites of your own session
   before the job is run again.
+  What fills the VM need not be a container: Docker Desktop's own `lifecycle-server` had grown to 4.7 GB of the 15.6 GB
+  after 13 days, `docker stats` does not show it, and only a restart of Docker Desktop gives it back (2026-12-26).
+  `docker run --rm --privileged --pid=host alpine` sees every process of the VM and, with `dmesg`, what was killed.
 - It is black-box and has no path aliases: relative imports, no application module (the migration step list pulls in
   the whole app, so `migrations.spec.ts` counts the files in `src/migrations/steps/`).
 - **A spec that reaches MongoDB itself takes `databaseClient()`** (`test/support/database-client.ts`), never a bare
@@ -122,9 +133,8 @@ hardware, the development devices and copies of production data are in
 ## Flakes we have had
 - *`terpcam-offline.spec.ts` "is read as soon as the controller reports" waits in vain, `logging.spec.ts` for a diary
   line, others for a broker that refuses connections - always beside other specs, never alone:* the runs had `-w 2` to
-  `-w 4`, which overrules the integration config's one worker. All specs share one server, one database and one broker:
-  a spec that ends takes down every camera (`takeDownCameras`), so the poller had none left to read, and
-  `mqtt-resilience.spec.ts` restarts the broker. No longer wait helps. `global-setup.ts` refuses more than one worker;
+  `-w 4` while all specs still shared one server, one database and one broker: a spec that ends takes down every camera (`takeDownCameras`), so the poller had none left to read, and
+  `mqtt-resilience.spec.ts` restarts the broker. No longer wait helps. Since #351 every worker has a stack of its own;
   the limit of four is for the unit suite (2026-12-22).
 - *`terpcam-keyframe.spec.ts` "nothing back in 11s" for 10:* the message says how long it really took. A test of a limit
   matches the words, not the figure, and gives its upper bound room up to the next limit it must not reach (CI,
@@ -178,6 +188,9 @@ hardware, the development devices and copies of production data are in
   writes. Announce the length, write a few bytes, read the 413 (`answerToABodyOf` in `http-contract.spec.ts`).
 
 ## Clocks
+- A span that ends at "now" and is counted in days rounds up in the second half of the UTC day: "retention took
+  pictures of" in `timelapse-films.spec.ts` read 38 days for 37 on every run after 12:30 UTC (2026-12-26, #351). Lay
+  such a span from midnight to midnight.
 - A test whose subject meets a day boundary, an age, a "since" or day and night pins the clock:
   `vi.useFakeTimers({ toFake: ['Date'] })` plus `vi.setSystemTime(<midday Europe/Berlin>)`, real timers restored
   afterwards; a fixture's live answer says `transition: null` unless the test is about one. Server code takes `now`

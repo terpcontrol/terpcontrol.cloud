@@ -18,7 +18,7 @@
     "migrate:check": "node dist/migrations/cli.js --check",
     "media:to-s3": "node dist/database/move-media-to-s3.js",
     "typecheck": "tsc --pretty false -p tsconfig.unit.json && tsc --pretty false -p tsconfig.integration.json",
-    "lint": "eslint src/ test/ --concurrency auto",
+    "lint": "eslint src/ test/",
     "lint:fix": "npm run lint -- --fix"
   },
   "dependencies": {

@@ -251,8 +251,7 @@ jobs:
           # The tests only transpile, so this is where the types are checked:
           # the whole of src/ and test/, once.
           npm run typecheck
-          npm run test:unit -- --json --outputFile=$RUNNER_TEMP/t.json
-          node -e 'const r=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/t.json"));r.testResults.map(t=>[((t.endTime-t.startTime)/1e3).toFixed(1),t.name.split("/").pop()]).sort((a,b)=>b[0]-a[0]).slice(0,25).forEach(x=>console.log("TIMING",...x))'; cat /sys/fs/cgroup/memory.peak
+          npm run test:unit
 
   server-integration:
     needs: [runner, detect]
@@ -265,8 +264,7 @@ jobs:
           cd server/
           npm run build
           # Against the compiled output, which is what the container ships.
-          HARNESS_BUILT=1 npm run test:integration -- --json --outputFile=$RUNNER_TEMP/t.json
-          node -e 'const r=JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP+"/t.json"));r.testResults.map(t=>[((t.endTime-t.startTime)/1e3).toFixed(1),t.name.split("/").pop()]).sort((a,b)=>b[0]-a[0]).slice(0,25).forEach(x=>console.log("TIMING",...x))'; cat /sys/fs/cgroup/memory.peak
+          HARNESS_BUILT=1 npm run test:integration
 
   # always(), because a job behind a failed `needs` is skipped, and a skipped
   # check counts as passed.
