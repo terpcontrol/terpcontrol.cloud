@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FFMPEG_STATE_DIR } from './infra/app';
+import { ffmpegStateDirectory } from './infra/app';
 
 /**
  * The ffmpeg the app under test runs is a shim (`support/infra/fake-bin/ffmpeg`)
@@ -9,8 +9,8 @@ import { FFMPEG_STATE_DIR } from './infra/app';
  * sides of it a spec uses: what was run, and what a particular run should
  * answer instead of the camera.
  */
-const PLAN = join(FFMPEG_STATE_DIR, 'plan.json');
-const CALLS = join(FFMPEG_STATE_DIR, 'calls.jsonl');
+const PLAN = join(ffmpegStateDirectory(), 'plan.json');
+const CALLS = join(ffmpegStateDirectory(), 'calls.jsonl');
 
 interface ScriptedRun {
   /**
@@ -35,7 +35,7 @@ interface ScriptedRun {
 export const armFfmpeg = (runs: ScriptedRun[]): void => writeFileSync(PLAN, JSON.stringify(runs));
 
 export const resetFfmpeg = (): void => {
-  mkdirSync(FFMPEG_STATE_DIR, { recursive: true });
+  mkdirSync(ffmpegStateDirectory(), { recursive: true });
   rmSync(PLAN, { force: true });
   writeFileSync(CALLS, '');
 };

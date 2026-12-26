@@ -1,11 +1,11 @@
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { LOG_DIR } from './infra/app';
+import { logDirectory } from './infra/app';
 
 // Sorted, so the log reads in the order it was written when a run spans more
 // than one day's file.
 const logFiles = (level: string): string[] => {
-  const directory = join(LOG_DIR, level);
+  const directory = join(logDirectory(), level);
 
   return readdirSync(directory)
     .filter(file => file.endsWith('.log'))

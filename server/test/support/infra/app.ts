@@ -1,9 +1,10 @@
 import { ChildProcess, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { laneDirectory } from '../context';
 
 export const SERVER_ROOT = join(__dirname, '..', '..', '..');
-export const LOG_DIR = join(SERVER_ROOT, 'test', '.tmp', 'logs');
+export const logDirectory = (lane?: string): string => join(laneDirectory(lane), 'logs');
 
 // The image endpoints shell out to ffmpeg, and what they run it with - and what
 // they make of what it answers - is not visible through HTTP. The app finds a
@@ -11,9 +12,10 @@ export const LOG_DIR = join(SERVER_ROOT, 'test', '.tmp', 'logs');
 // unless a spec has armed one or the stream is on another machine. See
 // support/ffmpeg.ts.
 const FFMPEG_BIN_DIR = join(SERVER_ROOT, 'test', 'support', 'infra', 'fake-bin');
-export const FFMPEG_STATE_DIR = join(SERVER_ROOT, 'test', '.tmp', 'ffmpeg');
+export const ffmpegStateDirectory = (lane?: string): string => join(laneDirectory(lane), 'ffmpeg');
 
 interface AppEnvironment {
+  lane: string;
   port: number;
   mongoUri: string;
   mqttHost: string;
@@ -43,7 +45,7 @@ export const buildEnv = (environment: AppEnvironment): NodeJS.ProcessEnv => {
   return {
     ...process.env,
     PATH: `${FFMPEG_BIN_DIR}${delimiter}${process.env.PATH ?? ''}`,
-    HARNESS_FFMPEG_STATE: FFMPEG_STATE_DIR,
+    HARNESS_FFMPEG_STATE: ffmpegStateDirectory(environment.lane),
     // Production keeps mongoose's query debug logging off; the suite is loud enough.
     NODE_ENV: 'production',
     PORT: String(environment.port),
@@ -92,7 +94,7 @@ export const buildEnv = (environment: AppEnvironment): NodeJS.ProcessEnv => {
     // Left on so the access log runs during the suite; the server's own output
     // is only printed with HARNESS_VERBOSE=1.
     LOG_FORMAT: 'combined',
-    LOG_DIR,
+    LOG_DIR: logDirectory(environment.lane),
   };
 };
 
@@ -138,8 +140,8 @@ export const stopChild = (child: ChildProcess): Promise<void> =>
   });
 
 export const startApp = async (environment: AppEnvironment): Promise<RunningApp> => {
-  mkdirSync(LOG_DIR, { recursive: true });
-  mkdirSync(FFMPEG_STATE_DIR, { recursive: true });
+  mkdirSync(logDirectory(environment.lane), { recursive: true });
+  mkdirSync(ffmpegStateDirectory(environment.lane), { recursive: true });
 
   const entry = entryPoint();
   const child = spawn('node', [...entry.nodeArgs, entry.script], {
@@ -149,7 +151,7 @@ export const startApp = async (environment: AppEnvironment): Promise<RunningApp>
   });
 
   const verbose = process.env.HARNESS_VERBOSE === '1';
-  const prefix = '[app]';
+  const prefix = `[app ${environment.lane}]`;
   child.stdout.on('data', chunk => verbose && process.stdout.write(`${prefix} ${chunk}`));
   child.stderr.on('data', chunk => process.stderr.write(`${prefix} ${chunk}`));
 

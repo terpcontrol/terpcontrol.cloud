@@ -4,6 +4,12 @@ on:
   pull_request:
     branches: [ "master" ]
 
+# A push to a pull request ends the run of the push before it: nobody waits for
+# its answer any more, and it would hold the runners the new one needs.
+concurrency:
+  group: build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   # Picks where the other jobs run: on the self-hosted runner labelled
   # terpcontrol-runner while it is online, on GitHub's hosted runners otherwise,
@@ -73,7 +79,7 @@ jobs:
           compose='docker-compose\.yaml$|\.dockerignore$'
           {
             echo "webapp=$(touches "webapp/|$fmt|$shared")"
-            echo "server=$(touches "server/|$fmt|$shared")"
+            echo "server=$(touches "server/|\.github/actions/setup-server/|$fmt|$shared")"
             echo "shared_types=$(touches "$shared")"
             echo "docker_webapp=$(touches "webapp/|$shared|$compose")"
             echo "docker_server=$(touches "server/|changelog/|scripts/changelog\.mjs$|$shared|$compose")"
@@ -162,11 +168,14 @@ jobs:
     runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
+      # npm's cache goes through GitHub's only on a hosted runner. The
+      # self-hosted one keeps ~/.npm between jobs, and its upload took longer
+      # than the job's own work. The same holds in every job below.
       - name: Use Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: shared-types/package-lock.json
       # v1.d.ts, openapi-schemas.json and v1-schemas/ are generated from
       # src/v1/ and committed, because the server and the webapp link this
@@ -200,7 +209,7 @@ jobs:
           # undici uses worker_threads.markAsUncloneable, and every test file
           # fails to load without it.
           node-version: 24
-          cache: 'npm'
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           cache-dependency-path: webapp/package-lock.json
       # The contract is linked with `file:`, and node - the compiler as much as
       # the runtime - resolves a linked package's own imports from the package,
@@ -217,52 +226,59 @@ jobs:
             echo 1>&2 'You need run "npm run lint:fix" before committing'
             exit 1
           fi
-          # Type-checks and then bundles. There is no root .env here, so the
-          # bundle names the fallback API; nothing serves it, the point is that
-          # it compiles.
-          npm run build
+          # The type check and the bundle are docker-webapp's, which runs
+          # `npm run build` for every change that reaches either.
           # Only the tests that need nothing but the checkout; `npm run test:live`
           # wants a running stack and belongs to whoever has one.
           npm test
 
-  server:
+  # The server's checks, in two jobs so that they run beside each other where two
+  # runners are free. `server` below is the check a merge needs.
+  server-unit:
     needs: [runner, detect]
     if: needs.detect.outputs.server == 'true'
     runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
-      # 24, as the container the server ships in runs (docker-compose.yaml:
-      # DOCKER_NODE_SERVER_IMAGE). This used to read a matrix that was never
-      # declared, so the job ran on whatever the runner happened to have.
-      - name: Use Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: 'npm'
-          cache-dependency-path: server/package-lock.json
-      # The camera pipeline shells out to ffmpeg the way the container does.
-      # apt's progress is printed only if the install fails.
-      - run: |
-          { sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg; } \
-            >"$RUNNER_TEMP/apt.log" 2>&1 || { cat "$RUNNER_TEMP/apt.log"; exit 1; }
-      # The shared package is linked with `file:`, and node - the compiler as
-      # much as the runtime - resolves a linked package's own imports from the
-      # package, never from whoever linked it. Its schemas import zod, so
-      # without this the types behind them resolve to `any` and the server
-      # compiles against a contract that says nothing. The image installs them
-      # for the same reason (server/Dockerfile).
-      - run: npm --prefix shared-types ci --omit=dev --no-audit --no-fund
+      - uses: ./.github/actions/setup-server
       - run: |
           cd server/
-          npm ci --no-audit --no-fund
           npm run lint:fix
           if [ -n "$(git status --porcelain)" ]; then
             echo 1>&2 'You need run "npm run lint:fix" before committing'
             exit 1
           fi
+          # The tests only transpile, so this is where the types are checked:
+          # the whole of src/ and test/, once.
+          npm run typecheck
+          npm run test:unit
+
+  server-integration:
+    needs: [runner, detect]
+    if: needs.detect.outputs.server == 'true'
+    runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-server
+      - run: |
+          cd server/
           npm run build
           # Against the compiled output, which is what the container ships.
-          HARNESS_BUILT=1 npm test
+          HARNESS_BUILT=1 npm run test:integration
+
+  # always(), because a job behind a failed `needs` is skipped, and a skipped
+  # check counts as passed.
+  server:
+    needs: [detect, server-unit, server-integration]
+    if: always() && needs.detect.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          UNIT: ${{ needs.server-unit.result }}
+          INTEGRATION: ${{ needs.server-integration.result }}
+        run: |
+          echo "server-unit: $UNIT, server-integration: $INTEGRATION"
+          [ "$UNIT" = success ] && [ "$INTEGRATION" = success ]
 
   docker-server:
     needs: [runner, detect]
@@ -270,7 +286,11 @@ jobs:
     runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      # On the self-hosted runner the runner's own docker builds the image and
+      # keeps its layers. The build takes half a minute; sending its layers to
+      # GitHub's cache took four minutes more. The same holds for docker-webapp.
+      - if: runner.environment == 'github-hosted'
+        uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -283,11 +303,8 @@ jobs:
           provenance: false
           build-args: |
             DOCKER_NODE_SERVER_IMAGE=node:24-alpine
-          # One cache per architecture: the self-hosted runner is ARM64, the
-          # hosted ones x86, and a shared scope would be overwritten by
-          # whichever built last.
-          cache-from: type=gha,scope=docker-server-${{ runner.arch }}
-          cache-to: type=gha,mode=max,scope=docker-server-${{ runner.arch }}
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=docker-server' || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=docker-server' || '' }}
       # The image installs the production dependencies only. An import that
       # resolves through a dev dependency's tree compiles and passes the server
       # job's tests, and then stops the container at its first require. Every
@@ -321,7 +338,8 @@ jobs:
     runs-on: ${{ fromJSON(needs.runner.outputs.labels || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - if: runner.environment == 'github-hosted'
+        uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -333,8 +351,8 @@ jobs:
             DOCKER_NGINX_IMAGE=nginx:1-alpine
             API_URL_EXTERNAL=http://localhost
             CUSTOM_LINKS_HTML=
-          cache-from: type=gha,scope=docker-webapp-${{ runner.arch }}
-          cache-to: type=gha,mode=max,scope=docker-webapp-${{ runner.arch }}
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=docker-webapp' || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && 'type=gha,mode=max,scope=docker-webapp' || '' }}
 
   firmware:
     needs: [runner, detect]
