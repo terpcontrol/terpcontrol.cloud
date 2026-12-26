@@ -243,14 +243,6 @@ jobs:
       - uses: ./.github/actions/setup-server
       - run: |
           cd server/
-          npm run lint:fix
-          if [ -n "$(git status --porcelain)" ]; then
-            echo 1>&2 'You need run "npm run lint:fix" before committing'
-            exit 1
-          fi
-          # The tests only transpile, so this is where the types are checked:
-          # the whole of src/ and test/, once.
-          npm run typecheck
           npm run test:unit
 
   server-integration:
@@ -262,6 +254,16 @@ jobs:
       - uses: ./.github/actions/setup-server
       - run: |
           cd server/
+          # Lint and types are here and not with the unit suite, which takes
+          # longer than this one.
+          npm run lint:fix
+          if [ -n "$(git status --porcelain)" ]; then
+            echo 1>&2 'You need run "npm run lint:fix" before committing'
+            exit 1
+          fi
+          # The tests only transpile, so this is where the types are checked:
+          # the whole of src/ and test/, once.
+          npm run typecheck
           npm run build
           # Against the compiled output, which is what the container ships.
           HARNESS_BUILT=1 npm run test:integration

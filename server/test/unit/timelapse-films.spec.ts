@@ -1294,7 +1294,7 @@ describe('the film the builder keeps of a phase', () => {
   it('leaves a film somebody asked for of the same phase alone', async () => {
     await pictures(begun, now, every);
     await grow([['veg', begun]]);
-    const asked = await make({ window: 'phase', startsAt: iso(begun), endsAt: iso(now), overlays: { dayCounter: true } });
+    const asked = await make({ window: 'phase', startsAt: iso(begun), endsAt: iso(now), framesPerSecond: 12 });
 
     await builder.filmPhases(camera);
     await db.grows.deleteOne({ id: 'a-grow' });

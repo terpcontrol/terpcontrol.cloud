@@ -67,9 +67,9 @@ document holds what those comments cannot: the rules behind them, the settings t
   `firmware`, `docs`, `audit`, `garmin`, `shared-types` and `changelog` (since 2026-12-17), and one approving review.
   A branch from before `changelog` existed waits for that check until it merges `master` in. A job that `detect` skipped counts as passed; a new job is required only once
   it is added to the branch protection.
-- **`server` only gathers** `server-unit` (lint, types, unit suite) and `server-integration`, which run beside each
-  other where two runners are free (#351). It is the one the branch protection names, and it runs `always()`: a job
-  behind a failed `needs` is skipped, which would count as passed.
+- **`server` only gathers** `server-unit` and `server-integration`, which run beside each other where two runners are
+  free (#351); lint and types are with the integration suite, the shorter of the two. `server` is the one the branch
+  protection names, and it runs `always()`: a job behind a failed `needs` is skipped, which would count as passed.
 - **A push cancels the run of the push before it** (#351). It held the runners the new run waited for: on 2026-12-24
   runs of one branch overlapped for hours. This is for pull requests only; what a deploy may cancel is under
   [Rules](#rules).

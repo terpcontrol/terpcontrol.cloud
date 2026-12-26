@@ -186,6 +186,9 @@ hardware, the development devices and copies of production data are in
   nothing. A test that tabs to something a promise drew retries the Tab inside `waitFor` until it lands.
 - *`write ECONNRESET` in a body-limit test:* Fastify refuses on `Content-Length` and closes while the client still
   writes. Announce the length, write a few bytes, read the 413 (`answerToABodyOf` in `http-contract.spec.ts`).
+- *A film test in `timelapse-films.spec.ts` ran into its 30 seconds on a hosted runner with nothing else on it:* it asked
+  for the day counter, which draws a text into each of 240 pictures, only to have a film that is not the builder's own.
+  Another `framesPerSecond` makes it one as well; leave the drawing to the tests that are about it (2026-12-26).
 
 ## Clocks
 - A span that ends at "now" and is counted in days rounds up in the second half of the UTC day: "retention took
