@@ -45,13 +45,13 @@ export declare const firmwareRef: z.ZodObject<{
 /**
  * What the changes of `GET /devices/{id}/firmwares/{firmwareId}/changes` are
  * counted from: the build the device runs (what installing it would change),
- * the class's last stable build made before it (what an update brought, every
- * test build in between combined), or nothing - the build's own notes.
+ * the build it ran before an update (what the update changed), or nothing - the
+ * build's own notes.
  */
 export declare const firmwareChangesQuery: z.ZodObject<{
     since: z.ZodDefault<z.ZodEnum<{
         running: "running";
-        stable: "stable";
+        previous: "previous";
         own: "own";
     }>>;
     previous: z.ZodOptional<z.ZodString>;
@@ -59,9 +59,8 @@ export declare const firmwareChangesQuery: z.ZodObject<{
 /**
  * The answer: the notes between `from` and `to`. `newer` lists what comes with
  * `to`, `older` what going back to it takes away. `since` says what was counted
- * from - `previous` and `own` also where what was asked for was not there: a
- * class without an earlier stable build, a device whose running build the cloud
- * does not hold. `own` has no `from`, and its direction is `unknown`.
+ * from - `own` also where the build asked for is not there: one the cloud does
+ * not hold, or none named. `own` has no `from`, and its direction is `unknown`.
  */
 export declare const firmwareChanges: z.ZodObject<{
     direction: z.ZodEnum<{
@@ -72,9 +71,8 @@ export declare const firmwareChanges: z.ZodObject<{
     }>;
     since: z.ZodEnum<{
         running: "running";
-        stable: "stable";
-        own: "own";
         previous: "previous";
+        own: "own";
     }>;
     from: z.ZodNullable<z.ZodObject<{
         id: z.ZodString;

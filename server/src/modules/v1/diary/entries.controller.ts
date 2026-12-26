@@ -39,6 +39,10 @@ const entryListQuery = inOrder(
       .string()
       .optional()
       .describe(`Comma-separated; one or more of ${entryKind.options.join(', ')}. Absent is every kind.`),
+    message: z
+      .string()
+      .optional()
+      .describe('Only the lines a device or the cloud wrote under this message key, such as `message-firmware-update-complete-with-ids`.'),
   }),
   'startsAt',
   'endsAt',

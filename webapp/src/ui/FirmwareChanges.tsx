@@ -18,7 +18,8 @@ const nameOf = (build: FirmwareRef): string => (build.version ? shortBuild(build
  * What the notes are, in a word above the builds. Asked from the version
  * picker (`running`) it is what installing the build would do, with the
  * direction said first: what you get, or - going back - what you lose. Asked
- * for an update that happened it names the range the server counted.
+ * for an update that happened it is what the device got since the build before,
+ * or what went away with going back.
  */
 const kickerOf = ({ since, direction }: Pick<Changes, 'since' | 'direction'>, asked: ChangesSince['since']): string => {
   if (since === 'own') return asked === 'own' ? 'own' : 'onlyOwn';
@@ -102,7 +103,7 @@ export function FirmwareChanges({
 }
 
 /**
- * The same over the page it was asked on: what an update brought, or one
+ * The same over the page it was asked on: what an update changed, or one
  * build's own notes. A build named in a range opens that build's notes in the
  * sheet's place, with the way back to the range. Drawn at the document's end,
  * so it can be opened from inside a line of a list.

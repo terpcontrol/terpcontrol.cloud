@@ -95,7 +95,7 @@ describe('the changes between two builds', () => {
     expect(changes.notes).toHaveLength(1);
   });
 
-  it('lists, for an update, everything since the last stable build before it, and a build’s own notes when asked', async () => {
+  it('lists, for an update, what it changed against the build before - lost where it went back -, and a build’s own notes when asked', async () => {
     const device = await provisionDevice(owner, 'plug');
     const stable = await build([note(unique('shipped'), 'Shipped with the stable build.')]);
     await setRow('firmwares', { id: stable.id }, { wasStable: true });
@@ -103,19 +103,27 @@ describe('the changes between two builds', () => {
     const test = await build([note(first, 'Came with the first test build.')]);
     const second = unique('second-test');
     const installed = await build([note(second, 'Came with the second test build.')]);
+    const changes = async (to: string, query: object) =>
+      (await owner.client.get(`/v1/devices/${device.deviceId}/firmwares/${to}/changes`).query(query).expect(200)).body;
+    const ids = (answer: { notes: { id: string }[] }) => answer.notes.map(one => one.id);
+
+    // Counted from the build before, not from the last stable one.
+    const update = await changes(installed.id, { since: 'previous', previous: test.id });
+    expect(update).toMatchObject({ direction: 'newer', since: 'previous', from: { id: test.id }, to: { id: installed.id } });
+    expect(ids(update)).toEqual([second]);
+
+    const back = await changes(stable.id, { since: 'previous', previous: installed.id });
+    expect(back).toMatchObject({ direction: 'older', since: 'previous', from: { id: installed.id }, to: { id: stable.id } });
+    expect(ids(back)).toEqual([second, first]);
+
+    const own = await changes(installed.id, { since: 'own' });
+    expect(own).toMatchObject({ direction: 'unknown', since: 'own', from: null, to: { id: installed.id } });
+    expect(ids(own)).toEqual([second]);
 
     const url = `/v1/devices/${device.deviceId}/firmwares/${installed.id}/changes`;
-    const since = (await owner.client.get(url).query({ since: 'stable', previous: test.id }).expect(200)).body;
-    expect(since).toMatchObject({ direction: 'newer', since: 'stable', from: { id: stable.id }, to: { id: installed.id } });
-    expect(since.notes.map((one: { id: string }) => one.id)).toEqual([second, first]);
-
-    const own = (await owner.client.get(url).query({ since: 'own' }).expect(200)).body;
-    expect(own).toMatchObject({ direction: 'unknown', since: 'own', from: null, to: { id: installed.id } });
-    expect(own.notes.map((one: { id: string }) => one.id)).toEqual([second]);
-
     await owner.client.get(url).query({ since: 'yesterday' }).expect(400);
     const stranger = await createAccount('changelog-range-stranger');
-    await stranger.client.get(url).query({ since: 'stable' }).expect(404);
+    await stranger.client.get(url).query({ since: 'previous', previous: test.id }).expect(404);
   });
 
   it('is not answered to a stranger, nor for a build of another class', async () => {
@@ -153,6 +161,12 @@ describe('a device line names its build', () => {
 
     const [finished] = await rowsIn('entries', { deviceId: device.deviceId, 'message.key': 'message-firmware-update-complete-with-ids' });
     expect(finished.firmware).toEqual({ id: after.id, version: after.version, previousId: before.id });
+
+    // The device's page lists its installs by the key of their line, and nobody else is answered them.
+    const installs = { deviceId: device.deviceId, kinds: 'system', message: 'message-firmware-update-complete-with-ids' };
+    const listed = (await owner.client.get('/v1/entries').query(installs).expect(200)).body.items;
+    expect(listed.map((one: { id: string }) => one.id)).toEqual([finished.id]);
+    await (await createAccount('installs-stranger')).client.get('/v1/entries').query(installs).expect(404);
 
     const news = (await owner.client.get('/v1/news').expect(200)).body.items;
     expect(news.find((one: { id: string }) => one.id === finished.id)).toBeUndefined();

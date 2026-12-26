@@ -5918,12 +5918,17 @@
         "get": "Lo que ganas",
         "lose": "Lo que pierdes",
         "same": "El dispositivo usa esta versión",
-        "stable": "Todo desde la última versión estable",
         "previous": "Desde la versión que tenía antes el dispositivo",
         "wentBack": "De vuelta a una versión anterior: lo que se ha perdido",
         "own": "Los cambios propios de esta versión",
         "onlyOwn": "No hay una versión anterior con la que comparar: lo que trajo esta"
       }
+    },
+    "installs": {
+      "title": "Versiones instaladas",
+      "earlier": "Ver versiones anteriores",
+      "none": "Aún no se ha instalado ninguna actualización.",
+      "unread": "No se han podido cargar las versiones instaladas."
     }
   }
 }

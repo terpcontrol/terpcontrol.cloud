@@ -1,0 +1,10 @@
+/* A folded part of a card, marked the way the technical details are. */
+.fold {
+  margin-top: var(--space-3);
+}
+
+.fold > summary {
+  cursor: pointer;
+  width: fit-content;
+  min-height: var(--control-height);
+}

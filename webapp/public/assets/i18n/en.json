@@ -5906,12 +5906,17 @@
         "get": "What you get",
         "lose": "What you lose",
         "same": "The device runs this version",
-        "stable": "Everything since the last stable version",
         "previous": "Since the version the device ran before",
         "wentBack": "Went back to an older version: what went away",
         "own": "This version's own changes",
         "onlyOwn": "No earlier version to compare with: what this one brought"
       }
+    },
+    "installs": {
+      "title": "Installed versions",
+      "earlier": "Show earlier versions",
+      "none": "No update has been installed yet.",
+      "unread": "The installed versions could not be read."
     }
   }
 }

@@ -39,25 +39,24 @@ exports.firmwareRef = (0, common_js_1.named)('FirmwareRef', zod_1.z.object({
 /**
  * What the changes of `GET /devices/{id}/firmwares/{firmwareId}/changes` are
  * counted from: the build the device runs (what installing it would change),
- * the class's last stable build made before it (what an update brought, every
- * test build in between combined), or nothing - the build's own notes.
+ * the build it ran before an update (what the update changed), or nothing - the
+ * build's own notes.
  */
 exports.firmwareChangesQuery = (0, common_js_1.named)('FirmwareChangesQuery', zod_1.z.object({
-    since: zod_1.z.enum(['running', 'stable', 'own']).default('running'),
+    since: zod_1.z.enum(['running', 'previous', 'own']).default('running'),
     previous: (0, common_js_1.id)()
         .optional()
-        .describe('With `stable`: the build the device ran before, counted from where the class has no stable build made before this one.'),
+        .describe('With `previous`: the build the device ran before the update, as `firmware.previousId` of the update’s entry names it.'),
 }));
 /**
  * The answer: the notes between `from` and `to`. `newer` lists what comes with
  * `to`, `older` what going back to it takes away. `since` says what was counted
- * from - `previous` and `own` also where what was asked for was not there: a
- * class without an earlier stable build, a device whose running build the cloud
- * does not hold. `own` has no `from`, and its direction is `unknown`.
+ * from - `own` also where the build asked for is not there: one the cloud does
+ * not hold, or none named. `own` has no `from`, and its direction is `unknown`.
  */
 exports.firmwareChanges = (0, common_js_1.named)('FirmwareChanges', zod_1.z.object({
     direction: zod_1.z.enum(['newer', 'older', 'same', 'unknown']),
-    since: zod_1.z.enum(['running', 'stable', 'previous', 'own']),
+    since: zod_1.z.enum(['running', 'previous', 'own']),
     from: exports.firmwareRef.nullable(),
     to: exports.firmwareRef,
     notes: zod_1.z.array(exports.changeNote).describe('Important ones first, then newest first; a note that came with several builds once.'),

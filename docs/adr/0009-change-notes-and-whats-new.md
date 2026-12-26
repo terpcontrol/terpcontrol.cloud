@@ -1,7 +1,7 @@
 ---
 summary: Why every pull request that changes what a grower meets brings a change note in changelog/ in every language of the app, how the languages are kept in step, how a release finds a build's notes by commit, and where the app shows them (version picker, log lines, What's new for the app's own) - read before touching changelog/, scripts/changelog.mjs, the notes in the deploy, /news or the firmware on entries
-updated: 2026-12-24
-source: notes in every language of the app, kept in step (Chris, 2026-12-24); the server and its hosting are internal (Chris, 2026-12-23); Chris (2026-12-17: changelog generated at build or deployment and found by commit sha, recorded by an agent hook in readable form, English, firmware versions and the selection logic unchanged, changes shown for alpha and beta builds too, app changes included, What's new as a notice and a page, one line per feature when several pull requests change it, the firmware back on log lines; later that day: What's new for the app only and short, an update's line opening everything since the last stable version, builds clickable); built the same day
+updated: 2026-12-26
+source: an update's "What changed" counted from the version installed before, not the last stable one, and the installed versions listed on the firmware card (Chris, 2026-12-26); notes in every language of the app, kept in step (Chris, 2026-12-24); the server and its hosting are internal (Chris, 2026-12-23); Chris (2026-12-17: changelog generated at build or deployment and found by commit sha, recorded by an agent hook in readable form, English, firmware versions and the selection logic unchanged, changes shown for alpha and beta builds too, app changes included, What's new as a notice and a page, one line per feature when several pull requests change it, the firmware back on log lines; later that day: What's new for the app only and short, an update's line opening everything since the last stable version, builds clickable); built the same day
 paths:
   - changelog/**
   - scripts/changelog.mjs
@@ -56,15 +56,16 @@ compared, and builds are not ordered by anything but when they were made.
 - **Changes that lead to a build** (`GET /devices/{id}/firmwares/{firmwareId}/changes`): the merged notes of every
   build of the class made after one build up to another, counted from where `since` says. `running` (the default):
   from the build the device runs to the chosen one (`newer`), or the other way round (`older`, what is lost) - the
-  version picker, for any build it offers, alpha and beta included. `stable`: from the class's newest build with
-  `wasStable` made before the build - what an update brought, the test builds in between combined; a class with no
-  stable build before it counts from `previous` (the build the device ran before, as the update's line names it)
-  and otherwise says the build's own notes. `own`: the build's own notes. The answer names the two builds and
+  version picker, for any build it offers, alpha and beta included. `previous`: from the build the
+  device ran before the update, as the update's line names it - what the update changed, also what went away where it
+  went back to an older build (Chris, 2026-12-26; until then it counted from the last stable build, which told a
+  device on test builds the same changes with every update and never that one was lost); without such a build of the
+  class it is the build's own notes. `own`: the build's own notes. The answer names the two builds and
   what it counted from (`since`, `from`, `to`).
 - **One view for firmware changes** (`webapp/src/ui/FirmwareChanges.tsx`): a word for what the list is - "What you
-  get", "What you lose", "Everything since the last stable version" -, the builds it runs between, and the notes,
+  get", "What you lose", "Since the version the device ran before" -, the builds it runs between, and the notes,
   important ones first. It stands under the version picker, and opens as a sheet from a log line: "What changed"
-  on a finished update (`since=stable`), the build a line names (`since=own`). A build named in the view opens
+  on a finished update (`since=previous`), the build a line names (`since=own`). A build named in the view opens
   that build's own notes.
 - **App notes travel with the server image.** `server/Dockerfile` bundles `area: app` notes into
   `changelog.json`; a boot publishes the notes it has not run before, or whose words changed (`changeNotes`,
@@ -81,6 +82,10 @@ compared, and builds are not ordered by anything but when they were made.
   new build and the one before. Migration `040-builds-of-past-updates` names the two builds on the update lines
   written before, looked up by version or id in the device's class; other lines from before this have none. An
   update line stands in the grow diary and on Start's tail as a line of its own.
+- **The firmware card lists what was installed** (Chris, 2026-12-26): "Installed versions", folded at first
+  (`screens/devices/FirmwareInstalls.tsx`), holds the device's update lines, newest first, each with its version and
+  "What changed" as in the diary (`useBuildChanges`). They are read only once unfolded, from `GET /entries` with
+  `message` naming the key of the line; an install that was not an update from the cloud - over USB - wrote no line.
 - **Notes written after the fact.** Changes that went live before this got notes later (from 2026-12-01 on), with
   `date` - when the change went live - and, for firmware, `commit`, the merge commit it went live with. An app note
   goes live in What's new at its `date`. A firmware note is never carried by a release (`changelog.mjs firmware`

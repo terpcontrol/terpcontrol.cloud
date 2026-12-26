@@ -48,11 +48,11 @@ const NEWS: NewsAnswer = {
   ],
 };
 
-/** What the update of the line below brought: everything since the last stable build. */
-const SINCE_STABLE: FirmwareChanges = {
+/** What the update of the line below changed against the build the device ran before. */
+const SINCE_PREVIOUS: FirmwareChanges = {
   direction: 'newer',
-  since: 'stable',
-  from: { id: 'fw-stable', version: 'a41c07e-stable', createdAt: '2026-12-01T08:00:00.000Z' },
+  since: 'previous',
+  from: { id: 'fw-1', version: '00da26d-knob-read', createdAt: '2026-12-01T08:00:00.000Z' },
   to: { id: 'fw-2', version: '9c1e2f4-rh-fix', createdAt: '2026-12-09T08:00:00.000Z' },
   notes: [note('Humidity no longer reads 0 %.', { type: 'fixed', important: true }), note('The knob menu wraps around.')],
 };
@@ -60,17 +60,17 @@ const OWN: FirmwareChanges = {
   direction: 'unknown',
   since: 'own',
   from: null,
-  to: SINCE_STABLE.from!,
-  notes: [note('The first stable build.', { type: 'new' })],
+  to: SINCE_PREVIOUS.from!,
+  notes: [note('The knob is read by interrupt.', { type: 'new' })],
 };
 
 const answer = (me: Me, news: NewsAnswer = NEWS) =>
   vi.mocked(api.get).mockImplementation((path: string, query?: unknown) => {
     if (path === '/me') return Promise.resolve(me) as never;
     if (path === '/news') return Promise.resolve(news) as never;
-    if (path === '/devices/device-1/firmwares/fw-2/changes' && (query as { since?: string })?.since === 'stable')
-      return Promise.resolve(SINCE_STABLE) as never;
-    if (path.endsWith('/changes')) return Promise.resolve({ ...OWN, to: path.includes('fw-stable') ? OWN.to : SINCE_STABLE.to }) as never;
+    if (path === '/devices/device-1/firmwares/fw-2/changes' && (query as { since?: string })?.since === 'previous')
+      return Promise.resolve(SINCE_PREVIOUS) as never;
+    if (path.endsWith('/changes')) return Promise.resolve({ ...OWN, to: path.includes('fw-1') ? OWN.to : SINCE_PREVIOUS.to }) as never;
     return Promise.resolve({ items: [], nextCursor: null }) as never;
   });
 
@@ -269,31 +269,43 @@ describe('a device line', () => {
     expect(within(sheet).queryByRole('button', { name: /9c1e2f4/ })).not.toBeInTheDocument();
   });
 
-  it('opens, from a finished update, everything since the last stable version, each build the way to its own notes', async () => {
+  it('opens, from a finished update, what it changed against the build before, each build the way to its own notes', async () => {
     draw(line({ firmware: { id: 'fw-2', version: '9c1e2f4-rh-fix', previousId: 'fw-1' } }));
 
     fireEvent.click(screen.getByRole('button', { name: 'What changed' }));
     const sheet = await screen.findByRole('dialog', { name: 'Firmware changes' });
-    expect(await within(sheet).findByText('Everything since the last stable version')).toBeInTheDocument();
+    expect(await within(sheet).findByText('Since the version the device ran before')).toBeInTheDocument();
     expect(within(sheet).getByRole('heading', { level: 3 })).toHaveTextContent(
-      "Firmware a41c07e, this version's own changes → 9c1e2f4, this version's own changes",
+      "Firmware 00da26d, this version's own changes → 9c1e2f4, this version's own changes",
     );
     expect(
       within(sheet)
         .getAllByRole('listitem')
         .map(item => item.textContent),
     ).toEqual(['ImportantHumidity no longer reads 0 %.', 'ChangedThe knob menu wraps around.']);
-    expect(api.get).toHaveBeenCalledWith('/devices/device-1/firmwares/fw-2/changes', { since: 'stable', previous: 'fw-1' }, expect.anything());
+    expect(api.get).toHaveBeenCalledWith('/devices/device-1/firmwares/fw-2/changes', { since: 'previous', previous: 'fw-1' }, expect.anything());
 
     // A build named in the title opens its own notes in the sheet's place, with the way back.
-    fireEvent.click(within(sheet).getByRole('button', { name: /^a41c07e/ }));
-    expect(await within(sheet).findByText('The first stable build.')).toBeInTheDocument();
-    expect(api.get).toHaveBeenCalledWith('/devices/device-1/firmwares/fw-stable/changes', { since: 'own' }, expect.anything());
+    fireEvent.click(within(sheet).getByRole('button', { name: /^00da26d/ }));
+    expect(await within(sheet).findByText('The knob is read by interrupt.')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/devices/device-1/firmwares/fw-1/changes', { since: 'own' }, expect.anything());
     fireEvent.click(within(sheet).getByRole('button', { name: 'Back to the choices' }));
-    expect(await within(sheet).findByText('Everything since the last stable version')).toBeInTheDocument();
+    expect(await within(sheet).findByText('Since the version the device ran before')).toBeInTheDocument();
 
     fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('says of an update that went back to an older version what went away with it', async () => {
+    draw(line({ firmware: { id: 'fw-1', version: '00da26d-knob-read', previousId: 'fw-2' } }));
+    const back: FirmwareChanges = { ...SINCE_PREVIOUS, direction: 'older', from: SINCE_PREVIOUS.to, to: SINCE_PREVIOUS.from! };
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(path.endsWith('/changes') ? back : meWith()) as never);
+
+    fireEvent.click(screen.getByRole('button', { name: 'What changed' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Firmware changes' });
+    expect(await within(sheet).findByText('Went back to an older version: what went away')).toBeInTheDocument();
+    expect(within(sheet).getByText('The knob menu wraps around.')).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith('/devices/device-1/firmwares/fw-1/changes', { since: 'previous', previous: 'fw-2' }, expect.anything());
   });
 
   it('opens nothing where the line is a link or a button of its own', () => {

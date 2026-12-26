@@ -187,16 +187,16 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
   /**
    * The change notes that lead to the build `firmwareId` of the device's class,
    * counted from where `since` says: the build the device runs - what moving it
-   * there changes -, the class's last stable build made before it - what an
-   * update brought, the test builds in between combined -, or the build alone.
+   * there changes -, the build it ran before an update (`previous`) - what that
+   * update changed -, or the build alone.
    *
    * Between two builds it is the notes of every build of the class after the
    * one and up to the other, by when they were made - builds carry no version
    * that orders them, and a class's builds are made in the order of the commits
    * they come from. Going back lists the notes of the builds left behind, which
-   * is what is lost. Where there is nothing to count from - no stable build
-   * before it and no `previous` of the class, a running build the cloud does not
-   * hold - the build's own notes are said.
+   * is what is lost. Where there is nothing to count from - a build before or a
+   * running one the cloud does not hold in this class - the build's own notes
+   * are said.
    */
   public async changesBetween(
     device: Pick<StoredDevice, 'classId' | 'state'>,
@@ -214,12 +214,7 @@ export class FleetService implements OnModuleInit, OnApplicationShutdown {
       to: refOf(target),
     });
 
-    if (since === 'stable') {
-      const stable = await this.firmwares
-        .findOne({ classId: target.classId, wasStable: true, createdAt: { $lt: target.createdAt } })
-        .sort({ createdAt: -1 })
-        .lean<StoredFirmware | null>();
-      if (stable) return between(stable, 'stable');
+    if (since === 'previous') {
       const before = await ofClass(previous);
       if (before && before.id !== target.id) return between(before, 'previous');
     }

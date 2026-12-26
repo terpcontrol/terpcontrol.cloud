@@ -1,15 +1,4 @@
-/* An Erweitert section: folded like the technical details beside it, and once
-   open a short column of settings, each a name with its (i) and a control. */
-.section {
-  margin-top: var(--space-3);
-}
-
-.section > summary {
-  cursor: pointer;
-  width: fit-content;
-  min-height: var(--control-height);
-}
-
+/* Erweitert, once open: a short column of settings, each a name with its (i) and a control. */
 .items {
   display: flex;
   flex-direction: column;

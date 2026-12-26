@@ -1,17 +1,15 @@
 import type { DateTime } from 'luxon';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Entry, Person, Plant, ReadingName } from '@fg2/shared-types/v1';
 import { useSession } from '@/api/session';
 import { entryDetail } from '@/i18n/device-message';
 import type { Translate } from '@/i18n/i18n';
 import { sinceLabel } from './age';
-import type { ChangesSince } from '@/api/news';
-import { shortBuild } from './builds';
+import { useBuildChanges } from './build-changes';
 import { amountOf, authorOf, doneByOf, headlineOf, ownReading } from './entries';
 import { factsOf, unbroken } from './fact-text';
 import { Facts } from './Facts';
-import { FirmwareChangesSheet } from './FirmwareChanges';
 import { DATED_CLOCK, zoned } from './zone';
 import { looseFigure } from './figures';
 import ui from './ui.module.css';
@@ -81,16 +79,14 @@ export function EntryWords({
   moment?: (instant: string) => string;
   /**
    * Whether the build a device's line names opens that build's change notes, and a finished update's line what the
-   * update brought. Only where the line is no link or button of its own, and only for somebody signed in: a share
+   * update changed. Only where the line is no link or button of its own, and only for somebody signed in: a share
    * link's reader is not answered a device's builds.
    */
   buildLinks?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { user } = useSession();
-  // The changes a tap on the line asked for: one build's own, or what the update brought.
-  const [changes, setChanges] = useState<ChangesSince | null>(null);
-  const build = buildLinks && user && entry.deviceId ? entry.firmware : null;
+  const build = useBuildChanges(entry.deviceId, entry.source === 'device' ? entry.firmware : null, buildLinks);
   const readings = 'readings' in entry.values ? entry.values.readings : [];
   const detail = entryDetail(i18n, entry, { zone, at: entry.occurredAt, type: deviceType });
   const byYou = entry.authorId === user?.id;
@@ -161,22 +157,7 @@ export function EntryWords({
     ) : null,
     pictures && entry.mediaIds.length > 0 ? t('start.latest.pictures', { count: entry.mediaIds.length }) : null,
     // The build a device wrote the line under, quiet: what support asks first when a line looks wrong.
-    entry.source === 'device' && entry.firmware ? (
-      build ? (
-        <button key="build" type="button" className={styles.buildLink} title={entry.firmware.version} onClick={() => setChanges({ since: 'own' })}>
-          {t('news.build', { build: shortBuild(entry.firmware.version) })}
-        </button>
-      ) : (
-        <span key="build" className={styles.build} title={entry.firmware.version}>
-          {t('news.build', { build: shortBuild(entry.firmware.version) })}
-        </span>
-      )
-    ) : null,
-    build?.previousId ? (
-      <button key="changed" type="button" className={styles.changed} onClick={() => setChanges({ since: 'stable', previous: build.previousId })}>
-        {t('news.whatChanged')}
-      </button>
-    ) : null,
+    ...build.facts,
   ];
 
   return (
@@ -188,9 +169,7 @@ export function EntryWords({
           reading an alarm tripped on, the settings a save changed, the reason
           a device rebooted. */}
       {detail === null || (brief && entry.kind !== 'alarm') ? null : <small className={styles.detail}>{detail}</small>}
-      {changes && build && entry.deviceId ? (
-        <FirmwareChangesSheet key={changes.since} deviceId={entry.deviceId} firmwareId={build.id} range={changes} onClose={() => setChanges(null)} />
-      ) : null}
+      {build.sheet}
     </>
   );
 }
