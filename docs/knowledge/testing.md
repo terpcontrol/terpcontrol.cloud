@@ -1,6 +1,6 @@
 ---
 summary: How the software is tested day to day and what bites - the server and webapp suites, checks that lie, flakes and their causes, clock-dependent tests, the simulator beyond CLAUDE.md, own test stacks, Docker trouble, browser checks, testing on an older base
-updated: 2026-12-26
+updated: 2026-12-27
 source: lanes for the integration suite, types checked apart from the tests and a film test that turned on the hour (#351, 2026-12-26); two integration runs in one worktree (the MCP session, 2026-12-24); the server job killed for memory in CI (2026-12-24); a test stack's mail caught by mailpit (the audit session, 2026-12-22); integration specs run beside each other with -w, and a sheet's page inert a moment longer (2026-12-22, #298); timelapse-playable.spec.ts needs ffmpeg (#259, 2026-12-09); the integration suite timing out under MongoDB driver 7 (the mongoose 9 upgrade, 2026-12-09); a cursor card that names yesterday before 10:30 UTC (#238, 2026-12-02); the warm-up flake's real cause, a cold module load in a test's budget (#235, 2026-12-02); a flaky test you did not cause gets an issue (Chris, 2026-12-01); the S3 store's spec against SeaweedFS (2026-11-27); an empty live region found before its refusal (the redesign session, 2026-11-26); a day's film refused just after the UTC midnight (CI, 2026-11-26); control.test.tsx broken by a dev server's .env.local too (the redesign session, 2026-11-26); a comparison stack that took the main stack's project name (the redesign session, 2026-11-25); a camera read by the poller in a check for no ffmpeg call (CI, 2026-11-25); a toast drawn outside act tabbed too early (the redesign session's CI fix of 2026-11-16); a window laid from today's noon (the redesign session's fix round of 2026-11-16); the unstable server unit suite found and made stable, a Verlauf test that read the hour (the redesign session's fix round after the tenth whole-app walk, 2026-11-15); a claimed controller's Terp Cam that only the built server never made (the redesign session, 2026-11-14); printing, readings rewritten in flight and the warm-up flake (the redesign session's final fix round, 2026-11-13); Chris (instructions 2026-09-16..2026-10-05, dated inline); agents' findings in sessions and PRs 2026-06..2026-10 (#48-#144); the rewrite handover's rules (2026-09); codebase cleanup (2026-10-08); checked against the code 2026-10-08; a worktree compose run that hit the main stack (2026-10-23); a Docker engine found stopped (2026-11-12); two zod releases under one type check (2026-11-12)
 paths:
   - server/test/**
@@ -60,16 +60,14 @@ hardware, the development devices and copies of production data are in
   Two runs in one worktree do not get along, `--shard` runs and a reviewing agent's single spec included: the later
   one overwrites the lanes' `context.json`, and the other fails with 503 and `ECONNREFUSED` on a port that is gone.
 - **`A jest worker process was terminated by another process: signal=SIGKILL`** in the server's unit suite is memory:
-  each worker keeps what it loaded, and three reached 5.1 GB, the whole of a self-hosted runner (2026-12-24, on every
-  branch, other files each time). `workerIdleMemoryLimit` in `jest.unit.config.js` replaces a worker that has grown;
-  the peak is 3.1 GB with it, at the same run time. If it comes back, measure the peak before blaming the spec named.
-  Where the runner's cgroup counts `oom_kill` but `oom 0` in `memory.events`, and `memory.peak` is under its limit,
-  not the runner but the Docker VM was full: every runner and every stack of the machine share it, and the web app's
-  tests time out in the same run (2026-12-24). No test is wrong then: stop the stacks and suites of your own session
-  before the job is run again.
-  What fills the VM need not be a container: Docker Desktop's own `lifecycle-server` had grown to 4.7 GB of the 15.6 GB
-  after 13 days, `docker stats` does not show it, and only a restart of Docker Desktop gives it back (2026-12-26).
-  `docker run --rm --privileged --pid=host alpine` sees every process of the VM and, with `dmesg`, what was killed.
+  each worker keeps what it loaded, and three reached 5.1 GB (2026-12-24, on every branch, other files each time).
+  `workerIdleMemoryLimit` in `jest.unit.config.js` replaces a worker that has grown; the peak is 3.1 GB with it, at
+  the same run time. If it comes back, measure the peak before blaming the spec named.
+- **Containers killed for memory on a Mac** can mean that the Docker VM is full, which every stack of the machine
+  shares: stop those of your own session first. What fills it need not be a container: Docker Desktop's own
+  `lifecycle-server` had grown to 4.7 GB of the 15.6 GB after 13 days, `docker stats` does not show it, and only a
+  restart of Docker Desktop gives it back (2026-12-26). `docker run --rm --privileged --pid=host alpine` sees every
+  process of the VM and, with `dmesg`, what was killed.
 - It is black-box and has no path aliases: relative imports, no application module (the migration step list pulls in
   the whole app, so `migrations.spec.ts` counts the files in `src/migrations/steps/`).
 - **A spec that reaches MongoDB itself takes `databaseClient()`** (`test/support/database-client.ts`), never a bare
@@ -186,8 +184,8 @@ hardware, the development devices and copies of production data are in
   nothing. A test that tabs to something a promise drew retries the Tab inside `waitFor` until it lands.
 - *`write ECONNRESET` in a body-limit test:* Fastify refuses on `Content-Length` and closes while the client still
   writes. Announce the length, write a few bytes, read the 413 (`answerToABodyOf` in `http-contract.spec.ts`).
-- *A film test in `timelapse-films.spec.ts` ran into its 30 seconds on a hosted runner with nothing else on it:* it asked
-  for the day counter, which draws a text into each of 240 pictures, only to have a film that is not the builder's own.
+- *A film test in `timelapse-films.spec.ts` ran into its 30 seconds in CI with nothing else running:* it asked for the
+  day counter, which draws a text into each of 240 pictures, only to have a film that is not the builder's own.
   Another `framesPerSecond` makes it one as well; leave the drawing to the tests that are about it (2026-12-26).
 
 ## Clocks

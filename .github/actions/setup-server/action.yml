@@ -10,8 +10,7 @@ runs:
       uses: actions/setup-node@v7
       with:
         node-version: 24
-        # Not on the self-hosted runner, which keeps ~/.npm (build.yml).
-        cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+        cache: npm
         cache-dependency-path: server/package-lock.json
     # The camera pipeline shells out to ffmpeg the way the container does.
     # apt's progress is printed only if the install fails.
