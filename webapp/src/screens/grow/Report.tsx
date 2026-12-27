@@ -3,7 +3,18 @@ import type { DateTime } from 'luxon';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Entry, GrowListItem, GrowReport, GrowReportPhase, Person, Plant, ReadingName, Space } from '@fg2/shared-types/v1';
+import type {
+  ChapterFilm,
+  Entry,
+  GrowChapter,
+  GrowListItem,
+  GrowReport,
+  GrowReportPhase,
+  Person,
+  Plant,
+  ReadingName,
+  Space,
+} from '@fg2/shared-types/v1';
 import { useExport } from '@/api/exports';
 import { useGrowPlants, useGrowReport } from '@/api/grows';
 import { THUMBNAIL_WIDTH, mediaUrl } from '@/api/session';
@@ -25,7 +36,7 @@ import { useNow } from '@/ui/useNow';
 import { DAY_IN_YEAR, useZone, zoned } from '@/ui/zone';
 import { harvestWord, writtenLine } from './diary/days';
 import { DiaryLine } from './diary/DiaryLine';
-import { atChapter, chapterDays, filmsOf, type Film } from './phases/chapters';
+import { atChapter, chapterDays, filmsOf, filmsOfGrow, type Film } from './phases/chapters';
 import { PlayButton } from './phases/PhaseStrip';
 import { placeName } from './placement';
 import styles from './Report.module.css';
@@ -34,7 +45,8 @@ import styles from './Report.module.css';
  * The Report tab: the grow as chapters, one per phase, newest first. Each
  * chapter is its cover, its day range, how the tent was kept during it and
  * what was done to the plants, with its film and the way to its days in the
- * diary - the same story the public page tells.
+ * diary - the same story the public page tells. Over them stands the grow as a
+ * whole, where there is a film of it.
  *
  * It is also where the whole grow is taken away. A grower who wants everything
  * wants it as the record rather than as a screen, and the record of a grow is
@@ -45,6 +57,8 @@ export function Report({
   spaces,
   mayOwn,
   now,
+  chapters,
+  films,
   picturesTo,
   diaryTo,
 }: {
@@ -52,6 +66,9 @@ export function Report({
   spaces: Space[];
   mayOwn: boolean;
   now: DateTime;
+  /** The phases of the grow and the films of it as a whole, as the row over its diary has them. */
+  chapters: readonly GrowChapter[];
+  films: readonly ChapterFilm[];
   /** The grow's pictures, which the count of them leads to. */
   picturesTo: string;
   /** The grow's diary, which each chapter leads into at its own days. */
@@ -72,6 +89,7 @@ export function Report({
     <ReportView
       report={report.data}
       plants={plants.data?.items ?? []}
+      whole={{ chapters, films, coverMediaId: grow.coverMediaId }}
       picturesTo={picturesTo}
       diaryTo={diaryTo}
       picture={mediaUrl}
@@ -94,10 +112,20 @@ export function Report({
   );
 }
 
+/** What the grow as a whole is seen by. */
+interface WholeGrow {
+  chapters: readonly GrowChapter[];
+  films: readonly ChapterFilm[];
+  coverMediaId: string | null;
+  /** False for a reader whose window holds only a part of the grow, as on `PhaseStrip`. */
+  wholeGrow?: boolean;
+}
+
 interface ReportViewProps {
   report: GrowReport;
   /** The grow's plants by name, which a harvest of some of them is told by. */
   plants: readonly Pick<Plant, 'id' | 'label'>[];
+  whole: WholeGrow;
   picturesTo: string;
   diaryTo: string;
   picture: (mediaId: string, width?: number) => string | null;
@@ -150,6 +178,8 @@ export function ReportView(props: ReportViewProps) {
       {report.phases.length === 0 ? (
         <p className={styles.empty}>{report.endedAt ? t('grow.report.noPhaseEnded', { count: report.dayCount }) : t('grow.report.noPhase')}</p>
       ) : null}
+
+      <Whole {...props} />
 
       {report.phases.map(chapter => (
         <Chapter key={chapter.phaseId} chapter={chapter} {...props} />
@@ -213,6 +243,38 @@ function Total({ value, label, to }: { value: number; label: string; to?: string
       </dd>
       <dt className="caption">{label}</dt>
     </div>
+  );
+}
+
+/** The grow as a whole over its chapters, with its film; nothing where no camera filmed it or its one chapter says the same. */
+function Whole({ report, whole, picture, diaryTo }: ReportViewProps) {
+  const { t } = useTranslation();
+  const [playing, setPlaying] = useState<Film[] | null>(null);
+  // The only chapter plays its film itself.
+  const films = whole.films.length > 0 || whole.chapters.length > 1 ? filmsOfGrow(t, whole.chapters, whole.films) : [];
+  if (films.length === 0 && !playing) return null;
+
+  const name = t(whole.wholeGrow === false ? 'grow.phases.everything' : 'grow.phases.whole');
+  const coverMediaId = whole.coverMediaId ?? whole.chapters.findLast(chapter => chapter.coverMediaId !== null)?.coverMediaId ?? null;
+  const cover = coverMediaId ? picture(coverMediaId, THUMBNAIL_WIDTH.cover * 2) : null;
+
+  return (
+    <article className={`${styles.chapter} ${styles.whole}`} data-print="omit">
+      <span className={styles.cover}>
+        {cover ? <img className={ui.cover} src={cover} alt="" loading="lazy" /> : <Leaf size={22} strokeWidth={1.5} aria-hidden />}
+      </span>
+      <div className={styles.chapterText}>
+        <h2 className={styles.chapterTitle}>{name}</h2>
+        <Facts className={styles.chapterMeta} facts={[t('grow.days', { count: report.dayCount })]} />
+      </div>
+      <div className={styles.chapterWays}>
+        <PlayButton of={name} onPlay={() => setPlaying(films)} className={ui.button} />
+        <Link to={diaryTo} className={ui.button} aria-label={t('grow.phases.openDiaryOf', { name })}>
+          {t('grow.phases.openDiary')}
+        </Link>
+      </div>
+      {playing ? <FilmViewer films={playing.map(film => ({ ...film, src: picture(film.mediaId) }))} onClose={() => setPlaying(null)} /> : null}
+    </article>
   );
 }
 

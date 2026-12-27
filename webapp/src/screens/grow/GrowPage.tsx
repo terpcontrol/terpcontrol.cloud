@@ -136,6 +136,8 @@ export function GrowScreen({ growId, tab, current = false }: { growId: string; t
           spaces={spaces.data?.items ?? []}
           mayOwn={mayOwn}
           now={now}
+          chapters={chapters.data?.items ?? []}
+          films={chapters.data?.films ?? []}
           picturesTo={growTabPath(base, 'pictures')}
           diaryTo={growTabPath(base, 'diary')}
         />

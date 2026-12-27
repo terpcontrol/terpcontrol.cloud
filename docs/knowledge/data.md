@@ -1,7 +1,7 @@
 ---
 summary: Where the server's data lives and the rules for code that touches it - MongoDB and its pitfalls, the GridFS picture bucket, InfluxDB, retention and cleanup, exports
-updated: 2026-12-22
-source: device lines deleted with the account only where they are its own (Chris, 2026-12-11, for the GDPR); every camera picture in a grow's export (Chris, 2026-12-10; that the account's zip stays without is the session's choice); the upgrade to mongoose 9 for the driver advisories (2026-12-09); readings deleted with the account and read from the claim of second-hand hardware (Chris, 2026-11-27, for the GDPR); S3 storage for pictures (Chris, 2026-11-27), tried against SeaweedFS; the bucket retention read on an install, 2026-11-26; a lamp read at its rhythm over a week (the redesign session's fix round of 2026-11-16); an excursion started at the first sample back and parted by minutes in band (the redesign session's fix round of 2026-11-15); an excursion dated by its samples (the redesign session's fix round of 2026-11-14); Verlauf's eighth list - a gap that may be a silence is judged by its samples (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence's edges asked by the device's own interval (the redesign session of 2026-11-13, not Chris); the edges of a silence read only beside one (the redesign session of 2026-11-13, measured against a session stack's store); Chris (decisions in sessions and PR reviews, 2026-08-25..10-08); placements and unique names: the redesign session of 2026-11-12, awaiting Chris's confirmation of the ADR 0001 amendment; agent sessions on the app rewrite, 2026-09-10..10-04; PRs #80, #87, #90, #91; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the extremes and the switching grain, with what the Timeline's read costs, and the deficit of samples after the critic's walk (the redesign session of 2026-11-12); the alerts index: the redesign session's clearing-up round of 2026-11-13
+updated: 2026-12-27
+source: every film in a grow's export (Chris, 2026-12-27); device lines deleted with the account only where they are its own (Chris, 2026-12-11, for the GDPR); every camera picture in a grow's export (Chris, 2026-12-10; that the account's zip stays without is the session's choice); the upgrade to mongoose 9 for the driver advisories (2026-12-09); readings deleted with the account and read from the claim of second-hand hardware (Chris, 2026-11-27, for the GDPR); S3 storage for pictures (Chris, 2026-11-27), tried against SeaweedFS; the bucket retention read on an install, 2026-11-26; a lamp read at its rhythm over a week (the redesign session's fix round of 2026-11-16); an excursion started at the first sample back and parted by minutes in band (the redesign session's fix round of 2026-11-15); an excursion dated by its samples (the redesign session's fix round of 2026-11-14); Verlauf's eighth list - a gap that may be a silence is judged by its samples (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence's edges asked by the device's own interval (the redesign session of 2026-11-13, not Chris); the edges of a silence read only beside one (the redesign session of 2026-11-13, measured against a session stack's store); Chris (decisions in sessions and PR reviews, 2026-08-25..10-08); placements and unique names: the redesign session of 2026-11-12, awaiting Chris's confirmation of the ADR 0001 amendment; agent sessions on the app rewrite, 2026-09-10..10-04; PRs #80, #87, #90, #91; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the extremes and the switching grain, with what the Timeline's read costs, and the deficit of samples after the critic's walk (the redesign session of 2026-11-12); the alerts index: the redesign session's clearing-up round of 2026-11-13
 paths:
   - server/src/database/**
   - server/src/modules/data/**
@@ -278,7 +278,7 @@ deleted 24 hours after it was built** (Chris, 2026-12-10), as is the row of a fa
 one at a time and re-queues a build left in `rendering`.
 
 - **Grow zip:** `grow.csv`, `plants.csv`, `diary.csv`, `measurements.csv`, `climate.csv`, `photos/` (entry pictures,
-  cover, film), `cameras/<camera>/` (below). **Account zip:** settings; CSVs of spaces, devices, cameras, alarms, alerts, tasks, plans; diary lines
+  cover), `cameras/<camera>/` and `films/<camera>/` (below). **Account zip:** settings; CSVs of spaces, devices, cameras, alarms, alerts, tasks, plans; diary lines
   without a grow and their photos; `films/` (every finished film of every camera); `climate/<device>.csv`;
   `grows/<slug>/`; `stills.csv` (a tally - the account zip carries no stills); `README.txt`.
 - **Every camera picture is in a grow's own zip** (Chris, 2026-12-10, over one an hour at an eighth of
@@ -287,6 +287,14 @@ one at a time and re-queues a build left in `rendering`.
   running grow of four months; a finished one is thinned with its stills. The account zip leaves them out, where
   every grow's would come together. A camera moved since is in it for the days it stood where the grow did
   ([terp-cam.md](terp-cam.md), "A camera that moves").
+- **Every film of the grow is in it too** (Chris, 2026-12-27: a zip of 300 MB was far too small to hold the pictures and
+  films). `everyFilmOf` (`diary/diary-pictures.ts`) takes the days, weeks and months that reach into a stay of the grow,
+  the first and the last of which show days around it, and any other film only where it lies in a stay, so that the
+  phases of the grow before stay out. They are named `<window>_<first day>_<last day>`, a day, week or month by its first day alone; the days alone are most of the
+  bytes (1.2 GB of 1.7 GB for a grow of five months).
+- **A finished grow's zip holds far fewer pictures than its films show**, and that is no fault of the export: the films
+  were made of stills that thinning has since deleted ([terp-cam.md](terp-cam.md)). Some 20 a day are left of a grow
+  older than 90 days, 146 MB for five months.
 - **Words in a CSV are never a formula**: a text that begins with `=`, `+`, `-` or `@` and is no figure is written
   behind an apostrophe (`cell`, `export-csv.ts`; `quoted`, `webapp/src/charts/series.ts` for Verlauf's table), since a
   spreadsheet would otherwise run a name or a note somebody else may have written.

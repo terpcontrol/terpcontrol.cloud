@@ -1221,7 +1221,7 @@
         "note": "Alles zu diesem Grow in einem Zip: Tagebuch, Messwerte und Klima (gemittelt, eine Zeile pro Minute) als CSV, dazu alle Fotos.",
         "ask": "Diesen Grow exportieren",
         "ownerOnly": "Exportieren kann diesen Grow nur @{{handle}}.",
-        "cameras": "Auch alle Kamerabilder sind dabei, die Datei kann also mehrere Gigabyte groß werden.",
+        "cameras": "Auch alle Bilder und Filme der Kameras sind dabei, die Datei kann also mehrere Gigabyte groß werden.",
         "noteNoClimate": "Alles zu diesem Grow in einem Zip: Tagebuch und Messwerte als CSV, dazu alle Fotos."
       },
       "noPhase": "Noch keine Phase · der Bericht beginnt mit der ersten Phase",

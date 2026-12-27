@@ -294,7 +294,39 @@ describe('the report tab', () => {
   // Getting a whole grow out as a zip is the owner's; the grow page works out
   // whose the grow is and hands the answer down.
   const drawReport = (mayOwn = true) =>
-    draw(<Report grow={grow} spaces={[]} mayOwn={mayOwn} now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />);
+    draw(<Report grow={grow} spaces={[]} mayOwn={mayOwn} now={NOW} chapters={[]} films={[]} picturesTo="/grow/pictures" diaryTo="/grow" />);
+
+  it('plays the film of the whole grow over its chapters, and has no card of it where nothing was filmed', async () => {
+    const film = { mediaId: 'whole-film', dayFrom: 1, dayTo: 34, lengthSeconds: 60 };
+    const { unmount } = draw(
+      <Report grow={grow} spaces={[]} mayOwn now={NOW} chapters={[]} films={[film]} picturesTo="/grow/pictures" diaryTo="/grow" />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Play film: Whole grow' }));
+    expect(screen.getByRole('dialog', { name: 'Whole grow · Day 1 to 34' }).querySelector('video')!.getAttribute('src')).toContain('whole-film');
+    unmount();
+
+    drawReport();
+    expect(await screen.findByText('Export')).toBeInTheDocument();
+    expect(screen.queryByText('Whole grow')).not.toBeInTheDocument();
+    cleanup();
+
+    // The only chapter plays the very same film.
+    const only = { phaseId: 'veg', stage: 'vegetative', preset: null, dayFrom: 1, dayTo: null, split: null, coverMediaId: null } as const;
+    draw(
+      <Report
+        grow={grow}
+        spaces={[]}
+        mayOwn
+        now={NOW}
+        chapters={[{ ...only, films: [film] }]}
+        films={[]}
+        picturesTo="/grow/pictures"
+        diaryTo="/grow"
+      />,
+    );
+    expect(await screen.findByText('Export')).toBeInTheDocument();
+    expect(screen.queryByText('Whole grow')).not.toBeInTheDocument();
+  });
 
   /** The Bericht of a grow split into flowering said only "Veg": a split's chapter names how many plants it is of. */
   it('names a split´s chapter by the plants it is of', async () => {
@@ -329,20 +361,31 @@ describe('the report tab', () => {
       { id: 'plant-b', growId: 'grow-1', label: 'B' },
     ];
     wire.report = { ...REPORT, phases: [chapterOf('split', 'flowering'), chapterOf('veg', 'vegetative')] };
-    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />);
+    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} chapters={[]} films={[]} picturesTo="/grow/pictures" diaryTo="/grow" />);
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Flower · 1 of 2 plants' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Veg' })).toBeInTheDocument();
     // A chapter of one day is that day: "Day 1 to 1" named it twice.
     cleanup();
     wire.report = { ...REPORT, phases: [{ ...chapterOf('veg', 'vegetative'), endedAt: at(9), dayFrom: 1, dayTo: 1, dayCount: 1 }] };
-    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />);
+    draw(<Report grow={splitGrow} spaces={[]} mayOwn now={NOW} chapters={[]} films={[]} picturesTo="/grow/pictures" diaryTo="/grow" />);
     expect(await screen.findByText(reading('Day 1 · 1 day'))).toBeInTheDocument();
   });
 
   it('says how long a grow ran that ended without a phase, rather than waiting for its first', async () => {
     wire.report = { ...REPORT, dayCount: 19, endedAt: at(0) };
-    draw(<Report grow={{ ...grow, phases: [], endedAt: at(0) }} spaces={[]} mayOwn now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />);
+    draw(
+      <Report
+        grow={{ ...grow, phases: [], endedAt: at(0) }}
+        spaces={[]}
+        mayOwn
+        now={NOW}
+        chapters={[]}
+        films={[]}
+        picturesTo="/grow/pictures"
+        diaryTo="/grow"
+      />,
+    );
 
     expect(await screen.findByText('19 days without a phase · so the report has no chapters')).toBeInTheDocument();
     expect(screen.queryByText(/No phase yet/)).not.toBeInTheDocument();

@@ -151,7 +151,7 @@
     grid-column: 1 / -1;
   }
 
-  .report > .chapter {
+  .report > .chapter:not(.whole) {
     grid-column: auto;
     height: 100%;
   }
