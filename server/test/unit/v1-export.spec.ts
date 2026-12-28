@@ -8,6 +8,7 @@ import type { DeviceSeries } from '@fg2/shared-types/v1';
 import { media as mediaShape } from '@fg2/shared-types/v1-schemas';
 import { AccessService, subjectRef } from '@common/v1/access.service';
 import { ImageStore } from '@database/image-store';
+import type { MediaDocument } from '@database/schemas/v1/media.schema';
 import { DataService, SeriesRequest } from '@modules/data/data.service';
 import type { CamerasService } from '@modules/v1/camera/cameras.service';
 import { EntitlementService } from '@modules/v1/camera/entitlement.service';
@@ -318,6 +319,7 @@ beforeEach(async () => {
     db.reminders,
     db.plans,
     db.memberships,
+    db.media,
     media,
     new MediaDeliveryService(media, {} as CamerasService, { enforced: false } as EntitlementService, new MediaPresentationService()),
     fakeData,
@@ -567,6 +569,64 @@ describe('what is in the zip', () => {
     expect(names).not.toContain('cameras/Tent cam/2026-06-08_19-00-00+0000.jpg');
   });
 
+  /** Films as the timelapse builder leaves them: what they are of, where they were filmed and what they are named after. */
+  const filmed = (over: Partial<Pick<MediaDocument, 'capturedAt' | 'endsAt' | 'window' | 'spanEndsAt' | 'filmedIn'>>, name: string) =>
+    media.storeBytes(
+      { kind: 'timelapse', mime: 'video/mp4', cameraId: CAMERA, filmedIn: [TENT], capturedAt: ORIGIN, endsAt: ENDED, window: 'day', ...over },
+      Buffer.from(name),
+    );
+  const filmsIn = (files: Map<string, Buffer>): Record<string, string> =>
+    Object.fromEntries(
+      [...files]
+        .filter(([name]) => name.startsWith('films/'))
+        .map(([name, body]): [string, string] => [name, body.toString('utf8')])
+        .sort(([one], [other]) => one.localeCompare(other)),
+    );
+
+  it('holds every film of the grow, a folder per camera, and none of the grow before it', async () => {
+    await db.users.updateOne({ id: OWNER }, { $set: { 'preferences.timezone': 'Europe/Berlin' } });
+    const midnight = (day: number) => new Date(Date.UTC(2026, 5, day, -2));
+    // The days are the calendar's: the first began before the grow did.
+    await filmed({ capturedAt: midnight(7), endsAt: midnight(8) }, 'the day before');
+    await filmed({ capturedAt: midnight(8), endsAt: midnight(9) }, 'the first day');
+    // Made while the account's clock was still UTC's.
+    await filmed({ capturedAt: new Date('2026-06-09T00:00:00.000Z'), endsAt: new Date('2026-06-10T00:00:00.000Z') }, 'the second day');
+    await filmed({ window: 'week', capturedAt: midnight(8), endsAt: midnight(15) }, 'the week');
+    await filmed({ window: 'phase', spanEndsAt: ENDED }, 'the phase');
+    await filmed({ window: 'phase' }, 'the phase, asked for');
+    await filmed({ window: 'grow', spanEndsAt: ENDED }, 'the grow');
+    // The grow that stood there before went on into this one's first hour.
+    await filmed({ window: 'phase', capturedAt: midnight(1), endsAt: new Date(ORIGIN.getTime() + 3600_000), spanEndsAt: ORIGIN }, 'another phase');
+    await filmed({ window: 'day', capturedAt: midnight(10), endsAt: midnight(11), filmedIn: ['tent-3'] }, 'another place');
+
+    const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+
+    expect(filmsIn(await archiveOf(asked.media.id))).toEqual({
+      'films/Tent cam/day_2026-06-08.mp4': 'the first day',
+      'films/Tent cam/day_2026-06-09.mp4': 'the second day',
+      'films/Tent cam/grow_2026-06-08_2026-06-10.mp4': 'the grow',
+      'films/Tent cam/phase_2026-06-08_2026-06-10.mp4': expect.stringMatching(/^the phase/),
+      'films/Tent cam/phase_2026-06-08_2026-06-10 (2).mp4': expect.stringMatching(/^the phase/),
+      'films/Tent cam/week_2026-06-08.mp4': 'the week',
+    });
+  });
+
+  it('holds the film the grow is told under once, whichever camera it is of', async () => {
+    const own = await filmed({ window: 'grow' }, 'the grow');
+    await db.grows.updateOne({ id: GROW }, { $set: { filmMediaId: own.id } });
+    const first = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+    const files = await archiveOf(first.media.id);
+    expect(filmsIn(files)).toEqual({ 'films/Tent cam/grow_2026-06-08_2026-06-10.mp4': 'the grow' });
+    expect([...files.keys()].filter(name => name.startsWith('photos/'))).toHaveLength(1);
+
+    await db.media.updateOne({ id: own.id }, { $set: { cameraId: 'camera-gone' } });
+    const second = await exports.ask(OWNER, 'grow', GROW, NOW);
+    await exports.drain();
+    expect(filmsIn(await archiveOf(second.media.id))).toEqual({ [`films/2026-06-08-${own.id}.mp4`]: 'the grow' });
+  });
+
   /** The grow stays in its host's place after its keeper has lost their access to it, and the file ends where that did. */
   it('holds the climate and the pictures of a place its keeper was a guest of up to the end of their access, and nothing newer', async () => {
     const access = new Date('2026-06-09T06:00:00.000Z');
@@ -576,12 +636,15 @@ describe('what is in the zip', () => {
       { kind: 'still', mime: 'image/jpeg', cameraId: CAMERA, capturedAt: new Date('2026-06-09T08:00:00.000Z') },
       Buffer.from('later'),
     );
+    await filmed({ endsAt: access }, 'as far as they saw');
+    await filmed({ window: 'month' }, 'on past it');
 
     const asked = await exports.ask(OWNER, 'grow', GROW, NOW);
     await exports.drain();
     const files = await archiveOf(asked.media.id);
 
     expect([...files.keys()].filter(name => name.startsWith('cameras/'))).toEqual(['cameras/Tent cam/2026-06-08_12-00-00+0000.jpg']);
+    expect(Object.values(filmsIn(files))).toEqual(['as far as they saw']);
     const measured = files
       .get('climate.csv')!
       .toString('utf8')

@@ -21,6 +21,10 @@ const ROLLING_WINDOWS: RollingWindow[] = ['day', 'week', 'month'];
 
 export const isRolling = (window: MediaWindow): window is RollingWindow => (ROLLING_WINDOWS as MediaWindow[]).includes(window);
 
+/** Whether a film is of a day, a week or a month of the calendar, rather than of a grow's part of a week or of any other span. */
+export const isCalendarFilm = ({ window, spanEndsAt }: Pick<MediaDocument, 'window' | 'spanEndsAt'>): boolean =>
+  window !== null && isRolling(window) && !spanEndsAt;
+
 /** The period of this window that holds the instant. */
 export const periodAround = (window: RollingWindow, at: Date, zone: string | null | undefined): Span => {
   const startsAt = localOf(at, zone).startOf(window);

@@ -1211,7 +1211,7 @@
         "note": "Everything about this grow in one zip: the diary, the readings and the climate – a row a minute, averaged – as CSV, and every photo of it.",
         "ask": "Export this grow",
         "ownerOnly": "Only @{{handle}} can export this grow.",
-        "cameras": "All pictures from its cameras are in it too, so the file can run to several gigabytes.",
+        "cameras": "All pictures and films from its cameras are in it too, so the file can run to several gigabytes.",
         "noteNoClimate": "Everything about this grow in one zip: the diary and the readings as CSV, and every photo of it."
       },
       "noPhase": "No phase yet · the report begins with the first phase",

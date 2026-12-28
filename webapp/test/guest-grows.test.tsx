@@ -167,7 +167,7 @@ describe('its page', () => {
   it('says in the report who can export it', async () => {
     drawAt(
       <LogProvider>
-        <Report grow={grow} spaces={[tent]} mayOwn={false} now={NOW} picturesTo="/grow/pictures" diaryTo="/grow" />
+        <Report grow={grow} spaces={[tent]} mayOwn={false} now={NOW} chapters={[]} films={[]} picturesTo="/grow/pictures" diaryTo="/grow" />
       </LogProvider>,
     );
 

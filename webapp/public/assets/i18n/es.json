@@ -1221,7 +1221,7 @@
         "note": "Todo lo de este cultivo en un zip: el diario, las lecturas y el clima (promediado, una fila por minuto) en CSV, además de todas las fotos.",
         "ask": "Exportar este cultivo",
         "ownerOnly": "Solo @{{handle}} puede exportar este cultivo.",
-        "cameras": "También incluye todas las imágenes de las cámaras, así que el archivo puede ocupar varios gigabytes.",
+        "cameras": "También incluye todas las imágenes y todos los vídeos de las cámaras, así que el archivo puede ocupar varios gigabytes.",
         "noteNoClimate": "Todo lo de este cultivo en un zip: el diario y las lecturas en CSV, además de todas las fotos."
       },
       "noPhase": "Aún sin fase · el informe empieza con la primera",

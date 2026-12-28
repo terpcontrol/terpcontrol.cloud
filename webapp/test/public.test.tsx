@@ -768,6 +768,8 @@ describe('the tabs of a diary read from outside', () => {
     expect(screen.getByText('9')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open in the diary: Veg' })).toHaveAttribute('href', '/g/phased?chapter=phase-1');
     expect(screen.getByRole('button', { name: 'Play film: Veg' })).toBeInTheDocument();
+    // The reader's window opens after the grow began, so all of it is not the whole grow.
+    expect(screen.getByRole('button', { name: 'Play film: Everything' })).toBeInTheDocument();
     expect(screen.queryByText('Export')).not.toBeInTheDocument();
   });
 

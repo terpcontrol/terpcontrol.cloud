@@ -182,7 +182,7 @@ export function Diary({ page, address, now, tab = 'diary', base, banner, aside, 
         />
       ) : null}
       {tab === 'feeding' ? <SchemeView scheme={page.scheme} week={current ? page.schemeWeek : null} autoflower={page.type === 'autoflower'} /> : null}
-      {tab === 'report' ? <PublicReport page={page} address={address} base={base} /> : null}
+      {tab === 'report' ? <PublicReport page={page} address={address} base={base} wholeGrow={wholeGrow} /> : null}
     </article>
   );
 }
@@ -258,7 +258,7 @@ function PublicPictures({ address, now, running, chapter, show }: Reading) {
   );
 }
 
-function PublicReport({ page, address, base }: { page: PublicGrowPage; address: PublicAddress; base: string }) {
+function PublicReport({ page, address, base, wholeGrow }: { page: PublicGrowPage; address: PublicAddress; base: string; wholeGrow: boolean }) {
   const { t } = useTranslation();
   const report = usePublicReport(address);
 
@@ -269,6 +269,7 @@ function PublicReport({ page, address, base }: { page: PublicGrowPage; address: 
     <ReportView
       report={report.data}
       plants={page.plants}
+      whole={{ chapters: page.chapters ?? [], films: page.films ?? [], coverMediaId: page.coverMediaId, wholeGrow }}
       picturesTo={growTabPath(base, 'pictures')}
       diaryTo={base}
       picture={address.picture}

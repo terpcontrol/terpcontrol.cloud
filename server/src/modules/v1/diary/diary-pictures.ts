@@ -6,7 +6,8 @@ import { Span, picturesWithinRange } from '@common/v1/range';
 import { CameraDocument } from '@database/schemas/v1/cameras.schema';
 import { GrowDocument } from '@database/schemas/v1/grows.schema';
 import { MediaDocument } from '@database/schemas/v1/media.schema';
-import { SHORTEST_FILM_SECONDS } from '../camera/film-periods';
+import { mediaWindow } from '@fg2/shared-types/v1-schemas';
+import { SHORTEST_FILM_SECONDS, isCalendarFilm } from '../camera/film-periods';
 
 /**
  * The cameras' part of a diary: the picture of each day, and the week films.
@@ -336,3 +337,20 @@ export const wholeFilmsOf = (
   span: Span,
   range: AccessRange,
 ): Promise<WeekFilm[]> => filmsOf(media, ['grow'], views, spaceIds, span, range);
+
+/**
+ * Every film with something of a grow in it, for its owner to take away. The days, weeks and months are cut on the
+ * calendar, so the first and the last of them reach past the grow; any other film is of one span, and is the grow's only
+ * where it lies in a stay of it - a phase of the grow that stood there before is not.
+ */
+export const everyFilmOf = async (
+  media: Model<MediaDocument>,
+  grow: Pick<GrowDocument, 'placements' | 'endedAt'>,
+  cameras: readonly (PlacedCamera & Pick<CameraDocument, 'id'>)[],
+  spaceIds: readonly string[],
+  span: Span,
+): Promise<WeekFilm[]> => {
+  const films = await filmsOf(media, mediaWindow.options, viewsOf(grow, cameras, false), spaceIds, span, { startsAt: null, endsAt: null });
+
+  return films.filter(film => isCalendarFilm(film) || liesInAStay(film, grow));
+};

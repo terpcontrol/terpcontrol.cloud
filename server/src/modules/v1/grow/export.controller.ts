@@ -47,7 +47,7 @@ export class ExportController {
   @HttpCode(HttpStatus.ACCEPTED)
   @UseGuards(AuthGuard, AccessGuard)
   @Requires('own', 'grow')
-  @ApiOperation({ summary: 'Build a zip of one grow, in place of the last one: its diary, its CSVs, its photos and its cameras´ pictures' })
+  @ApiOperation({ summary: 'Build a zip of one grow, in place of the last one: its diary, its CSVs, its photos and its cameras´ pictures and films' })
   @V1Answer(exportState, { status: HttpStatus.ACCEPTED, description: QUEUED })
   public async buildGrow(@Caller() ctx: AccessContext, @Param('id') id: string): Promise<ExportState> {
     await this.exports.ask(owner(ctx), 'grow', id);
