@@ -1,6 +1,6 @@
 ---
 summary: Why CI, the image builds, the deploy pipeline and firmware releases work as they do, the GitHub settings behind them and their traps - read before changing .github/, a Dockerfile, up.sh or build-fw.sh, and before deploying by hand
-updated: 2026-12-27
+updated: 2026-12-30
 source: the measurements behind #351, what a pull request waited for (2026-12-26); the 502 of #301's staging-firmware job (2026-12-23); the master deploy of #281 whose staging-firmware job hung on a dropped SSH connection (2026-12-13); the mongoose 9 upgrade for the MongoDB driver advisories (2026-12-09); Chris on firmware and Garmin jobs never being cancelled (2026-12-04); what a build's name and version hold, read from the stored builds when the firmware screen was mapped onto the old fleet page (2026-12-01); Chris (2026-09-23, 2026-09-30, 2026-10-01, 2026-10-04); PRs #21, #34, #61, #63, #64, #71, #73, #80, #89, #95, #104, #105, #121, #126, #142; sessions 2026-08..10; codebase cleanup (2026-10-08); GitHub repository settings read 2026-10-08
 paths:
   - .github/**
@@ -72,6 +72,8 @@ document holds what those comments cannot: the rules behind them, the settings t
   `always()`: a job behind a failed `needs` is skipped, which would count as passed.
 - **A push cancels the run of the push before it** (#351): nobody waits for its answer any more. This is for pull
   requests only; what a deploy may cancel is under [Rules](#rules).
+- **`scripts`** runs `scripts/env-and-restore.test.mjs`, the test of how the shell scripts read an env file and restore
+  a backup. It is not among the required checks.
 - **The webapp is type-checked and bundled once**, by `docker-webapp` (its build runs `npm run build`, tests
   included in the type check); the `webapp` job lints and tests.
 - **Generated contract.** `shared-types` regenerates and fails on any diff, so a commit that runs `npm run generate`

@@ -1,7 +1,7 @@
 ---
 summary: Which libraries the React web app is built from and why, its session and API client, its service worker, and the look its design tokens carry - read before adding a dependency, changing the build, the service worker, the fonts or a token
-updated: 2026-12-22
-source: Chris (2026-11-25 master's look preferred to "Nebel"; 2026-11-26 "Marke fein" chosen from three drafted directions, with the navy rail and a Start between calm and full, and the same day master's cockpit back on a place's Start); the look's build session of 2026-11-26 (its values, Inter's digit rule, the control radius, the overlays' weights); its fix round after the critic's walk, 2026-11-26 (a figure's tracking, the rail's focus ring and count, the small curve's band); giving a device up and removing a socket confirmed in the danger style, a switch's own target (the third whole-app walk's fix round, 2026-11-14); one answer to every question, a dotted term's own box and a tab row without a veil (the redesign session's fix round of 2026-11-14); Chris (platform 2026-09-16, the brand look 2026-09-24, releases take over at once 2026-10-09, the rail's look with the navigation redesign 2026-11-12, the look "Nebel" chosen and the green kept for the one action 2026-11-13; the cut "1" narrower, every page centred, the lamp's light value kept, a logo on the share card, 2026-11-13); the redesign session of 2026-11-13 after the whole-app walk's third report (one danger style, one logo in the phone's bar); the redesign session of 2026-11-13 (Nebel's values; after the whole-app walk the digit rule, the weights, the lamp's two values, paper light, the overlays' figures); rewrite sessions and the commits of PR #104 (2026-09-18..10-04); checked against webapp/ on 2026-10-08
+updated: 2026-12-30
+source: Chris (platform 2026-09-16; the brand look 2026-09-24; releases take over at once 2026-10-09; "Nebel" 2026-11-13, "Marke fein" with the navy rail and master's cockpit 2026-11-25 and 2026-11-26; a release waits for an open form 2026-12-22), each marked in the text; the rewrite sessions and PR #104 (2026-09-18 to 2026-10-04); the redesign's build sessions of November 2026 (values, digit rule, danger style); tokens and widths checked against webapp/ on 2026-12-30
 paths:
   - webapp/package.json
   - webapp/vite.config.ts
@@ -125,6 +125,7 @@ those keys contain colons that i18next would otherwise read as a namespace, and 
 active language as the fallback. A test reads the shipped `en.json` and holds all three cases, so renaming a key
 in the catalogue fails the build rather than emptying a diary entry.
 
+*Amended 2026-12-24:* Spanish is the third catalogue, `es.json`, so what is said of two above holds for three.
 ### Charts: ECharts
 
 Decided in the design record: ECharts, not Highcharts. Two reasons are worth repeating. It is Apache-2.0, like
@@ -171,16 +172,17 @@ written; this section says what they are and why, and the two change together. T
 the wide layouts, the shared layer in `webapp/src/ui` - is not part of the look and did not change with it.
 
 **How it was chosen.** On 2026-11-25 Chris found master's look - the brand look this section recorded from
-2026-09-24 - better than "Nebel", the branch's look (below): its type, its colours, and an overview that draws
-less. A designer drew three directions on the branch's structure: "Marke" (the brand look unchanged), "Marke
-fein" (its colours and shapes with lighter type) and "Marke weich" (its type with softened colours and shapes).
-He chose "Marke fein" with two changes: the desktop rail stays the brand look's navy rather than the light rail
-the direction proposed, and Start sits between the calm overview and the fuller one, a small picture and small
-curves - which the same day gave way, for a place's own Start, to master's cockpit tiles and its big picture,
-drawn in these tokens (app-ux.md §2). The direction's case, as the designer put it: the lighter type answers his complaint of
-2026-11-13 about the brand look - bold everywhere, nothing fine - without leaving its face or its palette; the
-weight stays where it orients, a page's title and a name, and comes off figures, buttons, chips, tags and section
-labels. What stands from every look before: no serif anywhere (Chris, 2026-09-24), no monospaced face on figures, the brand's own logo and green.
+2026-09-24 - better than "Nebel", the branch's look (below): its type, its colours, and an overview that draws less. A
+designer drew three directions on the branch's structure: "Marke" (the brand look unchanged), "Marke fein" (its
+colours and shapes with lighter type) and "Marke weich" (its type with softened colours and shapes). He chose "Marke
+fein" with two changes: the desktop rail stays the brand look's navy rather than the light rail the direction
+proposed, and Start sits between the calm overview and the fuller one, a small picture and small curves - which the
+same day gave way, for a place's own Start, to master's cockpit tiles and its big picture, drawn in these tokens
+([app-ux-start.md](../knowledge/app-ux-start.md)). The direction's case, as the designer put it: the lighter type
+answers his complaint of 2026-11-13 about the brand look - bold everywhere, nothing fine - without leaving its face or
+its palette; the weight stays where it orients, a page's title and a name, and comes off figures, buttons, chips, tags
+and section labels. What stands from every look before: no serif anywhere (Chris, 2026-09-24), no monospaced face on
+figures, the brand's own logo and green.
 
 **It supersedes "Nebel"** (Chris, 2026-11-13 to 11-25): Albert Sans in three weights and nothing bold, light
 titles and figures, a warm paper under navy ink, the signals tuned to one lightness, a chosen chip as a wash with
@@ -189,33 +191,33 @@ colours neither soft nor in tune (Chris, 2026-11-13); seen beside master again o
 master's type, its colours and its overview. What Nebel's rounds decided beyond its values stays: the
 digit rule (Face), one danger style, the lamp's own colour, nothing in capitals, paper light whatever the theme.
 
-**Face.** One family, OFL, self-hosted: **Inter Variable** (`@fontsource-variable/inter`, the weight and
-optical-size axes, `opsz.css`), as the site's own stack names it. Self-hosting gives the look on every
-platform, where the bare stack would be San Francisco on a Mac, Segoe on Windows and Roboto on Android. The
-optical-size axis cuts a 12 px caption open and a 32 px title tight (`font-optical-sizing: auto` on headings).
-**Digits of one width** come from a face of their own: `webapp/scripts/tabular-digits.py` cuts Inter's tabular
-digits (0-9 only, both axes kept) into `src/theme/inter-tabular-digits.woff2`, 6 KB, and `--font-figure` names it
-ahead of Inter - digits a digit wide, everything else Inter at its own width. Not `font-variant-numeric:
-tabular-nums`: in Inter that feature widens the hyphen, the stops, the colon, the brackets and the space as well,
-so a caption came out "long - press". **It is for figures that stand under one another or change in place** - a
-table's column, an axis, a list's time column, a stepper's value, a countdown, Verlauf's cursor line - and for
-nothing else (the redesign session of 2026-11-13); app-ux.md §9 lists the uses. The rule was made for Albert
-Sans, whose cut "1" had to be centred on a zero's width and left a hole on either side; Inter's tabular "1" is
-drawn for its width and the hole is far smaller, so that half of the reason is moot. The rule stays for the
-other half: a tabular "1" still stands looser than the face's own in a date, a title or a large figure, and a
-figure that stands alone gains nothing by the width. In running text Inter's contextual alternates turn a typed
-"120x120" into "120×120"; where a name is edited and must read as typed - "Ort bearbeiten" - they are off
-(`font-variant-ligatures: no-contextual`). The server draws its overlays in the same face:
-`server/scripts/install-fonts.mjs` unpacks `@fontsource/inter` at 400, 500 and 600 into the image for librsvg.
+**Face.** One family, OFL, self-hosted: **Inter Variable** (`@fontsource-variable/inter`, the weight and optical-size
+axes, `opsz.css`), as the site's own stack names it. Self-hosting gives the look on every platform, where the bare
+stack would be San Francisco on a Mac, Segoe on Windows and Roboto on Android. The optical-size axis cuts a 12 px
+caption open and a 32 px title tight (`font-optical-sizing: auto` on headings). **Digits of one width** come from a
+face of their own: `webapp/scripts/tabular-digits.py` cuts Inter's tabular digits (0-9 only, both axes kept) into
+`src/theme/inter-tabular-digits.woff2`, 6 KB, and `--font-figure` names it ahead of Inter - digits a digit wide,
+everything else Inter at its own width. Not `font-variant-numeric: tabular-nums`: in Inter that feature widens the
+hyphen, the stops, the colon, the brackets and the space as well, so a caption came out "long - press". **It is for
+figures that stand under one another or change in place** - a table's column, an axis, a list's time column, a
+stepper's value, a countdown, Verlauf's cursor line - and for nothing else (the redesign session of 2026-11-13);
+[app-ux-look.md](../knowledge/app-ux-look.md) lists the uses. The rule was made for Albert Sans, whose cut "1" had to
+be centred on a zero's width and left a hole on either side; Inter's tabular "1" is drawn for its width and the hole
+is far smaller, so that half of the reason is moot. The rule stays for the other half: a tabular "1" still stands
+looser than the face's own in a date, a title or a large figure, and a figure that stands alone gains nothing by the
+width. In running text Inter's contextual alternates turn a typed "120x120" into "120×120"; where a name is edited and
+must read as typed - "Ort bearbeiten" - they are off (`font-variant-ligatures: no-contextual`). The server draws its
+overlays in the same face: `server/scripts/install-fonts.mjs` unpacks `@fontsource/inter` at 400, 500 and 600 into the
+image for librsvg.
 
-**Hierarchy** comes from weight and size, never from a second family, and only a page's title is heavy: a title
-650, closed up by -0.02 em, in `--heading` (the dark brand blue in light mode, white in dark); a thing's name and
-a section's heading (`h2`, `.name`, a day's or a sheet's title) 600 at -0.01 em in the same ink, as is the current
-tab of a page's tabs, of the rail and of the phone's bar; figures 500, two pixels larger than the brand look set
-them at 600, closed up half as far as a title, -0.01 em (`--tracking-figure`, as master's figures were: at the
-title's -0.02 em "1,09" pinched at its comma); a button's, a chip's, a tag's and a link's words, a value in a row and a section label 500
-(`--weight-medium`); text 400, as is an idle tab. What a browser sets bold by itself - `b`, `strong`, `th`, `h3`,
-`h4`, `optgroup` - is brought to the medium in `global.css`, and a weight is only ever one of the five tokens
+**Hierarchy** comes from weight and size, never from a second family, and only a page's title is heavy: a title 650,
+closed up by -0.02 em, in `--heading` (the dark brand blue in light mode, white in dark); a thing's name and a
+section's heading (`h2`, `.name`, a day's or a sheet's title) 600 at -0.01 em in the same ink, as is the current tab
+of a page's tabs, of the rail and of the phone's bar; figures 500, two pixels larger than the brand look set them at
+600, closed up half as far as a title, -0.01 em (`--tracking-figure`, as master's figures were: at the title's -0.02
+em "1,09" pinched at its comma); a button's, a chip's, a tag's and a link's words, a value in a row and a section
+label 500 (`--weight-medium`); text 400, as is an idle tab. What a browser sets bold by itself - `b`, `strong`, `th`,
+`h3`, `h4`, `optgroup` - is brought to the medium in `global.css`, and a weight is only ever one of the five tokens
 (`--weight-regular / medium / figure / title / heading`; `test/weights.test.ts`). In a region dimmed by age the
 heading ink steps down with the rest of the ink.
 
@@ -307,46 +309,44 @@ out so the dark ground shows through the knockouts. A `Logo` component draws bot
 `--logo-reverse` say which one shows, so it follows the theme and the rail sets it for itself. The favicon and the
 installed app's icons are the logo's shield.
 
-**Charts** take every colour from these tokens through `src/charts/tokens.ts`: a line in its signal colour, VPD
-in `--brand`, hand-written readings in ink, outputs in `--output`, the lamp in `--lamp`; the target band `--band`
-(the brand green at 14 %; on navy a yellower green at 22 %, which the brand green turned slate teal beside the
-humidity line), the nights `--night` as a faint wash of the dark blue (black-navy in dark mode), halved over a
-long range so a month of nights does not read as a barcode, and three faint rules across each plot in `--grid`.
-The 24-hour curves of Start's tiles take `--band-small`, which in dark mode is half the band's strength: at that size the
-full band drew two green blocks the line hid in.
-A series chip and the pinned reading's stroke are the legend. The server's timelapse overlays and share-link
-cards use the dark palette's ink, muted ink, navy plate and signal colours, in Inter - a reading at 500, the day
-counter and a card's title at 600. An overlay writes its figures as the app does for the owner - the owner's
-language and decimal mark, the app's decimals ("25,6 °C") - and draws its curve inside its box, the caption bar as
-wide as the box, fitted by Inter's own advance widths; a share card and the page around it are in the owner's
-language.
+**Charts** take every colour from these tokens through `src/charts/tokens.ts`: a line in its signal colour, VPD in
+`--brand`, hand-written readings in ink, outputs in `--output`, the lamp in `--lamp`; the target band `--band` (the
+brand green at 14 %; on navy a yellower green at 22 %, which the brand green turned slate teal beside the humidity
+line), the nights `--night` as a faint wash of the dark blue (black-navy in dark mode), halved over a long range so a
+month of nights does not read as a barcode, and three faint rules across each plot in `--grid`. The 24-hour curves of
+Start's tiles take `--band-small`, which in dark mode is half the band's strength: at that size the full band drew two
+green blocks the line hid in. A series chip and the pinned reading's stroke are the legend. The server's timelapse
+overlays and share-link cards use the dark palette's ink, muted ink, navy plate and signal colours, in Inter - a
+reading at 500, the day counter and a card's title at 600. An overlay writes its figures as the app does for the
+owner - the owner's language and decimal mark, the app's decimals ("25,6 °C") - and draws its curve inside its box,
+the caption bar as wide as the box, fitted by Inter's own advance widths; a share card and the page around it are in
+the owner's language.
 
 **Icons** are lucide's at a stroke of 1.75 (`svg.lucide` in `global.css`), a step finer than its own 2, as the
 type is a step lighter than the brand look's.
 
-**Shape.** The site's radii, a control a step rounder: 12 px for a card, 8 px for a control - every button,
-field, stepper and the native menus -, 20 px for a large panel, 6 px for the option inside a segmented track
-(whose track is 10). A chip that is a choice - a range, a place, a series -, a tag, the live pill, a status pill
-and a badge are pills, as the site keeps pills for badges and filters; a button never is. 1 px rules; under every
-page-level card - a list and a panel as much as a tile (Chris, 2026-12-22; app-ux.md §9) -
-in light mode the site's low two-layer shadow tinted with the dark blue (`0 1px 2px rgb(31 58 110 / 6%), 0 1px
-3px rgb(31 58 110 / 4%)`), raised things its larger one; in dark mode an inset top highlight and a deep drop
-shadow. A field is 44 px tall, a card's repeated action 36, a chip 30. The one primary action on a screen is
-filled green; the quieter actions a card repeats (Photo, Note, Alarms off) are a filled tint with no outline;
-everything else is the site's ghost button - white, its words in the brand blue at the medium, an edge that turns
-blue under the pointer. **One danger style** (the redesign session of 2026-11-13, after the third critic found
-four): the yes to a step that cannot be taken back - removing a member, a place or a socket, giving a device up,
-revoking a share link, switching regulation off, deleting an alarm, a scheme, a build or the account - is filled
-with `--alarm-fill` under white `--on-alarm` in both modes, never the brand green, and is armed in one step; it is
-the yes of the shared `Asking` with `danger` (`.dangerFilled`, `ui/ui.module.css`). Every question's yes - danger,
-primary or quiet - stands with "Abbrechen" beside it in one part, `Answer` (`ui/Asking.tsx`), at a control's
-44 px and radius (the redesign session of 2026-11-14). The control that opens such a question is outlined in the
-alarm red (`.dangerOutline`), and nothing else is; a yes that waits for something typed (the handle before
-deleting the account) looks like a primary that cannot be pressed. A dotted term (`Term`, `ui/Help.module.css`)
-is a box of its own, 9 px of room above and below its words held out of its line by a margin as deep, so it is a
-finger's target without growing its line; a page's row of tabs fits from 320 px and has no veil at its edge (the
-redesign session of 2026-11-14). A switch is drawn 42×24 and tapped as 44 px both ways, its target its own
-(`.switch::after`), so no page adds one (the third whole-app walk).
+**Shape.** The site's radii, a control a step rounder: 12 px for a card, 8 px for a control - every button, field,
+stepper and the native menus -, 20 px for a large panel, 6 px for the option inside a segmented track (whose track is
+10). A chip that is a choice - a range, a place, a series -, a tag, the live pill, a status pill and a badge are
+pills, as the site keeps pills for badges and filters; a button never is. 1 px rules; under every page-level card - a
+list and a panel as much as a tile (Chris, 2026-12-22; [app-ux-look.md](../knowledge/app-ux-look.md)) - in light mode
+the site's low two-layer shadow tinted with the dark blue (`0 1px 2px rgb(31 58 110 / 6%), 0 1px 3px rgb(31 58 110 /
+4%)`), raised things its larger one; in dark mode an inset top highlight and a deep drop shadow. A field is 44 px
+tall, a card's repeated action 36, a chip 30. The one primary action on a screen is filled green; the quieter actions
+a card repeats (Photo, Note, Alarms off) are a filled tint with no outline; everything else is the site's ghost
+button - white, its words in the brand blue at the medium, an edge that turns blue under the pointer. **One danger
+style** (the redesign session of 2026-11-13, after the third critic found four): the yes to a step that cannot be
+taken back - removing a member, a place or a socket, giving a device up, revoking a share link, switching regulation
+off, deleting an alarm, a scheme, a build or the account - is filled with `--alarm-fill` under white `--on-alarm` in
+both modes, never the brand green, and is armed in one step; it is the yes of the shared `Asking` with `danger`
+(`.dangerFilled`, `ui/ui.module.css`). Every question's yes - danger, primary or quiet - stands with "Abbrechen"
+beside it in one part, `Answer` (`ui/Asking.tsx`), at a control's 44 px and radius (the redesign session of
+2026-11-14). The control that opens such a question is outlined in the alarm red (`.dangerOutline`), and nothing else
+is; a yes that waits for something typed (the handle before deleting the account) looks like a primary that cannot be
+pressed. A dotted term (`Term`, `ui/Help.module.css`) is a box of its own, 9 px of room above and below its words held
+out of its line by a margin as deep, so it is a finger's target without growing its line; a page's row of tabs fits
+from 320 px and has no veil at its edge (the redesign session of 2026-11-14). A switch is drawn 42×24 and tapped as 44
+px both ways, its target its own (`.switch::after`), so no page adds one (the third whole-app walk).
 
 **Spacing.** A 4 px unit: 4, 8, 12, 16, 24 and 36 inside a page, 48 and 64 between the sections of a long one;
 a card's padding is 16 on a phone and 20 from 900 px.
@@ -356,7 +356,7 @@ something is open, Ich) and a solid bar of 64 px at the foot, the green Eintrag 
 item's name on one line, the current one in the brand blue at a name's weight. From 900 px the 248 px navy rail
 replaces both and every screen, a reading page as much as a wide one, is centred in the space it leaves (Chris,
 2026-11-13). Three widths: 560 px for a form or sheet, 760 px for a reading column (settings, lists, Me, Tasks,
-Alerts), and 1180 px for a page that uses the screen - Start (two columns of cards from 1200 px, the two of a row
+Alerts), and 1180 px for a page that uses the screen - Start (two columns of cards from 1100 px, the two of a row
 stretched to one height with their actions at the foot), a space's overview, its Timeline, a grow's weeks and
 feeding chart, and a camera.
 
@@ -370,7 +370,7 @@ something that has to take `currentColor` and a stroke width.
 
 Workbox generates the service worker; the manifest is the one the Angular app already had, kept in `public/`
 because it still fits — same name, same icons; its theme and background colours follow the brand's
-blue and the page's grey. Precached is the shell, the two catalogues and the face's latin and latin-ext cuts
+blue and the page's grey. Precached is the shell, the catalogues and the face's latin and latin-ext cuts
 (200 KiB of it); the drawings under `assets/` and the onboarding videos are tens of
 megabytes and are cached once they are actually looked at. The app updates itself (`registerType: 'autoUpdate'`)
 rather than asking. A native store build, if it comes, wraps this same bundle — which is why the build stays a
@@ -432,10 +432,10 @@ test:live` the tests that need a stack up. Serving it against a local stack is i
 
 ## What was kept from the Angular app
 
-The message catalogues and the help pages under `assets/i18n/`, the PWA manifest and its icons, the product and
-hardware drawings under `assets/`, the onboarding videos, the nginx configuration and the shape of the
-two-stage `Dockerfile`. What went is Angular, Ionic and Capacitor, the Karma and Jasmine setup, the old type
-system's font files, and the client-side demo fixtures — the demo is a session the API issues now.
+The message catalogues under `assets/i18n/`, the PWA manifest and its icons, the nginx configuration and the shape of
+the two-stage `Dockerfile`. What went is Angular, Ionic and Capacitor, the Karma and Jasmine setup, the old type
+system's font files, and the client-side demo fixtures — the demo is a session the API issues now. The old help pages,
+product drawings and onboarding videos were kept at first and are gone since 2026-10-08.
 
 ## Consequences
 

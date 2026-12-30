@@ -1,6 +1,6 @@
 ---
 summary: Upgrading a self-hosted install from before the app rewrite (October 2026) - what the first start migrates, the checks before it, what to do when it stops, and the way back
-updated: 2026-10-08
+updated: 2026-12-30
 source: ADR 0001 and server/src/migrations/README.md (Chris, 2026-09); the upgrade procedure of 2026-09-19; commit 088440d1 (rollback command removed, 2026-09-20); the rebrand (2026-10-01..04); verified against migrate-check.sh, up.sh, .env.sample and server/src/migrations as of 2026-10-08
 paths:
   - server/src/migrations/**
@@ -53,8 +53,8 @@ empty both databases (`./down.sh --volumes`, or `docker compose down --volumes` 
 `down.sh`), start the stack, `./restore.sh <backup>`, restart the server. Whatever was written since the upgrade is
 lost.
 
-The `legacy_*` collections stay untouched until a later release drops them. Nothing reads them, but they are what a
-wrong transform can be checked against and put right by hand.
+The `legacy_*` collections stay untouched until a later release drops them. Nothing is served from
+them, but they are what a wrong transform can be checked against and put right by hand.
 
 ## Hardware
 

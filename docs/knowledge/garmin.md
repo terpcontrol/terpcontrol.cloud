@@ -1,6 +1,6 @@
 ---
 summary: The Garmin Connect IQ widget in garmin/ - trying it in the simulator, which API routes it calls, the watch platform's limits, releasing it, build pitfalls beyond AGENTS.md and the README, and what is still open
-updated: 2026-12-23
+updated: 2026-12-30
 source: API tokens and the sign-in flow (Chris, 2026-12-16); Chris (2026-09-17, the widget moves with the API, publishing is his; 2026-12-17, /garmin-run on a Fenix 8 Solar 47 mm, the webcam picture works in production and its 404 in a test setup is expected; 2026-12-23, "the widget" is the glance, its last line was cut off and "(OFF)" said nothing); a /garmin-run of 2026-12-23; agents' PRs #59, #61, #71, #81, #104 and sessions 2026-08..10; CI logs of 2026-08-24 and 2026-10-04; checked against the code 2026-10-08
 paths:
   - garmin/**
@@ -63,12 +63,9 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
   active app: posted to it in the background they are dropped. macOS ignores an activation asked for by a
   background app, so `garmin-key.sh` activates the simulator with `open -a` and gives the app that was in front
   (`lsappinfo front`) the focus back afterwards (2026-12-17).
-- The sign-in opens an *OAuth Window* of the simulator with the web app's login. Computer use fills the e-mail
-  field there but types nothing into the password field (macOS secure input), so the person types the password, or
-  the run skips the sign-in with `--make-token`. An ad-hoc signature makes macOS know it by
-  the exact build, so every rebuild lost the grant - which Chris ruled out (2026-12-17: being asked for the right on
-  every rebuild is unacceptable). So `garmin-key.sh` signs it with a self-signed
-  certificate made for it alone, in a keychain of its own beside the app (`garmin-key.keychain-db`, its password in
+- An ad-hoc signature makes macOS know the helper by the exact build, so every rebuild lost the grant - which Chris
+  ruled out (2026-12-17: being asked for the right on every rebuild is unacceptable). So `garmin-key.sh` signs it with
+  a self-signed certificate made for it alone, in a keychain of its own beside the app (`garmin-key.keychain-db`, its password in
   a file next to it, no secret); the designated requirement is the bundle identifier plus that certificate, and the
   grant survives rebuilds (Chris agreed, 2026-12-17). Deleting the keychain makes a new certificate, which needs the
   grant once more. An entry granted to an earlier signature stays listed and switched on in System Settings
@@ -76,6 +73,9 @@ use. The app starts signed out and signs in through the server's sign-in flow, a
   signature; removing and adding it in System Settings did not help). `tccutil reset Accessibility
   cloud.terpcontrol.garmin-key` drops the helper's entries alone, and the next `--check` asks macOS for a fresh one
   to switch on.
+- The sign-in opens an *OAuth Window* of the simulator with the web app's login. Computer use fills the e-mail
+  field there but types nothing into the password field (macOS secure input), so the person types the password, or
+  the run skips the sign-in with `--make-token`.
 - The webcam page makes the simulator ask for a Garmin Connect login, because the watch has pictures fetched through
   Garmin's servers. Cancelled, the page shows `Failed to load webcam image (401)`; signed in, it shows `(404)`
   against a local stack (see Platform limits).
@@ -196,8 +196,8 @@ handles MFA) and seed the cache from there.
 
 ## Open
 
-- The token sign-in (2026-12-16) has not run on a real watch or in the simulator: this machine had no Connect IQ
-  SDK, so CI's build is its first compile. Try the flow on a phone and a watch before publishing.
+- The token sign-in (2026-12-16) has run in the simulator (`/garmin-run`, 2026-12-17) but not on a real watch. Try
+  the flow on a phone and a watch before publishing.
 - Chris asked on 2026-10-04 to remove the warnings from the CI logs; the Garmin ones were only deduplicated. 81
   distinct ones remain: 42 untyped `Dictionary`/`Array` accesses, most in `TerpControlApi.mc` (type them, e.g.
   `as Dictionary<String, Object?>`), 3 unreachable statements, 15 launcher-icon scalings, the glance entry point

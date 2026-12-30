@@ -1,6 +1,6 @@
 ---
 summary: Shipping a fix to the hosted production stack while it cannot take master yet - patch branch, approval, read-only inspection, a deploy that mirrors the production commit's own workflow, and the checks afterwards
-updated: 2026-10-08
+updated: 2026-12-30
 source: Chris's decisions in the hotfix of 2026-09-23 (session e425000f); .github/workflows/deploy*.yml, .github/actions/sync-to-host and up.sh as of 2026-10-08
 paths:
   - .github/workflows/deploy.yml
@@ -28,8 +28,8 @@ step waits for approval.
 ## Before asking for approval
 
 - Run the affected tests and `npm run build` at that base. CI at an older base may only ever have built, so unrelated
-  suites can fail there; compare with the base commit before blaming the fix. A base from before the NestJS move
-  needs a local env file first ([testing](../knowledge/testing.md#on-an-older-base)).
+  suites can fail there; compare with the base commit before blaming the fix
+  ([testing](../knowledge/testing.md#on-an-older-base)).
 - Verify the behaviour on a local stack built from the branch. `simulate-device.sh` and other tooling may not exist
   at the base.
 - Work out what a rollback would mean: data the fix writes in a new shape may be unreadable for the old code (on

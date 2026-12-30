@@ -1,6 +1,6 @@
 ---
 summary: A device ran on another install for a while (a test stack, staging) and its readings, pictures and diary have to follow it back - what to copy, how ids are mapped, and the firmware trap
-updated: 2026-12-01
+updated: 2026-12-30
 source: a fridge moved back from staging to production after seven weeks (Chris, 2026-12-01); the firmware sent it straight back to staging
 paths:
   - server/src/modules/device-protocol/**
@@ -51,11 +51,10 @@ soon after the copy.
 
 ## Done once
 
-2026-12-01, Chris's development fridge, staging → production, everything from its switch to staging on 2026-10-11
+2026-12-01, a development fridge, staging → production, everything from its switch to staging on 2026-10-11
 21:24 UTC: about 8.1 million readings, about 14,800 stills and films (one staging timelapse had no object and was
-left), 205 entries, 24 alerts and 17 target changes, with staging's settings and stopped plan taken over. Staging
-and production keep their pictures in one bucket under prefixes of their own, with credentials of their own.
-Production's rows of the device from before 2026-10-11, and what its old app wrote while the device was away
+left), 205 entries, 24 alerts and 17 target changes, with staging's settings and stopped plan taken over. Production's
+rows of the device from before 2026-10-11, and what its old app wrote while the device was away
 (stream errors of the RTSP camera, plan steps), were left as they were. The staging build first sent the device back to
 staging; with the target set back to production's own build it registered again and kept that build, staging's
 settings and the stopped plan.

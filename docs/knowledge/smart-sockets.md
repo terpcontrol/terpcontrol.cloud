@@ -1,7 +1,7 @@
 ---
 summary: How the controller and the fridge pair, identify, drive and report their Tasmota smart sockets, what the cloud and the app do with them, and the stand-alone Plantalytix Socket (plug) - read before changing any of it
-updated: 2026-12-22
-source: the network task and a hardware walk of it (2026-12-17); socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
+updated: 2026-12-30
+source: the network task and a hardware walk of it (2026-12-17); socket pairing with the loads off and back home after a failed join (2026-12-13); the failed-command lines (2026-12-10); Chris (light set-up rule, 2026-09-19; the name Plantalytix Socket, 2026-10-12); agents' PRs #23, #77, #82, #103, #104, #136 (reverted by #154, owner 2026-10-09), #145 and sessions 2026-05..10; checked against the code 2026-10-08 and 2026-12-30; a socket's own page (the redesign session of 2026-11-12); the one control for a hold, and where sockets are listed, after that session's critic's walk (2026-11-12); the CO2 fan window traced in the hosted data and on a development fan (2026-10-09, PR #156) and checked in the hosted data again 2026-11-27
 paths:
   - firmware/src/wifi.*
   - firmware/src/lanscan.*
@@ -145,8 +145,9 @@ from the network at the same time, so a single "0 of 1 found" does not prove the
   minimum on-time, and must never narrow the hold durations the app offers - a screen once read 1800 s as a lamp's
   minimum on-time.
 - **`message-smart-socket-cmd-failed` is told when three commands in a row failed, and once until one gets through**
-  (since 2026-12-10); while an OFF is missed, which is repeated faster, after nine since it last answered, about a minute. Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers
-  and one unreachable socket wrote thousands of lines. The state in the socket report turns unknown with the first
+  (since 2026-12-10); while an OFF is missed, which is repeated faster, after nine since it last answered, about a
+  minute. Before, `syncSmartSocket()` logged every failed command, so single lost packets worried growers and one
+  unreachable socket wrote thousands of lines. The state in the socket report turns unknown with the first
   failure all the same. A socket that answers again at its address is not told.
 - **Open: `-address-lost` with `-readdressed` 8-9 s later** (hosted data, 2026-12-10: one controller, two sockets, four
   times in a week). That is about how long the sweep takes to reach those sockets' low addresses, so the socket was
@@ -195,14 +196,15 @@ from the network at the same time, so a single "0 of 1 found" does not prove the
 - **A hold has one control** (`HandHold.tsx`; the redesign session of 2026-11-12, after its critic's walk), on a
   socket's page and on the light output's row under Ausgänge: Auto · An · Aus, and under An or Aus the lengths of
   a hold, each chosen - no tap holds for a default hour. What the control owes the grower is in
-  [app-ux.md §5](app-ux.md#5-controls). The firmware sends its table at once after `socket_set` and
-  `socket_remove` and within 30 s after an override; the app reads it again at 2 to 40 s (`answerSoon`,
-  `sockets.ts`) and takes a removed socket off the screen at once (`forgetRow`). A hold sent again the same way
-  with another length is taken but not reported (`socketReportSignature`, `firmware/src/wifi.cpp`), so the app
-  does not offer it.
-- **The light output reports no hold back**: `useLightHold` / `rememberLightHold` (`lights.ts`,
-  `terp.lightHold.<device>` in this browser, holding `{ state, until }`) is the one place a held light is read,
-  and another browser knows nothing of it.
+  [app-ux.md §5](app-ux-control.md). The firmware sends its table at once after `socket_set` and
+  `socket_remove` and, since `light_hold`, after every override it took (`socket_report_due`, `firmware/src/wifi.cpp`);
+  older builds told an override within 30 s and never told one sent again the same way with another length. The app
+  reads the table again at 2 to 40 s (`answerSoon`, `sockets.ts`), takes a removed socket off the screen at once
+  (`forgetRow`), and offers no other length for a hold that is running.
+- **The light output's hold** is read in one place, `useLightHold` (`lights.ts`): what the device reports where its
+  build announces `light_hold`, the same in every browser. Older builds report none; for them the browser that sent
+  the hold remembers it (`rememberLightHold`, `terp.lightHold.<device>`, `{ state, until }`), and another browser
+  knows nothing of it.
 - **Pairing, changing and removing are commands**: each closes its sheet with a toast when the device was
   listening and keeps it open, saying that nothing changed, when it was not. "Finden" is the firmware's own pulse,
   two seconds on and then off.

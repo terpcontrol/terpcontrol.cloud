@@ -1,7 +1,7 @@
 ---
 summary: The frozen contract between a device's firmware and the cloud - HTTP, every MQTT topic and payload, hardware-info, the configuration document, commands, camera relay, tunnel; read before changing firmware, the device-protocol module or the simulator
-updated: 2026-12-24
-source: the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back on reconnect); the OTA download and the network task (2026-12-17); the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign), on every type with a display (Chris, 2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08
+updated: 2026-12-30
+source: the later of two settings copies wins after an offline change (Chris, 2026-12-17, after a knob change on the development fridge was taken back on reconnect); the OTA download and the network task (2026-12-17); the grow push and the act lines of the fridge's display (Chris's decisions of 2026-12-16 on the device menu redesign), on every type with a display (Chris, 2026-12-17); relays paused after resets during them (Chris, 2026-12-12); a window ended on the device closed in the cloud too, which re-sent its rest after every reboot (the development fridge, 2026-12-12); a Wi-Fi that keeps its devices apart told apart from a camera not found yet (Chris, 2026-12-07, on reports of modules restarting while pairing a Terp Cam); Ives on the exhaust as the dehumidifier under another name and a humidifier of its own in `temp` and `breed` (2026-12-01); a stream camera read over a relay instead of the MQTT tunnel (Chris, 2026-12-01); `fwupdate` removed and https verified (Chris, 2026-11-27); Chris on an optional join password asked for by HEAD (2026-11-27); a lamp module kept dark while its place germinates or dries (the redesign session's fix round of 2026-11-15); maintenance's end kept as handed out when a device says it back in whole minutes (the redesign session's fix round of 2026-11-15); a climate awaited until the first settings (the redesign session, 2026-11-14); written from the code for ADR 0001 (2026-09/10); Chris on compatibility (2026-07-09, 2026-09-17, 2026-10-06); PRs #54, #70, #77, #111, #114, #124, #136 (reverted by #154, 2026-10-09), #140, #141, #145; codebase cleanup (2026-10-08); connection-loss tests (2026-10-12); verified against firmware/src, firmware/src_hwtype and server/src/modules/device-protocol on 2026-10-08 and again on 2026-12-30
 paths:
   - firmware/src/**
   - firmware/src_hwtype/**
@@ -34,8 +34,7 @@ topic below - and `scripts/simulate-device.mjs` is a second witness.
 Where they disagree, the firmware wins; the known disagreements are listed in
 [13 Where the witnesses disagree](#13-where-the-witnesses-disagree).
 
-Line numbers are as of 2026-10-08. They drift with every firmware change; the function or constant named beside a
-reference is what to search for then.
+References name the function or constant to search for, not a line: line numbers drift with every firmware change.
 
 Hardware types in scope: `controller`, `fridge`, `plug`, `fan`, `light`, `cam`. The `dummy` and `*_test` build
 environments are out of scope.
@@ -49,31 +48,31 @@ one cloud. Neither can be changed over the protocol.
 
 | Value | Source | Read at |
 | --- | --- | --- |
-| `device_id` | NVS partition `nvs_ro`, namespace `fg_provisioning`, key `device_id` | `fridgecloud.cpp:87` |
-| MQTT username | same namespace, key `mqtt_user` | `fridgecloud.cpp:88` |
-| MQTT password | same namespace, key `mqtt_password` | `fridgecloud.cpp:89` |
-| `API_URL`, `MQTT_HOST`, `MQTT_PORT` | compile-time defines | `fridgecloud.cpp:91-93`, `pioenv.py:9-11` |
-| `FIRMWARE_VERSION` | compile-time define; the firmware id, a uuid | `fridgecloud.cpp:18-22`, `pioenv.py:8` |
-| `HWTYPE` | compile-time define per PlatformIO env | `platformio.ini:31,54,101,158,218,237` |
-| TLS flag and CA | NVS `mqtt_tls` / `mqtt_ca_cert`, else the build's default and baked-in PEM | `fridgecloud.cpp:95-110` |
+| `device_id` | NVS partition `nvs_ro`, namespace `fg_provisioning`, key `device_id` | `Fridgecloud::init` |
+| MQTT username | same namespace, key `mqtt_user` | `Fridgecloud::init` |
+| MQTT password | same namespace, key `mqtt_password` | `Fridgecloud::init` |
+| `API_URL`, `MQTT_HOST`, `MQTT_PORT` | compile-time defines | `Fridgecloud::init`, `pioenv.py` |
+| `FIRMWARE_VERSION` | compile-time define; the firmware id, a uuid | the head of `fridgecloud.cpp`, `pioenv.py` |
+| `HWTYPE` | compile-time define per PlatformIO env | `platformio.ini` |
+| TLS flag and CA | NVS `mqtt_tls` / `mqtt_ca_cert`, else the build's default and baked-in PEM | `Fridgecloud::init` |
 
 `mqtt_host`, `mqtt_port` and `api_url` also exist as provisioning NVS keys (`fw-buildcontainer/cli.py` writes them)
-but are never read — the compile-time values win (`fridgecloud.cpp:91-93`). Changing the cloud a device talks to
+but are never read — the compile-time values win (`Fridgecloud::init`). Changing the cloud a device talks to
 therefore means flashing the other cloud's build; see [3.1](#31-post-deviceregister).
 
-TLS is enabled only when both a flag and a CA certificate are present (`fridgecloud.cpp:110`); without a CA the
-device stays on plaintext rather than connecting unverified (`:149-156`).
+TLS is enabled only when both a flag and a CA certificate are present (`Fridgecloud::init`); without a CA the
+device stays on plaintext rather than connecting unverified.
 
 **Custom MQTT mode.** When NVS key `mqtt_enabled` in the read-write `settings` namespace is set, the device takes
 its id, host, port, user and password from `mqtt_id`, `mqtt_server`, `mqtt_port`, `mqtt_user` and `mqtt_pass`
-instead, and sets `custom_mqtt = true` (`fridgecloud.cpp:77-84`). That flag changes exactly one thing in the
+instead, and sets `custom_mqtt = true` (`Fridgecloud::init`). That flag changes exactly one thing in the
 protocol — how readings are published, see [5.2](#52-status-in-custom-mqtt-mode). The menu that turns it on is
-compiled in for `fridge`, `plug`, `fan` and `light` only (`-DENABLE_CUSTOM_MQTT`, `platformio.ini:35,105,163,242`);
+compiled in for `fridge`, `plug`, `fan` and `light` only (`-DENABLE_CUSTOM_MQTT`, `platformio.ini`);
 the `controller` and `cam` builds do not have it.
 
-**The MQTT client.** `EspMQTTClient(host, port, user, password, clientId = device_id)` (`fridgecloud.cpp:141-147`),
-socket and write timeout 5 s (`:158-159`), maximum packet size `MAX_PACKET_SIZE = 4096` bytes, set on every connect
-(`fridgecloud.h:39`, `.cpp:182`). The client id is the device id, which the broker's `resource` check relies on (see
+**The MQTT client.** `EspMQTTClient(host, port, user, password, clientId = device_id)` (`Fridgecloud::init`),
+socket and write timeout 5 s, maximum packet size `MAX_PACKET_SIZE = 4096` bytes, set on every connect
+(`Fridgecloud::connect`). The client id is the device id, which the broker's `resource` check relies on (see
 [4.2](#42-what-the-broker-checks)).
 
 ---
@@ -81,7 +80,7 @@ socket and write timeout 5 s (`:158-159`), maximum packet size `MAX_PACKET_SIZE 
 ## 2 The topics at a glance
 
 Every topic is `/devices/<device_id>/<name>`, with the device's own id. The device builds all of them at init
-(`fridgecloud.cpp:116-126`).
+(`Fridgecloud::init`).
 
 | Topic | Direction | Published by | Consumed by |
 | --- | --- | --- | --- |
@@ -100,7 +99,7 @@ Every topic is `/devices/<device_id>/<name>`, with the device's own id. The devi
 
 The device subscribes to `configuration`, `firmware`, `command`, `control/#` and `tunnel_write` (builds before
 2026-11-27 also to `fwupdate`)
-(`fridgecloud.cpp:186-362`) and publishes on the rest. The server subscribes to `/devices/#`
+(`Fridgecloud::connect`) and publishes on the rest. The server subscribes to `/devices/#`
 (`device-ingest.service.ts`) and therefore also sees its own outbound messages echoed back; it ignores the echoes of
 `tunnel_write`, `command` and `firmware`, drops `image` (nothing asks for a still that way any more, see
 [9](#9-the-still-cycle)) and logs anything else as unhandled. **Its own `configuration` it ends with a line break, and
@@ -127,12 +126,12 @@ itself with its own provisioning password in the body, or not at all.
 | Request | When | Firmware |
 | --- | --- | --- |
 | `HEAD {API_URL}/device/register` | "change server" on the display, after the URL and before the password | `fridgecloud.cpp`, `registrationGate` |
-| `POST {API_URL}/device/register` | "change server" from the menu or the phone form | `fridgecloud.cpp:710-745` |
-| `POST {API_URL}/device/claimcode` | "connect to portal" from the menu | `fridgecloud.cpp:683-708` |
-| `GET {API_URL}/device/firmware/<id>/firmware.bin` | after a `firmware` message | `fridgecloud.cpp:595-603` |
+| `POST {API_URL}/device/register` | "change server" from the menu or the phone form | `fridgecloud.cpp`, `registerWithCloud` |
+| `POST {API_URL}/device/claimcode` | "connect to portal" from the menu | `fridgecloud.cpp`, `requestPairingCode` |
+| `GET {API_URL}/device/firmware/<id>/firmware.bin` | after a `firmware` message | `fridgecloud.cpp`, `updateFirmware` |
 | `GET <url>` | after an `fwupdate` message, builds before 2026-11-27 only | - |
 
-`{API_URL}` is the base URL compiled into the build (`pioenv.py:11`). ADR 0001 puts the new `/v1` API under that
+`{API_URL}` is the base URL compiled into the build (`pioenv.py`). ADR 0001 puts the new `/v1` API under that
 same base, so these paths keep their place beside it.
 
 **Transport.** An `https://` URL is verified: chain and host name against the public root CAs the build bakes in
@@ -142,7 +141,7 @@ therefore needs a publicly trusted certificate, or plain `http://`, which every 
 
 ### 3.1 `POST /device/register`
 
-Body, `Content-Type: application/json` (`fridgecloud.cpp:717-722`):
+Body, `Content-Type: application/json` (`registerWithCloud`, `fridgecloud.cpp`):
 
 | Key | Value |
 | --- | --- |
@@ -152,10 +151,11 @@ Body, `Content-Type: application/json` (`fridgecloud.cpp:717-722`):
 | `username` | provisioning NVS `mqtt_user` |
 | `password` | provisioning NVS `mqtt_password` |
 
-The firmware checks for **201** (`fridgecloud.cpp:727`). On 201 it reads `fw` from the answer and immediately
-downloads `<api_url>/device/firmware/<fw>/firmware.bin`, which reboots it into the new cloud's build
-(`:727-733`). Anything else is ignored, and the call returns `false` either way (`:736`): it only returns at all
-when no new build was installed, and the display then says the connection failed (`wifi.cpp:1718-1724,2112`).
+The firmware checks for **201**. On 201 it reads `fw` from the answer and immediately
+downloads `<api_url>/device/firmware/<fw>/firmware.bin`, which reboots it into the new cloud's build.
+Anything else is ignored, and the call returns `false` either way: it only returns at all
+when no new build was installed, and the display then says the connection failed (`showWifiUi`, `handleServerConfig`,
+`wifi.cpp`).
 
 `registerWithCloud` persists nothing at all: the new server's address travels inside the firmware image it
 fetches. That is what makes the device a device of the other cloud.
@@ -190,34 +190,34 @@ sends whatever is in its password field, which an open cloud does not check.
 
 ### 3.2 `POST /device/claimcode`
 
-Body (`fridgecloud.cpp:689-691`):
+Body (`requestPairingCode`, `fridgecloud.cpp`):
 
 | Key | Value |
 | --- | --- |
 | `device_id` | the device id |
 | `password` | the device's MQTT password |
 
-The firmware checks for **200** (`:688`) and reads `claim_code` from the answer (`:696`); any other status yields
+The firmware checks for **200** and reads `claim_code` from the answer; any other status yields
 an empty string and the display shows nothing. Called from the menu entry that shows the claim code
-(`wifi.cpp:1730-1733`).
+(`showWifiUi`, `wifi.cpp`).
 
 Server side: `device-protocol.controller.ts` → `device-registration.service.ts`. The password is verified
 **only when the device has reported `hardware-info:claimcode_auth=on`**; otherwise any caller who
 knows the device id gets a code. Current firmware reports `claimcode_auth=on` at every boot
-(`fridgecloud.cpp:171`). The answer is `{ claim_code }`, a 6-character code, upserted per device; an unknown
+(`Fridgecloud::init`). The answer is `{ claim_code }`, a 6-character code, upserted per device; an unknown
 device or a wrong password answers 401 `{ status: 'unauthorized' }`.
 
 ### 3.3 `GET /device/firmware/:firmware_id/:binary`
 
 The OTA download. The firmware builds the URL as `<API_URL>/device/firmware/<id>/firmware.bin`
-(`fridgecloud.cpp:595-603`) and streams the body straight into the ESP32 `Update` partition.
+(`Fridgecloud::updateFirmware`) and streams the body straight into the ESP32 `Update` partition.
 
-What the firmware requires of the answer (`fridgecloud.cpp:605-681`):
+What the firmware requires of the answer (`updateFirmwareFromUrl`, `fridgecloud.cpp`):
 
 - It writes only a **200** into the `Update` partition. Builds before 2026-11-27 accept any `httpResponseCode > 0`:
   an error page is written to the OTA partition and rejected later by `Update.end()`, a silent failure.
 - `Content-Length` matters: `http.getSize()` sizes `Update.begin()` so only the bytes that will be written are
-  erased (`:618`). A missing length means `UPDATE_SIZE_UNKNOWN` and a full ~2 MiB erase, during which a flaky
+  erased. A missing length means `UPDATE_SIZE_UNKNOWN` and a full ~2 MiB erase, during which a flaky
   link can stall the download.
 - The body is read in 128-byte chunks with the watchdog fed between them, and given up after 30 s without a byte or
   15 min in all (`DOWNLOAD_STALL_MS`, `DOWNLOAD_MAX_MS`). Only a whole body - as long as `Content-Length` said, or,
@@ -244,14 +244,14 @@ provisioning flow (`fw-buildcontainer/cli.py`).
 
 They are served by `LegacyDeviceProtocolController` (`device-protocol.controller.ts`) and excluded from the API
 document. **No build in this repository uses them**: current firmware calls `/device/claimcode`
-(`fridgecloud.cpp:686`) and `/device/firmware/...` (`:597`). They exist for builds shipped before the paths were
-shortened, and have to stay until no device in the field asks for them.
+(`requestPairingCode`) and `/device/firmware/...` (`updateFirmware`). They exist for builds shipped before the paths
+were shortened, and have to stay until no device in the field asks for them.
 
 ### 3.5 What a device never does over HTTP
 
 It never authenticates with a session token, never polls, and never reports readings over HTTP. Everything else
 is MQTT. The outbound HTTP calls a device makes to other hosts — Tasmota commands to a smart socket
-(`sendSocketPower`, `wifi.cpp:899-913`), the camera's CGI over its P2P transport, and the target of a tunnel
+(`sendSocketPower`, `wifi.cpp`), the camera's CGI over its P2P transport, and the target of a tunnel
 ([9.2](#92-the-tunnel)) — are not part of this protocol.
 
 ---
@@ -266,7 +266,7 @@ Anonymous access is off.
 ### 4.1 How a device authenticates
 
 With the username and password from its provisioning NVS, and its `device_id` as the MQTT client id
-(`fridgecloud.cpp:141-147`). The broker asks the server over HTTP, form-encoded, at
+(`Fridgecloud::init`). The broker asks the server over HTTP, form-encoded, at
 `POST /mqttauth/<shared-secret>/{user,vhost,resource,topic}` (`rabbitmq/rabbitmq.conf`); the answer is the bare
 word `allow` or `deny` with status 200 (`mqtt-auth.controller.ts`). A few refusals come as an error status instead,
 which the broker reads as a refusal too: a topic outside the device's prefix (403), a resource that is neither
@@ -330,17 +330,17 @@ keeps nothing for a device that is not connected.
 - `sensors` and `outputs` are flat objects of numbers. Which keys a device sends depends on its hardware type;
   see [5.4](#54-which-keys-each-hardware-type-reports).
 - `timestamp` is **epoch seconds**, added only when the device's clock is plausible (`> 1e9`,
-  `fridgecloud.cpp:530-533`). Without a valid clock the sample is discarded rather than sent undated.
+  `Fridgecloud::updateStatus`). Without a valid clock the sample is discarded rather than sent undated.
 
-Cadence and buffering (`fridgecloud.cpp:503-586`, constants in `fridgecloud.h:33-35`): `updateStatus()` is
-called once per control tick, and `main.cpp:284-287` runs the control tick every second. One sample in
-`SAMPLE_INTERVAL = 5` is kept, so a document is produced every 5 s. It is serialised into a 512-byte buffer
-(`fridgecloud.cpp:535-536`) and pushed onto a deque of at most `MAX_BUFFER_LEN = 120` entries; the network task
-drains it on its next pass (`uploadStatus()`, since 2026-12-17), so the wire sees **one `bulk` message every five
-seconds**. When the buffer is full the sample is dropped and `message-buffer-overflow` is logged once at severity 1;
-a full buffer is drained as soon as the device is connected again. Builds before 2026-10-12 did not drain a full
-buffer, so a device offline for ten minutes sent no reading again until it rebooted. The drain stops on the first
-failed publish and keeps the rest for the next attempt.
+Cadence and buffering (`updateStatus` and `uploadStatus` in `fridgecloud.cpp`, constants in `fridgecloud.h`):
+`updateStatus()` is called once per control tick, and `loop()` in `main.cpp` runs the control tick every second. One
+sample in `SAMPLE_INTERVAL = 5` is kept, so a document is produced every 5 s. It is serialised into a 512-byte buffer
+(`updateStatus`) and pushed onto a deque of at most `MAX_BUFFER_LEN = 120` entries; the network task drains it on its
+next pass (`uploadStatus()`, since 2026-12-17), so the wire sees **one `bulk` message every five seconds**. When the
+buffer is full the sample is dropped and `message-buffer-overflow` is logged once at severity 1; a full buffer is
+drained as soon as the device is connected again. Builds before 2026-10-12 did not drain a full buffer, so a device
+offline for ten minutes sent no reading again until it rebooted. The drain stops on the first failed publish and keeps
+the rest for the next attempt.
 
 Server side (`device-ingest.service.ts`): the ingest stamps `devices.state.lastSeenAt`, then hands the document
 on with the instant the device dated it. Readings are written to InfluxDB, measurement `status`, tagged
@@ -360,7 +360,7 @@ without a reading goes too (‡ in 5.4).
 ### 5.2 `status` in custom-MQTT mode
 
 **device → server.** A device in custom-MQTT mode does not buffer and does not publish on `bulk`. It publishes
-each value on its own sub-topic, as a bare value with no JSON envelope (`fridgecloud.cpp:551-561`):
+each value on its own sub-topic, as a bare value with no JSON envelope (`updateStatus`, `publishDirectStatus`):
 
 ```
 /devices/<id>/status/sensors/<key>     23.5
@@ -393,7 +393,7 @@ fetch carries the current one.
 `reportConfigWith` by the controller, fridge, plug, fan and light; the cam sends none). It arrived with #141
 (2026-10-07); older builds send `firmware_id` alone. The message is built in `FETCH_DOCUMENT_SIZE = 4096` bytes,
 and where that overflows, or the packet would not fit `MAX_PACKET_SIZE = 4096` with its topic, the device sends
-`firmware_id` alone rather than lose it with the settings (`fridgecloud.cpp:388-395`, `fridgecloud.h:39-40`).
+`firmware_id` alone rather than lose it with the settings (`fetchMessage`).
 
 `configuration_age` (since 2026-12-17) is how many seconds ago the settings were changed on the device itself
 without the cloud having heard of it - a change on its menu while it was offline, or one whose upload was lost.
@@ -444,23 +444,23 @@ A payload that is not JSON carries no `firmware_id` and is dropped rather than r
 
 ### 5.4 Which keys each hardware type reports
 
-- **controller** (`controller.cpp:1053-1086`) — sensors `temperature`, `humidity`, `sensor_type`, `co2`,
+- **controller** (`ControllerController::loop`) — sensors `temperature`, `humidity`, `sensor_type`, `co2`,
   `leaf_temperature`\*, `lux`\*; outputs `dehumidifier`, `heater`, `light`, `co2`.
-- **fridge** (`fridge.cpp:1126-1150`) — sensors `temperature`, `humidity`, `co2`; outputs `co2`, `dehumidifier`,
+- **fridge** (`FridgeController::loop`) — sensors `temperature`, `humidity`, `co2`; outputs `co2`, `dehumidifier`,
   `heater`, `light`, `fan-internal`, `fan-external`, `fan-backwall`.
-- **plug** (`plug.cpp:825-841`) — sensors `temperature`‡, `humidity`‡, `co2`‡, `sensor_type`; output `relais`.
-- **fan** (`fan.cpp:190-209`) — sensors `temperature`†, `humidity`†, `rpm`, `day`; output `fan`.
-- **light** (`light.cpp:122-142`) — sensors `temperature`†, `humidity`†; output `light`.
-- **cam** — nothing; it never calls `updateStatus` (`cam.cpp:64-66`).
+- **plug** (`PlugController::loop`) — sensors `temperature`‡, `humidity`‡, `co2`‡, `sensor_type`; output `relais`.
+- **fan** (`FanController::loop`) — sensors `temperature`†, `humidity`†, `rpm`, `day`; output `fan`.
+- **light** (`LightController::loop`) — sensors `temperature`†, `humidity`†; output `light`.
+- **cam** — nothing; it never calls `updateStatus` (`cam.cpp`).
 
 \* sent only when the optional sensor was detected, so no placeholder lands in the history
-(`controller.cpp:1065-1073`).
+(`ControllerController::loop`).
 
 † sent only once the device's sensor has given a reading since boot; until then a light sends `sensors` as an
 empty object and a fan only `rpm` and `day`, so a light or fan whose sensor is missing or dead leaves nothing in
-the history (`light.cpp:128-139`, `fan.cpp:196-204`, `state` in `light.h` and `fan.h`). A read that fails later
+the history (each type's `loop`, `state` in `light.h` and `fan.h`). A read that fails later
 repeats the last good one, as on every type, but a light whose reads fail ten passes in a row darkens its lamp
-and sends no reading again until one succeeds (`light.cpp:39-57,104-110`). Light and fan builds from before
+and sends no reading again until one succeeds (`SENSOR_FAILSAFE_FAILS`, `light.cpp`). Light and fan builds from before
 2026-10-08 send `20` and `20` in place of a reading, which the server stores like any other: no rule tells them
 from air.
 
@@ -474,19 +474,19 @@ repeats its last values with `sensor_type` `0`, and its alarms go on judging the
 Units and conventions:
 
 - `sensor_type` is an enumeration, not a measurement: `0` none, `1` SHT, `2` SCD, `3` a daisy-chained slave
-  (`controller.h:74-77`, `plug.h:146-149`). Only the plug ever reports `3` (`plug.cpp:731`); the controller
-  sets only the first three (`controller.cpp:180,681,720`).
+  (`SENSOR_TYPE_*` in `controller.h` and `plug.h`). Only the plug ever reports `3` (`PlugController::initSensor`); the
+  controller sets only the first three (`updateSensors`, `initSensor`).
 - When no SCD sensor is fitted, the controller reports the `co2` sensor as `-1` and the `co2` output as `4294967295`:
   the conditional that sends the output converts its `-1` to the `uint32_t` of `state.out_co2`
-  (`controller.cpp:1063,1080`). A plug with an SHT reports `co2` as `0` (`plug.cpp:84`). None of these is a reading,
-  and the server drops them ([5.1](#51-bulk--the-normal-path)).
+  (`ControllerController::loop`). A plug with an SHT reports `co2` as `0` (`PlugController::updateSensors`). None of
+  these is a reading, and the server drops them ([5.1](#51-bulk--the-normal-path)).
 - The `co2` **output** is not a level: it is the number of ticks the valve was open since the last sample, reset
-  to zero after a successful publish (`controller.cpp:1083-1086`, `fridge.cpp:1148-1150`).
+  to zero once the sample is taken into the reading buffer (`loop` in `controller.cpp` and `fridge.cpp`).
 - `heater` is the PID output, 0..1. `light` is a percentage, 0..100: the lamp's level after the temperature
   dimming, the sunrise and sunset ramps and the `lights.limit` cap (`state.out_light = light_current * 100`,
-  `controller.cpp:316`, `fridge.cpp:382`). `dehumidifier` and `relais` are 0 or 1. The fridge's three fans are
-  0..1 (`fridge.cpp:1143-1145`). The fan's `fan` output is a percentage, and its `day` sensor is `1.0` or `0.0`
-  derived from a light sensor rather than the clock (`fan.cpp:57,206`).
+  `controlLight` in both). `dehumidifier` and `relais` are 0 or 1. The fridge's three fans are
+  0..1 (`FridgeController::loop`). The fan's `fan` output is a percentage, and its `day` sensor is `1.0` or `0.0`
+  derived from a light sensor rather than the clock (`FanController::checkDayCycle`).
 - Only the fan reports `day`. For a controller or a fridge the cloud works day and night out of the configuration
   the way the firmware does - the schedule and the work mode, never the light output, because a lamp can be dark
   in the day ([7.3](#73-times-of-day); `shared-types/src/v1/day-night.ts`).
@@ -497,17 +497,17 @@ Units and conventions:
 
 ### 6.1 The log topic
 
-**device → server.** One message per entry (`fridgecloud.cpp:438-455`):
+**device → server.** One message per entry (`publishLogs`, `fridgecloud.cpp`):
 
 ```json
 { "severity": 0, "message": "message-device-booted:POWERON" }
 ```
 
 The firmware sends exactly these two keys. The queue holds `MAX_LOG_QUEUE_LEN = 32` entries and **silently drops
-anything beyond that** (`fridgecloud.h:37`, `fridgecloud.cpp:406-411`); each entry is serialised into a fixed
-**384-byte** buffer (`:442-443`), which is the hard bound on how long a message may be. Publishing stops on the
-first failure and resumes with the same entry at the head (`:445-453`). The queue is published from the client's
-loop only, never from inside a handler. A queued reboot waits for the queue to drain (`:457-461`); the restart after
+anything beyond that** (`Fridgecloud::log`); each entry is serialised into a fixed
+**384-byte** buffer, which is the hard bound on how long a message may be. Publishing stops on the
+first failure and resumes with the same entry at the head. The queue is published from the client's
+loop only, never from inside a handler. A queued reboot waits for the queue to drain (`netLoop`); the restart after
 an OTA does not ([10](#10-the-ota-path)).
 
 `message` is a `message-key:param` line. The keys resolve against `webapp/public/assets/i18n/en.json`; anything
@@ -535,29 +535,29 @@ The messages current firmware sends:
 
 | Key | Severity | Emitted by | Where |
 | --- | --- | --- | --- |
-| `message-device-booted:<reason>` | 0 | every type, at init | `fridgecloud.cpp:45-59,165-169` |
-| `message-device-firmware-update` | 0 | every type, queued before an OTA download; it reaches the cloud only from an attempt that failed ([10](#10-the-ota-path)) | `fridgecloud.cpp:197,217` |
-| `message-buffer-overflow` | 1 | every type, reading buffer full | `fridgecloud.cpp:521` |
-| `message-co2-low` | 0 | controller, fridge: CO2 under 200 ppm for 60 passes; once per low episode, re-armed by a reading at or above it (before #145 the latch was never cleared, so it practically never fired) | `controller.cpp:984-997`, `fridge.cpp:1107-1118` |
-| `message-ext-sensor-deviate`, `message-ext-sensor-fail` | 0 | fridge, when the fault appears and **at most once per 15 min** each (`SENSOR_FAULT_LOG_INTERVAL`, `fridge.cpp:19,90-104`) | `fridge.cpp:206,220` |
-| `message-ext-sensor-fail` | 1 | light, when its failsafe darkens the lamp after ten passes without a reading; **at most once per 15 min** (`SENSOR_FAIL_LOG_INTERVAL`, `light.h`) | `light.cpp:49-55` |
+| `message-device-booted:<reason>` | 0 | every type, at init | `resetReasonStr`, `Fridgecloud::init` |
+| `message-device-firmware-update` | 0 | every type, queued after an OTA download that failed; one that succeeds ends in the restart and sends none ([10](#10-the-ota-path)) | `Fridgecloud::handle` |
+| `message-buffer-overflow` | 1 | every type, reading buffer full | `Fridgecloud::updateStatus` |
+| `message-co2-low` | 0 | controller, fridge: CO2 under 200 ppm for 60 passes; once per low episode, re-armed by a reading at or above it (before #145 the latch was never cleared, so it practically never fired) | `loop` in `controller.cpp` and `fridge.cpp` |
+| `message-ext-sensor-deviate`, `message-ext-sensor-fail` | 0 | fridge, when the fault appears and **at most once per 15 min** each (`SENSOR_FAULT_LOG_INTERVAL`) | `logSensorFault`, `fridge.cpp` |
+| `message-ext-sensor-fail` | 1 | light, when its failsafe darkens the lamp after ten passes without a reading; **at most once per 15 min** (`SENSOR_FAIL_LOG_INTERVAL`, `light.h`) | `LightController::updateSensors` |
 | `message-maintenance-mode-activated:<min>` | 0 | controller, fridge, from the device's maintenance sheet (`0` ends a window) | `setMaintenance` in `controller.cpp` and `fridge.cpp` |
-| `message-maintenance-mode-activated-remote:<min>` | 0 | controller, fridge, on the `maintenance` command | `controller.cpp:586`, `fridge.cpp:731` |
-| `message-smart-socket-connected:<role>` | 0 | pairing or `socket_set` | `wifi.cpp:3073,3408` |
-| `message-smart-socket-disconnected:<role>` | 0 | removal | `wifi.cpp:2951` |
-| `message-smart-socket-tested:<role>` | 0 | `socket_test` | `wifi.cpp:3236` |
-| `message-smart-socket-readdressed:<role>` | 0 | LAN search found it elsewhere | `wifi.cpp:2526` |
-| `message-smart-socket-address-lost:<role>` | 1 | identity probe mismatch | `wifi.cpp:555,597` |
+| `message-maintenance-mode-activated-remote:<min>` | 0 | controller, fridge, on the `maintenance` command | `init` (`onCommand`) in `controller.cpp` and `fridge.cpp` |
+| `message-smart-socket-connected:<role>` | 0 | pairing or `socket_set` | `wifiSetSmartSocket`, `provisionSmartSocket` |
+| `message-smart-socket-disconnected:<role>` | 0 | removal | `wifiRemoveSmartSocket` |
+| `message-smart-socket-tested:<role>` | 0 | `socket_test` | `wifiHandleAuxCommand` |
+| `message-smart-socket-readdressed:<role>` | 0 | LAN search found it elsewhere | `applyDiscoveredSocketHost` |
+| `message-smart-socket-address-lost:<role>` | 1 | identity probe mismatch | `releaseStaleSocketAddress`, `verifySocketIdentity` |
 | `message-smart-socket-cmd-failed:<role>:<on\|off\|test>` | 1 | three socket commands in a row failed, told once until one gets through (older firmware: every failed command); `test`: a failed `socket_test` | `syncSmartSocket`, `wifi.cpp` |
-| `message-aux-command-failed:<what>` | 1 | a failed `socket_*`; `cam_capture` on firmware older than the relay | `wifi.cpp:3188,3210,3223` |
-| `message-terp-cam-connected` | 0 | camera pairing | `wifi.cpp:1374` |
+| `message-aux-command-failed:<what>` | 1 | a failed `socket_*`; `cam_capture` on firmware older than the relay | `wifiHandleAuxCommand` |
+| `message-terp-cam-connected` | 0 | camera pairing | `provisionTerpCam` |
 | `message-terp-cam-found` / `-not-found` | 0 / 1 | background camera search; `-not-found:isolated` where the last sweep reached nothing but the router (`lan_isolated=on`) and the camera was never reached on this network | `reportStreamSearch`, `terpcam.cpp` |
 | `message-terp-cam-relay-paused:<min>` | 1 | the third reset in a row with relays running since boot (and every one after it): relays pause for `<min>` minutes, 15 doubling up to 360; ten relays that end without a reset clear the count. While paused, `cam_relay` and `stream_relay` are dropped without an answer, so the cloud's read times out | `watchRelays`, `terpcam.cpp` |
-| `message-cam-reset:ok` / `:no-response` | 0 / 1 | camera factory reset | `terpcam.cpp:738` |
+| `message-cam-reset:ok` / `:no-response` | 0 / 1 | camera factory reset | `terpCamFactoryReset` |
 | `message-cam-capture:…` | 1 | a failed capture, on firmware older than the relay only | — |
 
 Boot reasons are `POWERON`, `EXT`, `SW`, `PANIC`, `INT_WDT`, `TASK_WDT`, `WDT`, `DEEPSLEEP`, `BROWNOUT`, `SDIO`,
-`UNKNOWN`, plus `REMOTE` for a reboot the cloud asked for (`fridgecloud.cpp:45-59,161-169`).
+`UNKNOWN`, plus `REMOTE` for a reboot the cloud asked for (`resetReasonStr`).
 
 The two external-sensor lines carry a floor of their own, for the reason the socket report's does: the fault behind
 them is looked at on every control pass, so a sensor sitting on its threshold would otherwise write a line every
@@ -599,51 +599,51 @@ has its SCD, and a stale `off` from a build of another type would never be clear
 Because it rides the log topic, a report inherits the log's limits: the queue may drop it when it is full, and
 the whole message has to fit the 384-byte serialisation buffer. That is why the firmware caps a reported value
 at `MAX_REPORTED_VALUE_LEN = 288` characters and splits the socket table into chunks of three
-(`wifi.cpp:53-79`). Three rows at their longest are asserted against that cap at compile time, because a value
+(the head of `wifi.cpp`). Three rows at their longest are asserted against that cap at compile time, because a value
 over it would serialise into truncated JSON and the server would drop the whole chunk without a word.
 
 **Every key a device reports today:**
 
 | Key | Value | Emitted by | Where |
 | --- | --- | --- | --- |
-| `claimcode_auth` | `on` | every type, at init | `fridgecloud.cpp:171` |
-| `firmware_version` | the build's uuid | every type, at init | `fridgecloud.cpp:172` |
-| `co2` | `on` / `off` | controller, on its first pass and when SCD presence changes | `controller.cpp:836-841` |
-| `leaf_temp` | `on` / `off` | controller, likewise for the MLX90632 | `controller.cpp:845-850` |
-| `ppfd` | `on` / `off` | controller, likewise for the VEML7700 | `controller.cpp:852-857` |
-| `protections` | `on`: this build enforces the `limits.*` protections of its document | plug, at init | `plug.cpp:581` |
-| `sockets` | csv of roles that have a socket, or `none` | controller, fridge | `wifi.cpp:2776` |
-| `socket_ips` | `role@ip` per role, first socket only, or `none` | controller, fridge | `wifi.cpp:2777` |
-| `sockets_n` | how many rows the table holds | controller, fridge | `wifi.cpp:2784` |
-| `socket_list<k>` | up to three `role\|id\|ip\|state\|override-or-timer` entries | controller, fridge | `wifi.cpp:2786-2800` |
-| `socket_roles` | csv of the roles this build accepts | controller, fridge, at init | `wifi.cpp:2843` |
+| `claimcode_auth` | `on` | every type, at init | `Fridgecloud::init` |
+| `firmware_version` | the build's uuid | every type, at init | `Fridgecloud::init` |
+| `co2` | `on` / `off` | controller, on its first pass and when SCD presence changes | `ControllerController::loop` |
+| `leaf_temp` | `on` / `off` | controller, likewise for the MLX90632 | `ControllerController::loop` |
+| `ppfd` | `on` / `off` | controller, likewise for the VEML7700 | `ControllerController::loop` |
+| `protections` | `on`: this build enforces the `limits.*` protections of its document | plug, at init | `PlugController::init` |
+| `sockets` | csv of roles that have a socket, or `none` | controller, fridge | `reportSocketsHardwareInfo` |
+| `socket_ips` | `role@ip` per role, first socket only, or `none` | controller, fridge | `reportSocketsHardwareInfo` |
+| `sockets_n` | how many rows the table holds | controller, fridge | `reportSocketsHardwareInfo` |
+| `socket_list<k>` | up to three `role\|id\|ip\|state\|override-or-timer` entries | controller, fridge | `reportSocketsHardwareInfo` |
+| `socket_roles` | csv of the roles this build accepts | controller, fridge, at init | `reportSocketCapabilities` |
 | `caps` | csv of what it accepts beyond the frozen commands | at init; controller and fridge the socket words and `grow`, plug, fan and light `grow` alone | `reportSocketCapabilities`, `wifiInitTerpCamCloudReporting` |
-| `light_hold` | `on@<seconds>` / `off@<seconds>`: the override holding the module's own light output and the seconds it has left, or `none` | controller, fridge announcing `light_hold`, with every socket table | `lightHoldValue`, `wifi.cpp:2785-2802` |
-| `socket_pulse` | `role:seconds`: the failsafe each role's socket is given | controller, fridge, at init | `wifi.cpp:2845` |
-| `webcam_did` | the camera's device id, or `none` | at boot, on pairing, on disconnect | `wifi.cpp:2870`, `:1375`, `:1398` |
-| `webcam_ip` | where the camera last answered, or `none` | at boot, on discovery, on disconnect | `wifi.cpp:2876`, `terpcam.cpp:188`, `wifi.cpp:1400` |
-| `webcam_url` | a legacy stored RTSP URL, or `none` | at boot, on disconnect | `wifi.cpp:2885`, `:1401` |
-| `webcam_uid` | the camera's 20-byte P2P id, formatted, or `none` | at boot, on pairing, when learnt, on disconnect | `wifi.cpp:2881`, `:1376`, `terpcam.cpp:192`, `wifi.cpp:1399` |
-| `webcam_pwd` | the password the device set on the camera | at boot when one is stored, after each securing attempt, on pairing a streaming camera | `wifi.cpp:2893-2896`, `terpcam.cpp:672`, `provisionTerpCam` |
-| `webcam_rtsp` | `on` when the camera is read off its own RTSP stream on the LAN ([9.3](#93-the-cameras-own-stream)), else `off` | at boot, on pairing, on disconnect | `wifiInitTerpCamCloudReporting`, `provisionTerpCam`, `forgetTerpCam` |
-| `stream_relay` | `on`: this build carries a stream camera over a relay ([9.4](#94-the-stream-relay)) | at boot, every type | `wifiInitTerpCamCloudReporting` |
+| `light_hold` | `on@<seconds>` / `off@<seconds>`: the override holding the module's own light output and the seconds it has left, or `none` | controller, fridge announcing `light_hold`, with every socket table | `lightHoldValue` |
+| `socket_pulse` | `role:seconds`: the failsafe each role's socket is given | controller, fridge, at init | `reportSocketCapabilities` |
+| `webcam_did` | the camera's device id, or `none` | at boot, on pairing, on disconnect | `reportTerpCamHardwareInfo`, `provisionTerpCam`, `forgetTerpCam` |
+| `webcam_ip` | where the camera last answered, or `none` | at boot, on discovery, on disconnect | `reportTerpCamHardwareInfo`, `reportCamIp`, `forgetTerpCam` |
+| `webcam_url` | a legacy stored RTSP URL, or `none` | at boot, on disconnect | `reportTerpCamHardwareInfo`, `forgetTerpCam` |
+| `webcam_uid` | the camera's 20-byte P2P id, formatted, or `none` | at boot, on pairing, when learnt, on disconnect | `reportTerpCamHardwareInfo`, `provisionTerpCam`, `reportCamIp`, `forgetTerpCam` |
+| `webcam_pwd` | the password the device set on the camera | at boot when one is stored, after each securing attempt, on pairing a streaming camera | `reportTerpCamHardwareInfo`, `terpCamSecure`, `provisionTerpCam` |
+| `webcam_rtsp` | `on` when the camera is read off its own RTSP stream on the LAN ([9.3](#93-the-cameras-own-stream)), else `off` | at boot, on pairing, on disconnect | `reportTerpCamHardwareInfo`, `provisionTerpCam`, `forgetTerpCam` |
+| `stream_relay` | `on`: this build carries a stream camera over a relay ([9.4](#94-the-stream-relay)) | at boot, every type but the cam | `reportTerpCamHardwareInfo` |
 | `lan_isolated` | `on`: a whole sweep of the device's /24 for its streaming camera reached no device but the router - a guest Wi-Fi or client isolation; `off`: something answered. Absent until a sweep has decided it ([9.3](#93-the-cameras-own-stream)) | once per boot and on every change, every type with a streaming Terp Cam | `reportLan`, `terpcam.cpp` |
 
 The `socket_*` keys come from the controller and the fridge only — no other type calls
 `wifiInitAuxCloudReporting`. The `webcam_*` keys come from every type that pairs a Terp Cam: the controller and
-the fridge, and the fan, the light and the plug, which call `wifiInitTerpCamCloudReporting` alone (`fan.cpp:420`,
-`light.cpp:414`, `plug.cpp:609`). `reportCamIp` (`terpcam.cpp:185-196`) sends `webcam_ip` and `webcam_uid` whenever the device
+the fridge, and the fan, the light and the plug, which call `wifiInitTerpCamCloudReporting` alone (each
+type's `init`). `reportCamIp` sends `webcam_ip` and `webcam_uid` whenever the device
 has learnt a new value, and only while no relay is running, because the relay task never logs
-(`terpcam.cpp:1073`). Pairing secures the camera before it reports the new id, so `webcam_pwd` arrives before the
-`webcam_did` it belongs to (`wifi.cpp:1371-1376`). Disconnecting the camera in the menu forgets everything stored
-about it and reports `none` for all four keys and `webcam_rtsp=off` (`forgetTerpCam`, `wifi.cpp:1384-1403`).
+(`terpCamReportPending`). Pairing secures the camera before it reports the new id, so `webcam_pwd` arrives before the
+`webcam_did` it belongs to (`provisionTerpCam`). Disconnecting the camera in the menu forgets everything stored
+about it and reports `none` for all four keys and `webcam_rtsp=off` (`forgetTerpCam`).
 
 The `none` sentinel matters. A device reports `webcam_did=none` and `sockets=none` rather than staying silent, because
 silence cannot clear a stale value: the cloud would keep whatever it last heard, and a camera unpaired while the
-module was offline would look connected forever (`wifi.cpp:2864-2868`, `:2685-2689`).
+module was offline would look connected forever (`reportTerpCamHardwareInfo`, `connectedSocketRolesCsv`).
 
 `webcam_pwd` is reported on **every** attempt to secure the camera, including the failed ones, where its value is
-the empty string (`terpcam.cpp:672`).
+the empty string (`terpCamSecure`).
 
 Server-side handling beyond storage (`hardware-report.service.ts`):
 
@@ -678,7 +678,7 @@ a camera belongs to somebody — and the row is made when the device is claimed 
 ### 6.3 The socket table, chunked and reassembled
 
 The full table cannot travel as one value, so it is reported as a count followed by chunks
-(`reportSocketsHardwareInfo`, `wifi.cpp:2771-2801`):
+(`reportSocketsHardwareInfo`, `wifi.cpp`):
 
 ```
 hardware-info:light_hold=on@3540
@@ -696,14 +696,14 @@ output is held on for another 59 minutes.
 Rules a reader has to follow:
 
 - Entry *n* of chunk *k* is the socket in slot `k * SOCKETS_PER_REPORT_CHUNK + n`, with
-  `SOCKETS_PER_REPORT_CHUNK = 3` (`wifi.cpp:57`). That slot number is what a command names in `slot`.
+  `SOCKETS_PER_REPORT_CHUNK = 3`. That slot number is what a command names in `slot`.
 - `sockets_n` bounds the table. Chunks left over from a larger table must be ignored; the server also unsets
   them (`hardware-report.service.ts`).
 - The count is always sent **before** the chunks, so the cleanup never removes a chunk that is about to arrive.
-- Each entry is `role|id|ip|state|override-or-timer` (`socketReportRow`, `wifi.cpp:2741-2769`). `id` is the
+- Each entry is `role|id|ip|state|override-or-timer` (`socketReportRow`). `id` is the
   socket's Tasmota MAC in upper hex, learned after pairing; `ip` is empty for a row whose address was lost and
-  which is being looked for again, and for one stored by an older build with an address too long to report
-  (`wifi.cpp:2767`). `role` is empty for a socket nobody has assigned one to.
+  which is being looked for again, and for one stored by an older build with an address too long to report.
+  `role` is empty for a socket nobody has assigned one to.
 - `state` is `on` or `off` when the module has commanded the socket and it answered, and **empty when it has
   not**: a socket that stops answering, or one nobody drives, says nothing rather than repeating what it was
   last told. A reader turns an empty state into "unknown".
@@ -713,7 +713,7 @@ Rules a reader has to follow:
   seconds against the instant the report arrived, which it stamps as `state.socketsReportedAt`.
 - A row from a build without the socket change ends after the third column, and a reader that stops there reads
   every row the same way it always did. That is why the columns were added at the end.
-- The address a row can carry is bounded at `SOCKET_ADDRESS_MAX_LEN = 40` characters (`wifi.cpp:68-72`): three rows
+- The address a row can carry is bounded at `SOCKET_ADDRESS_MAX_LEN = 40` characters: three rows
   have to fit one log message, and the address is the only column without a length of its own. Forty holds every
   IPv4 and IPv6 literal and a short hostname; a longer one is refused by `socket_set` rather than stored and then
   left out of the table.
@@ -721,7 +721,7 @@ Rules a reader has to follow:
   predate the table understand them.
 - A whole report is re-sent on boot, on every change of the table (`reportSocketsHardwareInfo`, called from
   `wifiInitAuxCloudReporting` and from each mutation), **when a row's state or override changes, or the light
-  output's hold does, at most once per 30 s** (`SMART_SOCKET_REPORT_MIN_INTERVAL`, `wifi.cpp:63`,
+  output's hold does, at most once per 30 s** (`SMART_SOCKET_REPORT_MIN_INTERVAL`,
   `reportSocketStateChanges`), and **on the next pass after every `socket_override` the module accepted**, whatever
   the spacing (`socket_report_due`). Without the state rule a socket that stopped answering would keep the state of
   the boot report forever; with no limit, an output oscillating around its threshold would fill the log queue with
@@ -743,7 +743,7 @@ How the report is spelled — `MAX_SOCKETS = 32`, `SOCKETS_PER_REPORT_CHUNK = 3`
 both read it from there. The decoders that turn a report into the rows the API answers with are in
 `server/src/modules/device-protocol/sockets.ts`; the web app reads those rows and never the report.
 
-Roles are a fixed list in the firmware (`getSocketRolesList`, `wifi.cpp:2639-2656`; the first entry `back` is a
+Roles are a fixed list in the firmware (`getSocketRolesList`, `wifi.cpp`; the first entry `back` is a
 menu sentinel and never a role):
 
 | Role | What its socket follows |
@@ -763,8 +763,8 @@ menu sentinel and never a role):
 The five in the first block are what every build in the field knows; the rest arrive with the socket firmware
 change and are only ever sent to a device that announced them in `socket_roles`
 ([12](#12-extending-it-safely)). Any number of sockets may share a role, up to `MAX_SMART_SOCKETS = 32` rows in
-total (`wifi.h:84`). A row with a role the build does not know is dropped when the table is loaded
-(`wifi.cpp:2502`), which is also what a rollback to a build without the new roles does with them.
+total (`wifi.h`). A row with a role the build does not know is dropped when the table is loaded
+(`ensureSmartSocketsLoaded`), which is also what a rollback to a build without the new roles does with them.
 
 ### 6.4 `act:` — what the grower did at the display
 
@@ -841,17 +841,17 @@ on the wire changes.
 | --- | --- | --- |
 | server → device | the stored document, serialised | `device-configuration.service.ts` |
 | server → device | the same document, as the reply to a `fetch` | `device-ingest.service.ts` |
-| device → server | the device's whole settings object as JSON, after a change on its own menu | `fridgecloud.cpp:588-593` |
-| device → server | the same object, inside every `fetch`; kept while the cloud has none, or where `configuration_age` dates it later than the cloud's copy | `fridgecloud.cpp:370-404` |
+| device → server | the device's whole settings object as JSON, after a change on its own menu | `Fridgecloud::updateConfig` |
+| device → server | the same object, inside every `fetch`; kept while the cloud has none, or where `configuration_age` dates it later than the cloud's copy | `Fridgecloud::fetchMessage` |
 
 When a device receives one it parses it, adopts it silently, writes it to NVS key `config` and re-runs its
-control loop (`controller.cpp:569-578`). It sends **no acknowledgement and no echo**. The `fridge`, `plug`, `fan`
-and `light` types skip the NVS store while `mqttcontrol` is true, so direct control does not overwrite the saved
-settings (`fridge.cpp:685-691`, `plug.cpp:589-595`, `fan.cpp:395-401`, `light.cpp:383-389`).
+control loop (`onConfig` in each type's `init`). It sends **no acknowledgement and no echo**. The `fridge`, `plug`,
+`fan` and `light` types skip the NVS store while `mqttcontrol` is true, so direct control does not overwrite the saved
+settings (the same handler).
 
 When a setting is changed on the device itself, the device publishes its whole document on the same topic
-(`saveAndUploadSettings` over `serializeSettings`, e.g. `controller.cpp:521-553`). The device subscribes to that
-topic too (`fridgecloud.cpp:186`, publish `:580`), so it receives its own upload back and loads it as a new
+(`saveAndUploadSettings` over `serializeSettings`, in every type but the cam). The device subscribes to that
+topic too (`Fridgecloud::connect`), so it receives its own upload back and loads it as a new
 configuration - a key its upload leaves out takes the compile-time default on the device itself, not only in the
 cloud. The server likewise hears its own sends on this topic and tells them by the line break they end with
 ([2](#2-the-topics-at-a-glance)). The server overwrites
@@ -870,18 +870,18 @@ to a plug writes the fan's `co2inject` ([7.1](#71-keys-per-hardware-type)). Wher
 the server sends it back; otherwise it answers nothing.
 
 **A key a device does not know is ignored, and disappears.** Parsing is key by key
-(`loadIfAvaliable`, `controller.cpp:442-458`): a key that is missing takes the struct's compile-time default -
+(`loadIfAvaliable`): a key that is missing takes the struct's compile-time default -
 not the value the device ran before - and logs a line to the serial console; a key that is present but unknown is
 never looked at. And because the echo is rebuilt from the struct rather than from the received document, an
 unknown key is **not** written back — so a key the cloud adds survives only until the device next uploads its
 settings, and is then gone from the stored copy as well. That is why what the cloud has to remember beside the
 document - the mode to go back to (`baseWorkmode`, `standardWorkmode`), what drying and germination put aside, the
 clock the times were kept on (`scheduleClock`) - lives on the device row, never in the document. A document that
-does not parse at all resets every setting to its defaults (`controller.cpp:463-469`).
+does not parse at all resets every setting to its defaults (`loadSettings`).
 
 ### 7.1 Keys per hardware type
 
-**controller** (`controller.cpp:473-493`, echo `:521-544`, defaults `controller.h:15-60`):
+**controller** (`loadSettings`, echo `serializeSettings`, defaults `controller.h`):
 
 | Key | Type | Default |
 | --- | --- | --- |
@@ -898,25 +898,25 @@ does not parse at all resets every setting to its defaults (`controller.cpp:463-
 | `lights.sunrise` / `lights.sunset` | float minutes | 15 / 15 |
 | `lights.limit` | float percent | 100 |
 
-`lights.maintenanceOn` exists in the controller's struct (`controller.h:55`) and is echoed nowhere and read
+`lights.maintenanceOn` exists in the controller's struct and is echoed nowhere and read
 nowhere — the controller has no `loadIfAvaliable` line for it, so the code that would use it
-(`controller.cpp:946`) never fires.
+(`ControllerController::loop`) never fires.
 
-The controller reads `full` as `small` (`controller.cpp:474-479`): the mode was removed from it, and a device that
+The controller reads `full` as `small` (`loadSettings`): the mode was removed from it, and a device that
 still had it stored has to keep running rather than fall back to `off` - the case Chris's rule in
 [12](#12-extending-it-safely) is about.
 
-**fridge** (`fridge.cpp:574-594`, echo `:623-651`): the controller's keys plus `mqttcontrol` (bool, default
-false, read at `:574`, **not echoed**), `daynight.linearChange` (float, 0), `co2.sunsetOff` (float, 0),
+**fridge** (`loadSettings`, echo `serializeSettings`): the controller's keys plus `mqttcontrol` (bool, default
+false, **not echoed**), `daynight.linearChange` (float, 0), `co2.sunsetOff` (float, 0),
 `lights.maintenanceOn` (float, 0 — here it is both read and used), `fans.external` and `fans.internal` (float
-percent, 100). `workmode` additionally accepts `full` and `exp` (`fridge.h:18-24`); the server refuses `exp`
+percent, 100). `workmode` additionally accepts `full` and `exp` (`fridge.h`); the server refuses `exp`
 from a client, because it regulates nothing. The server writes a fridge's `daynight.linearChange: 1`,
 `co2.sunsetOff: 1` and its dehumidifier tuning (`maxDehumidifySeconds`, `targetHumidityDiff`,
 `useLongHumidityAvg`, worked out from the humidity the fridge holds) into every document, the device's own upload
 included, and keeps `minimalDehumidifierOffTime` at 240 s or more (`class-rules.ts`).
 
-**plug** (`plug.cpp:409-455`, echo `:502-560`): `mqttcontrol`; `workmode` ∈ `off`, `heater`, `cooler`,
-`humidify`, `dehumidify`, `co2`, `timer`, `watering` (`plug.h:23-30`; `watering` regulates nothing and is `off`,
+**plug** (`loadSettings`, echo `serializeSettings`): `mqttcontrol`; `workmode` ∈ `off`, `heater`, `cooler`,
+`humidify`, `dehumidify`, `co2`, `timer`, `watering` (`plug.h`; `watering` regulates nothing and is `off`,
 builds from before 2026-12-22 left the relay as it was); `usedaynight`; `daynight.day` /
 `daynight.night`; `timer.timeframes[]` of `{ ontime (seconds UTC), duration (minutes) }`;
 `<heater|cooler|humidify|dehumidify>.<day|night>.<on|off>` thresholds; `co2.mode` (`const` or `periodic`),
@@ -926,7 +926,7 @@ builds from before 2026-12-22 left the relay as it was); `usedaynight`; `daynigh
 the plug slows while it doses CO2, which the firmware keeps without reading it and echoes only in `co2` workmode
 (`""` otherwise).
 
-**fan** (`fan.cpp:443-462`, echo `:242-259`): `mqttcontrol`; `mode` (uint32: 0 fixed, 1 temperature, 2 humidity,
+**fan** (`loadSettings`, echo `serializeSettings`): `mqttcontrol`; `mode` (uint32: 0 fixed, 1 temperature, 2 humidity,
 3 both); `min_speed`; `<day|night>.<temperature|humidity|fixed_speed|max_speed>`;
 `co2inject.device_id` (its presence enables the block) with `co2inject.{speed,usedaynight,day,night,period,
 duration}`. `mqttcontrol` and the `co2inject` block are not echoed. The fan knows nothing of the plug: the server
@@ -942,7 +942,7 @@ Consequence of the self-echo above: a change on the fan's own menu uploads a doc
 loads it back and stops slowing for the plug, day and night, and the cloud stores it without the section, so the
 app shows the fan as uncoupled. It stays so until the plug's settings are saved again in the app.
 
-**light** (`light.cpp:448-454`, echo `:154-167`): flat, not nested — `mqttcontrol` (not echoed), `day`, `night`
+**light** (`loadSettings`, echo `serializeSettings`): flat, not nested — `mqttcontrol` (not echoed), `day`, `night`
 (seconds UTC), `max_temperature`, `limit`, `sunrise`, `sunset`. A plan step or a climate preset never writes to
 a light, because its `day` and `night` are a schedule, not climate sections: a preset passes it by, and the server
 refuses a plan for it with 422 `device_states_no_climate`. The one exception is the dark of germination and drying
@@ -950,20 +950,20 @@ refuses a plan for it with 422 `device_states_no_climate`. The one exception is 
 before (`limitBeforeDark` on the device row) and writes it back when that ends there or the light leaves the place -
 unless a brightness was set since.
 
-**cam**: `loadSettings` is empty (`cam.cpp:38-39`). A document is accepted and nothing is read from it, and the
+**cam**: `loadSettings` is empty (`cam.cpp`). A document is accepted and nothing is read from it, and the
 cam sends none ([5.3](#53-fetch--what-a-device-asks-for-when-it-connects)).
 
 ### 7.2 `mqttcontrol` and the `control/#` topic
 
 Setting `mqttcontrol: true` on a `fridge`, `plug`, `fan` or `light` hands its outputs to whoever publishes on
 `/devices/<id>/control/<output>` — the topic suffix is the output name and the payload is a bare value
-(`fridgecloud.cpp:243-246`). Accepted names: fridge `heater`, `dehumidifier`, `co2`, `light`, `fan-internal`,
-`fan-external`, `fan-backwall` (`fridge.cpp:766-801`); plug `relais` (`plug.cpp:607-614`); fan `fan`
-(`fan.cpp:422-429`); light `light` (`light.cpp:395-402`). The controller has no `onControl` handler at all.
+(`Fridgecloud::connect`). Accepted names: fridge `heater`, `dehumidifier`, `co2`, `light`, `fan-internal`,
+`fan-external`, `fan-backwall`; plug `relais`; fan `fan`;
+light `light` (`onControl` in each type's `init`). The controller has no `onControl` handler at all.
 
 Direct control expires 60 seconds after the last configuration message, after which the NVS configuration is
-reloaded (`DIRECTMODE_TIMEOUT`, `fridge.h:124`, `fridge.cpp:974-978`; `plug.cpp:767-771`; `fan.cpp:174-178`;
-`light.cpp:98-102`). This server has never published on `control/#`.
+reloaded (`DIRECTMODE_TIMEOUT`, each type's
+`loop`). This server has never published on `control/#`.
 
 ### 7.3 Times of day
 
@@ -973,15 +973,15 @@ and the plug's `daynight.day` and `daynight.night`, the light's `day` and `night
 `checkDayCycle`; the plug's menu says "Dayrise (UTC)", the fridge's and the controller's show the times in the zone set on the device, UTC without one, `formatLightWindow` in `devicemenu.cpp`). `day` is when the light comes
 on and `night` when it goes off, and the comparison is strict: with `day < night` it is day between the two, with
 `day > night` the window runs across midnight UTC, and with `day == night` it is never day
-(`controller.cpp:196-205`, `fridge.cpp:245-254`, `light.cpp:76-84`, `plug.cpp:151-159`). A controller has a day
+(each type's `checkDayCycle`). A controller has a day
 only in `small` and `temp`, a fridge in `small`, `full`, `temp` and `exp`; `off`, `breed` and `dry` hold the
-night's figures round the clock (`controller.cpp:196`, `fridge.cpp:245`). `shared-types/src/v1/day-night.ts`
+night's figures round the clock. `shared-types/src/v1/day-night.ts`
 does the same arithmetic for the server, the screens and the simulator.
 
-The ramps are worked out in unsigned arithmetic without going round the clock (`controller.cpp:285-292`,
-`fridge.cpp:260-279`), so some windows have to be written in a form of their own. The cloud writes every window
-through one function, `lightWindowTimes` (`day-night.ts`), and `withHeldWindow` (`class-rules.ts`) puts the same
-right in every controller and fridge document it stores, the device's own upload included:
+The ramps are worked out in unsigned arithmetic without going round the clock (`checkDayCycle`
+in `controller.cpp` and `fridge.cpp`), so some windows have to be written in a form of their own. The cloud writes
+every window through one function, `lightWindowTimes` (`day-night.ts`), and `withHeldWindow` (`class-rules.ts`) puts
+the same right in every controller and fridge document it stores, the device's own upload included:
 
 - **24 hours of light** is `night = 172800 + on` and `day = night + 1`: both lie past any time of day, so every
   second is day, the evening ramp never begins and the morning ramp's factor overflows to full, and the hour the
@@ -993,8 +993,8 @@ right in every controller and fridge document it stores, the device's own upload
 - **0 hours** is `day == night`.
 
 A controller's window across midnight UTC also comes on without its morning ramp, because the evening-ramp branch
-overwrites it (`controller.cpp:289-291`); a fridge works the two ramps out separately. A light counts both ramps
-round the clock and takes the lower one, so they hold across midnight UTC and with `night = 0`
+overwrites it (`ControllerController::checkDayCycle`); a fridge works the two ramps out separately. A light counts
+both ramps round the clock and takes the lower one, so they hold across midnight UTC and with `night = 0`
 (`LightController::controlLight`; Chris, 2026-12-22); older builds came on at once like the controller. A stored
 legacy pair is rewritten on the next write: `night = day - 1` becomes the 24-hour form, `night = 0` becomes `86399`.
 
@@ -1011,9 +1011,9 @@ does: [ADR 0006](adr/0006-day-and-night-by-the-device-clock.md).
 ## 8 Commands
 
 **server → device** on `/devices/<id>/command`, one JSON object with an `action`. The device parses it into a
-1024-byte document and drops it without a word if it does not parse (`fridgecloud.cpp:225-231`). `reboot` is
+1024-byte document and drops it without a word if it does not parse (`Fridgecloud::handle`). `reboot` is
 handled in the cloud client itself, for every hardware type; everything else is handed to the hardware type's
-own handler (`:233-239`).
+own handler.
 
 | `action` | Arguments | Honoured by |
 | --- | --- | --- |
@@ -1034,16 +1034,17 @@ only to a device that announced `socket_timer` and `socket_override` in `caps`, 
 is never sent at all, because an old build drops what it does not know without a word
 ([12](#12-extending-it-safely)).
 
-`cam` has an empty command handler (`cam.cpp:56-58`) and so honours nothing beyond `reboot`; the `light` and the
-`plug` honour `cam_relay` and nothing else (`light.cpp:404-412`, `plug.cpp:605-607`). None of `plug`, `fan`,
-`light` or `cam` calls `wifiInitAuxCloudReporting` or `wifiHandleAuxCommand`, so they never report sockets and
-ignore `socket_*`; the fan, the light and the plug hand `cam_relay` to `wifiHandleTerpCamCommand` directly
-(`fan.cpp:416`, `light.cpp:411`, `plug.cpp:606`). The server sends `socket_set` and `socket_override` only to a controller or a
-fridge (`SOCKET_HOST_TYPES`) and answers 409 `not_for_this_device` for anything else.
+`cam` has an empty command handler (`cam.cpp`) and so honours nothing beyond `reboot`; the `light` and the
+`plug` honour `cam_relay`, `stream_relay` and `grow` and nothing else, the `fan` `test` and `stoptest` besides. None
+of `plug`, `fan`, `light` or `cam` calls `wifiInitAuxCloudReporting` or `wifiHandleAuxCommand`, so they never report
+sockets and ignore `socket_*`; the fan, the light and the plug hand `cam_relay` and `stream_relay` to
+`wifiHandleTerpCamCommand` directly (`onCommand` in each type's `init`). The server sends `socket_set` and
+`socket_override` only to a controller or a fridge (`SOCKET_HOST_TYPES`) and answers 409 `not_for_this_device` for
+anything else.
 
 **An action a device does not know is dropped silently.** There is no negative acknowledgement, no error log and
 no reply of any kind: the command subject fires, the type's handler matches nothing,
-`wifiHandleAuxCommand` returns `false` (`wifi.cpp:3241`), and the message ends there. That is the single most
+`wifiHandleAuxCommand` returns `false`, and the message ends there. That is the single most
 important property for anything new: a caller cannot tell an unimplemented action from one that worked. Nor does
 the broker keep a command for a device that is not connected: a command is published once at QoS 0, and one sent
 while the device was away is lost. The server tells its caller only whether the device had been heard from inside
@@ -1052,11 +1053,11 @@ the offline window (`deviceOnline`), and 503 when the broker would not take the 
 ### 8.1 `reboot`
 
 `{ "action": "reboot" }`. The device writes a marker word into RTC memory and defers the restart until the log
-queue has drained, so pending messages still reach the cloud (`fridgecloud.cpp:33-34,233-237,457-461`). The word
+queue has drained, so pending messages still reach the cloud (`receive` and `netLoop` in `fridgecloud.cpp`). The word
 lives in `.rtc_noinit`, which a software reset leaves alone, so the next boot reports
-`message-device-booted:REMOTE` instead of the generic `SW` (`:161-169`). Builds before that change kept the flag in
-`RTC_DATA_ATTR`, which the bootloader reinitialises on a software reset: they report every portal reboot as `SW`.
-Published by `device-publisher.service.ts` for `POST /v1/devices/{id}/commands` with `{ "kind": "reboot" }`, the
+`message-device-booted:REMOTE` instead of the generic `SW` (`Fridgecloud::init`). Builds before that change kept the
+flag in `RTC_DATA_ATTR`, which the bootloader reinitialises on a software reset: they report every portal reboot as
+`SW`. Published by `device-publisher.service.ts` for `POST /v1/devices/{id}/commands` with `{ "kind": "reboot" }`, the
 route `maintenance` goes through as well.
 
 ### 8.2 `maintenance`
@@ -1065,9 +1066,9 @@ route `maintenance` goes through as well.
 dehumidifier and CO2 valve off, dims the light to at most 15 % (`lights.maintenanceOn`, fridge only, keeps it at
 15 % at night too), and stops the humidifier socket, the exhaust with the dehumidifier, and the circulation and fan
 sockets, which follow whether the module is controlling. It answers with `message-maintenance-mode-activated-remote:<minutes, rounded>`
-(`controller.cpp:581-588`, `fridge.cpp:726-733`). The value is read as a float and becomes the pause in ticks, so
+(`onCommand` in both types' `init`). The value is read as a float and becomes the pause in ticks, so
 `0` ends a window at once (and is answered with `…-remote:0`). The tick arithmetic is overflow-safe across the
-~49-day tick wrap for pauses under ~24 days (`isPaused`, `controller.h:159-164`). The same window set from the
+~49-day tick wrap for pauses under ~24 days (`isPaused`, `controller.h`). The same window set from the
 device's own menu is logged as `message-maintenance-mode-activated:<minutes>`.
 
 The server keeps its own window, `devices.state.maintenanceUntil`: set before the command is published, so it
@@ -1090,14 +1091,13 @@ because the mode is an assembly check with every safeguard off and nothing a gro
 broker has to send all seven fields, because the firmware reads each one out of the document and a missing one
 reads as `0` - an output left out of the command is an output switched off, not one left alone.
 
-The output names are the fridge's (`fridge.cpp:698-707`): `dehumidifier` and `co2` go to their pins as raw 8-bit
+The output names are the fridge's (`FridgeController::init`): `dehumidifier` and `co2` go to their pins as raw 8-bit
 values; `lights`, `fanint`, `fanext` and `fanbw` are percentages, multiplied by 2.55 into PWM; `heater` is a
-percentage of the control tick the heater is held on (`fridge.cpp:968`). Test mode lasts
+percentage of the control tick the heater is held on (`FridgeController::loop`). Test mode lasts
 `TESTMODE_MAX_DURATION = 10`, decremented once per control tick of one second — about ten seconds after the last
-`test` (`fridge.h:126`, `fridge.cpp:965-966`; the `// times 10sec` comment at `fridge.h:126` is stale).
-`stoptest` ends it at once (`fridge.cpp:724-725`).
+`test` (`fridge.h`, where the `// times 10sec` comment is stale). `stoptest` ends it at once.
 
-The fan accepts both actions but reads none of the values (`fan.cpp:408-413`). The controller, plug, light and
+The fan accepts both actions but reads none of the values (`FanController::init`). The controller, plug, light and
 cam ignore them entirely.
 
 ### 8.4 The socket commands
@@ -1123,9 +1123,9 @@ firmware, asked anyway, would say nothing at all.
 **`slot` is optional everywhere and means one row of the table**, as reported in `socket_list<k>`. Left out, the
 command addresses every socket of the role for `socket_remove` and `socket_test`, and the single existing socket
 of the role for `socket_set` — which is all a command could mean back when a role could hold only one
-(`wifi.h:114-118`, `addressedSockets`, `wifi.cpp:2915-2934`).
+(`wifi.h`, `addressedSockets` in `wifi.cpp`).
 
-`socket_set` (`wifi.cpp:2969-3077`) assigns or re-addresses a socket. It fails — logging
+`socket_set` (`wifiSetSmartSocket`) assigns or re-addresses a socket. It fails — logging
 `message-aux-command-failed:socket_set:<role>` — for an unknown role, an empty address or one over
 `SOCKET_ADDRESS_MAX_LEN = 40` characters, an address containing a space, credentials over 48 characters, a timer
 that names one half without the other, is on for at least as long as its period or has a period over a day, a
@@ -1133,16 +1133,16 @@ slot outside the table, a role that already holds several sockets when no `slot`
 set, or a full table. Four subtleties:
 
 - **Credentials are only touched when the command carries them.** The firmware keys that on
-  `command.containsKey("password")` (`wifi.cpp:3200`), and the server only includes `user`/`password` in the
+  `command.containsKey("password")` (`wifiHandleAuxCommand`), and the server only includes `user`/`password` in the
   payload when the caller supplied either (`device-publisher.service.ts`). Sending an empty password
   explicitly puts the socket back on the device's default credentials; leaving both out re-addresses the socket
   and keeps whatever it had, which is what stops a re-addressing from locking the device out of a socket with
   its own web password.
 - **`append: true` adds a socket to a role** instead of configuring the one it has, because a caller who wants a
-  second heater has no slot to name yet (`wifi.cpp:3203`). An address the table already holds always
-  configures that existing row rather than adding a duplicate (`:3020-3031`).
+  second heater has no slot to name yet. An address the table already holds always
+  configures that existing row rather than adding a duplicate.
 - **The timer is part of the row a set writes**, the way the role and the address are: a command that carries
-  none leaves the socket without one (`wifi.cpp:3049-3053`). That is the opposite of how credentials behave,
+  none leaves the socket without one (`wifiSetSmartSocket`). That is the opposite of how credentials behave,
   and deliberately so — the caller sends the row it wants, and the credentials are the one thing it cannot
   read back to send again. `timer { onS, everyS }` means on for `onS` seconds out of every `everyS`, is stored
   in the socket's own NVS row and so survives a restart, and is only consulted for `pump` and `custom_timer`.
@@ -1154,22 +1154,22 @@ set, or a full table. Four subtleties:
   without a slot whose address the table already holds. A row that gets another address or no role sends the socket
   it leaves one OFF, unless that is known to be off.
 
-`socket_override` (`wifi.cpp:3114-3170`, `:3215-3226`) forces one socket, or an output the module drives itself, for
-`seconds`; the state `auto` hands it back and carries no duration. The override **lives in RAM with an expiry** and is
-consulted before the row's timer and before its role's target, so it survives neither the expiry nor a reboot. That is
-the failsafe, and it is the point: with the socket's own `PulseTime` watchdog
+`socket_override` (`wifiOverrideSmartSocket`, `wifiOverrideOutput`) forces one socket, or an output the module drives
+itself, for `seconds`; the state `auto` hands it back and carries no duration. The override **lives in RAM with an
+expiry** and is consulted before the row's timer and before its role's target, so it survives neither the expiry nor a
+reboot. That is the failsafe, and it is the point: with the socket's own `PulseTime` watchdog
 ([11.2](#112-the-failsafe-that-switches-sockets-off)) it means nothing outside the firmware can hold a socket on for
 longer than it asked for. One thing outranks an override: a heater socket is off whenever the air is more than
 `HEATER_OVERTEMP_MARGIN = 5` °C above its target, an override to `on` included; the override stays and is followed
-again once the air has cooled (`socketTarget`, `wifi.cpp:713-734`). It fails — logging
-`message-aux-command-failed:socket_override:<slot or output>` — for a slot outside the table, a state that is not
-`on`, `off` or `auto`, a duration of zero or over `SOCKET_HOLD_MAX_SECONDS = 86400`, and for any `output` but `light`.
-A socket under an override is re-asserted on the next control pass rather than at the end of its role's send interval,
-because somebody is waiting with a finger on a switch.
+again once the air has cooled (`socketTarget`). It fails — logging `message-aux-command-failed:socket_override:<slot
+or output>` — for a slot outside the table, a state that is not `on`, `off` or `auto`, a duration of zero or over
+`SOCKET_HOLD_MAX_SECONDS = 86400`, and for any `output` but `light`. A socket under an override is re-asserted on the
+next control pass rather than at the end of its role's send interval, because somebody is waiting with a finger on a
+switch.
 
 `{ "action": "socket_override", "output": "light", … }` holds the module's own light output instead of a socket:
 the light runs at the configured `lights.limit` while the override says on, and at nothing while it says off
-(`controller.cpp:951-957`, `fridge.cpp:1075-1081`). The light sockets follow the output, so they are held with it.
+(`loop` in `controller.cpp` and `fridge.cpp`). The light sockets follow the output, so they are held with it.
 This is the `light_override` capability, and it is the only output that takes one. A build that also announces
 `light_hold` reports the hold back as `hardware-info:light_hold` ([6.3](#63-the-socket-table-chunked-and-reassembled)),
 and the API serves it as the socket page's `lightHold`, so every screen shows it. A build that announces only
@@ -1181,11 +1181,11 @@ stored and delivered on the next connect, so it reaches builds that announced no
 offline; the hold is this command, gated on `light_override` and gone with a reboot. A light socket has no level
 at all: it is on whenever the light output is above zero.
 
-`socket_remove` (`wifi.cpp:2936-2967`) erases the rows, logs `message-smart-socket-disconnected:<role>` for each,
+`socket_remove` (`wifiRemoveSmartSocket`) erases the rows, logs `message-smart-socket-disconnected:<role>` for each,
 best-effort sends `Reset 1` to each socket so it reopens its pairing AP, and re-reports the table. It is
 idempotent for a known role and fails only on an unknown role or an out-of-range slot.
 
-`socket_test` (`wifi.cpp:3079-3097`) pulses the addressed sockets ON for two seconds and back OFF, blocking with
+`socket_test` (`wifiTestSmartSocket`) pulses the addressed sockets ON for two seconds and back OFF, blocking with
 the watchdog fed, and answers `message-smart-socket-tested:<role>` or
 `message-smart-socket-cmd-failed:<role>:test`. The control loop re-asserts the real target within its resend
 window afterwards.
@@ -1196,9 +1196,9 @@ window afterwards.
 { "action": "cam_relay", "url": "https://api.example.com/terpcam/relay", "token": "<32 hex>", "key": "<64 hex>" }
 ```
 
-Handled by `wifiHandleTerpCamCommand` (`wifi.cpp:3099-3112`) on every type that pairs a Terp Cam: the controller
-and the fridge through `wifiHandleAuxCommand`, the fan and the plug directly. It starts the relay task
-(`terpCamStartRelay`, `terpcam.cpp:1044-1070`) and returns at once, so a slow relay never holds the control loop.
+Handled by `wifiHandleTerpCamCommand` (`wifi.cpp`) on every type that pairs a Terp Cam: the controller
+and the fridge through `wifiHandleAuxCommand`, the fan, the light and the plug directly. It starts the relay task
+(`terpCamStartRelay`, `terpcam.cpp`) and returns at once, so a slow relay never holds the control loop.
 A relay already running, no paired camera, an empty token, a URL that is not `http://` or `https://`, or a key
 that is not 32 bytes of hex make it do nothing - and there is no reply either way. The camera pipeline asks for
 it, through the protocol module's `requestRelay`; it is not a `/v1` device command. See
@@ -1262,7 +1262,7 @@ there, and the menu is the one without grows.
 
 ## 9 The still cycle
 
-A camera is paired on the device, in its menu - the controller, the fridge, the fan and the plug carry the
+A camera is paired on the device, in its menu - every type but the `cam` carries the
 entry. The device stores the camera's printed id in NVS and reports it as `hardware-info:webcam_did=<did>`; the
 cloud makes that a row of `cameras` of kind `terpcam_controller` and starts asking for pictures
 (`hardware-report.service.ts`). One camera per device.
@@ -1287,7 +1287,7 @@ open while a camera is read.
 
 The camera speaks only its vendor's P2P transport on the LAN, and the cloud cannot find it from outside. So the
 device bridges it and the cloud runs the P2P client itself (`server/src/modules/v1/camera/terpcam-direct.service.ts`,
-`firmware/src/terpcam.cpp:765-1074`). The MQTT tunnel ([9.2](#92-the-tunnel)) is not used for it: it wraps every
+`firmware/src/terpcam.cpp`). The MQTT tunnel ([9.2](#92-the-tunnel)) is not used for it: it wraps every
 datagram in base64 and JSON and publishes it as a blocking write, which starves the control loop and loses the
 keyframe burst.
 
@@ -1342,9 +1342,9 @@ A stream camera on the grower's network (`camera.tunnel`) and an alarm webhook m
 the device. The server opens a local TCP proxy for the target (`createTunnelProxyServer`,
 `server/src/modules/tunnel/tunnel.service.ts`; the port defaults by scheme, `rtsp` 554), ffmpeg or the webhook
 client connects to it, and every byte crosses MQTT. The tunnel lives in the cloud client, so every hardware type
-carries it, with three slots (`TUNNEL_COUNT`, `fridgecloud.h:102`).
+carries it, with three slots (`TUNNEL_COUNT`, `fridgecloud.h`).
 
-**server → device** on `tunnel_write` (`fridgecloud.cpp:249-362`):
+**server → device** on `tunnel_write` (`Fridgecloud::connect`):
 
 ```json
 { "connection_id": "<uuid>", "host": "192.0.2.20", "port": 554, "payload": "<base64>" }
@@ -1362,7 +1362,7 @@ carries it, with three slots (`TUNNEL_COUNT`, `fridgecloud.h:102`).
   only `disconnected` ends it. The server has no code for it any more and answers a datagram on `tunnel_read` with
   `disconnected`, as for any connection it does not know; the Terp Cam went to the relay ([9.1](#91-the-relay)).
 
-**device → server** on `tunnel_read` (`handleTunnelReads`, `handleTunnelCloses`, `fridgecloud.cpp:748-858`):
+**device → server** on `tunnel_read` (`handleTunnelReads`, `handleTunnelCloses`, `fridgecloud.cpp`):
 
 ```json
 { "connection_id": "<uuid>", "length": 97, "sequence": 12, "payload": "<base64>" }
@@ -1457,7 +1457,7 @@ The `stream_relay` key is never cleared by older firmware: a device taken back t
 ## 10 The OTA path
 
 1. The device reports what it runs on every connect: `fetch {"firmware_id": "<FIRMWARE_VERSION>", …}`
-   (`fridgecloud.cpp:364,370-404`), and queues `hardware-info:firmware_version=<id>` at init (`:172`).
+   (`fetchMessage`), and queues `hardware-info:firmware_version=<id>` at init.
 2. The rollout loop picks online devices of a class whose firmware differs from the channel's and sets a pending
    firmware id (`firmware-rollout.service.ts`). The next `status`, `bulk` or `fetch` arms a timer:
    the instruction goes out 30 s later, and the delay doubles on each resend up to 24 h
@@ -1472,11 +1472,11 @@ The `stream_relay` key is never cleared by older firmware: a device taken back t
    ([6.1](#61-the-log-topic)). Builds before 2026-12-17 queued it before the download, but its publish could only
    follow the download, so the diary shows the same either way: the line marks an attempt that failed, and the
    rollout calls the update failed ten minutes after the first such line (`closeFailedUpdates` in
-   `firmware-rollout.service.ts`, whose comment assumes the line precedes every download).
+   `firmware-rollout.service.ts`).
 5. The update subject is what makes the OTA safe: the controller and the fridge zero every output, drop every
    socket override and flush every smart socket OFF **synchronously**, because the download holds the lock the socket
-   sync needs until the reboot and nothing else would push the OFF command out (`controller.cpp:596-615`,
-   `fridge.cpp:743-764`, `wifiForceAllSmartSocketsOff`, `wifi.cpp:473-513`). The plug switches its relay off (since
+   sync needs until the reboot and nothing else would push the OFF command out (`onUpdate` in
+   each type's `init`, `wifiForceAllSmartSocketsOff`). The plug switches its relay off (since
    2026-12-22; before, a heater on it stayed on through the download); the fan and the light have no update
    handler. A download that fails ([3.3](#33-get-devicefirmwarefirmware_idbinary) says when it is given up) fires
    the subject again with `false`, the display says "update failed" for 10 s, and the device carries on: its next
@@ -1495,7 +1495,7 @@ accept `{ "version": "<id>", "url": "<url>" }`, applying the same guard and then
 URL. The server has never published it, and later builds no longer listen.
 
 A build compiled without `FIRMWARE_VERSION` defines `NO_FIRMWARE_UPDATE` and ignores the `firmware` topic (older builds: both topics)
-(`fridgecloud.cpp:18-22,195,215`).
+(the head of `fridgecloud.cpp`, `handle`).
 
 ---
 
@@ -1503,27 +1503,27 @@ A build compiled without `FIRMWARE_VERSION` defines `NO_FIRMWARE_UPDATE` and ign
 
 | Limit | Value | Where |
 | --- | --- | --- |
-| MQTT maximum packet size | 4096 bytes, set on every connect | `fridgecloud.h:39`, `.cpp:182` |
-| MQTT socket / write timeout | 5 s | `fridgecloud.cpp:158-159` |
+| MQTT maximum packet size | 4096 bytes, set on every connect | `MAX_PACKET_SIZE`, `fridgecloud.h` |
+| MQTT socket / write timeout | 5 s | `Fridgecloud::init` |
 | MQTT connection attempt | DNS 15 s, TCP 5 s, TLS handshake 30 s, CONNACK 5 s; in a task of its own | `EspMQTTClient.h`, `.cpp` |
 | MQTT reconnect delay | 15 s after a loss, doubling per failed attempt to 60 s, each plus up to 25 % at random | `EspMQTTClient.h`, `.cpp` |
 | Recovery reboot while the cloud stays away | once per 24 h, by default only while the light is off; set on the device | `main.cpp`, `rebootwatchdog.cpp` |
-| `fetch` document | 4096 bytes; without the settings where they do not fit | `fridgecloud.h:40`, `.cpp:388-395` |
-| Reading document serialisation buffer | 512 bytes | `fridgecloud.cpp:535-536` |
-| Reading buffer | 120 documents, then `message-buffer-overflow` and drop; drained on reconnect | `fridgecloud.h:33`, `.cpp:511-525` |
-| Reading cadence | one sample per 5 control ticks → one `bulk` / 5 s | `fridgecloud.h:34-35`, `main.cpp:70` |
-| Log queue | 32 entries; further entries dropped silently | `fridgecloud.h:37`, `.cpp:406-411` |
-| Log message serialisation buffer | 384 bytes | `fridgecloud.cpp:442-443` |
-| `hardware-info` value cap (firmware) | 288 characters | `wifi.cpp:58` |
+| `fetch` document | 4096 bytes; without the settings where they do not fit | `FETCH_DOCUMENT_SIZE`, `fetchMessage` |
+| Reading document serialisation buffer | 512 bytes | `Fridgecloud::updateStatus` |
+| Reading buffer | 120 documents, then `message-buffer-overflow` and drop; drained on reconnect | `MAX_BUFFER_LEN`, `updateStatus` |
+| Reading cadence | one sample per 5 control ticks → one `bulk` / 5 s | `SAMPLE_INTERVAL`, `loop()` in `main.cpp` |
+| Log queue | 32 entries; further entries dropped silently | `MAX_LOG_QUEUE_LEN`, `Fridgecloud::log` |
+| Log message serialisation buffer | 384 bytes | `Fridgecloud::publishLogs` |
+| `hardware-info` value cap (firmware) | 288 characters | `MAX_REPORTED_VALUE_LEN`, `wifi.cpp` |
 | `hardware-info` key / value cap (server) | `[A-Za-z0-9_-]{1,64}` / 512 characters | `hardware-report.service.ts` |
-| Sockets per `socket_list` chunk | 3 | `wifi.cpp:57`, `shared-types/src/v1/socket-report.ts` |
-| Smart sockets per device | 32 | `wifi.h:84`, `shared-types/src/v1/socket-report.ts` |
-| Consecutive failed publishes before a forced reconnect | 3 | `fridgecloud.h:99`, `.cpp:465-480` |
-| Command document | 1024 bytes; one that does not parse is dropped | `fridgecloud.cpp:226-231` |
-| Tunnel slots | 3 | `fridgecloud.h:102` |
-| Tunnel TCP frame | ≤ 127 raw bytes, base64-encoded | `fridgecloud.h:21`, `.cpp:821-838` |
-| Tunnel messages per loop | ≤ 6 TCP and ≤ 41 UDP, shared across slots | `fridgecloud.h:22,27`, `.cpp:782,794,824` |
-| Tunnel activity | only while the display is idle (30 s after the last input) | `fridgecloud.cpp:749-751,778-780` |
+| Sockets per `socket_list` chunk | 3 | `wifi.cpp`, `shared-types/src/v1/socket-report.ts` |
+| Smart sockets per device | 32 | `wifi.h`, `shared-types/src/v1/socket-report.ts` |
+| Consecutive failed publishes before a forced reconnect | 3 | `MAX_PUBLISH_FAILURES`, `notePublishFailure` |
+| Command document | 1024 bytes; one that does not parse is dropped | `Fridgecloud::handle` |
+| Tunnel slots | 3 | `TUNNEL_COUNT`, `fridgecloud.h` |
+| Tunnel TCP frame | ≤ 127 raw bytes, base64-encoded | `TUNNEL_PAYLOAD_LEN`, `handleTunnelReads` |
+| Tunnel messages per loop | ≤ 6 TCP and ≤ 41 UDP, shared across slots | `*_PACKET_PER_LOOP_COUNT`, `fridgecloud.h` |
+| Tunnel activity | only while the display is idle (30 s after the last input) | `handleTunnelReads`, `handleTunnelCloses` |
 | Tunnel frame / connection idle / wait for a turn and proxy (cloud side) | 128 raw bytes / 30 s / 300 s | `tunnel.service.ts` |
 | Relay dial-in / header / close (cloud side) | 45 s / 20 s / 10 s | `terpcam-direct.service.ts` |
 | Login / transfer per attempt (cloud side) | 15 s / 60 s | `terpcam-direct.service.ts` |
@@ -1565,23 +1565,24 @@ restarts:
 The three air roles get the light's long watchdog on purpose: a fan still running when the module falls silent
 is the harmless end of it, where a fan switched off in a closed tent is not.
 
-Source: `socketRolePulseTimeValue`, `wifi.cpp:818-833`; the value is written at pairing (`wifi.cpp:3315-3320`), and
+Source: `socketRolePulseTimeValue`, `wifi.cpp`; the value is written at pairing (`provisionSmartSocket`), and
 the same seconds are announced per role as `hardware-info:socket_pulse` ([6.2](#62-hardware-info)). A socket added by
 address from the cloud rather than paired through the module's own flow is never given one, because nothing but the
 pairing flow configures the plug. The controller resends every socket's state at least every
-`SMART_SOCKET_RESEND_PERIOD = 60 s` (`wifi.cpp:30,612`), so the timeout outlives normal operation and expires soon
+`SMART_SOCKET_RESEND_PERIOD = 60 s`, so the timeout outlives normal operation and expires soon
 after a controller drops off the network. **Nothing outside the firmware can hold a socket on or off for longer than
 one resend period** — an override included: it is held in the module's RAM, and a reboot ends it as surely as its
 expiry does.
 
-Around that: at most one command per role per 30 s, except `co2`, `pump` and `custom_timer`, which are exempt at 1 s
-because their ON is a pulse of seconds a 30 s floor would stretch (`wifi.cpp:846-852`); three consecutive failures
-back a socket off for 300 s (`wifi.cpp:32-33,651-654`), except from an OFF that did not get through, which is sent
-again until the socket took it, with a pause of 10 s after the first three tries that doubles up to those 300 s
-(before 2026-12-22 a lost OFF waited for the next resend, 60 s later); ten failures trigger a LAN sweep that re-finds the socket by
-its MAC, with a 900 s cooldown (`wifi.cpp:39-42`); a reachable socket is asked for its hardware id every 600 s, and a
-mismatch clears the stored address and logs `message-smart-socket-address-lost` (`wifi.cpp:52,571-607`). One control
-pass spends at most 2 s on sockets, and the pre-OTA flush at most 20 s (`wifi.cpp:46,48`).
+Around that: at most one command per socket per 30 s, except `co2`, `pump` and `custom_timer`, which are exempt at 1 s
+because their ON is a pulse of seconds a 30 s floor would stretch (`socketRoleMinSendInterval`); three consecutive
+failures back a socket off for 300 s (`SMART_SOCKET_FAILURE_BACKOFF`), except from an OFF that did not get through,
+which is sent again until the socket took it, with a pause of 10 s after the first three tries that doubles up to
+those 300 s (before 2026-12-22 a lost OFF waited for the next resend, 60 s later); ten failures trigger a LAN sweep
+that re-finds the socket by its MAC, with a 900 s cooldown (`SMART_SOCKET_SEARCH_COOLDOWN`); a reachable socket is
+asked for its hardware id every 600 s, and a mismatch clears the stored address and logs
+`message-smart-socket-address-lost` (`verifySocketIdentity`). One control pass spends at most 2 s on sockets, and the
+pre-OTA flush at most 20 s (`SMART_SOCKET_TICK_BUDGET`, `SMART_SOCKET_FLUSH_BUDGET`).
 
 ---
 
@@ -1605,21 +1606,21 @@ pass spends at most 2 s on sockets, and the pre-OTA flush at most 20 s (`wifi.cp
 
 Note the difference between a key with the value `none` and a key that is absent. `sockets=none` and
 `webcam_did=none` mean "this build reports, and there is nothing"; the key missing altogether means "firmware too
-old to report". That distinction is deliberate (`wifi.cpp:2685-2689`, `:2864-2868`) and is the only reliable feature
-test in the protocol. The socket keys (`socket_roles`, `caps`, `socket_pulse`) follow the same rule: a device
-that reports none of them is a build from before the socket change, is offered exactly the five roles every
-build knows, and is never sent `socket_override` or a `timer`. `socket_roles` cannot carry the unassigned role,
+old to report". That distinction is deliberate (`connectedSocketRolesCsv`, `reportTerpCamHardwareInfo`) and is the
+only reliable feature test in the protocol. The socket keys (`socket_roles`, `caps`, `socket_pulse`) follow the same
+rule: a device that reports none of them is a build from before the socket change, is offered exactly the five roles
+every build knows, and is never sent `socket_override` or a `timer`. `socket_roles` cannot carry the unassigned role,
 which is the empty string and would vanish from a comma-separated list; every build takes it.
 
 **A version comparison cannot be used as a gate.** The firmware version a device reports — in `fetch` and as
 `hardware-info:firmware_version` — is `FIRMWARE_VERSION`, a compile-time define whose value is the **uuid** the
-server minted for that build (`pioenv.py:8`; `fleet.service.ts` mints a firmware's `id` with `uuidv4()`).
+server minted for that build (`pioenv.py`; `fleet.service.ts` mints a firmware's `id` with `uuidv4()`).
 It is not ordered, not comparable, and carries no date; the human-readable `version` label lives only in the
 server's firmware record and never reaches the device. So there is no "if newer than X" anywhere in this
 protocol. The only thing a device's id is good for is equality against the id it was told to install.
 
 **An unknown command is dropped silently by old firmware.** No error, no log line, no reply
-(`fridgecloud.cpp:225-240`, `wifi.cpp:3241`). A new action sent to a device that does not know it looks
+(`Fridgecloud::handle`, `wifiHandleAuxCommand`). A new action sent to a device that does not know it looks
 exactly like one that worked. The same holds for a configuration key a device does not parse: it is ignored, and
 it also vanishes from the stored copy the next time the device uploads its settings
 ([7](#7-the-configuration-document)).
@@ -1690,7 +1691,7 @@ reader of either should not conclude from it.
   cipher - but the camera at the far end is emulated in the script, so the cloud's P2P client is exercised and
   the camera's own quirks are not. It reports `webcam_did` and `webcam_uid` and no password, so the cloud logs in
   with the default, and it pairs a camera whatever type it is started as, where the firmware has the menu entry
-  on the controller, fridge, fan and plug only. At boot it reports `webcam_did` only while a camera is paired,
+  on every type but the `cam`. At boot it reports `webcam_did` only while a camera is paired,
   where the firmware sends `none` - so a simulated device cannot clear a stale camera by restarting.
 - **Optional sensors.** A simulated controller always reports `co2`, `leaf_temp` and `ppfd` as `on`; the firmware
   reports what it detected.
