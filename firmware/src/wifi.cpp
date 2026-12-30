@@ -2170,16 +2170,11 @@ void showWifiUi(fg::UserInterface* ui, fg::Fridgecloud* cloud, bool with_system_
           primary_ssid = scanned_ssids[selected].c_str();
           ui_handle->push<TextEntry>(tr(Text::ENTER_PASSWORD), [=](std::string password) {
             primary_password = password.c_str();
-            Serial.println(primary_ssid.c_str());
-            Serial.println(primary_password.c_str());
             ui_handle->pop();
             ui_handle->push<TextDisplay>(tr(Text::CONNECTING));
             ui_handle->loop();
             if(connectToWifi(primary_ssid, primary_password)) {
               ui_handle->pop();
-              Serial.println(primary_ssid.c_str());
-              Serial.println(primary_password.c_str());
-
               saveWifiCredentials();
               ui_handle->push<TextDisplay>(tr(Text::WIFI_CONNECTED), 1, []() {
                 ESP.restart();
@@ -2410,9 +2405,8 @@ bool loadWifiCredentials()
 /** Store WLAN credentials to EEPROM */
 
 void saveWifiCredentials() {
+  // The network's name and password stay out of the serial log.
   Serial.println("saving credentials");
-  Serial.println(primary_ssid.c_str());
-  Serial.println(primary_password.c_str());
   fg::settings().setStr("pssid", primary_ssid.c_str());
   fg::settings().setStr("ppassword", primary_password.c_str());
   fg::settings().commit();

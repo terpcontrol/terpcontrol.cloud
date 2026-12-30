@@ -105,7 +105,7 @@ export default defineConfig(({ mode }) => ({
       srcDir: 'src',
       filename: 'sw.ts',
       injectManifest: {
-        // Offline means the shell and both catalogues. The rest of `assets/` -
+        // Offline means the shell and every language's catalogue. The rest of `assets/` -
         // icons, pictures, feeding schemes - is kept once it is looked at.
         globPatterns: ['**/*.{js,css,html,woff2}', 'assets/i18n/*.json'],
         // The app speaks English, German and Spanish; the other subsets of the face

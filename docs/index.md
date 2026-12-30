@@ -20,24 +20,50 @@ matters are not kept here - is [ADR 0003](adr/0003-knowledge-base.md).
 - [Device protocol](device-protocol.md) - before changing anything a device and the cloud say to each other; what is frozen and how to extend it
 
 ## Knowledge (`knowledge/`)
-- [Firmware](knowledge/firmware.md) - building, flash size, flashing, OTA and update channels, security hardening (RED), memory and NVS limits, the network task beside the loop task, reconnecting after a connection loss, which settings copy wins after an offline change, safety stops, the knob and calls that block the loop, the device menu redesign
+### Devices
+- [Firmware](knowledge/firmware.md) - building, flash size, flashing, OTA and update channels, security hardening (RED), memory and NVS limits, the network task beside the loop task, reconnecting after a connection loss, which settings copy wins after an offline change, safety stops
+- [Firmware display](knowledge/firmware-display.md) - before changing a screen, text or menu of the firmware: the knob and calls that block the loop, drawing and text limits, languages, the device menu redesign, grow cards
 - [Firmware regulation](knowledge/firmware-regulation.md) - how a fridge or tent controller regulates: work modes, ramps, CO2, lamp dimming, dehumidifier, cooling
 - [Smart sockets](knowledge/smart-sockets.md) - pairing, driving and reporting Tasmota sockets, and the Plantalytix Socket (`plug`)
-- [Terp Cam and other cameras](knowledge/terp-cam.md) - camera pairing, the device relay, RTSP capture, stills, deleting stills, timelapses, limits and failure modes
-- [Server](knowledge/server.md) - process and boot, configuration, the /v1 contract, sessions, demo mode, share links, media, broker, security decisions
-- [Server engines](knowledge/server-engines.md) - alarms and notifications, device settings and plans, the read models screens judge by
+- [Terp Cam and other cameras](knowledge/terp-cam.md) - camera pairing, the device relay, RTSP capture, polling, camera records, limits and failure modes
+- [Stills and films](knowledge/camera-pictures.md) - what becomes of a camera's pictures: stills, thinning, timelapses, a camera that moves, deleting stills
+
+### Server and data
+- [Server](knowledge/server.md) - process and boot, configuration, the /v1 contract, media, broker, security decisions
+- [Server access](knowledge/server-access.md) - sessions, tokens and rate limits, API tokens and MCP, passwords and usernames, account deletion, the demo account, share links and public pages
+- [Server engines](knowledge/server-engines.md) - device settings and plans: work modes, class rules, climate presets, plan steps, tasks, commands
+- [Alarms and notifications](knowledge/alarms-and-notifications.md) - how alarms are judged, silences, maintenance, offline devices, a place's bands, and who is told by which channel
+- [Read models](knowledge/read-models.md) - the answers screens judge by: Timeline, curves and silences, verdicts, a grow's diary, day and pictures, what outsiders see
 - [Data](knowledge/data.md) - MongoDB pitfalls, GridFS pictures, InfluxDB, retention and cleanup, exports
 - [Data operations](knowledge/data-operations.md) - MongoDB upgrades, migration runs, legacy shapes in real databases, backups, getting disk space back
-- [Web app](knowledge/webapp.md) - layout and routes, build and dev server, API client and session, charts, media URLs, PWA, lint and tests
+
+### Web app
+- [Web app](knowledge/webapp.md) - layout and routes, build and dev server, shared contract, API client and session, charts, media URLs, lint and tests
+- [How the screens are built](knowledge/webapp-screens.md) - modules per screen and "What exists once"; before writing a helper, hook or component
+- [Around the web app](knowledge/webapp-platform.md) - usage statistics, feedback widget, service worker, release takeover, install and push
 - [Time and language in the web app](knowledge/webapp-time-and-language.md) - server clock, zones, date and figure formats, i18next mechanics
-- [How the app behaves and looks](knowledge/app-ux.md) - before changing a screen: one design, honest states, value ages, controls, help texts, charts, screen readers
+- [How the app behaves and looks](knowledge/app-ux.md) - before changing a screen: the principles for every screen; then the file of the area
+  - [Navigation](knowledge/app-ux-navigation.md) - bar and rail, choice of place, Back, sheets, dead addresses
+  - [Start](knowledge/app-ux-start.md) - a place's tiles and picture, status sentence, lead device, cards of several places, Heute
+  - [Places](knowledge/app-ux-places.md) - first start, adding a device, rooms, Ort bearbeiten, members, Ort entfernen
+  - [Steuerung](knowledge/app-ux-control.md) - targets, light, presets, work modes, lamps and holds, grow plans, alarm rules
+  - [Devices](knowledge/app-ux-devices.md) - device page, offline devices, maintenance, firmware card, old settings left out
+  - [Camera page](knowledge/app-ux-camera.md) - picture, day slider, films, settings
+  - [Grows](knowledge/app-ux-grow.md) - grow page, starting a grow, phases and climate, harvest, two grows in one place
+  - [Diary and entry sheet](knowledge/app-ux-diary.md) - lines of a day, silences, folding, Eintrag, corrections
+  - [Verlauf](knowledge/app-ux-timeline.md) - ranges, cursor, points, output strips, Anpassen, share links
+  - [Account and sharing](knowledge/app-ux-account.md) - Ich, Meldungen, tasks, Verwaltung, public pages, privacy, sign-up
+  - [States and controls](knowledge/app-ux-states-and-controls.md) - failed reads, ages, refusals, toasts, asking, target sizes, screen readers
+  - [Look in detail](knowledge/app-ux-look.md) - shadows, pills, digits, colours by meaning, paper
 - [How the app speaks](knowledge/app-wording.md) - before writing a catalogue string: du-form, one word per thing, numbers, dates and units
+
+### Garmin, CI, testing and workflow
 - [Garmin widget](knowledge/garmin.md) - the Connect IQ widget, trying it in the simulator (`/garmin-run`), the routes it calls, its build and release
 - [CI and release](knowledge/ci-and-release.md) - CI jobs, images, deploys and firmware releases; when a job or a deploy fails
 - [Testing](knowledge/testing.md) - the suites and their pitfalls, the simulator beyond `CLAUDE.md`, test stacks, browser checks
 - [Testing with real devices and data](knowledge/testing-real-devices-and-data.md) - /firmware-check, connection-loss tests, the development devices, a device's screen and knob over USB, copies of production data
 - [Development workflow](knowledge/development-workflow.md) - branches, pushing, review comments, rounds, commit and PR texts, what needs Chris's word, /pr-merge
-- [The app rewrite and the navigation redesign](app-rewrite-handover.md) - both are built: where their knowledge lives, what the redesign session decided that Chris has not confirmed, what is open for him, what no walk saw
+- [The app rewrite and the navigation redesign](app-rewrite-handover.md) - why the redesign was made, what stays built apart on purpose, Chris's answers and the questions still open for him (numbered), what no walk saw, what is left open
 
 ## Runbooks (`runbooks/`)
 - [Backup and restore](runbooks/backup-and-restore.md) - a backup or restore beyond the README's commands

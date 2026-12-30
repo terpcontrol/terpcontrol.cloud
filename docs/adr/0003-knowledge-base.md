@@ -60,7 +60,8 @@ here produce knowledge for both.
 - **No secrets** in `docs/` - only where they are kept.
 - **Nothing about servers** - no host names or domains of servers, IPs, paths, users, ports, versions, other
   services there, SSH aliases - in `docs/`, code, comments, commit messages or pull request descriptions. The one
-  exception is a user guide that needs an address to work (`UPGRADING-FIRMWARE.md`).
+  exception is a user guide that needs a public address to work: `UPGRADING-FIRMWARE.md` and, since 2026-12-30
+  (Chris), the firmware section of `README.md`.
 
 ## Consequences
 

@@ -50,9 +50,9 @@ interface HandHoldProps {
  * What was asked is marked at once and named in a toast; while it is on its
  * way a second tap sends nothing; and when the device reports, `held` is its
  * word again. A device that says nothing within a minute is not taken at the
- * app's word. The way that already holds is not sent a second time: a device
- * reports a hold only when its way changes, so another length would go on
- * being counted down from the old one.
+ * app's word. The way that already holds is not sent a second time: a build
+ * without `light_hold` reports a hold only when its way changes, so another
+ * length would go on being counted down from the old one.
  */
 export function HandHold({ name, deviceId, target, held, standing = null, help, now, onHeard }: HandHoldProps) {
   const { t } = useTranslation();

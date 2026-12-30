@@ -1,6 +1,6 @@
 # Fixtures
 
-`legacy-database.ts` builds a whole database in the shapes this server writes **today**: every collection, the
+`legacy-database.ts` builds a whole database in the shapes the server wrote **before the app rewrite**: every collection, the
 GridFS bucket the pictures live in, and one document for each case a transform has to answer for — an unclaimed
 device, a configuration that is not JSON, a running plan and a stopped one, a triggered alarm, a picture whose
 bytes are still in its own document, two plan templates with one name. It is what the migration test seeds before

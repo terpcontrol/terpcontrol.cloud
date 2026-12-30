@@ -1,6 +1,6 @@
 ---
 summary: Where the server's data lives and the rules for code that touches it - MongoDB and its pitfalls, the GridFS picture bucket, InfluxDB, retention and cleanup, exports
-updated: 2026-12-27
+updated: 2026-12-30
 source: every film in a grow's export (Chris, 2026-12-27); device lines deleted with the account only where they are its own (Chris, 2026-12-11, for the GDPR); every camera picture in a grow's export (Chris, 2026-12-10; that the account's zip stays without is the session's choice); the upgrade to mongoose 9 for the driver advisories (2026-12-09); readings deleted with the account and read from the claim of second-hand hardware (Chris, 2026-11-27, for the GDPR); S3 storage for pictures (Chris, 2026-11-27), tried against SeaweedFS; the bucket retention read on an install, 2026-11-26; a lamp read at its rhythm over a week (the redesign session's fix round of 2026-11-16); an excursion started at the first sample back and parted by minutes in band (the redesign session's fix round of 2026-11-15); an excursion dated by its samples (the redesign session's fix round of 2026-11-14); Verlauf's eighth list - a gap that may be a silence is judged by its samples (the redesign session of 2026-11-13, not Chris); Verlauf's seventh list - a silence's edges asked by the device's own interval (the redesign session of 2026-11-13, not Chris); the edges of a silence read only beside one (the redesign session of 2026-11-13, measured against a session stack's store); Chris (decisions in sessions and PR reviews, 2026-08-25..10-08); placements and unique names: the redesign session of 2026-11-12, awaiting Chris's confirmation of the ADR 0001 amendment; agent sessions on the app rewrite, 2026-09-10..10-04; PRs #80, #87, #90, #91; codebase cleanup (2026-10-08); checked against the code on 2026-10-08; the extremes and the switching grain, with what the Timeline's read costs, and the deficit of samples after the critic's walk (the redesign session of 2026-11-12); the alerts index: the redesign session's clearing-up round of 2026-11-13
 paths:
   - server/src/database/**
@@ -21,8 +21,8 @@ The model was decided in [ADR 0001](../adr/0001-app-rewrite-data-model.md); what
 ## Where it lives
 
 - **MongoDB** (database `MONGODB_DATABASE`, volume `mongodata`): one collection per schema in
-  `server/src/database/schemas/v1/` - 29 since `targetChanges`, the record of what each device aimed at, joined the
-  ADR's 28 (2026-10-01); where the ADR's tables lag, the schemas are the truth. Beside them `migrations`,
+  `server/src/database/schemas/v1/` (`api-tokens.schema.ts` holds two); where the ADR's tables lag - `changeNotes` is
+  not in them - the schemas are the truth. Beside them `migrations`,
   `migrationLock`, the `legacy_*` collections of a migrated install, and the GridFS bucket `imagedata.files`/`.chunks`
   with every picture, film and export - unless `S3_BUCKET` puts them into an S3 bucket (below). Firmware binaries are the one payload inside documents (`firmwareBinaries.data`).
 - **InfluxDB 2** (volume `influxdata`, bucket `INFLUXDB_BUCKET`): measurement `status` (raw samples) and `status_daily`
@@ -89,9 +89,10 @@ Pitfalls, each met at least once:
 - **No update path from input:** a device's `hardware-info` key passes `^[a-zA-Z0-9_-]{1,64}$` (value at most 512
   bytes) before it becomes `state.hardware.<key>` (`hardware-report.service.ts`).
 - **`select: false`** keeps `users.passwordHash`, `passwordResets.tokenHash`, `emailChanges.tokenHash`,
-  `devices.mqtt` (the broker credentials), `devices.cameraSecret`, `cameras.secret` and the firmware payload
-  (`firmwareBinaries.data`) out of every read that does not ask for them. `users.activationCode` is read like any field and kept out of answers by the
-  serialiser; webhook headers: [server.md](server.md#security-decisions).
+  `api_tokens.secretHash`, `api_token_codes.codeHash`, `devices.mqtt` (the broker credentials),
+  `devices.cameraSecret`, `cameras.secret` and the firmware payload (`firmwareBinaries.data`) out of every read that
+  does not ask for them. `users.activationCode` is read like any field and kept out of answers by the serialiser;
+  webhook headers: [server.md](server.md#security-decisions).
 - **Only current official MongoDB images count** ([data-operations.md](data-operations.md#mongodb-versions)): an
   operator need not be checked against an old release. `011-entries` still has a path without `$topN` (5.2+), and
   `043-films-by-their-span` waits out an index build as 4.4 needed; neither is a pattern to follow.
@@ -162,10 +163,10 @@ Pitfalls, each met at least once:
   every 5 s, beside the other reads, so about 150 ms over a week (estimated, not measured on a real store); longer
   windows read them at five minutes.
 - **The first and last sample beside a silence** (`edgesQuery`, `edgesAround`, `edgesOf`; the redesign session of
-  2026-11-13 after the sixth walk; what it is for: [server-engines.md](server-engines.md#read-models)): for
+  2026-11-13 after the sixth walk; what it is for: [read-models.md](read-models.md)): for
   each drawn window that stands beside a gap that may be a silence - a window stands empty in it and, a step
   to either side of what the stamps say, it could be longer than the device's limit there
-  ([server-engines.md](server-engines.md#read-models)); the gap is then judged by these samples, not by the
+  ([read-models.md](read-models.md)); the gap is then judged by these samples, not by the
   stamps (after the eighth walk) - a `range |> first()` or `|> last()`
   over one step and all of the device's fields - a selector keeps its sample's own instant, and the earliest
   (latest) of the fields' rows is the device's. All of them are one script, a `union`. A device without a
@@ -175,7 +176,7 @@ Pitfalls, each met at least once:
   and 40 ms on 120 days for every device, and an output that began to report later took the edges of the
   field beside it.
 - **An output's samples are counted per drawn window** (`countsQuery`, `figuresOf`; rule B of the redesign
-  session, 2026-11-13; what it is for: [server-engines.md](server-engines.md#read-models)): one
+  session, 2026-11-13; what it is for: [read-models.md](read-models.md)): one
   script with two `aggregateWindow(count)` beside the series' means - every sample of every output, and the
   samples above zero of those driven at a level and of the valve. A switch writes 0 or 1, so the samples it
   ran in are its mean times its count and it is left out of the second count: a filter on the value is what
@@ -212,7 +213,7 @@ Pitfalls, each met at least once:
   per run outside the band - where it began and where it ended -, or over the whole of a run up to two hours (the
   fix round after the sixth walk, to part it where it was back inside), sentinels dropped, one script for up to sixty
   stretches and at most `MAX_EDGES` (240) a controller and week; a day whose samples were summarised away keeps its
-  5-minute windows' edges ([server-engines.md](server-engines.md)).
+  5-minute windows' edges ([read-models.md](read-models.md)).
 - **A grain the lamp switched in is worked out from its own samples** (`switchedGrains`, `samplesInQuery`; the
   redesign session of 2026-11-13 after the fourth walk). A grain is judged day or night as a whole, and that
   one is neither: lit in six samples of ten it took the day's leaf offset for the air of all ten, and a
@@ -238,7 +239,7 @@ Pitfalls, each met at least once:
   interpolated, never request input (Chris, 2026-08-25; [server.md](server.md#security-decisions)).
 - **One device per query, by tag equality.** `r["device_id"] == "<id>"` is pushed down to the index; `contains(value:
   r["device_id"], set: [...])` is not, so a `last()` behind it scans every series in the range - ranged over months, the
-  alarm health loop's read never returned and took InfluxDB down (2026-09-24; [server-engines.md](server-engines.md)).
+  alarm health loop's read never returned and took InfluxDB down (2026-09-24; [alarms-and-notifications.md](alarms-and-notifications.md)).
   An `or` chain over many ids fails with "Program is nested too deep". The home sparklines (`DataService.trends`) used
   `contains()` over 24 hours and held every home load back by 1.5-2 s on a copy of production; they are one read per
   device side by side now (2026-10-22).

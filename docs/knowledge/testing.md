@@ -1,6 +1,6 @@
 ---
 summary: How the software is tested day to day and what bites - the server and webapp suites, checks that lie, flakes and their causes, clock-dependent tests, the simulator beyond CLAUDE.md, own test stacks, Docker trouble, browser checks, testing on an older base
-updated: 2026-12-27
+updated: 2026-12-30
 source: lanes for the integration suite, types checked apart from the tests and a film test that turned on the hour (#351, 2026-12-26); two integration runs in one worktree (the MCP session, 2026-12-24); the server job killed for memory in CI (2026-12-24); a test stack's mail caught by mailpit (the audit session, 2026-12-22); integration specs run beside each other with -w, and a sheet's page inert a moment longer (2026-12-22, #298); timelapse-playable.spec.ts needs ffmpeg (#259, 2026-12-09); the integration suite timing out under MongoDB driver 7 (the mongoose 9 upgrade, 2026-12-09); a cursor card that names yesterday before 10:30 UTC (#238, 2026-12-02); the warm-up flake's real cause, a cold module load in a test's budget (#235, 2026-12-02); a flaky test you did not cause gets an issue (Chris, 2026-12-01); the S3 store's spec against SeaweedFS (2026-11-27); an empty live region found before its refusal (the redesign session, 2026-11-26); a day's film refused just after the UTC midnight (CI, 2026-11-26); control.test.tsx broken by a dev server's .env.local too (the redesign session, 2026-11-26); a comparison stack that took the main stack's project name (the redesign session, 2026-11-25); a camera read by the poller in a check for no ffmpeg call (CI, 2026-11-25); a toast drawn outside act tabbed too early (the redesign session's CI fix of 2026-11-16); a window laid from today's noon (the redesign session's fix round of 2026-11-16); the unstable server unit suite found and made stable, a Verlauf test that read the hour (the redesign session's fix round after the tenth whole-app walk, 2026-11-15); a claimed controller's Terp Cam that only the built server never made (the redesign session, 2026-11-14); printing, readings rewritten in flight and the warm-up flake (the redesign session's final fix round, 2026-11-13); Chris (instructions 2026-09-16..2026-10-05, dated inline); agents' findings in sessions and PRs 2026-06..2026-10 (#48-#144); the rewrite handover's rules (2026-09); codebase cleanup (2026-10-08); checked against the code 2026-10-08; a worktree compose run that hit the main stack (2026-10-23); a Docker engine found stopped (2026-11-12); two zod releases under one type check (2026-11-12)
 paths:
   - server/test/**
@@ -25,7 +25,7 @@ hardware, the development devices and copies of production data are in
 - **A regression test counts once it has failed with the fix reverted.** The first test for a pagination leak used
   an owner as caller and passed without the fix: only a member's visibility filter has the `$or` that got clobbered.
 - **An access test asserts absence too**: what a member, a share-link holder or the public must not reach is checked,
-  not only what they must ([server](server.md#share-links-and-public-pages)).
+  not only what they must ([server-access](server-access.md#share-links-and-public-pages)).
 - **A zero needs a positive control.** "No diary lines since the fix" means something only once the pipeline has
   shown it delivers - reboot a smart plug and its `message-device-booted` line arrives within about 5 s.
 - **Each check is its own command**, read before the next ([AGENTS.md](../../AGENTS.md#before-committing)).
@@ -49,6 +49,7 @@ hardware, the development devices and copies of production data are in
 - **The tests do not check types; `npm run typecheck` does** (#351). ts-jest used to, and built the whole program
   again in every worker - most of the unit suite's time - and still saw only the files a spec imports. Both suites'
   tsconfigs set `isolatedModules`, and the script checks all of `src/` and `test/` once, in about ten seconds.
+  `tsconfig.json` alone covers `src/` only.
 - **The integration suite runs in lanes** (#351): each jest worker has a server, a mongod, a broker and the fakes to
   itself, started by `global-setup.ts` and kept under `test/.tmp/lane-<n>`, and runs its specs one after another. Most
   of a spec is waiting, so lanes cost memory rather than CPU. `-w <n>` sets their number, `-w 1` is one server for all.
@@ -76,9 +77,6 @@ hardware, the development devices and copies of production data are in
   `seedRow` waits out server selection - after the mongoose 9 upgrade all 40 suites timed out that way (2026-12-09).
 - A new controller tag needs its description in `TAGS` (`server/src/openapi.ts`), or `openapi.spec.ts` lists every
   new operation as ungrouped.
-- `tsconfig.json` type-checks `src/` only. For the unit specs and fixtures:
-  `./node_modules/.bin/tsc --noEmit -p tsconfig.unit.json --skipLibCheck --pretty false` (without `--skipLibCheck`
-  mongodb-memory-server's own declarations report a missing `semver` type).
 - `capture-budget.spec.ts` and `timelapse-turned.spec.ts` run the real `ffmpeg` and `ffprobe`; CI installs them, a
   machine without them fails those (and `timelapse-playable.spec.ts`) only (`apt-get install -y ffmpeg` in a sandbox).
   libx265 crashes on frames only a few dozen pixels wide, so film specs use realistic sizes (320x180).
@@ -338,17 +336,9 @@ hardware, the development devices and copies of production data are in
   nothing aborts every non-GET except `POST /v1/sessions` and `/v1/sessions/refresh`.
 - Full-page shots that resize the viewport to the page height leave fixed sheets floating: shoot an open sheet at the
   phone viewport. Guard clicks on controls that may be disabled with `isEnabled()`, or `click` waits out its timeout.
-- The pre-rewrite Angular app (before #104) signs in through `ion-input` and `ion-button`: fill the inputs inside the
-  `ion-input` elements and click the first `.login-actions ion-button`; Enter does nothing.
 
 ## On an older base
-For a hotfix on a branch from before the NestJS move (#87, 2026-09-10; the procedure is the
-[hotfix runbook](../runbooks/production-hotfix.md)): its config loads `.env.${NODE_ENV}.local`, and without one
-`LOG_DIR` is undefined and every suite importing `src/app.ts` dies in the logger. Create a gitignored
-`server/.env.test.local` (`NODE_ENV=test`, `PORT`, `LOG_DIR`, `LOG_FORMAT`, `SECRET_KEY`, `ORIGIN`, `CREDENTIALS`,
-`DB_HOST`, `DB_PORT`, `DB_DATABASE`, local dummy values) and run with `NODE_ENV=test` and MongoDB up
-(`docker compose up -d mongodb`). CI there only built: `users.test.ts` and `auth.test.ts` do not compile and
-`index.test.ts` expects 200 on `/`, whatever the change. Before #78 there is no simulator, and the camera is the RTSP
-puller: give a local device `cloudSettings.rtspStream` on a synthetic RTSP source, seed backdated stills into the
-database (inline `data` and GridFS) and wait for the compression pass 60 s after the server starts. A database the
-current server has migrated cannot serve that one ([why](testing-real-devices-and-data.md#copies-of-production-data)).
+For a hotfix on an older commit (the [hotfix runbook](../runbooks/production-hotfix.md)) compare a red suite with the
+base commit before blaming the fix. Production has run the `/v1` app since December 2026, so a base from before it no
+longer comes up, and a database the current server has migrated cannot serve one
+([why](testing-real-devices-and-data.md#copies-of-production-data)).

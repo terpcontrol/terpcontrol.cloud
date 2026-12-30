@@ -17,14 +17,15 @@ collections carry the name of an old one: `users` and `devices`. So the moment t
 - **The server reads the new collections and nothing else.** There is no code left that knows the old shapes: the
   modules that read them are gone together with their routes, and what replaced them was written against the
   collections this migration builds.
-- **Nothing reads `legacy_*`.** It is the old database kept where it fell, and a later release drops it.
+- **Nothing is served from `legacy_*`.** It is the old database kept where it fell, and a later release drops it.
+  Only the picture sweeps look into it, to spare what `legacy_images` names (`way-back.ts`).
 - **The indexes of `users` and `devices` are built by the runner rather than by mongoose.** Those two collections
   hold the old shapes under their own name until the rename happens, and mongoose builds a model's indexes as the
   model is compiled — which is before this runs. So the two models say `autoIndex: false`
   (`database/models.module.ts`) and the runner builds them itself once a run has finished.
 - **Pictures are untouched.** The GridFS bucket is never rewritten: a `media` row keeps the `image_id` of the
   `images` row it was made from as its own `id`, so every file stays exactly where it is and is reachable by
-  either id. InfluxDB is not rewritten either.
+  either id. Of InfluxDB, `020-retired-dryers` deletes the readings of dryers; nothing else in it is touched.
 
 On an install with no old data — a fresh one, and the integration suite — **nothing is moved**: a collection with
 no documents in it is not renamed aside. Every step still runs, finds nothing and records itself, so a later boot
@@ -167,7 +168,10 @@ whatsoever about the transforms after it.
 | `034-fans-without-a-lamp` | Takes `lights` and `daynight` out of every AIR fan's document: a climate written to a place merged a preset's lamp limit and light window into any document that stated targets, a fan's too, and Steuerung drew a light output the fan does not have. The server writes a section only into a document that carries it since. Counts `devices.fanLampSectionsRemoved`; a fan's own upload never carries them, so a second run finds none. Reads the new `devices` and moves nothing aside. |
 | `035-lamps-dark-where-it-is-dark` | Puts every lamp module standing where the place germinates or dries to nothing (`limit` 0, its brightness kept in `limitBeforeDark`), as the server does when such a spell begins (`lampsFollow`), because a place that was germinating or drying before that was built kept its lamp burning. A lamp a spell darkened and somebody lit since keeps their brightness. Reads the new `devices` and moves nothing aside. |
 | `036-co2-fan-windows` | Writes every AIR fan slowed for a smart socket's CO2 the section the server writes it from the socket's document - its dosing windows, its day and night, the speed, on the socket's schedule clock - because the old app left the day and night out and the fan then slowed on its compile-time 06:00-22:00 UTC, through the socket's dark hours. A fan whose socket no longer names it is told it is slowed for nothing; a fan that already says it is left alone. Reads the new `devices` and moves nothing aside. |
+| `037-first-still` | Dates every camera's first picture (`state.firstStillAt`), which the server sets with the first still it stores since: a camera that delivered by its oldest still still stored, else by its own `createdAt`. One that never delivered keeps none. Counts `cameras.datedByStill`, `cameras.datedByRow` and `cameras.neverDelivered`. Reads the new collections and moves nothing aside. |
+| `038-co2-alarm-at-8000` | Raises the stage rule "CO₂ too high" from 1500 ppm to `CO2_ALARM_PPM`: a stage writes its rules when it is set, so an older one would keep ringing at 1500 until the grower changes stage. Only a stage rule still at exactly 1500 is moved. Counts `alarmRules.raised`. Reads the new `alarmRules` and moves nothing aside. |
 | `039-demo-account` | Takes `isDemo` off every device, space, camera and grow and drops the two indexes on it: the demo shows one account, which an administrator picks, and no account is picked here - so the demo is empty until somebody does. Counts `<collection>.demoFlagRemoved`. `025-demo-places`, which kept those flags in step with the devices, is gone with them. Reads the new collections and moves nothing aside. |
+| `040-builds-of-past-updates` | Names the builds on the firmware-update lines written before a device line carried its build - which one the device took and which it ran before - for What's new and the line's "What changed". A name is looked up by version or id among the builds of the device's class; one that cannot be told is left. Counts `entries.updateBuildsNamed` and `entries.updateBuildsUnknown`. Reads the new collections and moves nothing aside. |
 | `041-ended-access` | Closes a place for the guests who left it before a grow kept when that was: every stay of a grow in a place its owner neither owns nor is let into gets this run's time as `seenUntil`, up to which the grow tells them of the place. The real moment was never written down. And takes the activation code from accounts an administrator switched off: inactive ones that own, were let into or are signed in to anything, which one still waiting for its code never does. Counts `grows.staysClosed` and `users.codesDropped`. Reads the new collections and moves nothing aside. |
 | `043-films-by-their-span` | Gives every `custom` film the end of the span it was asked for (`spanEndsAt`, taken from its `endsAt`) and drops the unique `media` index that allowed one film per start, which would stand beside the schema's new one and go on refusing the second. Takes `filmMediaId` off a grow whose film is gone, and marks a film of a phase, a grow or a chosen range whose camera has no still left from before the end of the film's first day but those a diary holds (`picturesGone`), so that it is not made again without its beginning. Waits with the drop while an index of `media` is being built, which MongoDB up to 4.4 refuses. Counts `media.filmsGivenTheirSpan`, `media.filmsWithPicturesGone`, `grows.filmGone` and `media.startIndexDropped`. Reads the new collections and moves nothing aside. |
 | `044-camera-placements` | Gives every camera the record of where it stood (`placements`) and every film the places it shows (`filmedIn`), which say whose its pictures are; a stay without a still, too young for retention to have deleted one, is none of a film's places. A camera standing where its device stands - or stood, when it was taken away - gets that device's recorded stays; every other one is taken to have never moved, because nothing says where it stood before. Counts `cameras.movedWithTheirDevice`, `cameras.whereTheirDeviceStood`, `cameras.takenAsNeverMoved`, `cameras.standingNowhere`, `media.filmsPlaced` and, of those, `media.filmsAcrossAMove`. Reads the new collections and moves nothing aside. |
@@ -233,7 +237,7 @@ them, and a step that has not run has not moved its sources at all. The picture 
 first step moves an inline payload into the bucket and a `media` row keeps the `image_id` it was made from, so a
 restored `images` row finds its file by the same id. The sweeps leave a picture the migration carried over alone
 for as long as `legacy_images` stands (`way-back.ts`), which is what keeps those bytes there to be found.
-InfluxDB is not touched at all.
+InfluxDB keeps every reading but those of the dryers `020-retired-dryers` deleted.
 
 ## The preflight
 
@@ -261,12 +265,13 @@ What is checked is what a transform cannot survive — every unique index of the
 transform would produce for it, every id derived from something that is not unique, and every reference that
 would be copied pointing at a row that is not there. What is not checked is everything a transform already
 answers for: a duplicate `class_id`, `firmware_id` or `alarmId` keeps the first row by decision, an unparseable
-configuration is migrated without one, a claim code that names no device is dropped. Those are rejects on a run
-that goes through.
+configuration is migrated without one, a claim code that names no device is dropped. Those are rejects, which the
+step reports ([below](#rejects)).
 
 ## Rejects
 
-A document a transform cannot take is recorded with its id and the reason and does not stop the run. The reject
+A document a transform cannot take is recorded with its id and the reason, and the step carries on to its end; the run
+then stops there unless it was told to leave rejects behind ([above](#a-row-it-cannot-take-stops-it)). The reject
 says whether the document was dropped or written with the part it could not take left out — an unparseable device
 configuration is the second kind. The first 200 go into the migration's own record, the count of all of them
 goes with it, and every one of them goes to the log.
@@ -285,6 +290,6 @@ Documents are read and written through the driver rather than through a mongoose
 model once their collection is renamed aside, and a transform has to produce a *complete* document: the model
 says "none is null, never absent", and a default quietly filled in by mongoose would hide a field the transform
 forgot to decide. `test/unit/migrations.spec.ts` is what checks the result, against the database
-`test/fixtures/legacy-database.ts` builds in today's shapes: the transforms row by row, the counts, the rejects,
+`test/fixtures/legacy-database.ts` builds in the old shapes: the transforms row by row, the counts, the rejects,
 and that the run is idempotent, resumable and reversible. `test/specs/migrations.spec.ts` runs the three commands
 above over the same fixture from outside, so what an operator reads is held to as well.

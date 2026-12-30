@@ -1,6 +1,6 @@
 ---
 summary: Backing up and restoring a stack beyond the README's commands - what a backup holds and misses, one-database backups, deploy hosts, restoring into a migrated database or from another install
-updated: 2026-12-24
+updated: 2026-12-30
 source: nightly backups the space check refused unseen, and the scheduled jobs' log and retention (Chris, 2026-12-24); the S3 bucket for pictures (2026-11-27); backup.sh, restore.sh, scripts/compose.sh and server/src/migrations/README.md as of 2026-10-08; commits 2025-10-30..2026-10-06; the production hotfix of 2026-09-23 (backup on a deploy host); a failed scheduled backup and the disk peak measured on 2026-11-26; the full disk the nightly backup caused on 2026-11-27
 paths:
   - backup.sh
@@ -75,14 +75,12 @@ the backup's name.
   refused InfluxDB backup ends the script before the Mongo dump.
 - **Kept dumps count against the space check**: it wants the size of InfluxDB's engine directory plus the reserve
   free beside them, and the need grows with the readings. When it starts to refuse, keep fewer dumps: the reserve is
-  for what else writes to the disk meanwhile, and pictures moved to S3 shrink only the Mongo dump. Production went from
-  four days of four-hourly Mongo dumps to two for that reason (`-mtime +1`; Chris, 2026-12-24), when the check still
-  wanted twice the engine directory.
+  for what else writes to the disk meanwhile, and pictures moved to S3 shrink only the Mongo dump.
 - `find -mtime +0` before a nightly backup spares last night's file (minutes short of 24 hours old) and deletes the one
   before. After a refused night, the next run therefore deletes the only InfluxDB dump left before it writes a new
   one: make one by hand first (`./backup.sh influx`).
-- Production's scheduled jobs run the deploy directory's `backup.sh` (seen 2026-12-24), so a change reaches them with
-  the next deploy, not with the merge.
+- A scheduled job that runs the deploy directory's `backup.sh` gets a change to it with the next deploy, not with the
+  merge.
 - A tree from before 2026-09-18 (a hotfix on an old base) has a `backup.sh` that ignores `COMPOSE_OPTIONS`. Where the
   project name comes from a `-p` flag there, run `mongodump` in the container directly.
 

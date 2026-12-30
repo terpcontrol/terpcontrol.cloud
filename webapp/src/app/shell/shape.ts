@@ -26,7 +26,7 @@ export interface Shape {
   places: number;
   /** Whether there is a device at all - a controller, a fridge module, a plug - rather than only cameras or nothing. */
   steering: boolean;
-  /** Whether the session may manage one of those devices: a guest who may only log and the demo may not. */
+  /** Whether the session may manage one of those devices: a guest who may only log may not, the demo is drawn as if it may. */
   managed: boolean;
   cameras: number;
 }

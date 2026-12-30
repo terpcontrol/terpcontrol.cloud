@@ -1,17 +1,17 @@
 ---
 summary: The mechanics behind every time, date, figure and translated word in the web app - the server's clock, the account's time zone, the shared date formats, the age helpers, i18next setup, device-message keys, the figure writers, help topics - and the source-reading tests that enforce them
-updated: 2026-12-24
-source: Spanish as the third language (2026-12-24); a device's span in minutes said in hours and minutes (the first review round of the Terp Cam relay pause, 2026-12-13); browser translation turned off after a grower saw "Hölle" for the fan's "Hell" (2026-12-01); which language a browser shows, after the walk of Ich (the redesign session of 2026-11-13, not Chris); React rewrite sessions 2026-09..10 (clock, zone and figure passes 2026-09-23..10-04); Chris (help texts, 2026-09-24); codebase cleanup (2026-10-08); checked against webapp/ on 2026-10-08; the light limit's own pause reason gone with its slider (the redesign session of 2026-11-12); one loader for a catalogue (the same session, 2026-11-12)
+updated: 2026-12-30
+source: the rewrite sessions (clock, zone and figure passes, 2026-09-23 to 2026-10-04) and the redesign sessions of November 2026; Chris (help texts, 2026-09-24); browser translation turned off after a grower saw "Hölle" for the fan's "Hell" (2026-12-01); the relay pause said in hours and minutes (2026-12-13); Spanish as the third language (2026-12-24); checked against webapp/ on 2026-12-30
 paths:
   - webapp/src/**
   - webapp/public/assets/i18n/**
 ---
 # Time and language in the web app
 
-Part of [webapp.md](webapp.md). This is the machinery; the rules it serves - what a value's age looks like, how a
-date or a figure reads in each language, which words to use - are in [app-ux.md](app-ux.md) §4 and
-[app-wording.md](app-wording.md). Most of what follows is enforced by tests that read the source, so breaking it fails
-`npm test`.
+Part of [webapp.md](webapp.md). This is the machinery; the rules it serves - what a value's age looks like, how a date
+or a figure reads in each language, which words to use - are in [app-ux.md §4](app-ux.md#4-every-value-carries-an-age)
+and [app-wording.md](app-wording.md). Most of what follows is enforced by tests that read the source, so breaking it
+fails `npm test`.
 
 ## The server's clock
 
@@ -39,9 +39,10 @@ date or a figure reads in each language, which words to use - are in [app-ux.md]
   `screens/control/TimeInput.tsx`, never formatted as instants.
 - Public pages (`src/screens/public/`) use the reader's zone: the public API does not tell a stranger the owner's.
   `useZone()` reads no account for the demo or a signed-out reader.
-- Migrated accounts are on UTC (the old cloud knew no zone). `src/app/shell/ZoneAdoption.tsx` takes the browser's
-  zone once for an account whose `timezoneChosen` is not set and says so - not to one made in the last day, which
-  has read no clock yet; a chosen zone, UTC included, is never overridden. The zone picker adds UTC by hand: `Intl.supportedValuesOf('timeZone')` has none.
+- Migrated accounts are on UTC (the old cloud knew no zone). `src/app/shell/ZoneAdoption.tsx` takes the browser's zone
+  once for an account whose `timezoneChosen` is not set and says so - not to one made in the last day, which has read no
+  clock yet; a chosen zone, UTC included, is never overridden. The zone picker adds UTC by hand:
+  `Intl.supportedValuesOf('timeZone')` has none.
 
 ## Date formats
 
@@ -63,9 +64,9 @@ date or a figure reads in each language, which words to use - are in [app-ux.md]
   (`unitSymbol`).
 - `valueAge()` re-judges a value's `MetricValue.state` at the server's now and keeps the worse verdict. A device's
   liveness is in no answer: `deviceLiveness(lastSeenAt)`, with `heardAt()` taking the later of `lastSeenAt` and the
-  newest reading; silence is worded by `offlineLabel()`. `dayStamp()` is when a line of a summary happened, in one
-  short word: the hour today, "gestern", the weekday within the week, the date beyond. The boundaries (`valueStateOfAge`) and `heardAt` are
-  `shared-types/src/v1/value-age.ts`, as on the server and in the simulator.
+  newest reading; silence is worded by `offlineLabel()`. `dayStamp()` is when a line of a summary happened, in one short
+  word: the hour today, "gestern", the weekday within the week, the date beyond. The boundaries (`valueStateOfAge`) and
+  `heardAt` are `shared-types/src/v1/value-age.ts`, as on the server and in the simulator.
 - An offline alert's `value` is the seconds of silence, not a reading; the silence began at `silentSince(alert)`
   (`startedAt` minus `value`).
 
@@ -154,7 +155,7 @@ It also round-trips days across browser and account zones. Known offenders sit i
 
 ## Help topics
 
-The primitive and when to use it are in [app-ux.md](app-ux.md) §6. Mechanics: topics are listed in `HELP_TOPICS`
-(`src/ui/explain.ts`), each a `help.<topic>` entry with `title` and `text` in every catalogue; an Erweitert item uses
-`help.advanced.<name>` and needs no entry in the list. `test/help.test.tsx` fails on a topic without words in either
-language and on words no topic opens.
+The primitive and when to use it are in [app-ux.md §6](app-ux.md#6-help-texts). Mechanics: topics are listed in
+`HELP_TOPICS` (`src/ui/explain.ts`), each a `help.<topic>` entry with `title` and `text` in every catalogue; an
+Erweitert item uses `help.advanced.<name>` and needs no entry in the list. `test/help.test.tsx` fails on a topic without
+words in one of the languages and on words no topic opens.

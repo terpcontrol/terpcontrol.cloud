@@ -7,9 +7,9 @@ See also:
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Commercial use, self-hosting and forks are welcome; "Terp Control"
-is a registered trade mark and not part of the license (see [NOTICE](NOTICE)). Contributions are accepted under the same
-license, no separate agreement needed.
+Apache License 2.0, see [LICENSE](LICENSE). Commercial use, self-hosting and forks are welcome; "Terp Control" is a
+trade mark applied for in the European Union and not part of the license (see [NOTICE](NOTICE)). Contributions are
+accepted under the same license, no separate agreement needed.
 
 ## Getting started
 
