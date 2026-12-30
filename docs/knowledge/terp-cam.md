@@ -59,49 +59,35 @@ way and what the code has to respect. Internal notes on the camera exist.
 
 ## Pairing on the device (`firmware/src/wifi.cpp`, `firmware/src/terpcam.cpp`)
 - "connect cam" needs the device's WiFi set up and refuses a second camera. It joins the camera's open setup access
-  point `@IPC-<n>`, reads `get_status.cgi` over HTTP there - `realdeviceid` becomes `webcam_did`, `deviceid` without
-  dashes the P2P id `webcam_uid` - and moves the camera onto the device's own WiFi with `set_wifi.cgi` (the access
-  point drops before it answers, so the timeout is the success).
-- Securing (`terpCamSecure`) runs after the camera has joined, over P2P - on its setup AP the camera silently ignores
-  a password change. A random 12-character password is set with `set_users.cgi?pwd_change_realtime=1` and confirmed
-  by using it (`get_status.cgi` until the reply carries `deviceid`), not by parsing the reply: shapes differ and the
-  change can drop the session. Kept in NVS, reported as `webcam_pwd`; a camera that refuses keeps the default and
-  pairs anyway, and is secured later from the idle loop (`terpCamNeedsSecuring`, one attempt even on a zero budget).
-- The same session then switches the camera's on-picture clock (OSD) off, fire and forget, twice on request index 3
-  (PR #132); a camera that misses it keeps its stamp. A streaming camera never gets there: it pairs with
-  `webcam_rtsp=on`, `terpCamSecure` is skipped, and on the home WiFi it takes no CGI at all. Tried on hardware
-  2026-11-26: the development fridge's H.265 Terp Cam, paired again with the PR's firmware, keeps its burned-in clock
-  on every still (and that clock runs on UTC, an hour off the app's stamp in winter). So `provisionTerpCam` now also
-  sends `camera_control.cgi?param=10&value=0` on the setup AP, after the stream is switched on and with the login
-  the rest of the pairing uses, for every camera (Chris wanted the camera's own clock gone, 2026-11-26). Confirmed on
-  hardware 2026-11-27: the same camera, reset and paired again with that firmware, streams stills without the clock.
-- The camera announces itself out loud ("connecting to wireless", "WiFi connected") after every power cut and
-  Wi-Fi drop. `provisionTerpCam` mutes it on the setup AP, beside the OSD and in the same fire-and-forget way, for
-  every camera: both the speaker's output volume and the separate cue-tone volume some camera firmwares have, since
-  which of the two carries the announcements differs between firmwares (Chris, 2026-12-17). There is no option in
-  the app (Chris): a streaming camera takes no command once on the home Wi-Fi, so a setting changed in the app
-  would only reach it at the next pairing, after a press of its reset button. Cameras paired before keep talking
-  until they are paired again. Not yet confirmed on hardware.
-- "disconnect cam" asks, ends a running relay and sends `restore_factory.cgi` over a checked session for 4 s (the
+  point, reads the camera's id (`webcam_did`) and its P2P id (`webcam_uid`) there and moves the camera onto the device's
+  own WiFi. The access point drops before it answers, so the timeout is the success.
+- Securing (`terpCamSecure`) runs after the camera has joined, over P2P, because the camera ignores a password change on
+  its setup AP. A random 12-character password is set and confirmed by using it, not by parsing the reply. Kept in
+  NVS, reported as `webcam_pwd`; a camera that refuses keeps the default and pairs anyway, and is secured later from
+  the idle loop (`terpCamNeedsSecuring`, one attempt even on a zero budget).
+- `provisionTerpCam` switches the camera's burned-in clock off on the setup AP, for every camera (Chris, 2026-11-26;
+  confirmed on hardware 2026-11-27), because a streaming camera takes no command on the home WiFi. The P2P way sends
+  it once more after securing, fire and forget (PR #132); a camera that misses it keeps its stamp.
+- `provisionTerpCam` also mutes the camera's spoken announcements there, fire and forget, for every camera (Chris,
+  2026-12-17). There is no option in the app (Chris): a setting changed there would reach a streaming camera only at the
+  next pairing, after a press of its reset button. Cameras paired before keep talking until they are paired again.
+  Not yet confirmed on hardware.
+- "disconnect cam" asks, ends a running relay and sends the factory reset over a checked session for 4 s (the
   camera reboots before it answers), which puts it back on its setup AP and default login for the next pairing.
   Where that finds nothing - always for a streaming camera - the reset goes over the camera's setup AP instead
-  (below). Best
-  effort: `forgetTerpCam` erases every camera key (Chris, 2026-09-30) and reports the `webcam_*` keys as `none` either
+  (below). Best effort: `forgetTerpCam` erases every camera key (Chris, 2026-09-30) and reports the `webcam_*` keys as `none` either
   way - also with no `webcam_did` stored, since keys left by an interrupted pairing crashed the next one (PR #123).
 
 ## A Terp Cam read off its own stream (`webcam_rtsp=on`)
-- The current cameras speak no P2P a device or the cloud can use on their own, but serve their main stream (H.265,
-  2304x1296) over RTSP on the LAN once it is switched on. That switch is a CGI the camera takes only on its setup
-  AP, so pairing sends it there, before `set_wifi.cgi`; once on the home Wi-Fi the camera serves the stream and
-  nothing else - no CGI, no snapshot. Which camera is which is decided by behaviour, not by its id: the stream
-  answering an RTSP `OPTIONS` on the setup AP within 5 s is what makes it a streaming camera; anything else pairs the
-  P2P way, so the older cameras are untouched. Wire details: [device-protocol 9.3](../device-protocol.md#93-the-cameras-own-stream).
-- One password for both: the generated one becomes the stream's (`ExPwd`) and the admin login's, is stored as
-  `webcam_pwd` and is what the server logs in with. `terpCamNeedsSecuring` is then false and the P2P securing never runs.
+- A Terp Cam that can serve its main stream (H.265, 2304x1296) over RTSP on the LAN has it switched on at pairing, on
+  its setup AP, because on the home Wi-Fi it takes no command. Which camera is which is decided by behaviour, not by
+  its id: the stream answering an RTSP `OPTIONS` on the setup AP within 5 s is what makes it a streaming camera;
+  anything else pairs the P2P way. Details: [device-protocol 9.3](../device-protocol.md#93-the-cameras-own-stream).
+- One generated password for the stream and the admin login, stored as `webcam_pwd`; the server logs in with it.
+  `terpCamNeedsSecuring` is then false and the P2P securing never runs.
 - Because the stream says nothing about whose camera it is, the device tells its camera by MAC: read off its ARP
-  table on the setup AP at pairing (`webcam_mac` in NVS) and compared on every address it finds later. On the
-  development camera the setup AP's MAC and the home-Wi-Fi MAC were the same. Without a stored MAC a sweep adopts a
-  stream only when it is the only one on the network.
+  table on the setup AP at pairing (`webcam_mac` in NVS) and compared on every address it finds later. Without a
+  stored MAC a sweep adopts a stream only when it is the only one on the network.
 - The device keeps the address current (`terpCamTickStream`: a check every 5 min, and where that fails a sweep of its
   /24 at three addresses per idle pass); the server only reads `webcam_ip`. A camera the device has not found yet
   fails its reads with "the device has not yet found its camera on its network".
@@ -121,20 +107,18 @@ way and what the code has to respect. Internal notes on the camera exist.
 - It is read like any stream camera behind its device - over the stream relay, or the tunnel on firmware without
   it; the keyframe is the first thing ffmpeg keeps (`-skip_frame nokey`), and the P-frames before it are dropped
   unread by the decoder, but they still cross the link.
-- Disconnecting resets the camera over its setup AP, because on the home Wi-Fi it takes no command. A power cycle
-  does not get it there: a camera paired this way rejoined the home Wi-Fi after one (development fridge and camera,
-  2026-11-25). Its reset button does. The device does not ask for it and wait: asking whether the button was pressed
-  and then looking for the AP for minutes made no sense to the user (Chris, 2026-11-27). When one scan does not find
-  the AP, the display says the reset failed and to press the camera's reset button, and OK closes it.
+- Disconnecting resets the camera over its setup AP, and only the camera's reset button brings that AP back. The
+  device does not ask for it and wait: asking whether the button was pressed and then looking for the AP for minutes
+  made no sense to the user (Chris, 2026-11-27). When one scan does not find the AP, the display says the reset failed
+  and to press the camera's reset button, and OK closes it.
 
 ## Finding the camera on the LAN
-- `realdeviceid` (`webcam_did`) is the identity; `webcam_uid` and `webcam_ip` are hints. Discovery asks the cached
-  address first (800 ms, the only round that works where the access point isolates clients), then broadcasts for 4 s.
-- A session counts only after `get_status.cgi` names the paired camera: `realdeviceid="<id>"` when the password was
-  accepted, `vuid=<id>` with `result=-1` when refused (`checkReply` in firmware, `checkStatusReply` on the server).
-  Keys are matched whole (`support_vuid=1` was once read as the id `1`). Before PR #113 any answer counted, and a
-  second camera on the LAN (a replaced one, a neighbour's) was adopted for good. A foreign camera is closed (`f0`),
-  skipped and its cached uid or address erased; securing and reset run only on a checked session.
+- `webcam_did` is the identity; `webcam_uid` and `webcam_ip` are hints. Discovery asks the cached address first (800 ms,
+  the only round that works where the access point isolates clients), then broadcasts for 4 s.
+- A session counts only after the camera's status reply names the paired camera, also when it refuses the password
+  (`checkReply` in firmware, `checkStatusReply` on the server; the keys are matched whole). Before PR #113 any answer
+  counted, and a second camera on the LAN (a replaced one, a neighbour's) was adopted for good. A foreign camera is
+  closed, skipped and its cached uid or address erased; securing and reset run only on a checked session.
 - `openSession` filters by the stored uid and, when that finds nothing, makes a second pass that accepts any camera
   and lets the check pick ours and re-learn the uid (PR #140: a uid left by a previous camera wedged discovery). The
   relay's own discovery accepts only the stored uid; ten sessions that find nothing trigger a 12 s search from the
@@ -162,15 +146,16 @@ way and what the code has to respect. Internal notes on the camera exist.
   retry behind a proxy fail (PR #124).
 
 ## What the camera's P2P protocol demands (each fails silently)
-- A fresh session per still: the keyframe is then the stream's first frame. A re-requested stream on a held session
-  is ignored, so holding returned the previous keyframe (and kept the device's WiFi awake between stills).
-- About four concurrent sessions per camera, and no video on a fifth: a session left open makes the next capture log
-  in and receive nothing - hence the close (`f1 f0`) from both sides, one reader per camera, and a slot freed on
-  every refusal. A second device claiming the same camera, or a diagnostic probe, takes slots too.
-- Channel-0 request indices advance by exactly one (login uses 0); a skipped index makes the camera stop answering.
-- Ack every video fragment as it arrives, naming each index (one DrwAck per burst, at most 128). The camera resends
-  the oldest unacknowledged fragment every ~40 ms; acking only the newest contiguous one left fragment 0 unacked and
-  the stream-start keyframe unrepairable (PR #129). `FragmentAssembly` takes resends from before the first fragment.
+How the protocol works is in the code's comments; these are the rules a change must not break.
+
+- A fresh session per still: a stream requested again on a held session returns the previous keyframe.
+- The camera has few session slots and sends no video when they are taken: a session left open makes the next capture
+  log in and receive nothing - hence the close from both sides, one reader per camera, and a slot freed on every
+  refusal. A second device claiming the same camera, or a diagnostic probe, takes slots too. Against full slots, wait
+  longer instead of retrying more.
+- Channel-0 request indices advance by exactly one; a skipped index makes the camera stop answering.
+- Ack every video fragment as it arrives, naming each index: acking only the newest contiguous one left the
+  stream-start keyframe unrepairable (PR #129). `FragmentAssembly` takes resends from before the first fragment.
 - Give a gap up after 3 s of data arriving without it closing (`GAP_ABANDON_MS`), not 3 s of wall time, so a link
   that stalls and recovers still gets its repair; then take the next keyframe. Check every frame for SPS + IDR.
 - A camera that refuses is left alone for 30 min because each try takes one of its slots, maybe a neighbour's.

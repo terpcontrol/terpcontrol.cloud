@@ -64,11 +64,9 @@ the `PulseTime` per role and the timing constants - is in [device-protocol.md](.
 - **A socket added by address from the app gets no failsafe.** The module only stores the row; nothing configures
   the plug, so it has no `PulseTime` and keeps its own web password. Wrong credentials get 401, which looks exactly
   like a socket gone missing; a `socket_set` without `password` keeps the stored ones (device-protocol §8.4).
-- Only Tasmota's API is supported. Stock Tuya/SmartLife firmware has no local counterpart to any step above (its
-  pairing needs a token from Tuya's cloud, local control a per-device key issued there), and OpenBeken's Tasmota
-  emulation has no `PulseTime`, `WiFiTest2`, `PowerOnState` or `DeviceName` (2026-09-15). Another plug firmware
-  needs a pairing flow of its own and a rebuilt, re-validated failsafe before it may drive a heater. The Terp Cam
-  pairing is modelled on this flow ([terp-cam.md](terp-cam.md)).
+- Only Tasmota's API is supported. Another plug firmware needs a pairing flow of its own and a rebuilt, re-validated
+  failsafe before it may drive a heater; internal notes on other firmwares exist. The Terp Cam pairing is modelled on
+  this flow ([terp-cam.md](terp-cam.md)).
 
 ## The table
 

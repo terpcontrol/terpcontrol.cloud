@@ -27,9 +27,9 @@ const CONTROL: Tab = { path: '/control', labelKey: 'shell.tabs.control', Icon: S
  * there for what the account has and the session may do: Grow with the diary,
  * Eintrag with the diary and the right to write a line, Verlauf with a device,
  * Steuerung with a device the session may manage - so a guest who may only
- * log and the demo are offered none. One device and no diary is
- * Start · Verlauf · Steuerung; a diary without hardware is Start · Grow ·
- * Eintrag.
+ * log is offered none, while the demo, drawn as managing its places, has
+ * both. One device and no diary is Start · Verlauf · Steuerung; a diary
+ * without hardware is Start · Grow · Eintrag.
  */
 export const tabsOf = (shape: Pick<Shape, 'diary' | 'steering' | 'managed'>, mayLog: boolean): Tab[] => [
   HOME,

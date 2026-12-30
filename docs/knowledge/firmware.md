@@ -99,7 +99,8 @@ and certificate rotation in [README.md](../../README.md) (MQTT transport); the r
   the display and turns the knob over it (`src/serialconsole.h`, procedure in
   [testing-real-devices-and-data.md](testing-real-devices-and-data.md#screen-and-knob-over-usb)). Releases leave it
   out and restart on any `r` byte, as before.
-- The boot log prints the device's MQTT username (not the password, since 2026-11-27), and an NVS dump (`esptool.py
+- The boot log prints the device's MQTT username (not the password, since 2026-11-27); joining a
+  Wi-Fi at the display prints neither its name nor its password (since 2026-12-30). An NVS dump (`esptool.py
   read_flash 0x9000 0x4000`) holds the WiFi password and other secrets: keep both out of issues, pull requests and the
   repository.
 - A crash without a serial line: every boot writes `message-device-booted:<reason>` to the diary. `TASK_WDT` -

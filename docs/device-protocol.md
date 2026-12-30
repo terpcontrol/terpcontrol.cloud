@@ -1386,13 +1386,11 @@ set as `webcam_pwd` and the camera's address as `webcam_ip`; the server opens
 and takes the next keyframe of the full-resolution H.265 main stream (`terpCamStreamUrl`, `capture.service.ts`).
 Budget, ffmpeg lanes, poller and storage are the RTSP camera's; one tunnel connection per device at a time.
 
-1. **Pairing** (`enableTerpCamStream`, `provisionTerpCam`, `wifi.cpp`): on the setup AP the device sends
-   `set_users.cgi?pwd_change_realtime=1&ExUser=admin&ExPwd=<pw>&ExUserSwitch=1&` with the factory login, and counts the
-   camera as streaming once an RTSP `OPTIONS` on `192.168.168.1:10554` is answered `200` within 5 s. It reads the
-   camera's MAC from its ARP table, gives the admin login the same password
-   (`set_users.cgi?pwd_change_realtime=1&user3=admin&pwd3=<pw>&app_id=10000&`, best effort), and uses whichever
-   login `get_status.cgi` accepts for the rest of the pairing. A camera whose stream does not answer pairs the P2P
-   way ([9.1](#91-the-relay)).
+1. **Pairing** (`enableTerpCamStream`, `provisionTerpCam`, `wifi.cpp`): on the setup AP the device switches the stream on
+   with a password of its own, and counts the camera as streaming once an RTSP `OPTIONS` on `192.168.168.1:10554` is
+   answered `200` within 5 s. It reads the camera's MAC from its ARP table, gives the admin login the same password
+   (best effort), and uses whichever login the camera accepts for the rest of the pairing. The commands are in the
+   code; internal notes on them exist. A camera whose stream does not answer pairs the P2P way ([9.1](#91-the-relay)).
 2. **Finding it** (`terpCamFindStream`, `terpCamTickStream`, `terpcam.cpp`): once back on its own Wi-Fi the device
    sweeps its /24 for a stream on `10554` for up to 2 minutes; afterwards it checks the cached address every 5 minutes
    from the idle loop, never during a relay, and takes a relay that carried the stream since the last check as the
@@ -1405,13 +1403,12 @@ Budget, ffmpeg lanes, poller and storage are the RTSP camera's; one tunnel conne
    camera never answered (no cached address in that /24), is reported as `lan_isolated=on` and the loss as
    `message-terp-cam-not-found:isolated`; anything that answers - the camera included - makes it `off`. A pairing that does not find the camera then names a guest Wi-Fi or client isolation
    as the possible cause on its last screen; one that finds it says nothing of the kind.
-3. **Disconnect** (`resetTerpCamOverAp`, `wifi.cpp`): on its home Wi-Fi the camera takes no command and keeps that
-   Wi-Fi across a power cycle; only its reset button puts it back on its setup AP `@IPC-<digits of its id>`. The
-   device scans for that AP once; when it is not there it does not wait: the display tells the user to press the
-   camera's reset button, and OK closes it. On it, and only when `get_status.cgi` names the paired camera, it switches the stream off
-   (`ExPwd=888888&ExUserSwitch=0`) and sends `restore_factory.cgi`; it then rejoins its own Wi-Fi. A camera paired
-   the P2P way gets the P2P reset first and the AP way when that finds nothing. One `message-cam-reset:ok` or
-   `:no-response` per disconnect.
+3. **Disconnect** (`resetTerpCamOverAp`, `wifi.cpp`): on its home Wi-Fi the camera takes no command; only its reset
+   button puts it back on its setup AP. The device scans for that AP once; when it is not there it does not wait: the
+   display tells the user to press the camera's reset button, and OK closes it. On it, and only when the camera's
+   status names the paired one, it switches the stream off and sends the factory reset; it then rejoins its own Wi-Fi.
+   A camera paired the P2P way gets the P2P reset first and the AP way when that finds nothing. One
+   `message-cam-reset:ok` or `:no-response` per disconnect.
 
 A device in this mode refuses `cam_relay`. Where it reports `stream_relay=on`, the stream goes over the stream
 relay ([9.4](#94-the-stream-relay)) rather than the tunnel.
