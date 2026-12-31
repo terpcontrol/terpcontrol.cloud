@@ -520,6 +520,83 @@ describe('a "too humid" alarm while the device germinates', () => {
   });
 });
 
+/** Nothing holds a climate while regulation is off, so a reading out of its band is no fault then (Chris, 2026-12-31). */
+describe('the alarms of a device whose regulation is off', () => {
+  const off = { configuration: { workmode: 'off' } };
+  const sample = (values: Record<string, number>, secondsAgo: number, deviceId = DEVICE) =>
+    engine.onSample({ deviceId, measuredAt: new Date(Date.now() - secondsAgo * 1000), values, outputs: { dehumidifier: 0 } });
+
+  it('rests every reading and output, whoever wrote the rule, and goes on watching for too much CO2', async () => {
+    await device(off);
+    await db.alarmRules.create([
+      ruleFor({ id: 'warm' }),
+      ruleFor({ id: 'cold', origin: 'preset', watch: { kind: 'reading', metric: 'temperature', upper: null, lower: 16 } }),
+      ruleFor({ id: 'dry', watch: { kind: 'reading', metric: 'humidity', upper: null, lower: 40 } }),
+      ruleFor({ id: 'co2-empty', watch: { kind: 'reading', metric: 'co2', upper: null, lower: 300 } }),
+      ruleFor({ id: 'co2-high', watch: { kind: 'reading', metric: 'co2', upper: 8000, lower: null } }),
+      ruleFor({ id: 'still', watch: { kind: 'output_level', output: 'dehumidifier', upper: null, lower: 1 } }),
+    ]);
+
+    await sample({ temperature: 35, humidity: 20, co2: 200 }, 3);
+    await sample({ temperature: 5, humidity: 20, co2: 200 }, 2);
+    expect(await db.alerts.countDocuments({})).toBe(0);
+
+    await sample({ co2: 9000 }, 1);
+    expect(await openAlert()).toMatchObject({ ruleId: 'co2-high' });
+  });
+
+  it('lets an open episode go quiet without an all-clear, and watches again once regulation is on', async () => {
+    await device({ configuration: { workmode: 'small' } });
+    await db.alarmRules.create(ruleFor());
+    await sample({ temperature: 35 }, 3);
+    expect(await openAlert()).not.toBeNull();
+
+    await db.devices.updateOne({ id: DEVICE }, { $set: off });
+    await engine.restNow(DEVICE);
+    expect(await openAlert()).toBeNull();
+    expect(await db.alerts.findOne({}).lean<StoredAlert>()).toMatchObject({ rested: true });
+    expect(await db.entries.countDocuments({ 'message.key': 'message-alarm-resolved' })).toBe(0);
+    // Newer than the rest, which counts as the last reading judged.
+    await sample({ temperature: 35 }, -1);
+    expect(await openAlert()).toBeNull();
+
+    await db.devices.updateOne({ id: DEVICE }, { $set: { 'configuration.workmode': 'small' } });
+    await sample({ temperature: 35 }, -2);
+    expect(await openAlert()).toMatchObject({ rested: false });
+  });
+
+  it("rests a lamp module's beside it, but not where another controller there regulates, nor a plug's that holds a reading itself", async () => {
+    await device(off);
+    await db.devices.create({ id: 'lamp', type: 'light', ownerId: OWNER, spaceId: SPACE });
+    await db.devices.create({ id: 'plug', type: 'plug', ownerId: OWNER, spaceId: SPACE, configuration: { workmode: 'heater' } });
+    await db.alarmRules.create([ruleFor({ id: 'lamp-warm', deviceId: 'lamp' }), ruleFor({ id: 'plug-warm', deviceId: 'plug' })]);
+
+    await sample({ temperature: 35 }, 3, 'lamp');
+    expect(await db.alerts.countDocuments({})).toBe(0);
+    await sample({ temperature: 35 }, 3, 'plug');
+    expect(await openAlert()).toMatchObject({ ruleId: 'plug-warm' });
+
+    await db.devices.create({ id: 'fridge', type: 'fridge', ownerId: OWNER, spaceId: SPACE, configuration: { workmode: 'small' } });
+    await sample({ temperature: 35 }, 1, 'lamp');
+    expect(await db.alerts.countDocuments({ ruleId: 'lamp-warm', resolvedAt: null })).toBe(1);
+  });
+
+  it('does not take a plug switched off for a place whose regulation is off', async () => {
+    await db.devices.create({ id: DEVICE, type: 'plug', ownerId: OWNER, spaceId: SPACE, ...off });
+    await db.alarmRules.create(ruleFor());
+
+    await sample({ temperature: 35 }, 1);
+    expect(await openAlert()).not.toBeNull();
+  });
+
+  it('still says that the device is offline', async () => {
+    await device({ ...off, state: { lastSeenAt: new Date(Date.now() - GONE_MS) } });
+
+    await health.run();
+    expect(await openAlert()).toMatchObject({ kind: 'offline' });
+  });
+});
+
 describe('a rule on an output', () => {
   it('trips on the output running at all, and lets go when it stops', async () => {
     await device();

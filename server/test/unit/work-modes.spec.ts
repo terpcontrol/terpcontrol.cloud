@@ -1043,8 +1043,9 @@ describe('a humidifier while the device germinates', () => {
     expect((await stored()).configuration).toMatchObject({ workmode: 'small', night: { temperature: 21, humidity: 55 } });
   });
 
-  it('tells the alarms of every write that leaves the device germinating, and of none other', async () => {
+  it('tells the alarms of every write that leaves the device germinating and of regulation switched off, and of none other', async () => {
     const told: string[] = [];
+    const stopped: string[] = [];
     const { mqtt } = recordingMqtt();
     const writer = new DeviceConfigurationService(
       db.devices,
@@ -1053,7 +1054,12 @@ describe('a humidifier while the device germinates', () => {
       new DevicePublisherService(db.devices, mqtt),
       new EntryWriterService(db.entries),
       null,
-      { get: () => ({ germinationChanged: async (deviceId: string) => void told.push(deviceId) }) } as never,
+      {
+        get: () => ({
+          germinationChanged: async (deviceId: string) => void told.push(deviceId),
+          regulationStopped: async (deviceId: string) => void stopped.push(deviceId),
+        }),
+      } as never,
     );
     await device();
 
@@ -1068,6 +1074,12 @@ describe('a humidifier while the device germinates', () => {
     expect(told).toHaveLength(2);
     // Germination's choices were for that germination.
     expect((await stored()).germinationChoices).toBeNull();
+
+    expect(stopped).toEqual([]);
+    await writer.configure(DEVICE, { control: false }, OWNER);
+    await writer.configure(DEVICE, { energySaving: false }, OWNER);
+    expect(stopped).toEqual([DEVICE]);
+    expect(told).toHaveLength(2);
   });
 
   it('keeps a choice about germination off any other climate', async () => {

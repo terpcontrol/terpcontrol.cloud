@@ -766,7 +766,7 @@ describe('the inbox', () => {
 
     const sheet = await openRow(/^alarm/);
     expect(
-      within(sheet).getByText(reading(`${clock(NOW.minus({ hours: 2, minutes: 20 }))} · Flower room B · rests in germination · not resolved`)),
+      within(sheet).getByText(reading(`${clock(NOW.minus({ hours: 2, minutes: 20 }))} · Flower room B · rests · not resolved`)),
     ).toBeInTheDocument();
     expect(screen.queryByText(/back in range/)).not.toBeInTheDocument();
   });
@@ -1887,15 +1887,15 @@ describe('the arithmetic behind the cards', () => {
     // it said "337256 offline" on a real tent nobody had heard from in days.
     // It is dated from when the device was last heard - the hour today, the
     // day and the hour before that - in the words every silence is said in.
-    const heard = (seconds: number) => {
+    const heard = (seconds: number, now = NOW) => {
       const at = NOW.minus({ seconds });
-      return at.hasSame(NOW, 'day') ? at.toFormat('HH:mm') : at.toFormat('d LLL HH:mm');
+      return at.toFormat(at.hasSame(now, 'day') ? 'HH:mm' : at.hasSame(now, 'year') ? 'd LLL HH:mm' : 'd LLL yyyy HH:mm');
     };
     expect(alertLabel(i18next.t, open({ kind: 'offline', metric: 'offline', value: 337_255.9 }), NOW)).toBe(`Offline since ${heard(337_255.9)}`);
     expect(alertLabel(i18next.t, open({ kind: 'offline', metric: 'offline', value: 900 }), NOW)).toBe(`Offline since ${heard(900)}`);
     // Dated from the start of the silence rather than from the raise, so the words stand still while it goes on.
     expect(alertLabel(i18next.t, open({ kind: 'offline', metric: 'offline', value: 337_255.9 }), NOW.plus({ days: 1 }))).toBe(
-      `Offline since ${heard(337_255.9)}`,
+      `Offline since ${heard(337_255.9, NOW.plus({ days: 1 }))}`,
     );
   });
 

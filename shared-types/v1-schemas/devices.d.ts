@@ -2403,6 +2403,7 @@ export declare const alarmRulePage: z.ZodObject<{
         warnTooHumid: z.ZodBoolean;
         humidifierHolds: z.ZodBoolean;
     }, z.core.$strip>>>;
+    regulationOff: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 /**
  * `POST /devices/{id}/alarm-rules`. The device is the path. Where a rule came

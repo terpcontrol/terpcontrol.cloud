@@ -129,8 +129,8 @@ export class AlertService {
   }
 
   /**
-   * Its rule has stopped watching for a while - the stage's "too humid"
-   * resting while the device germinates - so the episode goes quiet rather than
+   * Its rule has stopped watching for a while - regulation is off, or the
+   * stage's "too humid" rests while the device germinates - so the episode goes quiet rather than
    * resolved: nobody is told, and the record says it was rested (`rested`), so
    * the inbox does not claim the reading came back.
    */

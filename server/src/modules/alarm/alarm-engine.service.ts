@@ -4,11 +4,12 @@ import { Model } from 'mongoose';
 import { Mutex, MutexInterface, withTimeout } from 'async-mutex';
 import { Metric, OutputMetric, SeriesPoint } from '@fg2/shared-types/v1';
 import { MAINTENANCE_SETTLE_SECONDS, VALUE_AGE, mailFloorSecondsOf } from '@fg2/shared-types/v1-schemas';
-import { isStageTooHumid, restsInGermination, watchNow } from '@fg2/shared-types/v1-schemas/climate-presets.js';
+import { restsNow, watchNow } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import { MODEL_V1 } from '@database/models';
 import { StoredAlarmRule } from '@database/schemas/v1/alarm-rules.schema';
 import { StoredDevice } from '@database/schemas/v1/devices.schema';
 import { MetricSample, MetricSampleSink } from '@modules/device-protocol/device-sinks';
+import { hasWorkModes } from '@modules/device-protocol/work-modes';
 import { DataService } from '../data/data.service';
 import { AlertService, AlertSubject } from './alert.service';
 import { ALARM_DEVICE_FIELDS, AlarmDevice } from './alarm.types';
@@ -109,16 +110,17 @@ export class AlarmEngineService implements MetricSampleSink {
       const rules = await this.rules
         .find({ deviceId: device.id, $or: [{ 'watch.metric': { $in: metrics } }, { 'watch.output': { $in: outputs } }] })
         .lean<StoredAlarmRule[]>();
-      // Germination is the place's: a lamp module's "too humid" rests beside a germinating controller as its own does.
-      const { workmode, choices } = rules.some(isStageTooHumid)
-        ? await germinationHere(this.devices, device.id)
-        : { workmode: device.configuration?.workmode, choices: device.germinationChoices };
+      if (rules.length === 0) return;
+      // Germination and regulation being off are the place's: a lamp module's rules rest beside its controller's.
+      const { workmode, choices } = hasWorkModes(device.type)
+        ? { workmode: device.configuration?.workmode, choices: device.germinationChoices }
+        : await germinationHere(this.devices, device.id);
       for (const stored of rules) {
         const value = watchedValue(stored.watch, sample);
         // Asked before the band is, because deciding that costs a query into the
         // stored series for a rule that is patient.
         if (value === undefined || this.saysNothingNew(stored, sample.measuredAt)) continue;
-        if (restsInGermination(stored, workmode, choices)) {
+        if (restsNow(stored, workmode, choices)) {
           await this.rest(stored, sample.measuredAt);
           continue;
         }
@@ -290,17 +292,17 @@ export class AlarmEngineService implements MetricSampleSink {
 
   /**
    * The rules of a device that rest now, rested at once rather than at its next
-   * reading: what the grower chose about germination has just been saved, and
-   * the alert it asked to be quiet should not stand open on the screen it was
-   * saved from until the device next reports.
+   * reading: regulation has just been switched off, or a choice about
+   * germination saved, and the alert that rests by it should not stand open on
+   * the screen it was saved from until the device next reports.
    */
   public async restNow(deviceId: string): Promise<void> {
     const release = await this.lock(deviceId);
     try {
       const { workmode, choices } = await germinationHere(this.devices, deviceId);
-      const rules = await this.rules.find({ deviceId, enabled: true, 'watch.metric': 'humidity' }).lean<StoredAlarmRule[]>();
+      const rules = await this.rules.find({ deviceId, enabled: true }).lean<StoredAlarmRule[]>();
       for (const rule of rules) {
-        if (restsInGermination(rule, workmode, choices)) await this.rest(rule, new Date());
+        if (restsNow(rule, workmode, choices)) await this.rest(rule, new Date());
       }
     } finally {
       release();
@@ -308,13 +310,13 @@ export class AlarmEngineService implements MetricSampleSink {
   }
 
   /**
-   * The stage's "too humid" while its device germinates and the grower asked
-   * for no warning (`restsInGermination`): it watches nothing until germination
-   * ends. An episode it had open goes quiet - nothing is said, neither the
+   * A rule that rests (`restsNow`) - regulation is off, or it is the stage's
+   * "too humid" while its device germinates and the grower asked for no
+   * warning: it watches nothing until that ends. An episode it had open goes quiet - nothing is said, neither the
    * alarm again nor an all-clear the reading did not earn, and the alert says it
    * was rested rather than resolved - and its duration starts over once it
-   * watches again, so the end of germination is not met with an alarm for the
-   * hours it rested.
+   * watches again, so the end of the rest is not met with an alarm for the
+   * hours it lasted.
    */
   private async rest(rule: StoredAlarmRule, at: Date): Promise<void> {
     this.insideSince.set(rule.id, at.getTime());

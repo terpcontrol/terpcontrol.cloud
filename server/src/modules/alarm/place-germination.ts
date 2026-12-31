@@ -20,6 +20,7 @@ const shapeOf = (device: Placed): GerminationShape => ({
 /**
  * The germination a device's "too humid" goes by (`germinationOf`): its own where it has a work mode, else its
  * place's - a lamp module, a fan or a socket rests where the controller beside it germinates, as the switch promises.
+ * Its `workmode` says in the same way whether regulation is off there, which rests nearly every rule.
  */
 export const germinationHere = async (devices: Model<StoredDevice>, deviceId: string): Promise<ReturnType<typeof germinationOf>> => {
   const device = await devices.findOne({ id: deviceId }, FIELDS).lean<Placed | null>();

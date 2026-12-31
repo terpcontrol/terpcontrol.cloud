@@ -12,10 +12,10 @@ import { StoredDevice, StoredDeviceState } from '@database/schemas/v1/devices.sc
 
 /**
  * The little of a device an alarm is about: where it is, whether it is being
- * worked on, and whether it germinates with its "too humid" alarms resting -
- * its work mode and what the grower chose about that.
+ * worked on, and whether its alarms rest - its type and work mode, and what the
+ * grower chose about germination.
  */
-export type AlarmDevice = Pick<StoredDevice, 'id' | 'spaceId' | 'ownerId' | 'germinationChoices'> & {
+export type AlarmDevice = Pick<StoredDevice, 'id' | 'type' | 'spaceId' | 'ownerId' | 'germinationChoices'> & {
   state: Pick<StoredDeviceState, 'lastSeenAt' | 'maintenanceUntil'>;
   configuration?: { workmode?: unknown } | null;
 };
@@ -23,6 +23,7 @@ export type AlarmDevice = Pick<StoredDevice, 'id' | 'spaceId' | 'ownerId' | 'ger
 /** What every read of a device for the alarms selects, so the shape and the projection cannot drift. */
 export const ALARM_DEVICE_FIELDS = {
   id: 1,
+  type: 1,
   spaceId: 1,
   ownerId: 1,
   'state.lastSeenAt': 1,

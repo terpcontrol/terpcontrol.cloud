@@ -166,7 +166,15 @@ describe('the germination preset', () => {
     expect(await configurationOf(lamp)).toMatchObject({ limit: 0 });
     await owner.client.post(`/v1/spaces/${spaceId}/preset-applications`).send({ stage: 'seedling' }).expect(201);
     expect(await configurationOf(lamp)).toMatchObject({ limit: 70 });
-    expect((await owner.client.get(`/v1/devices/${lamp.deviceId}/alarm-rules`).expect(200)).body.germination).toBeNull();
+    expect((await owner.client.get(`/v1/devices/${lamp.deviceId}/alarm-rules`).expect(200)).body).toMatchObject({
+      germination: null,
+      regulationOff: false,
+    });
+    await owner.client
+      .patch(`/v1/devices/${device.deviceId}/configuration`)
+      .send({ set: { control: false } })
+      .expect(200);
+    expect((await owner.client.get(`/v1/devices/${lamp.deviceId}/alarm-rules`).expect(200)).body).toMatchObject({ regulationOff: true });
   });
 
   /** Drying is as dark for a lamp module as germination (Chris, 2026-11-15). */

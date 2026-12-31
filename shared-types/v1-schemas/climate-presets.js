@@ -40,7 +40,7 @@
  * stage watches for cannot drift from what it asks for.
  */
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.germinationOf = exports.watchNow = exports.restsInGermination = exports.isStageTooHumid = exports.watchesTooHumid = exports.germinationChoicesOf = exports.GERMINATION_CHOICES = exports.GERMINATION_TOO_HUMID = exports.stageOfPresetId = exports.presetIdOf = exports.stageAlarmBands = exports.CO2_ALARM_PPM = exports.climatePreset = exports.STAGES_WITH_CLIMATE = exports.PRESETS_OF_STAGE = exports.GERMINATION_HUMIDITY = exports.GERMINATION_TEMPERATURE = exports.AMBIENT_CO2 = void 0;
+exports.germinationOf = exports.restsNow = exports.restsWhileOff = exports.watchNow = exports.restsInGermination = exports.isStageTooHumid = exports.watchesTooHumid = exports.germinationChoicesOf = exports.GERMINATION_CHOICES = exports.GERMINATION_TOO_HUMID = exports.stageOfPresetId = exports.presetIdOf = exports.stageAlarmBands = exports.CO2_ALARM_PPM = exports.climatePreset = exports.STAGES_WITH_CLIMATE = exports.PRESETS_OF_STAGE = exports.GERMINATION_HUMIDITY = exports.GERMINATION_TEMPERATURE = exports.AMBIENT_CO2 = void 0;
 /** What outdoor air holds: the target a stage that does not enrich is written with. */
 exports.AMBIENT_CO2 = 400;
 /**
@@ -246,6 +246,21 @@ exports.restsInGermination = restsInGermination;
  */
 const watchNow = (rule, workmode) => workmode === 'breed' && (0, exports.isStageTooHumid)(rule) ? { ...rule.watch, upper: exports.GERMINATION_TOO_HUMID } : rule.watch;
 exports.watchNow = watchNow;
+/**
+ * Whether a rule rests while regulation is off (`off`, see `germinationOf`; Chris, 2026-12-31): nothing holds a climate
+ * then, so its readings and outputs being out of their band is no fault. Two go on: a device going silent, and too much
+ * CO2, which a stuck valve lets out whether or not anything regulates, and which is dangerous to people.
+ */
+const restsWhileOff = (rule, workmode) => {
+    const { kind, metric, upper, lower } = rule.watch;
+    if (workmode !== 'off')
+        return false;
+    return !(kind === 'reading' && (metric === 'offline' || (metric === 'co2' && typeof upper === 'number' && (lower ?? null) === null)));
+};
+exports.restsWhileOff = restsWhileOff;
+/** Whether a rule rests now, for either reason: the alarm engine decides by this. */
+const restsNow = (rule, workmode, kept) => (0, exports.restsWhileOff)(rule, workmode) || (0, exports.restsInGermination)(rule, workmode, kept);
+exports.restsNow = restsNow;
 /** The hardware whose firmware reads a work mode, and so germinates in the dark itself. */
 const GERMINATING_TYPES = ['controller', 'fridge'];
 /**
@@ -255,6 +270,9 @@ const GERMINATING_TYPES = ['controller', 'fridge'];
  * controller. So a device with a work mode goes by its own; any other by the controller or fridge module of its place
  * that germinates, with what was chosen there; and in a place where nothing has a work mode - a fan alone - by the
  * germination climate it was put on itself.
+ *
+ * `off` is the place's in the same way: a device without a work mode of its own is off where every controller and
+ * fridge module of its place is, unless it is a plug that holds a reading by itself.
  */
 const germinationOf = (device, place) => {
     if (GERMINATING_TYPES.includes(device.type))
@@ -262,7 +280,11 @@ const germinationOf = (device, place) => {
     const lead = place.find(one => GERMINATING_TYPES.includes(one.type) && one.workmode === 'breed');
     if (lead)
         return { workmode: 'breed', choices: lead.choices };
-    const alone = !place.some(one => GERMINATING_TYPES.includes(one.type)) && device.stage === 'germination';
+    const steering = place.filter(one => GERMINATING_TYPES.includes(one.type));
+    const holdsItself = device.type === 'plug' && typeof device.workmode === 'string' && !['off', 'timer'].includes(device.workmode);
+    if (steering.length > 0 && !holdsItself && steering.every(one => one.workmode === 'off'))
+        return { workmode: 'off', choices: device.choices };
+    const alone = steering.length === 0 && device.stage === 'germination';
     return { workmode: alone ? 'breed' : null, choices: device.choices };
 };
 exports.germinationOf = germinationOf;

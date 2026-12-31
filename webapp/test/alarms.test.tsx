@@ -782,6 +782,29 @@ describe('the alarm rules page', () => {
     expect(within(await card('Box soaking')).getByText('above 95 %')).toBeInTheDocument();
   });
 
+  it('says every rule rests while regulation is off, but the offline one and too much CO₂', async () => {
+    const rules = [
+      rule({ id: 'rule-humid', origin: 'preset', watch: { kind: 'reading', metric: 'humidity', upper: 72, lower: null } }),
+      rule({ id: 'rule-co2', name: 'Gas', watch: { kind: 'reading', metric: 'co2', upper: 8000, lower: null } }),
+      rule({ id: 'rule-switched-off', name: 'Mine', enabled: false }),
+    ];
+    let regulationOff = true;
+    vi.mocked(api.get).mockImplementation(
+      (path: string) =>
+        Promise.resolve(path === '/devices/device-1/alarm-rules' ? { ...rulePage(rules), germination: null, regulationOff } : answers(path)) as never,
+    );
+    const view = draw([device({}, { co2: 'on' })]);
+
+    expect(within(await card('Too humid')).getByText('rests while control is off')).toBeInTheDocument();
+    expect(screen.getAllByText('rests while control is off')).toHaveLength(1);
+    view.unmount();
+
+    regulationOff = false;
+    draw([device({}, { co2: 'on' })]);
+    await card('Too humid');
+    expect(screen.queryByText('rests while control is off')).not.toBeInTheDocument();
+  });
+
   // Germination is the place's: a lamp module has no work mode, and its "too humid" rests by the controller's choice.
   it('says a lamp module´s "too humid" rests while its place germinates, by what the server says was chosen there', async () => {
     const humid = rule({ id: 'rule-humid', origin: 'preset', watch: { kind: 'reading', metric: 'humidity', upper: 72, lower: null } });

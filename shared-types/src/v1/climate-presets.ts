@@ -319,6 +319,21 @@ export const restsInGermination = (rule: RuleShape, workmode: unknown, kept: Par
 export const watchNow = <W extends WatchShape>(rule: RuleShape<W>, workmode: unknown): W =>
   workmode === 'breed' && isStageTooHumid(rule) ? { ...rule.watch, upper: GERMINATION_TOO_HUMID } : rule.watch;
 
+/**
+ * Whether a rule rests while regulation is off (`off`, see `germinationOf`; Chris, 2026-12-31): nothing holds a climate
+ * then, so its readings and outputs being out of their band is no fault. Two go on: a device going silent, and too much
+ * CO2, which a stuck valve lets out whether or not anything regulates, and which is dangerous to people.
+ */
+export const restsWhileOff = (rule: Pick<RuleShape, 'watch'>, workmode: unknown): boolean => {
+  const { kind, metric, upper, lower } = rule.watch;
+  if (workmode !== 'off') return false;
+  return !(kind === 'reading' && (metric === 'offline' || (metric === 'co2' && typeof upper === 'number' && (lower ?? null) === null)));
+};
+
+/** Whether a rule rests now, for either reason: the alarm engine decides by this. */
+export const restsNow = (rule: RuleShape, workmode: unknown, kept: Partial<GerminationChoiceValues> | null | undefined): boolean =>
+  restsWhileOff(rule, workmode) || restsInGermination(rule, workmode, kept);
+
 /** As much of a device as says whether it germinates: its type, its work mode, what was chosen, the stage it was put on. */
 export interface GerminationShape {
   type: string;
@@ -337,11 +352,17 @@ const GERMINATING_TYPES = ['controller', 'fridge'];
  * controller. So a device with a work mode goes by its own; any other by the controller or fridge module of its place
  * that germinates, with what was chosen there; and in a place where nothing has a work mode - a fan alone - by the
  * germination climate it was put on itself.
+ *
+ * `off` is the place's in the same way: a device without a work mode of its own is off where every controller and
+ * fridge module of its place is, unless it is a plug that holds a reading by itself.
  */
 export const germinationOf = (device: GerminationShape, place: readonly GerminationShape[]): { workmode: unknown; choices: GerminationShape['choices'] } => {
   if (GERMINATING_TYPES.includes(device.type)) return { workmode: device.workmode, choices: device.choices };
   const lead = place.find(one => GERMINATING_TYPES.includes(one.type) && one.workmode === 'breed');
   if (lead) return { workmode: 'breed', choices: lead.choices };
-  const alone = !place.some(one => GERMINATING_TYPES.includes(one.type)) && device.stage === 'germination';
+  const steering = place.filter(one => GERMINATING_TYPES.includes(one.type));
+  const holdsItself = device.type === 'plug' && typeof device.workmode === 'string' && !['off', 'timer'].includes(device.workmode);
+  if (steering.length > 0 && !holdsItself && steering.every(one => one.workmode === 'off')) return { workmode: 'off', choices: device.choices };
+  const alone = steering.length === 0 && device.stage === 'germination';
   return { workmode: alone ? 'breed' : null, choices: device.choices };
 };

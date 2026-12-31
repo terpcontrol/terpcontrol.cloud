@@ -114,7 +114,7 @@ A fridge glides its targets during sunrise and sunset; a controller switches at 
 - greenhouse: light, CO2, heating, and cooling. The compressor (on a controller: the dehumidifier and exhaust sockets) runs for temperature only: on at 0.8 °C over the target, off at 0.3 °C over it. Nothing dries the air; a humidifier socket holds the humidity.
 - germination: night temperature round the clock, dark, no CO2. Heats, cools, humidifies.
 - drying: night temperature and humidity round the clock, dark, no CO2. Dries the air and heats.
-- control off: nothing is regulated at all. Saving targets, a climate preset or a plan step starts the device again.
+- control off: nothing is regulated at all, and nearly every alarm rests. Saving targets, a climate preset or a plan step starts the device again.
 A mode takes only the targets it uses; the others stay as they were for the time after it. Night targets changed during drying hold for the drying and are put back when it ends.
 So "too warm in standard mode" is not cured by a lower target alone, and "too humid in greenhouse mode" is expected.
 
@@ -191,6 +191,7 @@ A rule watches one device: a reading over "upper" or under "lower" for at least 
 - Rules with origin "preset" come with the stage's climate and move with it. Change such a rule only if the person wants a different limit for this stage; a rule of their own is usually better.
 - A stage sets: too hot (5 °C over the day target), too cold (4 °C under the night target), too humid (10 % over the higher humidity target), CO2 over ${CO2_ALARM_PPM} ppm. In germination "too humid" rests, or watches at ${GERMINATION_TOO_HUMID} %.
 - Every device has a rule for being offline.
+- While regulation is off ("control" false), the rules of the device and of the lamps, fans and sockets beside it rest: get_alarms says resting. Only the offline rule and one on too much CO2 go on. They watch again once it is on.
 - Silencing (silence_alarm) only stops the messages for a while; the alert is still recorded. Prefer it to switching a rule off.
 - forSeconds up to ${ALARM_TIMES.forSeconds.max}, repeatSeconds up to ${ALARM_TIMES.repeatSeconds.max} (0: say it once).
 - Rules of severity info send no message; they only show in the app.

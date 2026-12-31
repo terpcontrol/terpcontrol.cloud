@@ -235,6 +235,14 @@ export declare const restsInGermination: (rule: RuleShape, workmode: unknown, ke
  * watches what it says.
  */
 export declare const watchNow: <W extends WatchShape>(rule: RuleShape<W>, workmode: unknown) => W;
+/**
+ * Whether a rule rests while regulation is off (`off`, see `germinationOf`; Chris, 2026-12-31): nothing holds a climate
+ * then, so its readings and outputs being out of their band is no fault. Two go on: a device going silent, and too much
+ * CO2, which a stuck valve lets out whether or not anything regulates, and which is dangerous to people.
+ */
+export declare const restsWhileOff: (rule: Pick<RuleShape, "watch">, workmode: unknown) => boolean;
+/** Whether a rule rests now, for either reason: the alarm engine decides by this. */
+export declare const restsNow: (rule: RuleShape, workmode: unknown, kept: Partial<GerminationChoiceValues> | null | undefined) => boolean;
 /** As much of a device as says whether it germinates: its type, its work mode, what was chosen, the stage it was put on. */
 export interface GerminationShape {
     type: string;
@@ -249,6 +257,9 @@ export interface GerminationShape {
  * controller. So a device with a work mode goes by its own; any other by the controller or fridge module of its place
  * that germinates, with what was chosen there; and in a place where nothing has a work mode - a fan alone - by the
  * germination climate it was put on itself.
+ *
+ * `off` is the place's in the same way: a device without a work mode of its own is off where every controller and
+ * fridge module of its place is, unless it is a plug that holds a reading by itself.
  */
 export declare const germinationOf: (device: GerminationShape, place: readonly GerminationShape[]) => {
     workmode: unknown;

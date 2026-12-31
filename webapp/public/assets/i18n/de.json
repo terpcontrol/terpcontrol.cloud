@@ -2975,6 +2975,7 @@
       "for": "für {{length}}",
       "reachesNobody": "erreicht dich nicht · einrichten ›",
       "switchedOff": "ausgeschaltet",
+      "restsWhileOff": "ruht, solange die Regelung aus ist",
       "restsInGermination": "ruht während der Keimung",
       "restsInGerminationChange": "ruht während der Keimung · unter Steuerung ändern ›",
       "restsInGerminationPhase": "ruht während der Keimung · endet mit der Phase ›",
@@ -3512,7 +3513,7 @@
       "running": "hat seitdem pausiert",
       "offline": "seitdem wieder online",
       "camera_stale": "liefert wieder Bilder",
-      "rested": "ruht in der Keimung · nicht behoben"
+      "rested": "ruht · nicht behoben"
     },
     "brief": "kurz",
     "together": "zusammen {{span}}",
@@ -4370,7 +4371,7 @@
     },
     "climateControl": {
       "title": "Regelung",
-      "text": "Schaltet die ganze Regelung des Geräts ab und wieder an: Heizung, Kühlung bzw. Entfeuchtung, Licht, CO₂ und Lüfter, auch an den Steckdosen. Ausgeschaltet misst das Gerät weiter und meldet seine Werte, hält aber keine Zielwerte. Gedacht für einen leeren Schrank, zum Putzen oder für die Zeit zwischen zwei Grows. Wieder an geht sie hier, mit jeder Änderung an Licht, Lichtgrenze, Zielwerten oder Klima-Preset unter Steuerung oder mit dem nächsten Planschritt; ein Plan, den das Ausschalten pausiert hat, läuft mit dem Einschalten weiter. Ist das Gerät gerade offline, gilt das, sobald es wieder online ist."
+      "text": "Schaltet die ganze Regelung des Geräts ab und wieder an: Heizung, Kühlung bzw. Entfeuchtung, Licht, CO₂ und Lüfter, auch an den Steckdosen. Ausgeschaltet misst das Gerät weiter und meldet seine Werte, hält aber keine Zielwerte, und die Alarme an diesem Ort ruhen, bis auf „Gerät offline“ und „CO₂ zu hoch“. Gedacht für einen leeren Schrank, zum Putzen oder für die Zeit zwischen zwei Grows. Wieder an geht sie hier, mit jeder Änderung an Licht, Lichtgrenze, Zielwerten oder Klima-Preset unter Steuerung oder mit dem nächsten Planschritt; ein Plan, den das Ausschalten pausiert hat, läuft mit dem Einschalten weiter. Ist das Gerät gerade offline, gilt das, sobald es wieder online ist."
     },
     "energySaving": {
       "title": "Energiespar-Modus",
@@ -4484,7 +4485,7 @@
     },
     "germinationAlarm": {
       "title": "„Zu feucht“ in der Keimung",
-      "text": "Keimende Samen stehen mit Absicht feucht, und eine Keimbox misst oft weit mehr, als für Blätter gut ist. Darum ruht der Alarm „Zu feucht“ der Phase während der Keimung, solange du das Warnen nicht einschaltest – ein Alarm, der jede Nacht anschlägt, wird bald überhört. Eingeschaltet warnt er in der Keimung über 90 %, gleich ob du sie unter Steuerung, mit einer Phase oder einem Plan eingestellt hast (darüber steht Wasser auf Substrat und Schale, dort beginnen Schimmel und Umfallkrankheit); hat das Gerät noch keinen, wird er angelegt. Nach der Keimung gilt wieder seine eigene Grenze. Alarme, die du selbst angelegt hast, und alle anderen Alarme bleiben immer wach. Ruhen heißt: Der Alarm bleibt eingeschaltet und behält deine Einstellungen; eine offene Meldung endet ohne Entwarnung und steht unter Meldungen als „ruht in der Keimung“. Die Wahl gilt für diese Keimung, die nächste beginnt wieder ohne Warnen."
+      "text": "Keimende Samen stehen mit Absicht feucht, und eine Keimbox misst oft weit mehr, als für Blätter gut ist. Darum ruht der Alarm „Zu feucht“ der Phase während der Keimung, solange du das Warnen nicht einschaltest – ein Alarm, der jede Nacht anschlägt, wird bald überhört. Eingeschaltet warnt er in der Keimung über 90 %, gleich ob du sie unter Steuerung, mit einer Phase oder einem Plan eingestellt hast (darüber steht Wasser auf Substrat und Schale, dort beginnen Schimmel und Umfallkrankheit); hat das Gerät noch keinen, wird er angelegt. Nach der Keimung gilt wieder seine eigene Grenze. Alarme, die du selbst angelegt hast, und alle anderen Alarme bleiben immer wach. Ruhen heißt: Der Alarm bleibt eingeschaltet und behält deine Einstellungen; eine offene Meldung endet ohne Entwarnung und steht unter Meldungen als „ruht“. Die Wahl gilt für diese Keimung, die nächste beginnt wieder ohne Warnen."
     },
     "germinationHumidifier": {
       "title": "Befeuchter in der Keimung",
@@ -4803,7 +4804,7 @@
       "fridge": "Heizung, Kompressor, Licht, CO₂-Ventil und Lüfter gehen aus und bleiben aus, bis du die Regelung wieder einschaltest.",
       "controller": "Heizung, Entfeuchter, Licht, CO₂ und Lüfter gehen aus, auch an den Steckdosen, und bleiben aus, bis du die Regelung wieder einschaltest."
     },
-    "measures": "Das Gerät misst weiter und meldet seine Werte, und deine Alarme bleiben an.",
+    "measures": "Das Gerät misst weiter und meldet seine Werte. Die Alarme an diesem Ort ruhen so lange, bis auf „Gerät offline“ und „CO₂ zu hoch“.",
     "plan": "Der laufende Plan „{{name}}“ wird pausiert, sonst würde sein nächster Schritt die Regelung wieder einschalten.",
     "back": "Jede Änderung an Licht, Lichtgrenze, Zielwerten oder Klima-Preset unter Steuerung schaltet die Regelung wieder ein – oder du schaltest sie hier ein.",
     "yes": "Ausschalten",
