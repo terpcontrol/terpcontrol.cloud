@@ -129,13 +129,14 @@ export class AlertService {
   }
 
   /**
-   * Its rule has stopped watching for a while - regulation is off, or the
-   * stage's "too humid" rests while the device germinates - so the episode goes quiet rather than
-   * resolved: nobody is told, and the record says it was rested (`rested`), so
-   * the inbox does not claim the reading came back.
+   * Its rule has stopped watching for a while - regulation is off, or the stage's "too humid" rests while the device
+   * germinates - so the episode goes quiet rather than resolved: nobody is told, and the record says it was rested
+   * (`rested`), so the inbox does not claim the reading came back. The diary says so in a line of its own, or the
+   * alarm would stand open there for good.
    */
-  public async quieten(alert: StoredAlert, at: Date): Promise<void> {
+  public async quieten(subject: AlertSubject, alert: StoredAlert, at: Date): Promise<void> {
     await this.alerts.updateOne({ id: alert.id }, { $set: { resolvedAt: at, rested: true } });
+    await this.writeEntry('rested', subject, { ...alert, resolvedAt: at }, alert.extremeValue ?? alert.value);
   }
 
   /**
@@ -157,8 +158,8 @@ export class AlertService {
     this.delivery.deliver(event, alert, subject.rule, subject.name, value);
   }
 
-  private async writeEntry(event: AlarmEvent, subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
-    const key = event === 'triggered' ? 'message-alarm-triggered' : ALARM_OVER;
+  private async writeEntry(event: AlarmEvent | 'rested', subject: AlertSubject, alert: StoredAlert, value: number | null): Promise<void> {
+    const key = event === 'triggered' ? 'message-alarm-triggered' : event === 'rested' ? 'message-alarm-rested' : ALARM_OVER;
 
     await this.entries.write({
       source: 'alarm',
@@ -195,7 +196,7 @@ export class AlertService {
  * reader's language and decimals, as it must for the migrated diaries that hold
  * the same shape. A change here has to be made there as well.
  */
-const summary = (subject: AlertSubject, alert: StoredAlert, value: number | null, event: AlarmEvent): string => {
+const summary = (subject: AlertSubject, alert: StoredAlert, value: number | null, event: AlarmEvent | 'rested'): string => {
   if (alert.kind === 'offline' || alert.kind === 'camera_stale') return silence(subject, alert, value, event);
 
   const band = statedBand(subject.rule);
@@ -236,7 +237,7 @@ const summary = (subject: AlertSubject, alert: StoredAlert, value: number | null
  * dates it from the alert's own `value`, and read back from "11 min" the two
  * said 01:21 and 01:22 of one silence - an hour apart for one of days.
  */
-const silence = (subject: AlertSubject, alert: StoredAlert, value: number | null, event: AlarmEvent): string => {
+const silence = (subject: AlertSubject, alert: StoredAlert, value: number | null, event: AlarmEvent | 'rested'): string => {
   if (event === 'resolved') {
     const episode = alert.resolvedAt ? (alert.resolvedAt.getTime() - alert.startedAt.getTime()) / 1000 + (alert.value ?? 0) : null;
     return episode === null ? `${subject.name}, back` : `${subject.name}, back after ${spanWords(episode)}`;

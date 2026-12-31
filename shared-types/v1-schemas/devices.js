@@ -837,7 +837,7 @@ exports.alarmRulePage = (0, common_js_1.named)('AlarmRulePage', (0, common_js_1.
     regulationOff: zod_1.z
         .boolean()
         .optional()
-        .describe("Whether regulation is off where the device stands - its own, or for a lamp module, a fan or a socket that of every controller and fridge module of its place. Every rule but the offline one and one on too much CO2 rests meanwhile (`restsWhileOff`). Absent from an older server."),
+        .describe("Whether regulation is off where the device stands - its own, or for a lamp module, a fan or a socket that of every controller and fridge module of its place. False for a socket or a fan that goes on holding a reading by itself. Every rule but the offline one and one on too much CO2 rests meanwhile (`restsWhileOff`). Absent from an older server."),
 }));
 /**
  * `POST /devices/{id}/alarm-rules`. The device is the path. Where a rule came

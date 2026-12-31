@@ -18,6 +18,7 @@ const shapeOf = (device: Device): GerminationShape => ({
   workmode: device.configuration?.workmode,
   choices: device.control?.germinationChoices,
   stage: device.control?.preset?.stage ?? null,
+  fanMode: device.configuration?.mode,
 });
 
 /**

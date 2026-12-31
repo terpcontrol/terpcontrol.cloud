@@ -1013,7 +1013,7 @@ describe('Start of one place with a camera and a grow', () => {
         within(card)
           .getAllByRole('listitem')
           .map(line => line.textContent),
-      ).toEqual(['Device offline', 'Too coldrests while control is off', 'CO₂ highabove 8000 ppm']),
+      ).toEqual(['Device offline', 'Too coldrests because control was switched off', 'CO₂ highabove 8000 ppm']),
     );
   });
 

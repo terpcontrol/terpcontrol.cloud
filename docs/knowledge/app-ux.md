@@ -978,7 +978,7 @@ sessions, charts library, PWA) in [webapp.md](webapp.md), the server clock and i
   ends: Steuerung, where the place's controller or fridge module germinates ("ruht während der Keimung · unter
   Steuerung ändern ›"), and for a fan alone, which rests by the climate the grow's phase put it on, the grow opened on
   its phase sheet ("· endet mit der Phase ›", `/grows/<id>?phase=1`) - Steuerung offers a fan no such choice (the ninth
-  whole-app walk). While regulation is off, every alarm that rests by it says "ruht, solange die Regelung aus ist" there
+  whole-app walk). While regulation is off, every alarm that rests by it says "ruht, weil die Regelung ausgeschaltet wurde" there
   and on Start's card, and the sheet that switches it off says so beforehand (Chris, 2026-12-31).
 - **A reader's card keeps no room for what they are not offered**: the device card of a reader who may not steer is
   as short as a further device's - no band where the buttons stand, no empty line under its name -, and the Zielwerte

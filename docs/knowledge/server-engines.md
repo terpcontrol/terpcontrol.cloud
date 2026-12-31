@@ -106,13 +106,19 @@ poller and timelapses in [terp-cam.md](terp-cam.md); the stored data in [data.md
 - **While regulation is off, nearly every alarm rests** (Chris, 2026-12-31): nothing holds a climate then, so a reading
   or an output out of its band is no fault, whoever wrote the rule. `restsWhileOff`
   (`shared-types/src/v1/climate-presets.ts`) rests all but two: the `offline` rule, and one watching CO2 from above
-  only - a stuck valve lets gas out whether or not anything regulates, and that is dangerous to people (the exception
-  is the building agent's choice, Chris named temperature and humidity "etc."). It works as the rest in germination
+  - a stuck valve lets gas out whether or not anything regulates, and that is dangerous to people (the exception
+  is the building agent's choice, Chris named temperature and humidity "etc."). A CO2 rule with both limits goes on with
+  the upper one alone (`watchNow`), and an episode open on the lower one goes quiet (`beganOnRestingSide`). It works as the rest in germination
   below does: nothing is written on the rule, an open episode goes quiet with `rested` and no all-clear - at once when
   the switch is saved (`regulationStopped`), at the next reading when it was the device's own menu -, and `forSeconds`
   starts anew once regulation is on. Off is the place's too (`germinationOf` answers `workmode: 'off'`): a lamp module,
-  a fan or a socket rests where every controller and fridge module of its place is off, but not a Plantalytix Socket
-  that holds a reading by itself, whose own work mode `off` says nothing of the place. The rules page carries it as
+  a fan or a socket rests where every controller and fridge module of its place is off, but not a Plantalytix Socket or
+  an AIR fan that goes on holding a reading by itself (`holdsItself`); a plug's own work mode `off` says nothing of the
+  place. What counts is the stored document: switched off while its controller is offline, the place rests although the
+  controller regulates on until it is back, and what a device kept while offline is judged by the mode of now, so one
+  switched on again before it reconnects can raise an alarm from the time it was off (both accepted in the review of
+  #358, 2026-12-31). A rested episode writes `message-alarm-rested` into the diary, which would otherwise show the
+  alarm as open for good. The rules page carries it as
   `regulationOff`.
 - Germination rewrites no rule: at every sample the engine asks `restsNow` and `watchNow`
   (`shared-types/src/v1/climate-presets.ts`), so the stage's own "too humid" rests, or watches at germination's 90 %,

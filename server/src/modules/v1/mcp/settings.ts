@@ -26,7 +26,8 @@ import { clockOf, isoOf, utcSecondsOf } from './times';
 
 /** What each setting does. A test holds this list against the fields the contract offers. */
 export const SETTING_NOTES: Readonly<Record<string, string>> = {
-  control: 'Whether the device regulates at all. Off switches heating, light, CO2 and drying off; on starts them again.',
+  control:
+    'Whether the device regulates at all. Off switches heating, light, CO2 and drying off, and nearly every alarm rests meanwhile; on starts them again.',
   drying:
     'Drying spell: night temperature and humidity round the clock, dark, no CO2. On keeps the present night targets - apply_climate_preset "drying" brings the ones for it - and starts a device that is off. Lamp modules in the same space go dark with it. Off goes back to the mode before.',
   mode: 'Work mode, see get_guide topic "climate_control". Changing it changes what light, CO2 and cooling do. Of targets it moves only a few by itself, which the answer names; apply_climate_preset sets a stage with all its figures.',

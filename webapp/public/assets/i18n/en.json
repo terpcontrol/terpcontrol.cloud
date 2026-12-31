@@ -355,6 +355,8 @@
   "message-alarm-webhook-error-text": "Failed to send alarm webhook ({{value}}).",
   "message-alarm-triggered-title": "Alarm triggered",
   "message-alarm-triggered-text": "{{value}}",
+  "message-alarm-rested-title": "Alarm rests",
+  "message-alarm-rested-text": "{{value}}",
   "message-alarm-resolved-title": "Alarm resolved",
   "message-alarm-resolved-text": "{{value}}",
   "message-rtsp-stream-error-title": "RTSP stream error",
@@ -1678,6 +1680,7 @@
       "outside": "{{metric}} off target for {{span}}",
       "outsideOften": "{{metric}} off target {{count}}× · {{span}} in all",
       "alarmOver": "over",
+      "alarmRested": "rested after that",
       "alarmUntil": "until {{until}}",
       "earlier": "Before the start",
       "lightOffAt": "Light off at {{at}}",
@@ -2965,7 +2968,8 @@
       "for": "for {{length}}",
       "reachesNobody": "does not reach you · set up ›",
       "switchedOff": "switched off",
-      "restsWhileOff": "rests while control is off",
+      "restsWhileOff": "rests because control was switched off",
+      "lowerRestsWhileOff": "lower limit rests because control was switched off",
       "restsInGermination": "rests during germination",
       "restsInGerminationChange": "rests during germination · change under Control ›",
       "restsInGerminationPhase": "rests during germination · ends with the phase ›",
@@ -3503,7 +3507,7 @@
       "running": "has paused since then",
       "offline": "back online since then",
       "camera_stale": "is delivering pictures again",
-      "rested": "rests · not resolved"
+      "rested": "ended because the alarm rested · not resolved"
     },
     "brief": "a moment",
     "together": "{{span}} in all",
@@ -4361,7 +4365,7 @@
     },
     "climateControl": {
       "title": "Control",
-      "text": "Switches the device’s whole climate control off and on again: heater, cooling or dehumidifying, light, CO₂ and fans, on the smart sockets too. While it is off the device keeps measuring and reporting, but holds no targets, and the alarms of this place rest, except “Device offline” and “CO₂ too high”. Meant for an empty cabinet, for cleaning or for the time between two grows. It comes back on here, with any change to the light, the light limit, the targets or the climate preset under Control, or with the next plan step; a plan that switching off paused goes on once control is on. If the device is offline, that applies once it is back online."
+      "text": "Switches the device’s whole climate control off and on again: heater, cooling or dehumidifying, light, CO₂ and fans, on the smart sockets too. While it is off the device keeps measuring and reporting, but holds no targets, and the alarms of this place rest, except “Device offline” and “CO₂ too high”. An AIR fan or a Plantalytix Socket that follows a reading by itself is still watched. Meant for an empty cabinet, for cleaning or for the time between two grows. It comes back on here, with any change to the light, the light limit, the targets or the climate preset under Control, or with the next plan step; a plan that switching off paused goes on once control is on. If the device is offline, that applies once it is back online."
     },
     "energySaving": {
       "title": "Energy saving",
@@ -4475,7 +4479,7 @@
     },
     "germinationAlarm": {
       "title": "“Too humid” during germination",
-      "text": "Germinating seeds are kept moist on purpose, and a germination box often reads far above what is good for leaves. So the phase’s “Too humid” rests during germination unless you switch warning on – an alarm that goes off every night is soon ignored. Switched on, it warns above 90 % during germination, whether you set germination under Control, with a phase or with a plan (above that, water stands on the medium and the tray, where mould and damping-off begin); a device that has none gets one. After germination its own line applies again. Alarms you set up yourself, and every other alarm, always stay awake. Resting means the alarm stays switched on and keeps your settings; an open alert ends without an all-clear and is listed under Alerts as “rests”. The choice is for this germination; the next one starts without warning again."
+      "text": "Germinating seeds are kept moist on purpose, and a germination box often reads far above what is good for leaves. So the phase’s “Too humid” rests during germination unless you switch warning on – an alarm that goes off every night is soon ignored. Switched on, it warns above 90 % during germination, whether you set germination under Control, with a phase or with a plan (above that, water stands on the medium and the tray, where mould and damping-off begin); a device that has none gets one. After germination its own line applies again. Alarms you set up yourself, and every other alarm, stay awake during germination. Resting means the alarm stays switched on and keeps your settings; an open alert ends without an all-clear and is listed under Alerts as “ended because the alarm rested”. The choice is for this germination; the next one starts without warning again."
     },
     "germinationHumidifier": {
       "title": "Humidifier during germination",
@@ -5782,6 +5786,8 @@
       "alarmsOn_one": "{{count}} rule",
       "alarmsOn_other": "{{count}} rules",
       "alarmsCalm": "all quiet",
+      "alarmsRest_one": "{{count}} rests",
+      "alarmsRest_other": "{{count}} rest",
       "alarmRaised": "“{{name}}” has gone off",
       "alarmsRaised_one": "{{count}} has gone off",
       "alarmsRaised_other": "{{count}} have gone off",

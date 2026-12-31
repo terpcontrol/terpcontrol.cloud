@@ -191,7 +191,7 @@ A rule watches one device: a reading over "upper" or under "lower" for at least 
 - Rules with origin "preset" come with the stage's climate and move with it. Change such a rule only if the person wants a different limit for this stage; a rule of their own is usually better.
 - A stage sets: too hot (5 °C over the day target), too cold (4 °C under the night target), too humid (10 % over the higher humidity target), CO2 over ${CO2_ALARM_PPM} ppm. In germination "too humid" rests, or watches at ${GERMINATION_TOO_HUMID} %.
 - Every device has a rule for being offline.
-- While regulation is off ("control" false), the rules of the device and of the lamps, fans and sockets beside it rest: get_alarms says resting. Only the offline rule and one on too much CO2 go on. They watch again once it is on.
+- While regulation is off ("control" false), the rules of the device and of the lamps, fans and sockets beside it rest: get_alarms says resting. A fan or a Plantalytix Socket that follows a reading by itself still regulates, and its rules go on. So do every offline rule and every limit on too much CO2. They watch again once it is on.
 - Silencing (silence_alarm) only stops the messages for a while; the alert is still recorded. Prefer it to switching a rule off.
 - forSeconds up to ${ALARM_TIMES.forSeconds.max}, repeatSeconds up to ${ALARM_TIMES.repeatSeconds.max} (0: say it once).
 - Rules of severity info send no message; they only show in the app.

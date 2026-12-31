@@ -488,6 +488,22 @@ describe('the tools', () => {
     expect((await use(client, 'get_alarms', { deviceId })).rules.map((row: { id: string }) => row.id)).not.toContain(rule.id);
   });
 
+  it('say which rules rest while regulation is off, and not that a rule switched off will watch again', async () => {
+    const deviceId = await aController(user);
+    const save = (name: string, watch: object) => use(client, 'save_alarm_rule', { deviceId, name, watch: { kind: 'reading', ...watch } });
+    await save('Warm', { metric: 'temperature', upper: 30, lower: null });
+    await save('Gas', { metric: 'co2', upper: 5000, lower: 300 });
+    const mine = await save('Mine', { metric: 'humidity', upper: 80, lower: null });
+    await user.client.patch(`/v1/alarm-rules/${mine.id}`).send({ enabled: false }).expect(200);
+    await use(client, 'change_settings', { deviceId, settings: { control: false } });
+
+    const { rules } = await use(client, 'get_alarms', { deviceId });
+    const restingOf = (name: string) => rules.find((row: { name: string }) => row.name === name).resting;
+    expect(restingOf('Warm')).toContain('watches again once it is on');
+    expect(restingOf('Gas')).toContain('only the upper limit');
+    expect(restingOf('Mine')).toBeUndefined();
+  });
+
   it("read no history without a series, and nothing of somebody else's", async () => {
     const mine = await aController(user);
     const history = await use(client, 'get_history', { deviceId: mine, hours: 6, outputs: ['heater'] });

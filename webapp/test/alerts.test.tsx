@@ -11,7 +11,7 @@ import { crossedBound } from '@fg2/shared-types/v1-schemas/called.js';
 import { lastedWords, worstFirst } from '@/screens/alerts/inbox';
 import { forgetKept } from '@/ui/kept';
 import { alertLabel } from '@/ui/units';
-import { deviceWith, rulePage } from './fixtures';
+import { datedClock, deviceWith, rulePage } from './fixtures';
 import { drawAt, json, reading } from './harness';
 import { spaceWhere, THE_HOST } from './session';
 import { catalogue, translate } from './translations';
@@ -766,7 +766,9 @@ describe('the inbox', () => {
 
     const sheet = await openRow(/^alarm/);
     expect(
-      within(sheet).getByText(reading(`${clock(NOW.minus({ hours: 2, minutes: 20 }))} · Flower room B · rests · not resolved`)),
+      within(sheet).getByText(
+        reading(`${clock(NOW.minus({ hours: 2, minutes: 20 }))} · Flower room B · ended because the alarm rested · not resolved`),
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/back in range/)).not.toBeInTheDocument();
   });
@@ -992,7 +994,7 @@ describe('the inbox', () => {
 
     // Four days back is not today, so the day is named beside the hour rather
     // than a bare time that reads as this morning.
-    const lastStill = raised.minus(dark).setZone(ACCOUNT_ZONE).toFormat('d MMM HH:mm');
+    const lastStill = datedClock(raised.minus(dark).setZone(ACCOUNT_ZONE));
     const dark4d = await screen.findByLabelText('warning · Cam 2 without a picture');
     expect(within(dark4d).getByText(reading(`since ${lastStill}`))).toBeInTheDocument();
   });

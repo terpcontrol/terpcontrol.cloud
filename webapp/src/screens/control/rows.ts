@@ -7,6 +7,7 @@ import { isLightRole, lightOutputOf, percentLabel } from '@/screens/devices/ligh
 import { forcedOf, socketName, socketState } from '@/screens/devices/socket-words';
 import { rowsOf, type SocketRowModel } from '@/screens/devices/sockets';
 import { planLineOf } from '@/screens/start/plan-line';
+import { restsWhileOff } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import { workModesOf } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { fieldValue } from '@/ui/advanced/field-values';
 import { deviceLiveness, sinceLabel } from '@/ui/age';
@@ -68,9 +69,15 @@ export const modeWord = (t: Translate, device: Device): string =>
 /**
  * "3 Regeln · alle ruhig", or which rule has raised; "1 von 7 Regeln an" where some are off - in amber when the offline
  * rule is one of them. The figures are the server's for each device (`counts`), not the length of the page read: a
- * device of 110 rules read "100 Regeln".
+ * device of 110 rules read "100 Regeln". Where regulation is off (`restingOn`), how many rest stands in the place of "alle ruhig":
+ * nothing they would raise is watched.
  */
-export const alarmsLine = (t: Translate, rules: AlarmRule[], counts: AlarmRulePage['counts'][] = [countsOf(rules)]): RowLine => {
+export const alarmsLine = (
+  t: Translate,
+  rules: AlarmRule[],
+  counts: AlarmRulePage['counts'][] = [countsOf(rules)],
+  restingOn: ReadonlySet<string> = new Set(),
+): RowLine => {
   const all = counts.reduce(
     (sum, one) => ({ total: sum.total + one.total, enabled: sum.enabled + one.enabled, triggered: sum.triggered + one.triggered }),
     {
@@ -82,13 +89,16 @@ export const alarmsLine = (t: Translate, rules: AlarmRule[], counts: AlarmRulePa
   const deaf = rules.some(rule => rule.origin === 'always' && !rule.enabled);
   if (all.enabled === 0) return { text: t('control.rows.alarmsNone'), warn: deaf };
   const raised = rules.filter(rule => rule.enabled && rule.state.triggered);
+  const resting = rules.filter(rule => rule.enabled && restingOn.has(rule.deviceId) && restsWhileOff(rule, 'off')).length;
   const count =
     all.enabled < all.total
       ? t('control.rows.alarmsOnOf', { on: all.enabled, total: all.total })
       : t('control.rows.alarmsOn', { count: all.enabled });
   const state =
     all.triggered === 0
-      ? t('control.rows.alarmsCalm')
+      ? resting > 0
+        ? t('control.rows.alarmsRest', { count: resting })
+        : t('control.rows.alarmsCalm')
       : all.triggered === 1 && raised.length === 1
         ? t('control.rows.alarmRaised', { name: ruleTitle(t, raised[0]) })
         : t('control.rows.alarmsRaised', { count: all.triggered });

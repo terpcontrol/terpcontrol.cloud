@@ -1187,6 +1187,25 @@ describe('a day of the diary', () => {
     expect(linesOf()).toEqual([expect.stringMatching(new RegExp(`^17:50.*Device offline · until ${end.toFormat('ccc')} 09:00 · over`))]);
   });
 
+  /** Its rule went to rest with regulation: the alarm stood red and open in the diary for good. */
+  it('ends an alarm whose rule began to rest, without saying that the reading came back', () => {
+    const line = (id: string, key: string, hour: number, severity: 'warning' | 'info') =>
+      entry({
+        id,
+        kind: 'alarm',
+        source: 'alarm',
+        authorId: null,
+        severity,
+        occurredAt: at(1, hour),
+        message: { key, params: ['Too warm (temperature), value=31.2, upper threshold=28, lower threshold=n/a'] },
+        values: { kind: 'alarm' },
+      });
+    drawDay(day(1, { entries: [line('raised', 'message-alarm-triggered', 8, 'warning'), line('rested', 'message-alarm-rested', 9, 'info')] }));
+
+    expect(linesOf()).toEqual([expect.stringMatching(/Too warm · rested after that/)]);
+    expect(linesOf()[0]).not.toMatch(/over/);
+  });
+
   /** A card with room for one more line keeps a critical alarm that is over before a warning's of the same minute. */
   it('folds a warning before a critical alarm, never the other way round', () => {
     const over = (id: string, rule: string, severity: 'warning' | 'critical', hour: number, fired: boolean) =>

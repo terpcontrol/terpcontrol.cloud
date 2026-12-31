@@ -12,12 +12,13 @@ import { StoredDevice, StoredDeviceState } from '@database/schemas/v1/devices.sc
 
 /**
  * The little of a device an alarm is about: where it is, whether it is being
- * worked on, and whether its alarms rest - its type and work mode, and what the
- * grower chose about germination.
+ * worked on, and whether its alarms rest - its type and what it runs, and what
+ * the grower chose about germination.
  */
 export type AlarmDevice = Pick<StoredDevice, 'id' | 'type' | 'spaceId' | 'ownerId' | 'germinationChoices'> & {
   state: Pick<StoredDeviceState, 'lastSeenAt' | 'maintenanceUntil'>;
-  configuration?: { workmode?: unknown } | null;
+  configuration?: { workmode?: unknown; mode?: unknown } | null;
+  appliedClimate?: { stage?: string } | null;
 };
 
 /** What every read of a device for the alarms selects, so the shape and the projection cannot drift. */
@@ -29,7 +30,9 @@ export const ALARM_DEVICE_FIELDS = {
   'state.lastSeenAt': 1,
   'state.maintenanceUntil': 1,
   'configuration.workmode': 1,
+  'configuration.mode': 1,
   germinationChoices: 1,
+  'appliedClimate.stage': 1,
 } as const;
 
 /** Whether the alert was raised or is over. A repeat says `triggered` again. */

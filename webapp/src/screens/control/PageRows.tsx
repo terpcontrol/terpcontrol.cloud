@@ -73,7 +73,7 @@ export function PageRows({
         {row(
           'alarms',
           devices.some(watchable) || rules.rules.size > 0,
-          rules.isPending ? null : alarmsLine(t, [...rules.rules.values()], [...rules.counts.values()]),
+          rules.isPending ? null : alarmsLine(t, [...rules.rules.values()], [...rules.counts.values()], rules.off),
         )}
         {row(
           'plan',

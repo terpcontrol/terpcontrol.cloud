@@ -786,6 +786,8 @@ describe('the alarm rules page', () => {
     const rules = [
       rule({ id: 'rule-humid', origin: 'preset', watch: { kind: 'reading', metric: 'humidity', upper: 72, lower: null } }),
       rule({ id: 'rule-co2', name: 'Gas', watch: { kind: 'reading', metric: 'co2', upper: 8000, lower: null } }),
+      rule({ id: 'rule-band', name: 'Gas band', watch: { kind: 'reading', metric: 'co2', upper: 5000, lower: 300 } }),
+      rule({ id: 'rule-offline', origin: 'always', watch: { kind: 'reading', metric: 'offline', upper: null, lower: null } }),
       rule({ id: 'rule-switched-off', name: 'Mine', enabled: false }),
     ];
     let regulationOff = true;
@@ -795,14 +797,18 @@ describe('the alarm rules page', () => {
     );
     const view = draw([device({}, { co2: 'on' })]);
 
-    expect(within(await card('Too humid')).getByText('rests while control is off')).toBeInTheDocument();
-    expect(screen.getAllByText('rests while control is off')).toHaveLength(1);
+    expect(within(await card('Too humid')).getByText('rests because control was switched off')).toBeInTheDocument();
+    expect(screen.getAllByText('rests because control was switched off')).toHaveLength(1);
+    // With both limits it goes on for too much alone, and says so.
+    const band = await card('Gas band');
+    expect(within(band).getByText('above 5000 ppm')).toBeInTheDocument();
+    expect(within(band).getByText('lower limit rests because control was switched off')).toBeInTheDocument();
     view.unmount();
 
     regulationOff = false;
     draw([device({}, { co2: 'on' })]);
     await card('Too humid');
-    expect(screen.queryByText('rests while control is off')).not.toBeInTheDocument();
+    expect(screen.queryByText('rests because control was switched off')).not.toBeInTheDocument();
   });
 
   // Germination is the place's: a lamp module has no work mode, and its "too humid" rests by the controller's choice.

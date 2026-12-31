@@ -231,14 +231,16 @@ export declare const restsInGermination: (rule: RuleShape, workmode: unknown, ke
  * Steuerung, the operating mode or a plan as often as by a phase, and the band
  * of the stage before - ten points over a leafy plant's humidity - is one a
  * germination box stands above all night. Once germination ends the rule's own
- * band holds again, unmoved, so nothing has to be put back. Every other rule
- * watches what it says.
+ * band holds again, unmoved, so nothing has to be put back. While regulation is
+ * off a rule on CO2 with both limits watches the upper one alone
+ * (`restsWhileOff`). Every other rule watches what it says.
  */
 export declare const watchNow: <W extends WatchShape>(rule: RuleShape<W>, workmode: unknown) => W;
 /**
  * Whether a rule rests while regulation is off (`off`, see `germinationOf`; Chris, 2026-12-31): nothing holds a climate
  * then, so its readings and outputs being out of their band is no fault. Two go on: a device going silent, and too much
- * CO2, which a stuck valve lets out whether or not anything regulates, and which is dangerous to people.
+ * CO2, which a stuck valve lets out whether or not anything regulates, and which is dangerous to people. A rule with a
+ * lower limit beside that one goes on without it (`watchNow`).
  */
 export declare const restsWhileOff: (rule: Pick<RuleShape, "watch">, workmode: unknown) => boolean;
 /** Whether a rule rests now, for either reason: the alarm engine decides by this. */
@@ -249,6 +251,8 @@ export interface GerminationShape {
     workmode: unknown;
     choices: Partial<GerminationChoiceValues> | null | undefined;
     stage?: string | null;
+    /** What an AIR fan's speed follows, the firmware's number for it (`configuration.mode`): 0 is a fixed speed. */
+    fanMode?: unknown;
 }
 /**
  * The germination a device's alarms go by - the work mode and the choices `restsInGermination` and `watchNow` are
@@ -259,7 +263,8 @@ export interface GerminationShape {
  * germination climate it was put on itself.
  *
  * `off` is the place's in the same way: a device without a work mode of its own is off where every controller and
- * fridge module of its place is, unless it is a plug that holds a reading by itself.
+ * fridge module of its place is, unless it goes on holding a reading by itself (`holdsItself`). A work mode the firmware
+ * does not know is answered as the `off` it runs it as.
  */
 export declare const germinationOf: (device: GerminationShape, place: readonly GerminationShape[]) => {
     workmode: unknown;
