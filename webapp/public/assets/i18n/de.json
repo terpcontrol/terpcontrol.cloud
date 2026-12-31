@@ -355,6 +355,8 @@
   "message-alarm-webhook-error-text": "Der Webhook des Alarms ließ sich nicht senden ({{value}}).",
   "message-alarm-triggered-title": "Alarm ausgelöst",
   "message-alarm-triggered-text": "{{value}}",
+  "message-alarm-rested-title": "Alarm ruht",
+  "message-alarm-rested-text": "{{value}}",
   "message-alarm-resolved-title": "Alarm vorbei",
   "message-alarm-resolved-text": "{{value}}",
   "message-rtsp-stream-error-title": "RTSP-Stream-Fehler",
@@ -1688,6 +1690,7 @@
       "outside": "{{metric}} {{span}} außerhalb",
       "outsideOften": "{{metric}} {{count}}× außerhalb · zusammen {{span}}",
       "alarmOver": "vorbei",
+      "alarmRested": "ruhte danach",
       "alarmUntil": "bis {{until}}",
       "earlier": "Vor dem Start",
       "lightOffAt": "Licht aus um {{at}}",
@@ -2975,6 +2978,8 @@
       "for": "für {{length}}",
       "reachesNobody": "erreicht dich nicht · einrichten ›",
       "switchedOff": "ausgeschaltet",
+      "restsWhileOff": "ruht, weil die Regelung ausgeschaltet wurde",
+      "lowerRestsWhileOff": "Untergrenze ruht, weil die Regelung ausgeschaltet wurde",
       "restsInGermination": "ruht während der Keimung",
       "restsInGerminationChange": "ruht während der Keimung · unter Steuerung ändern ›",
       "restsInGerminationPhase": "ruht während der Keimung · endet mit der Phase ›",
@@ -3512,7 +3517,7 @@
       "running": "hat seitdem pausiert",
       "offline": "seitdem wieder online",
       "camera_stale": "liefert wieder Bilder",
-      "rested": "ruht in der Keimung · nicht behoben"
+      "rested": "beendet, weil der Alarm ruhte · nicht behoben"
     },
     "brief": "kurz",
     "together": "zusammen {{span}}",
@@ -4370,7 +4375,7 @@
     },
     "climateControl": {
       "title": "Regelung",
-      "text": "Schaltet die ganze Regelung des Geräts ab und wieder an: Heizung, Kühlung bzw. Entfeuchtung, Licht, CO₂ und Lüfter, auch an den Steckdosen. Ausgeschaltet misst das Gerät weiter und meldet seine Werte, hält aber keine Zielwerte. Gedacht für einen leeren Schrank, zum Putzen oder für die Zeit zwischen zwei Grows. Wieder an geht sie hier, mit jeder Änderung an Licht, Lichtgrenze, Zielwerten oder Klima-Preset unter Steuerung oder mit dem nächsten Planschritt; ein Plan, den das Ausschalten pausiert hat, läuft mit dem Einschalten weiter. Ist das Gerät gerade offline, gilt das, sobald es wieder online ist."
+      "text": "Schaltet die ganze Regelung des Geräts ab und wieder an: Heizung, Kühlung bzw. Entfeuchtung, Licht, CO₂ und Lüfter, auch an den Steckdosen. Ausgeschaltet misst das Gerät weiter und meldet seine Werte, hält aber keine Zielwerte, und die Alarme an diesem Ort ruhen, bis auf „Gerät offline“ und „CO₂ zu hoch“. Ein AIR-Lüfter oder Plantalytix Socket, der selbst nach einem Messwert regelt, wird weiter überwacht. Gedacht für einen leeren Schrank, zum Putzen oder für die Zeit zwischen zwei Grows. Wieder an geht sie hier, mit jeder Änderung an Licht, Lichtgrenze, Zielwerten oder Klima-Preset unter Steuerung oder mit dem nächsten Planschritt; ein Plan, den das Ausschalten pausiert hat, läuft mit dem Einschalten weiter. Ist das Gerät gerade offline, gilt das, sobald es wieder online ist."
     },
     "energySaving": {
       "title": "Energiespar-Modus",
@@ -4484,7 +4489,7 @@
     },
     "germinationAlarm": {
       "title": "„Zu feucht“ in der Keimung",
-      "text": "Keimende Samen stehen mit Absicht feucht, und eine Keimbox misst oft weit mehr, als für Blätter gut ist. Darum ruht der Alarm „Zu feucht“ der Phase während der Keimung, solange du das Warnen nicht einschaltest – ein Alarm, der jede Nacht anschlägt, wird bald überhört. Eingeschaltet warnt er in der Keimung über 90 %, gleich ob du sie unter Steuerung, mit einer Phase oder einem Plan eingestellt hast (darüber steht Wasser auf Substrat und Schale, dort beginnen Schimmel und Umfallkrankheit); hat das Gerät noch keinen, wird er angelegt. Nach der Keimung gilt wieder seine eigene Grenze. Alarme, die du selbst angelegt hast, und alle anderen Alarme bleiben immer wach. Ruhen heißt: Der Alarm bleibt eingeschaltet und behält deine Einstellungen; eine offene Meldung endet ohne Entwarnung und steht unter Meldungen als „ruht in der Keimung“. Die Wahl gilt für diese Keimung, die nächste beginnt wieder ohne Warnen."
+      "text": "Keimende Samen stehen mit Absicht feucht, und eine Keimbox misst oft weit mehr, als für Blätter gut ist. Darum ruht der Alarm „Zu feucht“ der Phase während der Keimung, solange du das Warnen nicht einschaltest – ein Alarm, der jede Nacht anschlägt, wird bald überhört. Eingeschaltet warnt er in der Keimung über 90 %, gleich ob du sie unter Steuerung, mit einer Phase oder einem Plan eingestellt hast (darüber steht Wasser auf Substrat und Schale, dort beginnen Schimmel und Umfallkrankheit); hat das Gerät noch keinen, wird er angelegt. Nach der Keimung gilt wieder seine eigene Grenze. Alarme, die du selbst angelegt hast, und alle anderen Alarme bleiben in der Keimung wach. Ruhen heißt: Der Alarm bleibt eingeschaltet und behält deine Einstellungen; eine offene Meldung endet ohne Entwarnung und steht unter Meldungen als „beendet, weil der Alarm ruhte“. Die Wahl gilt für diese Keimung, die nächste beginnt wieder ohne Warnen."
     },
     "germinationHumidifier": {
       "title": "Befeuchter in der Keimung",
@@ -4803,7 +4808,7 @@
       "fridge": "Heizung, Kompressor, Licht, CO₂-Ventil und Lüfter gehen aus und bleiben aus, bis du die Regelung wieder einschaltest.",
       "controller": "Heizung, Entfeuchter, Licht, CO₂ und Lüfter gehen aus, auch an den Steckdosen, und bleiben aus, bis du die Regelung wieder einschaltest."
     },
-    "measures": "Das Gerät misst weiter und meldet seine Werte, und deine Alarme bleiben an.",
+    "measures": "Das Gerät misst weiter und meldet seine Werte. Die Alarme an diesem Ort ruhen so lange, bis auf „Gerät offline“ und „CO₂ zu hoch“.",
     "plan": "Der laufende Plan „{{name}}“ wird pausiert, sonst würde sein nächster Schritt die Regelung wieder einschalten.",
     "back": "Jede Änderung an Licht, Lichtgrenze, Zielwerten oder Klima-Preset unter Steuerung schaltet die Regelung wieder ein – oder du schaltest sie hier ein.",
     "yes": "Ausschalten",
@@ -5791,6 +5796,8 @@
       "alarmsOn_one": "{{count}} Regel",
       "alarmsOn_other": "{{count}} Regeln",
       "alarmsCalm": "alle ruhig",
+      "alarmsRest_one": "{{count}} ruht",
+      "alarmsRest_other": "{{count}} ruhen",
       "alarmRaised": "„{{name}}“ hat ausgelöst",
       "alarmsRaised_one": "{{count}} hat ausgelöst",
       "alarmsRaised_other": "{{count}} haben ausgelöst",

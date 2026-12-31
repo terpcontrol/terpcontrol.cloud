@@ -68,6 +68,7 @@ export class DeviceAlarmRulesController {
       ...mapPage(page, rule => alarmRuleOf(rule, mayManage)),
       counts,
       germination: germination.workmode === 'breed' ? germinationChoicesOf(germination.choices) : null,
+      regulationOff: germination.workmode === 'off',
     };
   }
 

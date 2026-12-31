@@ -13,6 +13,7 @@ import { Timeline } from '@/screens/Timeline';
 import { forgetKept } from '@/ui/kept';
 import { LoadFailed } from '@/ui/PageState';
 import { zonedAt } from '@/ui/zone';
+import { datedClock } from './fixtures';
 import { drawAt, json, NOT_FOUND, testClient } from './harness';
 import { cardOf, entry, fridge, growOf, homeOf } from './place-wire';
 import { meWith, spacePage, spaceWhere } from './session';
@@ -2265,9 +2266,7 @@ describe('Verlauf with nothing to draw', () => {
     draw();
 
     const earlier = await screen.findByRole('link', { name: /^Timeline of Zelt/ });
-    expect(earlier.closest('p')).toHaveTextContent(
-      new RegExp(`came here on ${zonedAt(came, 'UTC').toFormat('d LLL HH:mm')} · earlier readings under`),
-    );
+    expect(earlier.closest('p')).toHaveTextContent(new RegExp(`came here on ${datedClock(zonedAt(came, 'UTC'))} · earlier readings under`));
     expect(earlier.getAttribute('href')).toContain('space=space-old');
     expect(screen.queryByRole('button', { name: /Go to the last reading/ })).not.toBeInTheDocument();
     // It has reported where it stood before: it waits for its first value here, not for its first value at all.

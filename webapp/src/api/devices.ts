@@ -263,6 +263,8 @@ export const useConfigure = (deviceId: string) =>
       );
       client.setQueryData(['devices', device.id], device);
       void placeChanged(client);
+      // Switching regulation off, or a choice about germination, lets open alerts go quiet with the save.
+      void invalidate(client, ['alerts']);
     },
   );
 

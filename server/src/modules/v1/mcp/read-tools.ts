@@ -25,6 +25,7 @@ import type {
   Task,
 } from '@fg2/shared-types/v1';
 import { entryKind, metric, outputMetric, vapourPressureDeficit } from '@fg2/shared-types/v1-schemas';
+import { restsWhileOff, watchNow } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import { TOPICS, TOPIC_NAMES } from './guide';
 import { MOST_ROWS, stepFor, tableOf } from './history';
 import { segment } from './route-calls';
@@ -106,6 +107,7 @@ const alertLine = (alert: Alert, zone: string) => ({
   severity: alert.severity,
   startedAt: isoOf(alert.startedAt, zone),
   resolvedAt: isoOf(alert.resolvedAt, zone),
+  ...(alert.rested ? { rested: 'Its rule began to rest: the reading had not come back.' } : {}),
   value: rounded(alert.value),
   extremeValue: rounded(alert.extremeValue),
   watched: alert.watched?.watch ?? null,
@@ -466,6 +468,11 @@ export const READ_TOOLS: readonly Tool[] = [
             repeatSeconds: rule.repeatSeconds,
             silencedUntil: isoOf(rule.silencedUntil, zone),
             triggered: rule.state.triggered,
+            ...(rule.enabled && restsWhileOff(rule, rules.regulationOff ? 'off' : null)
+              ? { resting: 'Regulation is off here: the rule watches again once it is on.' }
+              : rule.enabled && rules.regulationOff && watchNow(rule, 'off') !== rule.watch
+                ? { resting: 'Regulation is off here: only the upper limit is watched until it is on.' }
+                : {}),
           })) ?? null,
       };
     },

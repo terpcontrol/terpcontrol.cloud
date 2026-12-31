@@ -306,6 +306,10 @@ export const isStageTooHumid = (rule: RuleShape): boolean => rule.origin === 'pr
 export const restsInGermination = (rule: RuleShape, workmode: unknown, kept: Partial<GerminationChoiceValues> | null | undefined): boolean =>
   workmode === 'breed' && !germinationChoicesOf(kept).warnTooHumid && isStageTooHumid(rule);
 
+/** Whether a rule warns of too much CO2, whatever else it watches of it. */
+const watchesTooMuchCo2 = ({ watch }: Pick<RuleShape, 'watch'>): boolean =>
+  watch.kind === 'reading' && watch.metric === 'co2' && typeof watch.upper === 'number';
+
 /**
  * What a rule watches while its device is where it is now. The stage's "too
  * humid" watches germination's own line (`GERMINATION_TOO_HUMID`) while the
@@ -313,11 +317,30 @@ export const restsInGermination = (rule: RuleShape, workmode: unknown, kept: Par
  * Steuerung, the operating mode or a plan as often as by a phase, and the band
  * of the stage before - ten points over a leafy plant's humidity - is one a
  * germination box stands above all night. Once germination ends the rule's own
- * band holds again, unmoved, so nothing has to be put back. Every other rule
- * watches what it says.
+ * band holds again, unmoved, so nothing has to be put back. While regulation is
+ * off a rule on CO2 with both limits watches the upper one alone
+ * (`restsWhileOff`). Every other rule watches what it says.
  */
-export const watchNow = <W extends WatchShape>(rule: RuleShape<W>, workmode: unknown): W =>
-  workmode === 'breed' && isStageTooHumid(rule) ? { ...rule.watch, upper: GERMINATION_TOO_HUMID } : rule.watch;
+export const watchNow = <W extends WatchShape>(rule: RuleShape<W>, workmode: unknown): W => {
+  if (workmode === 'breed' && isStageTooHumid(rule)) return { ...rule.watch, upper: GERMINATION_TOO_HUMID };
+  if (workmode === 'off' && watchesTooMuchCo2(rule) && typeof rule.watch.lower === 'number') return { ...rule.watch, lower: null };
+  return rule.watch;
+};
+
+/**
+ * Whether a rule rests while regulation is off (`off`, see `germinationOf`; Chris, 2026-12-31): nothing holds a climate
+ * then, so its readings and outputs being out of their band is no fault. Two go on: a device going silent, and too much
+ * CO2, which a stuck valve lets out whether or not anything regulates, and which is dangerous to people. A rule with a
+ * lower limit beside that one goes on without it (`watchNow`).
+ */
+export const restsWhileOff = (rule: Pick<RuleShape, 'watch'>, workmode: unknown): boolean => {
+  if (workmode !== 'off') return false;
+  return !(rule.watch.kind === 'reading' && rule.watch.metric === 'offline') && !watchesTooMuchCo2(rule);
+};
+
+/** Whether a rule rests now, for either reason: the alarm engine decides by this. */
+export const restsNow = (rule: RuleShape, workmode: unknown, kept: Partial<GerminationChoiceValues> | null | undefined): boolean =>
+  restsWhileOff(rule, workmode) || restsInGermination(rule, workmode, kept);
 
 /** As much of a device as says whether it germinates: its type, its work mode, what was chosen, the stage it was put on. */
 export interface GerminationShape {
@@ -325,10 +348,21 @@ export interface GerminationShape {
   workmode: unknown;
   choices: Partial<GerminationChoiceValues> | null | undefined;
   stage?: string | null;
+  /** What an AIR fan's speed follows, the firmware's number for it (`configuration.mode`): 0 is a fixed speed. */
+  fanMode?: unknown;
 }
 
 /** The hardware whose firmware reads a work mode, and so germinates in the dark itself. */
 const GERMINATING_TYPES = ['controller', 'fridge'];
+
+/** The work modes in which that hardware regulates; its firmware runs any other word as off. */
+const REGULATING_MODES = ['small', 'full', 'temp', 'breed', 'dry'];
+
+/** Whether a device without a work mode of the place's keeps to a reading by itself: a plug by its sensor, an AIR fan by its climate. */
+const holdsItself = ({ type, workmode, fanMode }: GerminationShape): boolean =>
+  type === 'plug' ? typeof workmode === 'string' && !['off', 'timer'].includes(workmode) : type === 'fan' && [1, 2, 3].includes(Number(fanMode));
+
+const isOff = ({ workmode }: GerminationShape): boolean => typeof workmode === 'string' && !REGULATING_MODES.includes(workmode);
 
 /**
  * The germination a device's alarms go by - the work mode and the choices `restsInGermination` and `watchNow` are
@@ -337,11 +371,17 @@ const GERMINATING_TYPES = ['controller', 'fridge'];
  * controller. So a device with a work mode goes by its own; any other by the controller or fridge module of its place
  * that germinates, with what was chosen there; and in a place where nothing has a work mode - a fan alone - by the
  * germination climate it was put on itself.
+ *
+ * `off` is the place's in the same way: a device without a work mode of its own is off where every controller and
+ * fridge module of its place is, unless it goes on holding a reading by itself (`holdsItself`). A work mode the firmware
+ * does not know is answered as the `off` it runs it as.
  */
 export const germinationOf = (device: GerminationShape, place: readonly GerminationShape[]): { workmode: unknown; choices: GerminationShape['choices'] } => {
-  if (GERMINATING_TYPES.includes(device.type)) return { workmode: device.workmode, choices: device.choices };
+  if (GERMINATING_TYPES.includes(device.type)) return { workmode: isOff(device) ? 'off' : device.workmode, choices: device.choices };
   const lead = place.find(one => GERMINATING_TYPES.includes(one.type) && one.workmode === 'breed');
   if (lead) return { workmode: 'breed', choices: lead.choices };
-  const alone = !place.some(one => GERMINATING_TYPES.includes(one.type)) && device.stage === 'germination';
+  const steering = place.filter(one => GERMINATING_TYPES.includes(one.type));
+  if (steering.length > 0 && !holdsItself(device) && steering.every(isOff)) return { workmode: 'off', choices: device.choices };
+  const alone = steering.length === 0 && device.stage === 'germination';
   return { workmode: alone ? 'breed' : null, choices: device.choices };
 };

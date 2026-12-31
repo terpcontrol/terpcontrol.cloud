@@ -69,12 +69,15 @@ export const useAlarmRulesOf = (deviceIds: string[], { refetchIntervalMs = LIVE_
       const byId = new Map<string, AlarmRule>();
       // What each device's rules come to on the server, whichever page of them was read.
       const counts = new Map<string, AlarmRulePage['counts']>();
+      // The devices where regulation is off, whose rules rest (`regulationOff`).
+      const off = new Set<string>();
       results.forEach((result, index) => {
         for (const rule of result.data?.items ?? []) byId.set(rule.id, rule);
         // A server from before the counts says nothing of them: its one page is then all there is to count.
         if (result.data) counts.set(deviceIds[index], result.data.counts ?? countsOf(result.data.items));
+        if (result.data?.regulationOff) off.add(deviceIds[index]);
       });
-      return { rules: byId, counts, isPending: results.some(isFirstLoad) };
+      return { rules: byId, counts, off, isPending: results.some(isFirstLoad) };
     },
   });
 

@@ -293,6 +293,16 @@ describe('a device that germinates and was asked to warn', () => {
     expect(await byKey()).toEqual({});
     expect(rested).toEqual([DEVICE]);
   });
+
+  it('rests every device of the place at once when regulation is switched off there', async () => {
+    await germinating(null, { spaceId: TENT, configuration: { workmode: 'off' } });
+    await db.devices.create({ id: 'lamp', type: 'light', ownerId: 'user-owner', spaceId: TENT });
+    await db.devices.create({ id: OTHER, type: 'controller', ownerId: 'user-owner', spaceId: 'elsewhere' });
+
+    await told().regulationStopped(DEVICE);
+
+    expect(rested.sort()).toEqual([DEVICE, 'lamp'].sort());
+  });
 });
 
 describe('a device stood in a space', () => {

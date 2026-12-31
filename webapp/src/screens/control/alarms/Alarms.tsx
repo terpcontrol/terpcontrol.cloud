@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { controlPath } from '@/app/places';
 import type { AlarmRule, AppliedClimate, Device, GerminationChoices, Me } from '@fg2/shared-types/v1';
-import { restsInGermination, watchNow } from '@fg2/shared-types/v1-schemas/climate-presets.js';
+import { restsInGermination, restsWhileOff, watchNow } from '@fg2/shared-types/v1-schemas/climate-presets.js';
 import { workModesOf } from '@fg2/shared-types/v1-schemas/configuration-fields.js';
 import { rulesClimate, useAlarmRulesOf, useCreateAlarmRule, useDeviceAlarmRules, useRemoveAlarmRule, useUpdateAlarmRule } from '@/api/alarm-rules';
 import { useSpaceOverview } from '@/api/spaces';
@@ -94,6 +94,7 @@ export function Alarms({ spaceId, devices, mayManage }: { spaceId: string; devic
                   t,
                   [...held.rules.values()].filter(rule => rule.deviceId === device.id),
                   [held.counts.get(device.id)].filter(one => one !== undefined),
+                  held.off,
                 )
           }
         >
@@ -252,6 +253,7 @@ function DeviceRules({ device, level, me, toldAbove, mayManage, highlighted, res
                 now={now}
                 // Among all the device's rules, whatever group each stands in.
                 germination={rules.data.germination}
+                regulationOff={rules.data.regulationOff ?? false}
                 restEnds={restEnds}
                 twin={rules.data.items.some(other => other.id !== rule.id && ruleTitle(t, other) === ruleTitle(t, rule))}
                 onOpen={() => setOpen(rule)}
@@ -368,6 +370,8 @@ interface RuleCardProps {
   device: Device;
   /** What was chosen where the device's place germinates (the server's `germination`); absent from an older server. */
   germination?: GerminationChoices | null;
+  /** Whether regulation is off where the device stands, which rests nearly every rule. */
+  regulationOff: boolean;
   restEnds: RestEnds | null;
   me: Me | undefined;
   /** Whether the page already says, over the list, that no alarm reaches anybody. */
@@ -399,6 +403,7 @@ function RuleCard({
   rule,
   device,
   germination,
+  regulationOff,
   restEnds,
   me,
   toldAbove,
@@ -429,11 +434,14 @@ function RuleCard({
   const told = willTell(t, rule.severity, rule, me, now);
   // The stage's "too humid" rests while the place germinates - a lamp module's too -, unless the grower asked to be
   // warned there, and warns at germination's own line where they did - which is the line the card shows while it lasts.
-  const workmode = germination === undefined ? device.configuration?.workmode : germination ? 'breed' : null;
+  const workmode = regulationOff ? 'off' : germination === undefined ? device.configuration?.workmode : germination ? 'breed' : null;
   const resting = rule.enabled && restsInGermination(rule, workmode, germination ?? device.control?.germinationChoices);
+  const off = rule.enabled && restsWhileOff(rule, workmode);
   const watch = watchNow(rule, workmode);
   const restLink = resting && mayManage ? restEnds : null;
-  const ownLine = !resting && boundLabel(t, watch) !== boundLabel(t, rule.watch) ? boundLabel(t, rule.watch) : null;
+  // Off, a rule on CO2 with both limits goes on with the upper one alone.
+  const lowerRests = rule.enabled && regulationOff && watch !== rule.watch;
+  const ownLine = !resting && !regulationOff && boundLabel(t, watch) !== boundLabel(t, rule.watch) ? boundLabel(t, rule.watch) : null;
   // An output watched for running at all crosses no line, so what it watches is
   // said in words and only the duration it has to run for is a figure; a rule
   // that trips on the first sample has not even that.
@@ -457,6 +465,8 @@ function RuleCard({
       <span className={styles.meta}>{metaLine(t, rule, told.said)}</span>
       {missing ? <span className={styles.reason}>{t(`alarms.needs.${missing}`)}</span> : null}
       {resting && !restLink ? <span className={styles.reason}>{t('alarms.meta.restsInGermination')}</span> : null}
+      {off ? <span className={styles.reason}>{t('alarms.meta.restsWhileOff')}</span> : null}
+      {lowerRests ? <span className={styles.reason}>{t('alarms.meta.lowerRestsWhileOff')}</span> : null}
       {ownLine ? <span className={styles.meta}>{t('alarms.meta.germinationLine', { bound: ownLine })}</span> : null}
     </>
   );

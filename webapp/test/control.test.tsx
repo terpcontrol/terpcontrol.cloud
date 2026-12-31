@@ -1102,6 +1102,15 @@ describe('what a row says about the page behind it', () => {
     expect(alarmsLine(t, [rule({ origin: 'always', enabled: false })])).toEqual({ text: 'no rule on', warn: true });
   });
 
+  it('says how many rules rest where regulation is off, rather than that all is quiet', () => {
+    const watching = (metric: string, over: object = {}) =>
+      rule({ id: metric, deviceId: 'device-1', watch: { kind: 'reading', metric, upper: 30, lower: null }, ...over });
+    const rules = [watching('temperature'), watching('humidity'), watching('co2'), watching('vpd', { enabled: false })];
+
+    expect(alarmsLine(t, rules, undefined, new Set(['device-1'])).text).toBe('3 of 4 rules on · 2 rest');
+    expect(alarmsLine(t, rules, undefined, new Set(['device-2'])).text).toBe('3 of 4 rules on · all quiet');
+  });
+
   /** "Alarme · 100 Regeln" was said of a device with 110: the list is read one page deep, the figures are the server's. */
   it('counts the rules the server counts, not the ones on the page it read', () => {
     const page = [rule({}), rule({ id: 'b', name: 'Too humid', state: { triggered: true } })];

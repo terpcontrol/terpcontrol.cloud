@@ -143,6 +143,8 @@ export interface DayLine {
         since: string;
         limit: string | null;
         over: boolean;
+        /** It is over because its rule began to rest: the reading had not come back. */
+        rested: boolean;
         stands: boolean;
         /** Another device's rule of the same name has a line beside it: this one says its device. */
         twin: boolean;
@@ -331,6 +333,8 @@ const byAPerson = (entry: Entry): boolean =>
 
 const FIRED = 'message-alarm-triggered';
 const CLEARED = 'message-alarm-resolved';
+/** Its rule began to rest, so the alarm ended without the reading having come back. */
+const RESTED = 'message-alarm-rested';
 
 /**
  * A day's alarms as one line per rule: its newest line, how often it fired and since when - its start and its end
@@ -346,14 +350,14 @@ const alarmLines = (i18n: I18n, entries: Entry[], silences?: Silences): { lines:
   const read = entries.flatMap((entry): AlarmRead[] => {
     const alarm = alarmOf(i18n, entry);
     if (!alarm) return [];
-    const { parts, fired } = alarm;
+    const { parts, fired, rested } = alarm;
     const rule = entry.cameraId ? i18n.t('alerts.title.camera', { what: parts.rule }) : parts.rule;
     // A silence's end is dated from its start too, where its alert says it: its raise may lie before what was read.
     const exact = parts.silence ? (silences?.began(entry) ?? null) : null;
     const began =
       exact ??
       (parts.silentFor === undefined ? entry.occurredAt : DateTime.fromISO(entry.occurredAt).minus({ seconds: parts.silentFor }).toUTC().toISO()!);
-    return [{ entry, parts: { ...parts, rule }, fired, began, key: ruleKey(entry, rule), rough: exact ? 0 : (parts.roughBy ?? 0) }];
+    return [{ entry, parts: { ...parts, rule }, fired, rested, began, key: ruleKey(entry, rule), rough: exact ? 0 : (parts.roughBy ?? 0) }];
   });
   // Newest first: a rule whose newest line is its clearing is over, however often it fired before.
   const others = read.filter(one => !one.parts.silence);
@@ -382,6 +386,7 @@ const alarmLines = (i18n: I18n, entries: Entry[], silences?: Silences): { lines:
       ...(until ? { until } : {}),
       limit: over ? null : newest.parts.limit,
       over,
+      rested: newest.rested,
       stands: !over,
       twin: runs.some(({ newest: other }) => other.key !== newest.key && other.parts.rule === newest.parts.rule),
       critical: fired.some(one => one.entry.severity === 'critical'),
@@ -406,6 +411,8 @@ interface AlarmRead {
   entry: Entry;
   parts: NonNullable<ReturnType<typeof alarmLineParts>>;
   fired: boolean;
+  /** It ended because its rule began to rest, not because the reading came back. */
+  rested: boolean;
   began: string;
   key: string;
   rough: number;
@@ -424,10 +431,10 @@ interface AlarmRun {
 }
 
 /** An alarm's line in its parts, and whether it says the alarm fired; null for every other line. */
-const alarmOf = (i18n: I18n, entry: Entry): { parts: AlarmRead['parts']; fired: boolean } | null => {
+const alarmOf = (i18n: I18n, entry: Entry): Pick<AlarmRead, 'parts' | 'fired' | 'rested'> | null => {
   const key = entry.kind === 'alarm' ? entry.message?.key : null;
-  const parts = key === FIRED || key === CLEARED ? alarmLineParts(i18n, entry.message!.params[0] ?? '', key === FIRED) : null;
-  return parts ? { parts, fired: key === FIRED } : null;
+  const parts = key === FIRED || key === CLEARED || key === RESTED ? alarmLineParts(i18n, entry.message!.params[0] ?? '', key === FIRED) : null;
+  return parts ? { parts, fired: key === FIRED, rested: key === RESTED } : null;
 };
 
 /** Raises whose starts lie this close are one silence: a second one can only begin after the first was raised, ten minutes in. */

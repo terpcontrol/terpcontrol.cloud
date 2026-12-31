@@ -527,7 +527,10 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
     // A device that germinates now - begun, chosen about, or sent its step again -
     // has its "too humid" told what it is to do there, rather than at the next
     // reading, and one asked to warn gets the stage's to warn with.
-    if (configuration.workmode === 'breed') await this.tellGermination(deviceId);
+    if (configuration.workmode === 'breed') await this.tellAlarms(sink => sink.germinationChanged(deviceId), deviceId);
+    // Switched off, its alarms and those of its place's other devices go quiet with the save as well.
+    if (hasWorkModes(device.type) && configuration.workmode === 'off' && before?.workmode !== 'off')
+      await this.tellAlarms(sink => sink.regulationStopped(deviceId), deviceId);
     // Its place's lamp modules go dark with it, and come back when it leaves germination or drying - and a dark climate
     // applied again brings a lamp that burns there back in line.
     const darkAfter = darkIn(device.type, configuration, mode?.base ?? device.baseWorkmode, beforeDrying);
@@ -548,11 +551,12 @@ export class DeviceConfigurationService implements DeviceConfigurationWriter {
   }
 
   /** The alarms are the alarm engine's, and one it could not be told about must not fail the write the device already has. */
-  private async tellGermination(deviceId: string): Promise<void> {
+  private async tellAlarms(say: (sink: DeviceGerminationSink) => Promise<void>, deviceId: string): Promise<void> {
     try {
-      await this.sink<DeviceGerminationSink>(DEVICE_GERMINATION_SINK)?.germinationChanged(deviceId);
+      const sink = this.sink<DeviceGerminationSink>(DEVICE_GERMINATION_SINK);
+      if (sink) await say(sink);
     } catch (error) {
-      logger.error(`Could not tell the alarms that device ${deviceId} germinates: ${error}`);
+      logger.error(`Could not tell the alarms what device ${deviceId} does now: ${error}`);
     }
   }
 

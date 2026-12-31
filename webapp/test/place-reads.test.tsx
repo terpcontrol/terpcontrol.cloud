@@ -45,6 +45,11 @@ describe('a place´s own reads', () => {
     expect(await readAgain(write, variables, keys)).toEqual(Object.keys(keys));
   });
 
+  /** Regulation switched off lets open alerts go quiet with the save, and the bell went on counting them for half a minute. */
+  it('are taken again with the open alerts once a setting is changed', async () => {
+    expect(await readAgain(() => useConfigure('one'), { control: false }, { alerts: ['alerts', 'open'] })).toEqual(['alerts']);
+  });
+
   it.each([{ name: 'Second round' }, { coverMediaId: 'media' }])('are taken again once its grow is changed: %o', async body => {
     const { places: _, ...keys } = { ...DRAWN_BY, grows: ['grows'] };
     expect(await readAgain(() => useUpdateGrow('grow'), body, keys)).toEqual(Object.keys(keys));

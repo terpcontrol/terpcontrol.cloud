@@ -17,7 +17,8 @@ import { StageAlarmsService } from './stage-alarms.service';
  * the switch that promises a warning over germination's line has a rule to
  * keep it with: germination set from Steuerung, the operating mode or a plan
  * writes no stage bands. Asked not to, an open episode of that rule goes quiet
- * with the save - its own and every other sensor's of the place.
+ * with the save - its own and every other sensor's of the place. So does every
+ * open episode that rests while regulation is off, once it is switched off.
  */
 @Injectable()
 export class GerminationAlarmsService implements DeviceGerminationSink {
@@ -35,8 +36,17 @@ export class GerminationAlarmsService implements DeviceGerminationSink {
     if (!device?.ownerId || device.configuration?.workmode !== 'breed') return;
 
     if (germinationChoicesOf(device.germinationChoices).warnTooHumid) return this.stages.ensureTooHumid(deviceId);
-    // Germination is the place's: a lamp module's or a fan's "too humid" there rests with the device's own.
-    const place = device.spaceId ? await this.devices.find({ spaceId: device.spaceId }, { id: 1 }).lean<Pick<StoredDevice, 'id'>[]>() : [];
+    await this.restPlace(deviceId, device.spaceId);
+  }
+
+  public async regulationStopped(deviceId: string): Promise<void> {
+    const device = await this.devices.findOne({ id: deviceId }, { ownerId: 1, spaceId: 1 }).lean<Pick<StoredDevice, 'ownerId' | 'spaceId'> | null>();
+    if (device?.ownerId) await this.restPlace(deviceId, device.spaceId);
+  }
+
+  /** What a device's rules rest by is the place's: a lamp module's or a fan's there rest with the device's own. */
+  private async restPlace(deviceId: string, spaceId: string | null): Promise<void> {
+    const place = spaceId ? await this.devices.find({ spaceId }, { id: 1 }).lean<Pick<StoredDevice, 'id'>[]>() : [];
     for (const id of new Set([deviceId, ...place.map(one => one.id)])) await this.engine.restNow(id);
   }
 }

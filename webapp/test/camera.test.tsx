@@ -30,6 +30,7 @@ import { reachesBackTo } from '@/screens/grow/diary/read-back';
 import { forgetKept } from '@/ui/kept';
 import ui from '@/ui/ui.module.css';
 import { clock } from '@/ui/zone';
+import { in2026 } from './fixtures';
 import { drawAt, NOT_FOUND, reading } from './harness';
 import { THE_HOST, YOU } from './session';
 import { translate } from './translations';
@@ -487,7 +488,7 @@ describe('the camera page, by who is reading', () => {
     state.devices = [{ id: 'device-1', name: null, type: 'controller', spaceId: 'space-1', state: { lastSeenAt } } as unknown as Device];
     drawAt(<CameraScreen camera={{ ...camera, ownerId: YOU, deviceId: 'device-1', removedAt: '2026-09-18T09:30:00.000Z' }} />);
 
-    expect(screen.getByText('unpaired since 18 Sep 09:30')).toHaveAttribute('data-liveness', 'offline');
+    expect(screen.getByText(`unpaired since ${in2026('18 Sep')} 09:30`)).toHaveAttribute('data-liveness', 'offline');
     expect(screen.getByRole('button', { name: /^All films/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Delete pictures/ })).toBeInTheDocument();
     expect(screen.queryByText(/No pictures arrive until it is back online/)).not.toBeInTheDocument();
@@ -893,8 +894,8 @@ describe('the picture', () => {
 
     expect(screen.getByRole('img')).toHaveAttribute('src', '/media/still-old');
     expect(screen.getByRole('img').parentElement).toHaveAttribute('data-age', 'offline');
-    expect(screen.getByText('last picture from 19 Sep 12:00')).toBeInTheDocument();
-    expect(pill()).toHaveTextContent('no picture since 19 Sep 12:00');
+    expect(screen.getByText(`last picture from ${in2026('19 Sep')} 12:00`)).toBeInTheDocument();
+    expect(pill()).toHaveTextContent(`no picture since ${in2026('19 Sep')} 12:00`);
     // Its alt text names the instant too: read aloud, an old picture is not "just now".
     expect(screen.getByRole('img')).toHaveAccessibleName('Terp Cam 1 at 19 Sep 12:00');
   });
@@ -943,7 +944,7 @@ describe('the picture', () => {
     state.lastStill = 'still-old';
     drawPage();
 
-    expect(screen.getByText('last picture from 19 Sep 21:00')).toBeInTheDocument();
+    expect(screen.getByText(`last picture from ${in2026('19 Sep')} 21:00`)).toBeInTheDocument();
   });
 });
 

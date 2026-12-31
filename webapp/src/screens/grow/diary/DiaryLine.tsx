@@ -112,7 +112,7 @@ export function DiaryLine({
                 ? t('grow.diary.alarmUntil', { until: moment(what.until) })
                 : null,
             // Over is said of every line that is, one "bis" its end too: "bis 14:55" alone read as a silence not yet ended.
-            what.over ? t('grow.diary.alarmOver') : null,
+            what.over ? t(what.rested ? 'grow.diary.alarmRested' : 'grow.diary.alarmOver') : null,
           ]}
         />
         {what.limit ? <small>{what.limit}</small> : null}

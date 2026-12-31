@@ -93,10 +93,12 @@ export const DEVICE_PRESENCE_SINK = 'device-protocol:presence';
  * Provided by the alarms, which act on it at once rather than at the device's
  * next reading - an alert the grower has just asked to be quiet goes quiet with
  * the save - and give a device asked to warn the stage's "too humid" to warn
- * with where it has none.
+ * with where it has none. That its regulation was switched off is told the same
+ * way: nearly every alarm rests until it is on again (`restsWhileOff`).
  */
 export interface DeviceGerminationSink {
   germinationChanged(deviceId: string): Promise<void>;
+  regulationStopped(deviceId: string): Promise<void>;
 }
 
 export const DEVICE_GERMINATION_SINK = 'device-protocol:germination';

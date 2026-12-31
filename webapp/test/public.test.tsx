@@ -14,6 +14,7 @@ import { SharedSpace } from '@/screens/public/SharedSpace';
 import { windowIsCurrent } from '@/screens/public/window';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import pageState from '@/ui/PageState.module.css';
+import { in2026 } from './fixtures';
 import { drawAt, json } from './harness';
 import { growOf } from './place-wire';
 import { translate } from './translations';
@@ -963,7 +964,7 @@ describe('a tent behind a link', () => {
 
     const section = (await screen.findByRole('heading', { name: 'Timeline' })).closest('section')!;
     await waitFor(() => expect(askedWindow()).toEqual([range.startsAt, range.endsAt].map(one => new Date(one).toISOString())));
-    await expectWindowOnly(section, '16 Sep to 17 Sep');
+    await expectWindowOnly(section, `${in2026('16 Sep')} to ${in2026('17 Sep')}`);
 
     fireEvent.click(within(section).getByRole('button', { name: 'Zoom in' }));
     await waitFor(() => expect(askedWindow()).not.toEqual([range.startsAt, range.endsAt].map(one => new Date(one).toISOString())));
@@ -1234,7 +1235,10 @@ describe('following a diary', () => {
       'http://localhost',
     );
     expect([asked.searchParams.get('from'), asked.searchParams.get('to')]).toEqual([at(3, 0), at(1, 0)].map(one => new Date(one).toISOString()));
-    await expectWindowOnly(screen.getByRole('heading', { name: 'Timeline · Tent 1' }).closest('section')!, '16 Sep to 17 Sep');
+    await expectWindowOnly(
+      screen.getByRole('heading', { name: 'Timeline · Tent 1' }).closest('section')!,
+      `${in2026('16 Sep')} to ${in2026('17 Sep')}`,
+    );
   });
 
   /** A link onto an ended grow said "Du liest alles bis jetzt", as if more were to come. */

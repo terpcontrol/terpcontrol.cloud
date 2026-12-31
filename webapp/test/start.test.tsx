@@ -987,6 +987,36 @@ describe('Start of one place with a camera and a grow', () => {
     expect(within(card).getByRole('link', { name: 'Change ›: Alarms' })).toHaveAttribute('href', '/control/alarms?space=space-1');
   });
 
+  it('says which alarms rest while regulation is off', async () => {
+    const rule = (id: string, name: string, watch: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
+      id,
+      deviceId: 'device-1',
+      name,
+      enabled: true,
+      origin: 'custom',
+      watch,
+      forSeconds: 0,
+      state: { triggered: false },
+      ...over,
+    });
+    server.devices = [{ ...server.devices[0], configuration: { ...server.devices[0].configuration, workmode: 'off' } }];
+    server.rules = [
+      rule('rule-1', 'Device offline', { kind: 'reading', metric: 'offline', upper: null, lower: null }, { origin: 'always' }),
+      rule('rule-2', 'Too cold', { kind: 'reading', metric: 'temperature', upper: null, lower: 16 }),
+      rule('rule-3', 'CO₂ high', { kind: 'reading', metric: 'co2', upper: 8000, lower: null }),
+    ];
+    draw();
+
+    const card = (await screen.findByRole('heading', { name: 'Alarms' })).closest('section')!;
+    await waitFor(() =>
+      expect(
+        within(card)
+          .getAllByRole('listitem')
+          .map(line => line.textContent),
+      ).toEqual(['Device offline', 'Too coldrests because control was switched off', 'CO₂ highabove 8000 ppm']),
+    );
+  });
+
   it('says where a running plan stands on the targets´ row', async () => {
     server.devices = [fridge({ control: { running: true, drying: false, mode: 'standard', energySaving: false } as never })];
     const step = { id: 'step-1', name: 'Flower', stage: 'flowering', duration: { value: 6, unit: 'weeks' }, waitForConfirmation: false };

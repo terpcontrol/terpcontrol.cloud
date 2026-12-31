@@ -1150,6 +1150,12 @@ export const alarmRulePage = named(
       .describe(
         "While the place the device stands in germinates: what was chosen there about the humidity, which the stage's \"too humid\" of this device goes by - its own controller's, or for a lamp module, a fan or a socket the controller's of its place (a fan alone, the germination climate it was put on). Null where nothing germinates, or absent from an older server.",
       ),
+    regulationOff: z
+      .boolean()
+      .optional()
+      .describe(
+        "Whether regulation is off where the device stands - its own, or for a lamp module, a fan or a socket that of every controller and fridge module of its place. False for a socket or a fan that goes on holding a reading by itself. Every rule but the offline one and one on too much CO2 rests meanwhile (`restsWhileOff`). Absent from an older server.",
+      ),
   }),
 );
 
@@ -1239,7 +1245,7 @@ export const alert = named(
     rested: z
       .boolean()
       .describe(
-        'True for an episode that ended because its rule began to rest - the stage\'s "too humid" while its device germinates and the grower asked for no warning - rather than because the reading came back. `resolvedAt` is then when it went quiet; no all-clear was said.',
+        'True for an episode that ended because its rule began to rest - regulation was switched off, or the stage\'s "too humid" while its device germinates and the grower asked for no warning - rather than because the reading came back. `resolvedAt` is then when it went quiet; no all-clear was said.',
       ),
     value: z.number().nullable().describe('The reading that triggered it.'),
     extremeValue: z.number().nullable().describe('The worst reading while it was open.'),

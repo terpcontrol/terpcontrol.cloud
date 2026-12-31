@@ -19,7 +19,7 @@ import { atTheDevice } from '../ui/grower-entry';
 
 type MessagePart = 'title' | 'text';
 
-const ALARM_LINES = new Set(['message-alarm-triggered', 'message-alarm-resolved']);
+const ALARM_LINES = new Set(['message-alarm-triggered', 'message-alarm-resolved', 'message-alarm-rested']);
 
 export const CONFIGURATION_CHANGE = 'message-device-configuration-updated';
 

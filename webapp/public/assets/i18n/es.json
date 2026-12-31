@@ -355,6 +355,8 @@
   "message-alarm-webhook-error-text": "No se ha podido enviar el webhook de la alarma ({{value}}).",
   "message-alarm-triggered-title": "Ha saltado una alarma",
   "message-alarm-triggered-text": "{{value}}",
+  "message-alarm-rested-title": "Alarma en pausa",
+  "message-alarm-rested-text": "{{value}}",
   "message-alarm-resolved-title": "Alarma resuelta",
   "message-alarm-resolved-text": "{{value}}",
   "message-rtsp-stream-error-title": "Error de la transmisión RTSP",
@@ -1690,6 +1692,7 @@
       "outside": "{{metric}} fuera de objetivo durante {{span}}",
       "outsideOften": "{{metric}} {{count}}× fuera de objetivo · {{span}} en total",
       "alarmOver": "terminada",
+      "alarmRested": "después quedó en pausa",
       "alarmUntil": "hasta {{until}}",
       "earlier": "Antes de empezar",
       "lightOffAt": "Luz apagada a las {{at}}",
@@ -2977,6 +2980,8 @@
       "for": "durante {{length}}",
       "reachesNobody": "no te llega · configurar ›",
       "switchedOff": "desactivada",
+      "restsWhileOff": "en pausa porque se desactivó el control",
+      "lowerRestsWhileOff": "límite inferior en pausa porque se desactivó el control",
       "restsInGermination": "en pausa durante la germinación",
       "restsInGerminationChange": "en pausa durante la germinación · cambiar en Control ›",
       "restsInGerminationPhase": "en pausa durante la germinación · termina con la fase ›",
@@ -3514,7 +3519,7 @@
       "running": "desde entonces ha hecho una pausa",
       "offline": "desde entonces, de nuevo en línea",
       "camera_stale": "vuelve a enviar fotos",
-      "rested": "en pausa durante la germinación · sin resolver"
+      "rested": "terminó porque la alarma quedó en pausa · sin resolver"
     },
     "brief": "un momento",
     "together": "{{span}} en total",
@@ -4372,7 +4377,7 @@
     },
     "climateControl": {
       "title": "Control",
-      "text": "Desactiva y vuelve a activar todo el control del clima del dispositivo: calefactor, refrigeración o deshumidificación, luz, CO₂ y ventiladores, también en los enchufes inteligentes. Mientras está desactivado, el dispositivo sigue midiendo y enviando lecturas, pero no mantiene ningún objetivo. Está pensado para un armario o un frigorífico vacío, para limpiar o para el tiempo entre dos cultivos. Se vuelve a activar aquí, con cualquier cambio de la luz, el límite de luz, los objetivos o el preajuste de clima en Control, o con el siguiente paso del plan; un plan que se pausó al desactivar el control continúa al activarlo. Si el dispositivo está sin conexión, se aplica cuando vuelva a estar en línea."
+      "text": "Desactiva y vuelve a activar todo el control del clima del dispositivo: calefactor, refrigeración o deshumidificación, luz, CO₂ y ventiladores, también en los enchufes inteligentes. Mientras está desactivado, el dispositivo sigue midiendo y enviando lecturas, pero no mantiene ningún objetivo, y las alarmas de este lugar quedan en pausa, salvo «Dispositivo sin conexión» y «CO₂ demasiado alto». Un ventilador AIR o un Plantalytix Socket que regula por sí mismo según una lectura se sigue vigilando. Está pensado para un armario o un frigorífico vacío, para limpiar o para el tiempo entre dos cultivos. Se vuelve a activar aquí, con cualquier cambio de la luz, el límite de luz, los objetivos o el preajuste de clima en Control, o con el siguiente paso del plan; un plan que se pausó al desactivar el control continúa al activarlo. Si el dispositivo está sin conexión, se aplica cuando vuelva a estar en línea."
     },
     "energySaving": {
       "title": "Ahorro de energía",
@@ -4486,7 +4491,7 @@
     },
     "germinationAlarm": {
       "title": "«Demasiada humedad» en la germinación",
-      "text": "Las semillas en germinación se mantienen húmedas a propósito, y en una caja de germinación se suele medir mucha más humedad de la que conviene a las hojas. Por eso la alarma «Demasiada humedad» de la fase está en pausa durante la germinación mientras no actives el aviso: a una alarma que salta todas las noches pronto se le deja de hacer caso. Activada, avisa por encima del 90 % durante la germinación, da igual si la ajustaste en Control, con una fase o con un plan (por encima de ese valor se acumula agua en el sustrato y en la bandeja, y ahí empiezan el moho y el mal del semillero); si el dispositivo aún no tiene esa alarma, se crea. Después de la germinación vuelve a valer su propio límite. Las alarmas que hayas creado tú y todas las demás siguen vigilando siempre. Estar en pausa significa que la alarma sigue activada y conserva tus ajustes; un aviso abierto termina sin mensaje de fin de alarma y figura en Avisos como «en pausa durante la germinación». Lo que elijas vale para esta germinación; la siguiente vuelve a empezar sin aviso."
+      "text": "Las semillas en germinación se mantienen húmedas a propósito, y en una caja de germinación se suele medir mucha más humedad de la que conviene a las hojas. Por eso la alarma «Demasiada humedad» de la fase está en pausa durante la germinación mientras no actives el aviso: a una alarma que salta todas las noches pronto se le deja de hacer caso. Activada, avisa por encima del 90 % durante la germinación, da igual si la ajustaste en Control, con una fase o con un plan (por encima de ese valor se acumula agua en el sustrato y en la bandeja, y ahí empiezan el moho y el mal del semillero); si el dispositivo aún no tiene esa alarma, se crea. Después de la germinación vuelve a valer su propio límite. Las alarmas que hayas creado tú y todas las demás siguen vigilando durante la germinación. Estar en pausa significa que la alarma sigue activada y conserva tus ajustes; un aviso abierto termina sin mensaje de fin de alarma y figura en Avisos como «terminó porque la alarma quedó en pausa». Lo que elijas vale para esta germinación; la siguiente vuelve a empezar sin aviso."
     },
     "germinationHumidifier": {
       "title": "Humidificador en la germinación",
@@ -4805,7 +4810,7 @@
       "fridge": "El calefactor, el compresor, la luz, la válvula de CO₂ y los ventiladores se apagan y siguen apagados hasta que vuelvas a activar el control.",
       "controller": "El calefactor, el deshumidificador, la luz, el CO₂ y los ventiladores se apagan, también en los enchufes inteligentes, y siguen apagados hasta que vuelvas a activar el control."
     },
-    "measures": "El dispositivo sigue midiendo y enviando sus lecturas, y tus alarmas siguen activadas.",
+    "measures": "El dispositivo sigue midiendo y enviando sus lecturas. Mientras tanto, las alarmas de este lugar quedan en pausa, salvo «Dispositivo sin conexión» y «CO₂ demasiado alto».",
     "plan": "El plan en marcha, «{{name}}», se pone en pausa; si no, su próximo paso volvería a activar el control.",
     "back": "Cualquier cambio en la luz, el límite de luz, los valores objetivo o el preajuste de clima en Control vuelve a activar el control. También puedes activarlo aquí.",
     "yes": "Desactivar",
@@ -5793,6 +5798,8 @@
       "alarmsOn_one": "{{count}} regla",
       "alarmsOn_other": "{{count}} reglas",
       "alarmsCalm": "todo en calma",
+      "alarmsRest_one": "{{count}} en pausa",
+      "alarmsRest_other": "{{count}} en pausa",
       "alarmRaised": "«{{name}}» ha saltado",
       "alarmsRaised_one": "{{count}} ha saltado",
       "alarmsRaised_other": "{{count}} han saltado",

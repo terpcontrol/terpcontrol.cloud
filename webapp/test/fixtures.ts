@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import type { AlarmRule, AlarmRulePage, Device } from '@fg2/shared-types/v1';
 
 const BASE: Device = {
@@ -44,3 +45,10 @@ export const rulePage = (items: AlarmRule[]): AlarmRulePage => ({
     triggered: items.filter(rule => rule.enabled && rule.state.triggered).length,
   },
 });
+
+/** How the app writes a day with its hour: with the year where that is not the one the reader is in, as in every test run after New Year's Eve. */
+export const datedClock = (at: DateTime): string =>
+  at.toFormat(at.hasSame(DateTime.now().setZone(at.zone), 'year') ? 'd LLL HH:mm' : 'd LLL yyyy HH:mm');
+
+/** A day of 2026 the app writes without its year only while that year lasts: "18 Sep", then "18 Sep 2026". */
+export const in2026 = (day: string): string => (DateTime.now().year === 2026 ? day : `${day} 2026`);
