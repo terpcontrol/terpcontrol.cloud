@@ -17,7 +17,7 @@ import { staged } from '@/screens/admin/rollout';
 import { Users } from '@/screens/admin/Users';
 import { ThemeProvider } from '@/theme/ThemeProvider';
 import { releaseHeld } from '@/ui/release-hold';
-import { deviceWith } from './fixtures';
+import { datedClock, deviceWith } from './fixtures';
 import { drawAt, json, NOT_FOUND } from './harness';
 import { translate } from './translations';
 
@@ -791,7 +791,7 @@ describe('support for a customer', () => {
     );
 
     const line = (await screen.findByText(/Low CO₂/)).closest('li')!;
-    expect(line).toHaveTextContent(new RegExp(`^${at.toFormat('d LLL HH:mm')}System: Low CO₂`));
+    expect(line).toHaveTextContent(new RegExp(`^${datedClock(at)}System: Low CO₂`));
     expect(line).not.toHaveTextContent('automatic');
   });
 
