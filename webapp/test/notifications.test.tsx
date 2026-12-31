@@ -750,7 +750,10 @@ describe('the mute', () => {
     server.me = me({ mutedUntil: until.toISO()! });
     await drawLoaded();
 
-    expect(screen.getByRole('status')).toHaveTextContent(`Your channels are muted until ${until.setZone('Europe/Berlin').toFormat('d MMM HH:mm')}`);
+    // A mute that runs past New Year's Eve names the year as well.
+    const there = until.setZone('Europe/Berlin');
+    const day = there.hasSame(DateTime.now().setZone('Europe/Berlin'), 'year') ? 'd MMM HH:mm' : 'd MMM yyyy HH:mm';
+    expect(screen.getByRole('status')).toHaveTextContent(`Your channels are muted until ${there.toFormat(day)}`);
   });
 
   it('is not mentioned once it is over', async () => {
